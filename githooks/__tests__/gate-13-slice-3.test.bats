@@ -129,6 +129,10 @@ EOF
 }
 
 @test "AC-004-02: a pom with plugin >= 3.1 and no compilerArgs is reliable" {
+  # The probe actually tries the injection, so it needs a compiler. Without one the
+  # function answers "unreliable" -- which is the safe direction, not a verdict
+  # about the pom -- and this test would read it as one.
+  command -v javac >/dev/null 2>&1 || skip "javac not installed"
   cat > pom.xml <<'EOF'
 <project>
   <build><plugins><plugin>
@@ -221,10 +225,14 @@ EOF
 
 # ------------------------------------------------------ no Java at all
 
-@test "REQ-004: no Java sources staged means the Java stage is a no-op PASS" {
+@test "REQ-004: no Java sources staged means the Java stage is a no-op SKIP" {
+  # SKIP, not PASS. The gate says so at the return site: answering PASS made the
+  # arm claim a clean result it never computed. "Evaluated nothing" and "evaluated
+  # and found nothing" are the two things this codebase spends most of its
+  # warnings keeping apart.
   load_gate
   run gate13_run_java_analysis
-  [ "$status" -eq "$GATE13_PASS" ]
+  [ "$status" -eq "$GATE13_SKIP" ]
 }
 
 @test "REQ-004: a Java project with neither mvn, gradle nor javac yields WARN" {
