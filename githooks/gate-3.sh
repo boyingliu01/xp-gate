@@ -830,11 +830,18 @@ CC_ISSUES="${CC_VIOLATIONS:-${CC_WARNINGS:-0}}"
 # the test fails, and `_GATE_STATUS_LIB` becomes the bare `/gate-status.sh` -- not readable,
 # so `xp_gate_detail_append` is never defined and every caller of it dies with
 # "command not found". Measured: 70 BATS failures from this one line.
-_GATE_STATUS_DIR="$(dirname "${BASH_SOURCE[0]}")"
-_GATE_STATUS_LIB="$(cd "$_GATE_STATUS_DIR/../lib" 2>/dev/null && pwd)/gate-status.sh"
-if [ ! -r "$_GATE_STATUS_LIB" ]; then
-  _GATE_STATUS_LIB="$(cd "$_GATE_STATUS_DIR" 2>/dev/null && pwd)/lib/gate-status.sh"
-fi
+# Resolve the SOURCE DIRECTORY first, then look for lib/ next to it and above it.
+#
+# `dirname` alone is not enough: bats sources `.../githooks/./gate-3.sh`, whose dirname
+# is `.../githooks/.`, and `cd .../githooks/./../lib` then climbs to `.../lib` -- one
+# level too high. Normalising with `pwd` before joining fixes that, and the `../lib`
+# fallback covers a gate script that lives in adapters/.
+_GATE_STATUS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
+_GATE_STATUS_LIB=""
+for _gsc_try in "$_GATE_STATUS_DIR/lib/gate-status.sh" "$_GATE_STATUS_DIR/../lib/gate-status.sh"; do
+  if [ -r "$_gsc_try" ]; then _GATE_STATUS_LIB="$_gsc_try"; break; fi
+done
+unset _gsc_try
 if [ -r "$_GATE_STATUS_LIB" ]; then
   # shellcheck source=/dev/null
   . "$_GATE_STATUS_LIB"
