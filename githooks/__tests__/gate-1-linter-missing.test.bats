@@ -139,9 +139,15 @@ EOF
 }
 
 @test "run_lint passes when npx not available (graceful skip)" {
-  # Temporarily hide npx by using a fake PATH
+  # Hide npx for real. `/usr/bin:/bin` does NOT do it on hosts where npx lives in
+  # /usr/bin (this one, and most distro node packages) -- and /bin is a symlink to
+  # /usr/bin besides, so both entries resolve to the same directory. Point PATH at an
+  # empty directory so `command -v npx` has nothing to find, and put the basic
+  # utilities back on a second path entry that cannot contain node.
   local ORIG_PATH="$PATH"
-  PATH="/usr/bin:/bin"  # likely no npx here
+  local _empty_path="$BATS_TEST_TMPDIR/empty-path"
+  mkdir -p "$_empty_path"
+  PATH="$_empty_path"
   # #798: adapters call run_without_git_context() from adapter-common.sh.
   source "$BATS_TEST_DIRNAME/../adapter-common.sh" 2>/dev/null || true
   source "$BATS_TEST_DIRNAME/../adapters/typescript.sh"
