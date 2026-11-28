@@ -29,6 +29,10 @@ setup() {
 
 # @covers the declared command uses javac
 @test "the declared command invokes javac" {
+  # The adapter returns an EMPTY command when javac is absent -- correct, since a
+  # gate must not advertise a check it cannot perform. This test asserts what the
+  # command CONTAINS, so it has nothing to read without the toolchain present.
+  command -v javac >/dev/null 2>&1 || skip "javac not installed"
   run bash -c "source '$ADAPTER' && compiler_check_command"
   [ "$status" -eq 0 ]
   [[ "$output" == *"javac"* ]]
@@ -36,6 +40,9 @@ setup() {
 
 # @covers the command finds its own sources, because the gate passes no arguments
 @test "the declared command discovers java sources itself" {
+  # Everything below compiles real Java; without the toolchain there is
+  # nothing to assert -- the adapter itself declines to advertise the check.
+  command -v javac >/dev/null 2>&1 || skip "javac not installed"
   run bash -c "source '$ADAPTER' && compiler_check_command"
   [[ "$output" == *'find src'* ]]
   [[ "$output" == *'*.java'* ]]
@@ -46,6 +53,9 @@ setup() {
 # A gate that leaves build output behind changes the change set it just judged, and
 # the next gate then sees files nobody authored.
 @test "the declared command writes to a temporary directory" {
+  # Everything below compiles real Java; without the toolchain there is
+  # nothing to assert -- the adapter itself declines to advertise the check.
+  command -v javac >/dev/null 2>&1 || skip "javac not installed"
   run bash -c "source '$ADAPTER' && compiler_check_command"
   [[ "$output" == *'mktemp -d'* ]]
   [[ "$output" == *'rm -rf'* ]]
@@ -58,6 +68,9 @@ setup() {
 # This runs the actual declared string, so it proves the command works rather than
 # that it looks right.
 @test "the declared command fails a type error and passes clean code" {
+  # Everything below compiles real Java; without the toolchain there is
+  # nothing to assert -- the adapter itself declines to advertise the check.
+  command -v javac >/dev/null 2>&1 || skip "javac not installed"
   local dir="$BATS_TEST_TMPDIR/javaproj"
   mkdir -p "$dir/src/main/java/p"
   run bash -c "source '$ADAPTER' && compiler_check_command"
