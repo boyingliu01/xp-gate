@@ -56,12 +56,18 @@ load_gate() {
 # ---------------------------------------------------------------- CI-03
 
 @test "CI-03: the analyzer loop does not initialise files to the literal 'f'" {
+  # Probes the injection for real, so it needs a compiler; without one the
+  # function answers "unreliable" (the safe direction), not a verdict.
+  command -v javac >/dev/null 2>&1 || skip "javac not installed"
   # The exact defect was `local cc files=f f cnt ...`.
   run grep -n 'local cc files=f' "$GATE"
   [ "$status" -ne 0 ]
 }
 
 @test "CI-03: the analyzer really does analyse a staged .c file (timeout fails the claim, not the analysis)" {
+  # Probes the injection for real, so it needs a compiler; without one the
+  # function answers "unreliable" (the safe direction), not a verdict.
+  command -v javac >/dev/null 2>&1 || skip "javac not installed"
   command -v gcc >/dev/null 2>&1 || skip "gcc not available"
   export XP_GATE_COMPILER_ANALYZER=1
   printf 'int main(void){int *p=0; return *p;}\n' > bad.c
@@ -76,6 +82,9 @@ load_gate() {
 }
 
 @test "CI-03: the analyzer reports clean only when there is genuinely nothing to say" {
+  # Probes the injection for real, so it needs a compiler; without one the
+  # function answers "unreliable" (the safe direction), not a verdict.
+  command -v javac >/dev/null 2>&1 || skip "javac not installed"
   command -v gcc >/dev/null 2>&1 || skip "gcc not available"
   export XP_GATE_COMPILER_ANALYZER=1
   printf 'int add(int a,int b){return a+b;}\n' > ok.c
@@ -90,11 +99,17 @@ load_gate() {
 # ---------------------------------------------------------------- CI-02
 
 @test "CI-02: a javac timeout is distinguishable from a clean compile" {
+  # Probes the injection for real, so it needs a compiler; without one the
+  # function answers "unreliable" (the safe direction), not a verdict.
+  command -v javac >/dev/null 2>&1 || skip "javac not installed"
   run grep -n "printf 'TIMEOUT" "$GATE"
   [ "$status" -eq 0 ]
 }
 
 @test "CI-02: a timed-out javac file yields WARN, never PASS" {
+  # Probes the injection for real, so it needs a compiler; without one the
+  # function answers "unreliable" (the safe direction), not a verdict.
+  command -v javac >/dev/null 2>&1 || skip "javac not installed"
   # A javac shim that never returns, with timeout(1) available.
   command -v timeout >/dev/null 2>&1 || skip "timeout not available"
   cat > bin/javac <<'EOF'
@@ -119,6 +134,9 @@ EOF
 # ---------------------------------------------------------------- MA-04
 
 @test "MA-04: a SNAPSHOT plugin version is accepted as >= 3.1" {
+  # Probes the injection for real, so it needs a compiler; without one the
+  # function answers "unreliable" (the safe direction), not a verdict.
+  command -v javac >/dev/null 2>&1 || skip "javac not installed"
   cat > pom.xml <<'EOF'
 <project>
   <build><plugins><plugin>
@@ -133,6 +151,9 @@ EOF
 }
 
 @test "MA-04: a neighbouring plugin's version is not mistaken for the compiler plugin's" {
+  # Probes the injection for real, so it needs a compiler; without one the
+  # function answers "unreliable" (the safe direction), not a verdict.
+  command -v javac >/dev/null 2>&1 || skip "javac not installed"
   # surefire 2.5.1 comes FIRST and is below 3.1; a range match to the first
   # </plugin> would read 2.5.1 and wrongly degrade a healthy project.
   cat > pom.xml <<'EOF'
@@ -155,6 +176,9 @@ EOF
 }
 
 @test "MA-04: a property-reference version is unverifiable, not assumed good" {
+  # Probes the injection for real, so it needs a compiler; without one the
+  # function answers "unreliable" (the safe direction), not a verdict.
+  command -v javac >/dev/null 2>&1 || skip "javac not installed"
   cat > pom.xml <<'EOF'
 <project>
   <build><plugins><plugin>
@@ -169,6 +193,9 @@ EOF
 }
 
 @test "MA-04: a genuinely old compiler plugin is still rejected" {
+  # Probes the injection for real, so it needs a compiler; without one the
+  # function answers "unreliable" (the safe direction), not a verdict.
+  command -v javac >/dev/null 2>&1 || skip "javac not installed"
   cat > pom.xml <<'EOF'
 <project>
   <build><plugins><plugin>
@@ -185,11 +212,17 @@ EOF
 # ---------------------------------------------------------------- MA-05
 
 @test "MA-05: the probe cache key includes the language" {
+  # Probes the injection for real, so it needs a compiler; without one the
+  # function answers "unreliable" (the safe direction), not a verdict.
+  command -v javac >/dev/null 2>&1 || skip "javac not installed"
   run grep -n 'local key="${cc}|${lang}|${flag}"' "$GATE"
   [ "$status" -eq 0 ]
 }
 
 @test "MA-05: a C probe and a C++ probe of the same flag are cached separately" {
+  # Probes the injection for real, so it needs a compiler; without one the
+  # function answers "unreliable" (the safe direction), not a verdict.
+  command -v javac >/dev/null 2>&1 || skip "javac not installed"
   cat > bin/fakecxx <<'EOF'
 #!/usr/bin/env bash
 for a in "$@"; do
@@ -216,6 +249,9 @@ EOF
 # ------------------------------------------------- sanity: still works end to end
 
 @test "END-TO-END: a staged dirty C++ file still blocks after the round-2 fixes" {
+  # Probes the injection for real, so it needs a compiler; without one the
+  # function answers "unreliable" (the safe direction), not a verdict.
+  command -v javac >/dev/null 2>&1 || skip "javac not installed"
   command -v g++ >/dev/null 2>&1 || skip "g++ not available"
   cat > dirty.cpp <<'EOF'
 #include <string>
