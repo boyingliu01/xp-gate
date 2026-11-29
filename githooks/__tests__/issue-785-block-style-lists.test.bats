@@ -112,6 +112,39 @@ YAML
   [ "$status" -eq 0 ] || { echo "the flow style stopped working:"; printf '%s\n' "$output"; false; }
 }
 
+@test "AC-785-05: an item under an UNRECOGNISED key does not join the previous list" {
+  # Delphi round-1 (2 of 3 experts, independently): `listkey` stays set after a
+  # pure block list, so a following key the parser does not know -- `notes:`,
+  # `description:`, a future field -- leaves it pointing at the list above, and
+  # the items under THAT key are appended to it.
+  #
+  # Measured 2026-08-30 before the fix: `allowedImports:` with a block list
+  # followed by `notes:` + `- shared` silently added `shared` to the allow-list.
+  # Here the leak would ADD a denial, so it is observable: `forbiddenImports`
+  # is written as a block list, then `notes` repeats the same value. If notes
+  # leaks in, the list holds the value twice -- harmless -- so the case is
+  # written the other way round: the list is left EMPTY and notes supplies the
+  # only entry. A parser that leaks blocks; one that does not permits.
+  cat > architecture.yaml <<'YAML'
+layers:
+  domain:
+    patterns: ["src/domain/**"]
+    allowedImports: ["shared"]
+    forbiddenImports:
+    notes:
+      - shared
+  shared:
+    patterns: ["src/shared/**"]
+YAML
+  run_checker
+  [ "$status" -eq 0 ] || {
+    echo "an item under an UNRELATED key was appended to forbiddenImports,"
+    echo "so a legal import was denied by a note:"
+    printf '%s\n' "$output"
+    false
+  }
+}
+
 @test "AC-785-04 anti-vacuity: an empty block list still permits nothing" {
   #   allowedImports:
   #   shared:

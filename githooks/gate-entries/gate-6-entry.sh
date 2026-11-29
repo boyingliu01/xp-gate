@@ -896,9 +896,20 @@ record_gate_audit "gate-6" "architecture-boy-scout" "$GATE_6_STATUS" "${BS_BLOCK
 # WARN and SKIP still return 0 -- they are not blocks, and returning non-zero
 # would stop the chain for a gate that merely declined to measure something.
 # The mapping lives here, once, instead of being restated per arm.
+# The blocking states are ENUMERATED. Delphi round-1 (two experts) flagged that
+# `*) return 0` made every FUTURE status non-blocking by default: a new status
+# that should block, or a typo in an existing assignment, would silently reopen
+# the fail-open this change closed. Enumerating means adding a status cannot pass
+# silently -- the unrecognised arm below reports instead of assuming safety.
 case "$GATE_6_STATUS" in
   FAIL) return 1 ;;
-  *)    return 0 ;;
+  PASS|WARN|SKIP) return 0 ;;
+  # Declining to measure is not blocking; an UNRECOGNISED value is neither. It is
+  # named loudly and still returns 0 only because the rest of the chain must run:
+  # the report records the status verbatim, so the value reaches the reader
+  # instead of being rounded to a verdict here.
+  *) echo "     ⚠️  [WARN:UNRECOGNISED_STATUS] Gate 6 produced status '${GATE_6_STATUS}' — not a known verdict."
+     return 0 ;;
 esac
 }
 
