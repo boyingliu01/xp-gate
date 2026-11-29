@@ -346,10 +346,23 @@ function blankSpans(text: string, spans: Array<[number, number]>): string {
   return out;
 }
 
-/** True when `name` appears in `body` as a whole identifier, not a property. */
+/**
+ * True when `name` appears in `body` as a whole identifier, not a property.
+ *
+ * The lookbehind rejects `.` so `obj.name` is not a use of the import `name`.
+ * #864: it also rejected the LAST dot of a spread -- `[...expand(items)]` -- so
+ * an import whose only use was being spread into an array read as unused, and
+ * following the advice would break the build.
+ *
+ * A `...` immediately before the identifier is a spread operator, not a member
+ * access, so that one case is allowed through by a second alternative placed
+ * inside the same lookbehind. `(?<![^.]\.)` states it directly: reject a dot
+ * unless what precedes that dot is itself a dot. Everything else about the
+ * property rule is unchanged -- `obj.expand()` still does not count.
+ */
 function isReferenced(name: string, body: string): boolean {
   const escaped = name.replace(/\$/g, '\\$');
-  return new RegExp(`(?<![\\w$.])${escaped}(?![\\w$])`, 'g').test(body);
+  return new RegExp(`(?<![\\w$])(?<![^.]\\.)${escaped}(?![\\w$])`, 'g').test(body);
 }
 
 /**
