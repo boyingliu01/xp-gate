@@ -84,3 +84,23 @@ describe('every TS gate handler can receive the scope', () => {
     expect(offenders).toEqual([]);
   });
 });
+
+describe('scope normalisation', () => {
+  it('AC-820-06: an empty scope is not forwarded as an empty string', () => {
+    // Delphi round-1 (feasibility seat): `typeof opts.scope === 'string'` treats
+    // `''` as a decision, so the child received GATE_SCOPE="" -- a value no gate
+    // defines. Measured: buildTsGateEnv({ scope: '' }).GATE_SCOPE === ''. A gate
+    // comparing against 'all' or 'diff' would match neither and silently keep its
+    // default, which is the "nothing was scanned" shape this issue closes.
+    expect(buildTsGateEnv({ scope: '' }, {}).GATE_SCOPE).toBe('diff');
+    expect(buildTsGateEnv({ scope: '', all: true }, {}).GATE_SCOPE).toBe('all');
+  });
+
+  it('AC-820-07: an unrecognised scope value is not forwarded verbatim', () => {
+    // A closed set, for the same reason: a typo ('All', 'ALL ') must not reach the
+    // gate as a third value that matches nothing.
+    expect(buildTsGateEnv({ scope: 'ALL' }, {}).GATE_SCOPE).toBe('diff');
+    expect(buildTsGateEnv({ scope: 'all' }, {}).GATE_SCOPE).toBe('all');
+    expect(buildTsGateEnv({ scope: 'diff' }, {}).GATE_SCOPE).toBe('diff');
+  });
+});

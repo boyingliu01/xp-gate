@@ -170,6 +170,29 @@ scan() {
   esac
 }
 
+@test "AC-863-06: a scanner that REFUSED does not read as 'no findings'" {
+  # Delphi round-1 (feasibility seat): the scanner exits 3 in a character locale,
+  # but its caller was `... | awk ... || return 0` -- so the refusal became
+  # "nothing found" and the gate continued with empty sets. The guard existed and
+  # the caller discarded its verdict, which is the same fail-open the guard was
+  # added to prevent, one level up.
+  #
+  # Asserted on the CALL SITE because driving the whole gate into a UTF-8 locale
+  # is not portable; the property is structural -- a non-zero scanner status must
+  # not be swallowed.
+  local call
+  call=$(grep -n 'LC_ALL=C awk -v paths' "$REPO_ROOT/githooks/gate-12-file-hygiene.sh" | head -1)
+  [ -n "$call" ] || { echo "scanner invocation not found"; false; }
+  case "$call" in
+    *"|| return 0"*)
+      echo "the scanner's non-zero status is discarded, so a REFUSED run"
+      echo "(exit 3) is indistinguishable from a clean scan:"
+      printf '%s\n' "$call"
+      false
+      ;;
+  esac
+}
+
 @test "AC-863-05: the real gate invocation is byte-oriented" {
   # The previous four cases exercise the scanner directly. This one reads the
   # CALL SITE, because the fix is only durable if the gate itself passes LC_ALL=C:

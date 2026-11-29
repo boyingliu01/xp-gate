@@ -556,9 +556,17 @@ function buildTsGateEnv(opts = {}, baseEnv = process.env) {
   // The caller env is PRESERVED, not replaced: the modules read PATH, HOME and
   // their own XP_* switches, and stripping those would turn a scope fix into a
   // tool-resolution defect.
-  const resolved = opts && typeof opts.scope === 'string'
-    ? opts.scope
-    : (opts && opts.all ? 'all' : 'diff');
+  //
+  // The value is normalised to a CLOSED SET. Delphi round-1 (feasibility seat)
+  // measured `buildTsGateEnv({scope: ''}).GATE_SCOPE === ''`: a truthiness-blind
+  // `typeof === 'string'` forwarded an empty string as if it were a decision, and
+  // a gate comparing against 'all' or 'diff' matches neither -- silently keeping
+  // its default, which is the "nothing was scanned" shape this issue closes. A
+  // typo ('ALL', 'all ') is refused for the same reason.
+  const scope = opts && typeof opts.scope === 'string' ? opts.scope : '';
+  const resolved = scope === 'all' || scope === 'diff'
+    ? scope
+    : (opts && opts.all === true ? 'all' : 'diff');
   return { ...baseEnv, GATE_SCOPE: resolved };
 }
 
