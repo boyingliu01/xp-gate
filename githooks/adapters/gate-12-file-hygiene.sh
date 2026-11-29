@@ -166,7 +166,7 @@ _g12_scan_blobs() {
   [ -z "$_paths" ] && return 0
   _out=$(printf '%s\n' "$STAGED_FILES" | sed 's/^/:/' \
     | git cat-file --batch 2>/dev/null \
-    | awk -v paths="$_paths" -f "$GATE_12_SCANNER" 2>/dev/null) || return 0
+    | LC_ALL=C awk -v paths="$_paths" -f "$GATE_12_SCANNER" 2>/dev/null) || return 0
   [ -z "$_out" ] && return 0
   GATE_12_HAS_TRAILING_WS=$(printf %s "$_out" | sed -n 's/^WS://p')
   GATE_12_MISSING_EOF=$(printf %s "$_out" | sed -n 's/^NOEOF://p')
@@ -307,14 +307,28 @@ fi
 # whole no matter what the message contains.
 YAML_JSON_ERRORS=()
 YAML_JSON_CHECK_COUNT=0
+# #838: files for which the validator COULD NOT RUN. Counted separately from
+# errors and from checked, because the three are different facts and merging any
+# two of them is how "not checked" becomes "checked and clean".
+YAML_JSON_UNCHECKED=0
+YAML_JSON_UNCHECKED_WHY=""
 
-# Detect available validators
+# Detect available validators.
+#
+# #838: CAPABILITY, not presence. `command -v python3` answers "is there a
+# python3 binary", which is not the question -- an interpreter without PyYAML (a
+# Windows Store stub, a slim container, a pyenv that has not installed it) passes
+# the probe and then fails the import. The probe below actually imports yaml, so
+# a validator is selected only when it can do the job.
 YAML_CMD=""
-if command -v python3 >/dev/null 2>&1; then
-  YAML_CMD="python3"
-elif command -v python >/dev/null 2>&1; then
-  YAML_CMD="python"
-fi
+for _g12_py in python3 python; do
+  if command -v "$_g12_py" >/dev/null 2>&1 \
+     && "$_g12_py" -c 'import yaml' >/dev/null 2>&1; then
+    YAML_CMD="$_g12_py"
+    break
+  fi
+done
+unset _g12_py
 
 JSON_CMD=""
 if command -v node >/dev/null 2>&1; then
@@ -334,8 +348,11 @@ while IFS= read -r file; do
   case "$file" in
     *.yml|*.yaml)
       if [ -n "$YAML_CMD" ]; then
-        YAML_JSON_CHECK_COUNT=$((YAML_JSON_CHECK_COUNT + 1))
-        # Validate YAML syntax using Python's yaml module
+        # A failure of the VALIDATOR is not a verdict on the FILE, and staying
+        # silent about it is what #838 measured. The second except arm prints an
+        # STX marker (chr(2)) so this side can tell "the tool is broken" from
+        # "the file is broken" by exit code 2 vs 1. The python snippet stays
+        # comment-free: it lives inside a double-quoted shell string.
         YAML_ERROR=$(git show ":$file" 2>/dev/null | $YAML_CMD -c "
 import sys, yaml
 try:
@@ -343,13 +360,40 @@ try:
 except yaml.YAMLError as e:
     print(str(e).split(chr(10))[0])
     sys.exit(1)
-except Exception:
-    pass
+except Exception as e:
+    print(chr(2) + str(e).split(chr(10))[0])
+    sys.exit(2)
 " 2>&1)
         _g12_rc=$?
-        if [ "$_g12_rc" -ne 0 ] && [ -n "$YAML_ERROR" ]; then
-          YAML_JSON_ERRORS+=("$file(yaml:$YAML_ERROR)")
-        fi
+        # #838: the counter moved BACK, out of the pre-check. Counting a file as
+        # "checked" before checking it made the summary claim work that never
+        # happened.
+        #
+        # An empty message with a non-zero exit is the tool failing, not the file
+        # passing. It is counted and named, because "could not validate" must not
+        # become "valid" by default.
+        case "$_g12_rc" in
+          0)
+            if [ -z "$YAML_ERROR" ]; then
+              YAML_JSON_CHECK_COUNT=$((YAML_JSON_CHECK_COUNT + 1))
+            else
+              YAML_JSON_UNCHECKED=$((YAML_JSON_UNCHECKED + 1))
+              YAML_JSON_UNCHECKED_WHY="yaml validator reported: $YAML_ERROR"
+            fi
+            ;;
+          *)
+            if [ -n "$YAML_ERROR" ]; then
+              YAML_JSON_CHECK_COUNT=$((YAML_JSON_CHECK_COUNT + 1))
+              YAML_JSON_ERRORS+=("$file(yaml:${YAML_ERROR#$'\002'})")
+            else
+              YAML_JSON_UNCHECKED=$((YAML_JSON_UNCHECKED + 1))
+              YAML_JSON_UNCHECKED_WHY="yaml validator exited $_g12_rc with no message"
+            fi
+            ;;
+        esac
+      else
+        YAML_JSON_UNCHECKED=$((YAML_JSON_UNCHECKED + 1))
+        YAML_JSON_UNCHECKED_WHY="no python3/python interpreter with PyYAML on PATH"
       fi
       ;;
     *.json)
@@ -384,6 +428,16 @@ if [ "${#YAML_JSON_ERRORS[@]}" -gt 0 ]; then
   HYGIENE_FILES="$HYGIENE_FILES yaml-json-syntax"
 elif [ "$YAML_JSON_CHECK_COUNT" -gt 0 ]; then
   echo "     ✅ YAML/JSON syntax OK ($YAML_JSON_CHECK_COUNT file(s) checked)"
+fi
+
+# #838: a validator that did not run is reported as a HYGIENE ISSUE, not a pass.
+# Fail-closed, by the same rule secret scanning follows: a check that cannot run
+# must not report success.
+if [ "$YAML_JSON_UNCHECKED" -gt 0 ]; then
+  echo "     ⚠️  YAML/JSON syntax NOT CHECKED for $YAML_JSON_UNCHECKED file(s): $YAML_JSON_UNCHECKED_WHY"
+  echo "        Install PyYAML (pip install pyyaml) so this check can run."
+  HYGIENE_ISSUES=$((HYGIENE_ISSUES + 1))
+  HYGIENE_FILES="$HYGIENE_FILES yaml-validator-unavailable"
 fi
 
 # --- Result ---
