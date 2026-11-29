@@ -166,7 +166,7 @@ _g12_scan_blobs() {
   [ -z "$_paths" ] && return 0
   _out=$(printf '%s\n' "$STAGED_FILES" | sed 's/^/:/' \
     | git cat-file --batch 2>/dev/null \
-    | awk -v paths="$_paths" -f "$GATE_12_SCANNER" 2>/dev/null) || return 0
+    | LC_ALL=C awk -v paths="$_paths" -f "$GATE_12_SCANNER" 2>/dev/null) || return 0
   [ -z "$_out" ] && return 0
   GATE_12_HAS_TRAILING_WS=$(printf %s "$_out" | sed -n 's/^WS://p')
   GATE_12_MISSING_EOF=$(printf %s "$_out" | sed -n 's/^NOEOF://p')
