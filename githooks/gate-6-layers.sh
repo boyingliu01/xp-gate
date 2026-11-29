@@ -43,17 +43,24 @@ set -uo pipefail
 LAYER_CONFIG="${XP_GATE_LAYER_CONFIG:-architecture.yaml}"
 LAYER_BASELINE="${XP_GATE_LAYER_BASELINE:-.layer-baseline.json}"
 LAYER_SCAN_ROOT="${XP_GATE_LAYER_SCAN_ROOT:-.}"
-LAYER_REASON=""
 
 # ─── Output helpers ─────────────────────────────────────────────────────────
 _layers_say() { echo "     $*"; }
 
-_layers_verdict() {
+function _layers_verdict() {
   local code="$1" text="$2" reason="${3:-}"
-  _layers_say "$text"
+  # An empty text is deliberate on the blocking path: the violation lines were
+  # already printed, and this call exists only to attach the reason and the exit
+  # code. Printing the empty string would emit a blank indented line.
+  [ -n "$text" ] && _layers_say "$text"
+  # The reason reaches the gate entry through the printed line, not through a
+  # variable: this script runs as a child process, so nothing it assigns can be
+  # read by the caller. Storing it in LAYER_REASON as well made it a write-only
+  # global -- shellcheck SC2034, which this repository treats as a real defect
+  # rather than noise (the same signal that exposed GATE_6_LAYER_STATUS being
+  # assigned six times and read zero).
   if [ -n "$reason" ]; then
     _layers_say "       reason: $reason"
-    LAYER_REASON="$reason"
   fi
   exit "$code"
 }
@@ -194,6 +201,9 @@ LAYER_CLASSIFIED=0
 # and a stdin-driven loop leaves FILENAME empty — every file would be assigned
 # layer 0 and the scan would report a clean tree. That is exactly the failure
 # mode this gate exists to prevent, so the plumbing has to be right first.
+# shellcheck disable=SC2086  # $FILE_LIST MUST be word-split: awk builds FILENAME
+# from ARGV, and one quoted argument would be treated as a single filename, which
+# leaves every file unclassified (see the comment on FILENAME above).
 FINDINGS=$(XP_LAYER_TSV="$LAYER_TSV_FILE" XP_LAYER_STATS="$LAYER_STATS_FILE" awk '
   BEGIN {
     n = 0
@@ -423,4 +433,22 @@ if [ "${FORBIDDEN_SEEN:-0}" -gt 0 ]; then
 fi
 _layers_say "   A layer may import only what its allowedImports lists."
 _layers_say "   To accept an existing violation, record it in $LAYER_BASELINE."
-exit 1
+# #852: this block used a bare `exit 1`, so the exit-1 path was the ONE verdict
+# that carried no `reason:` line. The gate entry recovers the reason by parsing
+# `reason:` out of this output, so a real, measured layer BLOCK arrived at the
+# report with an empty reason -- which then fell through to the
+# "layers_config_not_enforced" placeholder and described the opposite situation
+# (nothing measured, rather than a violation found).
+#
+# Going through _layers_verdict makes the reason structural: every exit code
+# this script can produce now says why. A verdict without a reason is treated as
+# a defect in this repository, and this was the last path that produced one.
+#
+# The edge kind is part of the reason because the two diagnoses differ: a
+# forbidden edge must be removed, an unlisted one must be declared.
+if [ "${FORBIDDEN_SEEN:-0}" -gt 0 ]; then
+  _layers_reason="layer_violation_forbidden_import"
+else
+  _layers_reason="layer_violation_unlisted_import"
+fi
+_layers_verdict 1 "" "$_layers_reason"
