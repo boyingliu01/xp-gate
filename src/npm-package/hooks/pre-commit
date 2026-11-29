@@ -556,8 +556,20 @@ parse_lcov_coverage() {
   done < "$lcov_file"
   
   if [ "$total_lines" -gt 0 ]; then
-    # Calculate percentage using awk for floating point
-    awk "BEGIN {printf \"%.1f\", ($covered_lines / $total_lines) * 100}"
+    # #831: emit an INTEGER. This function's only consumers compare with test(1)'s
+    # -ge / -lt, which are integer comparisons; `printf "%.1f"` produced "100.0"
+    # and "85.5", and both fail those tests. Because the calls suppress stderr
+    # (`2>/dev/null`), the failure was NOT reported -- it landed in the same
+    # branch as "no number at all", so a project with 100% coverage was told its
+    # coverage could not be determined and blocked.
+    #
+    # Formatting here rather than at every call site: there are four consumers
+    # and they must not be able to disagree about the unit. Truncation (not
+    # rounding) is deliberate -- it can only ever understate coverage, so this
+    # change cannot push a repo above the floor that the old code would have
+    # kept below it.
+    awk "BEGIN {printf \"%d\", int(($covered_lines / $total_lines) * 100)}" 2>/dev/null \
+      || echo "0"
   else
     echo "0"
   fi
