@@ -457,6 +457,38 @@ fi
 # Ensure pipe failures propagate exit codes through | head/tail/grep
 set -o pipefail
 
+# #870: STOP GIT FROM C-ESCAPING NON-ASCII PATHS.
+#
+# `git diff --cached --name-only` applies core.quotePath=true by default, so
+# 中文.js comes out as "\344\270\255\346\226\207.js" -- a quoted, escaped
+# string rather than a path. Forty call sites in this chain feed that output to
+# things that treat it as filenames, and the consequences compound:
+#
+#   * the named file is never read, because the path does not exist;
+#   * scanners that abort on unreadable input skip the WHOLE batch, so an
+#     ordinary neighbour committed at the same time is not scanned either;
+#   * Gate 2 reads the abort as a run error and reports "Duplicate code"
+#     SKIPPED. One Chinese filename switches a gate off for its neighbours.
+#
+# The alternative was to add --no-quote-path handling to forty call sites and
+# then hope no future call site is added without it. Setting it once here covers
+# every current gate and everything the chain grows later, which is the same
+# reasoning that put MIRROR_PATH_FILTER in one place.
+#
+# Applied as a config override for THIS process tree only (exported
+# GIT_CONFIG_PARAMETERS is what child git invocations inherit); the user's
+# repository configuration is not modified.
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  _xp_qqp=$(git -c core.quotePath=false config --get core.quotePath 2>/dev/null || true)
+  # GIT_CONFIG_COUNT/KEY/VALUE is the modern, quoting-safe form and is inherited
+  # by child git processes, unlike `-c` which only affects this invocation.
+  export GIT_CONFIG_COUNT=$(( ${GIT_CONFIG_COUNT:-0} + 1 ))
+  export GIT_CONFIG_KEY_$(( GIT_CONFIG_COUNT - 1 ))="core.quotePath"
+  export GIT_CONFIG_VALUE_$(( GIT_CONFIG_COUNT - 1 ))="false"
+  export GIT_CONFIG_COUNT
+  unset _xp_qqp
+fi
+
 # ============================================================================
 # Helper Functions
 # ============================================================================
