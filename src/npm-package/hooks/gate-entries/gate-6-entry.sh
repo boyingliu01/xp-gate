@@ -24,6 +24,16 @@
 # stop: see scripts/wrap-gate-entries.cjs for why the two are equivalent
 # here, and why sub-shell exits are deliberately left as `exit`.
 gate_6_run() {
+# #852: reset the layer verdict channel. These are plain globals, not `local`,
+# so a second invocation in the same shell inherits the first one's values --
+# and the reason extraction below is a default (`${VAR:-...}`), which keeps a
+# stale value instead of reading the fresh checker output. Every BATS case that
+# reuses a fixture and any retry in the hook itself would report the previous
+# run's reason. Clearing at entry makes each call's verdict its own.
+GATE_6_LAYER_STATUS=""
+GATE_6_LAYER_REASON=""
+GATE_6_LAYER_CRASHED=0
+GATE_6_LAYERS_WARNED=0
 # Shared verdict rules: strongest verdict wins, details append.
 _GATE_STATUS_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd)/gate-status.sh"
 if [ -r "$_GATE_STATUS_LIB" ]; then
@@ -200,7 +210,18 @@ else
           GATE_6_LAYER_CRASHED=1
           ;;
       esac
-      GATE_6_LAYER_REASON=${GATE_6_LAYER_REASON:-$(printf '%s\n' "$LAYER_OUT" | sed -n 's/^ *reason: *//p' | head -1)}
+      # #852: capture the checker's OWN reason before falling back. The
+      # `${VAR:-...}` form below is a default, not an assignment -- it keeps
+      # whatever value the variable already held. gate_6_run() is a function and
+      # these are not `local`, so on the SECOND call in one shell (every BATS
+      # case that reuses the fixture, and the hook itself after any retry) the
+      # reason from the previous run won, and a fresh BLOCK was reported under
+      # the old reason. Clearing it first makes each call's reason its own.
+      _g6_reason_from_out=$(printf '%s\n' "$LAYER_OUT" | sed -n 's/^ *reason: *//p' | head -1)
+      if [ -n "$_g6_reason_from_out" ]; then
+        GATE_6_LAYER_REASON="$_g6_reason_from_out"
+      fi
+      unset _g6_reason_from_out
     else
       # The checker is missing, so the dimension is unmeasured — say so rather
       # than letting the gate look like it covered layers.
@@ -621,6 +642,25 @@ CSARCHPROJ
         fi
       done
     fi
+    # #852: GATE_6_LAYERS_UNCHECKED means "archlint's generic pass measured no
+    # layers", which is true whenever a config exists. It is NOT a statement
+    # about whether OUR checker measured them -- and the stamp above lands
+    # before this point, so a real, measured layer BLOCK was recorded as
+    # "layers_config_not_enforced" (reason) while the status was FAIL. The
+    # person reading the report then saw "unmeasured config" for a violation
+    # that had just been detected and printed.
+    #
+    # The checker's own reason wins whenever there is one. Only the languages
+    # still carrying the placeholder are rewritten; a more specific reason set
+    # by a language arm (tool missing, tests failed) is left alone, which is the
+    # same `-z` rule the block above uses.
+    if [ -n "${GATE_6_LAYER_REASON:-}" ] && [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
+      for _g6_lang in $PROJECT_LANGS; do
+        if [ "${GATE_6_REASON_BY_LANG[$_g6_lang]:-}" = "layers_config_not_enforced" ]; then
+          GATE_6_REASON_BY_LANG["$_g6_lang"]="$GATE_6_LAYER_REASON"
+        fi
+      done
+    fi
     for _g6_lang in $PROJECT_LANGS; do
       _g6_r=""
       if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
@@ -837,7 +877,29 @@ fi
 record_gate_audit "gate-6" "architecture-boy-scout" "$GATE_6_STATUS" "${BS_BLOCKED:-0}" "$GATE_6_START" "${GATE_6_DETAIL:-${GATE_6_REASON:-}}"
 
 # ============================================================================
-  return 0
+# THE RETURN VALUE MUST AGREE WITH THE VERDICT (#852)
+#
+# This function used to end with an unconditional `return 0`. The driver blocks
+# on the RETURN, not on GATE_6_STATUS, so every FAIL decided by an inner branch
+# was recorded correctly and then discarded:
+#
+#     measured 2026-11-29, forbiddenImports violation, XP_GATE_ONLY_GATE=6
+#       stdout : ❌ BLOCKED - 1 new layer violation(s) (of 1 total)
+#       report : Gate 6: Architecture + Boy Scout   FAIL
+#       rc     : 0      <- the commit was CREATED
+#
+# The layer case is the one that reached the journal in a reportable shape, but
+# the bug is not specific to layers: any `GATE_6_STATUS="FAIL"` set by any arm
+# was overridden by this single line. Deriving the return from the status is the
+# only form that cannot be bypassed by adding a new arm.
+#
+# WARN and SKIP still return 0 -- they are not blocks, and returning non-zero
+# would stop the chain for a gate that merely declined to measure something.
+# The mapping lives here, once, instead of being restated per arm.
+case "$GATE_6_STATUS" in
+  FAIL) return 1 ;;
+  *)    return 0 ;;
+esac
 }
 
 
