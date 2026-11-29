@@ -7204,3 +7204,223 @@ specification:
         - id: AC-BADGE-03
           criteria: README 已含徽章图片 URL 或完整 Markdown 时不重复提供；仅在正文提及仓库（如致谢、回链）不算已有徽章
           test_type: unit
+
+    # ============================================================
+    # REQ-785: Gate 6 层配置接受 block 风格列表（allowedImports/forbiddenImports）
+    # ============================================================
+    - id: REQ-785
+      description: Gate 6 层配置接受 block 风格列表（allowedImports/forbiddenImports）
+      priority: high
+      acceptance_criteria:
+        - id: AC-785-01
+          criteria: block 风格 allowedImports 允许所列层
+          test_type: unit
+        - id: AC-785-02
+          criteria: block 风格 forbiddenImports 仍拒绝所列层
+          test_type: unit
+        - id: AC-785-03
+          criteria: flow 风格行为不变（反空转）
+          test_type: unit
+        - id: AC-785-04
+          criteria: 空 block 列表仍不放行任何导入（fail-closed）
+          test_type: unit
+
+    # ============================================================
+    # REQ-800: 门禁未测量任何内容时不得记 PASS
+    # ============================================================
+    - id: REQ-800
+      description: 门禁未测量任何内容时不得记 PASS
+      priority: critical
+      acceptance_criteria:
+        - id: AC-800-01
+          criteria: 被跳过的测试运行记录 SKIP，绝不落到 PASS 默认值
+          test_type: unit
+        - id: AC-800-02
+          criteria: 降级后的判定携带原因
+          test_type: unit
+        - id: AC-800-03
+          criteria: 真实通过的运行仍记录 PASS（反空转）
+          test_type: unit
+
+    # ============================================================
+    # REQ-820: TypeScript 门禁必须被告知本次请求的扫描范围（--all 与 commit 不同）
+    # ============================================================
+    - id: REQ-820
+      description: TypeScript 门禁必须被告知本次请求的扫描范围（--all 与 commit 不同）
+      priority: high
+      acceptance_criteria:
+        - id: AC-820-01
+          criteria: --all 以 GATE_SCOPE=all 传给 TS 模块
+          test_type: unit
+        - id: AC-820-02
+          criteria: commit 范围传 diff，不静默省略
+          test_type: unit
+        - id: AC-820-03
+          criteria: 调用方环境被保留（PATH/HOME/XP_*）
+          test_type: unit
+        - id: AC-820-04
+          criteria: 调用方显式给出的 scope 不被覆盖
+          test_type: unit
+
+    # ============================================================
+    # REQ-830: 测试适配器缺失或无法 source 时不得报 PASSED
+    # ============================================================
+    - id: REQ-830
+      description: 测试适配器缺失或无法 source 时不得报 PASSED
+      priority: critical
+      acceptance_criteria:
+        - id: AC-830-01
+          criteria: 无法 source 适配器记录 SKIP 并带原因
+          test_type: unit
+        - id: AC-830-02
+          criteria: 适配器缺失记录 SKIP 并带原因
+          test_type: unit
+        - id: AC-830-03
+          criteria: 两条分支的输出中不得出现 PASSED
+          test_type: unit
+        - id: AC-830-04
+          criteria: 真实通过的测试仍报 PASSED（反空转）
+          test_type: unit
+
+    # ============================================================
+    # REQ-831: lcov 覆盖率以整数返回，100% 不再被当作「无法确定」
+    # ============================================================
+    - id: REQ-831
+      description: lcov 覆盖率以整数返回，100% 不再被当作「无法确定」
+      priority: critical
+      acceptance_criteria:
+        - id: AC-831-01
+          criteria: 100% 覆盖解析为 100
+          test_type: unit
+        - id: AC-831-02
+          criteria: 解析结果可通过门禁自身的整数比较
+          test_type: unit
+        - id: AC-831-03
+          criteria: 85.5% 截断为 85 且仍参与比较（反空转）
+          test_type: unit
+        - id: AC-831-04
+          criteria: 实测 0% 仍是数据而非缺失
+          test_type: unit
+        - id: AC-831-05
+          criteria: lcov 文件缺失仍报 0 而非错误
+          test_type: unit
+
+    # ============================================================
+    # REQ-838: 无法运行的 YAML 校验器不得把文件判为有效
+    # ============================================================
+    - id: REQ-838
+      description: 无法运行的 YAML 校验器不得把文件判为有效
+      priority: critical
+      acceptance_criteria:
+        - id: AC-838-01
+          criteria: 校验器无法运行时不是通过
+          test_type: unit
+        - id: AC-838-02
+          criteria: 汇总不把未校验的文件计为已校验
+          test_type: unit
+        - id: AC-838-03
+          criteria: 可用的校验器仍放过干净 YAML（反空转）
+          test_type: unit
+        - id: AC-838-04
+          criteria: 可用的校验器仍拦住坏 YAML（反空转）
+          test_type: unit
+
+    # ============================================================
+    # REQ-852: Gate 6 层检查 BLOCK 必须阻断提交并说明原因
+    # ============================================================
+    - id: REQ-852
+      description: Gate 6 层检查 BLOCK 必须阻断提交并说明原因
+      priority: critical
+      acceptance_criteria:
+        - id: AC-852-01
+          criteria: 层违规使 Gate 6 返回非零（驱动层据此阻断）
+          test_type: integration
+        - id: AC-852-02
+          criteria: 被拦下的层判定记录为 FAIL
+          test_type: integration
+        - id: AC-852-03
+          criteria: 记录的原因指向层失败，而非配置未测量
+          test_type: integration
+        - id: AC-852-04
+          criteria: 干净的层树仍返回 0（反空转）
+          test_type: integration
+
+    # ============================================================
+    # REQ-862: 层 pattern 命名单个文件时该文件参与分类与判定
+    # ============================================================
+    - id: REQ-862
+      description: 层 pattern 命名单个文件时该文件参与分类与判定
+      priority: high
+      acceptance_criteria:
+        - id: AC-862-01
+          criteria: 跨文件级边界的导入构成违规
+          test_type: unit
+        - id: AC-862-02
+          criteria: 被允许的文件级边不构成违规（反空转）
+          test_type: unit
+        - id: AC-862-03
+          criteria: 目录 pattern 行为不变（反空转）
+          test_type: unit
+
+    # ============================================================
+    # REQ-863: Gate 12 的 EOF 换行检查按字节而非字符计数
+    # ============================================================
+    - id: REQ-863
+      description: Gate 12 的 EOF 换行检查按字节而非字符计数
+      priority: high
+      acceptance_criteria:
+        - id: AC-863-01
+          criteria: 以换行结尾的非 ASCII 文件不被报告
+          test_type: unit
+        - id: AC-863-02
+          criteria: 确实缺少换行的非 ASCII 文件仍被报告
+          test_type: unit
+        - id: AC-863-03
+          criteria: 纯 ASCII 行为不变（反空转）
+          test_type: unit
+        - id: AC-863-04
+          criteria: 字符语言环境下扫描器拒绝运行而非猜错
+          test_type: unit
+        - id: AC-863-05
+          criteria: 真实门禁调用是字节导向的
+          test_type: unit
+
+    # ============================================================
+    # REQ-867: meta-gate：以缺陷语料证明门禁仍能看见它该看见的缺陷
+    # ============================================================
+    - id: REQ-867
+      description: meta-gate：以缺陷语料证明门禁仍能看见它该看见的缺陷
+      priority: critical
+      acceptance_criteria:
+        - id: AC-867-01
+          criteria: 语料覆盖全部已声明的 fail-open 缺陷类
+          test_type: integration
+        - id: AC-867-02
+          criteria: 必须阻断的 fixture 报 PASS 即判 MISS
+          test_type: unit
+        - id: AC-867-03
+          criteria: 无原因的 SKIP 判 MISS，有原因的判 CAUGHT
+          test_type: unit
+        - id: AC-867-04
+          criteria: 记录 FAIL 但钩子退出 0 判 MISS（#852 形态）
+          test_type: unit
+        - id: AC-867-05
+          criteria: 带非零告警数的 PASS 判 CAUGHT
+          test_type: unit
+
+    # ============================================================
+    # REQ-870: 非 ASCII 路径从 git 到扫描器全程保持为路径
+    # ============================================================
+    - id: REQ-870
+      description: 非 ASCII 路径从 git 到扫描器全程保持为路径
+      priority: critical
+      acceptance_criteria:
+        - id: AC-870-01
+          criteria: 门禁链在运行前协商不转义路径
+          test_type: integration
+        - id: AC-870-02
+          criteria: 非 ASCII 暂存路径以真实路径抵达门禁体
+          test_type: integration
+        - id: AC-870-03
+          criteria: 仅含 ASCII 的变更不受影响（反空转）
+          test_type: unit
