@@ -534,6 +534,34 @@ function resolveGateImplementation(gateModule, targetCwd, options = {}) {
   return script ? { kind: 'fallback', script } : { kind: 'none' };
 }
 
+/**
+ * The environment a TypeScript gate module is spawned with (#820).
+ *
+ * Gate 3/7/8/9 are TS modules whose file list comes from `git diff --cached`.
+ * That is correct for a commit and wrong for `--all`, where the index is empty
+ * and the scan therefore had nothing to look at. The bash fragments solved the
+ * same question with GATE_SCOPE (see buildPreamble); the TS path spawned the
+ * module with no environment at all, so a TS gate could not tell the two apart
+ * even if it wanted to.
+ *
+ * Built here rather than at each call site because there are several, and the
+ * one that forgot would be the one that silently scanned nothing -- the failure
+ * mode this issue is about.
+ *
+ * @param {{all?: boolean, scope?: string}} opts the gate options
+ * @param {Record<string, string|undefined>} baseEnv the caller environment
+ * @returns {Record<string, string|undefined>} environment for the child process
+ */
+function buildTsGateEnv(opts = {}, baseEnv = process.env) {
+  // The caller env is PRESERVED, not replaced: the modules read PATH, HOME and
+  // their own XP_* switches, and stripping those would turn a scope fix into a
+  // tool-resolution defect.
+  const resolved = opts && typeof opts.scope === 'string'
+    ? opts.scope
+    : (opts && opts.all ? 'all' : 'diff');
+  return { ...baseEnv, GATE_SCOPE: resolved };
+}
+
 function runTsGate(gateModule, targetPath, opts = {}) {
   const targetCwd = resolveGateCwd(targetPath);
   const impl = resolveGateImplementation(gateModule, targetCwd);
@@ -569,6 +597,9 @@ function runTsGate(gateModule, targetPath, opts = {}) {
       stdio: 'inherit',
       cwd: targetCwd,
       timeout: TS_GATE_TIMEOUT_MS,
+      // #820: without this the module cannot distinguish `--all` (scan the tree)
+      // from a commit (scan the index), and on a clean tree it scanned nothing.
+      env: buildTsGateEnv(opts, process.env),
     });
     if (result.error) {
       console.error(`Gate ${gateModule}: failed to run tsx (${viaNpx ? 'npx fallback' : 'local cli'}): ${result.error.message}`);
@@ -681,16 +712,16 @@ const GATE_REGISTRY = {
     name: 'IaC Security',
     description: 'Infrastructure-as-Code security scanning (checkov, hadolint, kube-score, tflint)',
     aliases: ['iac', 'infra', '7'],
-    run: (targetPath) => {
-      return runTsGate('gate-7', targetPath);
+    run: (targetPath, opts) => {
+      return runTsGate('gate-7', targetPath, opts);
     },
   },
   '8': {
     name: 'Secret Scanning',
     description: 'gitleaks secret and credential detection',
     aliases: ['secrets', 'secret', '8'],
-    run: (targetPath) => {
-      return runTsGate('gate-8', targetPath);
+    run: (targetPath, opts) => {
+      return runTsGate('gate-8', targetPath, opts);
     },
   },
   // Numbering follows the HOOK, which is where gates actually execute (#677).
@@ -711,8 +742,8 @@ const GATE_REGISTRY = {
     name: 'SAST Security',
     description: 'semgrep static application security testing',
     aliases: ['sast', 'semgrep', '10'],
-    run: (targetPath) => {
-      return runTsGate('gate-9', targetPath);
+    run: (targetPath, opts) => {
+      return runTsGate('gate-9', targetPath, opts);
     },
   },
   '11': {
@@ -761,7 +792,7 @@ const GATE_REGISTRY = {
     description: 'Comprehensive Python environment diagnostics',
     aliases: ['python-health', 'py-health'],
     run: (targetPath) => {
-      return runTsGate('python-health', targetPath);
+      return runTsGate('python-health', targetPath, opts);
     },
   },
   'test-layers': {
@@ -769,7 +800,7 @@ const GATE_REGISTRY = {
     description: 'Report test distribution across unit/integration/e2e layers',
     aliases: ['test-layers', 'layers', 'test-analytics'],
     run: (targetPath) => {
-      return runTsGate('test-layers', targetPath);
+      return runTsGate('test-layers', targetPath, opts);
     },
   },
   'pbt': {
@@ -777,7 +808,7 @@ const GATE_REGISTRY = {
     description: 'Detect PBT framework usage and report coverage',
     aliases: ['pbt', 'pbt-detect', 'property-based-testing'],
     run: (targetPath) => {
-      return runTsGate('pbt-detect', targetPath);
+      return runTsGate('pbt-detect', targetPath, opts);
     },
   },
 };
@@ -1436,4 +1467,4 @@ module.exports = { writeAllModeFileList, removeFileList, buildFileSourceLines, f
   // written for never ran -- and the unit tests it defers to assert the pieces
   // separately, which is precisely the seam this case covers. Both are pure
   // string builders with no side effects, so exporting them costs nothing.
-  buildPreamble, buildFileSourceLines };
+  buildPreamble, buildFileSourceLines, buildTsGateEnv };
