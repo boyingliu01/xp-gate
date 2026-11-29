@@ -107,6 +107,35 @@ run_gate() {
   esac
 }
 
+@test "AC-838-05: a validator that SUCCEEDS is not failed for writing to stderr" {
+  # Delphi round-1 (feasibility seat): the exit-0 branch treated any captured
+  # output as a failure, so a validator emitting a deprecation warning on stderr
+  # over VALID yaml was counted as "NOT CHECKED". Measured: "yaml validator
+  # reported: DeprecationWarning: ..." plus a misleading "Install PyYAML".
+  #
+  # The exit status is the verdict. stderr on a successful run is noise, and
+  # conflating noise with failure makes the check cry wolf on a healthy machine --
+  # which teaches people to ignore it, the same cost as reporting a pass over a
+  # real defect.
+  cat > "$STUBDIR/python3" <<'STUB'
+#!/usr/bin/env bash
+if [ "$1" = "-c" ]; then echo "DeprecationWarning: x" >&2; exit 0; fi
+exec /usr/bin/python3 "$@"
+STUB
+  chmod +x "$STUBDIR/python3"
+  printf 'a: [1, 2]\n' > good.yaml
+  git add good.yaml
+  run_gate "$STUBDIR"
+  case "$output" in
+    *"NOT CHECKED"*)
+      echo "a successful validator was reported as NOT CHECKED because it wrote"
+      echo "to stderr:"
+      printf '%s\n' "$output"
+      false
+      ;;
+  esac
+}
+
 @test "AC-838-03 anti-vacuity: a working validator still passes clean YAML" {
   # If PyYAML is genuinely absent there is nothing to assert here: the whole
   # point of the fix is that this machine then reports "cannot validate", not
