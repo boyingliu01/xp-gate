@@ -2251,6 +2251,26 @@ else
     GATE_5_STATUS="SKIP"
     xp_gate_detail_append GATE_5_DETAIL "tests_not_run: no adapter executed for this change set"
   fi
+  # #800: TESTS_SKIPPED was consumed ONLY by the coverage stage, so an adapter
+  # that declined to run (no test runner installed) still let the epilogue's
+  # "empty status means PASS" default record a PASS. Measured 2026-11-29 on a
+  # repo with no vitest:
+  #
+  #     SKIP - No test runner installed locally (node_modules/.bin has no vitest or jest)
+  #     Gate 5: Tests + Coverage    PASS (coverage: N/A%)
+  #
+  # The body printed the skip and the report said pass -- the verdict channel
+  # dropped it. A skip is now carried into the gate's own status, with the
+  # adapter's own sentence as the reason instead of a bare SKIP.
+  #
+  # Guarded on an EMPTY status so a language that really measured something
+  # still speaks for the gate: this demotes the silent default, it does not
+  # overwrite a verdict.
+  if [ "${TESTS_SKIPPED:-false}" = "true" ] && [ "${TESTS_RAN_ANY:-false}" != "true" ] \
+     && [ -z "${GATE_5_STATUS:-}" ]; then
+    GATE_5_STATUS="SKIP"
+    xp_gate_detail_append GATE_5_DETAIL "tests_skipped: no test runner produced a result for this change set"
+  fi
 
   if [ -n "${DELEGATED_LANGS:-}" ]; then
     GATE_5_STATUS="SKIP"

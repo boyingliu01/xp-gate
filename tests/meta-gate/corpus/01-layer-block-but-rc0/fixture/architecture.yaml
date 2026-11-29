@@ -1,0 +1,8 @@
+# Planted defect: domain imports a layer its forbiddenImports denies.
+layers:
+  domain:
+    patterns: ["src/domain/**"]
+    allowedImports: ["shared"]
+    forbiddenImports: ["shared"]
+  shared:
+    patterns: ["src/shared/**"]

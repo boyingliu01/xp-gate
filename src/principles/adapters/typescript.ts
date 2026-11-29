@@ -1,3 +1,4 @@
+import { bodyBraceAfterTypeAnnotation, matchingBrace } from './function-body';
 import { BaseAdapter } from './base';
 import { maskLiterals } from './typescript-mask';
 import { Adapter } from '../types';
@@ -95,7 +96,12 @@ function findBodyBrace(masked: string, parenIndex: number): number {
   let i = end;
   while (i < masked.length) {
     const c = masked[i];
-    if (isBodyBraceAt(c, depth)) return i;
+    if (isBodyBraceAt(c, depth)) {
+      // #754: a '{' here may be a RETURN TYPE annotation rather than the body.
+      // See function-body.ts for why that is decidable without a type checker.
+      const body = bodyBraceAfterTypeAnnotation(masked, i);
+      return body !== -1 ? body : i;
+    }
     if (isHeaderTerminator(c, depth)) return -1;
     const stepped = stepDepth(masked, c, i, depth);
     depth = stepped.depth;
@@ -103,6 +109,7 @@ function findBodyBrace(masked: string, parenIndex: number): number {
   }
   return -1;
 }
+
 
 /**
  * Whether this character IS the function's body brace.
@@ -570,8 +577,28 @@ const ARROW_HEAD = /^\s*(?::[^=]+)?=>/;
  * and treating it as a block would measure a body that does not exist.
  */
 function blockBodyOpen(masked: string, afterParams: number): number {
-  const braceAfter = masked.indexOf('{', afterParams);
+  // #754: the first '{' after the parameters may belong to a RETURN TYPE
+  // ANNOTATION (`(a: string): { x: number } => { ... }`), not to the block body.
+  // The old form took `indexOf('{')` and then required `=> {` in the slice before
+  // it -- with the annotation's brace as the candidate, the slice ends at the
+  // annotation's '{', the test fails, and the function is recorded as a CONCISE
+  // body: length 1, code "", no nesting. Measured 2026-11-29 on an annotated
+  // arrow: name=build length=1 code="".
+  //
+  // The annotation is closed before `=>`, so skipping it and re-testing finds the
+  // real block. A concise body that RETURNS an object literal is `=> ({ ... })`,
+  // which has a '(' before the brace and still fails the `=> {` test -- that
+  // distinction is preserved.
+  let braceAfter = masked.indexOf('{', afterParams);
   if (braceAfter === -1) return -1;
+  if (!/^\s*(?::[^=]+)?=>\s*\{/.test(masked.substring(afterParams, braceAfter + 1))) {
+    const close = matchingBrace(masked, braceAfter);
+    if (close !== -1) {
+      const retry = masked.indexOf('{', close + 1);
+      if (retry === -1) return -1;
+      braceAfter = retry;
+    }
+  }
   const isBlockBody = /^\s*(?::[^=]+)?=>\s*\{/.test(masked.substring(afterParams, braceAfter + 1));
   return isBlockBody ? braceAfter : -1;
 }
