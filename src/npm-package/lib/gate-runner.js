@@ -791,7 +791,7 @@ const GATE_REGISTRY = {
     name: 'Python Environment Health',
     description: 'Comprehensive Python environment diagnostics',
     aliases: ['python-health', 'py-health'],
-    run: (targetPath) => {
+    run: (targetPath, opts) => {
       return runTsGate('python-health', targetPath, opts);
     },
   },
@@ -799,7 +799,7 @@ const GATE_REGISTRY = {
     name: 'Test Layer Analytics',
     description: 'Report test distribution across unit/integration/e2e layers',
     aliases: ['test-layers', 'layers', 'test-analytics'],
-    run: (targetPath) => {
+    run: (targetPath, opts) => {
       return runTsGate('test-layers', targetPath, opts);
     },
   },
@@ -807,7 +807,7 @@ const GATE_REGISTRY = {
     name: 'Property-Based Testing Detection',
     description: 'Detect PBT framework usage and report coverage',
     aliases: ['pbt', 'pbt-detect', 'property-based-testing'],
-    run: (targetPath) => {
+    run: (targetPath, opts) => {
       return runTsGate('pbt-detect', targetPath, opts);
     },
   },

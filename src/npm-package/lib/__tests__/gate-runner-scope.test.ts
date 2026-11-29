@@ -25,6 +25,10 @@
  */
 import { describe, it, expect } from 'vitest';
 
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
 import { buildTsGateEnv } from '../gate-runner';
 
 describe('TypeScript gate scope negotiation', () => {
@@ -53,5 +57,30 @@ describe('TypeScript gate scope negotiation', () => {
     // function must not overwrite a decision the caller already made.
     const env = buildTsGateEnv({ scope: 'all' }, {});
     expect(env.GATE_SCOPE).toBe('all');
+  });
+});
+
+describe('every TS gate handler can receive the scope', () => {
+  it('AC-820-05: a handler that passes opts must DECLARE it', () => {
+    // Found by walkthrough review of this very change: three handlers were
+    // rewritten from `(targetPath)` to `runTsGate(..., opts)` without adding the
+    // parameter. `node --check` passes -- it validates syntax, not scope -- and
+    // the unit cases above exercise buildTsGateEnv as a PURE function, so nothing
+    // executed the closures. At runtime each of those gates would throw
+    // ReferenceError: opts is not defined, turning three working gates into
+    // crashes.
+    //
+    // Reading the source is the only way to pin this without invoking every gate
+    // against a real repository, and the property is structural: a reference to
+    // `opts` inside a handler whose parameter list omits it can never work.
+    const here = dirname(fileURLToPath(import.meta.url));
+    const src = readFileSync(join(here, '..', 'gate-runner.js'), 'utf8');
+    const offenders: string[] = [];
+    const re = /run:\s*\(([^)]*)\)\s*=>\s*\{([^}]*runTsGate\([^)]*opts\)[^}]*)\}/g;
+    for (const m of src.matchAll(re)) {
+      const params = m[1] ?? '';
+      if (!/\bopts\b/.test(params)) offenders.push(params);
+    }
+    expect(offenders).toEqual([]);
   });
 });
