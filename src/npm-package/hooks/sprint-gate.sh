@@ -219,19 +219,22 @@ read_sprint_age_days() {
   if [ -z "$started" ] || [ "$started" = "null" ]; then
     started=$(json_extract "$SPRINT_STATE_JSON" '.updated_at // ""' 2>/dev/null || echo "")
   fi
-  if [ -z "$started" ] || [ "$started" = "null" ]; then
-    echo ""
-    return
-  fi
-  # Portable ISO-8601 -> epoch. GNU date first, BSD date second, node last; if
-  # all fail the age is unknown and the caller must not invent one.
+  # Portable ISO-8601 -> epoch. GNU date first, BSD date second, node last.
   local epoch=""
-  epoch=$(date -u -d "$started" +%s 2>/dev/null || true)
-  if [ -z "$epoch" ]; then
-    epoch=$(date -u -j -f "%Y-%m-%dT%H:%M:%SZ" "$started" +%s 2>/dev/null || true)
+  if [ -n "$started" ] && [ "$started" != "null" ]; then
+    epoch=$(date -u -d "$started" +%s 2>/dev/null || true)
+    if [ -z "$epoch" ]; then
+      epoch=$(date -u -j -f "%Y-%m-%dT%H:%M:%SZ" "$started" +%s 2>/dev/null || true)
+    fi
+    if [ -z "$epoch" ] && command -v node >/dev/null 2>&1; then
+      epoch=$(node -e "const t=Date.parse(process.argv[1]);if(Number.isFinite(t))process.stdout.write(String(Math.floor(t/1000)))" "$started" 2>/dev/null || true)
+    fi
   fi
-  if [ -z "$epoch" ] && command -v node >/dev/null 2>&1; then
-    epoch=$(node -e "const t=Date.parse(process.argv[1]);if(Number.isFinite(t))process.stdout.write(String(Math.floor(t/1000)))" "$started" 2>/dev/null || true)
+  # #865: legacy state files carry no timestamps at all. The file's mtime is the
+  # last sign of life we have; without this fallback every such file reads as
+  # "age unknown", which the gate then treats as fresh. GNU stat, then BSD stat.
+  if [ -z "$epoch" ]; then
+    epoch=$(stat -c %Y "$SPRINT_STATE_JSON" 2>/dev/null || stat -f %m "$SPRINT_STATE_JSON" 2>/dev/null || true)
   fi
   if [ -z "$epoch" ]; then
     echo ""
@@ -267,6 +270,18 @@ if [ "$MODE" = "pre-commit" ]; then
 
   # Phase >= 1 means PLAN is completed — delphi-review must be APPROVED
   if [ "$PHASE" -ge 1 ] 2>/dev/null; then
+    # #865: staleness is judged BEFORE the approval check. Whether a sprint was
+    # abandoned has nothing to do with whether it was approved; judging it only
+    # after approval meant an abandoned sprint without a delphi file was hard-
+    # denied forever, and the STALE skip was unreachable for it.
+    SPRINT_STATUS=$(read_sprint_status)
+    SPRINT_AGE_DAYS=$(read_sprint_age_days)
+    if [ "$SPRINT_STATUS" = "in_progress" ] && [ -n "$SPRINT_AGE_DAYS" ] \
+       && [ "$SPRINT_AGE_DAYS" -ge "$SPRINT_STALE_DAYS" ] 2>/dev/null; then
+      echo "{\"decision\":\"skip\",\"reason\":\"STALE SPRINT: status=in_progress for ${SPRINT_AGE_DAYS} days (threshold ${SPRINT_STALE_DAYS}) — not certifying it. Finish it (sprint-flow close) or clear .sprint-state/sprint-state.json\"}"
+      exit 0
+    fi
+
     # Check if delphi-reviewed.json exists
     if [ ! -f "$APPROVED_FILE" ]; then
       echo '{"decision":"deny","reason":"delphi-review not APPROVED. Complete Phase 1 before committing code changes."}'
@@ -292,20 +307,8 @@ if [ "$MODE" = "pre-commit" ]; then
       exit 1
     fi
 
-    # #551: staleness. A sprint left at status=in_progress past the threshold is
-    # abandoned, not validated -- reporting PASS for it means the gate cannot
-    # distinguish an advancing sprint from a forgotten one, and it injects
-    # ancient phase_history into every unrelated commit's audit trail. SKIP is
-    # the honest answer: the gate declines to certify a sprint nobody is
-    # driving, without blocking work that has nothing to do with it.
-    SPRINT_STATUS=$(read_sprint_status)
-    SPRINT_AGE_DAYS=$(read_sprint_age_days)
-    if [ "$SPRINT_STATUS" = "in_progress" ] && [ -n "$SPRINT_AGE_DAYS" ] \
-       && [ "$SPRINT_AGE_DAYS" -ge "$SPRINT_STALE_DAYS" ] 2>/dev/null; then
-      echo "{\"decision\":\"skip\",\"reason\":\"STALE SPRINT: status=in_progress for ${SPRINT_AGE_DAYS} days (threshold ${SPRINT_STALE_DAYS}) — not certifying it. Finish it (sprint-flow close) or clear .sprint-state/sprint-state.json\"}"
-      exit 0
-    fi
-
+    # #551: a stale in_progress sprint was already handled above (before the
+    # approval check, #865). Reaching here means it is fresh or not in_progress.
     # All checks passed. Name the age so "validated" is not an unconditional
     # claim: a 29-day-old sprint under a 30-day threshold is a very different
     # situation from one opened today, and the log should say which it is.
