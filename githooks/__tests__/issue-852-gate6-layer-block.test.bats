@@ -170,6 +170,50 @@ run_gate_6() {
   }
 }
 
+@test "AC-852-05: an UNKNOWN status is not silently treated as non-blocking" {
+  # Delphi round-1 (2 of 3 experts): the mapping was `case ... FAIL) return 1; *)
+  # return 0`. The `*` arm makes every FUTURE status non-blocking by default, so
+  # adding a status that should block -- or a typo in an existing assignment --
+  # would silently reopen the fail-open this issue closed.
+  #
+  # The contract is that the blocking states are ENUMERATED and anything else is
+  # reported rather than assumed safe.
+  local mapping
+  # Anchored to the case's own `esac` at column 0: the arms contain indented
+  # lines and a non-anchored range stops at the first `esac`-like text, which
+  # truncates the mapping before the combined `PASS|WARN|SKIP` arm.
+  mapping=$(awk '/^case "\$GATE_6_STATUS" in/{f=1} f{print} f&&/^esac/{exit}' "$ENTRY")
+  [ -n "$mapping" ] || { echo "the status-to-return mapping is gone"; false; }
+  # Every status the file can assign is accounted for explicitly.
+  # A status is enumerated when its name appears as a case PATTERN (`PASS)`,
+  # `PASS|WARN)`, ...). Matching on the name plus a following `)` or `|` accepts
+  # both the one-per-arm and the combined-arm spellings.
+  local st
+  for st in PASS FAIL WARN SKIP; do
+    if ! printf '%s\n' "$mapping" | grep -qE "(^|[ |])${st}[)|]"; then
+      echo "status $st is not enumerated in the return mapping:"
+      printf '%s\n' "$mapping"
+      false
+    fi
+  done
+  # ...and a non-status value must not fall through to "everything is fine".
+  case "$mapping" in
+    *"*)"*) 
+      # A catch-all is allowed only if it does NOT return 0 unconditionally:
+      # it has to distinguish "declined" from "unrecognised".
+      case "$mapping" in
+        *"UNRECOGNISED"*|*"UNKNOWN"*|*"unrecognised"*|*"unknown"*) : ;;
+        *)
+          echo "the catch-all arm treats an unrecognised status as non-blocking,"
+          echo "so a future status (or a typo) reopens the fail-open:"
+          printf '%s\n' "$mapping"
+          false
+          ;;
+      esac
+      ;;
+  esac
+}
+
 @test "AC-852-04 anti-vacuity: a clean layer tree still returns 0" {
   # Without this the fix could be "always return 1", which would block every
   # commit and pass the three cases above.

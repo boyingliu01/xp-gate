@@ -174,6 +174,22 @@ LAYER_TSV=$(awk '
     else if (body ~ /^allowedImports:/   || body ~ /^allowed_imports:/)   { allowed   = list_value("allowed", substr(body, index(body, ":") + 1)) }
     else if (body ~ /^forbiddenImports:/ || body ~ /^forbidden_imports:/) { forbidden = list_value("forbidden", substr(body, index(body, ":") + 1)) }
     else if (listkey != "" && body ~ /^- /) { append_item(listkey, body) }
+    # #785 follow-up (Delphi round 1, two experts independently): ANY other line
+    # ends the block sequence. Without this, an unrecognised key -- `notes:`,
+    # `description:`, a field added later -- left `listkey` pointing at the list
+    # above, and the items under that key were appended to it.
+    #
+    # Measured 2026-08-30 before the fix: `allowedImports:` block list followed by
+    # `notes:` + `- shared` silently added `shared` to the allow-list. Silent in
+    # that direction, and a DENIAL in the other, which is the worse half: a
+    # comment holding in a block list could deny an import that nobody forbade.
+    #
+    # Reset rather than "only when the line is not an item": an item belongs to
+    # the key that IMMEDIATELY precedes it, and a blank line or a comment between
+    # them ends the sequence in YAML too. (Blank and comment lines are skipped
+    # before this block, so they do not reset -- matching YAML, where they are
+    # not significant.)
+    else if (body ~ /^[A-Za-z0-9_-]+:/) { listkey = "" }
   }
   END { flush() }
 ' "$LAYER_CONFIG" 2>/dev/null)
