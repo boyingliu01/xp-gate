@@ -358,7 +358,17 @@ function blankSpans(text: string, spans: Array<[number, number]>): string {
  * access, so that one case is allowed through by a second alternative placed
  * inside the same lookbehind. `(?<![^.]\.)` states it directly: reject a dot
  * unless what precedes that dot is itself a dot. Everything else about the
- * property rule is unchanged -- `obj.expand()` still does not count.
+ * property rule is unchanged -- `obj.expand()` still does not count, and
+ * `obj?.expand()` does not either (`?` is the preceding character, so the
+ * lookbehind still rejects the dot).
+ *
+ * KNOWN LIMIT, accepted deliberately: `a..expand()` -- two dots, i.e. a syntax
+ * error the compiler rejects -- is read as a use. Distinguishing it would need a
+ * third lookbehind that excludes a dot preceded by a non-dot, which costs
+ * nothing at runtime but adds a branch nobody can read. A lint rule reporting
+ * "unused import" over code that cannot compile helps no one; the compiler has
+ * already said the useful thing. Recorded here because a walkthrough raised it
+ * twice, and an accepted limit should not be rediscovered as a defect.
  */
 function isReferenced(name: string, body: string): boolean {
   const escaped = name.replace(/\$/g, '\\$');

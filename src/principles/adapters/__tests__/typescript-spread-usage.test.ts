@@ -90,6 +90,15 @@ describe('unused-imports and spread calls', () => {
     expect(usageOf(withImport(['declare const obj: Record<string, (x: number) => void>;', 'export function run() {', '  obj.expand(1);', '}'])).expand).toBe(false);
   });
 
+  it('AC-864-05: optional chaining is still a property access, not a use', () => {
+    // Raised twice in walkthrough payload B (technical seat): "the char before dot
+    // is `?` (not `.`), so the lookbehind passes". The claim is about `(?<![^.]\.)`
+    // alone; applied to `obj?.expand` the character before the dot is `?`, the
+    // second lookbehind rejects the dot, and the name is not counted. Measured and
+    // pinned here so the next reader does not have to re-derive it.
+    expect(usageOf(withImport(['declare const obj: Record<string, (x: number) => void>;', 'export function run() {', '  obj?.expand(1);', '}'])).expand).toBe(false);
+  });
+
   it('AC-864-03 anti-vacuity: plain calls and bare references still count', () => {
     const usage = usageOf(
       [
