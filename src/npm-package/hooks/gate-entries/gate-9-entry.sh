@@ -476,7 +476,15 @@ case "$GATE_9_STATUS" in
   # GATE_9_UNVERIFIED is already computed for the PASS note above and the journal;
   # the SKIP line was the one place it still went unsaid.
   SKIP)
-    if [ -n "${GATE_9_UNVERIFIED:-}" ]; then
+    # Two different sentences, because they answer different questions.
+    #
+    # `no_change_needing_build_integrity` is the JOURNAL reason stamped below when
+    # the change set carries no language this gate builds -- it must be present, and
+    # it must be machine-readable. It is not a list of languages, though, so printing
+    # it after "no build-integrity half for:" claimed that a language named
+    # `no_change_needing_build_integrity` went unchecked. The reader gets plain
+    # English; the journal keeps the token.
+    if [ -n "${GATE_9_UNVERIFIED:-}" ] && [ "$GATE_9_UNVERIFIED" != "no_change_needing_build_integrity" ]; then
       echo "⏭️  Gate 9 skipped in ${GATE_9_DURATION}s — no build-integrity half for: ${GATE_9_UNVERIFIED}"
     else
       echo "⏭️  Gate 9 skipped in ${GATE_9_DURATION}s (nothing was verified)"

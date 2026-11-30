@@ -53,10 +53,16 @@ _run_gate9() {
   # both markers present, and a build-integrity script it can find. Creating them
   # is cheaper and more honest than stubbing three existence checks, and it means
   # the test exercises the real branch condition.
-  mkdir -p "$BATS_TEST_TMPDIR/proj"
+  mkdir -p "$BATS_TEST_TMPDIR/proj/src/build-integrity"
   : > "$BATS_TEST_TMPDIR/proj/package.json"
   : > "$BATS_TEST_TMPDIR/proj/tsconfig.json"
-  : > "$BATS_TEST_TMPDIR/proj/gate-10.ts"
+  # The gate looks for the checker at `$PROJECT_ROOT/src/build-integrity/gate-10.ts`
+  # FIRST and falls back to `.xp-gate/modules/` and `$HOME/.config/xp-gate/modules/`.
+  # Creating only `proj/gate-10.ts` matched none of them, so on a machine WITHOUT a
+  # global install (CI) GATE_9_SCRIPT stayed empty and the gate took the SKIP branch
+  # -- the test then failed for "it did not BLOCK" on a gate that never looked. It
+  # passed locally only because this developer machine has the global copy.
+  : > "$BATS_TEST_TMPDIR/proj/src/build-integrity/gate-10.ts"
   (
     set -u
     cd "$BATS_TEST_TMPDIR/proj" || exit 1
@@ -65,7 +71,7 @@ _run_gate9() {
     PROJECT_LANG="typescript"
     PROJECT_LANGS="typescript"
     DOCS_ONLY_COMMIT=false
-    GATE_9_SCRIPT="$BATS_TEST_TMPDIR/proj/gate-10.ts"
+    GATE_9_SCRIPT="$BATS_TEST_TMPDIR/proj/src/build-integrity/gate-10.ts"
     PROJECT_ROOT="$BATS_TEST_TMPDIR/proj"
     GATE_9_PROJECT_ROOT="$BATS_TEST_TMPDIR/proj"
 
@@ -124,7 +130,10 @@ _run_gate9() {
   body=$(awk '/^GATE_9_STATUS="SKIP"$/{last=NR} END{print last}' "$ENTRY")
   [ -n "$body" ] || { echo "no aggregation reset found"; false; }
   local agg
-  agg=$(awk -v n="$body" 'NR>=n && NR<=n+70' "$ENTRY")
+  # The window covers the aggregation block. It was 70 lines; the SKIP-reporting
+  # comment above it grew, which pushed the final `return` past the edge and failed
+  # this case for a reason that had nothing to do with the aggregation.
+  agg=$(awk -v n="$body" 'NR>=n && NR<=n+90' "$ENTRY")
 
   printf '%s' "$agg" | grep -q 'GATE_9_TS_STATUS" = "BLOCK"' || {
     echo "the aggregation does not consider the TypeScript half:"
