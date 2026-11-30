@@ -683,9 +683,35 @@ function handleAuditStats(auditPath) {
     printStatsTable(stats);
     printAnomalies(evalGateAuditModule('m.computeAnomalies()'));
     printSkipReasons(evalGateAuditModule('m.computeSkipReasons()'));
+    printSkipPassedViolations(evalGateAuditModule('m.replaySkipPassedViolations()'));
   } catch (err) {
     console.error('Error computing stats:', err.message);
     process.exit(1);
+  }
+}
+
+/**
+ * Print rows that recorded "SKIP" and "passed" together (#866).
+ *
+ * The three tables above answer "how often did each gate run" and "why did it
+ * skip". Neither can show that a row CONTRADICTS ITSELF, because `passed` counts a
+ * skip as a pass by design -- the retry streak reads it. So the contradiction had
+ * no place to surface, and 4529 of them sat in this repository's journal.
+ *
+ * Reported as a count per gate, not per row: the useful question is which gates
+ * produce them, and a 4529-line listing buries that.
+ */
+function printSkipPassedViolations(result) {
+  const found = result && Array.isArray(result.violations) ? result.violations.length : 0;
+  console.log('\nSelf-contradictory rows (gate_status=SKIP with passed=true):');
+  if (found === 0) {
+    console.log('  none — every SKIP row that recorded a verdict recorded it as not-passed.');
+    return;
+  }
+  console.log(`  ${found} of ${result.total} row(s). These say "nothing was checked" and`);
+  console.log('  "this passed" at once; `passed` counts both, so no pass rate shows it.');
+  for (const g of result.byGate) {
+    console.log(`  ${String(g.count).padStart(6)}  ${g.gate_id}`);
   }
 }
 
