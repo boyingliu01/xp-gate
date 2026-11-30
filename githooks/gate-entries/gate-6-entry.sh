@@ -900,7 +900,7 @@ record_gate_audit "gate-6" "architecture-boy-scout" "$GATE_6_STATUS" "${BS_BLOCK
 # `*) return 0` made every FUTURE status non-blocking by default: a new status
 # that should block, or a typo in an existing assignment, would silently reopen
 # the fail-open this change closed. Enumerating means adding a status cannot pass
-# silently -- the unrecognised arm below reports instead of assuming safety.
+# silently -- the unrecognised arm below BLOCKS instead of assuming safety.
 case "$GATE_6_STATUS" in
   FAIL) return 1 ;;
   PASS|WARN|SKIP) return 0 ;;
