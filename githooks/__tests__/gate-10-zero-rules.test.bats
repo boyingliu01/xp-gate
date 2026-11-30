@@ -147,6 +147,14 @@ DRIVER
   sed -i "s|__WORK__|$work|g" "$work/drive.sh"
   mkdir -p "$work/nohome"
   cp "$SCRIPT" "$work/gate-10.sh"
+  # The gate refuses to grade an unknown population: it sources
+  # githooks/lib/file-classifier.sh to decide which changed files are source, and
+  # without it prints "source classifier missing ... refusing to grade" and stops
+  # -- which is the honest behaviour, and it meant this case measured that refusal
+  # instead of the zero-rules verdict it is about. The hook chain always provides
+  # the lib, so the fixture does too.
+  mkdir -p "$work/lib"
+  cp "$REPO/githooks/lib/file-classifier.sh" "$work/lib/file-classifier.sh"
 
   run bash "$work/drive.sh"
   [[ "$output" == *"STATUS=SKIP"* ]] || {
