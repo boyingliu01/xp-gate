@@ -7454,3 +7454,57 @@ specification:
         - id: AC-870-03
           criteria: 仅含 ASCII 的变更不受影响（反空转）
           test_type: unit
+
+    # ============================================================
+    # REQ-866: SKIP 与 passed 的互斥必须被断言，而不只是被存储
+    # ============================================================
+    - id: REQ-866
+      description: 记录为 SKIP 的行不得同时声称通过，且该矛盾可被回放发现
+      priority: high
+      acceptance_criteria:
+        - id: AC-866-01
+          criteria: SKIP 且 passed=true 的行被报告为违规并带上位置
+          test_type: unit
+        - id: AC-866-02
+          criteria: 干净日志产生零违规（反空转）
+          test_type: unit
+        - id: AC-866-03
+          criteria: 缺少 gate_status 的历史行不被指控
+          test_type: unit
+        - id: AC-866-04
+          criteria: 回放按门禁分组并按条数降序
+          test_type: unit
+        - id: AC-866-05
+          criteria: 日志不存在时报告 0 而非抛错
+          test_type: unit
+
+    # ============================================================
+    # REQ-851: Gate 12 的 WARN 必须在报告里说明原因
+    # ============================================================
+    - id: REQ-851
+      description: 质量报告的 gate-12 对象必须携带触发的卫生规则，而非只有状态与工具名
+      priority: high
+      acceptance_criteria:
+        - id: AC-851-01
+          criteria: 报告的 gate-12 对象含 reason 字段且由 GATE_12_DETAIL 供给
+          test_type: unit
+        - id: AC-851-02
+          criteria: status 仍来自 GATE_12_STATUS（反空转，防止硬编码 WARN）
+          test_type: unit
+
+    # ============================================================
+    # REQ-879: Anthropic 密钥必须是发现（且该能力被钉住）
+    # ============================================================
+    - id: REQ-879
+      description: gitleaks 必须把 Anthropic API 密钥报为发现，且既有规则不因此失效
+      priority: critical
+      acceptance_criteria:
+        - id: AC-879-01
+          criteria: 磁盘上的 Anthropic 密钥被报告，issue 报告的形状也在覆盖范围内
+          test_type: integration
+        - id: AC-879-02
+          criteria: 仅提到前缀的正文不被误报（反空转）
+          test_type: integration
+        - id: AC-879-03
+          criteria: 既有内置规则仍然触发
+          test_type: integration
