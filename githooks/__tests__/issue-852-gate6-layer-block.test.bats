@@ -197,16 +197,26 @@ run_gate_6() {
     fi
   done
   # ...and a non-status value must not fall through to "everything is fine".
+  #
+  # Delphi payload-A round 5, TWO of three seats, independently: an enforcement
+  # gate that meets a status it does not recognise must FAIL CLOSED. Returning 0
+  # with only a warning is the same fail-open this issue closed, restored for
+  # every status somebody adds later. The four statuses the file can produce are
+  # enumerated above, so "unknown" means the code and the mapping have diverged --
+  # which is a reason to stop the commit, not to wave it through.
   case "$mapping" in
     *"*)"*) 
       # A catch-all is allowed only if it does NOT return 0 unconditionally:
       # it has to distinguish "declined" from "unrecognised".
-      case "$mapping" in
-        *"UNRECOGNISED"*|*"UNKNOWN"*|*"unrecognised"*|*"unknown"*) : ;;
+      # The catch-all must BLOCK. A named warning that still returns 0 is the
+      # shape the seats called out: it reads as diligence and behaves as a pass.
+      local arm
+      arm=$(printf '%s\n' "$mapping" | awk '/\*\)/{f=1} f{print} f&&/;;/{exit}')
+      case "$arm" in
+        *"return 1"*|*"return 2"*) : ;;
         *)
-          echo "the catch-all arm treats an unrecognised status as non-blocking,"
-          echo "so a future status (or a typo) reopens the fail-open:"
-          printf '%s\n' "$mapping"
+          echo "the catch-all arm does not block; an unrecognised status passes:"
+          printf '%s\n' "$arm"
           false
           ;;
       esac
