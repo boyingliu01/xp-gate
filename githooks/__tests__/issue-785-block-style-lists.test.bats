@@ -145,6 +145,77 @@ YAML
   }
 }
 
+@test "AC-785-06: a block list survives a nested map after it" {
+  # Delphi payload-A round 5 (technical seat, HIGH): "resetting listkey on ANY
+  # unknown key line violates YAML semantics for nested maps". The seat inferred
+  # that from the rule; this case checks the BEHAVIOUR. A nested map under an
+  # unrecognised key must neither swallow the block list above it nor let its own
+  # items leak into it.
+  cat > architecture.yaml <<'YAML'
+layers:
+  domain:
+    patterns: ["src/domain/**"]
+    allowedImports:
+      - shared
+    meta:
+      owner: team-a
+  shared:
+    patterns: ["src/shared/**"]
+YAML
+  run_checker
+  [ "$status" -eq 0 ] || {
+    echo "a block list stopped working because a nested map followed it:"
+    printf '%s\n' "$output"
+    false
+  }
+}
+
+@test "AC-785-07: an item nested under another key does not leak into a list" {
+  # The leak direction the seats worried about: `meta: notes: - shared` must not
+  # reach `forbiddenImports`, which is left EMPTY on purpose so the leak would be
+  # observable as a false denial.
+  cat > architecture.yaml <<'YAML'
+layers:
+  domain:
+    patterns: ["src/domain/**"]
+    allowedImports: ["shared"]
+    forbiddenImports:
+    meta:
+      notes:
+        - shared
+  shared:
+    patterns: ["src/shared/**"]
+YAML
+  run_checker
+  [ "$status" -eq 0 ] || {
+    echo "a note nested under an unrelated key was read as a forbiddenImports item:"
+    printf '%s\n' "$output"
+    false
+  }
+}
+
+@test "AC-785-08: each layer's block lists stay with their own layer" {
+  # Cross-record: two layers each using a block list. A parse that carries state
+  # between records would attribute shared's list to domain.
+  cat > architecture.yaml <<'YAML'
+layers:
+  domain:
+    patterns: ["src/domain/**"]
+    allowedImports:
+      - shared
+  shared:
+    patterns: ["src/shared/**"]
+    forbiddenImports:
+      - domain
+YAML
+  run_checker
+  [ "$status" -eq 0 ] || {
+    echo "block lists crossed layer records:"
+    printf '%s\n' "$output"
+    false
+  }
+}
+
 @test "AC-785-04 anti-vacuity: an empty block list still permits nothing" {
   #   allowedImports:
   #   shared:

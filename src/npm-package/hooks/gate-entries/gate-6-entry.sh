@@ -908,8 +908,17 @@ case "$GATE_6_STATUS" in
   # named loudly and still returns 0 only because the rest of the chain must run:
   # the report records the status verbatim, so the value reaches the reader
   # instead of being rounded to a verdict here.
-  *) echo "     ⚠️  [WARN:UNRECOGNISED_STATUS] Gate 6 produced status '${GATE_6_STATUS}' — not a known verdict."
-     return 0 ;;
+  # FAIL CLOSED. Two of three seats in Delphi payload-A round 5 argued this
+  # independently, and they were right: the four statuses this file can produce are
+  # enumerated above, so an unrecognised value means the verdict channel and the
+  # mapping have DIVERGED. Waving that through with a warning restores the very
+  # fail-open #852 closed, for every status somebody adds later.
+  #
+  # The warning that returned 0 was the dangerous shape: it reads as diligence and
+  # behaves as a pass.
+  *) echo "     ❌ [BLOCK:UNRECOGNISED_STATUS] Gate 6 produced status '${GATE_6_STATUS}' — not a known verdict."
+     echo "        The gate and its status mapping have diverged; refusing to score this run as clean."
+     return 1 ;;
 esac
 }
 
