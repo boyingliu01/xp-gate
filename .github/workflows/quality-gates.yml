@@ -824,6 +824,17 @@ jobs:
                 NEW_FILES=""
                 MODIFIED_FILES=""
                 for file in $CHANGED_FILES; do
+                  # The mutation corpus is DEFECT DATA: every fixture under
+                  # tests/meta-gate/corpus/ carries the violation a gate is being
+                  # asked to catch (a layer it must not cross, a function body that
+                  # is really a type). Boy Scout asks every new file to have zero
+                  # warnings, which those files cannot satisfy by construction --
+                  # and a corpus that had none would test nothing. Excluded here
+                  # rather than exempted there, because the requirement is not
+                  # lifted for them: they are not product code.
+                  case "$file" in
+                    tests/meta-gate/corpus/*) continue ;;
+                  esac
                   file_status=$(git diff --name-status HEAD^ HEAD -- $file 2>/dev/null)
                   if [[ $file_status == A* ]]; then
                     NEW_FILES="${NEW_FILES:+$NEW_FILES,}$file"
