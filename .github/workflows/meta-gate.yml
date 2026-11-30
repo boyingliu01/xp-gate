@@ -1,0 +1,68 @@
+# meta-gate — does the gate chain still SEE the defects it was built for? (#867)
+#
+# NIGHTLY, not per-PR, and that is deliberate:
+#   * each fixture runs the real pre-commit chain (13 gate bodies, ~1-3 min), so
+#     per-PR it would dominate the feedback loop for a check that is about the
+#     GATES, not about the change under review;
+#   * the corpus changes when a gate is fixed, not when application code changes;
+#   * #867 settled the execution parameters this way after the 12-language x
+#     14-gate matrix was rejected for flake risk and maintenance cost.
+#
+# A MISS is a gate that can no longer catch a defect class this repository has
+# already been bitten by. It is a regression in the safety net, which is why this
+# is a separate, visible job rather than a step buried in another one.
+
+name: Meta-Gate Recall
+
+on:
+  schedule:
+    - cron: '17 3 * * *'   # 03:17 UTC daily
+  # No workflow_dispatch inputs: CKV_GHA_7 forbids them, because a user-supplied
+  # parameter that reaches the build makes the output of a manual run
+  # unreproducible. The `--only` filter therefore stays a LOCAL tool; to re-check
+  # a single fixture on CI, run the whole corpus, which is what this job is for.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  meta-gate:
+    name: Gate recall against the defect corpus
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20.x'
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Self-test the judgement
+        # A runner whose verdict logic regressed would report every fixture as
+        # caught. This fails before any gate is executed.
+        run: node tests/meta-gate/run.mjs --self-test
+
+      - name: Run the defect corpus
+        env:
+          XP_GATE_NPX_PROBE: '0'
+        run: node tests/meta-gate/run.mjs
+
+      - name: Upload the verdict
+        if: always()
+        run: node tests/meta-gate/run.mjs --json > meta-gate-result.json || true
+
+      - name: Keep the result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: meta-gate-result
+          path: meta-gate-result.json
+          retention-days: 30

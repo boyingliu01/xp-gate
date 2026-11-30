@@ -42,6 +42,15 @@ teardown() {
 # semantics of the tool+args combination, a stub could not express them).
 require_real_semgrep() {
   command -v semgrep >/dev/null 2>&1 || skip "semgrep not installed"
+  # semgrep installed as a USER site package resolves its Python modules through
+  # $HOME. The fixture sets HOME to an empty directory on purpose (to isolate the
+  # rules cache), and under that HOME semgrep dies with ModuleNotFoundError before
+  # scanning anything -- so the gate reports "cannot run", not "no findings", and
+  # this test's assertion about findings could never hold. Detect it here rather
+  # than failing for an installation detail.
+  if ! HOME="$BATS_TEST_TMPDIR" semgrep --version >/dev/null 2>&1; then
+    skip "semgrep does not run under an isolated HOME (user-site install)"
+  fi
 }
 
 run_gate() {

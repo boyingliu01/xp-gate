@@ -823,12 +823,30 @@ fi
 # the gate failed while the journal claimed nothing was found.
 CC_ISSUES="${CC_VIOLATIONS:-${CC_WARNINGS:-0}}"
 # Shared verdict helpers (append-with-de-duplication, strongest-verdict rule).
-_GATE_STATUS_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" 2>/dev/null && pwd)/gate-status.sh"
+# Resolve the library from the CALLER's own directory, both absolute and relative.
+#
+# `cd "$(dirname "$BASH_SOURCE[0]")/../lib"` broke when the file was sourced by a RELATIVE
+# path from inside `githooks/`: `dirname ./gate-3.sh` is `.`, `/../lib` climbs to `/lib`,
+# the test fails, and `_GATE_STATUS_LIB` becomes the bare `/gate-status.sh` -- not readable,
+# so `xp_gate_detail_append` is never defined and every caller of it dies with
+# "command not found". Measured: 70 BATS failures from this one line.
+# Resolve the SOURCE DIRECTORY first, then look for lib/ next to it and above it.
+#
+# `dirname` alone is not enough: bats sources `.../githooks/./gate-3.sh`, whose dirname
+# is `.../githooks/.`, and `cd .../githooks/./../lib` then climbs to `.../lib` -- one
+# level too high. Normalising with `pwd` before joining fixes that, and the `../lib`
+# fallback covers a gate script that lives in adapters/.
+_GATE_STATUS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
+_GATE_STATUS_LIB=""
+for _gsc_try in "$_GATE_STATUS_DIR/lib/gate-status.sh" "$_GATE_STATUS_DIR/../lib/gate-status.sh"; do
+  if [ -r "$_gsc_try" ]; then _GATE_STATUS_LIB="$_gsc_try"; break; fi
+done
+unset _gsc_try
 if [ -r "$_GATE_STATUS_LIB" ]; then
   # shellcheck source=/dev/null
   . "$_GATE_STATUS_LIB"
 fi
-unset _GATE_STATUS_LIB
+unset _GATE_STATUS_DIR _GATE_STATUS_LIB
 
 # The audit detail must say WHY when the gate skipped.
 #
