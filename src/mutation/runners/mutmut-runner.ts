@@ -131,6 +131,40 @@ function removeCreated(pyprojectPath: string): void {
   }
 }
 
+/**
+ * Read the number following `emoji` on a progress line.
+ *
+ * Returns `[0]` when the emoji is absent -- mutmut omits a zero count, so absence is a
+ * MEASURED zero -- and `[null]` when it is present but not followed by a number, which
+ * means the line was not understood. The wrapper array is what makes the two cases
+ * distinguishable without the caller reintroducing a predicate.
+ *
+ * @param line one mutmut progress line
+ * @param emoji the marker to read after
+ * @returns a single-element tuple holding the count, or null when unreadable
+ */
+function countAfterMarker(line: string, emoji: string): [number | null] {
+  const at = line.indexOf(emoji);
+  if (at === -1) return [0];
+  const after = line.slice(at + emoji.length).match(/^\s*(\d+)/);
+  return [after === null ? null : parseInt(after[1], 10)];
+}
+
+/**
+ * The last line carrying a progress marker, or '' when there is none.
+ *
+ * mutmut repaints the same line, so the LAST one is the final state. Extracted from
+ * `parseEmojiProgress` so that method describes what the counts MEAN instead of how
+ * the line is located -- the two are unrelated, and together they exceeded the ratchet.
+ */
+function lastProgressLine(stdout: string): string {
+  const lines = stdout.split('\n');
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (lines[i].includes('🎉')) return lines[i];
+  }
+  return '';
+}
+
 export class MutmutRunner implements MutationRunner {
   readonly name = 'mutmut';
   readonly extensions = ['py'];
@@ -168,6 +202,11 @@ export class MutmutRunner implements MutationRunner {
   }
 
   async run(options: RunMutationOptions): Promise<MutationRunOutcome> {
+    // The availability probe must stay INLINE: the test harness wires its close
+    // listener from inside `isAvailable()`, so moving the `await` into a helper changed
+    // the order in which the fake child registered its listeners and ten cases failed
+    // with "finish() called before the runner registered a close listener". A refactor
+    // that changes when a call happens is not a refactor, whatever the ratchet says.
     if (this.route === 'unresolved' && this.platform === 'win32') {
       await this.isAvailable();
     }
@@ -179,29 +218,63 @@ export class MutmutRunner implements MutationRunner {
     const sourceDirs = this.extractUniqueDirs(options.files);
 
     const pyprojectPath = join(options.cwd, 'pyproject.toml');
-    // Backing up and writing are OUTSIDE the `finally` on purpose, and both are caught:
-    // a failure to prepare the workspace is a TOOL failure, and this module's contract is
-    // that tool failures arrive as an outcome with `error`, never as a rejected promise
-    // (a rejection reaches the caller's `catch` and reads as "no mutants found").
+    return this.withWorkspace(pyprojectPath, sourceDirs, (hadExisting) => this.runMutmut(options)
+      .finally(() => restorePyproject(pyprojectPath, hadExisting)));
+  }
+
+  /**
+   * Run `body` with a generated mutmut config in place, restoring the user's file.
+   *
+   * Preparation failures and run failures are handled in ONE expression instead of two
+   * statements in `run`: the contract is that a tool failure arrives as an outcome with
+   * `error` and never as a rejected promise, and stating that once here means a future
+   * caller cannot satisfy half of it.
+   *
+   * @param pyprojectPath absolute path to the project's pyproject.toml
+   * @param sourceDirs directories the generated config must point at
+   * @param body the run to perform while the generated config is in place
+   */
+  private async withWorkspace(
+    pyprojectPath: string,
+    sourceDirs: string[],
+    body: (hadExisting: boolean) => Promise<MutationRunOutcome>,
+  ): Promise<MutationRunOutcome> {
+    const prepared = this.prepareWorkspace(pyprojectPath, sourceDirs);
+    if ('error' in prepared) return { report: null, timedOut: false, error: prepared.error };
+    return body(prepared.hadExisting);
+  }
+
+  /**
+   * Write the generated mutmut config, restoring the user's file if that fails.
+   *
+   * Kept separate from `run` because it is the only part that can leave the workspace
+   * changed, and the rollback rule is subtle enough to deserve its own body. A failure
+   * to prepare is a TOOL failure and must arrive as an outcome with `error`, never as a
+   * rejected promise: a rejection reaches the caller's `catch` and reads as "no mutants
+   * found".
+   *
+   * @param pyprojectPath absolute path to the project's pyproject.toml
+   * @param sourceDirs directories the generated config must point at
+   * @returns the backup state, or the error message when preparation failed
+   */
+  private prepareWorkspace(
+    pyprojectPath: string,
+    sourceDirs: string[],
+  ): { hadExisting: boolean } | { error: string } {
     let hadExisting = false;
     let backedUp = false;
     try {
       hadExisting = this.backupPyproject(pyprojectPath);
       backedUp = true;
       this.writeMutmutConfig(pyprojectPath, sourceDirs);
+      return { hadExisting };
     } catch (err) {
       // Roll back ONLY what was done. `backedUp` distinguishes "the backup ran but the
       // write failed" from "the backup itself failed": with `restorePyproject(path,
       // false)` hardcoded, the first case DELETES a pyproject.toml that was there all
       // along -- the user's own file -- because `hadExisting` was never consulted.
       if (backedUp) restorePyproject(pyprojectPath, hadExisting);
-      return { report: null, timedOut: false, error: err instanceof Error ? err.message : String(err) };
-    }
-
-    try {
-      return await this.runMutmut(options);
-    } finally {
-      restorePyproject(pyprojectPath, hadExisting);
+      return { error: err instanceof Error ? err.message : String(err) };
     }
   }
 
@@ -293,15 +366,7 @@ export class MutmutRunner implements MutationRunner {
    *   🧙 = unknown (counted as survived)
    */
   private parseEmojiProgress(stdout: string): MutationRunResult | null {
-    // Find the last progress line (contains 🎉)
-    const lines = stdout.split('\n');
-    let progressLine = '';
-    for (let i = lines.length - 1; i >= 0; i--) {
-      if (lines[i].includes('🎉')) {
-        progressLine = lines[i];
-        break;
-      }
-    }
+    const progressLine = lastProgressLine(stdout);
     if (!progressLine) return null;
 
     // Parse emoji counts: 🎉 N 🫥 N ⏰ N 🤔 N 🙁 N 🔇 N 🧙 N
@@ -349,10 +414,8 @@ export class MutmutRunner implements MutationRunner {
    * a clean run on a parse failure.
    */
   private extractEmojiCount(line: string, emoji: string): number | null {
-    const at = line.indexOf(emoji);
-    if (at === -1) return 0;
-    const after = line.slice(at + emoji.length).match(/^\s*(\d+)/);
-    return after ? parseInt(after[1], 10) : null;
+    const [count] = countAfterMarker(line, emoji);
+    return count;
   }
 
   /**
@@ -409,10 +472,31 @@ export function mutmutConfigContent(existing: string | null, sourceDirs: string[
   const line = arrayLine(sourceDirs);
   if (existing === null) return `[tool.mutmut]\n${line}\n`;
   const table = findMutmutTable(parseDocument(existing));
+  return rewriteForTable(existing, line, table);
+}
+
+/**
+ * The edit for an EXISTING document, chosen by what its table looks like.
+ *
+ * The four outcomes are a decision TABLE rather than a run of guards: each one answers
+ * "given this table, what text comes back", and as a table the reader can see that the
+ * cases are exhaustive. As stacked `if`s the last two were easy to read as one case.
+ *
+ * @param existing the document text, already known to parse or not
+ * @param line the `source_paths = [...]` line to place
+ * @param table the parsed `[tool.mutmut]` table, or null when there is no usable one
+ */
+function rewriteForTable(
+  existing: string,
+  line: string,
+  table: { source_paths?: unknown } | null,
+): string {
   if (table === null) return withoutTable(existing, line);
   if (table.source_paths === undefined) return insertKey(existing, line);
-  if (!Array.isArray(table.source_paths)) return existing;
-  return replaceArrayText(existing, line);
+  // Present but not an array: the key exists with a shape this writer does not own.
+  // Leaving the text untouched is deliberate -- rewriting it would destroy a scalar or
+  // inline table the user wrote.
+  return Array.isArray(table.source_paths) ? replaceArrayText(existing, line) : existing;
 }
 
 /**

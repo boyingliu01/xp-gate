@@ -590,7 +590,13 @@ function findDeclarationLine(lines, name) {
     //     that neighbour's and the row graded at the neighbour's CCN 6 instead of 2.
     // Both are the same mistake: a mention is not a declaration.
     '|^\\s*(?:(?:public|private|protected|static|readonly|override|async|get|set|abstract)\\s+)*' +
-      esc + '\\s*(?=\\()(?!\\w))'
+      // A DECLARATION continues past its parameter list; a CALL does not. This arm
+      // used to accept `name(` at the start of any line, which is exactly how a call
+      // statement looks at column 0. The scan takes the first hit, so a call site won:
+      // measured, `showHelp();` inside parseArgs made showHelp resolve to that 90-line
+      // neighbour (reported CCN 7 for a one-statement function), and `warn(...)` made
+      // warn resolve to readConfigObject. Both were graded under the wrong body.
+      esc + '\\s*\\([^\\)]*\\)\\s*(?::|\\{))'
   );
   for (let i = 0; i < lines.length; i++) {
     if (re.test(stripNonCode(lines[i]))) return i;

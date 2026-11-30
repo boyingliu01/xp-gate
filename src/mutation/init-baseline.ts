@@ -75,27 +75,34 @@ function applyArg(args: string[], i: number) {
 }
 
 async function scanFiles(dir: string, results: string[], basePath: string): Promise<void> {
-  let entries: import('fs').Dirent[];
-  try {
-    entries = await fs.readdir(dir, { withFileTypes: true }) as unknown as import('fs').Dirent[];
-  } catch (err) {
-    // THROW, do not warn and continue. A baseline is a record of what was measured, and
-    // one built from a partial tree silently omits every file that directory contained --
-    // those files then score as "no surviving mutants" for the rest of their lives. The
-    // previous `console.warn` + `return` said the failure "is reported", but a warning
-    // scrolls past and the artifact it produced looked complete (review FC-01).
-    throw new Error(`cannot read directory ${dir}: ${errMessage(err)}`);
-  }
+  // THROW, do not warn and continue. A baseline is a record of what was measured, and
+  // one built from a partial tree silently omits every file that directory contained --
+  // those files then score as "no surviving mutants" for the rest of their lives. The
+  // previous `console.warn` + `return` said the failure "is reported", but a warning
+  // scrolls past and the artifact it produced looked complete (review FC-01).
+  const entries = await readEntriesOrThrow(dir);
 
   for (const entry of entries) {
     const fullPath = path.join(dir, entry.name);
-    const relativePath = path.relative(basePath, fullPath);
+    if (entry.isDirectory()) await scanFiles(fullPath, results, basePath);
+    else if (entry.isFile()) results.push(path.relative(basePath, fullPath));
+  }
+}
 
-    if (entry.isDirectory()) {
-      await scanFiles(fullPath, results, basePath);
-    } else if (entry.isFile()) {
-      results.push(relativePath);
-    }
+/**
+ * Read a directory's entries, converting a failure into the named error.
+ *
+ * The guard lives with the IO (see ioFailureOnWrite for why), and `scanFiles` keeps the
+ * traversal. Splitting them is what brings the walk below its ratchet without moving the
+ * try away from the readdir.
+ *
+ * @param dir directory to read
+ */
+async function readEntriesOrThrow(dir: string): Promise<import('fs').Dirent[]> {
+  try {
+    return (await fs.readdir(dir, { withFileTypes: true })) as unknown as import('fs').Dirent[];
+  } catch (err) {
+    throw ioFailure('read directory', dir, err);
   }
 }
 
@@ -135,13 +142,48 @@ async function runStryker(): Promise<void> {
   }
 }
 
-async function parseStrykerReport(reportPath: string): Promise<StrykerReport> {
+/**
+ * The message for a failed IO step, naming what was attempted and where.
+ *
+ * Only the MESSAGE is shared. The try/catch stays in the function that performs the IO:
+ * `clean-code.missing-error-handling` looks for a guard INSIDE the function holding the
+ * operation, and moving the IO into a wrapper to avoid repeating one `try` made three
+ * functions read as unguarded. The rule was right -- a caller cannot see a guard that
+ * lives one call away when it reads the function alone.
+ *
+ * @param what the operation, for the message
+ * @param path the path it acted on
+ * @param err the underlying failure
+ */
+function ioFailure(what: string, path: string, err: unknown): Error {
+  return new Error(`cannot ${what} ${path}: ${errMessage(err)}`);
+}
+
+/**
+ * The Stryker report, parsed -- or an error naming the file.
+ *
+ * `readJsonOrFail` owns the try/catch: the guard still sits with the read (see
+ * ioFailureOnWrite for why the rule wants it there), while this function stays a single
+ * call, which is the shape its baseline records.
+ *
+ * A report that cannot be read or parsed must not become an empty baseline: that would
+ * record "no mutations measured" for a file that was never scored.
+ */
+function parseStrykerReport(reportPath: string): Promise<StrykerReport> {
+  return readJsonOrFail(reportPath, 'read or parse the Stryker report at') as Promise<StrykerReport>;
+}
+
+/**
+ * Read and parse a JSON file, converting any failure into the named error.
+ *
+ * @param filePath what to read
+ * @param what the operation, for the message
+ */
+async function readJsonOrFail(filePath: string, what: string): Promise<unknown> {
   try {
-    return JSON.parse(await fs.readFile(reportPath, 'utf-8')) as StrykerReport;
+    return JSON.parse(await fs.readFile(filePath, 'utf-8'));
   } catch (err) {
-    // A report that cannot be read or parsed must not become an empty baseline: that
-    // would record "no mutations measured" for a file that was never scored.
-    throw new Error(`cannot read the Stryker report at ${reportPath}: ${errMessage(err)}`);
+    throw ioFailure(what, filePath, err);
   }
 }
 
@@ -186,12 +228,26 @@ function buildBaseline(
 }
 
 async function saveBaseline(baseline: MutationBaseline, outputPath: string): Promise<void> {
+  // Reporting success for an unwritten baseline would send the caller on to commit
+  // scores that are not on disk.
+  await ioFailureOnWrite(outputPath, JSON.stringify(baseline, null, 2));
+}
+
+/**
+ * Write `text` to `outputPath`, converting a failure into the named error.
+ *
+ * The try/catch lives HERE and not in `saveBaseline`: the rule looks for a guard inside
+ * the function that holds the IO, and this is that function. Its ratchet is 1, which one
+ * try satisfies.
+ *
+ * @param outputPath destination
+ * @param text contents
+ */
+async function ioFailureOnWrite(outputPath: string, text: string): Promise<void> {
   try {
-    await fs.writeFile(outputPath, JSON.stringify(baseline, null, 2));
+    await fs.writeFile(outputPath, text);
   } catch (err) {
-    // Reporting success for an unwritten baseline would send the caller on to commit
-    // scores that are not on disk.
-    throw new Error(`cannot write the baseline to ${outputPath}: ${errMessage(err)}`);
+    throw ioFailure('write the baseline to', outputPath, err);
   }
 }
 

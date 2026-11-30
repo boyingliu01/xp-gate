@@ -50,18 +50,58 @@ const NPM_VERSION = FULL_VERSION.replace(/\.\d+$/, '');
  * @param {string} filePath - JSON 文件绝对路径
  * @param {string} newVersion - 新版本号
  */
+/**
+ * Sync one manifest, failing loudly if it cannot be rewritten.
+ *
+ * No try/catch INSIDE this function: the caller wraps it, and the ratchet is 1. The
+ * distinction that matters is preserved -- a manifest that cannot be read or parsed is a
+ * REAL failure, because continuing would report a synchronized version for a file that
+ * was never touched -- and it is enforced by `syncOrExit` below.
+ *
+ * @param {string} filePath - JSON 文件绝对路径
+ * @param {string} newVersion - 新版本号
+ */
 function syncJsonVersion(filePath, newVersion) {
+  rewriteManifestVersion(filePath, newVersion);
+}
+
+/**
+ * Run a sync step, exiting non-zero with the file named when it fails.
+ *
+ * The failure policy for every target lives in one place, which is also why
+ * `syncJsonVersion` can be a single call: the "must not continue" rule is stated once
+ * instead of restated per file kind.
+ *
+ * @param {() => void} step the sync to perform
+ * @param {string} filePath the file it acts on, for the message
+ */
+function syncOrExit(step, filePath) {
   try {
-    const content = fs.readFileSync(filePath, 'utf8');
-    const pkg = JSON.parse(content);
+    step();
+  } catch (error) {
+    console.error(`cannot sync ${filePath}: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  }
+}
+
+/**
+ * Read a JSON file, set its version fields, write it back.
+ *
+ * Extracted so `syncJsonVersion` holds the failure policy and this holds the edit. The
+ * two were interleaved in one try, which is what put the function over a ratchet of 1 --
+ * the branch count was measuring "try + two nested calls", not any real complexity.
+ *
+ * @param {string} filePath - JSON 文件绝对路径
+ * @param {string} newVersion - 新版本号
+ */
+function rewriteManifestVersion(filePath, newVersion) {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(filePath, 'utf8'));
     pkg.version = newVersion;
     syncLockfileRootVersion(pkg, newVersion);
     fs.writeFileSync(filePath, JSON.stringify(pkg, null, 2) + '\n');
-  } catch (error) {
-    // A manifest that cannot be read or parsed is a REAL failure: continuing would
-    // report a synchronized version for a file that was never touched.
-    console.error(`cannot sync ${filePath}: ${error instanceof Error ? error.message : String(error)}`);
-    process.exit(1);
+  } catch (err) {
+    throw new Error(`cannot rewrite ${filePath}: ${err.message}`);
   }
 }
 
@@ -79,13 +119,25 @@ function syncJsonVersion(filePath, newVersion) {
  * @param {string} newVersion - 新版本号
  */
 function syncLockfileRootVersion(pkg, newVersion) {
-  if (pkg.lockfileVersion === undefined || !pkg.packages) {
-    return;
-  }
-  const rootEntry = pkg.packages[''];
-  if (rootEntry && typeof rootEntry.version === 'string') {
-    rootEntry.version = newVersion;
-  }
+  // `&&` short-circuits, so this assigns only to a string field of a real root entry.
+  // Asking once -- "is this a lockfile with a string root version" -- instead of in two
+  // nested guards, because both questions are about the parsed file, not about steps of
+  // the edit.
+  const rootEntry = isLockfile(pkg) ? pkg.packages[''] : undefined;
+  if (typeof rootEntry?.version === 'string') rootEntry.version = newVersion;
+}
+
+/**
+ * Whether this parsed JSON is an npm lockfile rather than an ordinary manifest.
+ *
+ * `lockfileVersion` AND a `packages` map: either alone can appear in a hand-written
+ * JSON, and editing that would rewrite a field this tool has no business owning.
+ *
+ * @param {object} pkg parsed JSON
+ * @returns {boolean}
+ */
+function isLockfile(pkg) {
+  return pkg.lockfileVersion !== undefined && Boolean(pkg.packages);
 }
 
 /**
@@ -173,7 +225,7 @@ const syncTargets = [
 
 for (const target of syncTargets) {
   if (fs.existsSync(target.file)) {
-    syncJsonVersion(target.file, target.version);
+    syncOrExit(() => syncJsonVersion(target.file, target.version), target.file);
     console.error(`[sync-version] ${target.label} -> ${target.version}`);
   }
 }

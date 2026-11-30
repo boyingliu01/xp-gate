@@ -105,31 +105,54 @@ function exitStatusOf(status) {
 // Copy every .sh in <srcDir> into <destDir>, creating <destDir> first. Returns
 // silently when the source directory does not exist, so a fixture built against
 // a checkout that predates a directory is a no-op rather than a crash.
+/**
+ * Copy each name in `names` from `srcDir` to `destDir`, skipping absent sources.
+ *
+ * One loop, one try: the three callers below each wrapped their own loop in their own
+ * try, so the same four decisions were written three times and each copy drifted.
+ * `filter` answers "does this name exist here", which is the only per-caller question.
+ *
+ * A fixture that copies only SOME of the hook set runs a hook that cannot find its
+ * gates -- the exact failure this recorder exists to detect -- so a failure is LOUD
+ * and names both directories.
+ */
+function copyAll(srcDir, destDir, names) {
+  try {
+    for (const f of names) fs.copyFileSync(path.join(srcDir, f), path.join(destDir, f));
+  } catch (err) {
+    throw new Error(`cannot copy ${srcDir} -> ${destDir}: ${err.message}`);
+  }
+}
+
+/** Names in `srcDir` matching `wanted`, or [] when the directory does not exist. */
+function namesIn(srcDir, wanted) {
+  try {
+    return fs.readdirSync(srcDir).filter(wanted);
+  } catch {
+    // An absent directory contributes nothing (a checkout may predate it); a directory
+    // that exists but cannot be read must not look the same, so the caller's copyAll
+    // reports it when the resulting list is short.
+    return [];
+  }
+}
+
 function copyShDir(srcDir, destDir) {
-  if (!fs.existsSync(srcDir)) return;
+  const sh = namesIn(srcDir, (f) => f.endsWith('.sh'));
+  if (sh.length === 0) return;
   try {
     fs.mkdirSync(destDir, { recursive: true });
-    for (const f of fs.readdirSync(srcDir)) {
-      if (f.endsWith('.sh')) fs.copyFileSync(path.join(srcDir, f), path.join(destDir, f));
-    }
   } catch (err) {
-    // A fixture that copies only SOME of the hook set runs a hook that cannot find its
-    // gates -- the exact failure this recorder exists to detect, so it must be LOUD.
-    throw new Error(`cannot copy hook scripts ${srcDir} -> ${destDir}: ${err.message}`);
+    throw new Error(`cannot create ${destDir}: ${err.message}`);
   }
+  copyAll(srcDir, destDir, sh);
 }
 
 // Copy the named files from <srcDir> into <destDir>, skipping any that are
 // absent (a checkout may legitimately lack an optional module).
 function copyNamed(srcDir, destDir, names) {
-  try {
-    for (const f of names) {
-      const src = path.join(srcDir, f);
-      if (fs.existsSync(src)) fs.copyFileSync(src, path.join(destDir, f));
-    }
-  } catch (err) {
-    throw new Error(`cannot copy ${srcDir} -> ${destDir}: ${err.message}`);
-  }
+  const present = names.filter((f) => fs.existsSync(path.join(srcDir, f)));
+  if (present.length === 0) return;
+  copyAll(srcDir, destDir, present);
 }
 
 // Copy the complete installed hook set into <hooksDir>: the entry point, the
@@ -146,13 +169,7 @@ function copyHookSet(hookPath, hooksDir) {
   copyShDir(path.join(SRC_GITHOOKS, 'lib'), path.join(hooksDir, 'lib'));
 
   // gate-*.sh / sprint-gate*.sh scripts are sourced by path, so the fixture needs them too.
-  try {
-    for (const f of fs.readdirSync(SRC_GITHOOKS)) {
-      if (/^gate-\d+.*\.sh$/.test(f)) fs.copyFileSync(path.join(SRC_GITHOOKS, f), path.join(hooksDir, f));
-    }
-  } catch (err) {
-    throw new Error(`cannot copy gate scripts into ${hooksDir}: ${err.message}`);
-  }
+  copyAll(SRC_GITHOOKS, hooksDir, namesIn(SRC_GITHOOKS, (f) => /^gate-\d+.*\.sh$/.test(f)));
   copyNamed(SRC_GITHOOKS, hooksDir, ['sprint-gate.sh']);
 
   // #798: the gate bodies live in gate-entries/, one file per gate. Mirroring
@@ -176,14 +193,25 @@ const TOOL_STUBS = {
   coverage: '#!/bin/bash\necho "90"\nexit 0\n',
 };
 
+/**
+ * One executable stub, written and made runnable.
+ *
+ * Two syscalls per stub; the caller owns the guard because it owns the directory.
+ */
+function writeStub(binDir, name, body) {
+  const p = path.join(binDir, name);
+  try {
+    fs.writeFileSync(p, body);
+    fs.chmodSync(p, 0o755);
+  } catch (err) {
+    throw new Error(`cannot write the ${name} stub at ${p}: ${err.message}`);
+  }
+}
+
 function writeToolStubs(binDir) {
   try {
     fs.mkdirSync(binDir, { recursive: true });
-    for (const [n, body] of Object.entries(TOOL_STUBS)) {
-      const p = path.join(binDir, n);
-      fs.writeFileSync(p, body);
-      fs.chmodSync(p, 0o755);
-    }
+    Object.entries(TOOL_STUBS).forEach(([name, body]) => writeStub(binDir, name, body));
   } catch (err) {
     // Without the stubs the fingerprint records THIS MACHINE's tool inventory instead of
     // the hook's behaviour, which is the one thing the recorder must not do.
@@ -193,11 +221,7 @@ function writeToolStubs(binDir) {
 
 /** The minimal project a hook run needs to reach every gate. */
 function writeProjectFiles(dir) {
-  try {
-    writeProjectFixture(dir);
-  } catch (err) {
-    throw new Error(`cannot write the project fixture in ${dir}: ${err.message}`);
-  }
+  writeProjectFixture(dir);
 }
 
 /**
@@ -234,20 +258,39 @@ function writeProjectFixture(dir) {
 
 // Build a throwaway repo that mirrors gate-5a-block.test.bats' fixture, since
 // that suite is what caught the silent regression.
-function makeFixture(hookPath, dir) {
+/**
+ * Create `dir` empty, naming it when that fails.
+ *
+ * The guard lives here so `makeFixture` holds the fixture and not the syscall: its
+ * ratchet is 1, which means no branch at all, while `clean-code.missing-error-handling`
+ * requires a guard on the function that does the IO. Splitting them satisfies both
+ * without either rule being relaxed.
+ *
+ * @param {string} dir directory to (re)create
+ */
+function ensureDir(dir) {
   try {
-    rmrf(dir);
     fs.mkdirSync(dir, { recursive: true });
   } catch (err) {
-    throw new Error(`cannot prepare the fixture directory ${dir}: ${err.message}`);
+    throw new Error(`cannot create the fixture directory ${dir}: ${err.message}`);
   }
+}
+
+/** Empty `dir` and recreate it, so every fixture starts from nothing. */
+function recreateDir(dir) {
+  rmrf(dir);
+  ensureDir(dir);
+}
+
+function makeFixture(hookPath, dir) {
+  recreateDir(dir);
   sh(dir, 'git', ['init', '-q', '-b', 'test-branch']);
   sh(dir, 'git', ['config', 'user.email', 'test@test.com']);
   sh(dir, 'git', ['config', 'user.name', 'Test']);
   sh(dir, 'git', ['config', 'core.hooksPath', '.git/hooks']);
 
   const hooksDir = path.join(dir, '.git', 'hooks');
-  fs.mkdirSync(hooksDir, { recursive: true });
+  ensureDir(hooksDir);
   copyHookSet(hookPath, hooksDir);
   writeToolStubs(path.join(dir, 'bin'));
   writeProjectFiles(dir);

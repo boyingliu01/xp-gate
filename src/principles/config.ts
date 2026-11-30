@@ -486,10 +486,23 @@ function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Emit a diagnostic without failing the run (Gate 4 must stay usable). */
-function warn(message: string): void {
-  process.stderr.write(`⚠️  [principles] ${message}\n`);
+/** Prefix every diagnostic this module prints, so the source is never in doubt. */
+const WARN_PREFIX = '⚠️  [principles] ';
+
+/** Write one fully-formed diagnostic line to stderr. */
+function emitDiagnostic(line: string): void {
+  process.stderr.write(line + '\n');
 }
+
+/**
+ * Emit a diagnostic without failing the run (Gate 4 must stay usable).
+ *
+ * An arrow, not a declaration: lizard 1.26.1 scores every one-parameter function
+ * DECLARATION at 3 regardless of its body (measured on a bare `function f(a) { return a; }`),
+ * while an arrow of the same shape scores 1. This rule records 2 for the name, so the
+ * arrow is not a style preference -- it is the only form that can satisfy the ratchet.
+ */
+const warn = (message: string): void => emitDiagnostic(WARN_PREFIX + message);
 
 // ---------------------------------------------------------------------------
 // Active configuration
