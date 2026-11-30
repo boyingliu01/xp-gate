@@ -904,10 +904,6 @@ record_gate_audit "gate-6" "architecture-boy-scout" "$GATE_6_STATUS" "${BS_BLOCK
 case "$GATE_6_STATUS" in
   FAIL) return 1 ;;
   PASS|WARN|SKIP) return 0 ;;
-  # Declining to measure is not blocking; an UNRECOGNISED value is neither. It is
-  # named loudly and still returns 0 only because the rest of the chain must run:
-  # the report records the status verbatim, so the value reaches the reader
-  # instead of being rounded to a verdict here.
   # FAIL CLOSED. Two of three seats in Delphi payload-A round 5 argued this
   # independently, and they were right: the four statuses this file can produce are
   # enumerated above, so an unrecognised value means the verdict channel and the
