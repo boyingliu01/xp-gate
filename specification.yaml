@@ -7224,7 +7224,18 @@ specification:
         - id: AC-785-04
           criteria: 空 block 列表仍不放行任何导入（fail-closed）
           test_type: unit
-
+        - id: AC-785-05
+          criteria: 一个未识别键下的条目不会并入上一个列表
+          test_type: unit
+        - id: AC-785-06
+          criteria: 嵌套 map 跟在 block 列表之后不影响该列表
+          test_type: unit
+        - id: AC-785-07
+          criteria: 嵌套在其它键下的条目不泄漏进导入列表
+          test_type: unit
+        - id: AC-785-08
+          criteria: 各层的 block 列表互不串层
+          test_type: unit
     # ============================================================
     # REQ-800: 门禁未测量任何内容时不得记 PASS
     # ============================================================
@@ -7261,7 +7272,15 @@ specification:
         - id: AC-820-04
           criteria: 调用方显式给出的 scope 不被覆盖
           test_type: unit
-
+        - id: AC-820-05
+          criteria: 传 opts 的 handler 必须声明该参数
+          test_type: unit
+        - id: AC-820-06
+          criteria: 空 scope 不被当作决策转发
+          test_type: unit
+        - id: AC-820-07
+          criteria: 未识别的 scope 值不原样转发
+          test_type: unit
     # ============================================================
     # REQ-830: 测试适配器缺失或无法 source 时不得报 PASSED
     # ============================================================
@@ -7281,7 +7300,9 @@ specification:
         - id: AC-830-04
           criteria: 真实通过的测试仍报 PASSED（反空转）
           test_type: unit
-
+        - id: AC-830-05
+          criteria: 专用标志不抑制覆盖率阶段
+          test_type: unit
     # ============================================================
     # REQ-831: lcov 覆盖率以整数返回，100% 不再被当作「无法确定」
     # ============================================================
@@ -7324,7 +7345,9 @@ specification:
         - id: AC-838-04
           criteria: 可用的校验器仍拦住坏 YAML（反空转）
           test_type: unit
-
+        - id: AC-838-05
+          criteria: 成功的校验器不因写 stderr 而被判失败
+          test_type: unit
     # ============================================================
     # REQ-852: Gate 6 层检查 BLOCK 必须阻断提交并说明原因
     # ============================================================
@@ -7344,7 +7367,9 @@ specification:
         - id: AC-852-04
           criteria: 干净的层树仍返回 0（反空转）
           test_type: integration
-
+        - id: AC-852-05
+          criteria: 未识别的状态不是静默非阻断
+          test_type: unit
     # ============================================================
     # REQ-862: 层 pattern 命名单个文件时该文件参与分类与判定
     # ============================================================
@@ -7384,7 +7409,12 @@ specification:
         - id: AC-863-05
           criteria: 真实门禁调用是字节导向的
           test_type: unit
-
+        - id: AC-863-06
+          criteria: 拒绝运行的扫描器不读作「无发现」
+          test_type: unit
+        - id: AC-863-07
+          criteria: 扫描器失败报告先于所有 PASS 路径
+          test_type: unit
     # ============================================================
     # REQ-867: meta-gate：以缺陷语料证明门禁仍能看见它该看见的缺陷
     # ============================================================
