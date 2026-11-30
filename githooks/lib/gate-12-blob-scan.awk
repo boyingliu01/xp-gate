@@ -44,14 +44,51 @@
 #   its last visible character and was flagged every single time.)
 #
 #   Binary files are filtered out before this runs, so no body line contains a
-#   NUL and `length($0) + 1` is a faithful byte count. That is the precondition
-#   for the arithmetic below; do not remove the binary filter.
+#   NUL. That is the precondition for the binary filter; do not remove it.
+#
+#   BYTES, NOT CHARACTERS (#863). The arithmetic subtracts from a size git
+#   reports in BYTES, so the per-line count must be bytes too. `length($0)` is
+#   bytes only in a single-byte locale: under C.UTF-8 gawk returns the CHARACTER
+#   count, so every non-ASCII line came up short and the file was reported as
+#   missing a final newline that was demonstrably there. Measured 2026-11-29 on a
+#   file whose last byte is 0a:
+#
+#       LC_ALL=C.UTF-8 ... | awk -f gate-12-blob-scan.awk   -> NOEOF: doc.md
+#       LC_ALL=C        ... | awk -f gate-12-blob-scan.awk   -> (nothing)
+#
+#   Two verdicts for one input, decided by an environment variable.
+#
+#   The fix lives in the CALLER (gate-12-file-hygiene.sh): the scanner is now
+#   always invoked with LC_ALL=C, so `length()` is bytes on every awk. That is
+#   the standard's own mitigation and it is portable across gawk / mawk /
+#   busybox -- a per-character UTF-8 width table was tried first and does not
+#   work: gawk offers no way to read a character's code point (sprintf("%d", c)
+#   yields 0), so the fallback path silently measured characters anyway.
+#
+#   This comment stays because the invariant it states is what the caller must
+#   uphold: ANY future call site has to run this program under a byte locale.
 # ============================================================================
 
+# Refuse to run in a character-oriented locale rather than produce a wrong
+# verdict. Detecting it here means a call site that forgets LC_ALL=C fails
+# loudly instead of reporting phantom NOEOF lines on every non-ASCII file.
 BEGIN {
   nu = split(paths, U, "|")
   ui = 1
   ws = ""; noeof = ""; conf = ""
+
+  _PROBE = "\344\270\255"
+  if (length(_PROBE) != 3) {
+    printf "gate-12-blob-scan: awk is counting CHARACTERS, not bytes (locale %s).\n", ENVIRON["LC_ALL"]
+    print "  This scanner compares against byte sizes from git; under a UTF-8 locale"
+    print "  every non-ASCII file would be reported as missing its final newline."
+    print "  Invoke it as: LC_ALL=C awk -f gate-12-blob-scan.awk"
+    print ""
+    # `exit` still runs the END block, which would print the three empty tags and
+    # look like a clean result. Guard the END block instead of relying on exit.
+    _REFUSED = 1
+    exit 3
+  }
 }
 
 # A lookup that failed is reported as "<name> missing" -- never a size line.
@@ -95,5 +132,8 @@ BEGIN {
 }
 
 END {
+  # A refused run prints nothing: emitting "WS:\nNOEOF:\nCONFLICT:" would read
+  # as a clean scan, which is the failure shape the refusal exists to prevent.
+  if (_REFUSED) exit 3
   printf "WS:%s\nNOEOF:%s\nCONFLICT:%s\n", ws, noeof, conf
 }

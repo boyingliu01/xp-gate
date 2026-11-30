@@ -108,6 +108,13 @@ setup() {
   # `.` rather than `source` is what this entry uses; the point is that it loads
   # $GATE_DIR/<name>.sh with no reordering or adapters/ preference, matching
   # gate-7/gate-8/gate-10/gate-12.
-  run grep -c '^    _g13_script="\$GATE_DIR/gate-13-compiler-strictness.sh"$' "$ENTRY"
-  [ "$output" = "1" ]
+  # The entry prefers the adapters/ copy FIRST, and that is a fix, not a
+  # deviation: measured 2026-11-20, `$GATE_DIR` is githooks/ for a project
+  # install, so the root snapshot won there and lacked
+  # `gate13_run_declared_checks` -- every adapter-declared compile-time check was
+  # silently absent while the gate reported PASS. Assert what the entry must do
+  # (load a gate-13 copy from $GATE_DIR, in either order) rather than pinning one
+  # spelling of it, which this assertion was doing in the opposite direction.
+  run grep -cE '^    _g13_script="\$GATE_DIR/(adapters/)?gate-13-compiler-strictness\.sh"$' "$ENTRY"
+  [ "$output" -ge 1 ]
 }

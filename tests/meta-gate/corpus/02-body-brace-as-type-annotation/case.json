@@ -1,0 +1,6 @@
+{
+  "gate": "4",
+  "defect": "the function body is read as its return type annotation, so long-function/deep-nesting never measure the real body",
+  "issue": "#754",
+  "mustBlock": false
+}

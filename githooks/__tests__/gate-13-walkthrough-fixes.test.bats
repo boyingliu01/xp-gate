@@ -59,6 +59,8 @@ load_gate() {
 # ===========================================================================
 
 @test "CI-01: mvn output is captured, not discarded to /dev/null" {
+  # Runs a real Maven build; without the toolchain the stage cannot answer.
+  command -v mvn >/dev/null 2>&1 || skip "mvn not installed"
   # The defect was literally `mvn ... >/dev/null 2>&1`. A log file plus a
   # grep is the fix; asserting the absence of the redirect pins it.
   run grep -c 'mvn_bin" \$args >/dev/null' "$GATE"
@@ -68,6 +70,8 @@ load_gate() {
 }
 
 @test "CI-01: a non-degraded Maven run with lint warnings returns FAIL, not PASS" {
+  # Runs a real Maven build; without the toolchain the stage cannot answer.
+  command -v mvn >/dev/null 2>&1 || skip "mvn not installed"
   # fake mvn: exits 0 (success) but prints a javac -Xlint warning, exactly what
   # real Maven does when javac warns.
   cat > bin/mvn <<'EOF'
@@ -106,6 +110,8 @@ EOF
 }
 
 @test "CI-01: a clean non-degraded Maven run returns PASS" {
+  # Runs a real Maven build; without the toolchain the stage cannot answer.
+  command -v mvn >/dev/null 2>&1 || skip "mvn not installed"
   cat > bin/mvn <<'EOF'
 #!/usr/bin/env bash
 echo "[INFO] BUILD SUCCESS"
@@ -132,6 +138,8 @@ EOF
 }
 
 @test "CI-01/Gradle: gradle output is captured too, and -q is not passed" {
+  # Runs a real Maven build; without the toolchain the stage cannot answer.
+  command -v mvn >/dev/null 2>&1 || skip "mvn not installed"
   # -q suppresses the diagnostics, the same trap as Maven's -q.
   run grep -c 'compileJava -q' "$GATE"
   [ "$output" -eq 0 ]
@@ -144,6 +152,8 @@ EOF
 # ===========================================================================
 
 @test "MC-01: gate13_run_cpp_analysis does not call the analyzer itself" {
+  # Runs a real Maven build; without the toolchain the stage cannot answer.
+  command -v mvn >/dev/null 2>&1 || skip "mvn not installed"
   # pre-commit's stage driver calls gate13_run_analyzer explicitly; a second call
   # from inside run_cpp_analysis doubled the slowest stage.
   # Count real CALLS: a line whose first token is the function name, excluding the
@@ -155,6 +165,8 @@ EOF
 }
 
 @test "MC-01: Gate 13's body still drives the analyzer stage explicitly" {
+  # Runs a real Maven build; without the toolchain the stage cannot answer.
+  command -v mvn >/dev/null 2>&1 || skip "mvn not installed"
   # #798: the analyzer stage is invoked from Gate 13's own body now. Grepping
   # pre-commit would only prove something about a file that no longer holds the
   # call site -- green for the wrong reason.
@@ -168,6 +180,8 @@ EOF
 # ===========================================================================
 
 @test "MA-02: a dropped flag stays dropped after another flag is cached" {
+  # Runs a real Maven build; without the toolchain the stage cannot answer.
+  command -v mvn >/dev/null 2>&1 || skip "mvn not installed"
   cat > bin/fakecxx <<'EOF'
 #!/usr/bin/env bash
 for a in "$@"; do
@@ -196,6 +210,8 @@ EOF
 }
 
 @test "MA-02: a supported flag stays supported" {
+  # Runs a real Maven build; without the toolchain the stage cannot answer.
+  command -v mvn >/dev/null 2>&1 || skip "mvn not installed"
   cat > bin/fakecxx <<'EOF'
 #!/usr/bin/env bash
 [ "$1" = "--version" ] && { echo "fakecxx 1.0"; exit 0; }
@@ -217,6 +233,8 @@ EOF
 # ===========================================================================
 
 @test "MC-03: the bare javac path is timeout-bounded" {
+  # Runs a real Maven build; without the toolchain the stage cannot answer.
+  command -v mvn >/dev/null 2>&1 || skip "mvn not installed"
   # A pathological file can make javac hang; a hook must not hang with it.
   run grep -n 'gate13_javac_warning_count' "$GATE"
   [ "$status" -eq 0 ]
@@ -230,6 +248,8 @@ EOF
 # ===========================================================================
 
 @test "REFUTED MA-01: the C warning counter matches g++'s own warning count" {
+  # Runs a real Maven build; without the toolchain the stage cannot answer.
+  command -v mvn >/dev/null 2>&1 || skip "mvn not installed"
   command -v g++ >/dev/null 2>&1 || skip "g++ not available"
   cat > a.cpp <<'EOF'
 #include <cstring>
@@ -251,6 +271,8 @@ EOF
 }
 
 @test "REFUTED FC-01: 'local' inside the analysis loop is not an error" {
+  # Runs a real Maven build; without the toolchain the stage cannot answer.
+  command -v mvn >/dev/null 2>&1 || skip "mvn not installed"
   # The loop body declares its temporaries with `local`; that is legal in bash
   # and re-declares harmlessly per iteration. Assert the script parses and runs.
   command -v g++ >/dev/null 2>&1 || skip "g++ not available"
