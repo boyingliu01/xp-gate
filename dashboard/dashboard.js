@@ -159,11 +159,17 @@ function findGateKey(gates, label) {
  * @param {string} gateKey gate key
  * @returns {number} 0-100
  */
+/** The statuses that count toward a pass rate. A Set, so the test is a lookup. */
+const COUNTED_STATUSES = new Set(['PASS', 'SKIP']);
+
+/** Whether one report counted this gate as passing. */
+function countedAsPass(report, gateKey) {
+  const gate = (report.gates || {})[gateKey];
+  return Boolean(gate) && COUNTED_STATUSES.has(gate.status);
+}
+
 function passRateFor(history, gateKey) {
-  const passes = history.filter((report) => {
-    const gate = (report.gates || {})[gateKey];
-    return gate && (gate.status === 'PASS' || gate.status === 'SKIP');
-  }).length;
+  const passes = history.filter((report) => countedAsPass(report, gateKey)).length;
   return Math.round((passes / history.length) * 100);
 }
 

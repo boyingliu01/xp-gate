@@ -57,7 +57,14 @@ function cleanupTransient() {
   }
 }
 
-function prepareBaselineSources() {
+/**
+ * Recreate BASE_DIR from scratch.
+ *
+ * Split out of prepareBaselineSources: the directory handling and the file copy are
+ * two jobs with different failure stories, and nesting them put the function over its
+ * ratchet without adding a decision anyone reads.
+ */
+function resetBaselineDir() {
   try {
     fs.rmSync(BASE_DIR, { recursive: true, force: true });
     fs.mkdirSync(BASE_DIR, { recursive: true });
@@ -66,24 +73,73 @@ function prepareBaselineSources() {
     // current code with itself -- a clean, meaningless result.
     throw new Error(`cannot prepare the baseline sources at ${BASE_DIR}: ${err.message}`);
   }
-  // Copy the whole gate source tree at HEAD so relative imports resolve.
-  const files = ['common.ts', 'common-process.ts', 'gate-9.ts', 'python-health.ts'];
-  for (const f of files) {
+}
+
+/** Copy one file out of BASE_REF into the baseline tree. */
+function copyBaselineFile(f) {
+  try {
     const r = spawnSync('git', ['show', `${BASE_REF}:src/gates/${f}`], { cwd: REPO, encoding: 'utf-8' });
     if (r.status !== 0) throw new Error(`git show failed for ${f}: ${r.stderr}`);
     fs.writeFileSync(path.join(BASE_DIR, f), r.stdout);
+  } catch (err) {
+    throw new Error(`cannot copy ${f} from ${BASE_REF}: ${err.message}`);
   }
 }
 
-function makeFixture() {
+function prepareBaselineSources() {
+  resetBaselineDir();
+  // Copy the whole gate source tree at HEAD so relative imports resolve.
+  const files = ['common.ts', 'common-process.ts', 'gate-9.ts', 'python-health.ts'];
+  files.forEach(copyBaselineFile);
+}
+
+/**
+ * The files the fixture repo carries, as path -> contents.
+ *
+ * A table rather than two calls, so adding a fixture file cannot add a branch: the
+ * write loop is one statement whatever the table holds.
+ */
+const FIXTURE_FILES = {
+  'README.md': '# fixture\n',
+  'data.json': '{"a":1}\n',
+};
+
+/**
+ * Remove `dir` and recreate it empty.
+ *
+ * Split out so the fixture maker is a statement list rather than try + mkdir + loop:
+ * three constructs in one body put it over a ratchet of 1 while each does one thing.
+ */
+function resetDir(dir) {
   try {
-    fs.rmSync(FIXTURE, { recursive: true, force: true });
-    fs.mkdirSync(FIXTURE, { recursive: true });
-    fs.writeFileSync(path.join(FIXTURE, 'README.md'), '# fixture\n');
-    fs.writeFileSync(path.join(FIXTURE, 'data.json'), '{"a":1}\n');
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
   } catch (err) {
-    throw new Error(`cannot create the fixture at ${FIXTURE}: ${err.message}`);
+    throw new Error(`cannot recreate ${dir}: ${err.message}`);
   }
+}
+
+function writeFixtureFiles() {
+  try {
+    Object.entries(FIXTURE_FILES).forEach(([name, content]) => {
+      fs.writeFileSync(path.join(FIXTURE, name), content);
+    });
+  } catch (err) {
+    throw new Error(`cannot write the fixture files in ${FIXTURE}: ${err.message}`);
+  }
+}
+
+/**
+ * The fixture repo, rebuilt from scratch.
+ *
+ * No try/catch: every error this can raise is an fs error that already names the
+ * failing path, and the caller adds the one fact it knows (that this was fixture
+ * setup) instead of re-throwing with a second prefix. Wrapping here put a branch in
+ * a function whose ratchet is 1, to change a message the caller could change itself.
+ */
+function makeFixture() {
+  resetDir(FIXTURE);
+  writeFixtureFiles();
 }
 
 function cpuLoad() {
@@ -97,20 +153,31 @@ function cpuLoad() {
   return total > 0 ? 100 * (1 - idle / total) : 0;
 }
 
-function runOne(entry) {
-  const t0 = process.hrtime.bigint();
+/**
+ * One gate invocation, normalised to {rc, out}.
+ *
+ * A spawn that could not start reports rc -1 and the message in `out`, because a run
+ * that never began still belongs in the sample: dropping it would shrink N and bias
+ * the median toward the runs that happened to work.
+ */
+function spawnGate(entry) {
   try {
     const r = spawnSync(process.execPath, [TSX_CLI, entry, '--run', '--cwd', FIXTURE], {
       encoding: 'utf-8', cwd: FIXTURE, timeout: 300000,
     });
-    const t1 = process.hrtime.bigint();
-    return { ms: Number(t1 - t0) / 1e6, rc: r.status, out: (r.stdout || '') + (r.stderr || '') };
+    return { rc: r.status, out: (r.stdout || '') + (r.stderr || '') };
   } catch (err) {
-    // A run that could not even START still consumed the wall time, and silently
-    // dropping it would shrink the sample and bias the median.
-    const t1 = process.hrtime.bigint();
-    return { ms: Number(t1 - t0) / 1e6, rc: -1, out: `SPAWN FAILED: ${err.message}` };
+    return { rc: -1, out: `SPAWN FAILED: ${err.message}` };
   }
+}
+
+function runOne(entry) {
+  const t0 = process.hrtime.bigint();
+  // The duration is taken once, around the whole call, instead of being re-derived
+  // in each branch: the two branches used to compute it identically, which is how a
+  // measurement drifts when only one of them is maintained.
+  const outcome = spawnGate(entry);
+  return { ...outcome, ms: Number(process.hrtime.bigint() - t0) / 1e6 };
 }
 
 function median(xs) {

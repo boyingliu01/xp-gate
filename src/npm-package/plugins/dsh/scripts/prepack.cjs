@@ -24,20 +24,29 @@ const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'coverage']);
 const SKIP_FILE_SUFFIXES = ['.lock', '.js.map'];
 
 /** A skill is a directory directly under skills/ that contains a SKILL.md. */
-function discoverSkills() {
-  const root = path.join(REPO_ROOT, 'skills');
-  if (!fs.existsSync(root)) {
-    console.error(`[prepack] ERROR: skills directory not found at ${root}`);
-    process.exit(1);
-  }
+/** The skill names under `root/skills` that actually carry a SKILL.md. */
+function skillNamesUnder(root) {
   try {
     return fs
       .readdirSync(root, { withFileTypes: true })
-      .filter((e) => e.isDirectory())
-      .map((e) => e.name)
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name)
       .filter((name) => fs.existsSync(path.join(root, name, 'SKILL.md')))
       .sort();
   } catch (err) {
+    throw new Error(`cannot list skills under ${root}: ${err.message}`);
+  }
+}
+
+function discoverSkills() {
+  const root = path.join(REPO_ROOT, 'skills');
+  try {
+    return skillNamesUnder(root);
+  } catch (err) {
+    // One guard for both failures. A missing directory and an unreadable one end in the
+    // same place -- packaging cannot proceed -- and ENOENT already says which it was, so
+    // the pre-check only existed to word the message differently.
+    //
     // Packaging with NO skills would produce a plugin that loads but offers nothing.
     console.error(`[prepack] ERROR: cannot read ${root}: ${err.message}`);
     process.exit(1);
@@ -82,17 +91,25 @@ function copyDir(src, dest) {
   return true;
 }
 
-function main() {
-  const skillsDest = path.join(PLUGIN_ROOT, 'skills');
+/** Recreate `dir` empty, exiting with the path named when that fails. */
+function recreateDir(dir) {
   try {
-    fs.rmSync(skillsDest, { recursive: true, force: true });
-    fs.mkdirSync(skillsDest, { recursive: true });
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
   } catch (err) {
-    console.error(`[prepack] ERROR: cannot prepare ${skillsDest}: ${err.message}`);
+    console.error(`[prepack] ERROR: cannot prepare ${dir}: ${err.message}`);
     process.exit(1);
   }
+}
 
-  const skills = discoverSkills();
+/**
+ * Copy every discovered skill into `skillsDest`.
+ *
+ * @param {string[]} skills skill names
+ * @param {string} skillsDest destination root
+ * @returns {number} how many were copied
+ */
+function copySkills(skills, skillsDest) {
   let copied = 0;
   for (const name of skills) {
     if (copyDir(path.join(REPO_ROOT, 'skills', name), path.join(skillsDest, name))) {
@@ -100,6 +117,14 @@ function main() {
       console.error(`[prepack] skills/${name}`);
     }
   }
+  return copied;
+}
+
+function main() {
+  const skillsDest = path.join(PLUGIN_ROOT, 'skills');
+  recreateDir(skillsDest);
+  const skills = discoverSkills();
+  const copied = copySkills(skills, skillsDest);
 
   if (copied !== skills.length) {
     console.error(`[prepack] ERROR: expected ${skills.length} skills, copied ${copied}`);

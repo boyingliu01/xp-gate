@@ -99,24 +99,32 @@ function canSchedule(state: ExporterState): boolean {
   return !state.shutdownRequested && state.flushTimer === null;
 }
 
+/**
+ * Flush, then re-arm if there is still work.
+ *
+ * Split out of the timer callback so that callback is a statement list. The condition
+ * is unchanged: re-arm only when work remains AND no shutdown is pending. A record
+ * arriving while `shutdownRequested` is set is not stranded -- `shutdown` and the
+ * SIGTERM handler both call `drain`, which writes synchronously (review CI-01 asked;
+ * that case needs a record arriving AFTER drain, and by then the process is exiting).
+ */
+function rearmIfNeeded(state: ExporterState): void {
+  if (state.buffer.length === 0 || state.shutdownRequested) return;
+  if (canSchedule(state)) armTimer(state);
+}
+
+/** Allow Node.js to exit even if a timer is pending. */
+function unrefTimer(timer: ReturnType<typeof setTimeout>): void {
+  if (timer.unref) timer.unref();
+}
+
 function armTimer(state: ExporterState): void {
   state.flushTimer = setTimeout(() => {
     state.flushTimer = null;
     flushBuffer(state);
-    // Re-arm only when there is work AND no shutdown is pending. A record that arrives
-    // while `shutdownRequested` is true is not stranded: `shutdown` and the SIGTERM
-    // handler both call `drain`, which writes synchronously. (Review CI-01 raised the
-    // stranded-record case; it needs a record to arrive AFTER drain, and by then the
-    // process is exiting.)
-    if (state.buffer.length > 0 && !state.shutdownRequested) {
-      if (canSchedule(state)) armTimer(state);
-    }
+    rearmIfNeeded(state);
   }, state.flushIntervalMs);
-
-  // Allow Node.js to exit even if a timer is pending.
-  if (state.flushTimer.unref) {
-    state.flushTimer.unref();
-  }
+  unrefTimer(state.flushTimer);
 }
 
 
@@ -125,12 +133,24 @@ function exportRecord(state: ExporterState, record: ExportRecord): void {
 
   state.buffer.push({ ...record, _queued_at: Date.now() });
 
-  // Auto-flush when the batch is full, otherwise arm the timer.
+  // Auto-flush when the batch is full, otherwise arm the timer. `flushOrSchedule` owns
+  // the choice, so this function stays "admit the record, then act" and holds one guard
+  // (the shutdown check above).
+  flushOrSchedule(state);
+}
+
+/**
+ * Flush a full batch, or arm the timer when the buffer is not full yet.
+ *
+ * One decision in one place: `canSchedule` is false once a timer is pending, so the two
+ * outcomes are exclusive and the order between them does not matter.
+ */
+function flushOrSchedule(state: ExporterState): void {
   if (state.buffer.length >= state.batchSize) {
     flushBuffer(state);
-  } else {
-    if (canSchedule(state)) armTimer(state);
+    return;
   }
+  if (canSchedule(state)) armTimer(state);
 }
 
 /** Stop the timer and write whatever is buffered. */

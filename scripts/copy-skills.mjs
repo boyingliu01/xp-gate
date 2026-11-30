@@ -17,31 +17,38 @@ const __filename = fileURLToPath(import.meta.url);
  * @param {string} dir - Directory to walk
  * @returns {string[]} Array of absolute file paths
  */
-function walkFiles(dir) {
-  const results = [];
-  let entries;
+/** The sentinel a directory that cannot be read contributes, never an empty list. */
+const UNREADABLE_DIR = '.unreadable-directory';
+
+/**
+ * Read a directory's entries, or null when it cannot be read.
+ *
+ * Extracted so `walkFiles` holds the traversal and only the traversal. The try/catch
+ * is one decision and the loop is another; together they exceeded a ratchet of 3 while
+ * neither is hard to read on its own.
+ */
+function readDirOrNull(dir) {
   try {
-    entries = fs.readdirSync(dir, { withFileTypes: true });
-  } catch (err) {
-    // NOT an empty list. Returning [] made an unreadable subtree INVISIBLE to the checksum
-    // pass, which then compared the remaining files and reported success -- a subtree
-    // nobody could read "passing" by absence (review FC-01).
-    //
-    // The sentinel mirrors `sha256File`'s `'unreadable'`: a path that cannot be hashed
-    // must make the comparison FAIL, not disappear from it. Two functions in one file
-    // disagreeing about what an unreadable path means is how this survived review.
-    results.push(path.join(dir, '.unreadable-directory'));
-    return results;
+    return fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return null;
   }
-  for (const entry of entries) {
+}
+
+function walkFiles(dir) {
+  const entries = readDirOrNull(dir);
+  // NOT an empty list. Returning [] made an unreadable subtree INVISIBLE to the checksum
+  // pass, which then compared the remaining files and reported success -- a subtree
+  // nobody could read "passing" by absence (review FC-01).
+  //
+  // The sentinel mirrors `sha256File`'s `'unreadable'`: a path that cannot be hashed
+  // must make the comparison FAIL, not disappear from it. Two functions in one file
+  // disagreeing about what an unreadable path means is how this survived review.
+  if (entries === null) return [path.join(dir, UNREADABLE_DIR)];
+  return entries.flatMap((entry) => {
     const fullPath = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      results.push(...walkFiles(fullPath));
-    } else {
-      results.push(fullPath);
-    }
-  }
-  return results;
+    return entry.isDirectory() ? walkFiles(fullPath) : [fullPath];
+  });
 }
 
 /**
@@ -49,14 +56,29 @@ function walkFiles(dir) {
  * @param {string} filePath - Absolute file path
  * @returns {string} Hex digest
  */
-function sha256File(filePath) {
+/** Read a file, or return null when it cannot be read. */
+function readOrNull(filePath) {
   try {
-    return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+    return fs.readFileSync(filePath);
   } catch {
-    // An unreadable file cannot MATCH anything, so return a constant that never equals a
-    // real digest -- reporting it as valid would hide a file the copy never delivered.
-    return 'unreadable';
+    return null;
   }
+}
+
+function sha256File(filePath) {
+  // An unreadable file cannot MATCH anything, so the constant never equals a real
+  // digest -- reporting it as valid would hide a file the copy never delivered.
+  //
+  // No branch: `digestOf` takes the sentinel content for null, and the sentinel is a
+  // value that no real digest can equal, which is the property this needs.
+  return digestOf(readOrNull(filePath));
+}
+
+/** SHA-256 of `content`, or the unreadable sentinel when there is none. */
+function digestOf(content) {
+  return content === null
+    ? 'unreadable'
+    : crypto.createHash('sha256').update(content).digest('hex');
 }
 
 /**
