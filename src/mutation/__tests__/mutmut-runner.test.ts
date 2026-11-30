@@ -186,7 +186,7 @@ describe('MutmutRunner', () => {
           capture.stderr?.(cb);
         }),
       },
-      on: vi.fn(makeOnHandler(capture, () => {}, () => stderrCb)),
+      on: vi.fn(makeOnHandler(capture, () => undefined, () => stderrCb)),
       kill: vi.fn((signal: string) => {
         capture.onKill?.(signal);
         return true;

@@ -207,7 +207,10 @@ async function converseWithTools(providerConfig, model, systemPrompt, userPrompt
       temperature: 0.3,
       ...(lastRound ? {} : { tools: REPO_TOOLS, tool_choice: 'auto' }),
     };
-    // eslint-disable-next-line no-await-in-loop
+    // NOTE: no eslint-disable here. `no-await-in-loop` is not enabled in this
+    // project's config, so the directive was reported as unused -- and a directive
+    // that silences nothing is worse than none: it reads as a deliberate exception
+    // while the rule is not even active.
     last = await postChat(providerConfig, body, opts);
     if (!last.ok) return last;
     const message = last.message;
