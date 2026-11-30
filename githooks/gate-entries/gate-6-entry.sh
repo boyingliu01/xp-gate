@@ -791,17 +791,24 @@ else
     # real source path stays unbudgeted. Exclude it and let the mirroring be
     # governed by Mirror Parity in CI, which compares content rather than
     # re-linting it. (See the same exclusion in adapters/powershell.sh.)
+    MIRROR_EXCLUDE="$MIRROR_PATH_FILTER"
     # The mutation corpus is DEFECT DATA, not product code: every fixture under
     # tests/meta-gate/corpus/ carries the violation a gate is being asked to catch.
     # Boy Scout requires zero warnings from new files, which those files cannot
     # satisfy by construction -- a corpus with none would test nothing. Excluded here
     # as well as in the CI workflow so the two surfaces agree about the population.
-    MIRROR_EXCLUDE="${MIRROR_PATH_FILTER}|^tests/meta-gate/corpus/"
+    #
+    # A SEPARATE variable, not appended to MIRROR_EXCLUDE: that name means "the
+    # mirrored tree" everywhere else, and issue-510 pins it to exactly
+    # $MIRROR_PATH_FILTER because two definitions of the mirror prefix is the defect
+    # it was filed for. Adding a second concern to the same variable would have
+    # re-opened that.
+    CORPUS_EXCLUDE='^tests/meta-gate/corpus/'
     # filter_project_paths also removes dependencies and build output (#649):
     # a staged node_modules/ or dist/ file is not budgetable project code, and
     # entering it in the Boy Scout baseline would budget a path nobody edits.
-    NEW_FILES=$(git diff --cached --name-only --diff-filter=A | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | tr '\n' ' ')
-    MODIFIED_FILES=$(git diff --cached --name-only --diff-filter=M | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | tr '\n' ' ')
+    NEW_FILES=$(git diff --cached --name-only --diff-filter=A | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | grep -Ev "$CORPUS_EXCLUDE" | tr '\n' ' ')
+    MODIFIED_FILES=$(git diff --cached --name-only --diff-filter=M | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | grep -Ev "$CORPUS_EXCLUDE" | tr '\n' ' ')
     
     if [ -z "$NEW_FILES" ] && [ -z "$MODIFIED_FILES" ]; then
       echo "     ✅ No new or modified files to check."

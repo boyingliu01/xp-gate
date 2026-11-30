@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.40.1.0] - 2026-11-30
+
+**发布副本找不到自己的依赖。**
+
+`src/npm-package/gate-10.sh` 是随包发布的副本，在那个布局里分类器位于
+`hooks/lib/file-classifier.sh`——比它查找的 `同级/lib/` 深一层。三个候选分别覆盖了
+「驱动设置了 $GATE_DIR」「测试直接 source 文件」「代码检出」，唯独没有覆盖**发布布局**。
+
+于是 CI 上它打印「source classifier missing ... refusing to grade」并以 0 退出：
+拒绝本身是对的（分类不了就不该评分），错的是这个副本永远分类不了。issue-532 的
+十项断言因此一直在测这个拒绝，而不是 SAST 判定；本地全绿，因为检出的候选能命中。
+
+### 测试断言的四处修正
+
+| 测试 | 问题 |
+|---|---|
+| issue-532 | `PATH=$GIT_DIR:/usr/bin:/bin` 在发行版 node 位于 `/usr/bin/node` 时无法移除 node |
+| issue-507 | 审计详情已被提取到 `_g3_audit_detail`，断言仍在找内联的 `ccn_threshold=` |
+| issue-510 | 我把语料排除追加到了 `$MIRROR_EXCLUDE`，而这个变量被钉死为「镜像前缀的唯一定义」 |
+| gate-10-zero-rules | fixture 漏了 `lib/`，测到的是「拒绝评分」而非零规则判定 |
+
+全部在两种环境下验证：正常环境，以及 `HOME` 指向空目录（与 CI 一致）。
+
 ## [0.40.0.0] - 2026-11-30
 
 **门禁说「通过」的时候，它到底查了没有。**
