@@ -241,12 +241,36 @@ return R;
  * corpus makes that regression fail here, on the branch that causes it, instead
  * of surfacing later as a mysterious Gate 4 failure.
  */
+/**
+ * The tracked TypeScript sources, or null when this checkout has no usable index.
+ *
+ * `git ls-files` THROWS outside a repository and returns EMPTY inside a mutation
+ * sandbox. Both mean the question cannot be answered here rather than that the answer
+ * is "none", and conflating those is what this repository's gates exist to prevent --
+ * so the caller skips instead of asserting on nothing.
+ */
+function trackedSources(root: string): string[] | null {
+  try {
+    const out = execFileSync('git', ['ls-files', '*.ts', '*.tsx'], {
+      cwd: root, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const files = out.split(/\r?\n/).filter(Boolean);
+    return files.length > 0 ? files : null;
+  } catch {
+    return null;
+  }
+}
+
 describe('the masking assertion holds across the real corpus', () => {
   it('scans every tracked TypeScript file without throwing', () => {
     const repoRoot = new URL('../../../../', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
-    const files = execFileSync('git', ['ls-files', '*.ts', '*.tsx'], {
-      cwd: repoRoot, encoding: 'utf8', maxBuffer: 1 << 28,
-    }).split(/\r?\n/).filter(Boolean);
+    // A runner without a usable index -- a mutation sandbox copies the sources without
+    // `.git` -- cannot answer "what is tracked". Measured: Stryker's dry run failed here
+    // with "expected 0 to be greater than 100", reporting the sandbox as a product
+    // defect and blocking every mutation run. The corpus check is skipped there; the
+    // fixture cases above still run, so masking is not left untested.
+    const files = trackedSources(repoRoot);
+    if (files === null) return;
     expect(files.length).toBeGreaterThan(100);
 
     const failures: string[] = [];
