@@ -193,6 +193,41 @@ scan() {
   esac
 }
 
+@test "AC-863-07: the scanner-failure report precedes every PASS path" {
+  # Delphi payload-B round 5 (feasibility seat, HIGH): `_g12_scan_blobs` sets the
+  # error and returns 0, so the report only reaches the reader if execution reaches
+  # the verdict block. Both PASS branches are guarded by `HYGIENE_ISSUES -eq 0`,
+  # and the failure increments it -- but that is an ORDERING property, and ordering
+  # is what a future early return breaks silently.
+  #
+  # Pinned structurally: the line numbers must show the report BEFORE the first
+  # PASS branch, so a new `return` inserted above it fails here instead of quietly
+  # swallowing the failure.
+  local gate report_line pass_line
+  gate="$REPO_ROOT/githooks/gate-12-file-hygiene.sh"
+  report_line=$(grep -n 'GATE_12_BLOB_SCAN_ERROR:-}' "$gate" | tail -1 | cut -d: -f1)
+  pass_line=$(grep -n 'PASSED - No file hygiene issues detected' "$gate" | head -1 | cut -d: -f1)
+  [ -n "$report_line" ] || { echo "the scanner-failure report is gone"; false; }
+  [ -n "$pass_line" ] || { echo "the PASS branch is gone; this test is stale"; false; }
+  [ "$report_line" -lt "$pass_line" ] || {
+    echo "the scanner-failure report sits AFTER the PASS branch:"
+    echo "  report at line $report_line, PASS at $pass_line"
+    false
+  }
+  # ...and it must actually increment the issue counter, or the PASS guard passes.
+  local block
+  block=$(sed -n "${report_line},$((report_line + 5))p" "$gate")
+  case "$block" in
+    *"HYGIENE_ISSUES=\$((HYGIENE_ISSUES + 1))"*) : ;;
+    *)
+      echo "the scanner-failure report does not count as a hygiene issue, so the"
+      echo "gate can still report PASS over a scan that did not run:"
+      printf '%s\n' "$block"
+      false
+      ;;
+  esac
+}
+
 @test "AC-863-05: the real gate invocation is byte-oriented" {
   # The previous four cases exercise the scanner directly. This one reads the
   # CALL SITE, because the fix is only durable if the gate itself passes LC_ALL=C:

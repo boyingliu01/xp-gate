@@ -95,3 +95,34 @@ setup() {
     false
   }
 }
+
+@test "AC-830-05: the dedicated flag does not suppress the coverage stage" {
+  # Delphi payload-B round 5 (feasibility seat, MEDIUM): "the diff does not show
+  # the coverage-stage condition ... a direct coverage-stage test is required."
+  #
+  # The coverage guard is the ONE place both flags could collide, so the property
+  # is asserted where it matters: the guard must key on TESTS_SKIPPED only.
+  # Adding TESTS_NOT_RUN to it would let a merely unloadable adapter erase a
+  # coverage measurement the project still had -- measured earlier in this
+  # session, when reusing TESTS_SKIPPED made the #806 G5a suite go red.
+  local guard
+  guard=$(grep -n 'Test run was skipped' -B3 "$ENTRY" | grep -E 'TESTS_SKIPPED|TESTS_NOT_RUN' | head -2)
+  [ -n "$guard" ] || { echo "the coverage guard is gone; this test is stale"; false; }
+  case "$guard" in
+    *TESTS_NOT_RUN*)
+      echo "the coverage guard reads TESTS_NOT_RUN, so an adapter that could not be"
+      echo "loaded would cancel the coverage check:"
+      printf '%s\n' "$guard"
+      false
+      ;;
+  esac
+  # ...and it must still key on TESTS_SKIPPED, or the #312/#760 protection is gone.
+  case "$guard" in
+    *TESTS_SKIPPED*) : ;;
+    *)
+      echo "the coverage guard no longer keys on TESTS_SKIPPED:"
+      printf '%s\n' "$guard"
+      false
+      ;;
+  esac
+}
