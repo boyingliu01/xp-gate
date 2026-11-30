@@ -7508,3 +7508,20 @@ specification:
         - id: AC-879-03
           criteria: 既有内置规则仍然触发
           test_type: integration
+
+    # ============================================================
+    # REQ-845: 没有 wc-java-lint 时，legacy Java 分析不得评价未暂存的文件
+    # ============================================================
+    - id: REQ-845
+      description: legacy Java 静态分析（checkstyle/pmd）在无暂存 .java 时不得运行
+      priority: high
+      acceptance_criteria:
+        - id: AC-845-01
+          criteria: 仅暂存文档时不调用 Java 引擎
+          test_type: integration
+        - id: AC-845-02
+          criteria: 暂存 .java 时引擎仍然运行并阻断（反空转）
+          test_type: integration
+        - id: AC-845-03
+          criteria: 扣留判定时打印 SKIP 并说明原因与范围
+          test_type: integration
