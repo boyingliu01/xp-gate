@@ -791,7 +791,12 @@ else
     # real source path stays unbudgeted. Exclude it and let the mirroring be
     # governed by Mirror Parity in CI, which compares content rather than
     # re-linting it. (See the same exclusion in adapters/powershell.sh.)
-    MIRROR_EXCLUDE="$MIRROR_PATH_FILTER"
+    # The mutation corpus is DEFECT DATA, not product code: every fixture under
+    # tests/meta-gate/corpus/ carries the violation a gate is being asked to catch.
+    # Boy Scout requires zero warnings from new files, which those files cannot
+    # satisfy by construction -- a corpus with none would test nothing. Excluded here
+    # as well as in the CI workflow so the two surfaces agree about the population.
+    MIRROR_EXCLUDE="${MIRROR_PATH_FILTER}|^tests/meta-gate/corpus/"
     # filter_project_paths also removes dependencies and build output (#649):
     # a staged node_modules/ or dist/ file is not budgetable project code, and
     # entering it in the Boy Scout baseline would budget a path nobody edits.
