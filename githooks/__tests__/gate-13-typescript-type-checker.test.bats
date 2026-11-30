@@ -36,10 +36,22 @@ load_adapter() {
 
 # @covers the declared command is tsc --noEmit, the type checker and not a bundler
 @test "the declared command is tsc --noEmit" {
-  run bash -c "cd '$BATS_TEST_TMPDIR' && touch tsconfig.json && source '$ADAPTER' && compiler_check_command"
+  # `compiler_check_command` answers from what is INSTALLED: it prefers
+  # node_modules/.bin/tsc, falls back to `tsc` on PATH, and returns nothing when
+  # neither exists. Run from an empty temp dir, neither did on this machine --
+  # `tsc` is in node_modules here, not on PATH -- so the case silently measured
+  # the "nothing installed" branch while its name promised the other one. CI has
+  # tsc on PATH and passed, which is why the difference never showed.
+  #
+  # The fixture supplies the binary the branch is about, rather than relying on
+  # whatever the machine happens to have.
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  printf '#!/bin/sh\n' > "$BATS_TEST_TMPDIR/bin/tsc"
+  chmod +x "$BATS_TEST_TMPDIR/bin/tsc"
+  run bash -c "cd '$BATS_TEST_TMPDIR' && touch tsconfig.json && PATH='$BATS_TEST_TMPDIR/bin:\$PATH' && source '$ADAPTER' && compiler_check_command"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"tsc"* ]]
-  [[ "$output" == *"--noEmit"* ]]
+  [[ "$output" == *"tsc"* ]] || { echo "not a tsc command: [$output]"; return 1; }
+  [[ "$output" == *"--noEmit"* ]] || { echo "missing --noEmit: [$output]"; return 1; }
 }
 
 # @covers SILENCE when there is no tsconfig -- the important half
