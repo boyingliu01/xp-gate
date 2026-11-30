@@ -43,6 +43,12 @@ paths = [
   # ever needs widening, re-read the note above before doing it.
   '''^githooks/__tests__/gate-availability-matrix\.test\.bats$''',
 
+  # Same argument, same scope again: this suite asserts that Gate 8 BLOCKS on an
+  # Anthropic key, so it has to name the prefix the rule keys on. One file, not
+  # githooks/__tests__/ -- a directory-scope exemption would let a real
+  # credential land in any neighbouring suite.
+  '''^githooks/__tests__/issue-879-anthropic-key\.test\.bats$''',
+
   # Documentation
   '''\.md$''',
   '''docs/(?:.*)$''',
