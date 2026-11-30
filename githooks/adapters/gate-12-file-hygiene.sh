@@ -388,6 +388,7 @@ except Exception as e:
         # An empty message with a non-zero exit is the tool failing, not the file
         # passing. It is counted and named, because "could not validate" must not
         # become "valid" by default.
+        #
         # THE EXIT STATUS IS THE VERDICT. stderr is not captured at all (`2>/dev/null`
         # on the invocation): a deprecation warning from a healthy interpreter is
         # noise, and Delphi round-1 measured that treating it as failure made the
