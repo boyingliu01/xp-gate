@@ -4346,7 +4346,13 @@ function resolveAgentTarget(options) {
   const channelHome = process.env.XDG_CONFIG_HOME
     ? path.dirname(process.env.XDG_CONFIG_HOME)
     : undefined;
-  const channelResolution = delphiChannel.resolveChannels({ home: channelHome });
+  // #711: pass the project directory so a project-level `channels` field is
+  // REPORTED even though it never applies. Before this, a repo whose
+  // .delphi-config.json declared channels looked configured and did nothing.
+  const channelResolution = delphiChannel.resolveChannels({
+    home: channelHome,
+    projectDir: options.projectDir || process.cwd(),
+  });
 
   const homeAgentsDir = path.join(HOME_DIR(), '.qoder', 'agents');
   // Injectable for tests; defaults to the cwd the doctor runs from.
@@ -4445,6 +4451,14 @@ function checkDelphiAgentBindings(add, options) {
       agentDetails.push('duplicate model binding across experts — three DISTINCT ids are required');
     }
     add('Qoder Delphi agent bindings', agentsStatus, agentDetails.join('; ') || 'all three bound');
+  }
+  // #711: the channel preference resolves, so far, from the machine config and
+  // the env var. A project that puts `channels` in ITS OWN .delphi-config.json
+  // gets no effect from it, and before this line got no warning either -- the
+  // file looked authoritative and did nothing. Reported as its own row so the
+  // fact is visible whether or not the native path is enabled.
+  if (channelResolution.warning) {
+    add('Delphi channel preference', 'WARN', channelResolution.warning);
   }
 }
 

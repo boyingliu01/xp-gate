@@ -7590,6 +7590,29 @@ specification:
           test_type: unit
 
     # ============================================================
+    # REQ-711: 项目级 channels 字段不得被静默忽略
+    # ============================================================
+    - id: REQ-711
+      description: 项目 .delphi-config.json 的 channels 被忽略时必须明确告知，且不得改变机器级优先级
+      priority: high
+      acceptance_criteria:
+        - id: AC-711-01
+          criteria: 项目级 channels 字段产生指名该字段的警告
+          test_type: unit
+        - id: AC-711-02
+          criteria: 机器级取值仍然决定结果，项目不能放宽或收窄它
+          test_type: unit
+        - id: AC-711-03
+          criteria: 反空转——项目没有该字段时不产生警告
+          test_type: unit
+        - id: AC-711-04
+          criteria: 项目配置损坏时被报告，绝不吞掉
+          test_type: unit
+        - id: AC-711-05
+          criteria: 不传 projectDir 时行为完全不变
+          test_type: unit
+
+    # ============================================================
     # REQ-706: 跑不起来的 Kotlin lint 工具不是一个 lint 判定
     # ============================================================
     - id: REQ-706
