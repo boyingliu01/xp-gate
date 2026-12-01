@@ -126,6 +126,35 @@ const EXEC_TIMEOUT_MS = 1500;
 const GLOBAL_DIAGNOSIS_TIMEOUT_MS = 10000;
 
 /**
+ * The surfaces a full diagnosis reports, as patterns over REAL check names.
+ *
+ * #777: the timeout notice used to name a hardcoded list
+ * (`['Hooks', 'Adapters', 'Skills', 'Gate env', 'OpenCode TUI']`) and NONE of those is
+ * a check name. `Hooks` is a LABEL handed to `checkSingleHook`, the adapters check is
+ * recorded as `Adapters directory`, and `Gate env` / `OpenCode TUI` appear nowhere. A
+ * name that is never in `reported` is always "pending", so the notice named all five
+ * every time -- including in the same output where `✓ Adapters directory: 24 file(s)`
+ * and twelve `✓ Skill: ...` lines had just succeeded.
+ *
+ * Patterns rather than a literal list because half these checks are named at runtime:
+ * the hook checks are `pre-commit` / `pre-push` / ..., and skills are
+ * `Skill: <name>` per installed skill. A literal list cannot cover them and would
+ * drift again the next time one is added.
+ *
+ * When a new check starts reporting a surface nobody listed here, the omission shows
+ * up as that surface never being named as pending -- which is the quiet direction. The
+ * loud direction (naming a surface that DID report) is what was broken, and patterns
+ * make that impossible.
+ */
+const REPORTED_SURFACE_PATTERNS = [
+  /^pre-commit$/, /^pre-push$/, /^post-merge$/, /^post-commit$/,
+  /^Adapters directory$/,
+  /^Skill: /,
+  /^Gate scripts$/,
+  /^TUI registration$/,
+];
+
+/**
  * Merge a timed-out partial diagnosis into one honest verdict (#629).
  *
  * `doctor`'s global timeout (#348) exists so the command never hangs, but the
@@ -144,7 +173,29 @@ const GLOBAL_DIAGNOSIS_TIMEOUT_MS = 10000;
 function mergeTimedOutDiagnosis(partial, pending) {
   const completed = (partial && Array.isArray(partial.checks)) ? partial.checks : [];
   const inherited = (partial && Number.isFinite(partial.issues)) ? partial.issues : 0;
-  const pendingNames = Array.isArray(pending) ? pending.filter(Boolean) : [];
+  // #777: drop anything the run DID report, whatever the caller passed. The caller is
+  // the only place that knows what it expected, but only this function knows what
+  // actually arrived -- and naming a completed check as pending is the defect, so the
+  // filter belongs on the side that has the evidence.
+  const reportedNames = completed.map((c) => c && c.name).filter(Boolean);
+  const pendingNames = (Array.isArray(pending) ? pending.filter(Boolean) : [])
+    .filter((name) => !reportedNames.includes(name))
+    // A surface is satisfied when ANY reported name carries it as a word-boundary
+    // prefix, in either direction. `Adapters` is satisfied by `Adapters directory`
+    // (the reported name is longer), and `Skill: delphi-review` satisfies `Skills`
+    // through its `Skill` stem. Matching whole strings was the original bug in a
+    // different shape: the label and the check name differ, and an exact test can
+    // never reconcile them.
+    .filter((name) => {
+      // Strip a trailing plural `s` as well: `Skills` (the label) against `Skill: x`
+      // (the check) differ by one letter, and that one letter is why the pair never
+      // matched.
+      const stem = name.toLowerCase().replace(/[^a-z0-9]+/g, '').replace(/s$/, '');
+      return !reportedNames.some((reported) => {
+        const other = reported.toLowerCase().replace(/[^a-z0-9]+/g, '').replace(/s$/, '');
+        return other.startsWith(stem) || stem.startsWith(other);
+      });
+    });
   const detail = pendingNames.length > 0
     ? `Timed out after ${GLOBAL_DIAGNOSIS_TIMEOUT_MS / 1000}s — did not report in time: ${pendingNames.join(', ')}`
     : `Timed out after ${GLOBAL_DIAGNOSIS_TIMEOUT_MS / 1000}s — some checks incomplete`;
@@ -3891,9 +3942,14 @@ async function raceDiagnosis(refreshEnv) {
   const timeoutPromise = new Promise((resolve) => {
     timer = setTimeout(() => {
       const completed = Array.isArray(progress.checks) ? progress.checks : [];
-      const reported = new Set(completed.map((c) => c && c.name));
-      const pending = ['Hooks', 'Adapters', 'Skills', 'Gate env', 'OpenCode TUI']
-        .filter((name) => !reported.has(name));
+      // #777: derive the pending set from the surface PATTERNS above, matched against
+      // the names this run actually recorded. The previous form listed five labels and
+      // none of them is a check name, so all five were reported missing every time --
+      // next to the very lines showing them succeeding.
+      const reported = completed.map((c) => c && c.name).filter(Boolean);
+      const pending = REPORTED_SURFACE_PATTERNS
+        .filter((re) => !reported.some((name) => re.test(name)))
+        .map((re) => re.source.replace(/^\^|\$$/g, '').replace(/\\/g, ''));
       resolve(mergeTimedOutDiagnosis(
         { checks: completed, issues: progress.getIssues() },
         pending,

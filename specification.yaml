@@ -7875,3 +7875,20 @@ specification:
         - id: AC-812-03
           criteria: 完全无配置的 DSH home 仍不通过（反空转）
           test_type: unit
+
+    # ============================================================
+    # REQ-777: 超时报告的 pending 名单必须从实际运行推导
+    # ============================================================
+    - id: REQ-777
+      description: doctor 超时通知不得把已完成的检查报成未报告；pending 必须由本次运行推导
+      priority: high
+      acceptance_criteria:
+        - id: AC-777-01
+          criteria: 已完成的检查不出现在 pending 名单
+          test_type: unit
+        - id: AC-777-02
+          criteria: 真正未完成的 surface 仍被点名（反空转）
+          test_type: unit
+        - id: AC-777-03
+          criteria: 不同的完成集合产生不同的 pending 名单
+          test_type: unit

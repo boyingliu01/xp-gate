@@ -73,6 +73,8 @@ export default defineConfig({
       'skills/sprint-flow/__tests__/dev-refs-scope-repo-only-tools.test.cjs',
       // #812: reloads doctor against a scratch HOME with a DSH layout.
       'src/npm-package/lib/__tests__/dsh-profile-config-detection.test.cjs',
+      // #777: drives the timeout merger directly with node:test.
+      'src/npm-package/lib/__tests__/diagnosis-pending-names.test.cjs',
     ],
     coverage: {
       provider: 'v8',
