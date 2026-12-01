@@ -54,6 +54,9 @@ export default defineConfig({
       // run -- the same "red build caused by a test that never ran" confusion
       // as the file above. Run it with: node --test <file>.
       'scripts/__tests__/issue-894-published-lib-paths.test.cjs',
+      // #844: written for `node --test`. Vitest collects zero tests from it and
+      // fails the run -- the same confusion documented above twice already.
+      'scripts/__tests__/delphi/delphi-network-stage.test.cjs',
     ],
     coverage: {
       provider: 'v8',
