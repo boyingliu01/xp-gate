@@ -33,8 +33,12 @@ describe('formatGateTally', () => {
   });
 
   it('lists every non-zero category', () => {
+    // #778 added a trailing "partial" qualifier when anything was skipped, so this asserts the
+    // PRESENCE and ORDER of the counts rather than the exact whole string -- the property the
+    // case is about. It used to pin the literal text, which made any deliberate wording change
+    // look like a regression.
     const tally = formatGateTally({ passed: 1, failed: 2, warned: 3, skipped: 4, total: 10 });
-    expect(tally).toBe('1 passed / 2 failed / 3 warned / 4 skipped / 10 total');
+    expect(tally).toContain('1 passed / 2 failed / 3 warned / 4 skipped / 10 total');
   });
 });
 
@@ -107,5 +111,27 @@ describe('printBriefSummary', () => {
   it('includes the elapsed time so a suspiciously fast run is visible', () => {
     printBriefSummary(['a.ts'], ['a.ts'], [{ id: '3', code: 0 }], 42);
     expect(text()).toContain('42 ms');
+  });
+
+  /**
+   * #778: the CLI path structurally OMITS seven of seventeen surfaces, and the summary line
+   * still read as a verdict:
+   *
+   *   9 passed / 1 failed / 7 skipped / 17 total
+   *
+   * A skill running `xp-gate check --all` in VERIFY receives that and has no way to know that
+   * Code Quality, Tests, Build Integrity, Sprint Flow, File Hygiene and Compiler Strictness
+   * were never consulted. The skip count alone is not enough: "7 skipped" reads as an ordinary
+   * tally, not as "this run measured a subset".
+   */
+  it('says plainly that a partial run is not a verdict (#778)', () => {
+    const tally = formatGateTally({ passed: 9, failed: 1, warned: 0, skipped: 7, total: 17 });
+    expect(tally).toMatch(/partial|subset|not a full|incomplete/i);
+  });
+
+  it('a run with no skips keeps the plain form', () => {
+    // A permanent qualifier would make the common, complete case harder to read.
+    const tally = formatGateTally({ passed: 3, failed: 0, warned: 0, skipped: 0, total: 3 });
+    expect(tally).not.toMatch(/partial|subset|not a full|incomplete/i);
   });
 });

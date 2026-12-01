@@ -8183,3 +8183,17 @@ specification:
         - id: AC-734-03
           criteria: 存量上升时产生 WARN 发现
           test_type: unit
+
+    # ============================================================
+    # REQ-778: 部分运行的摘要必须自证其不完整
+    # ============================================================
+    - id: REQ-778
+      description: CLI 路径结构性缺席多个检查面时，摘要行必须明确标注为部分运行而非完整判定
+      priority: high
+      acceptance_criteria:
+        - id: AC-778-01
+          criteria: 有跳过时摘要标注 partial / not a full-gate verdict
+          test_type: unit
+        - id: AC-778-02
+          criteria: 无跳过的完整运行保持简洁格式（反空转）
+          test_type: unit

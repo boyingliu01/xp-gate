@@ -166,6 +166,12 @@ function formatGateTally(tally) {
   if (tally.warned > 0) parts.push(`${tally.warned} warned`);
   if (tally.skipped > 0) parts.push(`${tally.skipped} skipped`);
   parts.push(`${tally.total} total`);
+  // #778: seven of seventeen surfaces are structurally absent from the CLI path, and a line
+  // reading `9 passed / 1 failed / 7 skipped / 17 total` still reads as a verdict. A skill
+  // running this in VERIFY had no way to tell that Code Quality, Tests, Build Integrity,
+  // Sprint Flow, File Hygiene and Compiler Strictness were never consulted. The skip COUNT is
+  // not enough -- it reads as an ordinary tally; the line has to say it measured a subset.
+  if (tally.skipped > 0) parts.push('partial — not a full-gate verdict');
   return parts.join(' / ');
 }
 
