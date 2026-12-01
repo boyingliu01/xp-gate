@@ -8132,3 +8132,20 @@ specification:
         - id: AC-805-01
           criteria: 实跑 install.sh 时 chmod 调用不超过 3 次（实测 61 → 1）
           test_type: integration
+
+    # ============================================================
+    # REQ-756: 技能备份目录必须被裁剪
+    # ============================================================
+    - id: REQ-756
+      description: backup 目录只增不减；必须保留最新若干份并清理更旧的
+      priority: medium
+      acceptance_criteria:
+        - id: AC-756-01
+          criteria: 裁剪保留最新的副本，删除最旧的
+          test_type: unit
+        - id: AC-756-02
+          criteria: 未超限时不删除任何备份（反空转）
+          test_type: unit
+        - id: AC-756-03
+          criteria: 备份目录不存在时不报错
+          test_type: unit
