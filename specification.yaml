@@ -8042,3 +8042,20 @@ specification:
         - id: AC-806-13
           criteria: 真正的 sprint 违规仍然 BLOCK（反空转）
           test_type: integration
+
+    # ============================================================
+    # REQ-811: gate-6-layers 必须接受 layers 的序列形态
+    # ============================================================
+    - id: REQ-811
+      description: architecture.yaml 的序列写法（- name:/paths:）不得被判为 layer_config_unparsable
+      priority: high
+      acceptance_criteria:
+        - id: AC-811-11
+          criteria: 序列形态被正确解析
+          test_type: integration
+        - id: AC-811-12
+          criteria: map 形态仍然有效（反空转）
+          test_type: integration
+        - id: AC-811-13
+          criteria: 真正没有 layers 的配置仍然 fail-closed
+          test_type: integration

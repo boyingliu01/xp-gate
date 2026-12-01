@@ -161,7 +161,24 @@ LAYER_TSV=$(awk '
       listkey = ""
       next
     }
-    if (indent == layerindent && body ~ /^- /) { next }
+    # #811: a `- name: X` line at the layer indent STARTS a layer in the sequence form
+    # (`layers:` followed by `- name:` items) and must not be skipped. The previous
+    # `{ next }` dropped every such line, so the standard spelling parsed to zero layers
+    # and the gate reported `layer_config_unparsable` on a config that was perfectly
+    # valid -- the verdict depended on how the file was written, not on the code.
+    #
+    # Both destructuring shapes are accepted: `- name: X` (the name rides on the dash)
+    # and `-` alone followed by an indented `name:` line.
+    if (indent == layerindent && body ~ /^- /) {
+      if (body ~ /^-[ \t]*name:[ \t]*/) {
+        flush()
+        name = unq(substr(body, index(body, ":") + 1))
+        listkey = ""
+      }
+      # A bare `-` opens a record whose `name:` comes on the next, deeper line; the
+      # existing `^name:` branch below picks it up once `layerindent` advances.
+      next
+    }
     if (name == "") next
     if (body ~ /^name:/)            { name      = unq(substr(body, 6)) }
     # `pattern:` and `patterns:` are both accepted. The singular form is the one
