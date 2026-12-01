@@ -7906,3 +7906,17 @@ specification:
         - id: AC-747-02
           criteria: 正常文件不被误判为未解析（反空转）
           test_type: integration
+
+    # ============================================================
+    # REQ-773: update-skill --all 必须反映拒绝
+    # ============================================================
+    - id: REQ-773
+      description: installSkill 以返回值表达拒绝时，--all 必须以非零退出码反映，与单技能形式一致
+      priority: high
+      acceptance_criteria:
+        - id: AC-773-01
+          criteria: 所有技能被拒绝时 --all 退出非零
+          test_type: unit
+        - id: AC-773-02
+          criteria: 全部成功时仍退出 0（反空转）
+          test_type: unit

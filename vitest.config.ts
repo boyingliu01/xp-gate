@@ -75,6 +75,8 @@ export default defineConfig({
       'src/npm-package/lib/__tests__/dsh-profile-config-detection.test.cjs',
       // #777: drives the timeout merger directly with node:test.
       'src/npm-package/lib/__tests__/diagnosis-pending-names.test.cjs',
+      // #773: stubs a dependency through the require cache with node:test.
+      'src/npm-package/lib/__tests__/update-skill-all-exit-code.test.cjs',
     ],
     coverage: {
       provider: 'v8',
