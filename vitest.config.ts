@@ -69,6 +69,8 @@ export default defineConfig({
       'scripts/__tests__/issue-824-gitattributes-hooks.test.cjs',
       // #833: reads INSTALL.md as text to pin what a reader can learn from it.
       'skills/delphi-review/__tests__/install-doc-config-precedence.test.cjs',
+      // #835: reads the shipped references as text.
+      'skills/sprint-flow/__tests__/dev-refs-scope-repo-only-tools.test.cjs',
     ],
     coverage: {
       provider: 'v8',

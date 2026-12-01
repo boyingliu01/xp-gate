@@ -7841,3 +7841,20 @@ specification:
         - id: AC-833-02
           criteria: 复制到仓库根的指令附近带有遮挡警告
           test_type: unit
+
+    # ============================================================
+    # REQ-835: 文档引用仅存在于 xp-gate 自身仓库的工具时必须标注作用域
+    # ============================================================
+    - id: REQ-835
+      description: DoD 与 Phase 3/4 清单引用 xp-gate 自身工具时必须就地标明作用域，并给出等价做法
+      priority: high
+      acceptance_criteria:
+        - id: AC-835-01
+          criteria: 引用仓库专属工具的行在行内标注 xp-gate 作用域
+          test_type: unit
+        - id: AC-835-02
+          criteria: 工具名未被整体删除（反空转）
+          test_type: unit
+        - id: AC-835-03
+          criteria: 文档告诉消费方该怎么做（等价检查或不适用）
+          test_type: unit
