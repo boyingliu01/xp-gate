@@ -60,6 +60,7 @@ export default defineConfig({
       // #875: `node --test` again -- it walks the filesystem to answer a question
       // vitest's own collection makes meaningless.
       'scripts/__tests__/issue-875-orphan-modules.test.cjs',
+      'scripts/__tests__/delphi/delphi-unknown-seat-key.test.cjs',
     ],
     coverage: {
       provider: 'v8',
