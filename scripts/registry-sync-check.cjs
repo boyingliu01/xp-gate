@@ -150,7 +150,16 @@ module.exports = { classify, evaluate, compareVersions, printReport, REGISTRIES,
 async function fetchLatest(registry, pkg) {
   const url = `${registry}/-/package/${encodeURIComponent(pkg)}/dist-tags`;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+    // Unconditionally revalidate. A CDN copy that still predates the publish is
+    // indistinguishable from "not published yet", and reading it would report a
+    // freshly-released version as missing -- measured 2026-12-01: a plain fetch
+    // served 0.41.52 for several minutes after 0.41.56 was live on both
+    // registries, which is exactly the false verdict this check exists to catch.
+    const res = await fetch(url, {
+      cache: 'no-store',
+      headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+      signal: AbortSignal.timeout(15_000),
+    });
     if (!res.ok) return null;
     const body = await res.json();
     return typeof body?.latest === 'string' ? body.latest : null;
@@ -180,7 +189,8 @@ async function countReleasesAhead(registry, pkg, mirrorLatest) {
     const res = await fetch(url, {
       // The abbreviated packument carries the version list without the tarball
       // metadata of every release, which for this package is megabytes.
-      headers: { Accept: 'application/vnd.npm.install-v1+json' },
+      headers: { Accept: 'application/vnd.npm.install-v1+json', 'Cache-Control': 'no-cache' },
+      cache: 'no-store',
       signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) return null;
