@@ -7796,3 +7796,17 @@ specification:
         - id: AC-821-04
           criteria: 普通列表不变；不可读的 @file 报错；含 @ 的路径不被误判（反空转）
           test_type: unit
+
+    # ============================================================
+    # REQ-824: .gitattributes 必须覆盖每一个随包发布的钩子
+    # ============================================================
+    - id: REQ-824
+      description: 每个无扩展名的钩子脚本都必须声明 eol=lf，否则 Windows 上会被检出为 CRLF 并被误判镜像漂移
+      priority: high
+      acceptance_criteria:
+        - id: AC-824-01
+          criteria: githooks/ 与 npm-package/hooks/ 下的每个钩子都有 eol=lf 规则
+          test_type: integration
+        - id: AC-824-02
+          criteria: 规则解析与查找非空转
+          test_type: unit

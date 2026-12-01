@@ -65,6 +65,8 @@ export default defineConfig({
       // a require-cache reset vitest's own module graph does not expect.
       // #836: `node --test`; it runs the reference's documented shell block.
       'skills/sprint-flow/__tests__/close-backup-audit-surface.test.cjs',
+      // #824: walks .gitattributes and the hook directories.
+      'scripts/__tests__/issue-824-gitattributes-hooks.test.cjs',
     ],
     coverage: {
       provider: 'v8',
