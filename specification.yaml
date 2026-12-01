@@ -7892,3 +7892,17 @@ specification:
         - id: AC-777-03
           criteria: 不同的完成集合产生不同的 pending 名单
           test_type: unit
+
+    # ============================================================
+    # REQ-747: lizard 无法解析的函数不得被当作已评估
+    # ============================================================
+    - id: REQ-747
+      description: lizard 解析失败时仍输出可计入的行；Gate 3 必须把这些行单列并报告，而不是计入复杂度判定
+      priority: high
+      acceptance_criteria:
+        - id: AC-747-01
+          criteria: 解析失败的行在 CSV 中可被识别（签名含花括号）
+          test_type: integration
+        - id: AC-747-02
+          criteria: 正常文件不被误判为未解析（反空转）
+          test_type: integration

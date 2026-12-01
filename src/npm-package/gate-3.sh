@@ -737,10 +737,37 @@ LIZARD_LENGTH_MAX="${LIZARD_LENGTH_MAX:-1000}"
       # Columns (lizard --csv): 1 NLOC, 2 CCN, 3 token, 4 PARAM, 5 length.
       # LENGTH_MAX is lizard's own 1000, so this reports what lizard reports
       # rather than inventing a second opinion. CCN still decides on its own.
-      CC_WARNINGS=$(printf '%s\n' "$CC_CSV_FLAT" | awk -F, -v t="$CCN_THRESHOLD" -v lenmax="$LIZARD_LENGTH_MAX" '
-        NF > 1 && ($2 + 0 > t + 0 || $5 + 0 > lenmax + 0) { c++ }
+      # #747: lizard does NOT fail on source it cannot parse. Measured with lizard
+      # 1.25 on this host:
+      #
+      #   printf 'function broken( {\n  if (a) {\n' > bad.ts
+      #   lizard --csv bad.ts -> 2,2,7,1,2,"broken@1-2@bad.ts",...,"broken ( {} if ( a )",1,2
+      #   exit code: 0
+      #
+      # A two-line fragment that is not valid TypeScript came back as a function with
+      # CCN 2 -- indistinguishable, in the columns read below, from a genuine small
+      # function. Counting it would score a failed parse as a clean result.
+      #
+      # The signal that IS in the CSV: column 9 is the signature, and a parse that
+      # stopped at a brace leaves the brace in it.
+      #
+      #   unparsed: "broken ( {} if ( a )"    <- a `{` where the parameter list was
+      #   parsed:   "f ( a )"
+      #
+      # Rows like that are counted SEPARATELY and reported, never folded into the
+      # warning count -- a number produced by a failed parse is not a low number, it
+      # is no number.
+      CC_UNPARSED_ROWS=$(printf '%s\n' "$CC_CSV_FLAT" | awk -F, '
+        NF > 1 && $9 ~ /[{}]/ { c++ }
         END { print c + 0 }
       ')
+      CC_WARNINGS=$(printf '%s\n' "$CC_CSV_FLAT" | awk -F, -v t="$CCN_THRESHOLD" -v lenmax="$LIZARD_LENGTH_MAX" '
+        NF > 1 && $9 !~ /[{}]/ && ($2 + 0 > t + 0 || $5 + 0 > lenmax + 0) { c++ }
+        END { print c + 0 }
+      ')
+      if [ "${CC_UNPARSED_ROWS:-0}" -gt 0 ]; then
+        echo "  ⚠ lizard could not parse ${CC_UNPARSED_ROWS} function(s) — their complexity was NOT evaluated (#747)"
+      fi
       # A lizard that produced no parsable row must not read as "clean". Without
       # this, a crashing or mis-invoked lizard yields 0 warnings and the gate
       # reports PASSED on zero analysed functions -- the same silent-success
