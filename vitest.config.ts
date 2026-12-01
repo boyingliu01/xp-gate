@@ -63,9 +63,8 @@ export default defineConfig({
       'scripts/__tests__/delphi/delphi-unknown-seat-key.test.cjs',
       // #840: `node --test`, and it reloads doctor-tui against a scratch HOME --
       // a require-cache reset vitest's own module graph does not expect.
-      'src/npm-package/lib/__tests__/doctor-tui-absent-platform.test.cjs',
-      'src/npm-package/lib/__tests__/doctor-tui-entry-resolves.test.cjs',
-      'src/npm-package/lib/__tests__/init-global-manifest-modules.test.cjs',
+      // #836: `node --test`; it runs the reference's documented shell block.
+      'skills/sprint-flow/__tests__/close-backup-audit-surface.test.cjs',
     ],
     coverage: {
       provider: 'v8',

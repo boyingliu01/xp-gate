@@ -7765,3 +7765,20 @@ specification:
         - id: AC-837-02
           criteria: 登记的条目带真实 sha256 与 size（反空转）
           test_type: unit
+
+    # ============================================================
+    # REQ-836: CLOSE 的备份必须覆盖审计面，而不只是 sprint 状态
+    # ============================================================
+    - id: REQ-836
+      description: CLOSE 备份步骤必须同时保留 .sprint-state 与 .xp-gate 审计面
+      priority: critical
+      acceptance_criteria:
+        - id: AC-836-01
+          criteria: 按文档执行的备份保留了 skip 原因等审计记录
+          test_type: integration
+        - id: AC-836-02
+          criteria: sprint 状态备份仍然发生（反空转）
+          test_type: integration
+        - id: AC-836-03
+          criteria: 参考文档明确说明审计面也在备份范围内
+          test_type: unit

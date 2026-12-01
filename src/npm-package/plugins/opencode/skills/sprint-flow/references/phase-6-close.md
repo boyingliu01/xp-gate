@@ -23,6 +23,10 @@
 
 **Purpose**: `.sprint-state/` is gitignored and lives inside the worktree. When the worktree is removed during CLEANUP, all sprint state is lost. This step copies it into the main repository before cleanup.
 
+**`.xp-gate/` goes too (#836).** The tool writes its own audit surface into a DIFFERENT gitignored directory inside the same worktree: the `--skip-evidence` REASON, the gate-result snapshots, and the quality reports retro reads. Backing up only `.sprint-state/` loses them at the same moment, and the loss is silent -- the sprint closes looking complete while the record of *why* a gate was skipped no longer exists anywhere. #318 extended this list to cover state; it never covered audit.
+
+Backup BOTH directories. A missing `.xp-gate/` is not an error (a sprint may never have triggered a gate), so the copy is conditional.
+
 **Execution** (immediately after SHIP→CLOSE GATE passes):
 
 ```bash
@@ -34,14 +38,27 @@ BACKUP_DIR=".sprint-history/${SPRINT_ID}"
 mkdir -p "$BACKUP_DIR"
 cp -r .sprint-state/* "$BACKUP_DIR/"
 
+# 2b. Audit surface (#836) — gitignored, worktree-local, and NOT covered by the
+#     copy above. Missing is fine; losing a present one is not.
+if [ -d .xp-gate ]; then
+  mkdir -p "$BACKUP_DIR/xp-gate"
+  cp -r .xp-gate/* "$BACKUP_DIR/xp-gate/"
+fi
+
 # 3. Verify backup
 ls "$BACKUP_DIR/sprint-state.json" && echo "✅ Sprint state backed up to $BACKUP_DIR"
+if [ -d .xp-gate ]; then
+  ls "$BACKUP_DIR/xp-gate/audit.jsonl" \
+    && echo "✅ Audit surface backed up to $BACKUP_DIR/xp-gate/" \
+    || echo "⚠️  .xp-gate/ existed but audit.jsonl was not copied"
+fi
 ```
 
 **GATE CHECK**:
 ```
 [BACKUP] sprint-state.json copied ✓
 [BACKUP] phase-outputs/ preserved ✓
+[BACKUP] .xp-gate/ audit surface copied ✓ (or: absent, nothing to copy)
 ```
 
 **Output**: `.sprint-history/<sprint-id>/` contains full sprint state, safely outside the worktree.

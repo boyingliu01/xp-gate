@@ -29,11 +29,9 @@
  */
 'use strict';
 
-const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { test } = require('node:test');
 
 const PLUGIN_PKG = path.resolve(__dirname, '..', '..', '..', '..', 'plugins', 'opencode', 'package.json');
 
@@ -68,7 +66,7 @@ function seedTuiJson(home, plugins) {
   fs.writeFileSync(path.join(dir, 'tui.json'), JSON.stringify({ plugin: plugins }));
 }
 
-test('AC-839-01: the entry the tool registers is an export the package declares', () => {
+it('AC-839-01: the entry the tool registers is an export the package declares', () => {
   withHome((mod) => {
     const entry = mod.TUI_PLUGIN_ENTRY;
     const manifest = pluginManifest();
@@ -80,7 +78,7 @@ test('AC-839-01: the entry the tool registers is an export the package declares'
 
     const subpath = `.${entry.slice(bareName.length)}`;
     const exports = manifest.exports || {};
-    assert.ok(
+    expectOk(
       Object.prototype.hasOwnProperty.call(exports, subpath),
       `doctor registers "${entry}" but ${manifest.name} exports no "${subpath}". `
         + `Declared subpaths: ${Object.keys(exports).join(', ') || '(none)'}. `
@@ -90,7 +88,7 @@ test('AC-839-01: the entry the tool registers is an export the package declares'
   });
 });
 
-test('AC-839-02: a registration that does not resolve is reported, not blessed', () => {
+it('AC-839-02: a registration that does not resolve is reported, not blessed', () => {
   // The state older versions CREATED. Reporting it as registered is what let the
   // fault survive: the user saw a green tick and stopped looking.
   withHome((mod, home) => {
@@ -99,7 +97,7 @@ test('AC-839-02: a registration that does not resolve is reported, not blessed',
     const checks = [];
     mod.diagnoseTuiRegistration(checks);
     const check = checks.find((c) => c.name === 'TUI registration');
-    assert.ok(check, 'no TUI registration check was produced');
+    expectOk(check, 'no TUI registration check was produced');
 
     // The state under test is a LEGACY entry that does not resolve, whatever the
     // tool now writes. Two acceptable repairs, and both are honest:
@@ -111,17 +109,17 @@ test('AC-839-02: a registration that does not resolve is reported, not blessed',
       || Object.prototype.hasOwnProperty.call(manifest.exports || {}, `.${legacy.slice(manifest.name.length)}`);
 
     if (legacyResolves) {
-      assert.strictEqual(check.status, 'PASS');
+      expectStrictEqual(check.status, 'PASS');
     } else {
-      assert.strictEqual(check.status, 'FAIL',
+      expectStrictEqual(check.status, 'FAIL',
         `a registration pointing at "${legacy}", which the package does not export, was reported as ${check.status}`);
-      assert.match(check.detail, /tui/,
+      expectMatch(check.detail, /tui/,
         'the detail must name the offending entry, or the user cannot know what to remove');
     }
   });
 });
 
-test('AC-839-03 anti-vacuity: an empty plugin list is still a FAIL', () => {
+it('AC-839-03 anti-vacuity: an empty plugin list is still a FAIL', () => {
   // Without this, "report FAIL for everything" would satisfy the case above while
   // making the check useless for its actual purpose.
   withHome((mod, home) => {
@@ -131,7 +129,27 @@ test('AC-839-03 anti-vacuity: an empty plugin list is still a FAIL', () => {
     const issues = mod.diagnoseTuiRegistration(checks);
     const check = checks.find((c) => c.name === 'TUI registration');
 
-    assert.strictEqual(check.status, 'FAIL', 'an OpenCode install with no plugin entry must FAIL');
-    assert.strictEqual(issues, 1);
+    expectStrictEqual(check.status, 'FAIL', 'an OpenCode install with no plugin entry must FAIL');
+    expectStrictEqual(issues, 1);
   });
 });
+
+/** Minimal assertion shims so the same file runs under vitest and node --test. */
+function expectStrictEqual(actual, expected, msg) {
+  expect(actual, msg).toBe(expected);
+}
+function expectNotStrictEqual(actual, expected, msg) {
+  expect(actual, msg).not.toBe(expected);
+}
+function expectDeepEqual(actual, expected, msg) {
+  expect(actual, msg).toEqual(expected);
+}
+function expectOk(value, msg) {
+  expect(Boolean(value), msg).toBe(true);
+}
+function expectMatch(value, pattern, msg) {
+  expect(value, msg).toMatch(pattern);
+}
+function expectNotMatch(value, pattern, msg) {
+  expect(value, msg).not.toMatch(pattern);
+}

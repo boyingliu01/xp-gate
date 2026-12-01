@@ -28,11 +28,9 @@
  */
 'use strict';
 
-const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { test } = require('node:test');
 
 const PKG = path.resolve(__dirname, '..', '..');
 const { MODULE_FILES, HOOK_FILES } = require('../deploy-manifest.js');
@@ -45,13 +43,15 @@ const { MODULE_FILES, HOOK_FILES } = require('../deploy-manifest.js');
  * filesystem: it decides what to record by `existsSync`, so a mock that lies about
  * existence would measure the mock.
  */
-function manifestFor(t) {
+function manifestFor() {
   const { generateGlobalManifest } = require('../init-manifest.js');
-  assert.strictEqual(typeof generateGlobalManifest, 'function',
+  expectStrictEqual(typeof generateGlobalManifest, 'function',
     'init-manifest.js must export generateGlobalManifest so the manifest it writes can be inspected');
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'init-837-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // Cleanup is owned by the describe's afterEach: `t.after` is a node:test API that
+  // vitest does not provide, and this file runs under both.
+  scratch.push(dir);
 
   const hooksDir = path.join(dir, 'hooks');
   const adaptersDir = path.join(dir, 'adapters');
@@ -68,27 +68,53 @@ function manifestFor(t) {
   return generateGlobalManifest(dir);
 }
 
-test('AC-837-01: every deployed MODULE_FILES entry is recorded in the manifest', (t) => {
-  const manifest = manifestFor(t);
+const scratch = [];
+
+afterEach(() => {
+  for (const dir of scratch.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+it('AC-837-01: every deployed MODULE_FILES entry is recorded in the manifest', () => {
+  const manifest = manifestFor();
   const recorded = manifest.files || {};
 
   const untracked = MODULE_FILES.filter((rel) => !Object.prototype.hasOwnProperty.call(recorded, `hooks/${rel}`));
 
-  assert.deepStrictEqual(untracked, [],
+  expectDeepEqual(untracked, [],
     `the installer deployed ${MODULE_FILES.length} module file(s) and recorded ${untracked.length} `
       + `of them as unowned:\n  ${untracked.slice(0, 10).join('\n  ')}\n`
       + 'The uninstaller decides ownership from this manifest, so these are reported as '
       + '"not xp-gate\'s files" and left behind (#837).');
 });
 
-test('AC-837-02 anti-vacuity: the manifest records real hashes, not bare names', (t) => {
+it('AC-837-02 anti-vacuity: the manifest records real hashes, not bare names', () => {
   // Recording a name with no hash would satisfy the case above while making the
   // manifest useless for the other thing it is for: detecting an edited hook.
-  const manifest = manifestFor(t);
+  const manifest = manifestFor();
   const sample = manifest.files[`hooks/${MODULE_FILES[0]}`];
 
-  assert.ok(sample, 'the first module file was not recorded');
-  assert.match(String(sample.sha256 || ''), /^[0-9a-f]{64}$/,
+  expectOk(sample, 'the first module file was not recorded');
+  expectMatch(String(sample.sha256 || ''), /^[0-9a-f]{64}$/,
     'a recorded file must carry its sha256, or the manifest cannot detect drift');
-  assert.ok(Number(sample.size) > 0, 'a recorded file must carry its size');
+  expectOk(Number(sample.size) > 0, 'a recorded file must carry its size');
 });
+
+/** Minimal assertion shims so the same file runs under vitest and node --test. */
+function expectStrictEqual(actual, expected, msg) {
+  expect(actual, msg).toBe(expected);
+}
+function expectNotStrictEqual(actual, expected, msg) {
+  expect(actual, msg).not.toBe(expected);
+}
+function expectDeepEqual(actual, expected, msg) {
+  expect(actual, msg).toEqual(expected);
+}
+function expectOk(value, msg) {
+  expect(Boolean(value), msg).toBe(true);
+}
+function expectMatch(value, pattern, msg) {
+  expect(value, msg).toMatch(pattern);
+}
+function expectNotMatch(value, pattern, msg) {
+  expect(value, msg).not.toMatch(pattern);
+}

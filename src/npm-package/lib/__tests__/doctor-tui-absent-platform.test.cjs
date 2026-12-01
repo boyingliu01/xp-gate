@@ -29,11 +29,9 @@
  */
 'use strict';
 
-const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { test } = require('node:test');
 
 /**
  * Load doctor-tui against a scratch HOME.
@@ -59,26 +57,26 @@ function withHome(fn) {
 /** The TUI-registration check out of the list the module produced. */
 function tuiCheck(checks) {
   const found = checks.filter((c) => c.name === 'TUI registration');
-  assert.strictEqual(found.length, 1, `expected one TUI registration check, got ${found.length}`);
+  expectStrictEqual(found.length, 1, `expected one TUI registration check, got ${found.length}`);
   return found[0];
 }
 
-test('AC-840-01: no OpenCode config directory means SKIP, not FAIL', () => {
+it('AC-840-01: no OpenCode config directory means SKIP, not FAIL', () => {
   withHome((mod) => {
     const checks = [];
     const issues = mod.diagnoseTuiRegistration(checks);
     const check = tuiCheck(checks);
 
-    assert.strictEqual(check.status, 'SKIP',
+    expectStrictEqual(check.status, 'SKIP',
       `a machine without OpenCode got ${check.status}: ${check.detail}`);
-    assert.strictEqual(issues, 0, 'an absent platform must not count as an issue');
+    expectStrictEqual(issues, 0, 'an absent platform must not count as an issue');
     // The detail has to say WHY, or a reader cannot tell "not installed" from
     // "this check is broken" -- the same rule the rest of the doctor follows.
-    assert.match(check.detail, /OpenCode|opencode/);
+    expectMatch(check.detail, /OpenCode|opencode/);
   });
 });
 
-test('AC-840-02: an OpenCode config WITHOUT the registration is still FAIL', () => {
+it('AC-840-02: an OpenCode config WITHOUT the registration is still FAIL', () => {
   // Anti-vacuity in the direction that matters most. Returning SKIP for everything
   // would satisfy the case above while switching the check off entirely -- and a
   // TUI that silently fails to register is exactly what doctor exists to catch.
@@ -90,13 +88,13 @@ test('AC-840-02: an OpenCode config WITHOUT the registration is still FAIL', () 
     const issues = mod.diagnoseTuiRegistration(checks);
     const check = tuiCheck(checks);
 
-    assert.strictEqual(check.status, 'FAIL',
+    expectStrictEqual(check.status, 'FAIL',
       `an OpenCode install missing the TUI plugin got ${check.status}, expected FAIL`);
-    assert.strictEqual(issues, 1);
+    expectStrictEqual(issues, 1);
   });
 });
 
-test('AC-840-03: a registered TUI still passes', () => {
+it('AC-840-03: a registered TUI still passes', () => {
   withHome((mod, home) => {
     fs.mkdirSync(path.join(home, '.config', 'opencode'), { recursive: true });
     fs.writeFileSync(
@@ -106,7 +104,27 @@ test('AC-840-03: a registered TUI still passes', () => {
 
     const checks = [];
     const issues = mod.diagnoseTuiRegistration(checks);
-    assert.strictEqual(tuiCheck(checks).status, 'PASS');
-    assert.strictEqual(issues, 0);
+    expectStrictEqual(tuiCheck(checks).status, 'PASS');
+    expectStrictEqual(issues, 0);
   });
 });
+
+/** Minimal assertion shims so the same file runs under vitest and node --test. */
+function expectStrictEqual(actual, expected, msg) {
+  expect(actual, msg).toBe(expected);
+}
+function expectNotStrictEqual(actual, expected, msg) {
+  expect(actual, msg).not.toBe(expected);
+}
+function expectDeepEqual(actual, expected, msg) {
+  expect(actual, msg).toEqual(expected);
+}
+function expectOk(value, msg) {
+  expect(Boolean(value), msg).toBe(true);
+}
+function expectMatch(value, pattern, msg) {
+  expect(value, msg).toMatch(pattern);
+}
+function expectNotMatch(value, pattern, msg) {
+  expect(value, msg).not.toMatch(pattern);
+}
