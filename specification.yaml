@@ -7653,20 +7653,6 @@ specification:
       priority: medium
       acceptance_criteria:
         - id: AC-844-01
-          criteria: 连接失败给出封闭词表内的 cause_stage
-          test_type: unit
-        - id: AC-844-02
-          criteria: 该分类不携带任何提供方文本（脱敏不变）
-          test_type: unit
-
-    # ============================================================
-    # REQ-844: 席位连接失败必须给出可区分的阶段，且不泄漏提供方文本
-    # ============================================================
-    - id: REQ-844
-      description: delphi 外部位连接在响应前断开时，必须分类故障阶段且保持脱敏
-      priority: medium
-      acceptance_criteria:
-        - id: AC-844-01
           criteria: 连接失败给出封闭词表内的 cause_stage，且不同故障不塌缩为同一值
           test_type: unit
         - id: AC-844-02
@@ -7736,20 +7722,6 @@ specification:
           test_type: unit
         - id: AC-839-03
           criteria: 空的插件列表仍然 FAIL（反空转）
-          test_type: unit
-
-    # ============================================================
-    # REQ-837: 全局 manifest 必须登记所有已部署的模块文件
-    # ============================================================
-    - id: REQ-837
-      description: 全局安装登记的 manifest 必须包含全部 MODULE_FILES，否则卸载器会把自家文件判为外来
-      priority: critical
-      acceptance_criteria:
-        - id: AC-837-01
-          criteria: 每个已部署的 MODULE_FILES 条目都出现在 manifest 里
-          test_type: integration
-        - id: AC-837-02
-          criteria: 登记的条目带真实 sha256 与 size（反空转）
           test_type: unit
 
     # ============================================================
@@ -8009,20 +7981,20 @@ specification:
     # ============================================================
     # REQ-711: channels 偏好必须覆盖 delphi-setup 与 doctor
     # ============================================================
-    - id: REQ-711
+    - id: REQ-711B
       description: channels=["external"] 时 delphi-setup 不得写回 native agent，doctor 必须区分干净关闭与残留
       priority: high
       acceptance_criteria:
-        - id: AC-711-01
+        - id: AC-711B-01
           criteria: delphi-setup 写文件前检查 channels 偏好
           test_type: unit
-        - id: AC-711-02
+        - id: AC-711B-02
           criteria: native 通道启用时仍可正常 rebind（反空转）
           test_type: unit
-        - id: AC-711-03
+        - id: AC-711B-03
           criteria: delphi-setup 提到 channels 偏好的作用
           test_type: unit
-        - id: AC-711-04
+        - id: AC-711B-04
           criteria: doctor 对残留 native agent 报 WARN 而非静默 SKIP
           test_type: unit
 
@@ -8168,23 +8140,6 @@ specification:
           test_type: unit
 
     # ============================================================
-    # REQ-734: 基线必须记录并校验存量复杂度债务
-    # ============================================================
-    - id: REQ-734
-      description: diff 范围扫描无法看见存量债务；基线必须记录存量总量，上升时可见
-      priority: high
-      acceptance_criteria:
-        - id: AC-734-01
-          criteria: 写入基线时记录存量总量
-          test_type: unit
-        - id: AC-734-02
-          criteria: 无 standing 字段的旧基线不产生假发现
-          test_type: unit
-        - id: AC-734-03
-          criteria: 存量上升时产生 WARN 发现
-          test_type: unit
-
-    # ============================================================
     # REQ-778: 部分运行的摘要必须自证其不完整
     # ============================================================
     - id: REQ-778
@@ -8196,4 +8151,18 @@ specification:
           test_type: unit
         - id: AC-778-02
           criteria: 无跳过的完整运行保持简洁格式（反空转）
+          test_type: unit
+
+    # ============================================================
+    # REQ-720C: 需求编号不得重复定义
+    # ============================================================
+    - id: REQ-720C
+      description: specification.yaml 中每个需求编号只能定义一次；重复使按 id 查找得到任意结果
+      priority: high
+      acceptance_criteria:
+        - id: AC-720C-01
+          criteria: 没有需求编号被定义两次
+          test_type: unit
+        - id: AC-720C-02
+          criteria: 需求列表仍可解析且非空（反空转）
           test_type: unit

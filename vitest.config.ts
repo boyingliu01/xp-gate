@@ -93,6 +93,8 @@ export default defineConfig({
       'src/npm-package/lib/__tests__/backup-pruning.test.cjs',
       // #734: node --test; imports the ccn-report script directly.
       'scripts/__tests__/issue-734-standing-debt.test.cjs',
+      // #720C: node --test, parses specification.yaml directly.
+      'scripts/__tests__/issue-720c-no-duplicate-req-ids.test.cjs',
 
       // #771: reads uninstall.js as text to pin the failure verdict.
       'src/npm-package/lib/__tests__/uninstall-names-removal-failures.test.cjs',
