@@ -81,6 +81,8 @@ export default defineConfig({
       'src/npm-package/lib/__tests__/uninstall-names-removal-failures.test.cjs',
       // #782: reads gate-runner.js as text to pin tsx resolution.
       'src/npm-package/lib/__tests__/gate-runner-tsx-resolution.test.cjs',
+      // #741: reads uninstall.js as text to pin the skill-removal wiring.
+      'src/npm-package/lib/__tests__/uninstall-removes-global-skills.test.cjs',
       // #771: reads uninstall.js as text to pin the failure verdict.
       'src/npm-package/lib/__tests__/uninstall-names-removal-failures.test.cjs',
     ],

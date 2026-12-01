@@ -7968,3 +7968,26 @@ specification:
         - id: AC-782-03
           criteria: 工具故障与门禁判定可区分
           test_type: unit
+
+    # ============================================================
+    # REQ-741: uninstall --global 必须移除已安装的 skill
+    # ============================================================
+    - id: REQ-741
+      description: 全局卸载必须枚举并移除三个平台的 skill 目录，同时保留被用户修改过的副本
+      priority: critical
+      acceptance_criteria:
+        - id: AC-741-01
+          criteria: globalSkillRoots 被真正调用
+          test_type: unit
+        - id: AC-741-02
+          criteria: planSkillRemovals 接入卸载计划
+          test_type: unit
+        - id: AC-741-03
+          criteria: 被用户修改过的 skill 仍然保留（反空转）
+          test_type: unit
+        - id: AC-741-03b
+          criteria: HOME_DIR 作为值使用，不被当作函数调用
+          test_type: unit
+        - id: AC-741-04
+          criteria: 三个平台目录都被枚举
+          test_type: unit

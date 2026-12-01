@@ -14,18 +14,6 @@ const { HOOK_FILES } = require('./deploy-manifest.js');
 
 const BACKUP_DIR = path.join(CONFIG_DIR, '.uninstall-backup');
 
-/**
- * Skill directory roots the CLI installs into, per platform (mirror of the
- * installers in install-skill.js). Read at call time so a test can point HOME at a
- * throwaway tree.
- */
-function globalSkillRoots() {
-  return [
-    path.join(HOME_DIR(), '.qoder', 'skills'),
-    path.join(HOME_DIR(), '.config', 'opencode', 'skills'),
-    path.join(HOME_DIR(), '.claude', 'skills'),
-  ];
-}
 
 /**
  * Directories and files inside ~/.config/xp-gate/ that `setup-global` creates
@@ -457,6 +445,8 @@ function buildGlobalPlanInto(plan, manifest) {
         });
       }
     }
+
+  require('./uninstall-skills.js').planGlobalSkillRemovalsInto(plan);
 }
 
 function buildPlan(mode) {
@@ -895,82 +885,12 @@ async function uninstall(args) {
   return 0;
 }
 
-/**
- * Decide which installed skill directories an uninstall may remove (#663).
- *
- * `uninstall` never touched skills at all, so 12 of them stayed in
- * ~/.qoder/skills/ and ~/.config/opencode/skills/ after `uninstall --global`, and
- * the next `init` treated them as already installed.
- *
- * Safety rule from the issue: only remove a directory whose content still matches
- * the bundled copy. A user's edits are not residue, and deleting them is a far
- * worse outcome than leaving a stale skill behind -- the user can always delete a
- * leftover, but cannot recover an edit we removed.
- *
- * Returns [{ path, label }] for the directories that are safe to delete.
- */
-function planSkillRemovals(skillNames, installedRoot, bundledRoot) {
-  const removals = [];
-  if (!Array.isArray(skillNames)) return removals;
 
-  for (const name of skillNames) {
-    if (typeof name !== 'string' || !name) continue;
-    const installedDir = path.join(installedRoot, name);
-    const bundledDir = path.join(bundledRoot, name);
-    if (!fs.existsSync(installedDir)) continue;
-    // No bundled copy to compare against -> cannot prove it is untouched, so keep it.
-    if (!fs.existsSync(bundledDir)) continue;
-    if (directoryContentMatches(installedDir, bundledDir)) {
-      removals.push({ path: installedDir, label: `${installedRoot}/${name}/` });
-    }
-  }
-  return removals;
-}
 
-/**
- * True when two directory trees hold the same files with the same bytes.
- * Skips `.git` and node_modules, which are never part of a skill bundle.
- */
-function directoryContentMatches(a, b) {
-  const filesA = listFilesRelative(a);
-  const filesB = listFilesRelative(b);
-  if (filesA.length !== filesB.length) return false;
-  for (let i = 0; i < filesA.length; i++) {
-    if (filesA[i] !== filesB[i]) return false;
-    try {
-      if (!fs.readFileSync(path.join(a, filesA[i])).equals(fs.readFileSync(path.join(b, filesB[i])))) {
-        return false;
-      }
-    } catch {
-      return false;
-    }
-  }
-  return true;
-}
 
-/** Sorted relative file paths under a directory. */
-function listFilesRelative(root) {
-  const out = [];
-  const walk = (dir, prefix) => {
-    let entries;
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      if (entry.name === '.git' || entry.name === 'node_modules') continue;
-      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) {
-        walk(path.join(dir, entry.name), rel);
-      } else {
-        out.push(rel);
-      }
-    }
-  };
-  walk(root, '');
-  return out.sort();
-}
+
+
+
 
 /**
  * Decide how a hooks directory may be removed (#664).
@@ -1037,4 +957,6 @@ function foreignHookSource(filePath) {
   }
 }
 
-module.exports = { uninstall, isXpGateFile, SIGNATURES, buildPlan, planSkillRemovals, planHooksDirRemoval };
+// #741: planSkillRemovals now lives in uninstall-skills.js; re-exported so existing
+// callers (and the tests written for it) keep working.
+module.exports = { uninstall, isXpGateFile, SIGNATURES, buildPlan, planHookDirRemoval: planHooksDirRemoval, planHooksDirRemoval, planSkillRemovals: require('./uninstall-skills.js').planSkillRemovals };
