@@ -76,9 +76,49 @@ function isExempt(filename: string): boolean {
   return EXEMPT_FILENAMES.includes(filename);
 }
 
-function isTestFile(filePath: string): boolean {
+/**
+ * Test-file conventions this repository has to recognise.
+ *
+ * The first two were the only ones for a long time, and the cost was measured on a
+ * real .NET + JS repository (#859): 14 xunit `.cs` files, 15 `test/*.js` and 3
+ * `plugin/test/*.js` -- all runnable -- and `xp-gate test-layers` reported
+ * "Tests: 0 total". A gate that counts nothing reports 0% pairing, which reads as
+ * "this project has no tests" rather than "this gate cannot see them".
+ *
+ * Each entry is a convention, not a language check: the gate does not care what a
+ * file IS, only that its path says "test". Adding a convention here is how a new
+ * ecosystem becomes visible; leaving it out is how it silently stays at zero.
+ */
+const TEST_FILE_PATTERNS: RegExp[] = [
+  // JS/TS littered, in-tree: foo.test.ts, foo.spec.js
+  /\.(?:test|spec)\.(?:ts|tsx|js|jsx|mjs|cjs)$/,
+  // A file inside a test DIRECTORY: test/foo.js, tests/a/b.py, plugin/test/x.js.
+  // The segment must stand alone, so `latest/` and `contest/` do not match.
+  /(?:^|\/)(?:__tests__|tests?|specs?|testcases?)(?:\/|$)/,
+  // Python: test_foo.py, foo_test.py
+  /(?:^|\/)test_[^/]*\.py$|_test\.py$/,
+  // .NET: xunit/nunit/mstest conventions, plus the namespace suffix.
+  /(?:^|\/)[A-Za-z0-9_.]*Tests?\.cs$/,
+  // Go: foo_test.go and anything inside a testdata directory.
+  /_test\.go$/,
+  // Java/Kotlin: FooTest.java, FooIT.kt, FooSpec.kt
+  /(?:Test|Tests|IT|Spec)\.(?:java|kt|kts|scala)$/,
+  // Shell: *.bats and *-verify.sh suites.
+  /\.bats$|[-_]verify\.sh$/,
+  // Ruby: foo_spec.rb and spec/ directories (covered by the segment rule above).
+  /_spec\.rb$/,
+];
+
+/**
+ * Whether this path is a test, by any convention the gate knows.
+ *
+ * A path is a test if its FILENAME matches, or if it sits under a test directory.
+ * Both halves matter: `test/helpers.js` has no marker in its name, and
+ * `src/a/foo.test.ts` has no test directory.
+ */
+export function isTestFile(filePath: string): boolean {
   const normalized = filePath.replace(/\\/g, '/');
-  return /\.test\.(ts|js)$/.test(normalized) || /\.spec\.(ts|js)$/.test(normalized);
+  return TEST_FILE_PATTERNS.some((re) => re.test(normalized));
 }
 
 /** The layer a test file belongs to. */
@@ -205,15 +245,24 @@ function isSkippedDirectory(entry: fs.Dirent): boolean {
   return entry.isDirectory() && SKIPPED_DIRECTORIES.has(entry.name);
 }
 
-/** Extensions the layer analysis reads. */
-const SCANNED_EXTENSIONS = ['.ts', '.js'];
-
 /**
- * Whether this file is one the scan reports.
+ * Extensions the layer analysis reads.
  *
- * `.tsx` and `.jsx` are deliberately absent: the layer analysis pairs a source with a
- * test by NAME, and the JSX extensions never appeared in the sets it was built for.
+ * `.ts` and `.js` alone made the gate blind to every other ecosystem, and the
+ * blindness was silent: a .NET repository's 14 xunit `.cs` files were not
+ * "skipped", they were never a candidate, so the report said "Tests: 0 total".
+ *
+ * The list now covers the ecosystems `isTestFile` recognises. Pairing is still by
+ * NAME, which is why the additions are the languages whose test conventions put
+ * the name in the filename (`FooTests.cs`, `foo_test.go`, `FooTest.java`).
+ *
+ * `.tsx` and `.jsx` stay absent: they never appeared in the sets this analysis was
+ * built for, and adding an extension whose tests are not named after their source
+ * would create unpaired entries rather than pairing them.
  */
+const SCANNED_EXTENSIONS = ['.ts', '.js', '.cs', '.go', '.py', '.java', '.kt', '.rb', '.bats', '.sh'];
+
+/** Whether this file is one the scan reports. */
 function isScannableSource(name: string): boolean {
   return SCANNED_EXTENSIONS.some((ext) => name.endsWith(ext));
 }
@@ -470,9 +519,45 @@ function countNeedingTests(sourceFiles: string[]): number {
   return sourceFiles.filter((f) => !isExempt(path.basename(f)) && !isPairingOutOfScope(f)).length;
 }
 
+/**
+ * Where tests are looked for, in addition to `src/`.
+ *
+ * `src/` alone was the scan root, so a repository keeping its tests beside the
+ * code -- `tests/`, `test/`, `plugin/test/`, `spec/` -- had them counted as
+ * nothing at all (#859). The measured case: 14 xunit `.cs`, 15 `test/*.js` and 3
+ * `plugin/test/*.js`, all runnable, reported as "Tests: 0 total".
+ *
+ * Only directories that EXIST are scanned, so this costs nothing on a repository
+ * that keeps everything under `src/`. `plugin/` is listed because plugin layouts
+ * put their tests one level down (`plugin/test/`), which the segment rule then
+ * recognises.
+ */
+const TEST_ROOT_CANDIDATES = ['tests', 'test', 'spec', 'specs', 'plugin', '__tests__'];
+
+/**
+ * Files from test roots outside `src/` that actually exist.
+ *
+ * Each entry is prefixed with its own directory so the path keeps the segment the
+ * classifier keys on. A missing directory contributes nothing rather than an
+ * error: most repositories have only `src/`, and a gate that fails on an absent
+ * conventional directory would fail everywhere.
+ */
+function collectAdditionalTestRoots(dir: string): string[] {
+  const out: string[] = [];
+  for (const root of TEST_ROOT_CANDIDATES) {
+    const full = path.join(dir, root);
+    if (!fs.existsSync(full)) continue;
+    for (const rel of scanDirectory(full)) out.push(path.join(root, rel));
+  }
+  return out;
+}
+
 export function analyzeTestLayers(cwd?: string): TestLayerReport {
   const dir = cwd || process.cwd();
-  const allFiles = scanDirectory(path.join(dir, 'src'));
+  const allFiles = [
+    ...scanDirectory(path.join(dir, 'src')),
+    ...collectAdditionalTestRoots(dir),
+  ];
 
   const { sourceFiles, testFiles } = splitSourcesAndTests(allFiles);
   const shellOutsideSrc = shellSuitesOutside(testFiles, dir);

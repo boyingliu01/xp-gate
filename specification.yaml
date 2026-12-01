@@ -7607,3 +7607,23 @@ specification:
         - id: AC-893-04
           criteria: 非零退出但输出了判定的检测器仍被视为给出答案
           test_type: unit
+
+    # ============================================================
+    # REQ-859: test-layers 必须看见 src/ 之外、非 TS/JS 的测试
+    # ============================================================
+    - id: REQ-859
+      description: 测试层分析必须识别多种命名约定，并扫描 src/ 之外的测试目录与非 TS/JS 扩展名
+      priority: high
+      acceptance_criteria:
+        - id: AC-859-01
+          criteria: xunit .cs 测试文件被算作测试而非源码
+          test_type: unit
+        - id: AC-859-02
+          criteria: 测试目录下的文件即使没有命名标记也算测试，且形似目录不算
+          test_type: unit
+        - id: AC-859-03
+          criteria: Go/Python/Java/Ruby 的测试约定被识别
+          test_type: unit
+        - id: AC-859-04
+          criteria: 扫描器实际走到 src/ 之外的测试根，且仅有 src/ 的仓库不受影响
+          test_type: integration

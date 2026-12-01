@@ -34,5 +34,9 @@
   "src/npm-package/scripts/sync-package-content.js": {
     "lastAnalyzed": "2026-11-05T10:35:00.000Z",
     "totalWarnings": 0
+  },
+  "src/gates/__tests__/test-layers.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-01T03:22:56.348Z"
   }
 }
