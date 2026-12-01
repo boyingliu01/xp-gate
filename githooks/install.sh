@@ -38,11 +38,17 @@ TARGET_GITHOOKS="$PROJECT_ROOT/githooks"
 echo "Installing OpenCode quality gates..."
 echo ""
 
+# #805: collect first, chmod once. On Windows/Git Bash every external command costs
+# ~106 ms of process creation ALONE (measured: `bash -c true` = 106 ms, `bash -c chmod`
+# = 144 ms), and the three deploy lists hold 60 files -- so a per-file `chmod` was 60
+# invocations, ~9 s of the 17-20 s the script took. The cost is the NUMBER of commands,
+# not their work, so the fix is to issue fewer.
+_CHMOD_TARGETS=()
 for hook in "${DEPLOY_HOOK_FILES[@]}"; do
   src="$HOOKS_DIR/$hook"
   if [ -f "$src" ]; then
     cp "$src" "$TARGET_HOOKS/$hook"
-    chmod +x "$TARGET_HOOKS/$hook"
+    _CHMOD_TARGETS+=("$TARGET_HOOKS/$hook")
     echo "  + $hook ($HOOKS_DIR/$hook) -> .git/hooks/"
   fi
 done
@@ -73,7 +79,7 @@ for gate in "${DEPLOY_GATE_FILES[@]}" hook-module-resolution.sh; do
   src="$HOOKS_DIR/$gate"
   if [ -f "$src" ]; then
     cp "$src" "$TARGET_HOOKS/$gate"
-    chmod +x "$TARGET_HOOKS/$gate"
+    _CHMOD_TARGETS+=("$TARGET_HOOKS/$gate")
     echo "  + $gate ($HOOKS_DIR/$gate) -> .git/hooks/"
   fi
 done
@@ -97,10 +103,16 @@ for module in "${DEPLOY_MODULE_FILES[@]}"; do
   if [ -f "$src" ]; then
     mkdir -p "$TARGET_HOOKS/$(dirname "$module")"
     cp "$src" "$TARGET_HOOKS/$module"
-    chmod +x "$TARGET_HOOKS/$module"
+    _CHMOD_TARGETS+=("$TARGET_HOOKS/$module")
     echo "  + $module -> .git/hooks/$module"
   fi
 done
+
+# #805: one invocation for the whole set. `|| true` because a single unreadable file must
+# not abort an install that has already copied everything.
+if [ ${#_CHMOD_TARGETS[@]} -gt 0 ]; then
+  chmod +x "${_CHMOD_TARGETS[@]}" 2>/dev/null || true
+fi
 
 if [ -d "$TARGET_GITHOOKS" ]; then
   if [ "$1" != "--force" ]; then

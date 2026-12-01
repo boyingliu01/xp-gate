@@ -8121,3 +8121,14 @@ specification:
         - id: AC-804-02
           criteria: 该路径耗时低于 2 秒（实测 0.056s）
           test_type: unit
+
+    # ============================================================
+    # REQ-805: install.sh 必须按列表批量 chmod
+    # ============================================================
+    - id: REQ-805
+      description: 逐文件 chmod 在 Windows 上每次约 150ms 进程创建开销；必须合并为按列表一次
+      priority: medium
+      acceptance_criteria:
+        - id: AC-805-01
+          criteria: 实跑 install.sh 时 chmod 调用不超过 3 次（实测 61 → 1）
+          test_type: integration

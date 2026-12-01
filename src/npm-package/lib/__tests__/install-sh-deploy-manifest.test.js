@@ -77,4 +77,57 @@ describe('install.sh sources the generated deploy manifest (AC-DEPLOY-06)', () =
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  /**
+   * #805: the per-file `chmod +x` is the expensive half of install.sh on Windows/Git Bash.
+   *
+   * Measured there (3 runs, 20% load): the script takes 17.4-19.8 s, and `bash -c true`
+   * alone costs 106 ms. 42 `cp` + 40 `chmod` at ~150 ms each accounts for ~12 s of it.
+   * The 106 ms is process creation, not cp/chmod -- an earlier attribution blamed cp and
+   * was disproved by re-measurement.
+   *
+   * The fix is not to make commands faster (they cannot be) but to issue FEWER of them:
+   * one `chmod` over the whole list instead of one per file. This case counts the
+   * `chmod` calls so a future edit cannot quietly reintroduce the per-file form.
+   */
+  it('AC-DEPLOY-06e (#805): chmod runs once per LIST, not once per file', () => {
+    // Counting source LINES is not enough: three `chmod` statements inside three loops are
+    // 60 invocations, and 60 is the number that costs 9 s on Windows. So the test runs the
+    // installer with a counting shim first on PATH and reads the real total.
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-gate-ac06e-'));
+    try {
+      const bin = path.join(tmp, 'shim');
+      fs.mkdirSync(bin, { recursive: true });
+      const counter = path.join(tmp, 'chmod-count');
+      fs.writeFileSync(counter, '0');
+
+      // A chmod that counts and delegates to the real one.
+      fs.writeFileSync(path.join(bin, 'chmod'), [
+        '#!/bin/sh',
+        `n=$(cat "${counter}")`,
+        `echo $((n + 1)) > "${counter}"`,
+        'exec /bin/chmod "$@"',
+        '',
+      ].join('\n'), { mode: 0o755 });
+
+      const git = (args) => spawnSync('git', args, { cwd: tmp, encoding: 'utf8', shell: false });
+      if (git(['init', '-q']).status !== 0) return;   // no git: the other cases still cover it
+      git(['config', 'user.email', 't@example.com']);
+      git(['config', 'user.name', 't']);
+
+      const res = spawnSync(BASH, [INSTALL_SH], {
+        cwd: tmp,
+        encoding: 'utf8',
+        shell: false,
+        env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` },
+      });
+      expect(res.status, `install.sh failed: ${res.stdout}${res.stderr}`).toBe(0);
+
+      const calls = Number(fs.readFileSync(counter, 'utf8').trim());
+      expect(calls, `install.sh invoked chmod ${calls} times; each costs ~150 ms of process `
+        + 'creation on Windows, and the deploy lists hold 60 files (#805)').toBeLessThanOrEqual(3);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });
