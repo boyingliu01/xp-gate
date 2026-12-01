@@ -7590,6 +7590,26 @@ specification:
           test_type: unit
 
     # ============================================================
+    # REQ-706: 跑不起来的 Kotlin lint 工具不是一个 lint 判定
+    # ============================================================
+    - id: REQ-706
+      description: detekt 未能启动时不得计入已检查，且真实判定与清洁运行都不得被误判
+      priority: high
+      acceptance_criteria:
+        - id: AC-706-01
+          criteria: detekt 无法启动时明确报告「没有运行」，而不是被当作判定
+          test_type: integration
+        - id: AC-706-02
+          criteria: detekt 运行并报告发现时仍然阻断
+          test_type: integration
+        - id: AC-706-03
+          criteria: 反空转——detekt 清洁运行仍计为已检查并通过
+          test_type: integration
+        - id: AC-706-04
+          criteria: 退出码方向——有发现时不得放行
+          test_type: integration
+
+    # ============================================================
     # REQ-819: vendored githooks/ 不得遮蔽它缺少的全局模块
     # ============================================================
     - id: REQ-819
