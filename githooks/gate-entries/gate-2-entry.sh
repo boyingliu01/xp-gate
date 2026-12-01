@@ -82,6 +82,21 @@ else
   done <<EOF_CHANGED
 $CHANGED_FILES
 EOF_CHANGED
+  # No scannable file means jscpd would be invoked with NO path argument, and it
+  # then defaults to scanning the whole tree. Measured 2026-12-01: a commit whose
+  # only staged file was `package.json` (an extension jscpd's --format set does
+  # not cover) left this list empty, so jscpd scanned every file in the repository
+  # -- still running after 7 minutes, against a documented 6-7 SECOND baseline for
+  # a normal scan. The `no_files` branch below cannot catch it: that branch is only
+  # reached after jscpd RUNS, and with no argument it runs for minutes before
+  # saying anything. Deciding here keeps the cost proportional to the change.
+  if [ -z "${JSCPD_SCAN_FILES// /}" ]; then
+    echo "⏭️  SKIPPED - Duplicate code (no changed file is in jscpd's format set)"
+    echo "   Decided BEFORE the scan: with no path argument jscpd scans the whole tree."
+    GATE_2_STATUS="SKIP"
+    GATE_2_DETAIL="no_changed_file_in_jscpd_format"
+    return 0
+  fi
   JSCPD_OUTPUT=$(mktemp)
   JSCPD_EXIT=0
   # shellcheck disable=SC2086 # pre-existing splitting of the file list; #477/#591 change the scan set, not the splitting
