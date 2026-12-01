@@ -350,6 +350,9 @@ else
   }
 
   CCN_THRESHOLD=$(resolve_ccn_threshold)
+# #860: lizard's own length limit (its default), used because this gate reports
+# lizard's verdict rather than a second opinion of its own.
+LIZARD_LENGTH_MAX="${LIZARD_LENGTH_MAX:-1000}"
 
   # Check lizard availability
   LIZARD_CMD=""
@@ -720,8 +723,22 @@ else
       # lizard uses, independent of version and table formatting. --csv here is
       # the flat-threshold run; the ratchet branch above builds its own.
       CC_CSV_FLAT=$(printf '%s\n' "$CC_FILES" | lizard_batches --csv -C "$CCN_THRESHOLD")
-      CC_WARNINGS=$(printf '%s\n' "$CC_CSV_FLAT" | awk -F, -v t="$CCN_THRESHOLD" '
-        NF > 1 && $2 + 0 > t + 0 { c++ }
+      # lizard's default threshold is a DISJUNCTION, not a CCN test:
+      #
+      #   cyclomatic_complexity > 15 OR length > 1000 OR nloc > 1000000
+      #                                 OR parameter_count > 100
+      #
+      # Reading only column 2 made this gate disagree with the tool it quotes. A
+      # 1469-line function with CCN 2 -- measured on dsh-aot-runner's JobRunner.cs
+      # -- is a warning to lizard and "all functions within complexity threshold"
+      # to us. The CCN verdict there was correct and the file was not: the gate's
+      # name promises a structural judgement, so it has to make one.
+      #
+      # Columns (lizard --csv): 1 NLOC, 2 CCN, 3 token, 4 PARAM, 5 length.
+      # LENGTH_MAX is lizard's own 1000, so this reports what lizard reports
+      # rather than inventing a second opinion. CCN still decides on its own.
+      CC_WARNINGS=$(printf '%s\n' "$CC_CSV_FLAT" | awk -F, -v t="$CCN_THRESHOLD" -v lenmax="$LIZARD_LENGTH_MAX" '
+        NF > 1 && ($2 + 0 > t + 0 || $5 + 0 > lenmax + 0) { c++ }
         END { print c + 0 }
       ')
       # A lizard that produced no parsable row must not read as "clean". Without
