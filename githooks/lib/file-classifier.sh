@@ -37,12 +37,16 @@ XP_GATE_JS_TS_EXTS='mjs|cjs|mts|cts|js|jsx|ts|tsx'
 # Journals, source and script languages that Gate 4 (principles) can grade.
 # Gate 4 runs a language-detecting walker rather than a per-language tool, so it
 # legitimately covers more than Gate 3 (which needs a CCN-capable parser).
-XP_GATE_PRINCIPLES_EXTS="${XP_GATE_JS_TS_EXTS}|py|go|java|kt|dart|swift|cpp|c|hpp|h|m|mm|cs|php"
+XP_GATE_PRINCIPLES_EXTS="${XP_GATE_JS_TS_EXTS}|py|go|java|kt|dart|swift|cpp|c|hpp|h|m|mm|cs|php|rs"
 
 # Languages Gate 3 can measure complexity for. A parser is required, so this is
 # narrower than the principle set; keep it that way rather than implying a tool
 # exists where it does not.
-XP_GATE_CCN_EXTS="${XP_GATE_JS_TS_EXTS}|py|go|java|swift|cpp|c|hpp|h|m|mm|kt|cs|dart|php|phtml"
+# #829: `rs` added. Measured: `lizard --csv -C 5` on a .rs file emits a real
+# CCN row, so the gap was never tool capability -- Rust was simply absent from a
+# list that had to be edited by hand. Until then a Cargo project was classified
+# as "no language" and every gate passed without checking.
+XP_GATE_CCN_EXTS="${XP_GATE_JS_TS_EXTS}|py|go|java|swift|cpp|c|hpp|h|m|mm|kt|cs|dart|php|phtml|rs"
 
 # What semgrep can parse (Gates 9 and 10). Powershell is here because semgrep
 # has a p/... ruleset entry for it, unlike the CCN set above.

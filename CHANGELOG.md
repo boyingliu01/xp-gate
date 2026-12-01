@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.41.59.0] - 2026-12-01
+
+**一个 Cargo 工程被判成「没有语言」，于是 Gate 1/3/5/9/10 全部跳过，报告仍然 PASS。**
+
+与 #717/#763/#788 同族：**没查**和**查了没问题**长得一样。`.rs` 这个扩展名只有
+`docs-only.sh` 知道（用来判断「这不算文档」），而没有任何门禁消费它。
+**认识扩展名和不检查，是两件事。**
+
+### 补上的接线（每一处都曾单独缺失，任何一处漏掉都还是绿而未查）
+
+| 位置 | 修复 |
+|---|---|
+| 语言注册表 | 新增 `rust`（`Cargo.toml` 为标志，非扩展名——单个 `.rs` 不是工程） |
+| Gate 5 `CODE_EXTENSIONS` | 加 `rs`，否则只改 `.rs` 时直接跳到「无需测试」 |
+| `file-classifier.sh` CCN/原则集 | 加 `rs`。实测 `lizard --csv` 能解析 Rust，缺的从来不是工具能力 |
+| `toolchain-path.sh` | 加 `~/.cargo/bin`——rustup 只写**登录** shell 的 PATH，而钩子跑在非登录 shell |
+| `adapters/rust.sh` | 新适配器：clippy / fmt / test / llvm-cov，`coverage_runs_tests()` |
+
+### 写测试时发现的第二个 fail-open
+
+`run_coverage` 最初只看 `cargo llvm-cov` 的**退出码**。一个退出 0 却不写 lcov 的 cargo
+（wrapper、无可插桩目标的 workspace、被 pin 成别的二进制）会被判 PASS，Gate 5 随后读到空报告。
+**现在判定的是产物**：先删旧文件，退出 0 但 `coverage/lcov.info` 不存在即返回 2。
+
+### 关于这 4 条测试
+
+AC-829-04 我写了**三次**才写对。前两版都「通过」，却什么都没证明：
+- 第一版用「不存在的 override」——cargo 缺席时连最朴素的检查都会阻断，测不到目标分支；
+- 第二版用「存在但不可执行」——在到达该分支前就被拒绝。
+
+只有「**可执行、`--version` 成功、但不产出 lcov**」这种 stub 才能真正区分修复前后。
+这是「测试通过 ≠ 测试有效」的直接一课。
+
 ## [0.41.58.0] - 2026-12-01
 
 **真实的 PASS 过不了闸，只能消耗 `--skip-evidence` 配额——因为闸绑错了粒度。**

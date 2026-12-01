@@ -18,45 +18,49 @@
  *                 `optional`
  */
 
+/**
+ * Build one tool entry, filling in the four shapes that repeat 30 times.
+ *
+ * The repetition is structural: every tool declares the same five keys, and ~26%
+ * of this file was that skeleton. A factory emits the SAME object shape --
+ * consumers read plain data -- while leaving the per-tool facts (name, command,
+ * gates, install) visible at the call site, which is what a reader compares.
+ *
+ * `install` is either one command for every platform or an explicit
+ * `{ darwin, linux, win32 }` map. The map form stays visible at the call site, so
+ * the platforms that genuinely differ still read as different.
+ *
+ * @param {string} name tool name as resolved on PATH
+ * @param {string} checkCmd version probe
+ * @param {string[]} gates the gates that consume this tool
+ * @param {string|Record<string,string>} install command or per-platform map
+ * @param {boolean} [optional] defaults to false -- a tool the gates rely on
+ * @returns {{name:string, checkCmd:string, install:object, optional:boolean, gates:string[]}}
+ */
+function tool(name, checkCmd, gates, install, optional = false) {
+  const installMap = typeof install === 'string'
+    ? { darwin: install, linux: install, win32: install }
+    : install;
+  return { name, checkCmd, install: installMap, optional, gates };
+}
+
+/**
+ * The rustup bootstrap, identical on every unix-like platform (#829).
+ *
+ * Hoisted rather than written twice: the same string in two entries is duplicated
+ * code that the two copies would then be edited independently.
+ */
+const RUSTUP_INSTALL_UNIX = 'curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh';
+
 const LANGUAGE_REGISTRY = {
   typescript: {
     name: 'TypeScript/JavaScript',
     extensions: ['ts', 'tsx', 'js', 'jsx', 'mjs'],
     configFiles: ['package.json', 'tsconfig.json'],
     tools: [
-      {
-        name: 'eslint',
-        checkCmd: 'eslint --version',
-        install: {
-          darwin: 'npm install -g eslint',
-          linux: 'npm install -g eslint',
-          win32: 'npm install -g eslint',
-        },
-        optional: false,
-        gates: ['Gate 1 (Code Quality)'],
-      },
-      {
-        name: '@archlinter/cli',
-        checkCmd: 'npx --no-install archlint --version',
-        install: {
-          darwin: 'npm install --save-dev @archlinter/cli',
-          linux: 'npm install --save-dev @archlinter/cli',
-          win32: 'npm install --save-dev @archlinter/cli',
-        },
-        optional: true,
-        gates: ['Gate 4 (Architecture)'],
-      },
-      {
-        name: 'dependency-cruiser',
-        checkCmd: 'npx --no-install depcruise --version',
-        install: {
-          darwin: 'npm install --save-dev dependency-cruiser',
-          linux: 'npm install --save-dev dependency-cruiser',
-          win32: 'npm install --save-dev dependency-cruiser',
-        },
-        optional: true,
-        gates: ['Gate 4 (Architecture)'],
-      },
+      tool('eslint', 'eslint --version', ['Gate 1 (Code Quality)'], 'npm install -g eslint', false),
+      tool('@archlinter/cli', 'npx --no-install archlint --version', ['Gate 4 (Architecture)'], 'npm install --save-dev @archlinter/cli', true),
+      tool('dependency-cruiser', 'npx --no-install depcruise --version', ['Gate 4 (Architecture)'], 'npm install --save-dev dependency-cruiser', true),
     ],
   },
 
@@ -65,17 +69,7 @@ const LANGUAGE_REGISTRY = {
     extensions: ['py'],
     configFiles: ['pyproject.toml', 'setup.py', 'requirements.txt', 'Pipfile'],
     tools: [
-      {
-        name: 'mypy',
-        checkCmd: 'mypy --version',
-        install: {
-          darwin: 'pip install mypy',
-          linux: 'pip install mypy',
-          win32: 'pip install mypy',
-        },
-        optional: false,
-        gates: ['Gate 1 (Code Quality)'],
-      },
+      tool('mypy', 'mypy --version', ['Gate 1 (Code Quality)'], 'pip install mypy', false),
       {
         name: 'ruff',
         checkCmd: 'ruff --version',
@@ -98,39 +92,9 @@ const LANGUAGE_REGISTRY = {
         optional: true, // fallback if no ruff
         gates: ['Gate 1 (Code Quality)'],
       },
-      {
-        name: 'pytest',
-        checkCmd: 'pytest --version',
-        install: {
-          darwin: 'pip install pytest',
-          linux: 'pip install pytest',
-          win32: 'pip install pytest',
-        },
-        optional: false,
-        gates: ['Gate 5 (Tests + Coverage)'],
-      },
-      {
-        name: 'black',
-        checkCmd: 'black --version',
-        install: {
-          darwin: 'pip install black',
-          linux: 'pip install black',
-          win32: 'pip install black',
-        },
-        optional: true,
-        gates: ['Gate 1 (Code Formatting)'],
-      },
-      {
-        name: 'import-linter',
-        checkCmd: 'lint-imports --version',
-        install: {
-          darwin: 'pip install import-linter',
-          linux: 'pip install import-linter',
-          win32: 'pip install import-linter',
-        },
-        optional: true,
-        gates: ['Gate 4 (Architecture)'],
-      },
+      tool('pytest', 'pytest --version', ['Gate 5 (Tests + Coverage)'], 'pip install pytest', false),
+      tool('black', 'black --version', ['Gate 1 (Code Formatting)'], 'pip install black', true),
+      tool('import-linter', 'lint-imports --version', ['Gate 4 (Architecture)'], 'pip install import-linter', true),
     ],
   },
 
@@ -161,28 +125,8 @@ const LANGUAGE_REGISTRY = {
         optional: true, // only if Gradle project
         gates: ['Gate 1 (Build)'],
       },
-      {
-        name: 'checkstyle',
-        checkCmd: 'checkstyle --version',
-        install: {
-          darwin: 'brew install checkstyle',
-          linux: 'apt-get install checkstyle',
-          win32: 'choco install checkstyle',
-        },
-        optional: true,
-        gates: ['Gate 1 (Code Quality)'],
-      },
-      {
-        name: 'pmd',
-        checkCmd: 'pmd --version',
-        install: {
-          darwin: 'brew install pmd',
-          linux: 'apt-get install pmd',
-          win32: 'choco install pmd',
-        },
-        optional: true,
-        gates: ['Gate 1 (Code Quality)'],
-      },
+      tool('checkstyle', 'checkstyle --version', ['Gate 1 (Code Quality)'], { darwin: 'brew install checkstyle', linux: 'apt-get install checkstyle', win32: 'choco install checkstyle' }, true),
+      tool('pmd', 'pmd --version', ['Gate 1 (Code Quality)'], { darwin: 'brew install pmd', linux: 'apt-get install pmd', win32: 'choco install pmd' }, true),
       {
         // A BUILD dependency, not a CLI: there is no `archunit` binary to probe,
         // so checkCmd cannot work here. Detected by scanning the build files.
@@ -204,39 +148,9 @@ const LANGUAGE_REGISTRY = {
     extensions: ['go'],
     configFiles: ['go.mod', 'go.sum'],
     tools: [
-      {
-        name: 'go',
-        checkCmd: 'go version',
-        install: {
-          darwin: 'brew install go',
-          linux: 'apt-get install golang || yum install golang',
-          win32: 'winget install GoLang.Go',
-        },
-        optional: false,
-        gates: ['Gate 1 (Build + Quality)'],
-      },
-      {
-        name: 'golangci-lint',
-        checkCmd: 'golangci-lint --version',
-        install: {
-          darwin: 'brew install golangci-lint',
-          linux: 'go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest',
-          win32: 'go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest',
-        },
-        optional: true,
-        gates: ['Gate 1 (Code Quality)'],
-      },
-      {
-        name: 'arch-go',
-        checkCmd: 'arch-go --version',
-        install: {
-          darwin: 'go install github.com/fdaines/arch-go@latest',
-          linux: 'go install github.com/fdaines/arch-go@latest',
-          win32: 'go install github.com/fdaines/arch-go@latest',
-        },
-        optional: true,
-        gates: ['Gate 4 (Architecture)'],
-      },
+      tool('go', 'go version', ['Gate 1 (Build + Quality)'], { darwin: 'brew install go', linux: 'apt-get install golang || yum install golang', win32: 'winget install GoLang.Go' }, false),
+      tool('golangci-lint', 'golangci-lint --version', ['Gate 1 (Code Quality)'], { darwin: 'brew install golangci-lint', linux: 'go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest', win32: 'go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest' }, true),
+      tool('arch-go', 'arch-go --version', ['Gate 4 (Architecture)'], 'go install github.com/fdaines/arch-go@latest', true),
     ],
   },
 
@@ -245,28 +159,8 @@ const LANGUAGE_REGISTRY = {
     extensions: ['kt', 'kts'],
     configFiles: ['build.gradle', 'build.gradle.kts', 'pom.xml'],
     tools: [
-      {
-        name: 'gradle',
-        checkCmd: 'gradle --version',
-        install: {
-          darwin: 'brew install gradle',
-          linux: 'apt-get install gradle',
-          win32: 'winget install Gradle.Gradle',
-        },
-        optional: true,
-        gates: ['Gate 1 (Build)'],
-      },
-      {
-        name: 'ktlint',
-        checkCmd: 'ktlint --version',
-        install: {
-          darwin: 'brew install ktlint',
-          linux: 'curl -sSLO https://github.com/pinterest/ktlint/releases/latest/download/ktlint && chmod +x ktlint',
-          win32: 'choco install ktlint',
-        },
-        optional: true,
-        gates: ['Gate 1 (Code Quality)'],
-      },
+      tool('gradle', 'gradle --version', ['Gate 1 (Build)'], { darwin: 'brew install gradle', linux: 'apt-get install gradle', win32: 'winget install Gradle.Gradle' }, true),
+      tool('ktlint', 'ktlint --version', ['Gate 1 (Code Quality)'], { darwin: 'brew install ktlint', linux: 'curl -sSLO https://github.com/pinterest/ktlint/releases/latest/download/ktlint && chmod +x ktlint', win32: 'choco install ktlint' }, true),
       {
         // Konsist is a build dependency too -- see the Java ArchUnit note above.
         name: 'konsist',
@@ -325,28 +219,8 @@ const LANGUAGE_REGISTRY = {
     extensions: ['swift'],
     configFiles: ['Package.swift', 'project.xcodeproj', 'project.pbxproj'],
     tools: [
-      {
-        name: 'swift',
-        checkCmd: 'swift --version',
-        install: {
-          darwin: 'xcode-select --install',
-          linux: 'See https://swift.org/download/',
-          win32: 'See https://swift.org/download/',
-        },
-        optional: false,
-        gates: ['Gate 1 (Build + Quality)'],
-      },
-      {
-        name: 'swiftlint',
-        checkCmd: 'swiftlint --version',
-        install: {
-          darwin: 'brew install swiftlint',
-          linux: 'See https://github.com/realm/SwiftLint',
-          win32: 'See https://github.com/realm/SwiftLint',
-        },
-        optional: true,
-        gates: ['Gate 1 (Code Quality)'],
-      },
+      tool('swift', 'swift --version', ['Gate 1 (Build + Quality)'], { darwin: 'xcode-select --install', linux: 'See https://swift.org/download/', win32: 'See https://swift.org/download/' }, false),
+      tool('swiftlint', 'swiftlint --version', ['Gate 1 (Code Quality)'], { darwin: 'brew install swiftlint', linux: 'See https://github.com/realm/SwiftLint', win32: 'See https://github.com/realm/SwiftLint' }, true),
     ],
   },
 
@@ -371,17 +245,7 @@ const LANGUAGE_REGISTRY = {
     extensions: ['m', 'mm'],
     configFiles: ['Podfile', 'Package.swift', '*.xcodeproj', '*.pbxproj'],
     tools: [
-      {
-        name: 'clang',
-        checkCmd: 'clang --version',
-        install: {
-          darwin: 'xcode-select --install',
-          linux: 'apt install clang',
-          win32: 'See https://clang.llvm.org/get_started.html',
-        },
-        optional: false,
-        gates: ['Gate 1 (Build + Quality)'],
-      },
+      tool('clang', 'clang --version', ['Gate 1 (Build + Quality)'], { darwin: 'xcode-select --install', linux: 'apt install clang', win32: 'See https://clang.llvm.org/get_started.html' }, false),
     ],
   },
 
@@ -397,50 +261,10 @@ const LANGUAGE_REGISTRY = {
     extensions: ['php', 'phtml'],
     configFiles: ['composer.json', 'phpunit.xml', 'phpunit.xml.dist', 'phpstan.neon'],
     tools: [
-      {
-        name: 'php',
-        checkCmd: 'php --version',
-        install: {
-          darwin: 'brew install php',
-          linux: 'sudo apt install php-cli composer',
-          win32: 'scoop install php composer',
-        },
-        optional: false,
-        gates: ['Gate 1 (Build + Quality)', 'Gate 5 (Coverage)'],
-      },
-      {
-        name: 'composer',
-        checkCmd: 'composer --version',
-        install: {
-          darwin: 'brew install composer',
-          linux: 'See https://getcomposer.org/download/',
-          win32: 'scoop install composer',
-        },
-        optional: false,
-        gates: ['Gate 1 (Build + Quality)'],
-      },
-      {
-        name: 'phpstan',
-        checkCmd: 'php vendor/bin/phpstan --version',
-        install: {
-          darwin: 'composer require --dev phpstan/phpstan',
-          linux: 'composer require --dev phpstan/phpstan',
-          win32: 'composer require --dev phpstan/phpstan',
-        },
-        optional: false,
-        gates: ['Gate 1 (Build + Quality)'],
-      },
-      {
-        name: 'phpcs',
-        checkCmd: 'php vendor/bin/phpcs --version',
-        install: {
-          darwin: 'composer require --dev squizlabs/php_codesniffer',
-          linux: 'composer require --dev squizlabs/php_codesniffer',
-          win32: 'composer require --dev squizlabs/php_codesniffer',
-        },
-        optional: false,
-        gates: ['Gate 1 (Build + Quality)'],
-      },
+      tool('php', 'php --version', ['Gate 1 (Build + Quality)', 'Gate 5 (Coverage)'], { darwin: 'brew install php', linux: 'sudo apt install php-cli composer', win32: 'scoop install php composer' }, false),
+      tool('composer', 'composer --version', ['Gate 1 (Build + Quality)'], { darwin: 'brew install composer', linux: 'See https://getcomposer.org/download/', win32: 'scoop install composer' }, false),
+      tool('phpstan', 'php vendor/bin/phpstan --version', ['Gate 1 (Build + Quality)'], 'composer require --dev phpstan/phpstan', false),
+      tool('phpcs', 'php vendor/bin/phpcs --version', ['Gate 1 (Build + Quality)'], 'composer require --dev squizlabs/php_codesniffer', false),
       {
         name: 'pcov',
         checkCmd: 'php -r "exit(extension_loaded(\'pcov\')?0:1);"',
@@ -462,17 +286,24 @@ const LANGUAGE_REGISTRY = {
     extensions: ['dart'],
     configFiles: ['pubspec.yaml'],
     tools: [
-      {
-        name: 'dart',
-        checkCmd: 'dart --version',
-        install: {
-          darwin: 'brew tap dart-lang/dart && brew install dart',
-          linux: 'See https://dart.dev/get-dart',
-          win32: 'winget install Dart-Dart.dart',
-        },
-        optional: false,
-        gates: ['Gate 1 (Build + Quality)'],
-      },
+      tool('dart', 'dart --version', ['Gate 1 (Build + Quality)'], { darwin: 'brew tap dart-lang/dart && brew install dart', linux: 'See https://dart.dev/get-dart', win32: 'winget install Dart-Dart.dart' }, false),
+    ],
+  },
+
+  rust: {
+    name: 'Rust',
+    extensions: ['rs'],
+    // Cargo.toml, not the extension: one .rs file is not a Rust project, and an
+    // extension match would classify generated Rust inside another ecosystem's
+    // tree as a project of its own -- the argument #468 made for IaC.
+    configFiles: ['Cargo.toml'],
+    tools: [
+      tool('cargo', 'cargo --version', ['Gate 1 (Code Quality)', 'Gate 5 (Tests + Coverage)'],
+        { darwin: RUSTUP_INSTALL_UNIX, linux: RUSTUP_INSTALL_UNIX, win32: 'winget install Rustlang.Rustup' }, false),
+      // Optional at the TOOL level, but Gate 5 blocks when it is absent: the Rust
+      // adapter returns 2 rather than reporting "no tests". Declaring it here lets
+      // `doctor` and `install-tools` name the gap before a commit discovers it.
+      tool('cargo-llvm-cov', 'cargo llvm-cov --version', ['Gate 5 (Coverage)'], 'cargo install cargo-llvm-cov', true),
     ],
   },
 
@@ -481,17 +312,7 @@ const LANGUAGE_REGISTRY = {
     extensions: ['dart'],
     configFiles: ['pubspec.yaml'],
     tools: [
-      {
-        name: 'flutter',
-        checkCmd: 'flutter --version',
-        install: {
-          darwin: 'brew install --cask flutter',
-          linux: 'See https://flutter.dev/docs/get-started/install',
-          win32: 'winget install Flutter.Flutter',
-        },
-        optional: false,
-        gates: ['Gate 1 (Build + Quality)'],
-      },
+      tool('flutter', 'flutter --version', ['Gate 1 (Build + Quality)'], { darwin: 'brew install --cask flutter', linux: 'See https://flutter.dev/docs/get-started/install', win32: 'winget install Flutter.Flutter' }, false),
     ],
   },
 
@@ -500,28 +321,8 @@ const LANGUAGE_REGISTRY = {
     extensions: ['cpp', 'cxx', 'cc', 'c', 'hpp', 'h'],
     configFiles: ['CMakeLists.txt', 'Makefile', 'conanfile.txt', 'vcpkg.json'],
     tools: [
-      {
-        name: 'cmake',
-        checkCmd: 'cmake --version',
-        install: {
-          darwin: 'brew install cmake',
-          linux: 'apt-get install cmake || yum install cmake',
-          win32: 'winget install Kitware.CMake',
-        },
-        optional: true,
-        gates: ['Gate 1 (Build)'],
-      },
-      {
-        name: 'clang-tidy',
-        checkCmd: 'clang-tidy --version',
-        install: {
-          darwin: 'brew install llvm',
-          linux: 'apt-get install clang-tidy',
-          win32: 'See LLVM installer',
-        },
-        optional: true,
-        gates: ['Gate 1 (Code Quality)'],
-      },
+      tool('cmake', 'cmake --version', ['Gate 1 (Build)'], { darwin: 'brew install cmake', linux: 'apt-get install cmake || yum install cmake', win32: 'winget install Kitware.CMake' }, true),
+      tool('clang-tidy', 'clang-tidy --version', ['Gate 1 (Code Quality)'], { darwin: 'brew install llvm', linux: 'apt-get install clang-tidy', win32: 'See LLVM installer' }, true),
     ],
   },
 
@@ -530,17 +331,7 @@ const LANGUAGE_REGISTRY = {
     extensions: ['sh', 'bash'],
     configFiles: [],
     tools: [
-      {
-        name: 'shellcheck',
-        checkCmd: 'shellcheck --version',
-        install: {
-          darwin: 'brew install shellcheck',
-          linux: 'apt-get install shellcheck || yum install shellcheck',
-          win32: 'winget install ShellCheck.ShellCheck',
-        },
-        optional: true,
-        gates: ['Gate 1 (Code Quality)'],
-      },
+      tool('shellcheck', 'shellcheck --version', ['Gate 1 (Code Quality)'], { darwin: 'brew install shellcheck', linux: 'apt-get install shellcheck || yum install shellcheck', win32: 'winget install ShellCheck.ShellCheck' }, true),
     ],
   },
 
@@ -549,28 +340,8 @@ const LANGUAGE_REGISTRY = {
     extensions: ['ps1', 'psm1', 'psd1'],
     configFiles: [],
     tools: [
-      {
-        name: 'pwsh',
-        checkCmd: 'pwsh --version',
-        install: {
-          darwin: 'brew install --cask powershell',
-          linux: 'apt-get install powershell || yum install powershell',
-          win32: 'winget install Microsoft.PowerShell',
-        },
-        optional: false,
-        gates: ['Gate 1 (Build + Quality)'],
-      },
-      {
-        name: 'psscriptanalyzer',
-        checkCmd: 'pwsh -Command "Get-Module -List PSScriptAnalyzer"',
-        install: {
-          darwin: 'pwsh -Command "Install-Module -Name PSScriptAnalyzer -Force"',
-          linux: 'pwsh -Command "Install-Module -Name PSScriptAnalyzer -Force"',
-          win32: 'pwsh -Command "Install-Module -Name PSScriptAnalyzer -Force"',
-        },
-        optional: true,
-        gates: ['Gate 1 (Code Quality)'],
-      },
+      tool('pwsh', 'pwsh --version', ['Gate 1 (Build + Quality)'], { darwin: 'brew install --cask powershell', linux: 'apt-get install powershell || yum install powershell', win32: 'winget install Microsoft.PowerShell' }, false),
+      tool('psscriptanalyzer', 'pwsh -Command "Get-Module -List PSScriptAnalyzer"', ['Gate 1 (Code Quality)'], 'pwsh -Command "Install-Module -Name PSScriptAnalyzer -Force"', true),
     ],
   },
 
@@ -579,28 +350,8 @@ const LANGUAGE_REGISTRY = {
     extensions: ['tf', 'tfvars', 'yaml', 'yml'],
     configFiles: ['*.tf', 'docker-compose*.yaml', 'k8s/*.yaml'],
     tools: [
-      {
-        name: 'terraform',
-        checkCmd: 'terraform --version',
-        install: {
-          darwin: 'brew install terraform',
-          linux: 'See https://developer.hashicorp.com/terraform/downloads',
-          win32: 'winget install Hashicorp.Terraform',
-        },
-        optional: true,
-        gates: ['Gate 7 (IaC Security)'],
-      },
-      {
-        name: 'tflint',
-        checkCmd: 'tflint --version',
-        install: {
-          darwin: 'brew install tflint',
-          linux: 'See https://github.com/terraform-linters/tflint',
-          win32: 'See https://github.com/terraform-linters/tflint',
-        },
-        optional: true,
-        gates: ['Gate 7 (IaC Security)'],
-      },
+      tool('terraform', 'terraform --version', ['Gate 7 (IaC Security)'], { darwin: 'brew install terraform', linux: 'See https://developer.hashicorp.com/terraform/downloads', win32: 'winget install Hashicorp.Terraform' }, true),
+      tool('tflint', 'tflint --version', ['Gate 7 (IaC Security)'], { darwin: 'brew install tflint', linux: 'See https://github.com/terraform-linters/tflint', win32: 'See https://github.com/terraform-linters/tflint' }, true),
     ],
   },
 };

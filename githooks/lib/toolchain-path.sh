@@ -53,6 +53,11 @@ toolchain_path_candidates() {
   # Unix-side pip --user and hand-placed tools.
   [ -n "$_home" ] && [ -d "$_home/.local/bin" ] && printf '%s\n' "$_home/.local/bin"
   [ -n "$_home" ] && [ -d "$_home/bin" ] && printf '%s\n' "$_home/bin"
+  # #829: cargo/rustup install into ~/.cargo/bin and add it to the login shell's
+  # PATH, which a non-login shell (the one the hook runs in) does not read. Same
+  # shape as the pip --user entries above: an installed Rust toolchain was
+  # reported as missing, and Gate 5 then blocked with "tool missing".
+  [ -n "$_home" ] && [ -d "$_home/.cargo/bin" ] && printf '%s\n' "$_home/.cargo/bin"
 
   return 0
 }

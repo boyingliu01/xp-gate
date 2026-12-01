@@ -7524,6 +7524,144 @@ specification:
           test_type: unit
 
     # ============================================================
+    # REQ-898: meta-gate 的 recall 必须可作时间序列读取
+    # ============================================================
+    - id: REQ-898
+      description: meta-gate 每次运行写入可查询历史，并按 fixture 定位变化
+      priority: normal
+      acceptance_criteria:
+        - id: AC-898-01
+          criteria: 每条记录携带分母（total）与 caught，而不只是比率
+          test_type: unit
+        - id: AC-898-02
+          criteria: 由 CAUGHT 转 MISS 的 fixture 按名称与日期被指名
+          test_type: unit
+        - id: AC-898-03
+          criteria: 语料扩充不得被读成 recall 下降
+          test_type: unit
+        - id: AC-898-04
+          criteria: 不可解析的历史行被计数跳过，绝不读成没有 miss
+          test_type: unit
+        - id: AC-898-05
+          criteria: 空历史不是一个判定，必须说明为何没有趋势
+          test_type: unit
+        - id: AC-898-06
+          criteria: 每个 fixture 的 setup 都创建它要写入的目录
+          test_type: unit
+        - id: AC-898-07
+          criteria: 干净 scratch 目录下全量语料仍全数被抓到
+          test_type: integration
+
+    # ============================================================
+    # REQ-897: 语料必须随 fail-open 缺陷修复同步增长
+    # ============================================================
+    - id: REQ-897
+      description: fail-open 修复必须同时提交能证伪旧代码的 corpus fixture
+      priority: high
+      acceptance_criteria:
+        - id: AC-897-01
+          criteria: 审计从整条提交消息识别 fail-open 修复，而非只看标题
+          test_type: integration
+        - id: AC-897-02
+          criteria: 确实附带 fixture 的修复不会被报告为缺失
+          test_type: integration
+        - id: AC-897-03
+          criteria: 审计已接入 nightly 作业
+          test_type: integration
+
+    # ============================================================
+    # REQ-829: Rust 必须是一等语言，而不是被静默跳过
+    # ============================================================
+    - id: REQ-829
+      description: Rust 工程的每次接线都必须真正生效，缺任何一处都会绿而未查
+      priority: high
+      acceptance_criteria:
+        - id: AC-829-01
+          criteria: Cargo.toml 工程被识别为 Rust
+          test_type: integration
+        - id: AC-829-02
+          criteria: Gate 5 的 CODE_EXTENSIONS 包含 rs 且能匹配 .rs 路径
+          test_type: unit
+        - id: AC-829-03
+          criteria: CCN 与 principles 的扩展名集合都包含 rs
+          test_type: unit
+        - id: AC-829-04
+          criteria: 覆盖率未产出 lcov 时判 BLOCK，而不是 PASS
+          test_type: unit
+
+    # ============================================================
+    # REQ-899: 发布后必须同时验证官方源与镜像源
+    # ============================================================
+    - id: REQ-899
+      description: 发布流水线在官方源发布后必须核验镜像源，且区分「延迟」与「卡住」
+      priority: critical
+      acceptance_criteria:
+        - id: AC-899-01
+          criteria: 镜像与官方源版本一致时判为 in-sync
+          test_type: unit
+        - id: AC-899-02
+          criteria: 镜像落后时判为 lagging 并同时给出两个版本
+          test_type: unit
+        - id: AC-899-03
+          criteria: 镜像比已发布版本更新时判为 diverged，而不是延迟
+          test_type: unit
+        - id: AC-899-04
+          criteria: 查询失败判为 unknown 并阻断，绝不视为一致
+          test_type: unit
+        - id: AC-899-05
+          criteria: lagging 仅在允许范围内通过，absent/ahead/unknown 始终失败
+          test_type: unit
+        - id: AC-899-06
+          criteria: 落后超过允许的发布数判为 stale；不可测的计数不制造失败
+          test_type: unit
+
+    # ============================================================
+    # REQ-896: doctor 必须把插件与它自己的最新版比较
+    # ============================================================
+    - id: REQ-896
+      description: OpenCode 插件版本检查不得以 CLI 版本为基准，且查询失败不得读成通过
+      priority: high
+      acceptance_criteria:
+        - id: AC-896-01
+          criteria: 插件处于自身最新版时即使 CLI 版本不同也判为 PASS
+          test_type: unit
+        - id: AC-896-02
+          criteria: 插件落后于自身最新版时 WARN 并给出两个版本与可执行命令
+          test_type: unit
+        - id: AC-896-03
+          criteria: registry 查询失败时记录为未验证，既非 PASS 也非 WARN
+          test_type: unit
+        - id: AC-896-04
+          criteria: 未安装插件时为 SKIP，不发起任何查询
+          test_type: unit
+        - id: AC-896-05
+          criteria: 版本比较按字段数值比较，而非字典序
+          test_type: unit
+        - id: AC-896-06
+          criteria: 清单存在但版本不可读时 WARN，不得静默跳过
+          test_type: unit
+
+    # ============================================================
+    # REQ-834: 证据必须能绑定自己的 spec 作用域
+    # ============================================================
+    - id: REQ-834
+      description: Phase 4 证据的 spec_hash 必须按报告声明的 spec_path 校验，且缺失不得静默跳过
+      priority: high
+      acceptance_criteria:
+        - id: AC-834-01
+          criteria: spec_path 指出被校验的文件，范围 spec 的真实 PASS 可以通过
+          test_type: integration
+        - id: AC-834-02
+          criteria: 作用域 spec 自身变化时仍然 BLOCK，绑定强度不因换文件而削弱
+          test_type: integration
+        - id: AC-834-03
+          criteria: 声明了 spec 但文件不存在时报错，而不是静默跳过
+          test_type: integration
+        - id: AC-834-04
+          criteria: spec_path 不得逃逸仓库根
+          test_type: integration
+
+    # ============================================================
     # REQ-894: CLI 按路径打开的 lib 模块必须真的被发布
     # ============================================================
     - id: REQ-894
