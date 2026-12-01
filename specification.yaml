@@ -7720,3 +7720,20 @@ specification:
         - id: AC-840-03
           criteria: 已注册的 TUI 仍然 PASS
           test_type: unit
+
+    # ============================================================
+    # REQ-839: doctor 注册的入口必须是发布包真实导出的
+    # ============================================================
+    - id: REQ-839
+      description: doctor 写入 tui.json 的插件入口必须能被发布包解析，旧版本写入的无效入口必须被报告
+      priority: critical
+      acceptance_criteria:
+        - id: AC-839-01
+          criteria: 注册的入口是发布包 exports 声明中的一项（或包名本身）
+          test_type: integration
+        - id: AC-839-02
+          criteria: 指向不存在 subpath 的旧注册被报告为 FAIL 并指名，而非判为 PASS
+          test_type: unit
+        - id: AC-839-03
+          criteria: 空的插件列表仍然 FAIL（反空转）
+          test_type: unit

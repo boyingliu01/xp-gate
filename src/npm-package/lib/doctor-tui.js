@@ -14,7 +14,34 @@ const PKG_DIR = path.dirname(__dirname);
  */
 const OPENCODE_DIR = path.join(HOME_DIR, '.config', 'opencode');
 const TUI_JSON_PATH = path.join(OPENCODE_DIR, 'tui.json');
-const TUI_PLUGIN_ENTRY = '@boyingliu01/opencode-plugin/tui';
+/**
+ * The plugin entry to register.
+ *
+ * #839: this used to be `@boyingliu01/opencode-plugin/tui`, a subpath the published
+ * package has NEVER exported -- the plugin's own README says the TUI panel was
+ * abandoned in v0.13.0 and the subpath export was removed in 0.35.15, because v2's
+ * installer treats the whole string as a package name and fails with
+ * NpmInstallFailedError. `doctor` was writing that broken reference, reporting it as
+ * `✓ registered`, and `doctor --fix` would CREATE the fault.
+ *
+ * A failing check is information. A check that confirms a broken state is a lie that
+ * happens to be green, and this one hid the fact that the TUI side never loaded.
+ *
+ * The bare package name is what the README tells users to register, and it is what
+ * the manifest exports as ".".
+ */
+const TUI_PLUGIN_ENTRY = '@boyingliu01/opencode-plugin';
+
+/**
+ * Entries an older version wrote that no longer resolve.
+ *
+ * Reported rather than ignored: the user's config still contains them, OpenCode
+ * still trips over them at startup, and silently accepting the file would leave
+ * `doctor` green about a config that fails to load.
+ */
+const TUI_LEGACY_BROKEN_ENTRIES = [
+  '@boyingliu01/opencode-plugin/tui',
+];
 
 /**
  * Read and parse tui.json, returning { data, error }.
@@ -69,13 +96,38 @@ function diagnoseTuiRegistration(checks) {
   }
 
   const plugins = Array.isArray(data.plugin) ? data.plugin : [];
-  if (plugins.includes(TUI_PLUGIN_ENTRY)) {
-    checks.push({ name: 'TUI registration', status: 'PASS', detail: `${TUI_PLUGIN_ENTRY} registered` });
-    return 0;
+  const verdict = judgePluginList(plugins);
+  checks.push({ name: 'TUI registration', ...verdict });
+  return verdict.status === 'PASS' ? 0 : 1;
+}
+
+/**
+ * The verdict for a plugin list, without the check plumbing.
+ *
+ * Split out because `diagnoseTuiRegistration` crossed 50 lines as four returns
+ * accumulated -- one per reason it can decline. Those reasons are about the LIST,
+ * not about reading files, so they read better on their own.
+ *
+ * @param {string[]} plugins
+ * @returns {{status: string, detail: string}}
+ */
+function judgePluginList(plugins) {
+  // #839: an entry an older version wrote, which resolves to nothing. Reported
+  // separately from "not registered" because the repair is different -- this one
+  // has to be REMOVED, and leaving it makes OpenCode fail on every startup.
+  const broken = plugins.filter((p) => TUI_LEGACY_BROKEN_ENTRIES.includes(p));
+  if (broken.length > 0) {
+    return {
+      status: 'FAIL',
+      detail: `${broken.join(', ')} does not exist in the published plugin (no /tui export) and breaks OpenCode startup — remove it from tui.json`,
+    };
   }
 
-  checks.push({ name: 'TUI registration', status: 'FAIL', detail: 'Not registered' });
-  return 1;
+  if (plugins.includes(TUI_PLUGIN_ENTRY)) {
+    return { status: 'PASS', detail: `${TUI_PLUGIN_ENTRY} registered` };
+  }
+
+  return { status: 'FAIL', detail: 'Not registered' };
 }
 
 /**
@@ -428,6 +480,7 @@ function ensureTuiRegistration() {
 module.exports = {
   TUI_JSON_PATH,
   TUI_PLUGIN_ENTRY,
+  TUI_LEGACY_BROKEN_ENTRIES,
   readTuiJson,
   diagnoseTuiRegistration,
   diagnoseInstalledSkills,
