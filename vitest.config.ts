@@ -95,6 +95,8 @@ export default defineConfig({
       'scripts/__tests__/issue-734-standing-debt.test.cjs',
       // #720C: node --test, parses specification.yaml directly.
       'scripts/__tests__/issue-720c-no-duplicate-req-ids.test.cjs',
+      // #720D: node --test, parses specification.yaml directly.
+      'scripts/__tests__/issue-720d-req670-redundant-acs.test.cjs',
 
       // #771: reads uninstall.js as text to pin the failure verdict.
       'src/npm-package/lib/__tests__/uninstall-names-removal-failures.test.cjs',

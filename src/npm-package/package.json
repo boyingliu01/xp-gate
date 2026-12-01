@@ -1,6 +1,6 @@
 {
   "name": "@boyingliu01/xp-gate",
-  "version": "0.41.50",
+  "version": "0.41.51",
   "description": "Deterministic quality gates for AI-generated code: 15 gates, Delphi review, sprint flow. Works with Claude Code, OpenCode, Qoder.",
   "bin": {
     "xp-gate": "bin/xp-gate.js"

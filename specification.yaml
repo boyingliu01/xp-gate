@@ -1195,6 +1195,24 @@ specification:
             --coverage 运行必须非零退出并被判定为 threshold violation，而嵌套 global 形状在同一条件下
             静默 exit 0；两者唯一变量是配置形状，故缺陷可归因于形状本身而非其它因素
           test_type: unit
+        - id: AC-562-06
+          criteria: 覆盖率排除清单与测试排除清单对同一镜像树保持一致，新增镜像目录会被守卫发现
+          test_type: unit
+        - id: AC-562-05
+          criteria: 凭证占位符识别只接受合法标识符，明文 token 与近似写法均判为无占位符
+          test_type: unit
+        - id: AC-562-04
+          criteria: 工具结果渲染为共享常量，空输出渲染为空 text 片而非丢弃
+          test_type: unit
+        - id: AC-562-03
+          criteria: 插件版本比较函数在多位数段、前导 v、缺失段与相等版本上行为正确
+          test_type: unit
+        - id: AC-562-02
+          criteria: 被测试覆盖的产品源码目录不能出现在 coverage 排除列表中，且该检测器在合成输入上确实触发
+          test_type: unit
+        - id: AC-562-01
+          criteria: 有测试在跑的源码目录必须计入覆盖率核算范围
+          test_type: unit
 
     # ============================================================
     # REQ-563: standalone 门禁的判定必须原样传播 —— 派生一个 0 等于没有门禁。
@@ -2411,6 +2429,9 @@ specification:
             执行过（no leaks found），SKIP 文案必须说明「扫过但无工件」而非「无证据」；
             工件含 findings 时必须仍然拦阻
           test_type: unit
+        - id: AC-603-04
+          criteria: 隔离台账逾期项必须被查出，核心链路不得长期隔离
+          test_type: unit
 
     # ============================================================
     # REQ-604: 覆盖已安装 hook 的部署必须留下「被覆盖了什么、被哪个版本」的记录。
@@ -2517,6 +2538,9 @@ specification:
           criteria: Gate 9 调用 semgrep 时关闭遥测上传，且不改变携带判定结果的 JSON 输出
           test_type: unit
 
+        - id: AC-640-02
+          criteria: 每次运行的报告写入 duration_ms，不可测量时字段缺席而非写 0
+          test_type: integration
     - id: REQ-639
       title: OpenCode v2 插件模块契约与打包完整性
       description: >
@@ -2719,6 +2743,12 @@ specification:
           test_type: integration
         - id: AC-609-03
           criteria: 工具缺失/命令不存在必须分类为工具链故障，且提示中须点明这是 PATH 问题而非代码问题
+          test_type: integration
+        - id: AC-609-05
+          criteria: pre-commit 真正传入 --attempt，序号按 HEAD commit 作用域计算，日志不可读时字段缺席而非猜测
+          test_type: integration
+        - id: AC-609-04
+          criteria: gate-audit 接受 attempt 序号写入审计日志
           test_type: integration
 
 
@@ -3557,6 +3587,9 @@ specification:
         - id: AC-636-05
           criteria: 调用方未传入项目根（无项目上下文）时必须保持 #423 的 unbound 行为，不得因此读取机器级配置，也不得因 fail-closed 而拒绝
           test_type: unit
+        - id: AC-636-06
+          criteria: 每一行都携带指向判定依据的证据路径
+          test_type: unit
 
     # ============================================================
     # REQ-637: Python 覆盖率门禁在 coverage.py 缺失时必须 BLOCK。
@@ -3602,6 +3635,9 @@ specification:
           test_type: unit
         - id: AC-638-02
           criteria: 名字以被跳过目录名开头的真实源码目录（如 coverage-rules/）仍被正常扫描（精确名匹配，非子串）
+          test_type: unit
+        - id: AC-638-03
+          criteria: 未知规则默认算作可修而非噪音
           test_type: unit
 
     # ============================================================
@@ -3935,24 +3971,6 @@ specification:
         - id: AC-670-66
           criteria: 无法读取的副本对比必须如实报告不可比较，不得当作一致
           test_type: unit
-        - id: AC-636-01
-          criteria: 从未运行的门禁渲染为 SKIP 并附原因，绝不并入 PASS
-          test_type: unit
-        - id: AC-636-02
-          criteria: 制品中 gate9/gate10 编号互换不影响展示的门禁名与编号
-          test_type: unit
-        - id: AC-636-03
-          criteria: 制品 commit 与 HEAD 不符时报告标注 STALE，不冒充当前状态
-          test_type: unit
-        - id: AC-636-04
-          criteria: Boy Scout 债务量化为 DEBT 并带证据路径，不渲染为干净的 PASS
-          test_type: unit
-        - id: AC-636-05
-          criteria: 默认退出码不因 DEBT 失败，--strict 时失败，FAIL 始终失败
-          test_type: unit
-        - id: AC-636-06
-          criteria: 每一行都携带指向判定依据的证据路径
-          test_type: unit
         - id: AC-669-01
           criteria: POSIX 命令后缀把内层退出码原样传出，失败的 gate 不会被判为 PASS
           test_type: integration
@@ -3971,18 +3989,6 @@ specification:
         - id: AC-661-02
           criteria: 工具故障分支的 fail-closed 理由必须写在代码处
           test_type: integration
-        - id: AC-603-01
-          criteria: 重跑后通过不计入首过率，被单独计为 flaky recovery
-          test_type: unit
-        - id: AC-603-02
-          criteria: 无重跑记录时 flakyRate 报 null 而非 0，并说明不可测量
-          test_type: unit
-        - id: AC-603-03
-          criteria: 重试次数有硬上限且默认为 1，配置只能调低不能调高
-          test_type: unit
-        - id: AC-603-04
-          criteria: 隔离台账逾期项必须被查出，核心链路不得长期隔离
-          test_type: unit
         - id: AC-642-01
           criteria: src/ 之外的 BATS 与 shell 套件必须被计入，不再报 0
           test_type: unit
@@ -4044,63 +4050,6 @@ specification:
         - id: AC-654-03
           criteria: 未登记检测器在合成树上确实能触发，防止检测器本身静默失效
           test_type: unit
-        - id: AC-638-01
-          criteria: INFO 级规则不计入需要修的债务
-          test_type: unit
-        - id: AC-638-02
-          criteria: 可修类别各自独立计数以反映不同修法
-          test_type: unit
-        - id: AC-638-03
-          criteria: 未知规则默认算作可修而非噪音
-          test_type: unit
-        - id: AC-605-01
-          criteria: 覆盖率阈值未声明时标注 implicit 并给出实际生效值
-          test_type: unit
-        - id: AC-605-02
-          criteria: 显式声明为同一值时仍能与未声明区分
-          test_type: unit
-        - id: AC-605-03
-          criteria: 两条闸门阈值矛盾时报告冲突而非静默取一
-          test_type: unit
-        - id: AC-562-01
-          criteria: 有测试在跑的源码目录必须计入覆盖率核算范围
-          test_type: unit
-        - id: AC-562-02
-          criteria: 被测试覆盖的产品源码目录不能出现在 coverage 排除列表中，且该检测器在合成输入上确实触发
-          test_type: unit
-        - id: AC-562-03
-          criteria: 插件版本比较函数在多位数段、前导 v、缺失段与相等版本上行为正确
-          test_type: unit
-        - id: AC-562-04
-          criteria: 工具结果渲染为共享常量，空输出渲染为空 text 片而非丢弃
-          test_type: unit
-        - id: AC-562-05
-          criteria: 凭证占位符识别只接受合法标识符，明文 token 与近似写法均判为无占位符
-          test_type: unit
-        - id: AC-562-06
-          criteria: 覆盖率排除清单与测试排除清单对同一镜像树保持一致，新增镜像目录会被守卫发现
-          test_type: unit
-        - id: AC-640-01
-          criteria: pre-commit 在入口记录毫秒起点时间戳并带整数兜底，且不破坏 #546 首行自检
-          test_type: integration
-        - id: AC-640-02
-          criteria: 每次运行的报告写入 duration_ms，不可测量时字段缺席而非写 0
-          test_type: integration
-        - id: AC-609-01
-          criteria: SLO 六项指标在无数据时判定为 UNKNOWN，既不是 PASS 也不是 MISS，且每项声明数据来源
-          test_type: unit
-        - id: AC-609-02
-          criteria: SLO 有数据且越界为 MISS、达标为 PASS，未知 id 抛错而非静默返回
-          test_type: unit
-        - id: AC-609-03
-          criteria: 目标为 0 的 SLO 在无观测样本时判为 UNKNOWN，不得因 0<=0 恒真而报 PASS
-          test_type: unit
-        - id: AC-609-04
-          criteria: gate-audit 接受 attempt 序号写入审计日志
-          test_type: integration
-        - id: AC-609-05
-          criteria: pre-commit 真正传入 --attempt，序号按 HEAD commit 作用域计算，日志不可读时字段缺席而非猜测
-          test_type: integration
 
     # ============================================================
     # REQ-673: 审计台账体检命令必须真的能运行。
@@ -8165,4 +8114,21 @@ specification:
           test_type: unit
         - id: AC-720C-02
           criteria: 需求列表仍可解析且非空（反空转）
+          test_type: unit
+
+    # ============================================================
+    # REQ-720D: REQ-670 不得重复或错放归属存在的 AC
+    # ============================================================
+    - id: REQ-720D
+      description: REQ-670 只保留自身 AC 与归属需求不存在的 AC；重复的删除、错放的归还
+      priority: high
+      acceptance_criteria:
+        - id: AC-720D-01
+          criteria: REQ-670 不再重复其归属需求已定义的 AC
+          test_type: unit
+        - id: AC-720D-02
+          criteria: 归属需求存在的 AC 回到该需求下
+          test_type: unit
+        - id: AC-720D-03
+          criteria: 归属需求不存在的 AC 仍被保留并记录（反空转）
           test_type: unit
