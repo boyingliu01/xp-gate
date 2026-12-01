@@ -7951,3 +7951,20 @@ specification:
         - id: AC-792-03
           criteria: 普通标记或同层 .py 仍判定为 found（反空转）
           test_type: unit
+
+    # ============================================================
+    # REQ-782: TS 门禁必须优先使用自身安装的 tsx
+    # ============================================================
+    - id: REQ-782
+      description: TS 门禁不得依赖 npm 缓存；优先使用 xp-gate 自身安装的 tsx，避免只读沙箱 EPERM 被报成代码失败
+      priority: high
+      acceptance_criteria:
+        - id: AC-782-01
+          criteria: 项目无 tsx 时使用 xp-gate 安装内的 tsx
+          test_type: unit
+        - id: AC-782-02
+          criteria: 项目内 tsx 仍然优先（反空转）
+          test_type: unit
+        - id: AC-782-03
+          criteria: 工具故障与门禁判定可区分
+          test_type: unit

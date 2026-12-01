@@ -437,7 +437,9 @@ const TSX_SEARCH_DEPTH = 4;
  * @param {string} [cwd] directory to start from; defaults to process.cwd()
  * @returns {string|null}
  */
-function findTsxCli(cwd = process.cwd()) {
+function findTsxCli(cwd = process.cwd(), ignoreOwnInstall = false) {
+  // The PROJECT's copy wins: a consumer may pin a different tsx, and silently using ours
+  // would be a different bug in the opposite direction.
   let dir = path.resolve(cwd);
   for (let depth = 0; depth < TSX_SEARCH_DEPTH; depth += 1) {
     const candidate = path.join(dir, 'node_modules', 'tsx', 'dist', 'cli.mjs');
@@ -446,7 +448,16 @@ function findTsxCli(cwd = process.cwd()) {
     if (parent === dir) break;
     dir = parent;
   }
-  return null;
+  // #782: then OUR copy. This package depends on tsx, so one is always beside this
+  // file -- and running it needs no npm cache at all.
+  //
+  // Without this the search fell through to `npx`, which writes a temp file under
+  // $npm_config_cache on every run, even when tsx is fully unpacked under `_npx/`. In a
+  // workspace-write sandbox where the cache lives outside the workspace that is EPERM,
+  // and the EPERM was reported as GATE FAILED -- a verdict on code that was fine.
+  if (ignoreOwnInstall) return null;
+  const own = path.join(__dirname, '..', '..', '..', 'node_modules', 'tsx', 'dist', 'cli.mjs');
+  return fs.existsSync(own) ? own : null;
 }
 
 /**
@@ -466,7 +477,7 @@ function findTsxCli(cwd = process.cwd()) {
  * @returns {{command: string, args: string[], viaNpx: boolean}}
  */
 function resolveTsxInvocation(args, opts = {}) {
-  const tsxCli = findTsxCli(opts.cwd);
+  const tsxCli = findTsxCli(opts.cwd, opts.ignoreOwnInstall === true);
   if (tsxCli) return { command: process.execPath, args: [tsxCli, ...args], viaNpx: false };
   const [command, argv] = resolveNpxInvocation(['-y', 'tsx', ...args]);
   return { command, args: argv, viaNpx: true };

@@ -69,7 +69,10 @@ describe('resolveTsxInvocation — AC-TS-GATE-STARTUP-02', () => {
   });
 
   it('falls back to npm npx-cli.js (still no shell) when no tsx is installed', () => {
-    const { command, args } = resolveTsxInvocation(['gate.ts'], { cwd: tmpDir });
+    // #782: xp-gate now prefers ITS OWN bundled tsx, which is always present in this
+    // repository -- so "no tsx anywhere" has to be forced to exercise the fallback.
+    // The property this case guards (no bare `npx`, no `shell: true`) is unchanged.
+    const { command, args } = resolveTsxInvocation(['gate.ts'], { cwd: tmpDir, ignoreOwnInstall: true });
 
     // The fallback keeps the pre-existing no-shell guarantee: node.exe runs npx's
     // own JS entry. What must NOT happen is a bare `npx` (unresolvable without a
@@ -83,7 +86,8 @@ describe('resolveTsxInvocation — AC-TS-GATE-STARTUP-02', () => {
 describe('resolveTsxInvocation — AC-TS-GATE-STARTUP-03', () => {
   it('ignores a tsx dir that exists but has no cli.mjs (partial install)', () => {
     fs.mkdirSync(path.join(tmpDir, 'node_modules', 'tsx', 'dist'), { recursive: true });
-    const { args } = resolveTsxInvocation(['gate.ts'], { cwd: tmpDir });
+    // #782: ignore the package's own tsx, so this still measures the partial-install rule.
+    const { args } = resolveTsxInvocation(['gate.ts'], { cwd: tmpDir, ignoreOwnInstall: true });
     expect(args.some((a) => String(a).includes('npx-cli.js'))).toBe(true);
   });
 
@@ -113,6 +117,8 @@ describe('resolveTsxInvocation — AC-TS-GATE-STARTUP-04 (npm layout varies by i
   }
 
   it('finds npm under lib/node_modules — the layout actions/setup-node produces on Linux', () => {
+    // #782: this case is about discovering NPM, so the bundled tsx must not short-circuit
+    // it by supplying a tsx before the npx fallback is even reached.
     // This is the shape CI actually runs on: /opt/hostedtoolcache/node/<v>/x64/bin/node
     // with npm's library at <...>/lib/node_modules/npm, not alongside the binary.
     // Probe order matters only because the plain layout is tried first; what this
@@ -124,7 +130,7 @@ describe('resolveTsxInvocation — AC-TS-GATE-STARTUP-04 (npm layout varies by i
     fs.writeFileSync(libNpm, '');
 
     withExecPath(fakeNode, () => {
-      const { command, args } = resolveTsxInvocation(['gate.ts'], { cwd: tmpDir });
+      const { command, args } = resolveTsxInvocation(['gate.ts'], { cwd: tmpDir, ignoreOwnInstall: true });
       // A bare `npx` here is the defect: unresolvable without a shell on Windows,
       // and a PATH hop that silently runs whatever npx happens to be first.
       expect(command).toBe(fakeNode);
@@ -141,7 +147,7 @@ describe('resolveTsxInvocation — AC-TS-GATE-STARTUP-04 (npm layout varies by i
     fs.writeFileSync(plainNpm, '');
 
     withExecPath(fakeNode, () => {
-      const { command, args } = resolveTsxInvocation(['gate.ts'], { cwd: tmpDir });
+      const { command, args } = resolveTsxInvocation(['gate.ts'], { cwd: tmpDir, ignoreOwnInstall: true });
       expect(command).toBe(fakeNode);
       expect(args.some((a) => String(a).includes('npx-cli.js'))).toBe(true);
     });
