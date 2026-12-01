@@ -295,12 +295,15 @@ describe('Qoder Delphi agent templates (#417)', () => {
     // doctor.js/doctor-tui.js derive their HOME-dependent paths at module load;
     // dropping them from the cache makes ensureTuiRegistration write inside the
     // sandbox instead of the developer's real ~/.config/opencode/tui.json.
-    for (const name of ['../doctor.js', '../doctor-tui.js']) {
+    // init-install.js / init-manifest.js derive GLOBAL_* and HOME_DIR at module load
+    // too, so they must be dropped with the doctor modules or the import writes to
+    // the developer's real HOME.
+    for (const name of ['../doctor.js', '../doctor-tui.js', '../init-install.js', '../init-manifest.js', '../init.js']) {
       delete require.cache[require.resolve(name)];
     }
-    const { setupGlobal, readQoderModelId } = require('../init');
+    const { runSetupGlobal, readQoderModelId } = require('../init');
     // setupGlobal consumes the CLI argv array (flag checks downstream).
-    await setupGlobal([]);
+    await runSetupGlobal([]);
 
     const agentsDir = path.join(tmpHome, '.qoder', 'agents');
     const shipped = path.join(repoRoot(), 'plugins', 'qoder', 'agents');

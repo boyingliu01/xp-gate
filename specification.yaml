@@ -7737,3 +7737,31 @@ specification:
         - id: AC-839-03
           criteria: 空的插件列表仍然 FAIL（反空转）
           test_type: unit
+
+    # ============================================================
+    # REQ-837: 全局 manifest 必须登记所有已部署的模块文件
+    # ============================================================
+    - id: REQ-837
+      description: 全局安装登记的 manifest 必须包含全部 MODULE_FILES，否则卸载器会把自家文件判为外来
+      priority: critical
+      acceptance_criteria:
+        - id: AC-837-01
+          criteria: 每个已部署的 MODULE_FILES 条目都出现在 manifest 里
+          test_type: integration
+        - id: AC-837-02
+          criteria: 登记的条目带真实 sha256 与 size（反空转）
+          test_type: unit
+
+    # ============================================================
+    # REQ-837: 全局 manifest 必须登记所有已部署的模块文件
+    # ============================================================
+    - id: REQ-837
+      description: 全局安装登记的 manifest 必须包含全部 MODULE_FILES，否则卸载器会把自家文件判为外来
+      priority: critical
+      acceptance_criteria:
+        - id: AC-837-01
+          criteria: 每个已部署的 MODULE_FILES 条目都出现在 manifest 里
+          test_type: integration
+        - id: AC-837-02
+          criteria: 登记的条目带真实 sha256 与 size（反空转）
+          test_type: unit

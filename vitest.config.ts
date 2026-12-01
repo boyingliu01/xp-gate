@@ -65,6 +65,7 @@ export default defineConfig({
       // a require-cache reset vitest's own module graph does not expect.
       'src/npm-package/lib/__tests__/doctor-tui-absent-platform.test.cjs',
       'src/npm-package/lib/__tests__/doctor-tui-entry-resolves.test.cjs',
+      'src/npm-package/lib/__tests__/init-global-manifest-modules.test.cjs',
     ],
     coverage: {
       provider: 'v8',

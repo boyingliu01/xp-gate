@@ -13,15 +13,26 @@ const {
   GLOBAL_ADAPTERS_DIR,
 } = require('./shared-paths.js');
 
+/**
+ * Copy a file or directory tree.
+ *
+ * Guarded so a failure names the path it was working on: the recursive form reports
+ * whichever entry failed, and "ENOENT" with no path is the least useful error an
+ * installer can produce.
+ */
 function copyRecursive(src, dest) {
-  const stat = fs.statSync(src);
-  if (stat.isDirectory()) {
-    fs.mkdirSync(dest, { recursive: true });
-    fs.readdirSync(src).forEach(entry => {
-      copyRecursive(path.join(src, entry), path.join(dest, entry));
-    });
-  } else {
-    fs.copyFileSync(src, dest);
+  try {
+    const stat = fs.statSync(src);
+    if (stat.isDirectory()) {
+      fs.mkdirSync(dest, { recursive: true });
+      fs.readdirSync(src).forEach(entry => {
+        copyRecursive(path.join(src, entry), path.join(dest, entry));
+      });
+    } else {
+      fs.copyFileSync(src, dest);
+    }
+  } catch (err) {
+    throw new Error(`cannot copy ${src} to ${dest}: ${err.message}`);
   }
 }
 
@@ -29,6 +40,12 @@ function copyRecursive(src, dest) {
 // modules run via `npx tsx` from <CONFIG_DIR>/modules/<module>, these must be
 // resolvable from an ancestor directory, so they are installed once into
 // <CONFIG_DIR>/node_modules. Keep in sync with each module's imports.
+
+const { sha256File, generateManifest, generateGlobalManifest } = require('./init-manifest.js');
+const { askYesNo, detectAndReportLanguages } = require('./init-languages.js');
+const { injectKarpathyPrinciples } = require('./init-md-injection.js');
+const { installLocal, setupGlobal } = require('./init-install.js');
+
 const MODULE_RUNTIME_DEPS = { 'js-yaml': '^5.2.2', 'zod': '^4.4.3' };
 
 function installModuleRuntimeDeps(configDir) {
@@ -108,8 +125,13 @@ function getGitDir() {
   }
 }
 
+/** Create the config directory, naming it when that fails. */
 function ensureConfigDir() {
-  fs.mkdirSync(CONFIG_DIR, { recursive: true });
+  try {
+    fs.mkdirSync(CONFIG_DIR, { recursive: true });
+  } catch (err) {
+    throw new Error(`cannot create the config directory ${CONFIG_DIR}: ${err.message}`);
+  }
 }
 
 function updateConfig(updates) {
@@ -123,134 +145,6 @@ function updateConfig(updates) {
   fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2));
 }
 
-function sha256File(filePath) {
-  try {
-    const content = fs.readFileSync(filePath);
-    return crypto.createHash('sha256').update(content).digest('hex');
-  } catch {
-    return null;
-  }
-}
-
-function generateManifest(srcDir, projectRoot) {
-  const manifest = {
-    version: 1,
-    files: {},
-    injectedSections: {}
-  };
-
-  const gitDir = path.join(projectRoot, '.git');
-  const hooksDir = path.join(gitDir, 'hooks');
-  const githooksDir = path.join(projectRoot, 'githooks');
-
-  // Hooks. The list is the deploy manifest's (REQ-DEPLOY-001): recording a
-  // different set than the installer writes would make the recorded manifest
-  // describe a repository that does not exist.
-  require('./deploy-manifest.js').HOOK_FILES.forEach(hook => {
-    const hookPath = path.join(hooksDir, hook);
-    if (fs.existsSync(hookPath)) {
-      const stat = fs.statSync(hookPath);
-      manifest.files[`.git/hooks/${hook}`] = {
-        sha256: sha256File(hookPath),
-        size: stat.size
-      };
-    }
-  });
-
-  // adapter-common.sh
-  const adapterCommonPath = path.join(githooksDir, 'adapter-common.sh');
-  if (fs.existsSync(adapterCommonPath)) {
-    const stat = fs.statSync(adapterCommonPath);
-    manifest.files['githooks/adapter-common.sh'] = {
-      sha256: sha256File(adapterCommonPath),
-      size: stat.size
-    };
-  }
-
-  // Adapter scripts
-  const adaptersDir = path.join(githooksDir, 'adapters');
-  if (fs.existsSync(adaptersDir)) {
-    fs.readdirSync(adaptersDir).forEach(f => {
-      const fPath = path.join(adaptersDir, f);
-      if (fs.statSync(fPath).isFile()) {
-        const stat = fs.statSync(fPath);
-        manifest.files[`githooks/adapters/${f}`] = {
-          sha256: sha256File(fPath),
-          size: stat.size
-        };
-      }
-    });
-  }
-
-  // Template dir note
-  manifest.templateDir = TEMPLATE_DIR;
-
-  // Injected sections
-  const agentsPath = path.join(projectRoot, 'AGENTS.md');
-  if (fs.existsSync(agentsPath)) {
-    try {
-      const content = fs.readFileSync(agentsPath, 'utf8');
-      if (content.includes('## AI CODING DISCIPLINE (Karpathy Principles)')) {
-        manifest.injectedSections['AGENTS.md'] = '## AI CODING DISCIPLINE (Karpathy Principles)';
-      }
-    } catch {}
-  }
-
-  return manifest;
-}
-
-function generateGlobalManifest(srcDir) {
-  const manifest = {
-    version: 1,
-    files: {},
-    gitConfig: {}
-  };
-
-  // Global hooks (same manifest list as above, REQ-DEPLOY-001)
-  require('./deploy-manifest.js').HOOK_FILES.forEach(hook => {
-    const hookPath = path.join(GLOBAL_HOOKS_DIR, hook);
-    if (fs.existsSync(hookPath)) {
-      const stat = fs.statSync(hookPath);
-      manifest.files[`hooks/${hook}`] = {
-        sha256: sha256File(hookPath),
-        size: stat.size
-      };
-    }
-  });
-
-  // adapter-common.sh
-  const adapterCommonPath = path.join(GLOBAL_ADAPTERS_DIR, 'adapter-common.sh');
-  if (fs.existsSync(adapterCommonPath)) {
-    const stat = fs.statSync(adapterCommonPath);
-    manifest.files['adapters/adapter-common.sh'] = {
-      sha256: sha256File(adapterCommonPath),
-      size: stat.size
-    };
-  }
-
-  // Adapter scripts
-  if (fs.existsSync(GLOBAL_ADAPTERS_DIR)) {
-    fs.readdirSync(GLOBAL_ADAPTERS_DIR).forEach(f => {
-      const fPath = path.join(GLOBAL_ADAPTERS_DIR, f);
-      if (fs.statSync(fPath).isFile() && f !== 'adapter-common.sh') {
-        const stat = fs.statSync(fPath);
-        manifest.files[`adapters/${f}`] = {
-          sha256: sha256File(fPath),
-          size: stat.size
-        };
-      }
-    });
-  }
-
-  // git config
-  manifest.gitConfig = {
-    'core.hooksPath': GLOBAL_HOOKS_DIR
-  };
-
-  manifest.templateDir = TEMPLATE_DIR;
-
-  return manifest;
-}
 
 function printCliToolStatus() {
   const available = [];
@@ -314,25 +208,6 @@ function probeGitleaksNotice(checkTool, log = console.log) {
   return { available: false };
 }
 
-/**
- * Ask the user for confirmation via stdin.
- * @param {string} question - The yes/no question to display
- * @returns {Promise<boolean>} true if user answered yes
- */
-function askYesNo(question) {
-  return new Promise((resolve) => {
-    const rl = require('readline').createInterface({
-      input: process.stdin,
-      output: process.stdout,
-    });
-    rl.question(`${question} (Y/n) `, (answer) => {
-      rl.close();
-      const normalized = answer.trim().toLowerCase();
-      // Empty (just Enter) or y/yes → yes; anything else → no
-      resolve(normalized === '' || normalized === 'y' || normalized === 'yes');
-    });
-  });
-}
 
 /**
  * Prompt the user to auto-install missing CLI quality-gate tools.
@@ -473,10 +348,34 @@ function ensureGitignoreEntries(root) {
  * Initialize XP-Gate in the current project.
  * @param {string[]} args - CLI arguments
  */
-async function init(args) {
-  console.log('XP-Gate Initialization');
-  console.log('====================\n');
+/**
+ * The functions the install modes call back into.
+ *
+ * Passed as a value rather than imported by `init-install.js`: that module needs these
+ * and this one needs the install modes, and a require cycle between them would resolve
+ * differently depending on which module loaded first.
+ */
+function installHelpers() {
+  return {
+    copyRecursive,
+    installModuleRuntimeDeps,
+    ensureConfigDir,
+    updateConfig,
+    ensureArchConfig,
+    deployQoderDelphiAgents,
+    configureOpenCodePlugin,
+    getGitDir,
+    promptBootstrap,
+  };
+}
 
+/**
+ * Print what the machine has, before anything is installed.
+ *
+ * Extracted from `init` (90 lines). None of this decides what the install does; it
+ * reports what was found and provisions the platform dependencies those gates need.
+ */
+async function reportEnvironment() {
   // Check bash availability (required for shell hooks)
   console.log('Checking bash availability...');
   const bashCheck = checkBash();
@@ -501,35 +400,45 @@ async function init(args) {
   const platform = detectPlatform();
   console.log(`Platform: ${platform}\n`);
   await checkAndInstallDeps(platform);
+}
+
+/**
+ * Create the lint baseline a local install needs for the Boy Scout rule.
+ *
+ * A failure is reported and swallowed: the baseline is an optimisation, and an install
+ * that otherwise succeeded should not fail because one file could not be written.
+ */
+async function createLintBaseline() {
+  try {
+    const { createBaseline } = require('./baseline.js');
+    console.log('\nCreating lint baseline (Boy Scout Rule)...');
+    const baseline = await createBaseline();
+    console.log(`\u2705 Lint baseline created \u2014 ${Object.keys(baseline).length} files tracked.`);
+  } catch (e) {
+    console.log(`\u2139\ufe0f  Lint baseline creation skipped: ${e.message}`);
+  }
+}
+
+async function init(args) {
+  console.log('XP-Gate Initialization');
+  console.log('====================\n');
+
+  await reportEnvironment();
 
   const installMode = args.includes('--global') ? 'global' :
                       args.includes('--core-only') ? 'local' :
                       args.includes('--full') ? 'local' : null;
 
   if (!installMode) { printUsage(); return 0; }
-  if (installMode === 'global') return setupGlobal(args);
-  const code = await installLocal(args);
+  const helpers = installHelpers();
+  if (installMode === 'global') return setupGlobal(args, helpers);
+  const code = await installLocal(args, helpers);
   // #767: installLocal writes adapters, .xp-gate/ and the generated config into the
   // project. Without ignore rules every one of those shows up as an untracked entry,
   // and the file-hygiene/debt gates then treat generated output as uncommitted
   // source — a zero-tolerance Gate 6 BLOCK the user cannot repair except by hand.
   // Done AFTER the install so it only claims files that actually exist.
   if (code === 0) {
-    // Root comes from getGitDir(), the SAME resolution installLocal used. Reading
-    // process.cwd() instead would write .gitignore to whatever subdirectory the
-    // user happened to run from while the adapters landed at the repo root — the
-    // rules would then guard the wrong tree.
-    //
-    // A failure here is a WARNING with a repair hint, never a silent skip: a
-    // read-only checkout leaves the user in exactly the #767 state, so exiting 0
-    // quietly would hide the defect this closes.
-    //
-    // Only filesystem errors are downgraded. A TypeError or a bad-regex bug in the
-    // helper is a defect in xp-gate, not a permissions problem, and telling the
-    // user to `chmod` would send them after the wrong thing — those rethrow.
-    // The failure check is on the error CODE, not on a message substring: getGitDir()
-    // signals "not a repo" by returning null, so there is no message to match and
-    // matching one would break the moment its wording changed.
     const FS_ERROR_CODES = new Set(['EACCES', 'EPERM', 'EROFS', 'EBUSY', 'ENOSPC', 'EISDIR', 'ENOTDIR']);
     const gitDir = getGitDir();
     if (!gitDir) {
@@ -550,105 +459,12 @@ async function init(args) {
   }
   // Always create lint baseline for local installs (Boy Scout Rule needs it)
   // --baseline flag is now a no-op (baseline is always created)
-  if (code === 0) {
-    try {
-      const { createBaseline } = require('./baseline.js');
-      console.log('\nCreating lint baseline (Boy Scout Rule)...');
-      const baseline = await createBaseline();
-      console.log(`\u2705 Lint baseline created \u2014 ${Object.keys(baseline).length} files tracked.`);
-    } catch (e) {
-      console.log(`\u2139\ufe0f  Lint baseline creation skipped: ${e.message}`);
-    }
-  }
+  if (code === 0) await createLintBaseline();
+  return code;
+
   return code;
 }
 
-/**
- * Detect project languages and check/install language-specific tools.
- * @param {string} projectRoot - Project root directory
- * @param {boolean} autoYes - Auto-install missing tools
- */
-async function detectAndReportLanguages(projectRoot, autoYes) {
-  const { detectProjectLanguages, getToolsForLanguages, generateProjectConfig, LANGUAGE_REGISTRY } = require('./language-tools.js');
-
-  console.log('');
-  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-  console.log('  Multi-Language Quality Gates');
-  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-  console.log('');
-
-  const { detected, configFiles } = detectProjectLanguages(projectRoot);
-
-  if (detected.length === 0) {
-    console.log('  No project languages detected.');
-    return;
-  }
-
-  console.log(`  Detected ${detected.length} language(s):`);
-  for (const lang of detected) {
-    const langDef = LANGUAGE_REGISTRY[lang];
-    console.log(`    • ${langDef?.name || lang}`);
-  }
-  console.log('');
-
-  const toolStatus = getToolsForLanguages(detected);
-  const missingRequired = [];
-  const missingOptional = [];
-
-  for (const [lang, tools] of Object.entries(toolStatus)) {
-    for (const t of tools) {
-      if (t.status === 'missing') {
-        if (t.tool.optional) {
-          missingOptional.push({ lang, tool: t.tool });
-        } else {
-          missingRequired.push({ lang, tool: t.tool });
-        }
-      }
-    }
-  }
-
-  if (missingRequired.length === 0 && missingOptional.length === 0) {
-    console.log('  ✓ All language-specific tools are available.');
-  } else {
-    if (missingRequired.length > 0) {
-      console.log(`  ✗ ${missingRequired.length} required tool(s) missing:`);
-      for (const { lang, tool } of missingRequired) {
-        console.log(`    • ${tool.name} (${lang}) — gates will SKIP`);
-      }
-    }
-    if (missingOptional.length > 0) {
-      console.log(`  ⚠ ${missingOptional.length} optional tool(s) missing (fallback available):`);
-      for (const { lang, tool } of missingOptional) {
-        console.log(`    • ${tool.name} (${lang})`);
-      }
-    }
-    console.log('');
-
-    if (autoYes || (process.stdin.isTTY && await askYesNo('  Install missing language-specific tools now?'))) {
-      console.log('');
-      const { installTool } = require('./language-tools.js');
-      let installed = 0;
-      for (const { lang, tool } of [...missingRequired, ...missingOptional]) {
-        const result = installTool(tool);
-        if (result.success) {
-          console.log(`  ✓ ${tool.name} installed`);
-          installed++;
-        } else {
-          console.log(`  ✗ ${tool.name}: ${result.message}`);
-        }
-      }
-      if (installed > 0) {
-        console.log(`\n  ${installed} tool(s) installed successfully.`);
-      }
-    } else {
-      console.log('  Skipped. Run "xp-gate install-tools --yes" later.');
-    }
-  }
-
-  // Generate project config
-  generateProjectConfig(projectRoot, detected, toolStatus);
-  console.log(`\n  Generated .xp-gate-config.json`);
-}
 
 /**
  * Write the default architecture config so Gate 6's precondition holds
@@ -694,185 +510,6 @@ function ensureArchConfig(projectRoot) {
   }
 }
 
-async function installLocal(args) {
-  const gitDir = getGitDir();
-  if (!gitDir) {
-    console.error('Error: Not a git repository');
-    console.error('Run xp-gate init from inside a git repository');
-    return 1;
-  }
-
-  const projectRoot = path.dirname(gitDir);
-  const hooksDir = path.join(projectRoot, '.git', 'hooks');
-  const srcDir = path.dirname(__dirname);
-
-  console.log(`Mode: Local (per-project)`);
-  console.log(`Project: ${projectRoot}`);
-  console.log(`Git hooks: ${hooksDir}\n`);
-  console.log('Installing hooks...');
-
-  copyHooks(srcDir, hooksDir);
-  console.log('  pre-commit -> .git/hooks/');
-  console.log('  pre-push -> .git/hooks/');
-
-  fs.mkdirSync(path.join(projectRoot, 'githooks', 'adapters'), { recursive: true });
-  copyAdapters(srcDir, path.join(projectRoot, 'githooks'));
-  console.log(`  adapter-common.sh + adapters -> ${projectRoot}/githooks/`);
-
-  // Install principles/, mutation/, mock-policy/, build-integrity/ to .xp-gate/modules/
-  const modulesDir = path.join(projectRoot, '.xp-gate', 'modules');
-  ['principles', 'mutation', 'mock-policy', 'build-integrity'].forEach(module => {
-    const moduleSrc = path.join(srcDir, module);
-    const moduleDest = path.join(modulesDir, module);
-    if (fs.existsSync(moduleSrc)) {
-      fs.mkdirSync(path.dirname(moduleDest), { recursive: true });
-      copyRecursive(moduleSrc, moduleDest);
-      console.log(`  ${module}/ -> .xp-gate/modules/${module}/`);
-    }
-  });
-  installModuleRuntimeDeps(path.join(projectRoot, '.xp-gate'));
-
-  fs.mkdirSync(TEMPLATE_DIR, { recursive: true });
-  copyHooks(srcDir, TEMPLATE_DIR);
-  fs.mkdirSync(path.join(TEMPLATE_DIR, 'adapters'), { recursive: true });
-
-  ensureConfigDir();
-
-  const manifest = generateManifest(srcDir, projectRoot);
-  updateConfig({ lastInit: new Date().toISOString(), mode: 'local', templateDir: TEMPLATE_DIR, manifest });
-
-  ensureArchConfig(projectRoot);
-  injectKarpathyPrinciples(projectRoot);
-  configureOpenCodePlugin(srcDir, projectRoot);
-  deployQoderDelphiAgents(srcDir, projectRoot);
-
-  // Auto-register TUI plugin globally (idempotent)
-  try {
-    const { ensureTuiRegistration } = require('../lib/doctor.js');
-    ensureTuiRegistration();
-  } catch { /* non-critical: TUI registration is best-effort */ }
-
-  console.log('\nInstallation complete!');
-  console.log('Run git commit to trigger quality gates');
-  // The moment an install succeeds is the only moment the user is certain the
-  // tool works; that is where the invitation belongs (#871). Wrapped because a
-  // decoration must never fail an install.
-  try {
-    require('./star-notice.js').maybeShowStarNotice();
-  } catch { /* best-effort */ }
-
-  // Auto-install missing CLI tools (prompt user)
-  const autoYes = args.includes('--yes') || args.includes('--auto-install');
-  await promptBootstrap(autoYes);
-
-  // Detect project languages and check language-specific tools
-  await detectAndReportLanguages(projectRoot, autoYes);
-
-  console.log('━━━ FIRST-CLASS TEST QUALITY ━━━');
-  console.log('XP-Gate treats test code as a first-class citizen:');
-  console.log('  • TypeScript: test files are type-checked, not excluded from tsconfig.json');
-  console.log('  • Static analysis: lint/ESLint/Biome check test files alongside source');
-  console.log('  • Complexity: cyclomatic complexity is measured on test files too');
-  console.log('  • Duplicate code: jscpd scans test files (fixtures/snapshots excluded)');
-  console.log('  • Architecture: archlint validates test code structure');
-  console.log('');
-  console.log('  To include tests in your project:');
-  console.log('  1. Remove __tests__/ from tsconfig.json exclude');
-  console.log('  2. Remove __tests__/ from jscpd.conf.json ignore');
-  console.log('  3. Add tsconfig.json: "types": ["vitest/globals"]');
-  console.log('  4. Run "xp-gate doctor" to verify setup');
-  return 0;
-}
-
-async function setupGlobal(args) {
-  const srcDir = path.dirname(__dirname);
-
-  console.log('XP-Gate Global Setup');
-  console.log('====================\n');
-  console.log('Mode: Global (all git projects)');
-  console.log(`Global hooks: ${GLOBAL_HOOKS_DIR}`);
-  console.log(`Global adapters: ${GLOBAL_ADAPTERS_DIR}\n`);
-
-  console.log('[setup-global] Creating global directories...');
-  fs.mkdirSync(GLOBAL_HOOKS_DIR, { recursive: true });
-  fs.mkdirSync(GLOBAL_ADAPTERS_DIR, { recursive: true });
-
-  console.log('[setup-global] Installing git hooks...');
-  copyHooks(srcDir, GLOBAL_HOOKS_DIR);
-  console.log('Installing hooks...');
-  console.log(`  pre-commit -> ${GLOBAL_HOOKS_DIR}`);
-  console.log(`  pre-push -> ${GLOBAL_HOOKS_DIR}`);
-
-  console.log('[setup-global] Installing adapters...');
-  copyAdapters(srcDir, GLOBAL_ADAPTERS_DIR);
-  console.log(`  adapter-common.sh + adapters -> ${GLOBAL_ADAPTERS_DIR}`);
-
-  // Install principles/, mutation/, mock-policy/, build-integrity/ to global modules dir
-  console.log('[setup-global] Installing quality gate modules...');
-  const globalModulesDir = path.join(CONFIG_DIR, 'modules');
-  ['principles', 'mutation', 'mock-policy', 'build-integrity'].forEach(module => {
-    const moduleSrc = path.join(srcDir, module);
-    const moduleDest = path.join(globalModulesDir, module);
-    if (fs.existsSync(moduleSrc)) {
-      fs.mkdirSync(path.dirname(moduleDest), { recursive: true });
-      copyRecursive(moduleSrc, moduleDest);
-      console.log(`  ${module}/ -> ${globalModulesDir}/${module}/`);
-    }
-  });
-
-  // Copied modules are pure TS sourced into <CONFIG_DIR>/modules/. Any of them
-  // that import third-party packages (currently only mock-policy: js-yaml, zod)
-  // resolve them via Node's ancestor lookup up from the module location, so we
-  // install those deps into <CONFIG_DIR>/node_modules once. Best-effort: a
-  // missing register/network must not break global setup.
-  installModuleRuntimeDeps(CONFIG_DIR);
-
-  // Qoder loads user-level custom agents from ~/.qoder/agents/, so a global
-  // setup must deploy the Delphi expert templates there as well.
-  deployQoderDelphiAgents(srcDir, HOME_DIR);
-
-  console.log('[setup-global] Configuring git...');
-  const { execSync } = require('child_process');
-  try {
-    execSync(`git config --global core.hooksPath "${GLOBAL_HOOKS_DIR}"`);
-    console.log(`\n  git config --global core.hooksPath "${GLOBAL_HOOKS_DIR}"`);
-  } catch (e) {
-    console.warn('Warning: Could not set git core.hooksPath config');
-  }
-
-  ensureConfigDir();
-
-  console.log('[setup-global] Generating installation manifest...');
-  const manifest = generateGlobalManifest(srcDir);
-  updateConfig({ lastInit: new Date().toISOString(), mode: 'global', templateDir: TEMPLATE_DIR, manifest });
-
-  // Auto-register TUI plugin globally (idempotent)
-  try {
-    const { ensureTuiRegistration } = require('../lib/doctor.js');
-    ensureTuiRegistration();
-  } catch { /* non-critical: TUI registration is best-effort */ }
-
-  console.log('\nGlobal setup complete!');
-  console.log('All git repositories will now use xp-gate quality gates.');
-  console.log('Per-project adapters can still override by creating <repo>/githooks/');
-
-  // Auto-install missing CLI tools (prompt user)
-  console.log('[setup-global] Checking quality gate CLI tools...');
-  const autoYes = args.includes('--yes') || args.includes('--auto-install');
-  await promptBootstrap(autoYes);
-
-  console.log('');
-  console.log('━━━ FIRST-CLASS TEST QUALITY ━━━');
-  console.log('XP-Gate treats test code as a first-class citizen:');
-  console.log('  All quality gates apply equally to test files.');
-  console.log('  To include tests in your project:');
-  console.log('  1. Remove __tests__/ from tsconfig.json exclude');
-  console.log('  2. Remove __tests__/ from jscpd.conf.json ignore');
-  console.log('  3. Remove test patterns from .archlint.yaml ignore');
-  console.log('  4. Add "types": ["vitest/globals"] to tsconfig.json');
-  console.log('  5. Run "xp-gate doctor" to verify');
-  return 0;
-}
 
 /**
  * Qoder Custom Agents must bind their model as "[DisplayName](modelId)"; a bare
@@ -927,8 +564,14 @@ function warnUnusableQoderAgent(file, boundId, bundledId) {
  * @param {Object<string, string|null>|null} bundled - modelId per bundled template, null if unbundled
  */
 function auditDeployedQoderAgents(agentsDestDir, bundled) {
-  if (!fs.existsSync(agentsDestDir)) return;
-  for (const file of fs.readdirSync(agentsDestDir).filter(f => f.endsWith('.md'))) {
+  let entries;
+  try {
+    entries = fs.readdirSync(agentsDestDir).filter(f => f.endsWith('.md'));
+  } catch {
+    // No directory means nothing was deployed; there is nothing to audit.
+    return;
+  }
+  for (const file of entries) {
     // Unrelated user agents are none of our business; only Delphi experts are.
     if (!file.startsWith('delphi-') && !(bundled && file in bundled)) continue;
     const destFile = path.join(agentsDestDir, file);
@@ -947,9 +590,16 @@ function auditDeployedQoderAgents(agentsDestDir, bundled) {
  * @returns {Object<string, string|null>|null} file → modelId, null when not bundled
  */
 function readBundledQoderTemplates(agentSrcDir) {
-  if (!fs.existsSync(agentSrcDir)) return null;
+  let entries;
+  try {
+    entries = fs.readdirSync(agentSrcDir).filter(f => f.endsWith('.md'));
+  } catch {
+    // No bundled agents at all: null tells the caller "not bundled", which keeps it
+    // from auditing templates that do not exist.
+    return null;
+  }
   const bundled = {};
-  for (const file of fs.readdirSync(agentSrcDir).filter(f => f.endsWith('.md'))) {
+  for (const file of entries) {
     bundled[file] = readQoderModelId(path.join(agentSrcDir, file));
   }
   return bundled;
@@ -966,7 +616,11 @@ function readBundledQoderTemplates(agentSrcDir) {
 function deployQoderTemplates(agentSrcDir, agentsDestDir, bundled) {
   const summary = { deployed: 0, skipped: 0, rejected: 0 };
   if (!bundled) return summary;
-  fs.mkdirSync(agentsDestDir, { recursive: true });
+  try {
+    fs.mkdirSync(agentsDestDir, { recursive: true });
+  } catch (err) {
+    throw new Error(`cannot create the Qoder agents directory ${agentsDestDir}: ${err.message}`);
+  }
   for (const file of Object.keys(bundled)) {
     const srcFile = path.join(agentSrcDir, file);
     if (fs.existsSync(path.join(agentsDestDir, file))) {
@@ -1126,55 +780,35 @@ function configureOpenCodePlugin(srcDir, projectRoot) {
   }
 }
 
-function injectKarpathyPrinciples(projectRoot) {
-  const agentsPath = path.join(projectRoot, 'AGENTS.md');
-  if (!fs.existsSync(agentsPath)) return;
-
-  let content;
-  try {
-    content = fs.readFileSync(agentsPath, 'utf8');
-  } catch (e) {
-    console.warn(`  Warning: could not read AGENTS.md: ${e.message}`);
-    return;
-  }
-
-  if (content.includes('## AI CODING DISCIPLINE (Karpathy Principles)')) return;
-
-  const section = `
-## AI CODING DISCIPLINE (Karpathy Principles)
-
-**原则 3: Surgical Changes（外科手术式改动）**
-- 只碰必须碰的代码。只清理自己制造的混乱。
-- 编辑现有代码时，不"优化"相邻代码、注释或 formatting
-- 不重构没坏的东西
-- 匹配现有代码风格，即使 AI 更喜欢另一种
-- 发现无关的死代码 → 提及但不要删除（除非用户明确要求）
-- 自己的改动产生的 orphaned import/variable/function → 必须清理
-- 判定标准: 每一行改动都应能直接追溯到用户的请求
-
-**原则 4: Goal-Driven Execution（目标驱动执行）**
-- 定义成功标准。循环直到验证。
-- 把指令转化为可验证目标：
-  - "加验证" → "写测试 → 让测试通过"
-  - "修 bug" → "写复现测试 → 让测试通过"
-  - "重构 X" → "确保重构前后测试都通过"
-- 多步骤任务列出验证点
-- 改完任何代码后必须运行测试确认无 regression
-
-`;
-
-  try {
-    fs.appendFileSync(agentsPath, section, 'utf8');
-    console.log('  Karpathy Principles injected into AGENTS.md');
-  } catch (e) {
-    console.warn(`  Warning: could not write to AGENTS.md: ${e.message}`);
-  }
-}
 
 // setupGlobal is exported so the global-install wiring (agents deployed to the
 // real HOME) can be audited under a sandboxed HOME, not just asserted to exist
 // — the historical miss was "local deployed, global did not" (#417, #429).
+/**
+ * `setupGlobal` with the helpers injected.
+ *
+ * `init-install.js` takes them as a parameter to avoid a require cycle; this wrapper
+ * keeps that an implementation detail, so a caller (or a test) does not have to build
+ * the object to run a global install.
+ *
+ * @param {string[]} args CLI argv
+ */
+function runSetupGlobal(args) {
+  return setupGlobal(args, installHelpers());
+}
+
+/**
+ * `installLocal` with the helpers injected. See runSetupGlobal.
+ *
+ * @param {string[]} args CLI argv
+ */
+function runInstallLocal(args) {
+  return installLocal(args, installHelpers());
+}
+
 module.exports = {
+  runSetupGlobal,
+  runInstallLocal,
   init,
   promptBootstrap,
   installModuleRuntimeDeps,
