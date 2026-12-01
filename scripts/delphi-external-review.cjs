@@ -584,6 +584,57 @@ function withRepoTools(providerConfig, model, systemPrompt, userPrompt, options)
   });
 }
 
+/**
+ * Where a pre-response failure happened, as a fixed token (#844).
+ *
+ * The vocabulary is closed on purpose. This value reaches the evidence file, so it
+ * must not be able to carry provider text, hostnames or tokens -- the same reason
+ * the raw cause is not recorded at all. Only a classification survives.
+ *
+ * The distinction is the one an operator needs: a connection that never opened
+ * points at the network, a TLS failure at certificates or an inspection proxy, and
+ * a socket that closed mid-flight at the provider or a gateway timeout.
+ *
+ * @param {unknown} err whatever `fetch` threw
+ * @returns {'connect_dns'|'tls'|'connection_reset'|'socket_hangup'|'unknown'}
+ */
+function classifyDropStage(err) {
+  const code = err && typeof err === 'object' && typeof err.code === 'string' ? err.code : '';
+  const name = err && typeof err === 'object' && typeof err.name === 'string' ? err.name : '';
+  // A table, not a chain of ifs: the vocabulary is closed, so the mapping can be
+  // one. Written as a chain of nine conditions this scored CCN 17 against a block
+  // threshold of 10 -- the branch count was measuring the number of error codes,
+  // which is data, not logic.
+  const byName = {
+    ENOTFOUND: 'connect_dns',
+    EAI_AGAIN: 'connect_dns',
+    EAI_NODATA: 'connect_dns',
+    ECONNREFUSED: 'connect_dns',
+    ECONNRESET: 'connection_reset',
+    ECONNABORTED: 'socket_hangup',
+    EPIPE: 'socket_hangup',
+  };
+  if (byName[code]) return byName[code];
+  // TLS failures arrive as OpenSSL codes (CERT_HAS_EXPIRED,
+  // DEPTH_ZERO_SELF_SIGNED_CERT, ...) whose variety is open-ended, so this one
+  // stays a pattern rather than becoming a list.
+  if (/CERT|TLS|SSL/i.test(code) || /CERT|TLS|SSL/i.test(name)) return 'tls';
+  return 'unknown';
+}
+
+/** The request init for one provider call. Extracted so callModelAPI stays readable. */
+function buildRequestInit(providerConfig, body, signal) {
+  return {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${providerConfig.api_key}`,
+    },
+    body: JSON.stringify(body),
+    signal,
+  };
+}
+
 async function callModelAPI(providerConfig, model, systemPrompt, userPrompt, options = {}) {
   const url = `${providerConfig.base_url.replace(/\/$/, '')}/chat/completions`;
   const body = buildChatBody(model, systemPrompt, userPrompt);
@@ -596,15 +647,7 @@ async function callModelAPI(providerConfig, model, systemPrompt, userPrompt, opt
   let responseReceived = false;
 
   try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${providerConfig.api_key}`,
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
+    const response = await fetch(url, buildRequestInit(providerConfig, body, controller.signal));
     responseReceived = true;
 
     return await classifyHttpResponse(response);
@@ -621,7 +664,20 @@ async function callModelAPI(providerConfig, model, systemPrompt, userPrompt, opt
     // `error_kind` is what classifySeatFailure keys on — matching the human
     // message would make every future wording change silently disable the
     // size-ceiling classification (#414 R1 FC-01).
-    return { error: true, error_kind: 'pre_response_drop', message: 'Network error.' };
+    //
+    // #844: "Network error." is not actionable, and the report that prompted this
+    // could not tell a gateway queue from a TLS failure from a provider dropping
+    // the connection before any header. The cause itself still must not be
+    // recorded, so what is added is a CLASSIFICATION of it -- derived here, from
+    // the error, and reduced to a fixed vocabulary so no provider text can ride
+    // along. `cause_stage` answers "where did it break"; nothing else is kept.
+
+    return {
+      error: true,
+      error_kind: 'pre_response_drop',
+      message: 'Network error.',
+      cause_stage: classifyDropStage(err),
+    };
   } finally {
     clearTimeout(timeout);
   }
@@ -918,6 +974,7 @@ if (require.main !== module) {
     SCHEMA_RESTATEMENT,
     checkNodeVersion,
     callModelAPI,
+    classifyDropStage,
     callWithRetry,
     parseExpertVerdict,
     buildReviewOutput,

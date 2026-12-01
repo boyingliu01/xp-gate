@@ -7644,3 +7644,31 @@ specification:
         - id: AC-865-03
           criteria: 缺 started_at/updated_at 时以 mtime 计算年龄
           test_type: integration
+
+    # ============================================================
+    # REQ-844: 席位连接失败必须给出可区分的阶段，且不泄漏提供方文本
+    # ============================================================
+    - id: REQ-844
+      description: delphi 外部位连接在响应前断开时，必须分类故障阶段且保持脱敏
+      priority: medium
+      acceptance_criteria:
+        - id: AC-844-01
+          criteria: 连接失败给出封闭词表内的 cause_stage
+          test_type: unit
+        - id: AC-844-02
+          criteria: 该分类不携带任何提供方文本（脱敏不变）
+          test_type: unit
+
+    # ============================================================
+    # REQ-844: 席位连接失败必须给出可区分的阶段，且不泄漏提供方文本
+    # ============================================================
+    - id: REQ-844
+      description: delphi 外部位连接在响应前断开时，必须分类故障阶段且保持脱敏
+      priority: medium
+      acceptance_criteria:
+        - id: AC-844-01
+          criteria: 连接失败给出封闭词表内的 cause_stage，且不同故障不塌缩为同一值
+          test_type: unit
+        - id: AC-844-02
+          criteria: 该分类不携带任何提供方文本（脱敏不变）
+          test_type: unit
