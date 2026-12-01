@@ -55,6 +55,18 @@ jobs:
           XP_GATE_NPX_PROBE: '0'
         run: node tests/meta-gate/run.mjs
 
+      - name: Audit that fail-open fixes grew the corpus
+        # #897: running the corpus proves the defects ALREADY known are still
+        # caught. It says nothing about the next class, which is discovered the
+        # old way -- by someone being bitten -- unless every fail-open fix is
+        # required to plant its defect here. This reports the commits that did
+        # not. Non-blocking on the nightly: the backlog predates the rule, and a
+        # red nightly that no one can turn green stops being read. The count is
+        # the signal, and it is printed on every run.
+        if: always()
+        continue-on-error: true
+        run: node tests/meta-gate/run.mjs --audit-corpus 120
+
       - name: Upload the verdict
         if: always()
         run: node tests/meta-gate/run.mjs --json > meta-gate-result.json || true

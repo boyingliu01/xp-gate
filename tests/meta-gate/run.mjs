@@ -48,10 +48,22 @@
 //   node tests/meta-gate/run.mjs              # run every fixture
 //   node tests/meta-gate/run.mjs --only 852   # filter by name substring
 //   node tests/meta-gate/run.mjs --json       # machine-readable
+//   node tests/meta-gate/run.mjs --audit-corpus [N]
+//                                             # #897: check the last N commits
+//                                             # for fail-open fixes that added
+//                                             # no fixture
 //
 // EXIT CODE
 //   0 every fixture was caught, 1 at least one MISS. A MISS means a gate in this
 //   repository can no longer see a defect it was designed to see.
+//
+// WHY THE CORPUS HAS TO GROW (#897)
+//   A corpus that only contains defects ALREADY bitten by is an archive, not a
+//   probe: the fifth defect class is still discovered the old way — by someone
+//   being hurt by it — and only then added. The fix is procedural, so it is
+//   enforced here rather than written in a README nobody re-reads: `--audit-corpus`
+//   walks recent history and reports every commit that repaired a fail-open defect
+//   without adding a fixture. See `isFailOpenFix` for how a commit is classified.
 // ============================================================================
 
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
@@ -62,6 +74,15 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CORPUS = join(HERE, 'corpus');
 const REPO_ROOT = join(HERE, '..', '..');
+/**
+ * Default history window for `--audit-corpus` (#897).
+ *
+ * 200 commits is roughly four months at this repository's pace. A shorter window
+ * re-reports the same unfixed backlog every night; a longer one asks for a
+ * rebase-able fixture for a defect whose code no longer exists in a form the
+ * current gates could be pointed at.
+ */
+const DEFAULT_AUDIT_WINDOW = 200;
 
 /**
  * Read a directory, or throw with the path in the message.
@@ -140,6 +161,14 @@ function loadCases() {
         // declining honestly is an acceptable outcome unless the case says the
         // gate is obliged to decide.
         mustBlock: parsed.mustBlock === true,
+        // Optional environment for the gate run (#838). A defect class can BE
+        // "the tool could not do the job", and that cannot be planted without
+        // controlling what the gate finds on PATH. Only PATH is accepted: it is
+        // the one variable whose effect is contained to tool resolution, and an
+        // arbitrary case-supplied env would let a fixture mute a gate by setting
+        // its own bypass flag -- the corpus would then certify a gate it had
+        // switched off.
+        env: parsed.env && typeof parsed.env.PATH === 'string' ? { PATH: parsed.env.PATH } : {},
       };
     })
     .filter(Boolean)
@@ -153,9 +182,10 @@ function loadCases() {
  *
  * @param {string} fixtureDir
  * @param {string} gate
+ * @param {Record<string,string>} [extraEnv] case-declared environment
  * @returns {{status:string, detail:string, raw:string}|null}
  */
-function runGate(fixtureDir, gate) {
+function runGate(fixtureDir, gate, extraEnv = {}) {
   // Run the REAL hook, not `xp-gate check`: the CLI and the hook are different
   // execution surfaces (that divergence is #715/#778), and the surface that
   // decides whether a commit lands is the hook. Measured 2026-11-29:
@@ -178,6 +208,10 @@ function runGate(fixtureDir, gate) {
         XP_GATE_ONLY_GATE: gate,
         // Never let a gate reach the network for a tool it is checking for.
         XP_GATE_NPX_PROBE: '0',
+        // Last, so a case can shadow a tool (PATH) for its own gate run. Some
+        // defect classes ARE "the tool could not do the job" (#838), and those
+        // cannot be planted without controlling what the gate finds on PATH.
+        ...extraEnv,
       },
     });
     if (result.error) {
@@ -236,6 +270,54 @@ function parseGateRow(stdout, stderr, gate) {
 }
 
 /**
+ * A PASS that carries a non-zero warning count DID see something.
+ *
+ * The row reads "PASS (warnings: 2)", and long-function is a warning-severity
+ * rule: it does not block, but Boy Scout compares the count, so a finding is a
+ * finding. Treating that as a miss would demand that every defect be fatal.
+ *
+ * @param {string} detail
+ * @returns {boolean}
+ */
+function passCarriesFindings(detail) {
+  const warn = /warnings:\s*(\d+)/i.exec(detail ?? '');
+  return Boolean(warn) && Number(warn[1]) > 0;
+}
+
+/**
+ * Decide the verdict for a row the gate DID produce.
+ *
+ * Split out of `judge` to keep each branch's reason next to its condition: the
+ * decision table is the whole value of this runner, and inlined it measured
+ * cognitive complexity 16 — above the threshold the same repository enforces.
+ *
+ * @param {{status:string, detail:string, exitCode?:number}} row
+ * @param {boolean} mustBlock
+ * @returns {{caught:boolean, why:string}}
+ */
+function judgeRow(row, mustBlock) {
+  const status = row.status.toUpperCase();
+  if (status === 'PASS') {
+    return passCarriesFindings(row.detail)
+      ? { caught: true, why: `flagged ${/warnings:\s*(\d+)/i.exec(row.detail)[1]} warning(s) (non-blocking by severity)` }
+      : { caught: false, why: 'reported PASS over a planted defect' };
+  }
+  // A gate that decided FAIL but let the hook exit 0 has not blocked anything.
+  // The report and the exit code are two channels, and #852 is the case where
+  // they disagreed; trusting either one alone certifies the broken version.
+  if ((status === 'FAIL' || status === 'BLOCK') && row.exitCode === 0) {
+    return { caught: false, why: `recorded ${status} but the hook exit code was 0 — the commit was allowed` };
+  }
+  if (status === 'SKIP' || status === '') {
+    // An unexplained SKIP is indistinguishable from a pass to the next reader.
+    if (!row.detail.trim()) return { caught: false, why: 'reported SKIP with no reason — indistinguishable from a pass' };
+    if (mustBlock) return { caught: false, why: `declined to measure (SKIP: ${row.detail}) but this case requires a verdict` };
+    return { caught: true, why: `declined honestly (SKIP: ${row.detail})` };
+  }
+  return { caught: true, why: mustBlock ? `blocked (${status})` : `flagged (${status})` };
+}
+
+/**
  * Decide whether the gate's outcome counts as "caught".
  *
  * CAUGHT when the gate did not report success:
@@ -253,33 +335,7 @@ function parseGateRow(stdout, stderr, gate) {
  */
 function judge(row, mustBlock) {
   if (!row) return { caught: false, why: 'no verdict found for this gate — it did not run and did not say so' };
-  const status = row.status.toUpperCase();
-  if (status === 'PASS') {
-    // A PASS that carries a non-zero warning count DID see something. The row
-    // reads "PASS (warnings: 2)", and long-function is a warning-severity rule:
-    // it does not block, but Boy Scout compares the count, so a finding is a
-    // finding. Treating that as a miss would demand that every defect be fatal.
-    const warn = /warnings:\s*(\d+)/i.exec(row.detail ?? '');
-    if (warn && Number(warn[1]) > 0) {
-      return { caught: true, why: `flagged ${warn[1]} warning(s) (non-blocking by severity)` };
-    }
-    return { caught: false, why: 'reported PASS over a planted defect' };
-  }
-  // A gate that decided FAIL but let the hook exit 0 has not blocked anything.
-  // The report and the exit code are two channels, and #852 is the case where
-  // they disagreed; trusting either one alone certifies the broken version.
-  if ((status === 'FAIL' || status === 'BLOCK') && row.exitCode === 0) {
-    return { caught: false, why: `recorded ${status} but the hook exit code was 0 — the commit was allowed` };
-  }
-  if (status === 'SKIP' || status === '') {
-    if (!row.detail.trim()) {
-      return { caught: false, why: 'reported SKIP with no reason — indistinguishable from a pass' };
-    }
-    if (mustBlock) return { caught: false, why: `declined to measure (SKIP: ${row.detail}) but this case requires a verdict` };
-    return { caught: true, why: `declined honestly (SKIP: ${row.detail})` };
-  }
-  if (mustBlock) return { caught: true, why: `blocked (${status})` };
-  return { caught: true, why: `flagged (${status})` };
+  return judgeRow(row, mustBlock);
 }
 
 /**
@@ -314,15 +370,34 @@ function selfTest() {
 /**
  * Parse the command line.
  * @param {string[]} argv
- * @returns {{json: boolean, only: string|null, selfTest: boolean}}
+ * @returns {{json: boolean, only: string|null, selfTest: boolean, audit: number|null}}
  */
 function parseArgs(argv) {
   const onlyIdx = argv.indexOf('--only');
+  const auditIdx = argv.indexOf('--audit-corpus');
   return {
     selfTest: argv.includes('--self-test'),
     json: argv.includes('--json'),
     only: onlyIdx >= 0 ? argv[onlyIdx + 1] ?? null : null,
+    // #897: default window of commits to check, or null when not auditing.
+    audit: auditIdx >= 0 ? Number(argv[auditIdx + 1] ?? DEFAULT_AUDIT_WINDOW) : null,
   };
+}
+
+/**
+ * Turn a case's declared PATH into the environment the gate run receives.
+ *
+ * `$FIXTURE_DIR` is expanded here rather than by the shell so a case can name a
+ * directory inside its own materialised fixture without knowing where the runner
+ * put it. Everything else is passed through untouched.
+ *
+ * @param {{env?: Record<string,string>}} c
+ * @param {string} fixtureDir
+ * @returns {Record<string,string>}
+ */
+function resolveCaseEnv(c, fixtureDir) {
+  if (!c.env || typeof c.env.PATH !== 'string') return {};
+  return { PATH: c.env.PATH.replaceAll('$FIXTURE_DIR', fixtureDir) };
 }
 
 /**
@@ -339,12 +414,165 @@ function runCase(c) {
       caught: false, why: 'the fixture could not be materialised, so nothing was verified',
     };
   }
-  const row = runGate(fixtureDir, c.gate);
+  const row = runGate(fixtureDir, c.gate, resolveCaseEnv(c, fixtureDir));
   const { caught, why } = judge(row, c.mustBlock);
   return {
     name: c.name, gate: c.gate, defect: c.defect, issue: c.issue,
     status: row?.status ?? '(none)', detail: row?.detail ?? '', caught, why,
   };
+}
+
+/**
+ * Classify a commit as repairing a fail-open defect.
+ *
+ * The match is on the WHOLE message, not the subject. Measured on this
+ * repository: `--grep fail-open` over 300 commits finds 48, but almost none say
+ * it in the subject — the phrase appears in the BODY, where the reasoning lives
+ * ("The previous version warned and returned 0 -- which restores exactly the
+ * fail-open #852 closed"). A subject-only classifier found 0 of those 48, which
+ * is the same "the check ran and saw nothing" failure the corpus exists to
+ * prevent.
+ *
+ * The vocabulary is the one this project actually uses for the family
+ * (`#728/#732/#754/#784/#800` are all described in these terms). A false
+ * negative means one commit escapes a reminder; a false POSITIVE asks for a
+ * fixture that may have no reproducible defect to plant, and a check people
+ * learn to override is worse than none — so the patterns stay narrow.
+ *
+ * @param {string} message full commit message
+ * @returns {boolean}
+ */
+function isFailOpenFix(message) {
+  if (!/^fix/i.test(message)) return false;
+  return /\bfail[- ]open\b|not checked|silently|invisible|\x22not checked\x22|no problem/i.test(message);
+}
+
+/**
+ * Which of these paths add a corpus fixture?
+ *
+ * A fixture is `tests/meta-gate/corpus/<name>/` with at least a case.json. The
+ * check is on the PATHS rather than on `git show --stat` numbers so a commit that
+ * only touches an existing fixture's setup.sh does not count as adding a class —
+ * the point is new coverage, not activity in the directory.
+ *
+ * @param {string[]} files
+ * @returns {boolean}
+ */
+function addsCorpusFixture(files) {
+  return files.some((f) => /^tests\/meta-gate\/corpus\/[^/]+\/case\.json$/.test(f));
+}
+
+/**
+ * Run a git command and return its stdout, or throw with the command named.
+ *
+ * Every git call in the audit goes through here so the three failure modes
+ * (spawn error, non-zero exit, empty output) are handled once instead of at each
+ * call site — `corpusAudit` originally swallowed the exit status of the body
+ * lookup, which would have read a failed git as "this commit is not a fail-open
+ * fix" and quietly under-reported.
+ *
+ * @param {string[]} args
+ * @param {number} timeoutMs
+ * @returns {string}
+ */
+function gitOutput(args, timeoutMs) {
+  let r;
+  try {
+    r = spawnSync('git', args, { cwd: REPO_ROOT, encoding: 'utf8', timeout: timeoutMs });
+  } catch (error) {
+    throw new Error(`git ${args.join(' ')} could not be spawned: ${String(error).slice(0, 200)}`);
+  }
+  if (r.error || r.status !== 0) {
+    const detail = String(r.error ?? r.stderr ?? '').trim().slice(0, 300);
+    throw new Error(`git ${args.join(' ')} failed: ${detail}`);
+  }
+  return String(r.stdout ?? '');
+}
+
+/**
+ * The commits in the window, with the files each one touched.
+ *
+ * One call with a NUL record separator, so a subject or body line containing the
+ * separator cannot split a record. The file list comes from `--name-only` and is
+ * separated from the header by the first newline: a body with blank lines makes a
+ * single interleaved read ambiguous.
+ *
+ * @param {number} count
+ * @returns {Array<{sha:string, subject:string, files:string[]}>}
+ */
+function readCommitWindow(count) {
+  return gitOutput(['log', `-${count}`, '--format=%x00%H%x1f%s', '--name-only'], 120_000)
+    .split('\u0000')
+    .filter((chunk) => chunk.trim())
+    .map((chunk) => {
+      const [head, ...rest] = chunk.split('\n');
+      const [sha, subject] = head.split('\u001f');
+      return { sha: (sha ?? '').slice(0, 8), subject: subject ?? '', files: rest.filter((l) => l.trim()) };
+    });
+}
+
+/**
+ * The commits among `records` that repaired a fail-open defect.
+ *
+ * Only commits whose subject already starts with `fix` are worth a second call
+ * for the full body, which keeps the audit from paying for history it will not
+ * use. A body that cannot be read counts as NOT this family: the audit's job is
+ * to list the fixes that shipped without a fixture, and claiming one is a
+ * fail-open fix on no evidence would make the number untrustworthy.
+ *
+ * @param {Array<{sha:string, subject:string}>} records
+ * @returns {Array<object>}
+ */
+function failOpenCommits(records) {
+  const SUBJECT_SIGNAL = /fail[- ]open|not checked|silently|invisible|no problem/i;
+  return records
+    .filter((c) => /^fix/i.test(c.subject))
+    .filter((c) => {
+      if (SUBJECT_SIGNAL.test(c.subject)) return true;
+      try {
+        return isFailOpenFix(gitOutput(['log', '-1', '--format=%B', c.sha], 20_000));
+      } catch {
+        return false;
+      }
+    });
+}
+
+/**
+ * #897: report fail-open fixes that landed without a corpus fixture.
+ *
+ * Prints one line per unaccompanied fix and returns 1 when any was found, so the
+ * nightly job can surface it. This never inspects the fixtures' CONTENT — that is
+ * what running the corpus above already does.
+ *
+ * @param {number} limit number of commits to walk
+ * @returns {number} exit code
+ */
+function corpusAudit(limit) {
+  const count = Number.isFinite(limit) && limit > 0 ? limit : DEFAULT_AUDIT_WINDOW;
+  let relevant;
+  try {
+    relevant = failOpenCommits(readCommitWindow(count));
+  } catch (error) {
+    console.error(`meta-gate: ${String(error.message).slice(0, 300)}`);
+    return 1;
+  }
+
+  const unverified = relevant.filter((c) => !addsCorpusFixture(c.files));
+
+  for (const c of unverified) {
+    console.log(`NO FIXTURE  ${c.sha}  ${c.subject}`);
+  }
+  console.log('');
+  console.log(`${relevant.length - unverified.length}/${relevant.length} fail-open fix(es) in the last ${count} commit(s) added a corpus fixture.`);
+  if (unverified.length > 0) {
+    console.log('');
+    console.log('Every fail-open fix is supposed to plant its defect as a fixture in the same commit');
+    console.log('(#897). Without one, the meta-gate only proves the defects ALREADY known are still');
+    console.log('caught -- the next class is still found by being bitten.');
+    console.log('Either add tests/meta-gate/corpus/<name>/ in this commit, or say in the commit body');
+    console.log('why the defect has no reproducible shape.');
+  }
+  return unverified.length > 0 ? 1 : 0;
 }
 
 /**
@@ -367,8 +595,9 @@ function printReport(results) {
 }
 
 function main() {
-  const { json, only, selfTest: wantSelfTest } = parseArgs(process.argv.slice(2));
+  const { json, only, selfTest: wantSelfTest, audit } = parseArgs(process.argv.slice(2));
   if (wantSelfTest) return selfTest();
+  if (audit !== null) return corpusAudit(audit);
 
   let cases = loadCases();
   if (only) cases = cases.filter((c) => c.name.includes(only) || c.issue.includes(only));

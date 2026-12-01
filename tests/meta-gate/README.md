@@ -1,0 +1,85 @@
+# meta-gate — does the gate chain still SEE the defects it was built for?
+
+Two different questions live here, and the corpus is only useful if both are
+asked:
+
+1. **Recall** — can the gates still catch the defects they were already bitten
+   by? That is what running every fixture answers.
+2. **Growth** — is the corpus keeping up with the defects that keep being
+   fixed? That is what `--audit-corpus` answers (#897).
+
+Without (2), (1) is an archive: it certifies the four or forty classes somebody
+remembered to write down, and the next fail-open defect is still found the old
+way — by being bitten — and *then* added.
+
+## Running it
+
+```bash
+node tests/meta-gate/run.mjs                     # every fixture
+node tests/meta-gate/run.mjs --only 852          # one fixture (name or issue)
+node tests/meta-gate/run.mjs --json              # machine-readable
+node tests/meta-gate/run.mjs --self-test         # the judgement alone, no gates
+node tests/meta-gate/run.mjs --audit-corpus 120  # fail-open fixes that added no fixture
+```
+
+`--self-test` exists because the runner's verdict logic is the one component
+whose regression would turn every fixture into a guaranteed pass. It runs first
+on CI, before any gate is executed.
+
+## THE RULE (#897): a fail-open fix ships its fixture in the same commit
+
+Every fix for a fail-open defect — SKIP reported as PASS, a BLOCK that does not
+exit, an extension the gate cannot see, a missing tool scored as clean, a status
+the mapping does not recognise — **adds a fixture to `tests/meta-gate/corpus/` in
+the same commit**, and that fixture **must go red against the code before the
+fix**.
+
+That last clause is the one that gets skipped, because it costs a second commit
+worth of work. It is also the only thing separating a fixture from a comment: a
+fixture that passes both before and after the fix proves nothing, and it LOOKS
+exactly like one that proves something.
+
+If a defect genuinely has no reproducible shape, say so **in the commit body**.
+The audit reports what it found; it cannot read your intent.
+
+`--audit-corpus` classifies a commit by its **whole message**, not the subject.
+That is measured, not stylistic: over 120 recent commits it found 20 fail-open
+fixes and **zero** named the phrase in the subject — it lives in the body, where
+the reasoning is. A subject-only classifier reported `0/0` forever, which is
+indistinguishable from "no such commits".
+
+The step is wired into the nightly job and is deliberately **non-blocking** while
+the pre-existing backlog is paid down. A nightly that is red every night stops
+being read; the count is the signal and it is printed on every run.
+
+## Adding a fixture
+
+```
+tests/meta-gate/corpus/<NN-class-name>/
+  fixture/     a self-contained tree carrying ONE defect
+  case.json    { gate, defect, issue, mustBlock, env? }
+  setup.sh     materialise `fixture/` as a throwaway git repo
+```
+
+`setup.sh` receives the target directory and this repository's root; it must
+create a non-protected branch (Gate 0 refuses `XP_GATE_ONLY_GATE` on main) and
+`git add -A`. Copy an existing `setup.sh` rather than writing one — the branch,
+hooks-path and index setup is not optional.
+
+Points that have already cost time, twice each:
+
+- **The fixture must judge the WORKING TREE, not the installed xp-gate.** Gate 4
+  resolves its engine through `~/.config/xp-gate/modules/principles` when the
+  project has no copy, so a stale global install made a fixture report "no
+  findings" for the very defect it plants. Symlink `.xp-gate/modules/principles`
+  to this repository, as the existing fixtures do.
+- **`mustBlock: false` is not "anything goes".** It allows an honest SKIP — a
+  gate without its tool declining with a reason is a correct outcome. PASS, or a
+  SKIP with no reason, is still a MISS.
+- **A defect class can BE "the tool could not run".** Those cases may declare
+  `env.PATH` (absolute, `$FIXTURE_DIR` is expanded) to shadow a tool. Only PATH is
+  honoured — an arbitrary env would let a fixture mute the gate under test by
+  setting its own bypass flag.
+- **Verify the fixture can fail.** Revert the fix (or check out the pre-fix file)
+  and confirm the case reports MISS. If it does not, the fixture is not testing
+  what its `case.json` claims.

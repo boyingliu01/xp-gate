@@ -81,3 +81,54 @@ setup() {
     *) echo "a PASS carrying warnings is not judged CAUGHT:"; printf '%s\n' "$output"; false ;;
   esac
 }
+
+# ============================================================================
+# #897 — the corpus must GROW with every fail-open fix, or it is an archive
+# ============================================================================
+
+@test "AC-897-01: the audit classifies fail-open fixes from the WHOLE message, not the subject" {
+  # Measured when this was written: 120 recent commits contained 20 fail-open
+  # fixes, and NOT ONE named the phrase in its SUBJECT -- it lives in the body,
+  # where the reasoning is. A subject-only classifier found 0 of 20 and would
+  # have printed "0/0" forever, which is the "the check ran and saw nothing"
+  # failure this corpus exists to prevent.
+  run node "$RUNNER" --audit-corpus 120
+  # The audit reports on real history, so its exit code depends on the backlog.
+  # What must hold regardless is that it FOUND the family at all.
+  case "$output" in
+    *"/0 fail-open fix(es)"*)
+      echo "the audit found no fail-open fix in 120 commits -- it is not reading bodies:"
+      printf '%s\n' "$output"
+      false
+      ;;
+  esac
+  case "$output" in
+    *"fail-open fix(es)"*) : ;;
+    *) echo "the audit did not report a denominator:"; printf '%s\n' "$output"; false ;;
+  esac
+}
+
+@test "AC-897-02: a fail-open fix that DID add a fixture is not reported" {
+  # The #852 fixture's own commit is the positive control: it both repaired the
+  # defect and planted it. If the audit flags that one, it is flagging everything
+  # and the number means nothing.
+  local sha
+  sha="$(git -C "$REPO" log --format=%h --all -- tests/meta-gate/corpus/01-layer-block-but-rc0/case.json | tail -1)"
+  [ -n "$sha" ] || { echo "no commit found for the #852 fixture"; false; }
+  run node "$RUNNER" --audit-corpus 400
+  case "$output" in
+    *"$sha"*) echo "a commit that planted a fixture was reported as missing one:"; printf '%s\n' "$output"; false ;;
+    *) : ;;
+  esac
+}
+
+@test "AC-897-03: the audit is wired into the nightly job" {
+  # A report nobody runs is documentation. The step must exist and must not be
+  # able to fail the job while the pre-existing backlog is being paid down --
+  # a nightly that is red every night is a nightly nobody reads.
+  grep -qs -- "--audit-corpus" "$REPO/.github/workflows/meta-gate.yml" || {
+    echo "the nightly meta-gate job does not run --audit-corpus:"
+    echo "  #897 makes growing the corpus a rule; an unwired rule is a comment."
+    false
+  }
+}
