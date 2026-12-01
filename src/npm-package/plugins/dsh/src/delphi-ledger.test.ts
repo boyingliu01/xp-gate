@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest"
 
 import { closeByAnyOwner, emptyLedger, ledgerPrompt, updateLedger } from "./delphi-ledger.js"
 import { matchFinding } from "./delphi-finding.js"
+import type { Finding } from "./delphi-finding.js"
 import type { RoundResult } from "./delphi.js"
 import type { ExpertVerdict } from "./delphi.js"
 

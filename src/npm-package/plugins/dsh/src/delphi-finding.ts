@@ -367,15 +367,6 @@ function historyOf(reuse: Finding | undefined): Pick<Finding, "status" | "status
   return { status, statusChangedAtRound }
 }
 
-/** The report fields: what the seat said, independent of any previous round. */
-function reportFields(candidate: CandidateFinding): Pick<Finding, "title" | "location" | "fix"> {
-  return {
-    title: candidate.title,
-    location: normalizeLocation(candidate.location),
-    fix: candidate.fix,
-  }
-}
-
 /** The fields that describe the finding itself, in both cases. */
 function identityOf(candidate: CandidateFinding, reuse: Finding | undefined): Pick<Finding, "seat" | "title" | "location" | "keywords" | "fix"> {
   return {
