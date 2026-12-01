@@ -4815,7 +4815,53 @@ function reportHostedSeats(add, models) {
   }
   add(label, 'WARN',
     `hosted (non local-*) seats: ${hosted.map(({ role, model }) => `${role}=${model}`).join(', ')} — `
-    + 'local-only review is the standing rule; run: python scripts/check_delphi_local_models.py --probe');
+    + 'local-only review is the standing rule; check the seats with: xp-gate doctor delphi');
+}
+
+/**
+ * Compare the configured seats against the models a project PINNED (#712).
+ *
+ * WHY A PROJECT-LEVEL DECLARATION
+ *   The local-only rule above is a fixed WARN, which is right for a preference.
+ *   A consumer project often has a HARD requirement instead — "these three seats
+ *   must be exactly these three models" — and had no way to say so: each repo
+ *   re-implemented the check in its own script, so the constraint lived nowhere
+ *   upstream and drifted per project.
+ *
+ *   `pinned_models` is that declaration. When it is ABSENT nothing changes (the
+ *   WARN above stands), so existing configs keep their exact behaviour.
+ *
+ * A mismatch is FAIL, not WARN: if the project said "exactly these", anything
+ * else is a defect the project already decided is unacceptable. Both sides of
+ * every difference are printed — "seat differs" without the two values leaves
+ * the operator to diff the config by hand.
+ *
+ * @param {Function} add
+ * @param {object} pinned reported `pinned_models`
+ * @param {Array<string|undefined>} models one per DELPHI_ROLES entry
+ */
+function reportPinnedSeats(add, pinned, models) {
+  const label = 'Delphi pinned seats (#712)';
+  if (!pinned || typeof pinned !== 'object' || Array.isArray(pinned)) {
+    add(label, 'FAIL', 'pinned_models must be an object of role -> model id');
+    return;
+  }
+  const unknown = Object.keys(pinned).filter((r) => !DELPHI_ROLES.includes(r));
+  if (unknown.length > 0) {
+    // A typo'd role pins nothing and reads as satisfied. Name it.
+    add(label, 'FAIL', `pinned_models names unknown role(s): ${unknown.join(', ')} (known: ${DELPHI_ROLES.join(', ')})`);
+    return;
+  }
+  const diffs = DELPHI_ROLES
+    .map((role, i) => ({ role, want: pinned[role], got: models[i] }))
+    .filter(({ want, got }) => want !== undefined && want !== got);
+  if (diffs.length === 0) {
+    add(label, 'PASS', `all ${Object.keys(pinned).length} pinned seat(s) match the configured profile`);
+    return;
+  }
+  add(label, 'FAIL', diffs
+    .map(({ role, want, got }) => `${role}: pinned ${want}, configured ${got ?? '(none)'}`)
+    .join('; '));
 }
 
 /**
@@ -4907,6 +4953,11 @@ function reportConfigFile(p) {
           // finally has a caller (`xp-gate doctor delphi`) instead of existing
           // only in its own docstring.
           reportHostedSeats(add, models);
+          // #712: a project may PIN the three seats. Absent means "no opinion",
+          // which keeps every existing config's behaviour identical.
+          if (Object.prototype.hasOwnProperty.call(raw, 'pinned_models')) {
+            reportPinnedSeats(add, raw.pinned_models, models);
+          }
         }
         reportConfigShadow({ add, cfgPath, globalConfigPath, models });
       }

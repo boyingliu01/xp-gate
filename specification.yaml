@@ -7590,6 +7590,32 @@ specification:
           test_type: unit
 
     # ============================================================
+    # REQ-712: 安装链路必须执行 Delphi 守卫，项目可声明固定席位
+    # ============================================================
+    - id: REQ-712
+      description: install 必须运行 doctorDelphi；项目可用 pinned_models 声明硬约束；修复提示必须可用
+      priority: high
+      acceptance_criteria:
+        - id: AC-712-01
+          criteria: 安装链路打印 Delphi 链结果，而不是沉默
+          test_type: integration
+        - id: AC-712-01b
+          criteria: 外围检查失败不得让安装链路抛出
+          test_type: integration
+        - id: AC-712-02
+          criteria: pinned_models 与配置一致时 PASS
+          test_type: unit
+        - id: AC-712-03
+          criteria: 固定席位漂移时 FAIL 并点名两侧取值
+          test_type: unit
+        - id: AC-712-04
+          criteria: 反空转——未声明 pinned_models 时行为不变（仍是 WARN）
+          test_type: unit
+        - id: AC-712-05
+          criteria: 修复提示不得指向包外脚本
+          test_type: unit
+
+    # ============================================================
     # REQ-711: 项目级 channels 字段不得被静默忽略
     # ============================================================
     - id: REQ-711

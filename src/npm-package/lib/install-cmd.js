@@ -33,6 +33,20 @@ async function install(args = []) {
   const { doctor } = require('./doctor.js');
   const doctorCode = await doctor(['--fix']);
 
+  // #712: the Delphi chain had NO execution point in the install path. `doctor`
+  // covers the gates and hooks; `doctorDelphi` covers seat distinctness, the
+  // local-only rule, pinned seats and the skill/runner parity, and it was
+  // reachable only from `xp-gate doctor delphi`. Between installs and the next
+  // review, nothing confirmed Delphi still worked -- you found out when a review
+  // failed.
+  //
+  // The exit code is deliberately NOT propagated (#503): a hosted seat or a
+  // missing optional runner is a diagnostic about the environment, not a failed
+  // install, and returning it would make `xp-gate install && next-step` fail on
+  // a successful install. What must exist is the OUTPUT -- silence is the defect
+  // this is fixing.
+  await reportDelphiChain();
+
   if (doctorCode === 0) {
     console.log('\n✓ Installation complete and verified!');
   } else {
@@ -46,4 +60,29 @@ async function install(args = []) {
   return 0;
 }
 
-module.exports = { install };
+
+/**
+ * Run the Delphi chain check and print it (#712).
+ *
+ * Split out of `install()` for the same reason every other check here is: the
+ * steps are independent questions, and inlining this one pushed the function past
+ * the length limit. It also makes the intent legible — the install path calls it
+ * unconditionally, which is the point.
+ *
+ * The exit code is deliberately NOT propagated (#503): a hosted seat or a missing
+ * optional runner is a diagnostic about the environment, not a failed install.
+ * What must exist is the OUTPUT — silence is the defect this fixes.
+ */
+async function reportDelphiChain() {
+  console.log('\n━━━ Delphi Review Chain ━━━\n');
+  try {
+    const { doctorDelphi } = require('./doctor.js');
+    await doctorDelphi({ projectDir: process.cwd() });
+  } catch (err) {
+    // A crash in the Delphi check must not take the install with it, but it must
+    // not disappear either.
+    console.log(`  ⚠ Delphi chain check could not run: ${err && err.message ? err.message : String(err)}`);
+  }
+}
+
+module.exports = { install, reportDelphiChain };
