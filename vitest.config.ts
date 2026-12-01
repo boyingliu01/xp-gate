@@ -57,6 +57,9 @@ export default defineConfig({
       // #844: written for `node --test`. Vitest collects zero tests from it and
       // fails the run -- the same confusion documented above twice already.
       'scripts/__tests__/delphi/delphi-network-stage.test.cjs',
+      // #875: `node --test` again -- it walks the filesystem to answer a question
+      // vitest's own collection makes meaningless.
+      'scripts/__tests__/issue-875-orphan-modules.test.cjs',
     ],
     coverage: {
       provider: 'v8',
