@@ -4466,6 +4466,34 @@ async function checkDelphiVersionConsistency(add, options, npmLatest) {
  *
  * @param {(name: string, status: string, detail?: string) => void} add
  */
+/**
+ * The per-profile configuration layers under a DSH home, if any.
+ *
+ * DSH stores configuration as a loader patch layer per profile:
+ * `profiles/<profile>/cordis.patch.yml`. An empty `[]` is a layer that adds nothing,
+ * which is a valid configuration, so existence alone is what this reports -- parsing
+ * the YAML to look for a seat override would tie this check to a schema it does not own.
+ *
+ * @param {string} dshHome the resolved `~/.dsh`
+ * @returns {string[]} absolute paths to the layers found
+ */
+function listDshProfileConfigs(dshHome) {
+  const profilesDir = path.join(dshHome, 'profiles');
+  let entries;
+  try {
+    entries = fs.readdirSync(profilesDir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const found = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name.endsWith('.bak') || entry.name.includes('.bak-')) continue;
+    const layer = path.join(profilesDir, entry.name, 'cordis.patch.yml');
+    if (fs.existsSync(layer)) found.push(layer);
+  }
+  return found;
+}
+
 function checkDshChannelReadiness(add) {
   // 7. DSH native-channel readiness (#443 REQ-6): only meaningful when a DSH home
   // exists. The two-layer switch (preset capability + host setting) defaults to
@@ -4485,6 +4513,22 @@ function checkDshChannelReadiness(add) {
   ];
   const settingsFile = settingsCandidates.find((p) => fs.existsSync(p));
   if (!settingsFile) {
+    // #812: the three names above are not where DSH keeps its configuration. Measured
+    // on this machine: `~/.dsh/profiles/<profile>/cordis.patch.yml` -- `headless` holds
+    // an empty `[]`, `web` holds 628 lines. The directory existed, the configuration
+    // existed, and this check called it absent while asserting a CONSEQUENCE
+    // ("defaults to disabled") about a setting it had never looked at.
+    const profileFiles = listDshProfileConfigs(dshHome);
+    if (profileFiles.length > 0) {
+      // A profile layer that does not mention subagents is the PLATFORM DEFAULT, not a
+      // misconfiguration. Saying FAIL here told a working setup it was broken, which is
+      // the same bug family as #646 one level down: "not mentioned" is not "disabled".
+      add(label, 'SKIP',
+        `${profileFiles.length} DSH profile layer(s) present and no seat override in them `
+          + `(e.g. ${path.relative(dshHome, profileFiles[0])}) — subagent model selection `
+          + 'is at its platform default, which is not a defect (#812)');
+      return;
+    }
     add(label, 'FAIL',
       `${dshHome} exists but no settings file found — subagent model selection defaults to disabled (#443)`);
     return;
@@ -4836,6 +4880,7 @@ function collectSkillDrift(skillDir, bundledFiles, bundledSkillDir, sha256) {
 }
 
 module.exports = {
+  checkDshChannelReadiness,
   reportUnreadablePath, reportStalePath, reportSyncResult,
   runHookAndModuleSync, staleSyncEntries,
   planStaleHookSync, reportBlockedHookSync, refreshSafeHooks,

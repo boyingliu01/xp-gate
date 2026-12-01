@@ -71,6 +71,8 @@ export default defineConfig({
       'skills/delphi-review/__tests__/install-doc-config-precedence.test.cjs',
       // #835: reads the shipped references as text.
       'skills/sprint-flow/__tests__/dev-refs-scope-repo-only-tools.test.cjs',
+      // #812: reloads doctor against a scratch HOME with a DSH layout.
+      'src/npm-package/lib/__tests__/dsh-profile-config-detection.test.cjs',
     ],
     coverage: {
       provider: 'v8',

@@ -7858,3 +7858,20 @@ specification:
         - id: AC-835-03
           criteria: 文档告诉消费方该怎么做（等价检查或不适用）
           test_type: unit
+
+    # ============================================================
+    # REQ-812: doctor 的 DSH 检查必须认识 profile 层配置
+    # ============================================================
+    - id: REQ-812
+      description: DSH 配置在 profiles/<p>/cordis.patch.yml 时不得报「无配置文件」，未提及席位应记为默认而非失败
+      priority: high
+      acceptance_criteria:
+        - id: AC-812-01
+          criteria: 存在 profile 层配置时不再报「no settings file found」
+          test_type: unit
+        - id: AC-812-02
+          criteria: profile 未覆盖席位时不是 FAIL（平台默认）
+          test_type: unit
+        - id: AC-812-03
+          criteria: 完全无配置的 DSH home 仍不通过（反空转）
+          test_type: unit
