@@ -7525,3 +7525,20 @@ specification:
         - id: AC-845-03
           criteria: 扣留判定时打印 SKIP 并说明原因与范围
           test_type: integration
+
+    # ============================================================
+    # REQ-841: checkov 解析必须逐条搜索 PATH，而不是取最早的那个
+    # ============================================================
+    - id: REQ-841
+      description: IaC 门禁的 checkov 解析必须在 PATH 中寻找可用候选，而非受第一个同名文件遮蔽
+      priority: high
+      acceptance_criteria:
+        - id: AC-841-01
+          criteria: 位于 PATH 更早位置的不可用 shim 不遮蔽后面可用的 checkov
+          test_type: integration
+        - id: AC-841-02
+          criteria: 第一个可用候选仍然胜出（反空转）
+          test_type: integration
+        - id: AC-841-03
+          criteria: 无可候选时不选中任何路径
+          test_type: integration
