@@ -346,56 +346,7 @@ function csvRows(srcPath, root, opts = {}) {
 // could reorder them and every number here would be silently wrong — the exact
 // class of bug this sprint fixed. Verify the shape once per run, before trusting
 // any row, rather than assuming.
-const SUPPORTED_LIZARD_MAJOR = 1;
-
-/**
- * Lizard version resolved from `--version`, or null when the probe is
- * unsupported.
- *
- * The version is RETURNED, not just validated, because a major-only check is not
- * enough to make a ratchet sound. Measured on this repo: lizard 1.25.0 and
- * 1.21.3 both report major 1, and they disagree about the same functions —
- * `csharp.extractFunctions` measures 9 under one and 18 under the other, because
- * they differ on how nested callback and regex-literal bodies are charged. A
- * baseline written by one and enforced by the other therefore reports a wall of
- * violations that no code change caused, and "fixes" them by inflating the
- * ceiling of whichever analyzer happened to run last. The pin in
- * `.lizard-version` only helps CI; nothing stopped a developer machine from
- * silently grading against a different analyzer. Recording the exact version in
- * the baseline is what lets the ratchet refuse that comparison instead of
- * inventing debt.
- */
-function checkLizardVersion(lizardCmd) {
-  let out;
-  try {
-    out = execFileSync(lizardCmd, ['--version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  } catch {
-    return null; // version probe unsupported; the row-shape check below still guards
-  }
-  const m = String(out).match(/(\d+)\.(\d+)(?:\.(\d+))?/);
-  if (!m) return null;
-  const major = Number(m[1]);
-  if (major !== SUPPORTED_LIZARD_MAJOR) {
-    throw new Error(
-      `lizard ${m[0]} is not the supported ${SUPPORTED_LIZARD_MAJOR}.x series; the CSV column layout in this file was verified against 1.21.3 and a different major may reorder it`
-    );
-  }
-  return m[0];
-}
-
-function resolveLizard() {
-  try {
-    execFileSync('lizard', ['--version'], { stdio: ['ignore', 'pipe', 'pipe'] });
-    const version = checkLizardVersion('lizard');
-    return { cmd: 'lizard', version };
-  } catch { /* fall through */ }
-  const local = path.join(process.env.HOME || '', '.local', 'bin', 'lizard');
-  if (fs.existsSync(local)) {
-    const version = checkLizardVersion(local);
-    return { cmd: local, version };
-  }
-  throw new Error('lizard not found (pip install lizard)');
-}
+const { resolveLizard, checkLizardVersion } = require('./ccn-lizard.cjs');
 
 // A row that names a real declaration and above threshold must verify. Rows lizard
 // emits for non-declarations (a `String`/`clearTimeout`/`CCN` identifier, an
@@ -741,7 +692,51 @@ function readAuditRows(auditPath) {
  * Returns the list of blocking findings. Unverifiable rows block too: a
  * complexity number the engine could not confirm is not evidence of compliance.
  */
-function ratchetFindings(report, baseline, warnThreshold = 5, blockThreshold = 10) {
+
+/**
+ * How many production functions sit above `threshold` (#734).
+ *
+ * Gate 3 scans only the DIFF: a commit touching no source file reports SKIPPED and exits 0, so
+ * the standing debt is invisible on every commit and cleaning it produces no evidence. The
+ * reporter obtained their 137 by running this script by hand.
+ *
+ * Recording the total is a DATA change, not a scope decision: the baseline is written from a
+ * full scan that already happens, so it costs nothing at commit time.
+ */
+function standingDebt(functions, threshold) {
+  return (functions || []).filter(
+    (f) => f && f.bucket === 'production' && f.name !== '(no parsable output)' && Number(f.ccn) > threshold,
+  ).length;
+}
+
+/**
+ * Findings for a rise in standing debt (#734).
+ *
+ * The per-function ratchet catches a function worse than its own recorded value and nothing
+ * else -- a hundred can sit at the threshold while new ones enter baselined, and every
+ * comparison still passes. A baseline with no `standing` field yields no finding: an older file
+ * has nothing to compare against, and inventing zero would block every commit after an upgrade.
+ */
+function debtRiseFindings(report, baseline, threshold) {
+  const recorded = baseline && Number.isFinite(baseline.standing) ? baseline.standing : null;
+  if (recorded === null) return [];
+  const now = standingDebt(report && report.functions, threshold);
+  if (now <= recorded) return [];
+  return [{ recorded, measured: now, message: `standing complexity debt rose from ${recorded} to ${now} production function(s) above CCN ${threshold}. Reduce it, or re-record the baseline on purpose.` }];
+}
+
+/** The CCN at which a function counts as debt: shared by the total and the ratchet. */
+const RATCHET_WARN_THRESHOLD = 5;
+
+/** Print a standing-debt rise, if any (#734). Never blocking here: `--check` also runs on
+ *  narrow diffs, and blocking on a partial measurement would fail every one of them. */
+function reportDebtRise(report, baseline, threshold) {
+  for (const finding of debtRiseFindings(report, baseline, threshold)) {
+    console.log(`WARN ${finding.message}`);
+  }
+}
+
+function ratchetFindings(report, baseline, warnThreshold = RATCHET_WARN_THRESHOLD, blockThreshold = 10) {
   const findings = [];
   const nameCounts = countNames(report.functions);
   for (const f of report.functions) {
@@ -852,7 +847,8 @@ function writeBaseline(report) {
   // ratchet happily compares across versions that disagree about the same
   // functions (see checkLizardVersion). `null` when the version probe is unsupported; the
   // reader treats null as "unknown, compare anyway" so an older toolchain still works.
-  const document = { analyzer: { tool: 'lizard', version: report.lizardVersion ?? null }, population, entries: baseline };
+  const standing = standingDebt(report.functions, RATCHET_WARN_THRESHOLD);  // #734
+  const document = { analyzer: { tool: 'lizard', version: report.lizardVersion ?? null }, population, standing, entries: baseline };
   // A refused write must be loud: otherwise "wrote N entries" prints for a file that does
   // not exist, and the next gate grades the OLD baseline believing it was refreshed.
   try {
@@ -966,6 +962,7 @@ function checkAgainstBaseline(report, get) {
   const warnThreshold = parseInt(get('--warn') || '5', 10);
   const blockThreshold = parseInt(get('--block') || '10', 10);
   const findings = ratchetFindings(report, baseline, warnThreshold, blockThreshold);
+  reportDebtRise(report, baselineRaw, warnThreshold);
   const blocked = findings.filter((line) => line.startsWith('BLOCK'));
   for (const line of findings) console.log(line);
   if (blocked.length) {
@@ -1013,7 +1010,7 @@ async function main() {
 // shell ratchet's awk key derivation agrees with the writer's. Two independent
 // implementations of the same rule is the exact shape of the bug this sprint
 // fixed; making them comparable is what keeps them from drifting again.
-module.exports = { run, measureFileArgs, bucketFor, gateTimingStats, findSourceFiles, findFunctionBody, ccnOfBody, verifyRowCcn, readSourceLines, ratchetFindings, baselineKey, countNames, runLizardOne };
+module.exports = { standingDebt, debtRiseFindings, run, measureFileArgs, bucketFor, gateTimingStats, findSourceFiles, findFunctionBody, ccnOfBody, verifyRowCcn, readSourceLines, ratchetFindings, baselineKey, countNames, runLizardOne };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);

@@ -8149,3 +8149,37 @@ specification:
         - id: AC-756-03
           criteria: 备份目录不存在时不报错
           test_type: unit
+
+    # ============================================================
+    # REQ-734: 基线必须记录并校验存量复杂度债务
+    # ============================================================
+    - id: REQ-734
+      description: diff 范围扫描无法看见存量债务；基线必须记录存量总量，上升时可见
+      priority: high
+      acceptance_criteria:
+        - id: AC-734-01
+          criteria: 写入基线时记录存量总量
+          test_type: unit
+        - id: AC-734-02
+          criteria: 无 standing 字段的旧基线不产生假发现
+          test_type: unit
+        - id: AC-734-03
+          criteria: 存量上升时产生 WARN 发现
+          test_type: unit
+
+    # ============================================================
+    # REQ-734: 基线必须记录并校验存量复杂度债务
+    # ============================================================
+    - id: REQ-734
+      description: diff 范围扫描无法看见存量债务；基线必须记录存量总量，上升时可见
+      priority: high
+      acceptance_criteria:
+        - id: AC-734-01
+          criteria: 写入基线时记录存量总量
+          test_type: unit
+        - id: AC-734-02
+          criteria: 无 standing 字段的旧基线不产生假发现
+          test_type: unit
+        - id: AC-734-03
+          criteria: 存量上升时产生 WARN 发现
+          test_type: unit

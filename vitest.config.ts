@@ -91,6 +91,9 @@ export default defineConfig({
       'src/npm-package/lib/__tests__/doctor-skills-all-platforms.test.cjs',
       // #756: seeds a scratch HOME and drives pruneSkillBackups directly.
       'src/npm-package/lib/__tests__/backup-pruning.test.cjs',
+      // #734: node --test; imports the ccn-report script directly.
+      'scripts/__tests__/issue-734-standing-debt.test.cjs',
+
       // #771: reads uninstall.js as text to pin the failure verdict.
       'src/npm-package/lib/__tests__/uninstall-names-removal-failures.test.cjs',
     ],
