@@ -7542,3 +7542,20 @@ specification:
         - id: AC-841-03
           criteria: 无可候选时不选中任何路径
           test_type: integration
+
+    # ============================================================
+    # REQ-860: Gate 3 必须读 lizard 的 length 列，而不是只读 CCN
+    # ============================================================
+    - id: REQ-860
+      description: 复杂度门禁必须采用 lizard 的完整阈值判据（CCN 或 length），而非只看 CCN
+      priority: high
+      acceptance_criteria:
+        - id: AC-860-01
+          criteria: 超过 lizard 长度阈值的函数被判为告警
+          test_type: unit
+        - id: AC-860-02
+          criteria: 普通函数不被误报（反空转）
+          test_type: unit
+        - id: AC-860-03
+          criteria: CCN 阈值仍然独立生效
+          test_type: unit
