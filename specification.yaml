@@ -8107,3 +8107,17 @@ specification:
         - id: AC-755-02
           criteria: 清单仍然限定被检查的技能（反空转）
           test_type: unit
+
+    # ============================================================
+    # REQ-804: crap 必须在扫描前先检查 coverage 存在
+    # ============================================================
+    - id: REQ-804
+      description: coverage 缺失时不得先扫描整棵源码树；两者无数据依赖
+      priority: medium
+      acceptance_criteria:
+        - id: AC-804-01
+          criteria: coverage 缺失时立即报错
+          test_type: unit
+        - id: AC-804-02
+          criteria: 该路径耗时低于 2 秒（实测 0.056s）
+          test_type: unit
