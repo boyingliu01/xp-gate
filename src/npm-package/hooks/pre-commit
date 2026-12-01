@@ -1,6 +1,13 @@
 #!/bin/bash
 _LE_CR=$(tr -cd '\r' < "$0" | wc -c | tr -d '[:space:]'); test "${_LE_CR:-0}" -eq 0 || { printf '%s\n' "======================================================================" "FATAL: hook has CRLF line endings -- bash cannot parse it (#546)." "  file: $0" "  fix : tr -d '\\r' < \"$0\" > \"$0.tmp\" && mv \"$0.tmp\" \"$0\" && chmod +x \"$0\"" "Or re-sync the installed copy: xp-gate doctor --sync-hooks" "======================================================================" >&2; exit 1; }
 #
+# shellcheck disable=SC2329,SC2034
+# The directive has to sit immediately above the code it applies to, so the SC2329
+# sites (the gate bodies, dispatched by name from githooks/gate-driver.sh via
+# XP_GATE_ORDER) and the SC2034 ones (read by that driver or a sourced helper) each
+# carry their own suppression. Repeating it 24 times is noise; this note is here so
+# the next reader knows why every one of those functions says "never invoked".
+#
 # The line above is the #546 line-ending self-check. It MUST stay on the first
 # executable line, as a SINGLE physical line, using no construct whose keyword
 # needs a line boundary. All three are load-bearing:
@@ -190,6 +197,7 @@ _resolve_coverage_threshold() {
   case "$_rct_value" in
     ''|*[!0-9]*) _rct_value="80"; _rct_src="default (no coverage threshold declared)" ;;
   esac
+  # shellcheck disable=SC2034  # dispatched by name from gate-driver.sh / read by a sourced helper
   COVERAGE_THRESHOLD_SOURCE="$_rct_src"
   printf '%s' "$_rct_value"
 }
@@ -199,6 +207,7 @@ _resolve_coverage_threshold() {
 # single commit. A field that is always blank is worse than a missing one -- it
 # looks populated and says nothing. Call the function in this shell instead.
 _resolve_coverage_threshold >/dev/null
+# shellcheck disable=SC2034  # dispatched by name from gate-driver.sh / read by a sourced helper
 COVERAGE_THRESHOLD="$_rct_value"
 
 # Tier lookups delegate to the generated projection (schema 2).
@@ -289,7 +298,9 @@ if ! declare -F run_without_git_context >/dev/null 2>&1; then
 fi
 # END GIT CONTEXT FALLBACK
 
+# shellcheck disable=SC2034  # dispatched by name from gate-driver.sh / read by a sourced helper
 PROJECT_GITHOOKS="$(run_without_git_context git rev-parse --show-toplevel 2>/dev/null)/githooks"
+# shellcheck disable=SC2034  # dispatched by name from gate-driver.sh / read by a sourced helper
 GATES_DIR="$SCRIPT_DIR/gates"
 
 # ADAPTER_DIR decides which tree every later lookup searches, so its ORDER comes
@@ -322,6 +333,7 @@ source "$ADAPTER_DIR/adapter-common.sh" 2>/dev/null || {
 # #505: the ORDER is not written here. HOOK_ADAPTER_TIERS is generated from
 # src/npm-package/lib/hook-module-resolution.js, which doctor.js reads directly,
 # so the hook and the diagnostic cannot disagree about which file wins.
+# shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
 resolve_adapter_path() {
   # ADAPTER templates carry the extension ("{name}.sh"), so pass the bare language
   # name here. GATE templates are "{name}", so their call passes the full filename.
@@ -350,6 +362,7 @@ resolve_adapter_path() {
 # This replaces `[ "$CURRENT_LANG" = "python" ]` in the test phase, which could
 # only ever cover a language someone remembered to name (#794 records that
 # pattern already being applied twice, once per language).
+# shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
 adapter_declares_coverage_runs_tests() {
   local scope="${1:-}"
   if [ -n "$scope" ]; then
@@ -382,6 +395,7 @@ adapter_declares_coverage_runs_tests() {
 #
 # What the declaration must NOT do is make the skip silent. Callers report where
 # the suite actually runs; see gate-5's delegation branch.
+# shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
 adapter_delegates_tests_to_ci() {
   local scope="${1:-}"
   if [ -n "$scope" ]; then
@@ -398,6 +412,7 @@ adapter_delegates_tests_to_ci() {
 }
 
 # Where a delegating adapter's suite runs, for the report line.
+# shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
 adapter_test_delegation_target() {
   if command -v tests_delegated_to_ci_target >/dev/null 2>&1; then
     local target
@@ -437,19 +452,25 @@ fi
 # Using a guard prevents recursion when 'exit' is called from inside the trap.
 # IMPORTANT: Captures exit status FIRST so generate_quality_report cannot override it.
 _QUALITY_REPORT_DONE=0
+# shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
 _quality_report_on_exit() {
   local _saved_exit=$?
   if [ "$_QUALITY_REPORT_DONE" = "1" ]; then
-    exit $_saved_exit
+    exit "$_saved_exit"
     return
   fi
   _QUALITY_REPORT_DONE=1
   command -v generate_quality_report >/dev/null 2>&1 && generate_quality_report 2>/dev/null || true
-  exit $_saved_exit
+  exit "$_saved_exit"
 }
 trap '_quality_report_on_exit' EXIT
 
-PROJECT_ROOT="$(run_without_git_context git rev-parse --show-toplevel 2>/dev/null || echo "$(cd "$SCRIPT_DIR/../.." 2>/dev/null || echo "$SCRIPT_DIR/..")" )"
+_xp_toplevel="$(run_without_git_context git rev-parse --show-toplevel 2>/dev/null || true)"
+if [ -z "$_xp_toplevel" ]; then
+  _xp_toplevel="$(cd "$SCRIPT_DIR/../.." 2>/dev/null && pwd || echo "$SCRIPT_DIR/..")"
+fi
+PROJECT_ROOT="$_xp_toplevel"
+unset _xp_toplevel
 if [[ -d "$PROJECT_ROOT/node_modules/.bin" ]]; then
   export PATH="$PROJECT_ROOT/node_modules/.bin:$PATH"
 fi
@@ -489,6 +510,40 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
   unset _xp_qqp
 fi
 
+# ---- RE-ENTRY GUARD (#823)
+#
+# This hook can end up running inside itself. Measured on Windows with a global
+# `core.hooksPath`: a commit stopped at Gate 5 and never returned -- 1h45m, no
+# output, no verdict -- and the process tree showed pre-commit three levels deep:
+#
+#   pid 20628  git commit -q -F -
+#   └ pid  6440  bash .../hooks/pre-commit
+#     └ pid 19624  bash .../hooks/pre-commit
+#       └ pid 12032  bash .../hooks/pre-commit
+#
+# The audit journal held every gate except gate-5, which never finished.
+#
+# The trigger was never identified, and this guard deliberately does not need to be
+# it: a hook that can re-enter itself has NO BOUND on its runtime, so the bound is
+# worth having on its own. A refusal in one line is a diagnosis; an afternoon of
+# silence is not.
+#
+# The depth is EXPORTED because the whole mechanism is the value reaching the next
+# process -- an unexported counter resets to 0 in every child and bounds nothing.
+#
+# Escape hatch: XP_GATE_ALLOW_NESTED_HOOKS=1 runs the chain anyway. It exists for a
+# caller that legitimately runs the gates from inside a commit (the Gate 5 fixtures
+# do), and it is opt-in so the default stays safe.
+XP_GATE_HOOK_DEPTH=$(( ${XP_GATE_HOOK_DEPTH:-0} + 1 ))
+export XP_GATE_HOOK_DEPTH
+if [ "$XP_GATE_HOOK_DEPTH" -gt 1 ] && [ "${XP_GATE_ALLOW_NESTED_HOOKS:-0}" != "1" ]; then
+  echo "❌ pre-commit is already running (re-entry depth $XP_GATE_HOOK_DEPTH)." >&2
+  echo "   This hook invoked itself; refusing to recurse. The outer run decides the verdict." >&2
+  echo "   If you are testing the gates from inside a commit, set XP_GATE_ALLOW_NESTED_HOOKS=1." >&2
+  exit 1
+fi
+# ---- END RE-ENTRY GUARD
+
 # ============================================================================
 # Helper Functions
 # ============================================================================
@@ -500,6 +555,7 @@ fi
 # keep npx as fallback for consumer repos relying on a global install.
 # RUN_TSX_TIMEOUT (e.g. "120s") wraps the invocation in `timeout`.
 if ! declare -F run_tsx >/dev/null 2>&1; then
+  # shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
   run_tsx() {
     local _root="${PROJECT_ROOT:-$(pwd)}" _timeout=()
     if [ -n "${RUN_TSX_TIMEOUT:-}" ]; then
@@ -538,6 +594,7 @@ fi
 # answer. Every detection site uses it; real runs keep the npx fallback, so a
 # project relying on a global toolchain behaves as before.
 if ! declare -F run_node_bin >/dev/null 2>&1; then
+  # shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
   run_node_bin() {
     local _probe=0
     if [ "$1" = "--probe" ]; then
@@ -565,6 +622,7 @@ fi
 # Parse LCOV file and return coverage percentage
 # Usage: parse_lcov_coverage <lcov_file>
 # Returns: coverage percentage (e.g., "85.5")
+# shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
 parse_lcov_coverage() {
   local lcov_file="$1"
   local total_lines=0
@@ -579,10 +637,10 @@ parse_lcov_coverage() {
   while IFS= read -r line; do
     case "$line" in
       LF:*)
-        total_lines=$(echo "$line" | sed 's/LF://')
+        total_lines="${line//LF:/}"
         ;;
       LH:*)
-        covered_lines=$(echo "$line" | sed 's/LH://')
+        covered_lines="${line//LH:/}"
         ;;
     esac
   done < "$lcov_file"
@@ -609,6 +667,7 @@ parse_lcov_coverage() {
 
 # Run command in subdirectory if PROJECT_SUBDIR is set
 # Usage: run_in_subdir <command>
+# shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
 run_in_subdir() {
   local cmd="$1"
   
@@ -619,8 +678,8 @@ run_in_subdir() {
     if pushd "$PROJECT_SUBDIR" > /dev/null 2>&1; then
       eval "$cmd"
       local exit_code=$?
-      popd > /dev/null 2>&1
-      return $exit_code
+      popd > /dev/null 2>&1 || true
+      return "$exit_code"
     fi
     return 1
   else
@@ -632,6 +691,7 @@ run_in_subdir() {
 
 # Check if file exists in subdirectory
 # Usage: file_exists_in_subdir <filename>
+# shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
 file_exists_in_subdir() {
   local filename="$1"
   
@@ -768,6 +828,7 @@ _MAX_DURATION_MS=$(node -e "try{const c=JSON.parse(require('fs').readFileSync('$
 
 # Get milliseconds timestamp (used by gates for duration measurement)
 # Issue #370: delegates to now_ms() — node-preferred, regex-validated, cross-platform
+# shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
 gate_start_ms() {
   now_ms
 }
@@ -793,6 +854,7 @@ gate_start_ms() {
 # this file is that narrowing what a commit is checked against is a local
 # iteration tool, not something that reaches main.
 XP_GATE_ONLY_GATE_STATE=""
+# shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
 gate_selection_active() {
   if [ -z "$XP_GATE_ONLY_GATE_STATE" ]; then
     if [ -n "${XP_GATE_ONLY_GATE:-}" ]; then
@@ -806,6 +868,7 @@ gate_selection_active() {
 
 # True when gate $1 should run in this invocation. Empty XP_GATE_ONLY_GATE means
 # "run everything", which is the only state a real commit should be in.
+# shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
 gate_enabled() {
   gate_selection_active || return 0
   case ",${XP_GATE_ONLY_GATE//[[:space:]]/}," in
@@ -829,6 +892,7 @@ gate_enabled() {
 # is reachable ONLY by a gate that actually passed (PASS / WARN /
 # PASS_WITH_WARNINGS) with no skip reason attached.
 # ---------------------------------------------------------------------------
+# shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
 classify_coverage_reason() {
   local reason="${1:-}"
   local gate_status="${2:-}"
@@ -862,6 +926,7 @@ classify_coverage_reason() {
 # from the CURRENTLY CHANGED files, not from a static inventory of the repo, so
 # a docs-only commit legitimately yields an empty set. Reporting the matrix
 # without this provenance would repeat the sin the matrix exists to fix.
+# shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
 resolve_languages_source() {
   local override_langs="${1:-}"
   local config_langs="${2:-}"
@@ -894,6 +959,7 @@ resolve_languages_source() {
 # language, and "no reason" + PASS status is precisely what `covered` means.
 # The scalar only speaks for every language when there is no detail at all
 # (config-missing / bash<4 paths).
+# shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
 coverage_g6_reason_for() {
   local lang="${1:-}"
   local detail="${GATE_6_LANG_REASONS:-}"
@@ -923,6 +989,7 @@ coverage_g6_reason_for() {
 # Output is a comma-separated list of "name":N pairs WITHOUT surrounding braces,
 # so the caller can splice it into the report heredoc next to the other
 # fragments. Empty output when nothing was measured.
+# shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
 gate_timings_json() {
   local name out=""
   # Sort by duration descending: the list's natural reader is "what is costing
@@ -941,6 +1008,7 @@ gate_timings_json() {
 # Audit helper — records gate execution to .xp-gate/audit.jsonl
 # NEVER blocks commit on failure (try/catch around npx tsx).
 # Usage: record_gate_audit <gate_id> <gate_name> <passed> <issues_found> <start_ms>
+# shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
 record_gate_audit() {
   local gate_id="$1"
   local gate_name="$2"
@@ -1075,6 +1143,17 @@ record_gate_audit() {
   if [ ! -f "$_audit_cli" ] || [ ! -f "$_local_tsx" ]; then
     return 0
   fi
+  # Optional flags go through an ARRAY: the previous form expanded unquoted
+  # variables, so a value containing a space became two arguments -- and shellcheck
+  # flagged all three. An array carries "no flag" as zero elements, which is what
+  # those `:-}` guards were trying to express.
+  local -a _extra_args=()
+  [ -n "${duration_anomaly_flag:-}" ] && _extra_args+=("$duration_anomaly_flag")
+  [ -n "${duration_reason_flag:-}" ] && _extra_args+=("$duration_reason_flag")
+  [ -n "${_XP_GATE_ATTEMPT:-}" ] && _extra_args+=(--attempt "$_XP_GATE_ATTEMPT")
+  [ -n "${detail:-}" ] && _extra_args+=(--detail "$detail")
+  [ -n "${gate_status_arg:-}" ] && _extra_args+=("$gate_status_arg")
+
   {
     timeout 30 "$_local_tsx" "$_audit_cli" record \
       --gate-id "$gate_id" \
@@ -1082,12 +1161,8 @@ record_gate_audit() {
       --passed "$gate_result" \
       --issues-found "$issues_found" \
       --duration-ms "$duration_ms" \
-      $duration_anomaly_flag \
-      $duration_reason_flag \
+      "${_extra_args[@]}" \
       --trigger commit \
-      ${_XP_GATE_ATTEMPT:+--attempt "$_XP_GATE_ATTEMPT"} \
-      ${detail:+--detail "$detail"} \
-      $gate_status_arg \
       2>/dev/null
   } &
   disown 2>/dev/null || true
@@ -1105,6 +1180,7 @@ record_gate_audit() {
 # The trap catches the failure on its way OUT rather than adding a record call to
 # all 76 branches, which would rot the first time someone adds branch 77.
 _BLOCKING_RECORDED=""
+# shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
 _record_blocking_exit() {
   local rc=$?
   # 0 = success, nothing to journal.
@@ -1218,6 +1294,7 @@ _record_blocking_exit() {
 # The wrapper below runs the journal first (it needs the exit status before
 # anything else can change $?) and then hands control back to the report trap,
 # which performs the actual exit.
+# shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
 _xp_gate_on_exit() {
   local _rc=$?
   _record_blocking_exit
@@ -1266,7 +1343,7 @@ _xp_gate_run_chain
 # that the post-commit hook checks to detect --no-verify bypasses
 _wp_marker="$(git rev-parse --git-dir 2>/dev/null)/xp-gate-precommit-marker"
 if [ -n "$_wp_marker" ] && [ "$_wp_marker" != "/xp-gate-precommit-marker" ]; then
-  echo "$(date +%s)" > "$_wp_marker"
+  date +%s > "$_wp_marker"
 fi
 
 generate_quality_report

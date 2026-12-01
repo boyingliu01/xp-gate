@@ -7810,3 +7810,20 @@ specification:
         - id: AC-824-02
           criteria: 规则解析与查找非空转
           test_type: unit
+
+    # ============================================================
+    # REQ-823: 钩子必须有重入保护，不能无限自我嵌套
+    # ============================================================
+    - id: REQ-823
+      description: pre-commit 被自身嵌套调用时必须明确拒绝，而不是无限递归
+      priority: critical
+      acceptance_criteria:
+        - id: AC-823-11
+          criteria: 第二次进入时拒绝，并在信息中点明重入
+          test_type: integration
+        - id: AC-823-12
+          criteria: 首次进入正常继续（反空转）
+          test_type: integration
+        - id: AC-823-13
+          criteria: 深度变量被 export，子进程可见
+          test_type: unit
