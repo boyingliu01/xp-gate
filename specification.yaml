@@ -7559,3 +7559,17 @@ specification:
         - id: AC-860-03
           criteria: CCN 阈值仍然独立生效
           test_type: unit
+
+    # ============================================================
+    # REQ-STRAY: 仓库根目录不得残留探测用的语言标记文件
+    # ============================================================
+    - id: REQ-STRAY
+      description: 仓库根目录的语言标记与单字母探测文件会把整个项目误判为另一种语言
+      priority: critical
+      acceptance_criteria:
+        - id: AC-STRAY-01
+          criteria: 根目录不存在外来的语言标记文件（go.mod 等）
+          test_type: unit
+        - id: AC-STRAY-02
+          criteria: 根目录不存在单字母探测源码文件
+          test_type: unit
