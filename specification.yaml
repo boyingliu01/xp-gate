@@ -7587,3 +7587,23 @@ specification:
         - id: AC-894-02
           criteria: 文件清单读取正确（反空转，清单不能是空集）
           test_type: integration
+
+    # ============================================================
+    # REQ-893: Gate UI 必须把「有答案的否定」与「没有答案」区分开
+    # ============================================================
+    - id: REQ-893
+      description: UI 检测器以退出码表达结论，钩子不得把非零退出当成「没有判定」
+      priority: high
+      acceptance_criteria:
+        - id: AC-893-01
+          criteria: 正文提到 tests/ui/ 不会让非 UI 推送被误判
+          test_type: unit
+        - id: AC-893-02
+          criteria: 非末行的 UI 文件仍被检出
+          test_type: unit
+        - id: AC-893-03
+          criteria: 真实 UI 路径在任意位置都被检出（反空转）
+          test_type: unit
+        - id: AC-893-04
+          criteria: 非零退出但输出了判定的检测器仍被视为给出答案
+          test_type: unit

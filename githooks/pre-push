@@ -1561,7 +1561,16 @@ else
     UI_DETECTION=$(echo "$PUSHED_FILES" | npx -y tsx src/npm-package/lib/ui-detector.ts --push-mode --from-stdin 2>/dev/null)
     UI_DETECT_EXIT=$?
 
-    if [ "$UI_DETECT_EXIT" -eq 0 ] && [ -n "$UI_DETECTION" ]; then
+    # #893: the detector signals its VERDICT through the exit code --
+    # `process.exit(result.isUiSprint ? 0 : 1)` -- so exit 1 means "I looked, and
+    # this is not a UI sprint". It is an ANSWER. Reading it as "no answer" sent
+    # every non-UI push into the path-based fallback, which is a conservative
+    # substitute meant for a detector that could not run at all.
+    #
+    # The distinction that matters is whether it PRINTED a verdict, not whether it
+    # exited 0. Exit 0 or 1 with a JSON object on stdout is an answer; anything
+    # else (no output, unparseable output, a loader crash) is not.
+    if [ -n "$UI_DETECTION" ]; then
       IS_UI_SPRINT=$(echo "$UI_DETECTION" | jq -r 'if type == "object" then (.isUiSprint | tostring) else "unknown" end' 2>/dev/null)
     else
       IS_UI_SPRINT=""
