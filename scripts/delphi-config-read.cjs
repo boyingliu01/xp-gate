@@ -155,13 +155,50 @@ function resolveProviderCredentials(profile, profileName) {
  * model id the gateway does not know -- and the error would name a value that LOOKS
  * right, which is the worst kind to debug.
  */
-function normalizeExperts(experts) {
+function normalizeExperts(experts, warnings) {
   return Object.fromEntries(
-    Object.entries(experts || {}).map(([role, expert]) => [
-      role,
-      { ...expert, model: typeof expert.model === 'string' ? expert.model.trim() : expert.model },
-    ]),
+    Object.entries(experts || {}).map(([role, expert]) => {
+      reportUnknownSeatKeys(role, expert, warnings);
+      return [
+        role,
+        { ...expert, model: typeof expert.model === 'string' ? expert.model.trim() : expert.model },
+      ];
+    }),
   );
+}
+
+/**
+ * Keys a seat is ALLOWED to carry -- the ones something actually reads.
+ *
+ * Deliberately short. `provider` selects the gateway, `model` is the requested id,
+ * `max_tokens` bounds the reply. Anything else is a claim nothing checks, and
+ * reporting it is the whole point (#880).
+ */
+const READ_SEAT_KEYS = new Set(['provider', 'model', 'max_tokens']);
+
+/**
+ * Report seat keys that nothing reads (#880).
+ *
+ * Measured: every seat in a real config carried `expected_echo`, whose value had
+ * already drifted away from the `model` beside it. `grep -r expected_echo .` found
+ * no reader and `git log -S` found no commit -- the field never existed here. But
+ * the config LOOKED like it asserted "this seat must resolve to that model", and a
+ * reviewer reading the evidence's `resolved_model` would take it as confirmation.
+ *
+ * The key is REPORTED, not dropped: the reader needs to see the thing the warning
+ * names, and silently rewriting somebody's config is a worse surprise than the
+ * warning itself.
+ *
+ * @param {string} role the seat name, for the message
+ * @param {object} expert the seat as written
+ * @param {string[]} warnings collected by the caller
+ */
+function reportUnknownSeatKeys(role, expert, warnings) {
+  if (!warnings || !expert || typeof expert !== 'object') return;
+  for (const key of Object.keys(expert)) {
+    if (READ_SEAT_KEYS.has(key)) continue;
+    warnings.push(`unknown_seat_key:${role}.${key}`);
+  }
 }
 
 /**
@@ -203,7 +240,7 @@ function readConfig(configPath, profileOverride) {
   return {
     active_profile: profileName,
     providers: resolveProviderCredentials(profile, profileName),
-    experts: normalizeExperts(profile.experts),
+    experts: normalizeExperts(profile.experts, warnings),
     consensus: resolveConsensus(raw, warnings),
     warnings,
   };

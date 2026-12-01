@@ -7686,3 +7686,20 @@ specification:
         - id: AC-875-02
           criteria: 遍历与引用扫描非空（反空转）
           test_type: integration
+
+    # ============================================================
+    # REQ-880: 席位上无人读取的键必须被命名报告
+    # ============================================================
+    - id: REQ-880
+      description: delphi 配置中席位上的未读取键必须被点名为警告，已读取的键保持静默
+      priority: high
+      acceptance_criteria:
+        - id: AC-880-01
+          criteria: 未读取的席位键产生 unknown_seat_key:<role>.<key> 警告
+          test_type: unit
+        - id: AC-880-02
+          criteria: 已读取的键不产生警告（反空转）
+          test_type: unit
+        - id: AC-880-03
+          criteria: 未知键被报告但在内存中保留，便于读者定位
+          test_type: unit
