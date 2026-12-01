@@ -8059,3 +8059,20 @@ specification:
         - id: AC-811-13
           criteria: 真正没有 layers 的配置仍然 fail-closed
           test_type: integration
+
+    # ============================================================
+    # REQ-807: delphi 批准必须与当前 sprint 绑定
+    # ============================================================
+    - id: REQ-807
+      description: sprint 开始之前产生的 delphi 批准不得授权 checks-passed；日期不可读时不得放行
+      priority: critical
+      acceptance_criteria:
+        - id: AC-807-11
+          criteria: 早于 sprint 起点的批准不放行
+          test_type: integration
+        - id: AC-807-12
+          criteria: sprint 内的批准仍然放行（反空转）
+          test_type: integration
+        - id: AC-807-13
+          criteria: 状态文件不可读时不静默放行
+          test_type: integration

@@ -176,6 +176,48 @@ read_phase() {
 
 # --- Helper: read delphi verdict ---
 # Returns verdict string or empty if unreadable
+# --- Helper: an ISO-8601 timestamp as epoch seconds, or empty ---
+# Extracted from read_sprint_age_days so the verdict-vs-sprint comparison (#807) parses
+# dates the same way the age check does. Two parsers would be two chances to disagree.
+iso_to_epoch() {
+  local iso="$1"
+  [ -n "$iso" ] && [ "$iso" != "null" ] || { echo ""; return; }
+  local epoch=""
+  # GNU date first, BSD date second, node last.
+  epoch=$(date -u -d "$iso" +%s 2>/dev/null || true)
+  if [ -z "$epoch" ]; then epoch=$(date -u -j -f "%Y-%m-%dT%H:%M:%S" "${iso%%.*}Z" +%s 2>/dev/null || true); fi
+  if [ -z "$epoch" ] && command -v node >/dev/null 2>&1; then
+    epoch=$(node -e "const t=Date.parse(process.argv[1]); if(Number.isFinite(t)) console.log(Math.floor(t/1000))" "$iso" 2>/dev/null || true)
+  fi
+  echo "$epoch"
+}
+
+# --- Helper: does the approval belong to the CURRENT sprint? (#807) ---
+# Prints "yes", "no", or "unknown". An approval dated BEFORE the sprint started belongs to
+# a previous sprint and endorses nothing: measured in a consumer repo, a verdict from 22
+# days before the sprint licensed `checks-passed` on every commit afterwards, and the
+# message told the user their change had been reviewed.
+#
+# "unknown" is returned rather than "yes" when either date is unreadable, so the caller can
+# refuse instead of assuming the approval is current.
+approval_is_current() {
+  local sprint_started approved_at start_epoch approved_epoch
+  sprint_started=$(json_extract "$SPRINT_STATE_JSON" '.started_at // ""' 2>/dev/null || echo "")
+  approved_at=$(json_extract "$APPROVED_FILE" '.timestamp // ""' 2>/dev/null || echo "")
+  if [ -z "$sprint_started" ] || [ -z "$approved_at" ] \
+     || [ "$sprint_started" = "null" ] || [ "$approved_at" = "null" ]; then
+    echo "unknown"
+    return
+  fi
+  start_epoch=$(iso_to_epoch "$sprint_started")
+  approved_epoch=$(iso_to_epoch "$approved_at")
+  if [ -z "$start_epoch" ] || [ -z "$approved_epoch" ]; then
+    echo "unknown"
+    return
+  fi
+  if [ "$approved_epoch" -lt "$start_epoch" ]; then echo "no"; else echo "yes"; fi
+}
+
 read_verdict() {
   if [ ! -f "$APPROVED_FILE" ]; then
     echo ""
@@ -335,6 +377,15 @@ if [ "$MODE" = "pre-commit" ]; then
     VERDICT=$(read_verdict)
     if [ "$VERDICT" != "APPROVED" ]; then
       echo "{\"decision\":\"deny\",\"reason\":\"delphi-review verdict is '${VERDICT}', not APPROVED. Fix issues and re-run: /delphi-review\"}"
+      exit 1
+    fi
+    # #807: the approval must belong to THIS sprint. The verdict file is not cleared when
+    # a sprint closes, so a leftover APPROVED endorsed every commit afterwards with the
+    # message "delphi-review APPROVED" -- and nothing downstream could notice, because the
+    # gate reported success.
+    APPROVAL_CURRENT=$(approval_is_current)
+    if [ "$APPROVAL_CURRENT" != "yes" ]; then
+      echo "{\"decision\":\"deny\",\"reason\":\"delphi-reviewed.json ${APPROVAL_CURRENT} a current approval: verdict=${VERDICT}, approval timestamp=$(json_extract "$APPROVED_FILE" '.timestamp // \"(none)\"' 2>/dev/null), sprint started_at=$(json_extract "$SPRINT_STATE_JSON" '.started_at // \"(none)\"' 2>/dev/null). Re-run: /delphi-review\"}"
       exit 1
     fi
 
