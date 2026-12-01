@@ -7627,3 +7627,20 @@ specification:
         - id: AC-859-04
           criteria: 扫描器实际走到 src/ 之外的测试根，且仅有 src/ 的仓库不受影响
           test_type: integration
+
+    # ============================================================
+    # REQ-865: 陈旧 sprint 的判定必须早于审批检查，并有 mtime 兜底
+    # ============================================================
+    - id: REQ-865
+      description: 僵尸 sprint 应被 SKIP 而非 DENY，且缺时间戳时以文件 mtime 估算年龄
+      priority: high
+      acceptance_criteria:
+        - id: AC-865-01
+          criteria: 无 delphi-reviewed.json 时陈旧 sprint 仍判 SKIP
+          test_type: integration
+        - id: AC-865-02
+          criteria: 新鲜但未审批的 sprint 仍判 DENY（反空转）
+          test_type: integration
+        - id: AC-865-03
+          criteria: 缺 started_at/updated_at 时以 mtime 计算年龄
+          test_type: integration
