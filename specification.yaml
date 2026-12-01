@@ -7991,3 +7991,17 @@ specification:
         - id: AC-741-04
           criteria: 三个平台目录都被枚举
           test_type: unit
+
+    # ============================================================
+    # REQ-742: sync-version lockfile 测试的三项 hardening
+    # ============================================================
+    - id: REQ-742
+      description: 锁文件缺失根版本时必须警告；npm 不规范化四段版本必须是常驻断言
+      priority: medium
+      acceptance_criteria:
+        - id: AC-742-02
+          criteria: packages[""] 无字符串版本时输出警告
+          test_type: integration
+        - id: AC-742-03
+          criteria: npm --package-lock-only 不改写四段版本（常驻哨兵）
+          test_type: integration

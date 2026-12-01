@@ -124,7 +124,32 @@ function syncLockfileRootVersion(pkg, newVersion) {
   // nested guards, because both questions are about the parsed file, not about steps of
   // the edit.
   const rootEntry = isLockfile(pkg) ? pkg.packages[''] : undefined;
-  if (typeof rootEntry?.version === 'string') rootEntry.version = newVersion;
+  if (typeof rootEntry?.version === 'string') {
+    rootEntry.version = newVersion;
+    return;
+  }
+  warnUnusableLockfileRoot(pkg);
+}
+
+/**
+ * Say so when a real lockfile has no version to update (#742).
+ *
+ * The assignment above is guarded, so an old-format or partially broken lockfile keeps
+ * its stale second version -- and the run reported success. That silence is the drift
+ * family #741 fixed for the normal case: it resurfaces later as an unexplained diff.
+ *
+ * A warning rather than a throw: the top-level version WAS written correctly, and
+ * refusing to bump would block every other manifest over one malformed lockfile.
+ *
+ * @param {object} pkg parsed lockfile
+ */
+function warnUnusableLockfileRoot(pkg) {
+  if (!isLockfile(pkg)) return;
+  console.warn(
+    `[sync-version] WARNING: package-lock.json has no string packages[""].version `
+      + `(lockfileVersion ${pkg.lockfileVersion}); its root version was left unchanged. `
+      + 'Run `npm install --package-lock-only` to regenerate it.',
+  );
 }
 
 /**
