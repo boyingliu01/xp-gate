@@ -73,16 +73,35 @@ function tableRows(section: readonly string[]): string[][] {
   return hasHeader ? rows.slice(1) : rows
 }
 
-/** `NONE` in any cell, or a lone NONE row, means the seat found nothing. */
+/**
+ * Whether a row says "the seat found nothing".
+ *
+ * The row must SAY so: at least one cell is the literal `NONE`. An all-empty row
+ * is not a NONE row -- it is a malformed data row, and treating it as "no
+ * findings" would swallow a real problem silently, which is the failure this
+ * whole module exists to prevent.
+ */
 function isNoneRow(cells: readonly string[]): boolean {
-  if (cells.length === 1 && /^none$/i.test(cells[0])) return true
-  return cells.every((cell) => cell === "" || /^none$/i.test(cell))
+  const named = cells.filter((cell) => /^none$/i.test(cell.trim()))
+  if (named.length === 0) return false
+  return cells.every((cell) => cell.trim() === "" || /^none$/i.test(cell.trim()))
 }
 
-/** Map a seat's severity word onto ours; unknown words fall to `minor`. */
+/**
+ * Map a seat's severity word onto ours.
+ *
+ * Unknown words fail SAFE: a word this parser does not recognise is treated as
+ * MAJOR, not minor. Defaulting to minor let a report escape blocking by spelling
+ * "critical" in a way the table does not know, and the whole point of the ledger
+ * is that a reported problem cannot be quietly downgraded. Defaulting to critical
+ * would also be wrong -- one unrecognised word would block consensus outright.
+ */
 function severityOf(word: string): Severity {
-  return SEVERITY_ALIASES[word.trim().toLowerCase()] ?? "minor"
+  return SEVERITY_ALIASES[word.trim().toLowerCase()] ?? UNKNOWN_SEVERITY
 }
+
+/** What an unrecognised severity word counts as; see `severityOf`. */
+const UNKNOWN_SEVERITY: Severity = "major"
 
 /** A cell that names no location cannot be matched across rounds. */
 function usableLocation(location: string): boolean {
@@ -90,9 +109,13 @@ function usableLocation(location: string): boolean {
 }
 
 /** Turn one row into a candidate, or null when it cannot be one. */
+/** A row without a location or a description cannot become a finding. */
+function isUsableRow(row: RawRow): boolean {
+  return usableLocation(row.location) && row.description.trim() !== ""
+}
+
 function rowToCandidate(row: RawRow, seat: string): CandidateFinding | null {
-  if (!usableLocation(row.location)) return null
-  if (row.description.trim() === "") return null
+  if (!isUsableRow(row)) return null
   return {
     seat,
     severity: severityOf(row.severity),

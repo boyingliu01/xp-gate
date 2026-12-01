@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest"
 
-import { emptyLedger, ledgerPrompt, updateLedger } from "./delphi-ledger.js"
+import { closeByAnyOwner, emptyLedger, ledgerPrompt, updateLedger } from "./delphi-ledger.js"
 import { matchFinding } from "./delphi-finding.js"
 import type { RoundResult } from "./delphi.js"
 import type { ExpertVerdict } from "./delphi.js"
@@ -167,5 +167,43 @@ describe("台账与匹配器的一致性", () => {
       ledger.findings,
     )
     expect(again.reused).toBe(true)
+  })
+})
+
+/**
+ * T16: a finding two seats raised must still be closable.
+ *
+ * The first review batch made `seat` become "multi" when two seats report the
+ * same defect. This module then closed by `f.seat === verdict.role`, and "multi"
+ * equals no role -- so a shared finding could NEVER be settled. Measured: it
+ * stays open forever, blocks consensus forever, and the review loops until the
+ * round cap. The panel found it 0/3 across five rounds.
+ */
+describe("T16 multi 条目必须能被关闭", () => {
+  /** One report carrying the same finding, so the second seat makes it multi. */
+  const SHARED = report()
+
+  /** Round 1 from technical, round 2 from architecture: one shared id. */
+  function sharedFinding(): readonly Finding[] {
+    const first = updateLedger(emptyLedger(), round(1, [verdict("technical", "REQUEST_CHANGES", SHARED)]))
+    return updateLedger(
+      { findings: first.findings, round: 1 },
+      round(2, [verdict("architecture", "REQUEST_CHANGES", SHARED)]),
+    ).findings
+  }
+
+  it("两个席位报同一条后，任一原席位批准即可关闭", () => {
+    const merged = sharedFinding()
+    expect(merged).toHaveLength(1)
+    expect(merged[0].seat).toBe("multi")
+    expect(closeByAnyOwner(merged, "technical")).toBe(1)
+  })
+
+  it("multi 条目在没有任何原席位批准时保持 open", () => {
+    expect(closeByAnyOwner(sharedFinding(), "feasibility")).toBe(0)
+  })
+
+  it("两个原席位都记录在 raisedBy 里，不只是先到的那个", () => {
+    expect(sharedFinding()[0].raisedBy).toEqual(["technical", "architecture"])
   })
 })

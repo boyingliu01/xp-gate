@@ -60,10 +60,20 @@ describe("parseFindings：把报告里的表变成条目", () => {
     expect(parseFindings(prose, "technical")).toHaveLength(0)
   })
 
-  it("不认识的严重度词降为 minor（不阻断），而不是降为 critical", () => {
+  it("不认识的严重度词按 major 处理（fail-safe），不能靠古怪用词逃过阻断", () => {
+    // Defaulting to minor let a report dodge blocking by spelling "critical" in a
+    // way this parser does not know -- and a reported problem being quietly
+    // downgraded is exactly what the ledger must not allow. Defaulting to
+    // critical would be wrong too: one odd word would block consensus outright.
     const found = parseFindings(report("| F1 | catastrophic | mystery | src/a.ts:1 | look |"), "technical")
     expect(found).toHaveLength(1)
-    expect(found[0].severity).toBe("minor")
+    expect(found[0].severity).toBe("major")
+  })
+
+  it("全空的表格行是畸形数据行，不能被当作 NONE 吞掉", () => {
+    // A row that says nothing is not a row that says "nothing found".
+    const blank = report("|  |  |  |  |  |")
+    expect(parseFindings(blank, "technical")).toHaveLength(0)
   })
 
   it("Severity 别名（high/low）映射到 major/minor", () => {

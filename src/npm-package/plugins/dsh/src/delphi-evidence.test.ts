@@ -44,7 +44,7 @@ describe("command 证据：只有真的跑了且退出码相符才算", () => {
   })
 
   it("系统没有记录退出码时证伪不成立", () => {
-    expectRefused({ kind: "command", command: "x", expectExit: 0 }, /no exit code/)
+    expectRefused({ kind: "command", command: "x", expectExit: 0 }, /integers/)
   })
 
   it("空命令被拒绝", () => {

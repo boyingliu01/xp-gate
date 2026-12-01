@@ -129,9 +129,9 @@ const COMMAND_RULES: readonly Rule[] = [
       ? { ok: false, reason: "command timed out: it was not executed to completion, so nothing was disproved" }
       : null,
   (e: CommandEvidence) =>
-    typeof e.actualExit === "number"
+    Number.isInteger(e.actualExit) && Number.isInteger(e.expectExit)
       ? null
-      : { ok: false, reason: "the system recorded no exit code: the command did not run" },
+      : { ok: false, reason: "exit codes must be integers: the system recorded no usable exit code" },
   (e: CommandEvidence) =>
     e.actualExit === e.expectExit
       ? null
@@ -154,19 +154,22 @@ function compilePattern(pattern: unknown): RegExp | null {
   }
 }
 
+/** The compiled pattern and the text read, or the reason one of them is unusable. */
+function fileEvidenceOf(e: FileEvidence): { re: RegExp; text: string } | EvidenceVerdict {
+  const re = compilePattern(e.expectPattern)
+  if (re === null) return { ok: false, reason: "expectPattern must be a valid non-empty regular expression" }
+  if (typeof e.actualText !== "string") {
+    return { ok: false, reason: "the system read no text from the cited range" }
+  }
+  return { re, text: e.actualText }
+}
+
 const FILE_RULES: readonly Rule[] = [
-  (e: FileEvidence) =>
-    compilePattern(e.expectPattern) === null
-      ? { ok: false, reason: "expectPattern must be a valid non-empty regular expression" }
-      : null,
-  (e: FileEvidence) =>
-    typeof e.actualText === "string" ? null : { ok: false, reason: "the system read no text from the cited range" },
   (e: FileEvidence) => {
-    const re = compilePattern(e.expectPattern)
-    if (re === null || !re.test(String(e.actualText))) {
-      return { ok: false, reason: "the cited code does not contain the expected pattern" }
-    }
-    return null
+    const prepared = fileEvidenceOf(e)
+    if ("ok" in prepared) return prepared
+    if (prepared.re.test(prepared.text)) return null
+    return { ok: false, reason: "the cited code does not contain the expected pattern" }
   },
 ]
 

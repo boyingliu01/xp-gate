@@ -61,6 +61,14 @@ export interface Finding {
   readonly evidence?: FindingEvidence
   readonly statusChangedAtRound: number
   /**
+   * Every seat that raised this finding, in the order they did.
+   *
+   * `seat` alone collapses to "multi" once a second seat agrees, and "multi"
+   * equals no role -- so a shared finding became impossible to settle and blocked
+   * consensus forever. The owner SET is what the ledger closes against.
+   */
+  readonly raisedBy?: readonly string[]
+  /**
    * Set when a candidate fell in the uncertain band next to a settled entry: it
    * got a NEW id (never merged on a guess) but names what it may belong to, so a
    * human can join them deliberately.
@@ -329,6 +337,17 @@ function unionKeywords(candidate: CandidateFinding, reuse: Finding | undefined):
   return [...new Set([...reuse.keywords, ...keywordsOf(candidate)])].sort()
 }
 
+/**
+ * The owner set after `seat` joins it: existing contributors, plus this one.
+ *
+ * A legacy entry without `raisedBy` falls back to its single `seat`, so a ledger
+ * recorded before this field existed still closes correctly.
+ */
+function unionSeats(reuse: Finding, seat: string): string[] {
+  const existing = reuse.raisedBy ?? (reuse.seat === "multi" ? [] : [reuse.seat])
+  return [...new Set([...existing, seat])]
+}
+
 /** Whether a second, different seat has now reported the same finding. */
 function reportedByOther(candidate: CandidateFinding, reuse: Finding | undefined): boolean {
   if (reuse === undefined || reuse.seat === "multi") return false
@@ -376,12 +395,11 @@ function identityOf(candidate: CandidateFinding, reuse: Finding | undefined): Pi
  * upgrade silently stay major.
  */
 function restate(candidate: CandidateFinding, reuse: Finding): Finding {
-  const { status, statusChangedAtRound } = historyOf(reuse)
   return {
     id: reuse.id,
+    raisedBy: unionSeats(reuse, candidate.seat),
     ...identityOf(candidate, reuse),
-    status,
-    statusChangedAtRound,
+    ...historyOf(reuse),
     severity: highestSeverity(reuse.severity, candidate.severity),
   }
 }
@@ -402,6 +420,7 @@ function fresh(candidate: CandidateFinding, ledger: readonly Finding[]): Finding
   return {
     id: nextId(candidate.seat, ledger),
     ...freshReport(candidate),
+    raisedBy: [candidate.seat],
     severity: candidate.severity,
     status: FRESH.status,
     statusChangedAtRound: FRESH.statusChangedAtRound,
