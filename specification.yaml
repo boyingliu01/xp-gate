@@ -8005,3 +8005,23 @@ specification:
         - id: AC-742-03
           criteria: npm --package-lock-only 不改写四段版本（常驻哨兵）
           test_type: integration
+
+    # ============================================================
+    # REQ-711: channels 偏好必须覆盖 delphi-setup 与 doctor
+    # ============================================================
+    - id: REQ-711
+      description: channels=["external"] 时 delphi-setup 不得写回 native agent，doctor 必须区分干净关闭与残留
+      priority: high
+      acceptance_criteria:
+        - id: AC-711-01
+          criteria: delphi-setup 写文件前检查 channels 偏好
+          test_type: unit
+        - id: AC-711-02
+          criteria: native 通道启用时仍可正常 rebind（反空转）
+          test_type: unit
+        - id: AC-711-03
+          criteria: delphi-setup 提到 channels 偏好的作用
+          test_type: unit
+        - id: AC-711-04
+          criteria: doctor 对残留 native agent 报 WARN 而非静默 SKIP
+          test_type: unit

@@ -4189,6 +4189,46 @@ function formatDoctorJson(checks, issues) {
  *   agentsSource: string, agentDetails: string[]}} `channelResolution` is returned so
  *   the SKIP detail can name the channels and where they came from.
  */
+/**
+ * The verdict for the native path when the channels preference switched it off (#711).
+ *
+ * A SKIP alone could not tell "switched off cleanly" from "switched off but the files
+ * are still there". The difference matters: Qoder still loads leftover `delphi-*.md` as
+ * custom agents, and the repair is one command. So leftovers WARN.
+ *
+ * @param {string} agentsDir directory that may hold `delphi-*.md`
+ * @param {{channels: string[], source: string}} channelResolution how channels resolved
+ * @returns {[string, string]} status and detail
+ */
+function disabledBindingVerdict(agentsDir, channelResolution) {
+  const leftover = countNativeAgentFiles(agentsDir);
+  const head = `native channel disabled (channels=${channelResolution.channels.join(',')} `
+    + `via ${channelResolution.source}) — `;
+  if (leftover > 0) {
+    return ['WARN', head + `${leftover} native agent file(s) still present in ${agentsDir}; they are `
+      + 'not used but Qoder still loads them — run `xp-gate delphi-setup --uninstall`'];
+  }
+  return ['SKIP', head + 'Delphi review runs through the external provider'];
+}
+
+/**
+ * How many native Delphi agent files exist in `agentsDir` (#711).
+ *
+ * Used only to tell "disabled cleanly" from "disabled with leftovers" -- a distinction
+ * the SKIP line could not express, and one that matters because Qoder still loads the
+ * files as custom agents.
+ *
+ * @param {string} agentsDir directory that may hold `delphi-*.md`
+ * @returns {number} matching file count, 0 when unreadable
+ */
+function countNativeAgentFiles(agentsDir) {
+  try {
+    return fs.readdirSync(agentsDir).filter((f) => /^delphi-.*\.md$/.test(f)).length;
+  } catch {
+    return 0;
+  }
+}
+
 function resolveAgentTarget(options) {
   const delphiChannel = require('./delphi-channel.js');
   const channelHome = process.env.XDG_CONFIG_HOME
@@ -4271,9 +4311,7 @@ function checkDelphiAgentBindings(add, options) {
   // by configuration there is nothing to keep healthy, and reporting its absence as
   // FAIL told users their working setup was broken.
   if (nativeDisabled) {
-    add('Qoder Delphi agent bindings', 'SKIP',
-      `native channel disabled (channels=${channelResolution.channels.join(',')} via ${channelResolution.source}) — `
-      + 'Delphi review runs through the external provider');
+    add('Qoder Delphi agent bindings', ...disabledBindingVerdict(agentsDir, channelResolution));
   }
   for (const role of nativeDisabled ? [] : DELPHI_ROLES) {
     const outcome = inspectAgentBinding(role, agentsDir, readQoderModelId);
