@@ -988,8 +988,13 @@ describe('doctor', () => {
     setupLocalInstall();
     seedVersionCache();
     mockExecSuccess();
-    // Ensure no tui.json
+    // Ensure no tui.json -- but KEEP the OpenCode config directory. #840: an
+    // absent directory now means "OpenCode is not installed" and reports SKIP,
+    // because there is nothing to register a TUI into and no OpenCode-specific
+    // check should exist on that machine. This case is about an install that IS
+    // present and has not registered its TUI, which is the real finding.
     if (fs.existsSync(tuiJsonPath())) fs.unlinkSync(tuiJsonPath());
+    fs.mkdirSync(path.dirname(tuiJsonPath()), { recursive: true });
     const { doctor } = require('../doctor');
 
     const result = await doctor([]);

@@ -61,6 +61,9 @@ export default defineConfig({
       // vitest's own collection makes meaningless.
       'scripts/__tests__/issue-875-orphan-modules.test.cjs',
       'scripts/__tests__/delphi/delphi-unknown-seat-key.test.cjs',
+      // #840: `node --test`, and it reloads doctor-tui against a scratch HOME --
+      // a require-cache reset vitest's own module graph does not expect.
+      'src/npm-package/lib/__tests__/doctor-tui-absent-platform.test.cjs',
     ],
     coverage: {
       provider: 'v8',

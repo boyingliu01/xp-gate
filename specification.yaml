@@ -7703,3 +7703,20 @@ specification:
         - id: AC-880-03
           criteria: 未知键被报告但在内存中保留，便于读者定位
           test_type: unit
+
+    # ============================================================
+    # REQ-840: 平台不存在的检查必须 SKIP，而不是 FAIL
+    # ============================================================
+    - id: REQ-840
+      description: doctor 的平台专属检查在平台未安装时必须报告 SKIP，未注册才报告 FAIL
+      priority: high
+      acceptance_criteria:
+        - id: AC-840-01
+          criteria: 无 OpenCode 配置目录时 TUI 注册检查为 SKIP 且不计入问题
+          test_type: unit
+        - id: AC-840-02
+          criteria: OpenCode 已安装但未注册 TUI 时仍为 FAIL（反空转）
+          test_type: unit
+        - id: AC-840-03
+          criteria: 已注册的 TUI 仍然 PASS
+          test_type: unit
