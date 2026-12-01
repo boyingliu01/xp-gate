@@ -25,6 +25,26 @@ export interface WalkthroughEvidence {
   readonly consensus_ratio: number
   readonly verdict: "APPROVED"
   readonly experts: readonly EvidenceExpert[]
+  /**
+   * The finding ledger as it stood at the end of the review (design §2.7).
+   *
+   * Written for OBSERVABILITY, not for validation: the gate does not read it, so
+   * omitting a finding here never changes a push decision. Without it the matcher
+   * is unobservable and its thresholds could never be calibrated against real
+   * reviews -- which is the whole reason this is in the same sprint as the
+   * matcher rather than a later one.
+   */
+  readonly findings?: readonly EvidenceFinding[]
+}
+
+/** One ledger entry, flattened for the evidence file. */
+export interface EvidenceFinding {
+  readonly id: string
+  readonly seat: string
+  readonly severity: string
+  readonly status: string
+  readonly location: string
+  readonly title: string
 }
 
 export interface EvidenceExpert {
@@ -56,6 +76,8 @@ export interface BuildEvidenceInput {
   readonly baseUrl?: string
   /** Observed agreement. Defaults to unanimous, which is what a 3-seat APPROVED run is. */
   readonly consensusRatio?: number
+  /** The ledger to record, if the caller keeps one. Purely informational. */
+  readonly findings?: readonly EvidenceFinding[]
 }
 
 /** The validator requires exactly three seats. */
@@ -137,5 +159,8 @@ export function buildEvidence(input: BuildEvidenceInput): WalkthroughEvidence {
       channel,
       verdict: "APPROVED",
     })),
+    // Absent when the caller has no ledger: an empty array would claim "nothing
+    // was ever reported", which is a different fact from "nobody recorded it".
+    ...(input.findings && input.findings.length > 0 ? { findings: input.findings } : {}),
   }
 }

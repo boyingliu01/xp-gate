@@ -26,6 +26,7 @@ import { seatsFromSettings } from "./delphi-settings.js"
 import type { ReviewOutcome } from "./delphi-run.js"
 import { formatOutcome, runReview } from "./delphi-run.js"
 import { buildEvidence } from "./evidence.js"
+import type { EvidenceFinding } from "./evidence.js"
 import { readGitContext } from "./git-context.js"
 import { delphiGuardDecision, isCheckablePath, isEditTool } from "./hooks.js"
 import { PHASE_STATUSES, SPRINT_SUBCOMMANDS, buildSprintCommand } from "./sprint.js"
@@ -192,6 +193,18 @@ function gateArchTool(shell: Context["shell"], dialect: ShellDialect) {
  * succeeded, and losing its text because evidence could not be written would be a
  * worse outcome than a clear note that the push gate will not be satisfied.
  */
+/** Flatten the review's ledger for the evidence file; see WalkthroughEvidence.findings. */
+function ledgerForEvidence(outcome: ReviewOutcome): EvidenceFinding[] {
+  return outcome.findings.map((f) => ({
+    id: f.id,
+    seat: f.seat,
+    severity: f.severity,
+    status: f.status,
+    location: f.location,
+    title: f.title,
+  }))
+}
+
 async function writeWalkthroughEvidence(
   cwd: string,
   cfg: ResolvedDelphiConfig,
@@ -213,6 +226,7 @@ async function writeWalkthroughEvidence(
       now: new Date(),
       baseUrl: cfg.baseUrl,
       consensusRatio: outcome.finalRatio,
+      findings: ledgerForEvidence(outcome),
     })
     const target = join(cwd, EVIDENCE_FILE)
     await writeFile(target, `${JSON.stringify(evidence, null, 2)}\n`, "utf8")
