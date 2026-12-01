@@ -7782,3 +7782,17 @@ specification:
         - id: AC-836-03
           criteria: 参考文档明确说明审计面也在备份范围内
           test_type: unit
+
+    # ============================================================
+    # REQ-821: --files @list 必须由引擎展开
+    # ============================================================
+    - id: REQ-821
+      description: 超长路径列表以 @file 交接时，引擎必须读取该文件，而不是把它当成一个路径
+      priority: critical
+      acceptance_criteria:
+        - id: AC-821-03
+          criteria: --files @file 展开为文件内的路径列表（换行或空格分隔）
+          test_type: unit
+        - id: AC-821-04
+          criteria: 普通列表不变；不可读的 @file 报错；含 @ 的路径不被误判（反空转）
+          test_type: unit
