@@ -12,7 +12,8 @@ const PKG_DIR = path.dirname(__dirname);
 /**
  * TUI registration path and expected plugin entry.
  */
-const TUI_JSON_PATH = path.join(HOME_DIR, '.config', 'opencode', 'tui.json');
+const OPENCODE_DIR = path.join(HOME_DIR, '.config', 'opencode');
+const TUI_JSON_PATH = path.join(OPENCODE_DIR, 'tui.json');
 const TUI_PLUGIN_ENTRY = '@boyingliu01/opencode-plugin/tui';
 
 /**
@@ -40,6 +41,26 @@ function diagnoseTuiRegistration(checks) {
   if (error) {
     checks.push({ name: 'TUI registration', status: 'FAIL', detail: error });
     return 1;
+  }
+
+  // #840: "no OpenCode config directory" is not "the user failed to configure it".
+  //
+  // The missing directory means there is nothing to register a TUI INTO, and no
+  // OpenCode-specific check should exist on that machine. Reporting FAIL made
+  // `doctor` exit 1 on every box that has never had OpenCode -- while the
+  // neighbouring OpenCode check on the same machine already said
+  // `[SKIP] opencode plugin: 未检测到 OpenCode`. One check disagreeing with the
+  // policy the rest of the file follows.
+  //
+  // A PRESENT directory with no registration stays FAIL below: that is the
+  // auto-registration not happening, which is exactly what this check is for.
+  if (!fs.existsSync(OPENCODE_DIR)) {
+    checks.push({
+      name: 'TUI registration',
+      status: 'SKIP',
+      detail: 'Not installed: no ~/.config/opencode on this machine',
+    });
+    return 0;
   }
 
   if (data === null) {
@@ -241,94 +262,97 @@ function diagnoseSkillsInDir(skillNames, userSkillsDir, bundledSkillsDir, checks
 
   let issues = 0;
   for (const name of skillNames) {
-    const bundledSkillMd = path.join(bundledSkillsDir, name, 'SKILL.md');
-    const userSkillMd = path.join(userSkillsDir, name, 'SKILL.md');
-
-    if (!fs.existsSync(bundledSkillMd)) continue;
-    if (!fs.existsSync(userSkillMd)) {
-      checks.push({ name: label(name), status: 'FAIL', detail: 'Installed SKILL.md missing' });
-      issues++;
-      continue;
-    }
-
-    const bundledContent = fs.readFileSync(bundledSkillMd, 'utf8');
-    const userContent = fs.readFileSync(userSkillMd, 'utf8');
-
-    // Try semver comparison if both SKILL.md files have version frontmatter
-    const bundledVersion = extractSkillVersion(bundledContent);
-    const userVersion = extractSkillVersion(userContent);
-
-    if (bundledVersion !== undefined && userVersion !== undefined) {
-      const cmp = compareSemver(userVersion, bundledVersion);
-      if (cmp === undefined) {
-        // Version strings not valid semver — fall back to content comparison
-        if (!sameContentIgnoringLineEndings(bundledContent, userContent)) {
-          checks.push({
-            name: label(name),
-            status: 'WARN',
-            detail: `Outdated — run xp-gate update-skill --all (installed: ${userVersion}, bundled: ${bundledVersion})`,
-          });
-          issues++;
-        } else {
-          checks.push({ name: label(name), status: 'PASS', detail: 'Up to date' });
-        }
-      } else if (cmp < 0) {
-        checks.push({
-          name: label(name),
-          status: 'WARN',
-          detail: `Outdated — run xp-gate update-skill --all (installed: ${userVersion}, bundled: ${bundledVersion})`,
-        });
-        issues++;
-      } else {
-        // cmp >= 0: installed version is same or newer than bundled.
-        //
-        // #681: an EQUAL version is a claim, not a fact. A skill that gained a
-        // whole chapter without a version bump reported "Up to date" while the
-        // installed copy was ~20k characters behind, and `update-skill` agreed.
-        // So when the versions tie, still compare the bodies — and do NOT
-        // prescribe `update-skill` on a difference: the installed copy may be
-        // NEWER than main (the same asymmetry the versionless branch below
-        // already respects), so the advice is "compare manually".
-        const sameBody = sameContentIgnoringLineEndings(
-          withoutVersionLine(bundledContent),
-          withoutVersionLine(userContent)
-        );
-        if (!sameBody) {
-          checks.push({
-            name: label(name),
-            status: 'WARN',
-            detail: `Content differs at the same version ${userVersion} — the version was not bumped when the skill changed; compare manually before running update-skill`,
-          });
-          issues++;
-        } else {
-          checks.push({ name: label(name), status: 'PASS', detail: 'Up to date' });
-        }
-      }
-    } else {
-      // No version in at least one file — compare content, but not byte-for-byte:
-      // line endings alone are not evidence of staleness (#439). And without a
-      // version we cannot call it "Outdated": update-skill pulls from main,
-      // which may be OLDER than what the user has installed, so the advice is
-      // "compare manually", never the destructive update command (#439). The
-      // version line itself is excluded from the comparison -- metadata, not
-      // content.
-      if (!sameContentIgnoringLineEndings(
-        withoutVersionLine(bundledContent),
-        withoutVersionLine(userContent)
-      )) {
-        checks.push({
-          name: label(name),
-          status: 'WARN',
-          detail: 'Content differs and version cannot be determined (missing version frontmatter) — compare manually before running update-skill (it pulls from main, which may be older than the installed copy)',
-        });
-        issues++;
-      } else {
-        checks.push({ name: label(name), status: 'PASS', detail: 'Up to date' });
-      }
-    }
+    const verdict = diagnoseOneSkill(name, userSkillsDir, bundledSkillsDir);
+    if (verdict === null) continue;
+    checks.push({ ...verdict, name: label(name) });
+    if (verdict.status !== 'PASS') issues++;
   }
 
   return issues;
+}
+
+/**
+ * Read a skill file, or null when it is absent.
+ *
+ * Guarded because a missing file is a NORMAL outcome here (the caller distinguishes
+ * "not installed" from "differs"), and an unguarded read turns that into an
+ * exception that aborts the whole doctor run.
+ */
+function readSkillOrNull(filePath) {
+  try {
+    return fs.readFileSync(filePath, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The verdict for one skill, or null when it does not need reporting.
+ *
+ * Extracted from `diagnoseSkillsInDir`, which read at 94 lines with five levels of
+ * nesting: the file's own "too long / too deep / unguarded IO" findings all pointed
+ * at the same function, and all three were the SHAPE of the loop rather than
+ * anything about a skill. Splitting the per-skill decision out lets each branch be
+ * read on its own.
+ *
+ * @returns {{status: string, detail: string} | null}
+ */
+function diagnoseOneSkill(name, userSkillsDir, bundledSkillsDir) {
+  const bundledContent = readSkillOrNull(path.join(bundledSkillsDir, name, 'SKILL.md'));
+  if (bundledContent === null) return null;
+
+  const userContent = readSkillOrNull(path.join(userSkillsDir, name, 'SKILL.md'));
+  if (userContent === null) {
+    return { status: 'FAIL', detail: 'Installed SKILL.md missing' };
+  }
+
+  const bundledVersion = extractSkillVersion(bundledContent);
+  const userVersion = extractSkillVersion(userContent);
+  if (bundledVersion === undefined || userVersion === undefined) {
+    return compareBodies(bundledContent, userContent, null, null);
+  }
+
+  const cmp = compareSemver(userVersion, bundledVersion);
+  if (cmp === undefined || cmp < 0) {
+    // An unparseable pair falls back to the same content comparison, and both
+    // cases prescribe update-skill: a lower installed version is genuinely behind.
+    const verdict = compareBodies(bundledContent, userContent, userVersion, bundledVersion);
+    return verdict.status === 'WARN' && cmp !== undefined
+      ? { status: 'WARN', detail: `Outdated — run xp-gate update-skill --all (installed: ${userVersion}, bundled: ${bundledVersion})` }
+      : verdict;
+  }
+
+  return compareBodies(bundledContent, userContent, userVersion, bundledVersion);
+}
+
+/**
+ * Compare skill bodies when the version cannot decide it.
+ *
+ * Three situations reach here, and the ADVICE differs between them:
+ *   - equal semver:  the version did not get bumped, so "compare manually" (#681)
+ *   - unparseable:   same advice
+ *   - no version:    same advice, never `update-skill`, which pulls from main and
+ *                    may be OLDER than the installed copy (#439)
+ *
+ * The version line itself is excluded: it is metadata, not content.
+ */
+function compareBodies(bundledContent, userContent, userVersion, bundledVersion) {
+  const same = sameContentIgnoringLineEndings(
+    withoutVersionLine(bundledContent),
+    withoutVersionLine(userContent),
+  );
+  if (same) return { status: 'PASS', detail: 'Up to date' };
+
+  if (userVersion && bundledVersion) {
+    return {
+      status: 'WARN',
+      detail: `Content differs at the same version ${userVersion} — the version was not bumped when the skill changed; compare manually before running update-skill`,
+    };
+  }
+  return {
+    status: 'WARN',
+    detail: 'Content differs and version cannot be determined (missing version frontmatter) — compare manually before running update-skill (it pulls from main, which may be older than the installed copy)',
+  };
 }
 
 /**
