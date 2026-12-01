@@ -12,14 +12,33 @@ This guide walks you through setting up the Delphi consensus review skill in you
 
 ## Quick Setup (3 steps)
 
-### Step 1: Copy the configuration template
+### Step 1: Create ONE configuration, machine-wide by default
+
+Two locations are read, and **a project-root file always wins over the machine-wide
+one**. That precedence is the single most important thing on this page:
+
+| Location | Scope | When to use it |
+|---|---|---|
+| `~/.config/xp-gate/.delphi-config.json` | every project on this machine | **the normal choice** |
+| `<repo>/.delphi-config.json` | that repo only, and it **overrides** the above | only to pin different seats for one repo |
 
 ```bash
-# From your project root (where opencode.json lives):
-cp skills/delphi-review/.delphi-config.json.example .delphi-config.json
+# Recommended: one config for the whole machine.
+mkdir -p ~/.config/xp-gate
+cp skills/delphi-review/.delphi-config.json.example ~/.config/xp-gate/.delphi-config.json
 ```
 
+> **If you copy it into the repo root instead, every later edit to the machine-wide
+> config becomes a no-op for that repo.** `xp-gate doctor delphi` reports this as
+> `Delphi config shadow (#541)`; deleting the repo-root copy makes it go away. Do not
+> put a copy in every project "to be safe" — that is what creates the shadow. Measured
+> 2026-11-17: a consumer followed the old version of this page, then fixed the global
+> seats and kept getting the old ones, because the repo copy silently won.
+
 This file maps abstract expert roles to agent names. You typically don't need to edit this unless you want custom agent names.
+
+Pass `--config <path>` to point at a specific file for one run; a relative path that
+does not exist in the current directory falls back to the machine-wide config.
 
 ### Step 2: Add agent definitions to opencode.json
 

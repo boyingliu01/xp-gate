@@ -7827,3 +7827,17 @@ specification:
         - id: AC-823-13
           criteria: 深度变量被 export，子进程可见
           test_type: unit
+
+    # ============================================================
+    # REQ-833: INSTALL.md 必须说明机器级配置与项目根的覆盖关系
+    # ============================================================
+    - id: REQ-833
+      description: delphi 安装文档必须让读者知道机器级配置存在，且项目根文件会覆盖它
+      priority: high
+      acceptance_criteria:
+        - id: AC-833-01
+          criteria: 文档点名机器级配置路径并说明优先级
+          test_type: unit
+        - id: AC-833-02
+          criteria: 复制到仓库根的指令附近带有遮挡警告
+          test_type: unit

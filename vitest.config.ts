@@ -67,6 +67,8 @@ export default defineConfig({
       'skills/sprint-flow/__tests__/close-backup-audit-surface.test.cjs',
       // #824: walks .gitattributes and the hook directories.
       'scripts/__tests__/issue-824-gitattributes-hooks.test.cjs',
+      // #833: reads INSTALL.md as text to pin what a reader can learn from it.
+      'skills/delphi-review/__tests__/install-doc-config-precedence.test.cjs',
     ],
     coverage: {
       provider: 'v8',
