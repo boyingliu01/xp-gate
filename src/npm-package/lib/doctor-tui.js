@@ -254,6 +254,29 @@ function listInstalledSkillNames(dir) {
  * @param {Array} checks
  * @returns {number} issue count
  */
+/**
+ * Check a NAMED set of skills in every platform directory that has them (#755).
+ *
+ * The explicit `installedSkills` list names which skills, not which directories. It used
+ * to narrow the check to the current platform's directory, so a corrupted copy elsewhere
+ * reported `✓ Up to date` -- and the list is written by `install-skill`, not only by
+ * `init`, so real installs take this branch.
+ *
+ * @param {string[]} names skills to check
+ * @param {Array<{platform: string, dir: string}>} targets every known platform directory
+ * @param {string} bundledSkillsDir this package's own skills
+ * @param {Array} checks collector
+ * @returns {number} issue count
+ */
+function checkNamedSkillsEverywhere(names, targets, bundledSkillsDir, checks) {
+  let issues = 0;
+  for (const target of targets) {
+    if (!fs.existsSync(target.dir)) continue;
+    issues += diagnoseSkillsInDir(names, target.dir, bundledSkillsDir, checks, target.platform);
+  }
+  return issues;
+}
+
 function diagnoseInstalledSkills(config, checks) {
   const bundledSkillsDir = path.join(PKG_DIR, 'skills');
   if (!fs.existsSync(bundledSkillsDir)) {
@@ -264,19 +287,22 @@ function diagnoseInstalledSkills(config, checks) {
   const explicit = config && config.installedSkills ? Object.keys(config.installedSkills) : [];
   const targets = skillsDeployTargets();
 
-  // An explicit `installedSkills` list is a caller saying "check THIS list, for
-  // THIS platform" — legacy single-target behaviour, kept so existing callers
-  // and their tests retain an unchanged contract (Delphi R1 MA-02).
+  // An explicit `installedSkills` list names WHICH SKILLS to check. It says nothing
+  // about which DIRECTORIES they live in.
   //
-  // The asymmetry with the default path below is deliberate and load-bearing:
-  // the explicit list names no directory, so a platform still has to be
-  // inferred, and silently checking a different platform's directory than the
-  // caller meant would be worse than checking one. `xp-gate init` never writes
-  // this field, so in practice doctor takes the filesystem path below.
-  const platform = detectPlatform();
+  // #755: this branch used to read it as a scope narrowing and check only the current
+  // platform's directory. Measured on 0.36.0 with the opencode copy deliberately broken:
+  // doctor reported `✓ Skill: delphi-review: Up to date` -- because it had checked the
+  // qoder copy and nothing else. Removing `installedSkills` from the config made the same
+  // corruption appear immediately across four platforms.
+  //
+  // The old comment justified the asymmetry with "`xp-gate init` never writes this field".
+  // That is true of `init` and false of the product: `install-skill` writes it (see
+  // install-skill.js), so any user who has installed a single skill by name gets the
+  // narrowed branch -- and loses multi-platform drift detection, which is precisely what
+  // doctor is for.
   if (explicit.length > 0) {
-    const match = targets.find((t) => t.platform === platform) || targets[0];
-    return diagnoseSkillsInDir(explicit, match.dir, bundledSkillsDir, checks, null);
+    return checkNamedSkillsEverywhere(explicit, targets, bundledSkillsDir, checks);
   }
 
   // No explicit list: verify every directory that actually has skills deployed.

@@ -87,6 +87,8 @@ export default defineConfig({
       'src/npm-package/lib/__tests__/delphi-setup-honours-channels.test.cjs',
       // #770: builds a hooks fixture with node:test.
       'src/npm-package/lib/__tests__/uninstall-keeps-foreign-shell-files.test.cjs',
+      // #755: reads doctor-tui.js as text to pin the platform scope.
+      'src/npm-package/lib/__tests__/doctor-skills-all-platforms.test.cjs',
       // #771: reads uninstall.js as text to pin the failure verdict.
       'src/npm-package/lib/__tests__/uninstall-names-removal-failures.test.cjs',
     ],
