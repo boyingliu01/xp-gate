@@ -45,11 +45,57 @@ const SYSTEM_PROMPTS = {
 输出要求：返回结构化 JSON，包含 verdict (APPROVED/REQUEST_CHANGES/REJECTED)、confidence (1-10，整数，10 为最高)、summary (字符串)。critical_issues、major_concerns、minor_concerns 必须是字符串数组（string[]），每项是一句自包含的完整描述（可加 "FC-01: " 前缀，但整体必须是字符串，不是对象）。不要把问题写成 {id, title, description} 对象。`,
 };
 
+/**
+ * What the seat may DO, as opposed to what it is asked to judge.
+ *
+ * The repository tools shipped in 5a38938a but no role prompt ever mentioned
+ * them, so whether a seat looked things up instead of inferring came down to the
+ * model's own initiative. Measured: the feasibility seat approved 0 of 29
+ * batches, nearly every rejection a claim that code had DISAPPEARED -- all of it
+ * still present in files the batch did not include.
+ *
+ * Naming the tools here is the difference between "can look" and "does look".
+ */
+const REPO_TOOL_GUIDANCE = `
+
+你可以调用三个只读工具查看仓库（路径限于仓库根内）：
+- read_file(path, start_line?, end_line?) — 读取文件或行区间
+- grep(pattern, glob?) — 按正则搜索，返回 文件:行号: 内容
+- list_files(dir, glob?) — 列目录或按 glob 过滤
+
+**在断言之前先用它们查证。** 尤其是以下情况：
+- 你怀疑某个函数/文件"消失了" —— 先用 grep 确认它是否只是移到了别处
+- 你怀疑某处逻辑有问题 —— 先 read_file 看到完整实现，而不是从 diff 片段推断
+- 你引用「已有测试」「既有约定」 —— 先搜到它，再说它
+
+没有查证就断言"这段代码没了/错了"，是本项目反复出现的误报来源（见 docs/adr/0005）。
+给出 verdict 之前完成查证。
+`;
+
 const MODE_FOCUS_PROMPTS = {
   design: '',
   'code-walkthrough': '\n\n本次评审聚焦已实现代码的正确性、风险和可验证结果。',
   requirements: '\n\n本次评审聚焦需求陈述的完整性、一致性、可验收性和约束清晰度。',
 };
 
+/**
+ * Whether a mode's seats should be told about the repository tools.
+ *
+ * A requirements review judges what a spec SAYS, not what the code does, so
+ * telling that seat to `grep` before asserting invites it to review the wrong
+ * artifact and spends budget on guidance it cannot act on. A design review CAN
+ * cite existing code, so it keeps the guidance.
+ */
+const MODE_WANTS_TOOLS = {
+  design: true,
+  'code-walkthrough': true,
+  requirements: false,
+};
 
-module.exports = { SYSTEM_PROMPTS, MODE_FOCUS_PROMPTS };
+/** The tool guidance for this mode, or an empty string when the mode needs none. */
+function toolGuidance(mode) {
+  return MODE_WANTS_TOOLS[mode] ? REPO_TOOL_GUIDANCE : '';
+}
+
+
+module.exports = { SYSTEM_PROMPTS, MODE_FOCUS_PROMPTS, REPO_TOOL_GUIDANCE, toolGuidance };

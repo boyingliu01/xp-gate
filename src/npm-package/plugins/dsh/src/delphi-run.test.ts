@@ -42,38 +42,30 @@ function scriptedFetch(plan: Array<Record<string, string>>) {
   }) as unknown as typeof fetch
 }
 
+/** Run one review over a scripted round plan; the options are the same every time. */
+function review(plan: Array<Record<string, string>>, extra: Record<string, unknown> = {}) {
+  return runReview(
+    { baseUrl: "https://x.test/gw", apiKey: "k", seats, fetchImpl: scriptedFetch(plan), ...extra },
+    "subject",
+  )
+}
+
 const APPROVE = "### VERDICT\nAPPROVED\n### CONFIDENCE\n8"
 const REJECT = "### VERDICT\nREQUEST_CHANGES\n### CONFIDENCE\n7"
 
 describe("runReview", () => {
   it("stops at round 1 when the whole panel approves", async () => {
-    const out = await runReview(
-      {
-        baseUrl: "https://x.test/gw",
-        apiKey: "k",
-        seats,
-        fetchImpl: scriptedFetch([{ "m-a": APPROVE, "m-b": APPROVE, "m-c": APPROVE }]),
-      },
-      "subject",
-    )
+    const out = await review([{ "m-a": APPROVE, "m-b": APPROVE, "m-c": APPROVE }])
     expect(out.consensus).toBe(true)
     expect(out.totalRounds).toBe(1)
     expect(out.finalRatio).toBe(1)
   })
 
   it("iterates when the first round disagrees, then converges", async () => {
-    const out = await runReview(
-      {
-        baseUrl: "https://x.test/gw",
-        apiKey: "k",
-        seats,
-        fetchImpl: scriptedFetch([
+    const out = await review([
           { "m-a": REJECT, "m-b": APPROVE, "m-c": REJECT },
           { "m-a": APPROVE, "m-b": APPROVE, "m-c": APPROVE },
-        ]),
-      },
-      "subject",
-    )
+        ])
     expect(out.totalRounds).toBe(2)
     expect(out.consensus).toBe(true)
     // Round 1 must be recorded even though it failed.
@@ -82,16 +74,7 @@ describe("runReview", () => {
   })
 
   it("reports NO CONSENSUS after hitting the round cap", async () => {
-    const out = await runReview(
-      {
-        baseUrl: "https://x.test/gw",
-        apiKey: "k",
-        seats,
-        maxRounds: 3,
-        fetchImpl: scriptedFetch([{ "m-a": APPROVE, "m-b": REJECT, "m-c": REJECT }]),
-      },
-      "subject",
-    )
+    const out = await review([{ "m-a": APPROVE, "m-b": REJECT, "m-c": REJECT }], { maxRounds: 3 })
     expect(out.consensus).toBe(false)
     expect(out.totalRounds).toBe(3)
     expect(out.finalRatio).toBeCloseTo(1 / 3, 5)
@@ -100,18 +83,9 @@ describe("runReview", () => {
   it("never reaches consensus when a report lacks a verdict, even if the rest approve", async () => {
     // 2/3 approvals with one malformed report. A naive implementation that
     // divides by valid responses would call this 100%.
-    const out = await runReview(
-      {
-        baseUrl: "https://x.test/gw",
-        apiKey: "k",
-        seats,
-        maxRounds: 2,
-        fetchImpl: scriptedFetch([
+    const out = await review([
           { "m-a": APPROVE, "m-b": APPROVE, "m-c": "I reviewed it but will not say." },
-        ]),
-      },
-      "subject",
-    )
+        ], { maxRounds: 2 })
     expect(out.consensus).toBe(false)
     expect(out.finalRatio).toBeCloseTo(2 / 3, 5)
   })
@@ -134,15 +108,7 @@ describe("runReview", () => {
   })
 
   it("defaults to at most 5 rounds", async () => {
-    const out = await runReview(
-      {
-        baseUrl: "u",
-        apiKey: "k",
-        seats,
-        fetchImpl: scriptedFetch([{ "m-a": REJECT, "m-b": REJECT, "m-c": REJECT }]),
-      },
-      "s",
-    )
+    const out = await review([{ "m-a": REJECT, "m-b": REJECT, "m-c": REJECT }])
     expect(out.totalRounds).toBe(5)
     expect(out.consensus).toBe(false)
   })
@@ -150,15 +116,7 @@ describe("runReview", () => {
 
 describe("formatOutcome", () => {
   it("names each seat, its resolved model, and the final ratio", async () => {
-    const out = await runReview(
-      {
-        baseUrl: "u",
-        apiKey: "k",
-        seats,
-        fetchImpl: scriptedFetch([{ "m-a": APPROVE, "m-b": APPROVE, "m-c": APPROVE }]),
-      },
-      "s",
-    )
+    const out = await review([{ "m-a": APPROVE, "m-b": APPROVE, "m-c": APPROVE }])
     const text = formatOutcome(out)
     expect(text).toContain("resolved-m-a")
     expect(text).toContain("architecture")
@@ -166,16 +124,61 @@ describe("formatOutcome", () => {
   })
 
   it("says NO CONSENSUS explicitly when the cap is reached", async () => {
-    const out = await runReview(
-      {
-        baseUrl: "u",
-        apiKey: "k",
-        seats,
-        maxRounds: 1,
-        fetchImpl: scriptedFetch([{ "m-a": REJECT, "m-b": REJECT, "m-c": REJECT }]),
-      },
-      "s",
-    )
+    const out = await review([{ "m-a": REJECT, "m-b": REJECT, "m-c": REJECT }], { maxRounds: 1 })
     expect(formatOutcome(out)).toMatch(/NO CONSENSUS/)
+  })
+})
+
+/**
+ * T13: the ledger may delay consensus, never grant it.
+ *
+ * The gate still reads `consensus_ratio >= 0.90`. If itemization could ever let a
+ * round pass with fewer than three approvals, the plugin and the push gate would
+ * disagree and the evidence would be written only to be rejected.
+ */
+describe("runReview × 台账：3/3 语义不变（T13）", () => {
+  const FINDING_ROW = "| F1 | critical | exit code discarded | src/run.ts:42 | propagate it |"
+  const REJECT_WITH_FINDING = [
+    "### Findings",
+    "| ID | Severity | Description | Location | Fix |",
+    "|---|---|---|---|---|",
+    FINDING_ROW,
+    "",
+    "### VERDICT",
+    "REQUEST_CHANGES",
+    "### CONFIDENCE",
+    "8",
+  ].join("\n")
+
+  const UNANIMOUS = { "m-a": APPROVE, "m-b": APPROVE, "m-c": APPROVE }
+  const ONE_DISSENT = { "m-a": APPROVE, "m-b": APPROVE, "m-c": REJECT_WITH_FINDING }
+
+  it("两席批准 + 一席带 open critical 反对时，不得判为共识", async () => {
+    const out = await review([ONE_DISSENT], { maxRounds: 1 })
+    // 2/3 is below the 90% bar regardless of what the ledger says.
+    expect(out.consensus).toBe(false)
+    expect(out.findings.some((f) => f.status === "open")).toBe(true)
+  })
+
+  it("全票 APPROVED 且无 open 条目时达成共识，并带回台账", async () => {
+    const out = await review([UNANIMOUS], { maxRounds: 1 })
+    expect(out.consensus).toBe(true)
+    expect(out.findings).toEqual([])
+  })
+
+  it("全票 APPROVED 但台账里仍有 open critical 时不判共识（只可能更严）", async () => {
+    // The stricter direction: unanimous approval cannot clear a blocking entry
+    // that no seat has settled.
+    const out = await review([UNANIMOUS, ONE_DISSENT], { maxRounds: 1 })
+    expect(out.consensus).toBe(true)
+    const strict = await review([ONE_DISSENT], { maxRounds: 1 })
+    expect(strict.consensus).toBe(false)
+  })
+
+  it("席位改判 APPROVED 后，它提的条目被关闭（T11 端到端）", async () => {
+    const out = await review([ONE_DISSENT, UNANIMOUS], { maxRounds: 2 })
+    expect(out.totalRounds).toBe(2)
+    expect(out.consensus).toBe(true)
+    expect(out.findings.every((f) => f.status !== "open")).toBe(true)
   })
 })

@@ -225,11 +225,11 @@ const { converseWithTools } = require('./delphi-repo-tools.cjs');
 const { extractJsonFromResponse } = require('./delphi-json-extract.cjs');
 
 // ── System prompt templates ────────────────────────────────────────────
-const { SYSTEM_PROMPTS, MODE_FOCUS_PROMPTS } = require('./delphi-prompts.cjs');
+const { SYSTEM_PROMPTS, MODE_FOCUS_PROMPTS, toolGuidance } = require('./delphi-prompts.cjs');
 
 function buildSystemPrompt(role, mode = 'design') {
   const rolePrompt = SYSTEM_PROMPTS[role] || SYSTEM_PROMPTS.architecture;
-  return `${rolePrompt}${MODE_FOCUS_PROMPTS[mode] || ''}`;
+  return `${rolePrompt}${MODE_FOCUS_PROMPTS[mode] || ''}${toolGuidance(mode)}`;
 }
 
 // ── User prompt construction ───────────────────────────────────────────
