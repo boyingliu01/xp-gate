@@ -7590,6 +7590,23 @@ specification:
           test_type: unit
 
     # ============================================================
+    # REQ-819: vendored githooks/ 不得遮蔽它缺少的全局模块
+    # ============================================================
+    - id: REQ-819
+      description: 层检查器按文件回退解析；声明了架构配置却缺检查器时必须 fail-closed
+      priority: high
+      acceptance_criteria:
+        - id: AC-819-01
+          criteria: vendored githooks/ 缺检查器时回退到全局副本并给出真实判定
+          test_type: integration
+        - id: AC-819-02
+          criteria: 已声明架构配置但检查器缺失时 BLOCK，且理由不得称「未配置」
+          test_type: integration
+        - id: AC-819-04
+          criteria: 反空转——实际执行的是全局副本，而不是任意一个检查器
+          test_type: integration
+
+    # ============================================================
     # REQ-825: 测试夹具不得继承外层提交的环境
     # ============================================================
     - id: REQ-825

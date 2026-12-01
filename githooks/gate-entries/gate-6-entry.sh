@@ -23,6 +23,69 @@
 # Gate body. `return` is used instead of `exit` so the driver decides to
 # stop: see scripts/wrap-gate-entries.cjs for why the two are equivalent
 # here, and why sub-shell exits are deliberately left as `exit`.
+# Locate gate-6-layers.sh, falling through per FILE rather than per directory.
+#
+# WHY THIS IS NOT A TWO-BRANCH if (#819)
+#   The old lookup tried `$GATE_DIR/gate-6-layers.sh` and then the repo root, and
+#   stopped. `GATE_DIR` is resolved PROJECT-FIRST on purpose (a vendored copy must
+#   be able to win), but "this directory exists" does not mean "this one file is in
+#   it". A consumer repo that vendors a handful of gate scripts -- but not the layer
+#   checker -- made GATE_DIR point at that partial directory, and a complete global
+#   install was then invisible: the gate printed
+#
+#       WARN:LAYER_CHECKER_MISSING ... layer boundaries NOT checked
+#
+#   with `architecture.yaml` sitting in the repo root declaring layers.
+#
+#   Each candidate is probed for THAT FILE, so a directory can win the gate suite
+#   and still lose this one file. Order: the project/vendored dir, the global
+#   adapter dir (or the installed package's own copy), then the repo root, then
+#   the hook's own directory -- the same tier order `hook-module-resolution.js`
+#   publishes for every other module.
+#
+# @returns the path on stdout, or nothing when no tier carries it.
+_g6_find_layer_checker() {
+  local _repo_root _hook_dir _cand
+  _repo_root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+  _hook_dir="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
+  for _cand in \
+    "${GATE_DIR:-}/gate-6-layers.sh" \
+    "${ADAPTER_DIR:-}/gate-6-layers.sh" \
+    "${GLOBAL_ADAPTER_DIR:-}/gate-6-layers.sh" \
+    "${_repo_root:+$_repo_root/githooks/gate-6-layers.sh}" \
+    "${_hook_dir:+$_hook_dir/gate-6-layers.sh}" \
+    "${_hook_dir:+$_hook_dir/../gate-6-layers.sh}"; do
+    [ -n "$_cand" ] || continue
+    if [ -f "$_cand" ]; then
+      printf '%s' "$_cand"
+      return 0
+    fi
+  done
+  return 0
+}
+
+# Did this project DECLARE a layer config?
+#
+# The same test `gate-6-layers.sh` uses to decide "nothing to check": the file at
+# $XP_GATE_LAYER_CONFIG (default architecture.yaml) exists. Both sides must read
+# the same knob, or the gate and the checker can disagree about whether layers
+# were promised -- and the disagreement is exactly what #819 reported (the gate
+# said "not configured" about a repo that had architecture.yaml).
+#
+# Existence is the right threshold here, not parseability: an UNPARSEABLE config
+# is already exit 2 -> BLOCK from the checker, and that path is only reachable
+# when the checker exists.
+#
+# @returns 0 when a layer config is declared
+_g6_layers_declared() {
+  local _cfg="${XP_GATE_LAYER_CONFIG:-architecture.yaml}"
+  # Relative paths are resolved against the project, not the hook's CWD.
+  case "$_cfg" in
+    /*) [ -f "$_cfg" ] ;;
+    *) [ -f "${PROJECT_ROOT:-.}/$_cfg" ] ;;
+  esac
+}
+
 gate_6_run() {
 # #852: reset the layer verdict channel. These are plain globals, not `local`,
 # so a second invocation in the same shell inherits the first one's values --
@@ -170,12 +233,7 @@ else
     # checked directly. The checker always builds the whole-repo import graph —
     # a layer violation is an edge between two directories, so an incremental
     # per-directory scan structurally cannot see one.
-    LAYER_CHECKER=""
-    if [ -f "$GATE_DIR/gate-6-layers.sh" ]; then
-      LAYER_CHECKER="$GATE_DIR/gate-6-layers.sh"
-    elif [ -f "$(git rev-parse --show-toplevel 2>/dev/null)/githooks/gate-6-layers.sh" ]; then
-      LAYER_CHECKER="$(git rev-parse --show-toplevel)/githooks/gate-6-layers.sh"
-    fi
+    LAYER_CHECKER="$(_g6_find_layer_checker)"
     if [ -n "$LAYER_CHECKER" ]; then
       LAYER_OUT=$(cd "$PROJECT_ROOT" && bash "$LAYER_CHECKER" 2>&1)
       LAYER_RC=$?
@@ -223,11 +281,28 @@ else
       fi
       unset _g6_reason_from_out
     else
-      # The checker is missing, so the dimension is unmeasured — say so rather
-      # than letting the gate look like it covered layers.
-      GATE_6_LAYER_STATUS="WARN"
-      GATE_6_LAYER_REASON="layer_checker_missing"
-      echo "     ⚠️  [WARN:LAYER_CHECKER_MISSING] gate-6-layers.sh not found — layer boundaries NOT checked."
+      # The checker is missing. Whether that is a WARN or a BLOCK depends on ONE
+      # question: did the project DECLARE a layer config?
+      #
+      #   declared   the repo promised layers it must uphold, and nothing can
+      #              measure them -> fail closed. Reporting SKIP here scored an
+      #              unmeasured dimension as a measured one, and the reason string
+      #              ("architecture_not_configured") was factually wrong about a
+      #              repo that had an architecture.yaml (#819).
+      #   not        nothing to check, so blocking every project that never
+      #              configured layers would make the gate unusable -- the
+      #              opposite error, and the one that teaches people to skip it.
+      if _g6_layers_declared; then
+        GATE_6_LAYER_STATUS="BLOCK"
+        GATE_6_STATUS="FAIL"
+        GATE_6_LAYER_REASON="layer_checker_missing_config_declared"
+        echo "     ❌ [BLOCK:LAYER_CHECKER_MISSING] layer config declared, but gate-6-layers.sh was not found."
+        echo "        Layers were NOT checked. A declared architecture has to be measured or refused."
+      else
+        GATE_6_LAYER_STATUS="WARN"
+        GATE_6_LAYER_REASON="layer_checker_missing"
+        echo "     ⚠️  [WARN:LAYER_CHECKER_MISSING] gate-6-layers.sh not found — layer boundaries NOT checked."
+      fi
     fi
     # GATE_6_LAYER_STATUS is the layer dimension's own verdict, and until now
     # nothing read it. `grep -c GATE_6_LAYER_STATUS` found 6 assignments and 0

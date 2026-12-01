@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.41.61.0] - 2026-12-01
+
+**仓库只要 vendored 了一部分 `githooks/`，全局安装的层检查器就彻底不可见——而报告说「架构未配置」。**
+
+project-first 解析让 `GATE_DIR` 指向消费仓那份**不完整**的 `githooks/`。`gate-6-entry.sh` 只在
+两处找 `gate-6-layers.sh`，从不查全局适配器目录，于是完整的全局安装被遮蔽：
+
+```
+⚠️ [WARN:LAYER_CHECKER_MISSING] gate-6-layers.sh not found — layer boundaries NOT checked.
+gate6_arch_boyscout.status = SKIP, reason = architecture_not_configured
+```
+
+而仓库根的 `architecture.yaml` 明明白白声明了层。**理由串还是错的**：架构有配置。
+
+### 两处独立缺陷，任一处单独存在它都在说谎
+
+1. **按目录停，而不是按文件回退**（与 #806 同根因）。现在每个候选点都针对**这个文件**探测，
+   所以一个目录可以赢得门禁套件、却输掉这一个文件。顺序：项目/vendored → 全局适配器 →
+   `GLOBAL_ADAPTER_DIR` → 仓库根 → 钩子自身目录。
+2. **缺检查器降级成 WARN/SKIP**。现在取决于**一个问题**：项目是否声明了层配置。
+   声明了就必须测量或被拒绝（fail-closed）；没声明才 WARN——否则每个没配层的项目都会被
+   误拦，那会教人直接跳过这个门禁。
+
+判断「是否声明」用的是检查器**自己的那个旋钮**（`$XP_GATE_LAYER_CONFIG`，默认
+`architecture.yaml`）。两边读同一个变量，才不会出现「门禁说未配置、检查器说有配置」。
+
+### 一条被我自己删掉的测试
+
+AC-819-03 原本断言「没有层配置时缺失检查器是 WARN 不是 BLOCK」。**这个断言不可满足**：
+没有架构配置时，Gate 6 在 `ARCHITECTURE CONFIG MISSING - COMMIT BLOCKED` 处就 `return 1`
+了，**根本走不到层检查**。断言的是一个门禁永远不可能处于的状态。
+
+写了两次、两次都红，才确认问题不在实现而在测试。删掉并留下说明，而不是调参数让它变绿。
+
 ## [0.41.60.0] - 2026-12-01
 
 **一套 1752 条全过、只在「装了自家钩子」的机器上失败的测试——因为它读到的是外层那次提交。**
