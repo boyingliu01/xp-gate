@@ -33,6 +33,14 @@ mkdir -p .xp-gate/modules
 # every new file by the same standard as product code -- correctly. A corpus is
 # DATA whose defects are the point, so it is materialised at setup and never
 # enters the repository as source.
+#
+# The parent directory is created HERE because a clean checkout has no src/: the fixture
+# ships only the files it needs, and the defect file is generated below. Without this the
+# redirect failed with "src/...: No such file or directory", setup exited non-zero, and the
+# runner reported the fixture as MISS "could not be materialised" -- a red nightly that read
+# as "the gate can no longer see this defect". Measured 2026-12-01: two of four fixtures were
+# in that state, so the corpus reported 2/4 while no gate had actually been asked.
+mkdir -p src
   cat > src/sample.ts <<'FIXTURE_EOF_SAMPLE'
   // @no-test-required: this file is defect-corpus DATA for tests/meta-gate (#867), not product code. Its content is the fixture; the "test" is the meta-gate runner asserting a gate still catches it.
   export function bigOne(events: string[]): { warnings: number; errors: number } {

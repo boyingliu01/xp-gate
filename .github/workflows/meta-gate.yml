@@ -53,7 +53,20 @@ jobs:
       - name: Run the defect corpus
         env:
           XP_GATE_NPX_PROBE: '0'
-        run: node tests/meta-gate/run.mjs
+        # The run writes the machine-readable verdict AND prints the human report
+        # from the SAME execution. Re-running the corpus in a later step (as the
+        # old `Upload the verdict` step did) produced an artifact describing a
+        # different run than the one that decided the job.
+        #
+        # `set +e` because a MISS is exactly the run whose per-fixture detail the
+        # history needs; the exit status is restored so a MISS still reddens the
+        # job. tee keeps the report visible in the log without swallowing it.
+        run: |
+          set +e
+          node tests/meta-gate/run.mjs --json > meta-gate-result.json
+          STATUS=$?
+          node tests/meta-gate/run.mjs --report < meta-gate-result.json
+          exit $STATUS
 
       - name: Audit that fail-open fixes grew the corpus
         # #897: running the corpus proves the defects ALREADY known are still
@@ -67,14 +80,27 @@ jobs:
         continue-on-error: true
         run: node tests/meta-gate/run.mjs --audit-corpus 120
 
-      - name: Upload the verdict
+      - name: Record the recall in the history
+        # #898: the run itself answers "did we catch them TODAY". The history file
+        # answers the question that matters: is recall DEGRADING, and which fixture
+        # started it. Without it, a gate that quietly stopped seeing a defect shows
+        # up only as 4/4 becoming 3/4 with no date and no name attached.
         if: always()
-        run: node tests/meta-gate/run.mjs --json > meta-gate-result.json || true
+        run: |
+          VERSION="$(cat VERSION | tr -d '[:space:]')"
+          node tests/meta-gate/history.mjs --append .meta-gate-history.jsonl \
+            --json meta-gate-result.json --version "$VERSION" || echo "⚠️ the run could not be recorded"
+
+      - name: Print the recall trend
+        if: always()
+        run: node tests/meta-gate/history.mjs --trend .meta-gate-history.jsonl || true
 
       - name: Keep the result
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: meta-gate-result
-          path: meta-gate-result.json
-          retention-days: 30
+          path: |
+            meta-gate-result.json
+            .meta-gate-history.jsonl
+          retention-days: 90

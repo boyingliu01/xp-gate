@@ -20,11 +20,42 @@ node tests/meta-gate/run.mjs --only 852          # one fixture (name or issue)
 node tests/meta-gate/run.mjs --json              # machine-readable
 node tests/meta-gate/run.mjs --self-test         # the judgement alone, no gates
 node tests/meta-gate/run.mjs --audit-corpus 120  # fail-open fixes that added no fixture
+node tests/meta-gate/run.mjs --report < result.json  # human report from a --json verdict
+
+# #898 — the trend, not just today's number
+node tests/meta-gate/history.mjs --append .meta-gate-history.jsonl --json result.json --version 0.41.55
+node tests/meta-gate/history.mjs --trend .meta-gate-history.jsonl
 ```
 
 `--self-test` exists because the runner's verdict logic is the one component
 whose regression would turn every fixture into a guaranteed pass. It runs first
 on CI, before any gate is executed.
+
+## RECALL AS A TREND (#898)
+
+A single run answers "did we catch them today". The question that matters is
+whether recall is **degrading**: a gate gets touched by a refactor, stops seeing
+the defect it was built for, and 4/4 becomes 3/4 with no date and no name
+attached, because the run that produced the number was thrown away when it
+finished.
+
+`history.mjs` appends one JSONL record per run — the same shape as
+`.quality-history.jsonl`, which tracks whether the gates *ran*; this tracks
+whether they still *see* anything.
+
+Two properties are load-bearing, and each has a test:
+
+- **The denominator is stored, not just the ratio.** The corpus grows by design
+  (#897), so `4/4` and `8/8` are the same ratio and opposite news. A record that
+  kept only the ratio cannot tell "added four fixtures" from "lost four".
+- **The answer is per fixture.** "recall fell by one" is not actionable;
+  "`03-extension-blind` went CAUGHT -> MISS on 2026-12-01" is. A fixture absent
+  from a later record is reported `DROPPED`, never forgotten — no longer measuring
+  something is not evidence that it was fixed.
+
+`--trend` exits 1 when a fixture regressed or is currently MISS, 2 when the
+history cannot be read at all. An unreadable line is counted and reported, never
+read as "no misses".
 
 ## THE RULE (#897): a fail-open fix ships its fixture in the same commit
 

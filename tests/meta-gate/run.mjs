@@ -370,13 +370,14 @@ function selfTest() {
 /**
  * Parse the command line.
  * @param {string[]} argv
- * @returns {{json: boolean, only: string|null, selfTest: boolean, audit: number|null}}
+ * @returns {{json: boolean, only: string|null, selfTest: boolean, audit: number|null, report: boolean}}
  */
 function parseArgs(argv) {
   const onlyIdx = argv.indexOf('--only');
   const auditIdx = argv.indexOf('--audit-corpus');
   return {
     selfTest: argv.includes('--self-test'),
+    report: argv.includes('--report'),
     json: argv.includes('--json'),
     only: onlyIdx >= 0 ? argv[onlyIdx + 1] ?? null : null,
     // #897: default window of commits to check, or null when not auditing.
@@ -594,10 +595,37 @@ function printReport(results) {
   }
 }
 
+/**
+ * Print a human report from a verdict file produced by `--json`.
+ *
+ * CI needs both shapes from ONE execution: the artifact for the history and the
+ * log line for the person reading it. Re-running the corpus to get the second one
+ * costs a full pass and, worse, can disagree with the first.
+ *
+ * @returns {number} exit code, matching the verdict's own MISS count
+ */
+function reportMode() {
+  let payload;
+  try {
+    payload = JSON.parse(readFileSync(0, 'utf8'));
+  } catch (error) {
+    console.error(`meta-gate: --report needs a --json verdict on stdin: ${String(error.message).slice(0, 200)}`);
+    return 2;
+  }
+  const cases = Array.isArray(payload?.cases) ? payload.cases : [];
+  if (cases.length === 0) {
+    console.error(`meta-gate: the verdict holds no fixtures${payload?.error ? `: ${payload.error}` : ''}`);
+    return 2;
+  }
+  printReport(cases);
+  return cases.filter((c) => !c.caught).length > 0 ? 1 : 0;
+}
+
 function main() {
-  const { json, only, selfTest: wantSelfTest, audit } = parseArgs(process.argv.slice(2));
+  const { json, only, selfTest: wantSelfTest, audit, report } = parseArgs(process.argv.slice(2));
   if (wantSelfTest) return selfTest();
   if (audit !== null) return corpusAudit(audit);
+  if (report) return reportMode();
 
   let cases = loadCases();
   if (only) cases = cases.filter((c) => c.name.includes(only) || c.issue.includes(only));
