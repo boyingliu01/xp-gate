@@ -276,3 +276,45 @@ jobs:
               --notes-file "$NOTES_FILE" \
               --latest
           fi
+
+  # ─── Registry sync verification (#899) ──────────────────────────────────
+  #
+  # `npm publish` verifies the registry it WROTE TO. Nothing verified the mirror,
+  # so 0.40.x could be fully published — release, tag, tarball — while
+  # registry.npmmirror.com stayed on 0.39.1. A user whose .npmrc points at the
+  # mirror then installs the OLD build while every check here is green, and the
+  # difference presents as a product defect rather than as a publish problem.
+  #
+  # Not a gate on the release: it runs AFTER publishing, and a mirror is expected
+  # to trail by minutes to hours. What it must never do is stay quiet, so the
+  # table is printed either way and the job goes red only for the states that are
+  # not a delay (mirror AHEAD of the published version, never synced, or a lookup
+  # that produced no answer at all — "could not check" is not "in sync").
+  verify-registry-sync:
+    needs: [publish-cli]
+    if: always() && needs.publish-cli.result != 'cancelled'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Compare official registry against the mirror
+        run: |
+          # The mirror lags for a while after a publish; `--require-synced` would
+          # red the job on a normal propagation delay and train people to ignore
+          # it. Absent / ahead / unknown still fail.
+          node scripts/registry-sync-check.cjs
+
+      - name: Record the comparison
+        if: always()
+        run: |
+          {
+            echo "### Registry sync"
+            echo ""
+            echo '```'
+            node scripts/registry-sync-check.cjs || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
