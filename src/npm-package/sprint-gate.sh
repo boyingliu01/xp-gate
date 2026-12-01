@@ -219,7 +219,28 @@ read_sprint_age_days() {
   if [ -z "$started" ] || [ "$started" = "null" ]; then
     started=$(json_extract "$SPRINT_STATE_JSON" '.updated_at // ""' 2>/dev/null || echo "")
   fi
-  # Portable ISO-8601 -> epoch. GNU date first, BSD date second, node last.
+  # #865: last resort is the state file's own mtime. Without it, a state file
+  # written before started_at existed reports "age unknown" forever -- and the
+  # measured case was a sprint untouched for over a year whose age could not be
+  # computed from the file that had been sitting there unmodified the whole time.
+  #
+  # mtime is a LOWER bound on idleness, not an exact start: an edit to the file
+  # resets it. That is the honest reading -- "nothing has touched this sprint's
+  # state since then" -- and it is strictly better than "unknown".
+  if [ -z "$started" ] || [ "$started" = "null" ]; then
+    local mtime_epoch now_epoch
+    mtime_epoch=$(stat -c %Y "$SPRINT_STATE_JSON" 2>/dev/null || stat -f %m "$SPRINT_STATE_JSON" 2>/dev/null || echo "")
+    now_epoch=$(date +%s 2>/dev/null || echo "")
+    if [ -n "$mtime_epoch" ] && [ -n "$now_epoch" ] \
+       && [ "$mtime_epoch" -gt 0 ] 2>/dev/null && [ "$now_epoch" -gt 0 ] 2>/dev/null; then
+      echo $(( (now_epoch - mtime_epoch) / 86400 ))
+      return
+    fi
+    echo ""
+    return
+  fi
+  # Portable ISO-8601 -> epoch. GNU date first, BSD date second, node last; if
+  # all fail the age is unknown and the caller must not invent one.
   local epoch=""
   if [ -n "$started" ] && [ "$started" != "null" ]; then
     epoch=$(date -u -d "$started" +%s 2>/dev/null || true)
@@ -254,6 +275,20 @@ read_sprint_age_days() {
 # enough that the reported 12-day case is caught within two days of it firing.
 SPRINT_STALE_DAYS="${SPRINT_STALE_DAYS:-14}"
 
+# Whether the sprint looks abandoned (#551, reordered by #865).
+#
+# Sets SPRINT_AGE_DAYS as a side effect, because the caller reports it. Returns 0
+# when the sprint is stale, 1 otherwise -- including when the age is unknown, since
+# an unmeasurable sprint is not evidence of staleness.
+sprint_is_stale() {
+  SPRINT_STATUS=$(read_sprint_status)
+  SPRINT_AGE_DAYS=$(read_sprint_age_days)
+  [ "$SPRINT_STATUS" = "in_progress" ] || return 1
+  [ -n "$SPRINT_AGE_DAYS" ] || return 1
+  [ "$SPRINT_AGE_DAYS" -ge "$SPRINT_STALE_DAYS" ] 2>/dev/null || return 1
+  return 0
+}
+
 # --- Pre-commit mode ---
 if [ "$MODE" = "pre-commit" ]; then
   PHASE=$(read_phase)
@@ -270,14 +305,18 @@ if [ "$MODE" = "pre-commit" ]; then
 
   # Phase >= 1 means PLAN is completed — delphi-review must be APPROVED
   if [ "$PHASE" -ge 1 ] 2>/dev/null; then
-    # #865: staleness is judged BEFORE the approval check. Whether a sprint was
-    # abandoned has nothing to do with whether it was approved; judging it only
-    # after approval meant an abandoned sprint without a delphi file was hard-
-    # denied forever, and the STALE skip was unreachable for it.
-    SPRINT_STATUS=$(read_sprint_status)
-    SPRINT_AGE_DAYS=$(read_sprint_age_days)
-    if [ "$SPRINT_STATUS" = "in_progress" ] && [ -n "$SPRINT_AGE_DAYS" ] \
-       && [ "$SPRINT_AGE_DAYS" -ge "$SPRINT_STALE_DAYS" ] 2>/dev/null; then
+    # #865: staleness FIRST, before any approval check.
+    #
+    # This block used to sit after them, so it was only reachable when
+    # delphi-reviewed.json existed. A sprint abandoned a year ago but never
+    # approved therefore hit "delphi-review not APPROVED" and was DENIED -- the
+    # same hard block a sprint opened this morning gets. #551 had already fixed the
+    # opposite error (zombie reading as PASS); this is that fix's other side, and
+    # the `skip` it should give was unreachable between the two.
+    #
+    # Ordering is the whole fix: "nobody is driving this sprint" is a fact about
+    # the sprint, and it does not become false because an approval file is missing.
+    if sprint_is_stale; then
       echo "{\"decision\":\"skip\",\"reason\":\"STALE SPRINT: status=in_progress for ${SPRINT_AGE_DAYS} days (threshold ${SPRINT_STALE_DAYS}) — not certifying it. Finish it (sprint-flow close) or clear .sprint-state/sprint-state.json\"}"
       exit 0
     fi
@@ -307,8 +346,11 @@ if [ "$MODE" = "pre-commit" ]; then
       exit 1
     fi
 
-    # #551: a stale in_progress sprint was already handled above (before the
-    # approval check, #865). Reaching here means it is fresh or not in_progress.
+    # The staleness verdict was taken above, BEFORE the approval checks (#865).
+    # It is not repeated here: a second copy would be a second place to keep
+    # correct, and the reported defect was precisely this check living in the
+    # wrong spot.
+
     # All checks passed. Name the age so "validated" is not an unconditional
     # claim: a 29-day-old sprint under a 30-day threshold is a very different
     # situation from one opened today, and the log should say which it is.

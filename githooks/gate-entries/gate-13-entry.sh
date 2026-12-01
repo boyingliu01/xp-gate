@@ -555,7 +555,8 @@ generate_quality_report() {
     "gate12_file_hygiene": {
       "name": "File Hygiene Check",
       "status": "${GATE_12_STATUS:-WARN}",
-      "tool": "gate-12-file-hygiene.sh"
+      "tool": "gate-12-file-hygiene.sh",
+      "reason": "${GATE_12_DETAIL:-}"
     },
     "gate12b_mirror_parity": {
       "name": "Mirror Parity",

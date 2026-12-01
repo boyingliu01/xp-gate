@@ -87,7 +87,7 @@ setup() {
       _paths=$(printf %s "$STAGED_FILES" | tr "\n" "|")
       printf "%s\n" "$STAGED_FILES" | sed "s/^/:/" \
         | git cat-file --batch 2>/dev/null \
-        | awk -v paths="$_paths" -f "'"$SCANNER"'" 2>/dev/null
+        | LC_ALL=C awk -v paths="$_paths" -f "'"$SCANNER"'" 2>/dev/null
     ')
 
   echo "$out" | grep -q '^NOEOF: noeof.txt' || { echo "scanner missed EOF newline: $out"; return 1; }

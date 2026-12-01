@@ -983,7 +983,11 @@ else
               echo "   No related test files found, running full test suite..."
               TESTS_OUTPUT=$(run_without_git_context run_node_bin vitest vitest/vitest.mjs run --coverage 2>&1)
               TESTS_EXIT_CODE=$?
-              echo "$TESTS_OUTPUT" | head -60
+              # `head` closes the pipe and the WRITER takes SIGPIPE, which is why the
+              # pipeline can print "write error: Broken pipe" -- harmless in itself, but it
+              # made a passing suite look like a failure in the log. Printed with printf and
+              # a bounded slice instead, so nothing downstream can break the writer.
+              printf '%s\n' "$(printf '%s\n' "$TESTS_OUTPUT" | sed -n '1,60p')" 
               if [ "$TESTS_EXIT_CODE" -ne 0 ]; then
                 handle_test_failure "$TESTS_OUTPUT" "full test suite" || return 1
               else
@@ -1120,10 +1124,26 @@ else
         fi
       fi
     else
-      echo "✅ PASSED - Could not source ${CURRENT_LANG} adapter for tests, assuming none to run."
+      # #830: 'assuming none to run' is a GUESS made from a failure to load the
+      # adapter, and it was printed with a ✅ PASSED badge. A missing adapter is
+      # precisely the case where the project's tests are not being run -- the
+      # moment the verdict matters most -- so the honest label is SKIPPED with a
+      # reason.
+      #
+      # A DEDICATED flag, not TESTS_SKIPPED. TESTS_SKIPPED also suppresses the
+      # whole coverage stage (#312/#760), so reusing it here made an adapter that
+      # failed to LOAD erase a coverage measurement the project still had. The
+      # requirement is narrow: this arm may not claim PASS. Whether coverage is
+      # evaluated is decided by the coverage stage's own evidence rule.
+      echo "⏭️  SKIPPED - Could not source ${CURRENT_LANG} adapter for tests; NO tests were run."
+      TESTS_NOT_RUN=true
+      xp_gate_detail_append GATE_5_DETAIL "tests_not_run: ${CURRENT_LANG} adapter could not be sourced"
     fi
   else
-    echo "✅ PASSED - No ${CURRENT_LANG} adapter found for tests, assuming none to run."
+    # #830: same shape as the branch above -- no adapter means no test run.
+    echo "⏭️  SKIPPED - No ${CURRENT_LANG} adapter found for tests; NO tests were run."
+    TESTS_NOT_RUN=true
+    xp_gate_detail_append GATE_5_DETAIL "tests_not_run: no ${CURRENT_LANG} adapter installed"
   fi
   done  # end for CURRENT_LANG
 
@@ -2218,6 +2238,40 @@ else
   # here -- absence of a failure is not a pass" and the summary line one inch
   # below still read "Gate 5: Tests + Coverage  PASS (coverage: N/A%)". The
   # summary is what a reader keeps and what the journal records.
+  # #830: an arm that could not load or find an adapter ran NO tests. Left alone
+  # it reached the epilogue's "empty status means PASS" default and became a
+  # pass, which is the one thing the verdict contract forbids: the absence of a
+  # measurement scored as a clean one.
+  #
+  # Applied BEFORE the chain rather than inside it, because the epilogue's
+  # `elif [ -z "$GATE_5_STATUS" ]` adjacency is itself pinned by a test (the
+  # #554 regression guard). Setting the status here leaves that shape untouched
+  # and keeps the demotion visible at the point where the verdict is decided.
+  if [ "${TESTS_NOT_RUN:-false}" = "true" ] && [ -z "${GATE_5_STATUS:-}" ]; then
+    GATE_5_STATUS="SKIP"
+    xp_gate_detail_append GATE_5_DETAIL "tests_not_run: no adapter executed for this change set"
+  fi
+  # #800: TESTS_SKIPPED was consumed ONLY by the coverage stage, so an adapter
+  # that declined to run (no test runner installed) still let the epilogue's
+  # "empty status means PASS" default record a PASS. Measured 2026-11-29 on a
+  # repo with no vitest:
+  #
+  #     SKIP - No test runner installed locally (node_modules/.bin has no vitest or jest)
+  #     Gate 5: Tests + Coverage    PASS (coverage: N/A%)
+  #
+  # The body printed the skip and the report said pass -- the verdict channel
+  # dropped it. A skip is now carried into the gate's own status, with the
+  # adapter's own sentence as the reason instead of a bare SKIP.
+  #
+  # Guarded on an EMPTY status so a language that really measured something
+  # still speaks for the gate: this demotes the silent default, it does not
+  # overwrite a verdict.
+  if [ "${TESTS_SKIPPED:-false}" = "true" ] && [ "${TESTS_RAN_ANY:-false}" != "true" ] \
+     && [ -z "${GATE_5_STATUS:-}" ]; then
+    GATE_5_STATUS="SKIP"
+    xp_gate_detail_append GATE_5_DETAIL "tests_skipped: no test runner produced a result for this change set"
+  fi
+
   if [ -n "${DELEGATED_LANGS:-}" ]; then
     GATE_5_STATUS="SKIP"
     # Pass ONLY the new fragment. This used to re-prepend the existing detail

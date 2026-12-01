@@ -24,6 +24,16 @@
 # stop: see scripts/wrap-gate-entries.cjs for why the two are equivalent
 # here, and why sub-shell exits are deliberately left as `exit`.
 gate_6_run() {
+# #852: reset the layer verdict channel. These are plain globals, not `local`,
+# so a second invocation in the same shell inherits the first one's values --
+# and the reason extraction below is a default (`${VAR:-...}`), which keeps a
+# stale value instead of reading the fresh checker output. Every BATS case that
+# reuses a fixture and any retry in the hook itself would report the previous
+# run's reason. Clearing at entry makes each call's verdict its own.
+GATE_6_LAYER_STATUS=""
+GATE_6_LAYER_REASON=""
+GATE_6_LAYER_CRASHED=0
+GATE_6_LAYERS_WARNED=0
 # Shared verdict rules: strongest verdict wins, details append.
 _GATE_STATUS_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd)/gate-status.sh"
 if [ -r "$_GATE_STATUS_LIB" ]; then
@@ -200,7 +210,18 @@ else
           GATE_6_LAYER_CRASHED=1
           ;;
       esac
-      GATE_6_LAYER_REASON=${GATE_6_LAYER_REASON:-$(printf '%s\n' "$LAYER_OUT" | sed -n 's/^ *reason: *//p' | head -1)}
+      # #852: capture the checker's OWN reason before falling back. The
+      # `${VAR:-...}` form below is a default, not an assignment -- it keeps
+      # whatever value the variable already held. gate_6_run() is a function and
+      # these are not `local`, so on the SECOND call in one shell (every BATS
+      # case that reuses the fixture, and the hook itself after any retry) the
+      # reason from the previous run won, and a fresh BLOCK was reported under
+      # the old reason. Clearing it first makes each call's reason its own.
+      _g6_reason_from_out=$(printf '%s\n' "$LAYER_OUT" | sed -n 's/^ *reason: *//p' | head -1)
+      if [ -n "$_g6_reason_from_out" ]; then
+        GATE_6_LAYER_REASON="$_g6_reason_from_out"
+      fi
+      unset _g6_reason_from_out
     else
       # The checker is missing, so the dimension is unmeasured — say so rather
       # than letting the gate look like it covered layers.
@@ -621,6 +642,25 @@ CSARCHPROJ
         fi
       done
     fi
+    # #852: GATE_6_LAYERS_UNCHECKED means "archlint's generic pass measured no
+    # layers", which is true whenever a config exists. It is NOT a statement
+    # about whether OUR checker measured them -- and the stamp above lands
+    # before this point, so a real, measured layer BLOCK was recorded as
+    # "layers_config_not_enforced" (reason) while the status was FAIL. The
+    # person reading the report then saw "unmeasured config" for a violation
+    # that had just been detected and printed.
+    #
+    # The checker's own reason wins whenever there is one. Only the languages
+    # still carrying the placeholder are rewritten; a more specific reason set
+    # by a language arm (tool missing, tests failed) is left alone, which is the
+    # same `-z` rule the block above uses.
+    if [ -n "${GATE_6_LAYER_REASON:-}" ] && [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
+      for _g6_lang in $PROJECT_LANGS; do
+        if [ "${GATE_6_REASON_BY_LANG[$_g6_lang]:-}" = "layers_config_not_enforced" ]; then
+          GATE_6_REASON_BY_LANG["$_g6_lang"]="$GATE_6_LAYER_REASON"
+        fi
+      done
+    fi
     for _g6_lang in $PROJECT_LANGS; do
       _g6_r=""
       if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
@@ -752,11 +792,23 @@ else
     # governed by Mirror Parity in CI, which compares content rather than
     # re-linting it. (See the same exclusion in adapters/powershell.sh.)
     MIRROR_EXCLUDE="$MIRROR_PATH_FILTER"
+    # The mutation corpus is DEFECT DATA, not product code: every fixture under
+    # tests/meta-gate/corpus/ carries the violation a gate is being asked to catch.
+    # Boy Scout requires zero warnings from new files, which those files cannot
+    # satisfy by construction -- a corpus with none would test nothing. Excluded here
+    # as well as in the CI workflow so the two surfaces agree about the population.
+    #
+    # A SEPARATE variable, not appended to MIRROR_EXCLUDE: that name means "the
+    # mirrored tree" everywhere else, and issue-510 pins it to exactly
+    # $MIRROR_PATH_FILTER because two definitions of the mirror prefix is the defect
+    # it was filed for. Adding a second concern to the same variable would have
+    # re-opened that.
+    CORPUS_EXCLUDE='^tests/meta-gate/corpus/'
     # filter_project_paths also removes dependencies and build output (#649):
     # a staged node_modules/ or dist/ file is not budgetable project code, and
     # entering it in the Boy Scout baseline would budget a path nobody edits.
-    NEW_FILES=$(git diff --cached --name-only --diff-filter=A | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | tr '\n' ' ')
-    MODIFIED_FILES=$(git diff --cached --name-only --diff-filter=M | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | tr '\n' ' ')
+    NEW_FILES=$(git diff --cached --name-only --diff-filter=A | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | grep -Ev "$CORPUS_EXCLUDE" | tr '\n' ' ')
+    MODIFIED_FILES=$(git diff --cached --name-only --diff-filter=M | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | grep -Ev "$CORPUS_EXCLUDE" | tr '\n' ' ')
     
     if [ -z "$NEW_FILES" ] && [ -z "$MODIFIED_FILES" ]; then
       echo "     ✅ No new or modified files to check."
@@ -837,7 +889,45 @@ fi
 record_gate_audit "gate-6" "architecture-boy-scout" "$GATE_6_STATUS" "${BS_BLOCKED:-0}" "$GATE_6_START" "${GATE_6_DETAIL:-${GATE_6_REASON:-}}"
 
 # ============================================================================
-  return 0
+# THE RETURN VALUE MUST AGREE WITH THE VERDICT (#852)
+#
+# This function used to end with an unconditional `return 0`. The driver blocks
+# on the RETURN, not on GATE_6_STATUS, so every FAIL decided by an inner branch
+# was recorded correctly and then discarded:
+#
+#     measured 2026-11-29, forbiddenImports violation, XP_GATE_ONLY_GATE=6
+#       stdout : ❌ BLOCKED - 1 new layer violation(s) (of 1 total)
+#       report : Gate 6: Architecture + Boy Scout   FAIL
+#       rc     : 0      <- the commit was CREATED
+#
+# The layer case is the one that reached the journal in a reportable shape, but
+# the bug is not specific to layers: any `GATE_6_STATUS="FAIL"` set by any arm
+# was overridden by this single line. Deriving the return from the status is the
+# only form that cannot be bypassed by adding a new arm.
+#
+# WARN and SKIP still return 0 -- they are not blocks, and returning non-zero
+# would stop the chain for a gate that merely declined to measure something.
+# The mapping lives here, once, instead of being restated per arm.
+# The blocking states are ENUMERATED. Delphi round-1 (two experts) flagged that
+# `*) return 0` made every FUTURE status non-blocking by default: a new status
+# that should block, or a typo in an existing assignment, would silently reopen
+# the fail-open this change closed. Enumerating means adding a status cannot pass
+# silently -- the unrecognised arm below BLOCKS instead of assuming safety.
+case "$GATE_6_STATUS" in
+  FAIL) return 1 ;;
+  PASS|WARN|SKIP) return 0 ;;
+  # FAIL CLOSED. Two of three seats in Delphi payload-A round 5 argued this
+  # independently, and they were right: the four statuses this file can produce are
+  # enumerated above, so an unrecognised value means the verdict channel and the
+  # mapping have DIVERGED. Waving that through with a warning restores the very
+  # fail-open #852 closed, for every status somebody adds later.
+  #
+  # The warning that returned 0 was the dangerous shape: it reads as diligence and
+  # behaves as a pass.
+  *) echo "     ❌ [BLOCK:UNRECOGNISED_STATUS] Gate 6 produced status '${GATE_6_STATUS}' — not a known verdict."
+     echo "        The gate and its status mapping have diverged; refusing to score this run as clean."
+     return 1 ;;
+esac
 }
 
 

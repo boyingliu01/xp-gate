@@ -8,10 +8,18 @@ setup() {
   # then fails against an empty harness rather than a coverage verdict.
   HOOK_PATH="$BATS_TEST_DIRNAME/../gate-entries/gate-5-entry.sh"
   cd "$TEST_DIR" || return 1
-  mkdir -p coverage
+  mkdir -p coverage tests
   cat > coverage/coverage-summary.json <<'JSON'
 {"total":{"lines":{"pct":1.26}}}
 JSON
+  # #806 G5a: a repository with NO Pester tests cannot produce coverage.xml, so the
+  # gate reports "no Pester tests in this project" and SKIPs before ever reading the
+  # report -- measured: every case below then failed on a missing "PowerShell
+  # coverage: N%" line, against a gate that had correctly declined to measure.
+  #
+  # The fixture therefore carries the marker the detection keys on. It is not run
+  # (Pester is not invoked here); it exists so the arm under test is reachable.
+  printf 'Describe "fixture" { It "is a marker" { 1 | Should -Be 1 } }\n' > tests/Fixture.Tests.ps1
 }
 
 teardown() {
@@ -32,13 +40,10 @@ extract_stage2_harness() {
     # wrapped in a function and CALLED. Running it as a bare script makes
     # `return 1` a bash error that exits 0, which would silently turn every
     # BLOCK assertion below into a pass.
-    printf '%s
-' 'stage2_arm() {'
+    printf '%s\n' 'stage2_arm() {'
     sed -n '/^  case "$CURRENT_LANG" in$/,/^  esac$/p' "$HOOK_PATH"
-    printf '%s
-' '}'
-    printf '%s
-' 'stage2_arm'
+    printf '%s\n' '}'
+    printf '%s\n' 'stage2_arm'
   } > "$harness"
   chmod +x "$harness"
   printf '%s\n' "$harness"

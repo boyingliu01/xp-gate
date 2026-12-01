@@ -7204,3 +7204,536 @@ specification:
         - id: AC-BADGE-03
           criteria: README 已含徽章图片 URL 或完整 Markdown 时不重复提供；仅在正文提及仓库（如致谢、回链）不算已有徽章
           test_type: unit
+
+    # ============================================================
+    # REQ-785: Gate 6 层配置接受 block 风格列表（allowedImports/forbiddenImports）
+    # ============================================================
+    - id: REQ-785
+      description: Gate 6 层配置接受 block 风格列表（allowedImports/forbiddenImports）
+      priority: high
+      acceptance_criteria:
+        - id: AC-785-01
+          criteria: block 风格 allowedImports 允许所列层
+          test_type: unit
+        - id: AC-785-02
+          criteria: block 风格 forbiddenImports 仍拒绝所列层
+          test_type: unit
+        - id: AC-785-03
+          criteria: flow 风格行为不变（反空转）
+          test_type: unit
+        - id: AC-785-04
+          criteria: 空 block 列表仍不放行任何导入（fail-closed）
+          test_type: unit
+        - id: AC-785-05
+          criteria: 一个未识别键下的条目不会并入上一个列表
+          test_type: unit
+        - id: AC-785-06
+          criteria: 嵌套 map 跟在 block 列表之后不影响该列表
+          test_type: unit
+        - id: AC-785-07
+          criteria: 嵌套在其它键下的条目不泄漏进导入列表
+          test_type: unit
+        - id: AC-785-08
+          criteria: 各层的 block 列表互不串层
+          test_type: unit
+    # ============================================================
+    # REQ-800: 门禁未测量任何内容时不得记 PASS
+    # ============================================================
+    - id: REQ-800
+      description: 门禁未测量任何内容时不得记 PASS
+      priority: critical
+      acceptance_criteria:
+        - id: AC-800-01
+          criteria: 被跳过的测试运行记录 SKIP，绝不落到 PASS 默认值
+          test_type: unit
+        - id: AC-800-02
+          criteria: 降级后的判定携带原因
+          test_type: unit
+        - id: AC-800-03
+          criteria: 真实通过的运行仍记录 PASS（反空转）
+          test_type: unit
+
+    # ============================================================
+    # REQ-820: TypeScript 门禁必须被告知本次请求的扫描范围（--all 与 commit 不同）
+    # ============================================================
+    - id: REQ-820
+      description: TypeScript 门禁必须被告知本次请求的扫描范围（--all 与 commit 不同）
+      priority: high
+      acceptance_criteria:
+        - id: AC-820-01
+          criteria: --all 以 GATE_SCOPE=all 传给 TS 模块
+          test_type: unit
+        - id: AC-820-02
+          criteria: commit 范围传 diff，不静默省略
+          test_type: unit
+        - id: AC-820-03
+          criteria: 调用方环境被保留（PATH/HOME/XP_*）
+          test_type: unit
+        - id: AC-820-04
+          criteria: 调用方显式给出的 scope 不被覆盖
+          test_type: unit
+        - id: AC-820-05
+          criteria: 传 opts 的 handler 必须声明该参数
+          test_type: unit
+        - id: AC-820-06
+          criteria: 空 scope 不被当作决策转发
+          test_type: unit
+        - id: AC-820-07
+          criteria: 未识别的 scope 值不原样转发
+          test_type: unit
+    # ============================================================
+    # REQ-830: 测试适配器缺失或无法 source 时不得报 PASSED
+    # ============================================================
+    - id: REQ-830
+      description: 测试适配器缺失或无法 source 时不得报 PASSED
+      priority: critical
+      acceptance_criteria:
+        - id: AC-830-01
+          criteria: 无法 source 适配器记录 SKIP 并带原因
+          test_type: unit
+        - id: AC-830-02
+          criteria: 适配器缺失记录 SKIP 并带原因
+          test_type: unit
+        - id: AC-830-03
+          criteria: 两条分支的输出中不得出现 PASSED
+          test_type: unit
+        - id: AC-830-04
+          criteria: 真实通过的测试仍报 PASSED（反空转）
+          test_type: unit
+        - id: AC-830-05
+          criteria: 专用标志不抑制覆盖率阶段
+          test_type: unit
+    # ============================================================
+    # REQ-831: lcov 覆盖率以整数返回，100% 不再被当作「无法确定」
+    # ============================================================
+    - id: REQ-831
+      description: lcov 覆盖率以整数返回，100% 不再被当作「无法确定」
+      priority: critical
+      acceptance_criteria:
+        - id: AC-831-01
+          criteria: 100% 覆盖解析为 100
+          test_type: unit
+        - id: AC-831-02
+          criteria: 解析结果可通过门禁自身的整数比较
+          test_type: unit
+        - id: AC-831-03
+          criteria: 85.5% 截断为 85 且仍参与比较（反空转）
+          test_type: unit
+        - id: AC-831-04
+          criteria: 实测 0% 仍是数据而非缺失
+          test_type: unit
+        - id: AC-831-05
+          criteria: lcov 文件缺失仍报 0 而非错误
+          test_type: unit
+
+    # ============================================================
+    # REQ-838: 无法运行的 YAML 校验器不得把文件判为有效
+    # ============================================================
+    - id: REQ-838
+      description: 无法运行的 YAML 校验器不得把文件判为有效
+      priority: critical
+      acceptance_criteria:
+        - id: AC-838-01
+          criteria: 校验器无法运行时不是通过
+          test_type: unit
+        - id: AC-838-02
+          criteria: 汇总不把未校验的文件计为已校验
+          test_type: unit
+        - id: AC-838-03
+          criteria: 可用的校验器仍放过干净 YAML（反空转）
+          test_type: unit
+        - id: AC-838-04
+          criteria: 可用的校验器仍拦住坏 YAML（反空转）
+          test_type: unit
+        - id: AC-838-05
+          criteria: 成功的校验器不因写 stderr 而被判失败
+          test_type: unit
+    # ============================================================
+    # REQ-852: Gate 6 层检查 BLOCK 必须阻断提交并说明原因
+    # ============================================================
+    - id: REQ-852
+      description: Gate 6 层检查 BLOCK 必须阻断提交并说明原因
+      priority: critical
+      acceptance_criteria:
+        - id: AC-852-01
+          criteria: 层违规使 Gate 6 返回非零（驱动层据此阻断）
+          test_type: integration
+        - id: AC-852-02
+          criteria: 被拦下的层判定记录为 FAIL
+          test_type: integration
+        - id: AC-852-03
+          criteria: 记录的原因指向层失败，而非配置未测量
+          test_type: integration
+        - id: AC-852-04
+          criteria: 干净的层树仍返回 0（反空转）
+          test_type: integration
+        - id: AC-852-05
+          criteria: 未识别的状态不是静默非阻断
+          test_type: unit
+    # ============================================================
+    # REQ-862: 层 pattern 命名单个文件时该文件参与分类与判定
+    # ============================================================
+    - id: REQ-862
+      description: 层 pattern 命名单个文件时该文件参与分类与判定
+      priority: high
+      acceptance_criteria:
+        - id: AC-862-01
+          criteria: 跨文件级边界的导入构成违规
+          test_type: unit
+        - id: AC-862-02
+          criteria: 被允许的文件级边不构成违规（反空转）
+          test_type: unit
+        - id: AC-862-03
+          criteria: 目录 pattern 行为不变（反空转）
+          test_type: unit
+
+    # ============================================================
+    # REQ-863: Gate 12 的 EOF 换行检查按字节而非字符计数
+    # ============================================================
+    - id: REQ-863
+      description: Gate 12 的 EOF 换行检查按字节而非字符计数
+      priority: high
+      acceptance_criteria:
+        - id: AC-863-01
+          criteria: 以换行结尾的非 ASCII 文件不被报告
+          test_type: unit
+        - id: AC-863-02
+          criteria: 确实缺少换行的非 ASCII 文件仍被报告
+          test_type: unit
+        - id: AC-863-03
+          criteria: 纯 ASCII 行为不变（反空转）
+          test_type: unit
+        - id: AC-863-04
+          criteria: 字符语言环境下扫描器拒绝运行而非猜错
+          test_type: unit
+        - id: AC-863-05
+          criteria: 真实门禁调用是字节导向的
+          test_type: unit
+        - id: AC-863-06
+          criteria: 拒绝运行的扫描器不读作「无发现」
+          test_type: unit
+        - id: AC-863-07
+          criteria: 扫描器失败报告先于所有 PASS 路径
+          test_type: unit
+    # ============================================================
+    # REQ-867: meta-gate：以缺陷语料证明门禁仍能看见它该看见的缺陷
+    # ============================================================
+    - id: REQ-867
+      description: meta-gate：以缺陷语料证明门禁仍能看见它该看见的缺陷
+      priority: critical
+      acceptance_criteria:
+        - id: AC-867-01
+          criteria: 语料覆盖全部已声明的 fail-open 缺陷类
+          test_type: integration
+        - id: AC-867-02
+          criteria: 必须阻断的 fixture 报 PASS 即判 MISS
+          test_type: unit
+        - id: AC-867-03
+          criteria: 无原因的 SKIP 判 MISS，有原因的判 CAUGHT
+          test_type: unit
+        - id: AC-867-04
+          criteria: 记录 FAIL 但钩子退出 0 判 MISS（#852 形态）
+          test_type: unit
+        - id: AC-867-05
+          criteria: 带非零告警数的 PASS 判 CAUGHT
+          test_type: unit
+
+    # ============================================================
+    # REQ-870: 非 ASCII 路径从 git 到扫描器全程保持为路径
+    # ============================================================
+    - id: REQ-870
+      description: 非 ASCII 路径从 git 到扫描器全程保持为路径
+      priority: critical
+      acceptance_criteria:
+        - id: AC-870-01
+          criteria: 门禁链在运行前协商不转义路径
+          test_type: integration
+        - id: AC-870-02
+          criteria: 非 ASCII 暂存路径以真实路径抵达门禁体
+          test_type: integration
+        - id: AC-870-03
+          criteria: 仅含 ASCII 的变更不受影响（反空转）
+          test_type: unit
+
+    # ============================================================
+    # REQ-866: SKIP 与 passed 的互斥必须被断言，而不只是被存储
+    # ============================================================
+    - id: REQ-866
+      description: 记录为 SKIP 的行不得同时声称通过，且该矛盾可被回放发现
+      priority: high
+      acceptance_criteria:
+        - id: AC-866-01
+          criteria: SKIP 且 passed=true 的行被报告为违规并带上位置
+          test_type: unit
+        - id: AC-866-02
+          criteria: 干净日志产生零违规（反空转）
+          test_type: unit
+        - id: AC-866-03
+          criteria: 缺少 gate_status 的历史行不被指控
+          test_type: unit
+        - id: AC-866-04
+          criteria: 回放按门禁分组并按条数降序
+          test_type: unit
+        - id: AC-866-05
+          criteria: 日志不存在时报告 0 而非抛错
+          test_type: unit
+
+    # ============================================================
+    # REQ-851: Gate 12 的 WARN 必须在报告里说明原因
+    # ============================================================
+    - id: REQ-851
+      description: 质量报告的 gate-12 对象必须携带触发的卫生规则，而非只有状态与工具名
+      priority: high
+      acceptance_criteria:
+        - id: AC-851-01
+          criteria: 报告的 gate-12 对象含 reason 字段且由 GATE_12_DETAIL 供给
+          test_type: unit
+        - id: AC-851-02
+          criteria: status 仍来自 GATE_12_STATUS（反空转，防止硬编码 WARN）
+          test_type: unit
+
+    # ============================================================
+    # REQ-879: Anthropic 密钥必须是发现（且该能力被钉住）
+    # ============================================================
+    - id: REQ-879
+      description: gitleaks 必须把 Anthropic API 密钥报为发现，且既有规则不因此失效
+      priority: critical
+      acceptance_criteria:
+        - id: AC-879-01
+          criteria: 磁盘上的 Anthropic 密钥被报告，issue 报告的形状也在覆盖范围内
+          test_type: integration
+        - id: AC-879-02
+          criteria: 仅提到前缀的正文不被误报（反空转）
+          test_type: integration
+        - id: AC-879-03
+          criteria: 既有内置规则仍然触发
+          test_type: integration
+
+    # ============================================================
+    # REQ-845: 没有 wc-java-lint 时，legacy Java 分析不得评价未暂存的文件
+    # ============================================================
+    - id: REQ-845
+      description: legacy Java 静态分析（checkstyle/pmd）在无暂存 .java 时不得运行
+      priority: high
+      acceptance_criteria:
+        - id: AC-845-01
+          criteria: 仅暂存文档时不调用 Java 引擎
+          test_type: integration
+        - id: AC-845-02
+          criteria: 暂存 .java 时引擎仍然运行并阻断（反空转）
+          test_type: integration
+        - id: AC-845-03
+          criteria: 扣留判定时打印 SKIP 并说明原因与范围
+          test_type: integration
+
+    # ============================================================
+    # REQ-841: checkov 解析必须逐条搜索 PATH，而不是取最早的那个
+    # ============================================================
+    - id: REQ-841
+      description: IaC 门禁的 checkov 解析必须在 PATH 中寻找可用候选，而非受第一个同名文件遮蔽
+      priority: high
+      acceptance_criteria:
+        - id: AC-841-01
+          criteria: 位于 PATH 更早位置的不可用 shim 不遮蔽后面可用的 checkov
+          test_type: integration
+        - id: AC-841-02
+          criteria: 第一个可用候选仍然胜出（反空转）
+          test_type: integration
+        - id: AC-841-03
+          criteria: 无可候选时不选中任何路径
+          test_type: integration
+
+    # ============================================================
+    # REQ-860: Gate 3 必须读 lizard 的 length 列，而不是只读 CCN
+    # ============================================================
+    - id: REQ-860
+      description: 复杂度门禁必须采用 lizard 的完整阈值判据（CCN 或 length），而非只看 CCN
+      priority: high
+      acceptance_criteria:
+        - id: AC-860-01
+          criteria: 超过 lizard 长度阈值的函数被判为告警
+          test_type: unit
+        - id: AC-860-02
+          criteria: 普通函数不被误报（反空转）
+          test_type: unit
+        - id: AC-860-03
+          criteria: CCN 阈值仍然独立生效
+          test_type: unit
+
+    # ============================================================
+    # REQ-STRAY: 仓库根目录不得残留探测用的语言标记文件
+    # ============================================================
+    - id: REQ-STRAY
+      description: 仓库根目录的语言标记与单字母探测文件会把整个项目误判为另一种语言
+      priority: critical
+      acceptance_criteria:
+        - id: AC-STRAY-01
+          criteria: 根目录不存在外来的语言标记文件（go.mod 等）
+          test_type: unit
+        - id: AC-STRAY-02
+          criteria: 根目录不存在单字母探测源码文件
+          test_type: unit
+
+    # ============================================================
+    # REQ-894: CLI 按路径打开的 lib 模块必须真的被发布
+    # ============================================================
+    - id: REQ-894
+      description: bin/xp-gate.js 以路径引用的每个 lib/ 模块都必须出现在发布包中
+      priority: critical
+      acceptance_criteria:
+        - id: AC-894-01
+          criteria: CLI 打开的每个 lib 路径都在 npm pack 的文件清单里
+          test_type: integration
+        - id: AC-894-02
+          criteria: 文件清单读取正确（反空转，清单不能是空集）
+          test_type: integration
+
+    # ============================================================
+    # REQ-893: Gate UI 必须把「有答案的否定」与「没有答案」区分开
+    # ============================================================
+    - id: REQ-893
+      description: UI 检测器以退出码表达结论，钩子不得把非零退出当成「没有判定」
+      priority: high
+      acceptance_criteria:
+        - id: AC-893-01
+          criteria: 正文提到 tests/ui/ 不会让非 UI 推送被误判
+          test_type: unit
+        - id: AC-893-02
+          criteria: 非末行的 UI 文件仍被检出
+          test_type: unit
+        - id: AC-893-03
+          criteria: 真实 UI 路径在任意位置都被检出（反空转）
+          test_type: unit
+        - id: AC-893-04
+          criteria: 非零退出但输出了判定的检测器仍被视为给出答案
+          test_type: unit
+
+    # ============================================================
+    # REQ-859: test-layers 必须看见 src/ 之外、非 TS/JS 的测试
+    # ============================================================
+    - id: REQ-859
+      description: 测试层分析必须识别多种命名约定，并扫描 src/ 之外的测试目录与非 TS/JS 扩展名
+      priority: high
+      acceptance_criteria:
+        - id: AC-859-01
+          criteria: xunit .cs 测试文件被算作测试而非源码
+          test_type: unit
+        - id: AC-859-02
+          criteria: 测试目录下的文件即使没有命名标记也算测试，且形似目录不算
+          test_type: unit
+        - id: AC-859-03
+          criteria: Go/Python/Java/Ruby 的测试约定被识别
+          test_type: unit
+        - id: AC-859-04
+          criteria: 扫描器实际走到 src/ 之外的测试根，且仅有 src/ 的仓库不受影响
+          test_type: integration
+
+    # ============================================================
+    # REQ-865: 陈旧 sprint 的判定必须早于审批检查，并有 mtime 兜底
+    # ============================================================
+    - id: REQ-865
+      description: 僵尸 sprint 应被 SKIP 而非 DENY，且缺时间戳时以文件 mtime 估算年龄
+      priority: high
+      acceptance_criteria:
+        - id: AC-865-01
+          criteria: 无 delphi-reviewed.json 时陈旧 sprint 仍判 SKIP
+          test_type: integration
+        - id: AC-865-02
+          criteria: 新鲜但未审批的 sprint 仍判 DENY（反空转）
+          test_type: integration
+        - id: AC-865-03
+          criteria: 缺 started_at/updated_at 时以 mtime 计算年龄
+          test_type: integration
+
+    # ============================================================
+    # REQ-844: 席位连接失败必须给出可区分的阶段，且不泄漏提供方文本
+    # ============================================================
+    - id: REQ-844
+      description: delphi 外部位连接在响应前断开时，必须分类故障阶段且保持脱敏
+      priority: medium
+      acceptance_criteria:
+        - id: AC-844-01
+          criteria: 连接失败给出封闭词表内的 cause_stage
+          test_type: unit
+        - id: AC-844-02
+          criteria: 该分类不携带任何提供方文本（脱敏不变）
+          test_type: unit
+
+    # ============================================================
+    # REQ-844: 席位连接失败必须给出可区分的阶段，且不泄漏提供方文本
+    # ============================================================
+    - id: REQ-844
+      description: delphi 外部位连接在响应前断开时，必须分类故障阶段且保持脱敏
+      priority: medium
+      acceptance_criteria:
+        - id: AC-844-01
+          criteria: 连接失败给出封闭词表内的 cause_stage，且不同故障不塌缩为同一值
+          test_type: unit
+        - id: AC-844-02
+          criteria: 该分类不携带任何提供方文本（脱敏不变）
+          test_type: unit
+
+    # ============================================================
+    # REQ-875: 无人导入的模块必须被检出
+    # ============================================================
+    - id: REQ-875
+      description: 源码模块必须被其他模块导入或是已知入口，否则该模块在生产路径上从未执行
+      priority: high
+      acceptance_criteria:
+        - id: AC-875-01
+          criteria: 每个源模块都被导入或是入口点
+          test_type: integration
+        - id: AC-875-02
+          criteria: 遍历与引用扫描非空（反空转）
+          test_type: integration
+
+    # ============================================================
+    # REQ-880: 席位上无人读取的键必须被命名报告
+    # ============================================================
+    - id: REQ-880
+      description: delphi 配置中席位上的未读取键必须被点名为警告，已读取的键保持静默
+      priority: high
+      acceptance_criteria:
+        - id: AC-880-01
+          criteria: 未读取的席位键产生 unknown_seat_key:<role>.<key> 警告
+          test_type: unit
+        - id: AC-880-02
+          criteria: 已读取的键不产生警告（反空转）
+          test_type: unit
+        - id: AC-880-03
+          criteria: 未知键被报告但在内存中保留，便于读者定位
+          test_type: unit
+
+    # ============================================================
+    # REQ-840: 平台不存在的检查必须 SKIP，而不是 FAIL
+    # ============================================================
+    - id: REQ-840
+      description: doctor 的平台专属检查在平台未安装时必须报告 SKIP，未注册才报告 FAIL
+      priority: high
+      acceptance_criteria:
+        - id: AC-840-01
+          criteria: 无 OpenCode 配置目录时 TUI 注册检查为 SKIP 且不计入问题
+          test_type: unit
+        - id: AC-840-02
+          criteria: OpenCode 已安装但未注册 TUI 时仍为 FAIL（反空转）
+          test_type: unit
+        - id: AC-840-03
+          criteria: 已注册的 TUI 仍然 PASS
+          test_type: unit
+
+    # ============================================================
+    # REQ-839: doctor 注册的入口必须是发布包真实导出的
+    # ============================================================
+    - id: REQ-839
+      description: doctor 写入 tui.json 的插件入口必须能被发布包解析，旧版本写入的无效入口必须被报告
+      priority: critical
+      acceptance_criteria:
+        - id: AC-839-01
+          criteria: 注册的入口是发布包 exports 声明中的一项（或包名本身）
+          test_type: integration
+        - id: AC-839-02
+          criteria: 指向不存在 subpath 的旧注册被报告为 FAIL 并指名，而非判为 PASS
+          test_type: unit
+        - id: AC-839-03
+          criteria: 空的插件列表仍然 FAIL（反空转）
+          test_type: unit
