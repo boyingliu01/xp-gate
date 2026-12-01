@@ -70,6 +70,27 @@ if [ -n "$SPRINT_GATE_SCRIPT" ]; then
 
   if [ "$SPRINT_GATE_EXIT" -ne 0 ]; then
     GATE_11_STATUS="BLOCK"
+    # #806: a sprint gate that does not implement --pre-commit cannot ANSWER the question;
+    # it has not judged the commit. Reporting both cases as "sprint gate denied" told a
+    # consumer whose vendored copy only implements --pre-push that every commit violated
+    # sprint flow, and the echoed usage listing just `--pre-push` made the reader think
+    # they had mistyped the flag.
+    #
+    # It still BLOCKS. Refusing to block would let a stale copy silently switch the gate
+    # off -- the opposite failure, and the one this repository keeps fixing.
+    if printf '%s' "$SPRINT_GATE_OUTPUT" | grep -qiE 'usage:|unrecognized|unknown option|invalid option'; then
+      GATE_11_DETAIL="sprint-gate.sh does not support --pre-commit"
+      echo "❌ BLOCKED - Gate 11: Sprint Flow (${GATE_11_DETAIL})"
+      echo "     resolved: $SPRINT_GATE_SCRIPT"
+      echo "     That copy does not implement the mode Gate 11 calls, so it cannot answer a"
+      echo "     pre-commit question. This is NOT a sprint-state violation."
+      echo "     Project-first resolution prefers a repo-vendored githooks/sprint-gate.sh, so a"
+      echo "     stale vendored copy wins over the global one — update it, or remove it and"
+      echo "     run 'xp-gate doctor --sync-hooks'."
+      printf '%s\n' "$SPRINT_GATE_OUTPUT" | sed 's/^/     /'
+      record_gate_audit "gate-11" "sprint-flow" "$GATE_11_STATUS" "1" "$GATE_11_START" "$GATE_11_DETAIL"
+      return 1
+    fi
     echo "❌ BLOCKED - Gate 11: Sprint Flow (${SPRINT_GATE_DETAIL:-sprint gate denied})"
     printf '%s\n' "$SPRINT_GATE_OUTPUT" | sed 's/^/     /'
     record_gate_audit "gate-11" "sprint-flow" "$GATE_11_STATUS" "1" "$GATE_11_START" "${GATE_11_DETAIL:-}"

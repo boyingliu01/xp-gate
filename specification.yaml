@@ -8025,3 +8025,20 @@ specification:
         - id: AC-711-04
           criteria: doctor 对残留 native agent 报 WARN 而非静默 SKIP
           test_type: unit
+
+    # ============================================================
+    # REQ-806: sprint-gate 不认识 --pre-commit 时必须说明是模式问题
+    # ============================================================
+    - id: REQ-806
+      description: sprint-gate.sh 不支持 --pre-commit 时不得报告为 sprint 状态违规；必须点名解析到的副本
+      priority: high
+      acceptance_criteria:
+        - id: AC-806-11
+          criteria: 未知模式与 sprint 违规可区分
+          test_type: integration
+        - id: AC-806-12
+          criteria: 消息点名解析到的脚本与陈旧副本的可能性
+          test_type: integration
+        - id: AC-806-13
+          criteria: 真正的 sprint 违规仍然 BLOCK（反空转）
+          test_type: integration
