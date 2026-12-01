@@ -7672,3 +7672,17 @@ specification:
         - id: AC-844-02
           criteria: 该分类不携带任何提供方文本（脱敏不变）
           test_type: unit
+
+    # ============================================================
+    # REQ-875: 无人导入的模块必须被检出
+    # ============================================================
+    - id: REQ-875
+      description: 源码模块必须被其他模块导入或是已知入口，否则该模块在生产路径上从未执行
+      priority: high
+      acceptance_criteria:
+        - id: AC-875-01
+          criteria: 每个源模块都被导入或是入口点
+          test_type: integration
+        - id: AC-875-02
+          criteria: 遍历与引用扫描非空（反空转）
+          test_type: integration
