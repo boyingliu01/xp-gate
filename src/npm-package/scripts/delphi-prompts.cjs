@@ -78,5 +78,24 @@ const MODE_FOCUS_PROMPTS = {
   requirements: '\n\n本次评审聚焦需求陈述的完整性、一致性、可验收性和约束清晰度。',
 };
 
+/**
+ * Whether a mode's seats should be told about the repository tools.
+ *
+ * A requirements review judges what a spec SAYS, not what the code does, so
+ * telling that seat to `grep` before asserting invites it to review the wrong
+ * artifact and spends budget on guidance it cannot act on. A design review CAN
+ * cite existing code, so it keeps the guidance.
+ */
+const MODE_WANTS_TOOLS = {
+  design: true,
+  'code-walkthrough': true,
+  requirements: false,
+};
 
-module.exports = { SYSTEM_PROMPTS, MODE_FOCUS_PROMPTS, REPO_TOOL_GUIDANCE };
+/** The tool guidance for this mode, or an empty string when the mode needs none. */
+function toolGuidance(mode) {
+  return MODE_WANTS_TOOLS[mode] ? REPO_TOOL_GUIDANCE : '';
+}
+
+
+module.exports = { SYSTEM_PROMPTS, MODE_FOCUS_PROMPTS, REPO_TOOL_GUIDANCE, toolGuidance };

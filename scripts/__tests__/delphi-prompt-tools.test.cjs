@@ -15,7 +15,7 @@
  * @covers AC-DSH-016-03
  */
 
-const { SYSTEM_PROMPTS, REPO_TOOL_GUIDANCE } = require('../delphi-prompts.cjs');
+const { SYSTEM_PROMPTS, REPO_TOOL_GUIDANCE, toolGuidance } = require('../delphi-prompts.cjs');
 
 describe('席位 prompt 中的工具指引 (#REQ-DSH-016)', () => {
   it('指引点名三个工具，名字与 REPO_TOOLS 一致', () => {
@@ -43,5 +43,18 @@ describe('席位 prompt 中的工具指引 (#REQ-DSH-016)', () => {
 
   it('指引文案足够具体，不是占位符', () => {
     expect(REPO_TOOL_GUIDANCE.length).toBeGreaterThan(100);
+  });
+
+  it('只对会读代码的模式注入：requirements 评审不被告知 grep', () => {
+    // A requirements review judges what a spec SAYS. Telling that seat to grep
+    // before asserting invites it to review the wrong artifact, and spends its
+    // prompt budget on guidance it cannot act on.
+    expect(toolGuidance('requirements')).toBe('')
+    expect(toolGuidance('code-walkthrough')).toContain('read_file')
+    expect(toolGuidance('design')).toContain('read_file')
+  });
+
+  it('未知模式不注入，而不是默认注入', () => {
+    expect(toolGuidance('something-else')).toBe('')
   });
 });

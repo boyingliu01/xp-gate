@@ -82,7 +82,7 @@ function laterRoundPrompt(
     `${tally}\nApprovals: ${previous.approvals}/${previous.validCount} ` +
     `(threshold ${DEFAULT_THRESHOLD_PERCENT}%).\n\n` +
     `${addressed ? `What changed since the last round:\n${addressed}\n\n` : ""}` +
-    `${ledgerText}\n\n` +
+    `${ledgerText ? `${ledgerText}\n\n` : ""}` +
     `Re-examine the material and revise or hold your position.\n\n${subject}\n\n` +
     `Respond with <=300 words: "### Round assessment" (2-3 sentences), "### Remaining blocking ` +
     `issues" (table, or a single NONE row), "### VERDICT" followed by exactly APPROVED or ` +
