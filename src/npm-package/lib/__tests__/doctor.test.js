@@ -259,7 +259,7 @@ describe('doctor', () => {
 
   function ensureTuiRegistered() {
     fs.mkdirSync(path.dirname(tuiJsonPath()), { recursive: true });
-    fs.writeFileSync(tuiJsonPath(), JSON.stringify({ plugin: ['@boyingliu01/opencode-plugin/tui'] }, null, 2));
+    fs.writeFileSync(tuiJsonPath(), JSON.stringify({ plugin: ['@boyingliu01/opencode-plugin'] }, null, 2));
   }
 
   function setupLocalInstall() {
@@ -967,20 +967,20 @@ describe('doctor', () => {
 
   // === Check 9: TUI auto-registration (tui.json) ===
 
-  it('Check 9: PASS when tui.json has @boyingliu01/opencode-plugin/tui registered', async () => {
+  it('Check 9: PASS when tui.json registers the package root', async () => {
     setupLocalInstall();
     seedVersionCache();
     mockExecSuccess();
     // Create tui.json with the plugin registered
     fs.mkdirSync(path.dirname(tuiJsonPath()), { recursive: true });
-    fs.writeFileSync(tuiJsonPath(), JSON.stringify({ plugin: ['@boyingliu01/opencode-plugin/tui'] }, null, 2));
+    fs.writeFileSync(tuiJsonPath(), JSON.stringify({ plugin: ['@boyingliu01/opencode-plugin'] }, null, 2));
     const { doctor } = require('../doctor');
 
     const result = await doctor([]);
 
     expect(result).toBe(0);
     expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('@boyingliu01/opencode-plugin/tui registered')
+      expect.stringContaining('@boyingliu01/opencode-plugin registered')
     );
   });
 
@@ -1077,7 +1077,7 @@ describe('doctor', () => {
     // After fix, tui.json should exist with the plugin registered
     expect(fs.existsSync(tuiJsonPath())).toBe(true);
     const tui = JSON.parse(fs.readFileSync(tuiJsonPath(), 'utf8'));
-    expect(tui.plugin).toContain('@boyingliu01/opencode-plugin/tui');
+    expect(tui.plugin).toContain('@boyingliu01/opencode-plugin');
   });
 
   it('--fix: append to existing tui.json plugin array', async () => {
@@ -1093,7 +1093,7 @@ describe('doctor', () => {
     expect(result).toBe(0);
     const tui = JSON.parse(fs.readFileSync(tuiJsonPath(), 'utf8'));
     expect(tui.plugin).toContain('some-other-plugin');
-    expect(tui.plugin).toContain('@boyingliu01/opencode-plugin/tui');
+    expect(tui.plugin).toContain('@boyingliu01/opencode-plugin');
   });
 
   it('--fix: idempotent — does not duplicate entry when already registered', async () => {
@@ -1101,7 +1101,7 @@ describe('doctor', () => {
     seedVersionCache();
     mockExecSuccess();
     fs.mkdirSync(path.dirname(tuiJsonPath()), { recursive: true });
-    fs.writeFileSync(tuiJsonPath(), JSON.stringify({ plugin: ['@boyingliu01/opencode-plugin/tui'] }, null, 2));
+    fs.writeFileSync(tuiJsonPath(), JSON.stringify({ plugin: ['@boyingliu01/opencode-plugin'] }, null, 2));
     const { doctor } = require('../doctor');
 
     const result = await doctor(['--fix']);
@@ -1109,7 +1109,7 @@ describe('doctor', () => {
     expect(result).toBe(0);
     const tui = JSON.parse(fs.readFileSync(tuiJsonPath(), 'utf8'));
     // Should still have exactly one entry
-    expect(tui.plugin.filter(p => p === '@boyingliu01/opencode-plugin/tui').length).toBe(1);
+    expect(tui.plugin.filter(p => p === '@boyingliu01/opencode-plugin').length).toBe(1);
   });
 
   // === Issue #263 follow-up: Gate script detection ===

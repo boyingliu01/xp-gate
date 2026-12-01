@@ -101,7 +101,7 @@ test('AC-840-03: a registered TUI still passes', () => {
     fs.mkdirSync(path.join(home, '.config', 'opencode'), { recursive: true });
     fs.writeFileSync(
       path.join(home, '.config', 'opencode', 'tui.json'),
-      JSON.stringify({ plugin: ['@boyingliu01/opencode-plugin/tui'] }),
+      JSON.stringify({ plugin: ['@boyingliu01/opencode-plugin'] }),
     );
 
     const checks = [];
