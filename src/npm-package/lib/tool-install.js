@@ -54,6 +54,11 @@ function checkTool(toolName, checkCmd) {
   };
 
   try {
+    // Same reasoning as the install call below: the string reaches a shell (true),
+    // and it comes from a module-level literal in language-tools.js (also true).
+    // A taint analysis cannot see across the call boundary, so it reports the
+    // shape without the provenance.
+    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
     const result = execSync(`${checkCmd} ${nullRedir}`, execOpts);
     return { available: true, version: result.trim().split('\n')[0] };
   } catch {
@@ -133,6 +138,21 @@ function installTool(toolDef) {
 
   try {
     console.log(`Installing ${toolDef.name}: ${installCmd}`);
+    // semgrep javascript.lang.security.detect-child-process flags this as a
+    // command injection through `toolDef`, and the flag is CORRECT ABOUT THE
+    // SHAPE: the string reaches a shell. What makes it safe is where the string
+    // comes from, which a taint analysis cannot see across the call boundary.
+    //
+    // `toolDef` is one entry of GATE_CLI_TOOLS or LANGUAGE_REGISTRY in
+    // language-tools.js -- module-level literals in this repository, with no
+    // path from argv, config or the network. The only way to influence it is to
+    // edit the source and ship a new version, at which point there is no attacker
+    // and no victim.
+    //
+    // Suppressed at the call site rather than by relaxing the rule: the next
+    // `execSync` in this file may well be the real thing, and a file-wide ignore
+    // would hide it.
+    // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
     execSync(installCmd, execOpts);
     return { success: true, message: `${toolDef.name} installed successfully` };
   } catch (error) {
