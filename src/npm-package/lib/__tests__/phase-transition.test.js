@@ -1079,6 +1079,110 @@ describe('phase-transition', () => {
       expect(result.ok).toBe(true);
     });
 
+    // ------------------------------------------------------------------
+    // #834: the evidence gate bound spec_hash to the WHOLE root spec, so a
+    // sprint that legitimately scores against its own scope slice could never
+    // pass it -- a real PASS was forced to spend the `--skip-evidence` quota to
+    // work around a BINDING problem rather than a missing-evidence one. The
+    // same block also skipped validation silently when the root spec was absent.
+    // ------------------------------------------------------------------
+
+    const sha256 = (text) => require('crypto').createHash('sha256').update(text, 'utf8').digest('hex');
+
+    it('AC-834-01: spec_path selects the file whose hash is verified', () => {
+      const currentHead = createRepository(tmpDir, 'scoped specification');
+      createSprintState(tmpDir, 2);
+      // The root spec changed after the report was generated, but the sprint
+      // scored against its own slice, which did NOT change.
+      fs.writeFileSync(path.join(tmpDir, 'specification.yaml'), 'requirements:\n  - id: REQ-ROOT-NEW\n');
+      const scopeDir = path.join(tmpDir, '.sprint-state', 'phase-outputs');
+      fs.mkdirSync(scopeDir, { recursive: true });
+      const scope = 'requirements:\n  - id: REQ-M0L-01\n';
+      fs.writeFileSync(path.join(scopeDir, 'specification-m0l-scope.yaml'), scope);
+
+      writeAlignmentReport(tmpDir, {
+        alignment_status: 'PASS',
+        head_commit: currentHead,
+        spec_path: '.sprint-state/phase-outputs/specification-m0l-scope.yaml',
+        spec_hash: sha256(scope),
+        timestamp: new Date().toISOString(),
+      });
+      const result = validateEvidence(4, tmpDir);
+      expect(result.errors).toEqual([]);
+      expect(result.ok).toBe(true);
+    });
+
+    it('AC-834-02: a scoped report still BLOCKs when its own slice is stale', () => {
+      // The strength of the invariant must not weaken with the scope: binding to
+      // a different file is not the same as not binding.
+      const currentHead = createRepository(tmpDir, 'stale slice');
+      createSprintState(tmpDir, 2);
+      const scopeDir = path.join(tmpDir, '.sprint-state', 'phase-outputs');
+      fs.mkdirSync(scopeDir, { recursive: true });
+      fs.writeFileSync(path.join(scopeDir, 'scope.yaml'), 'requirements:\n  - id: REQ-CHANGED\n');
+
+      writeAlignmentReport(tmpDir, {
+        alignment_status: 'PASS',
+        head_commit: currentHead,
+        spec_path: '.sprint-state/phase-outputs/scope.yaml',
+        spec_hash: sha256('requirements:\n  - id: REQ-ORIGINAL\n'),
+        timestamp: new Date().toISOString(),
+      });
+      const result = validateEvidence(4, tmpDir);
+      expect(result.ok).toBe(false);
+      expect(result.errors.some(e => e.includes('scope.yaml'))).toBe(true);
+    });
+
+    it('AC-834-03: a named spec that is GONE is an error, not a silent skip', () => {
+      // Before: `if (fs.existsSync(specPath))` meant a renamed or absent root spec
+      // disabled the entire anti-staleness check with no output at all.
+      const currentHead = createRepository(tmpDir, 'spec renamed away');
+      createSprintState(tmpDir, 2);
+      writeAlignmentReport(tmpDir, {
+        alignment_status: 'PASS',
+        head_commit: currentHead,
+        spec_hash: sha256('anything'),
+        timestamp: new Date().toISOString(),
+      });
+      const result = validateEvidence(4, tmpDir);
+      expect(result.ok).toBe(false);
+      expect(result.errors.some(m => /does not exist/i.test(m))).toBe(true);
+    });
+
+    it('AC-834-03b: NO spec at all is a WARNING with a reason, never silence and never a block', () => {
+      // The defect was the SILENCE, not the absence: a project that keeps no
+      // specification.yaml is legitimate. What it may not do is look verified.
+      const currentHead = createRepository(tmpDir, 'no spec declared');
+      createSprintState(tmpDir, 2);
+      writeAlignmentReport(tmpDir, {
+        alignment_status: 'PASS',
+        head_commit: currentHead,
+        spec_hash: null,
+        timestamp: new Date().toISOString(),
+      });
+      const result = validateEvidence(4, tmpDir);
+      expect(result.ok).toBe(true);
+      expect(result.warnings.some(m => /NOT verified/i.test(m))).toBe(true);
+    });
+
+    it('AC-834-04: spec_path may not escape the repository', () => {
+      // The field is attacker-controlled evidence. It must not read an arbitrary
+      // path, or the hash check becomes a way to make the gate hash anything.
+      const currentHead = createRepository(tmpDir, 'escape attempt');
+      createSprintState(tmpDir, 2);
+      fs.writeFileSync(path.join(tmpDir, 'specification.yaml'), 'requirements:\n  - id: REQ-001\n');
+      writeAlignmentReport(tmpDir, {
+        alignment_status: 'PASS',
+        head_commit: currentHead,
+        spec_path: '../../etc/hostname',
+        spec_hash: sha256('x'),
+        timestamp: new Date().toISOString(),
+      });
+      const result = validateEvidence(4, tmpDir);
+      expect(result.ok).toBe(false);
+      expect(result.errors.some(e => /spec_path/.test(e))).toBe(true);
+    });
+
     it('BLOCKs when spec_hash does not match specification.yaml', () => {
       const currentHead = createRepository(tmpDir, 'stale specification');
       createSprintState(tmpDir, 2);

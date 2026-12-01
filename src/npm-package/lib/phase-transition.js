@@ -37,6 +37,7 @@ function formatDuration(seconds) {
 }
 const fs = require('fs');
 const crypto = require('crypto');
+const { checkSpecHash } = require('./spec-binding.js');
 const { execFileSync, execSync } = require('child_process');
 const { SprintStateManager } = require('./sprint-state-manager');
 
@@ -171,31 +172,12 @@ function validateRequirementsExpertEvidence(data) {
 }
 
 /**
- * Compute SHA-256 hash of a file's contents.
- * @param {string} filePath
- * @returns {string} hex digest
- */
-/**
- * SHA-256 of a file's contents.
+ * Parse an evidence timestamp, rejecting anything that is not a UTC ISO-8601
+ * instant on the stated date.
  *
- * A read failure must not look like a hash mismatch: "the spec changed" and "I
- * could not read the spec" send the operator to different places. Callers compare
- * this against a recorded hash, so an exception here surfaces as a crash rather
- * than as a silent "changed" verdict -- which is the right direction.
- *
- * @param {string} filePath
- * @returns {string}
+ * @param {string} timestamp
+ * @returns {Date|null}
  */
-function computeFileHash(filePath) {
-  let content;
-  try {
-    content = fs.readFileSync(filePath, 'utf8');
-  } catch (err) {
-    throw new Error(`cannot hash ${filePath}: ${err.message}`);
-  }
-  return crypto.createHash('sha256').update(content, 'utf8').digest('hex');
-}
-
 function parseEvidenceDate(timestamp) {
   if (typeof timestamp !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(timestamp)) {
     return null;
@@ -437,15 +419,16 @@ function checkPhaseSpecificEvidence(phase, fileName, data, projectDir, errors, w
   }
 
   if (phase === PHASE_VERIFY) {
-    // spec_hash check (only if specification.yaml exists)
-    const specPath = path.join(projectDir, 'specification.yaml');
-    if (fs.existsSync(specPath)) {
-      const expectedHash = computeFileHash(specPath);
-      if (data.spec_hash !== expectedHash) {
-        const msg = `${fileName}: spec_hash mismatch — specification.yaml has changed since report was generated`;
-        recordProblem(msg, errors, warnings, isLegacySprint);
-      }
-    }
+    // #834: the binding question lives in spec-binding.js -- see that module for
+    // why a scoped spec has to be expressible and why "no spec" is neither a
+    // silent skip nor a block.
+    checkSpecHash(
+      data,
+      fileName,
+      projectDir,
+      (msg) => recordProblem(msg, errors, warnings, isLegacySprint),
+      (msg) => warnings.push(msg),
+    );
   }
 
   if (phase === PHASE_DESIGN) {
