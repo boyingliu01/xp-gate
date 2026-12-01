@@ -8076,3 +8076,20 @@ specification:
         - id: AC-807-13
           criteria: 状态文件不可读时不静默放行
           test_type: integration
+
+    # ============================================================
+    # REQ-770: uninstall 不得把共享目录里的 .sh 都当成自己的
+    # ============================================================
+    - id: REQ-770
+      description: 共享 hooks 目录中的非 xp-gate .sh 文件必须保留；归属按身份而非扩展名判定
+      priority: high
+      acceptance_criteria:
+        - id: AC-770-01
+          criteria: 外来 .sh 文件不被判定为 xp-gate 所有
+          test_type: unit
+        - id: AC-770-02
+          criteria: xp-gate 自己的钩子仍被移除（反空转）
+          test_type: unit
+        - id: AC-770-03
+          criteria: 无外来文件的目录仍整体移除
+          test_type: unit

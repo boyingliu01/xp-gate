@@ -532,7 +532,11 @@ function removeDir(item, config, state) {
   // adapters dir are wholly xp-gate-owned (the template legitimately contains an
   // `adapters/` subdir, which would otherwise be read as foreign), so only a path
   // that looks like a hooks root gets the conservative treatment.
-  const isHooksDir = /(^|[\/])hooks$/.test(item.path) || item.label.includes('hooks/');
+  // #770: the label check was `label.includes('hooks/')`, which matches
+  // `githooks/adapters/` -- so the adapters directory was classified as a hooks dir and
+  // its own `.sh` files were then read as foreign. The PATH is the only reliable signal;
+  // a label is prose written for humans.
+  const isHooksDir = /(^|[\/])hooks[\/]?$/.test(item.path);
   const removal = isHooksDir ? planHooksDirRemoval(item.path) : { action: 'remove-all' };
   if (removal.action === 'remove-owned-only') {
     for (const name of removal.owned) {
@@ -922,7 +926,14 @@ function planHooksDirRemoval(hooksDir) {
   for (const entry of entries) {
     const name = entry.name;
     // xp-gate's own hook entry points and support files.
-    if (OWNED_HOOK_NAMES.includes(name) || name.endsWith('.sh') || name === 'lib') {
+    // #770: ownership is IDENTITY, not file extension. The rule used to accept any `.sh`
+    // as xp-gate's, so a user's own `my-custom.sh` in this SHARED directory was deleted --
+    // and the prior deletion preview did not list it, so the loss was silent as well.
+    //
+    // `.sh` says what a file IS, not who wrote it. `OWNED_HOOK_NAMES` is already the exact
+    // enumeration of this package's entry points, and `lib` is a directory it owns
+    // wholesale -- those two are the whole rule.
+    if (OWNED_HOOK_NAMES.includes(name) || name === 'lib') {
       owned.push(name);
     } else {
       foreign.push({ name, source: foreignHookSource(path.join(hooksDir, name)) });
