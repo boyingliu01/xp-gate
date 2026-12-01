@@ -7920,3 +7920,17 @@ specification:
         - id: AC-773-02
           criteria: 全部成功时仍退出 0（反空转）
           test_type: unit
+
+    # ============================================================
+    # REQ-771: uninstall 失败必须非零退出
+    # ============================================================
+    - id: REQ-771
+      description: uninstall 报告有项目无法移除时必须退出非零，且保留可回滚的快照
+      priority: high
+      acceptance_criteria:
+        - id: AC-771-01
+          criteria: 删除失败时退出码为 1
+          test_type: unit
+        - id: AC-771-02
+          criteria: 干净卸载仍退出 0（反空转）
+          test_type: unit

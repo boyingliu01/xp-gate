@@ -486,7 +486,7 @@ function buildPlan(mode) {
  * Remove a single file item with ownership verification.
  * @returns {boolean} true on success, false on skip (not xp-gate owned)
  */
-function removeFile(item, config) {
+function removeFile(item, config, state) {
   // #714: `ownedByPath` entries are files the installer writes at a fixed path
   // inside our own ~/.config/xp-gate/ directory, so ownership is established by
   // the path itself. Without this branch the residue files fell through to
@@ -502,6 +502,7 @@ function removeFile(item, config) {
       // Report a failure AS a failure: printing "Removed" for a file still on disk
       // is the residue problem this command exists to end.
       console.error(`  ✗ Could not remove ${item.label}: ${err.message}`);
+      if (state) state.any = true;
       return false;
     }
     console.log(`  Removed ${item.label}`);
@@ -515,6 +516,7 @@ function removeFile(item, config) {
   if (!verifyFileOwnership(item.path, manifestEntry, item.signature)) {
     if (fs.existsSync(item.path)) {
       console.warn(`  Warning: ${item.label} does not contain xp-gate signature — skipping`);
+      if (state) state.kept += 1;
     }
     return false;
   }
@@ -528,7 +530,7 @@ function removeFile(item, config) {
  * Remove a directory item.
  * @returns {boolean} true if dir existed and was removed, false otherwise
  */
-function removeDir(item) {
+function removeDir(item, config, state) {
   if (!fs.existsSync(item.path)) return false;
 
   // #664: the global `core.hooksPath` is a SHARED directory -- `git lfs install`
@@ -551,6 +553,7 @@ function removeDir(item) {
     console.log(`  Removed xp-gate hooks from ${item.label}`);
     console.log(`  ⚠️  Kept ${removal.foreign.length} file(s) that are not xp-gate's: ${sources.join(', ')}`);
     console.log('     The global core.hooksPath is a shared directory; other tools (e.g. git lfs) install here.');
+    if (state && removal.foreign.length > 0) state.kept += 1;
     return true;
   }
 
@@ -602,9 +605,9 @@ function sameHooksPath(a, b) {
  * Execute a single plan item (file/dir/gitconfig).
  * @returns {boolean} true on success, false on skip/failure
  */
-function executePlanItem(item, config) {
-  if (item.type === 'file') return removeFile(item, config);
-  if (item.type === 'dir') return removeDir(item);
+function executePlanItem(item, config, state) {
+  if (item.type === 'file') return removeFile(item, config, state);
+  if (item.type === 'dir') return removeDir(item, config, state);
   if (item.type === 'gitconfig' && item.action === 'unset-hooks-path') return unsetGitConfigIfMatch(item);
   return false;
 }
@@ -711,14 +714,18 @@ function executeUninstallPlan(plan, config, purgeDirs, options) {
   // §4.12 Execute operations in order (non-destructive first, then destructive)
   let hadErrors = false;
 
+  // #771: `false` means SKIP as often as FAILURE -- absent file, or kept on purpose
+  // (#770). Only removeFile knows which happened, so it sets the flag there.
+  const state = { any: false, kept: 0 };
   for (const item of plan) {
     try {
-      hadErrors = !executePlanItem(item, config) || hadErrors;
+      executePlanItem(item, config, state);
     } catch (e) {
       console.warn(`  Warning: Could not remove ${item.label}: ${e.message}`);
-      hadErrors = true;
+      state.any = true;
     }
   }
+  hadErrors = state.any;
 
   const purgeErrors = options.purge ? runPurge(purgeDirs, options) : false;
 
@@ -737,7 +744,9 @@ function executeUninstallPlan(plan, config, purgeDirs, options) {
   }
 
   // §4.12 Step 11: Clean up backup on success
-  if (!hadErrors) {
+  // #771: a kept file still needs a rollback, so it holds the snapshot open even
+  // though keeping it is correct behaviour (#770) and not an error (#724).
+  if (!hadErrors && state.kept === 0) {
     cleanupBackup(backupMeta);
   }
     return { hadErrors: hadErrors || purgeErrors, backupMeta };
@@ -860,9 +869,7 @@ async function uninstall(args) {
   const retained = printUninstallPlan(mode, plan, purgeDirs, options);
   if (options.dryRun) return reportDryRun();
 
-  // §4.3 Step 6: Confirm
-  // Skipped in test environment since we use --force or non-interactive
-  // In real usage with TTY, would prompt here
+  // §4.3 Step 6: Confirm -- skipped with --force / non-interactive; a TTY would prompt.
 
   const { hadErrors, backupMeta } = executeUninstallPlan(plan, config, purgeDirs, options);
 
@@ -882,6 +889,7 @@ async function uninstall(args) {
   }
   if (hadErrors) {
     console.log('Some items could not be removed. Run doctor for diagnostics.');
+    return 1;  // #771: do not claim success while leaving failures unnamed and unreported
   }
 
   return 0;

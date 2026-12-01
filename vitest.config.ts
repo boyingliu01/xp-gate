@@ -77,6 +77,10 @@ export default defineConfig({
       'src/npm-package/lib/__tests__/diagnosis-pending-names.test.cjs',
       // #773: stubs a dependency through the require cache with node:test.
       'src/npm-package/lib/__tests__/update-skill-all-exit-code.test.cjs',
+      // #771: reads uninstall.js as text to pin the failure verdict.
+      'src/npm-package/lib/__tests__/uninstall-names-removal-failures.test.cjs',
+      // #771: reads uninstall.js as text to pin the failure verdict.
+      'src/npm-package/lib/__tests__/uninstall-names-removal-failures.test.cjs',
     ],
     coverage: {
       provider: 'v8',
