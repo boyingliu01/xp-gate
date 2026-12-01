@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.41.53.0] - 2026-12-01
+
+**doctor 说插件"版本不匹配"，但 `npm update` 装不到任何新东西——因为比较对象从一开始就错了。**
+
+`doctor` 把 OpenCode 插件版本和 xp-gate CLI 版本相比，注释写着 `they should match`。
+这不是契约：`@boyingliu01/opencode-plugin` 是独立包，`package.json` 里根本不依赖
+`@boyingliu01/xp-gate`。两者版本相同只是同批发布的巧合，0.41.0 之后就失效了。
+
+后果是一个**永远清不掉的 WARN**：在完全最新的安装上告警，并给出 `npm update`——
+该命令只会重新解析到已装的同一版本。一个"修复建议是空操作"的检查，会让读者学会忽略它。
+
+| 之前 | 现在 |
+|---|---|
+| 插件版本 ≠ CLI 版本 → WARN | 插件版本 < **它自己的**最新版 → WARN |
+| 查不到 registry → 静默等同"已是最新" | 查不到 → `OpenCode plugin version freshness: SKIP` + 原因 |
+| 字符串比较（`0.41.9` > `0.41.10`） | 逐字段数值比较（复用 `compareVersions`） |
+| 与网络查询无界等待 | 3000 ms 上限（`UPGRADE_PROBE_TIMEOUT_MS`） |
+
+**顺带修掉一个潜伏的 `ReferenceError`**：`UPGRADE_PROBE_TIMEOUT_MS` 在 `collectTrailing`
+里被引用，却从未定义。`collectTrailing` 外层是 `try/catch`，所以它会让**升级提示
+静默消失**而不是崩溃——又一个"没检查看起来像通过"。
+
+`doctor` 同时补上测试注入点（`homeDir` / `fetchRemote`），使判定表可测且不触网：
+7 条用例在旧实现下 6 条必红（唯一通过的是"版本相同"场景——旧代码唯一做对的场景）。
+
 ## [0.41.52.0] - 2026-12-01
 
 **评审指出的问题修好了，席位却还是说「不行」——因为它没有语言表达「这条已经关了」。**

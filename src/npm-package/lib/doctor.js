@@ -25,7 +25,7 @@ const {
   DELPHI_ROLES,
   MIN_DISTINCT_MODELS,
 } = require('./doctor-constants.js');
-const { checkUpgrade, formatUpgradeMsg } = require('./check-version.js');
+const { checkUpgrade, formatUpgradeMsg, getRemoteVersion, compareVersions } = require('./check-version.js');
 const { GATE_CLI_TOOLS, checkCliTool, getToolInstallCmd, checkBash, detectInstalledPlatforms, getSkillsDirs } = require('./detect-deps.js');
 // Doctor's tool section is built from the shared audit, so the validity /
 // uniqueness / currency rules live in exactly one place (2026-11-23).
@@ -47,6 +47,17 @@ const { parseQuarantine, findPolicyViolations } = require('./flaky.js');
  * and stubs are a few hundred bytes. 4 KB separates them comfortably.
  */
 const PARSE_CHECK_MIN_BYTES = 4096;
+
+/**
+ * Upper bound on doctor's version probes (the CLI's own upgrade lookup and the
+ * OpenCode plugin's freshness comparison).
+ *
+ * Both reach the network, and a doctor that waits for a slow registry is worse
+ * than one that reports the comparison as incomplete: an `npm view` was measured
+ * at ~66 s on a loaded machine, while the answer doctor needs is advisory only.
+ * 3 s is the budget the upgrade probe has always used.
+ */
+const UPGRADE_PROBE_TIMEOUT_MS = 3000;
 const {
   diagnoseTuiRegistration, diagnoseInstalledSkills,
   fixTuiRegistration, ensureTuiRegistration, readTuiJson,
@@ -3446,32 +3457,133 @@ async function diagnoseUpgrade() {
   } catch { /* non-blocking — don't fail doctor on network issue */ }
 }
 
+/** The OpenCode plugin package, as installed by `npm install` in ~/.config/opencode. */
+const OPENCODE_PLUGIN_PKG = '@boyingliu01/opencode-plugin';
+
 /**
- * Check 8: OpenCode plugin version check.
- * @returns {number} issue count
+ * Compare an installed version against the newest published one.
+ *
+ * Field-by-field numeric compare, NOT string ordering: `lexicographic "0.41.9"
+ * > "0.41.10"` would call a current install outdated as soon as the patch level
+ * grows a digit. `check-version.js::compareVersions` is the same rule and is
+ * reused rather than re-implemented, so the two checks cannot disagree.
+ *
+ * @param {string} installed
+ * @param {string} latest
+ * @returns {boolean} true when a newer release exists
  */
-function diagnoseOpenCodePlugin(checks) {
-  const pluginPath = path.join(HOME_DIR(), '.config', 'opencode', 'node_modules', '@boyingliu01', 'opencode-plugin', 'package.json');
-  if (fs.existsSync(pluginPath)) {
+function isBehind(installed, latest) {
+  return compareVersions(installed, latest) < 0;
+}
+
+/**
+ * Read the installed OpenCode plugin version, or null when it is not installed.
+ *
+ * A manifest that exists but cannot be parsed is reported as an empty version
+ * rather than swallowed: "installed but unreadable" is a different state from
+ * "not installed", and the caller must be able to say so.
+ *
+ * Takes `homeDir` so the lookup is reachable from a test without a real
+ * `~/.config/opencode` install (vitest workers cannot chdir a HOME either).
+ *
+ * @param {string} [homeDir] defaults to the resolved HOME_DIR()
+ * @returns {{version: string}|null}
+ */
+function readOpenCodePluginVersion(homeDir = HOME_DIR()) {
+  const pluginPath = path.join(homeDir, '.config', 'opencode', 'node_modules', ...OPENCODE_PLUGIN_PKG.split('/'), 'package.json');
+  if (!fs.existsSync(pluginPath)) return null;
+  try {
+    const pluginPkg = JSON.parse(fs.readFileSync(pluginPath, 'utf8'));
+    return { version: typeof pluginPkg.version === 'string' ? pluginPkg.version : '' };
+  } catch {
+    return { version: '' };
+  }
+}
+
+/**
+ * Ask the registry for the plugin's newest version, bounded by the probe budget.
+ *
+ * Returns null — never a guessed version — when the lookup fails or runs out of
+ * time. `getRemoteVersion` already resolves null on a network error, but it does
+ * NOT apply the probe budget: `check-version.js` uses its own 5 s socket timeout,
+ * and a socket that opens and then stalls can exceed that. The race makes the
+ * bound explicit at the call site, which is also the documented contract.
+ *
+ * @param {(pkgName: string) => Promise<{latest?: string}|null>} [fetchRemote]
+ * @returns {Promise<string|null>}
+ */
+async function lookupPluginLatest(fetchRemote = getRemoteVersion) {
+  let timer;
+  const budget = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(null), UPGRADE_PROBE_TIMEOUT_MS);
+    // Never hold the process open on account of a probe.
+    if (typeof timer.unref === 'function') timer.unref();
+  });
+  const lookup = (async () => {
     try {
-      const pluginPkg = JSON.parse(fs.readFileSync(pluginPath, 'utf8'));
-      const pluginVersion = pluginPkg.version;
-      if (pluginVersion) {
-        checks.push({ name: 'OpenCode plugin version', status: 'PASS', detail: pluginVersion });
-        // Check if plugin is outdated vs xp-gate CLI (they should match)
-        const pkgVersion = getPackageVersion();
-        if (pkgVersion && pluginVersion !== pkgVersion) {
-          checks.push({
-            name: 'OpenCode plugin version mismatch',
-            status: 'WARN',
-            detail: `plugin: ${pluginVersion}, xp-gate CLI: ${pkgVersion} — run 'cd ~/.config/opencode && npm update @boyingliu01/opencode-plugin'`
-          });
-          return 1;
-        }
-      }
-    } catch { /* skip */ }
-  } else {
+      const result = await fetchRemote(OPENCODE_PLUGIN_PKG);
+      return result && typeof result.latest === 'string' ? result.latest : null;
+    } catch {
+      return null;
+    }
+  })();
+  try {
+    return await Promise.race([lookup, budget]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Check 8: OpenCode plugin version (#896).
+ *
+ * The plugin is compared against ITS OWN newest release. It used to be compared
+ * against the xp-gate CLI version, on the assumption that the two "should match";
+ * they are separate packages and do not release in lockstep (the plugin declares
+ * no dependency on the CLI), so on a fully current install the old check warned
+ * forever and prescribed an `npm update` that re-resolves to the same version.
+ *
+ * Three outcomes, and the third is the point: a lookup that produced no answer
+ * is reported as unverified. It is neither PASS (nothing was compared) nor WARN
+ * (nothing is known to be stale) — "not checked" must not be reachable as
+ * "passed", and must not demand an action that may be wrong either.
+ *
+ * Inputs are injectable for the same reason as `diagnoseLanguageTools`: the
+ * decision table is the part worth pinning, and it must be testable without a
+ * real install and without the network.
+ *
+ * @param {Array<{name:string,status:string,detail:string}>} checks
+ * @param {{homeDir?: string, fetchRemote?: Function}} [options]
+ * @returns {Promise<number>} issue count (WARNs only — an unverified comparison is not an issue)
+ */
+async function diagnoseOpenCodePlugin(checks, options = {}) {
+  const installed = readOpenCodePluginVersion(options.homeDir);
+  if (!installed) {
     checks.push({ name: 'OpenCode plugin', status: 'SKIP', detail: 'Not installed in OpenCode config' });
+    return 0;
+  }
+  if (!installed.version) {
+    checks.push({ name: 'OpenCode plugin version', status: 'WARN', detail: 'installed, but package.json has no readable version' });
+    return 1;
+  }
+  checks.push({ name: 'OpenCode plugin version', status: 'PASS', detail: installed.version });
+
+  const remote = await lookupPluginLatest(options.fetchRemote);
+  if (!remote) {
+    checks.push({
+      name: 'OpenCode plugin version freshness',
+      status: 'SKIP',
+      detail: `comparison not completed — could not reach the registry for ${OPENCODE_PLUGIN_PKG}`,
+    });
+    return 0;
+  }
+  if (isBehind(installed.version, remote)) {
+    checks.push({
+      name: 'OpenCode plugin version',
+      status: 'WARN',
+      detail: `installed ${installed.version}, latest ${remote} — run 'cd ~/.config/opencode && npm update ${OPENCODE_PLUGIN_PKG}'`,
+    });
+    return 1;
   }
   return 0;
 }
@@ -3864,7 +3976,7 @@ async function collectTrailing(checks) {
   } catch {
     // Non-blocking: the upgrade hint is a convenience, never a verdict.
   }
-  const trailing = diagnoseOpenCodePlugin(checks);
+  const trailing = await diagnoseOpenCodePlugin(checks);
   const langIssues = diagnoseLanguageTools();
   return { issues: trailing + langIssues, langIssues };
 }
@@ -4979,6 +5091,7 @@ module.exports = {
   runHookAndModuleSync, staleSyncEntries,
   planStaleHookSync, reportBlockedHookSync, refreshSafeHooks,
   doctor, doctorDelphi, isXpGateFile, diagnoseLanguageTools, diagnoseCliTools, SIGNATURES, getHookSignatures, isXpGateHookContent,
+  diagnoseOpenCodePlugin,
   fixVersionMismatch,
   fixTemplateDirMismatch,
   fixMissingHooks,
