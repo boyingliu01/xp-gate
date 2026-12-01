@@ -24,7 +24,12 @@ setup() {
 }
 
 @test "gate-10 keeps p/security-audit so other languages stay covered" {
-  run grep -q "SEMGREP_RULES=(--config=p/security-audit)" "$REPO_ROOT/githooks/gate-10.sh"
+  # The ruleset moved behind `gate10_resolve_ruleset`, which resolves an offline
+  # cache path instead of a bare `--config=p/...` string, so the array is no
+  # longer built from a literal. The CLAIM is unchanged: security-audit is what
+  # covers every non-C# language. Asserting the literal pinned how the ruleset is
+  # SPELLED, and went red when it started being resolved.
+  run grep -qE 'SEMGREP_RULES=\(--config=.*p/security-audit' "$REPO_ROOT/githooks/gate-10.sh"
   [ "$status" -eq 0 ]
 }
 
@@ -124,7 +129,8 @@ setup() {
 
 @test "the ruleset array is built before its first use" {
   local arr first
-  arr=$(grep -n 'SEMGREP_RULES=(--config=p/security-audit)' "$REPO_ROOT/githooks/gate-10.sh" | cut -d: -f1 | head -1)
+  # Same reason as above: match the assignment whatever it is assigned from.
+  arr=$(grep -nE 'SEMGREP_RULES=\(--config=' "$REPO_ROOT/githooks/gate-10.sh" | cut -d: -f1 | head -1)
   first=$(grep -nF 'SEMGREP_RULES[@]' "$REPO_ROOT/githooks/gate-10.sh" | cut -d: -f1 | head -1)
   [ -n "$arr" ]
   [ -n "$first" ]

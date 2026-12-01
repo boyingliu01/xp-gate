@@ -221,10 +221,21 @@ XML
 
 @test "#760: every test-pass branch sets TESTS_RAN_ANY" {
   local passes flags
-  passes=$(grep -c 'PASSED - \(Unit tests passed\|Full test suite passed\|Changed test files passed\|Related test files passed\)' "$HOOK")
-  flags=$(grep -c 'TESTS_RAN_ANY=true' "$HOOK")
-  [ "$passes" -gt 0 ]
-  [ "$flags" -ge "$passes" ]
+  # Count only UNCOMMENTED echoes. The file documents its own history with
+  # `#     PASSED - Unit tests passed.` inside comments, and a bare grep counted
+  # one of those as a seventh pass branch -- so the check reported a missing flag
+  # that was never missing, and had been red since the comment was written.
+  #
+  # An assertion whose count includes prose about the code cannot distinguish a
+  # real regression from a new paragraph.
+  passes=$(grep -vE '^[[:space:]]*#' "$HOOK" \
+    | grep -c 'PASSED - \(Unit tests passed\|Full test suite passed\|Changed test files passed\|Related test files passed\)')
+  flags=$(grep -vE '^[[:space:]]*#' "$HOOK" | grep -c 'TESTS_RAN_ANY=true')
+  [ "$passes" -gt 0 ] || { echo "no test-pass branch found"; return 1; }
+  [ "$flags" -ge "$passes" ] || {
+    echo "pass branches=$passes but TESTS_RAN_ANY=true appears $flags time(s)"
+    return 1
+  }
 }
 
 # ---------------------------------------------------------------------------
@@ -285,8 +296,12 @@ XML
   local fn
   fn=$(sed -n '/run_static_analysis()/,/^}/p' "$REPO_ROOT/githooks/adapters/cpp.sh")
   printf '%s\n' "$fn" | grep -q 'No C/C++ analysis tools (clang-tidy/cppcheck)'
-  # The line after that message must return 2 (could not execute).
-  printf '%s\n' "$fn" | grep -A1 'No C/C++ analysis tools' | grep -q 'return 2'
+  # The message must be followed by `return 2` (could not execute) BEFORE the
+  # function ends. The window was a single line, and the reason channel
+  # (`echo "XP_G1_REASON: cpp_tools_missing"`) was later placed between the two --
+  # a one-line window then reported the verdict missing while it sat one line
+  # further down. The claim is about the branch, not about adjacency.
+  printf '%s\n' "$fn" | awk '/No C\/C\+\+ analysis tools/,/^}/' | grep -q 'return 2'
 }
 
 # ---------------------------------------------------------------------------
