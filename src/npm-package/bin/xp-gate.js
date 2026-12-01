@@ -169,6 +169,19 @@ async function runAlignmentCheck(subargs) {
 
   const runnerPath = path.join(__dirname, '..', 'lib', 'check-alignment-runner.cjs');
 
+  // #894: the runner is referenced by PATH, so a packaging mistake turns this
+  // command into a bare ERR_MODULE_NOT_FOUND stack trace -- which shipped in every
+  // published version before 0.41.10. A gate that cannot start must say so in the
+  // same voice as the others: what is missing, and what the operator can do about
+  // it. "Cannot find module" from inside a tsx loader names neither.
+  if (!require('node:fs').existsSync(runnerPath)) {
+    console.error('❌ BLOCKED - check-alignment: the alignment runner is missing from this install.');
+    console.error(`   Expected: ${runnerPath}`);
+    console.error('   This is a packaging fault, not a problem with your project.');
+    console.error('   Reinstall with: npm install -g @boyingliu01/xp-gate@latest');
+    return 1;
+  }
+
   // Primary: run the engine in-process via tsx/cjs (fast path, works in-repo
   // where tsx is a devDependency). Fall back to `npx -y tsx` when tsx is not
   // resolvable, which happens in the published global install (the package

@@ -7573,3 +7573,17 @@ specification:
         - id: AC-STRAY-02
           criteria: 根目录不存在单字母探测源码文件
           test_type: unit
+
+    # ============================================================
+    # REQ-894: CLI 按路径打开的 lib 模块必须真的被发布
+    # ============================================================
+    - id: REQ-894
+      description: bin/xp-gate.js 以路径引用的每个 lib/ 模块都必须出现在发布包中
+      priority: critical
+      acceptance_criteria:
+        - id: AC-894-01
+          criteria: CLI 打开的每个 lib 路径都在 npm pack 的文件清单里
+          test_type: integration
+        - id: AC-894-02
+          criteria: 文件清单读取正确（反空转，清单不能是空集）
+          test_type: integration
