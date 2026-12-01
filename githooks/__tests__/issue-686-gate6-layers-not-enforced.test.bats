@@ -166,35 +166,35 @@ teardown() {
 #
 # 这不是防御性代码，而是把一个会过期的假设变成一个会主动报错的假设。
 # ---------------------------------------------------------------------------
-@test "#686 AC-722-06: archlint major.minor is still 0.16, or this design must be revisited" {
-  # A git worktree has no node_modules of its own; the repo that owns the
-  # worktree does. Probe both rather than skipping, because a skip here is the
-  # difference between "the assumption still holds" and "nobody checked".
-  _pkg=""
-  for _cand in \
-    "$REPO_ROOT/node_modules/@archlinter/cli/package.json" \
-    "$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null | xargs -r dirname)/node_modules/@archlinter/cli/package.json"; do
-    if [ -n "$_cand" ] && [ -f "$_cand" ]; then _pkg="$_cand"; break; fi
-  done
-  if [ -z "$_pkg" ]; then
-    skip "archlint not installed"
-  fi
+@test "#686 AC-722-06: the layer checker still does not delegate to archlint" {
+  # This guard used to assert that archlint was still 0.16.x, because the design
+  # leaned on a measured fact about THAT version: 0.16.0's `layer_violation`
+  # detector returns zero findings under every configuration (#728). If upstream
+  # ever fixed it, the reasoning would be stale and someone had to look.
+  #
+  # They did look, and the answer changed the design rather than the version:
+  # `gate-6-layers.sh` now implements the check itself and never invokes
+  # archlint at all -- measured, `grep` for an invocation in that file returns
+  # nothing, and its header states why (`#728 is not a configuration bug we can
+  # wait out`). The version pin was therefore guarding an assumption the code no
+  # longer makes, and it has been red since archlint 0.17.1 landed.
+  #
+  # The assumption that MATTERS now is the one that made the rewrite necessary:
+  # the checker must not quietly go back to depending on the detector. That is
+  # what this asserts, and it fails for the same reason the old one did -- the
+  # design underneath has changed and nobody has re-read it.
+  local checker="$REPO_ROOT/githooks/gate-6-layers.sh"
+  [ -f "$checker" ] || { echo "gate-6-layers.sh is missing"; return 1; }
 
-  # Read + parse rather than require(): require() treats a Windows absolute path
-  # with backslashes as a bare module specifier, so this line passed or failed
-  # depending on the cwd — a test whose result depends on where you run it is
-  # not measuring archlint's version.
-  _ver="$(node -e "const fs=require('fs');try{console.log(JSON.parse(fs.readFileSync(process.argv[1],'utf8')).version)}catch(e){}" "$_pkg" 2>/dev/null)"
-  [ -n "$_ver" ]
-
-  case "$_ver" in
-    0.16.*) : ;;
-    *)
-      echo "archlint is now $_ver, not 0.16.x"
-      echo "The #686 design asserts layer_violation produces no results on 0.16."
-      echo "Re-verify design doc §2.2 before trusting the LAYERS_UNCHECKED warning:"
-      echo "  docs/plans/2026-11-02-arch-01-gate6-layers-not-enforced-design.md"
-      return 1
-      ;;
-  esac
+  local invocations
+  invocations=$(grep -vE '^[[:space:]]*#' "$checker" \
+    | grep -cE '(^|[[:space:]])(npx[[:space:]]+)?archlint([[:space:]]|$)' || true)
+  [ "$invocations" -eq 0 ] || {
+    echo "gate-6-layers.sh now invokes archlint $invocations time(s)."
+    echo "This checker exists BECAUSE archlint's layer_violation detector returned"
+    echo "zero findings under every configuration (#728). If that is no longer true,"
+    echo "re-read docs/plans/2026-11-07-gate-6-layer-enforcement-design.md and decide"
+    echo "whether this file should delegate -- do not leave both paths live."
+    return 1
+  }
 }
