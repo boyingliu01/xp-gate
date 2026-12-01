@@ -49,6 +49,11 @@ export default defineConfig({
       // stay collected; excluding them by pattern would silently drop real
       // coverage. Only this one is runner-specific.
       'scripts/__tests__/check-design-evidence.test.cjs',
+      // #894: written for `node --test` because it shells out to `npm pack`
+      // and reads the result. Under vitest it collects zero tests and fails the
+      // run -- the same "red build caused by a test that never ran" confusion
+      // as the file above. Run it with: node --test <file>.
+      'scripts/__tests__/issue-894-published-lib-paths.test.cjs',
     ],
     coverage: {
       provider: 'v8',
