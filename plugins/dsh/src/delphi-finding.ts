@@ -39,6 +39,11 @@ export type Severity = "critical" | "major" | "minor"
  */
 export type FindingStatus = "open" | "resolved" | "disproved"
 
+interface Scored {
+  readonly finding: Finding
+  readonly score: number
+}
+
 /** One problem reported by a seat, tracked across rounds. */
 export interface Finding {
   /** Assigned by the matcher, never by the model. */
@@ -200,7 +205,16 @@ export function keywordOverlap(a: readonly string[], b: readonly string[]): numb
 }
 
 /** Dice coefficient of two keyword sets; the rephrase detector. */
+/**
+ * Dice overlap of two keyword sets; the rephrase detector.
+ *
+ * Refuses below the keyword minimum for the same reason `keywordOverlap` does:
+ * one shared keyword gives Dice 2*1/(1+1) = 1.0, which clears every bar this
+ * module has. Measured -- without this guard, EVERY single-keyword finding looked
+ * like a re-filing of every disproved one, and the freeze could not be trusted.
+ */
 function keywordDice(a: readonly string[], b: readonly string[]): number {
+  if (!comparable(a, b)) return 0
   const total = new Set(a).size + new Set(b).size
   return total === 0 ? 0 : (2 * sharedCount(a, b)) / total
 }
@@ -243,14 +257,37 @@ function resemblesDisproved(candidate: CandidateFinding, ledger: readonly Findin
  * Returning it (instead of merging) is the "uncertain" outcome: a guess must not
  * join two findings, but a human should be told they may be the same.
  */
+/** One entry's similarity to a candidate, or null when it clears neither bar. */
+function uncertainScore(keys: readonly string[], entry: Finding): number | null {
+  const jaccard = keywordOverlap(keys, entry.keywords)
+  const dice = keywordDice(keys, entry.keywords)
+  if (jaccard < UNCERTAIN_JACCARD && dice < UNCERTAIN_DICE) return null
+  return Math.max(jaccard, dice)
+}
+
+/** Higher score wins; equal scores break on id so the choice is ledger-order independent. */
+function isBetterMatch(score: number, finding: Finding, best: Scored | undefined): boolean {
+  if (best === undefined) return true
+  if (score !== best.score) return score > best.score
+  return finding.id < best.finding.id
+}
+
+/**
+ * The settled entry a candidate sits NEXT TO without clearing either merge bar.
+ *
+ * The BEST match wins, not the first one found: `candidateOf` is a hint a human
+ * acts on, and pointing it at an arbitrary earlier entry makes the hint depend on
+ * ledger order rather than on the code.
+ */
 function nearestUncertain(candidate: CandidateFinding, ledger: readonly Finding[]): Finding | undefined {
   const keys = keywordsOf(candidate)
-  return ledger.find((e) => {
-    if (!samePath(candidate, e)) return false
-    const jaccard = keywordOverlap(keys, e.keywords)
-    const dice = keywordDice(keys, e.keywords)
-    return jaccard >= UNCERTAIN_JACCARD || dice >= UNCERTAIN_DICE
-  })
+  return ledger
+    .filter((entry) => samePath(candidate, entry))
+    .map((entry) => ({ finding: entry, score: uncertainScore(keys, entry) }))
+    .reduce<Scored | undefined>(
+      (best, row) => (row.score !== null && isBetterMatch(row.score, row.finding, best) ? { finding: row.finding, score: row.score } : best),
+      undefined,
+    )?.finding
 }
 
 /** Whether an id already belongs to this seat's prefix. */
@@ -265,9 +302,18 @@ function idSuffix(finding: Finding): number {
 }
 
 /** The next free id for a seat, e.g. `TC-01`. */
+/**
+ * The next free id for a seat, e.g. `TC-01`.
+ *
+ * Reduced rather than spread: `Math.max(0, ...ids)` passes one argument per
+ * entry, and a long review (or a reused ledger) hits the engine's argument limit
+ * as a RangeError at the one moment ids must still be assigned.
+ */
 function nextId(seat: string, ledger: readonly Finding[]): string {
   const prefix = SEAT_PREFIXES[seat] ?? "XX"
-  const highest = Math.max(0, ...ledger.filter((f) => ownsPrefix(f, prefix)).map(idSuffix))
+  const highest = ledger
+    .filter((f) => ownsPrefix(f, prefix))
+    .reduce((max, f) => Math.max(max, idSuffix(f)), 0)
   return `${prefix}-${String(highest + 1).padStart(ID_PAD, "0")}`
 }
 
@@ -311,25 +357,43 @@ function reportFields(candidate: CandidateFinding): Pick<Finding, "title" | "loc
   }
 }
 
-/**
- * Build the entry for a candidate that reused `reuse`.
- *
- * Spread order is load-bearing: `historyOf` carries the OLD severity as well as
- * the status, so `severity` (the escalated value) is set AFTER it. Written the
- * other way round, a "minor -> critical" upgrade silently stayed major.
- */
-function restate(candidate: CandidateFinding, reuse: Finding): Finding {
-  const { status, statusChangedAtRound } = historyOf(reuse)
+/** The fields that describe the finding itself, in both cases. */
+function identityOf(candidate: CandidateFinding, reuse: Finding | undefined): Pick<Finding, "seat" | "title" | "location" | "keywords" | "fix"> {
   return {
-    id: reuse.id,
     seat: seatFor(candidate, reuse),
     title: candidate.title,
     location: normalizeLocation(candidate.location),
     keywords: unionKeywords(candidate, reuse),
     fix: candidate.fix,
+  }
+}
+
+/**
+ * Build the entry for a candidate that reused `reuse`.
+ *
+ * `severity` is set from `highestSeverity` and NOT carried through `historyOf`:
+ * a stored severity riding along with the status once made a "minor -> critical"
+ * upgrade silently stay major.
+ */
+function restate(candidate: CandidateFinding, reuse: Finding): Finding {
+  const { status, statusChangedAtRound } = historyOf(reuse)
+  return {
+    id: reuse.id,
+    ...identityOf(candidate, reuse),
     status,
     statusChangedAtRound,
     severity: highestSeverity(reuse.severity, candidate.severity),
+  }
+}
+
+/** The report half of a brand-new entry. */
+function freshReport(candidate: CandidateFinding): Pick<Finding, "seat" | "title" | "location" | "keywords" | "fix"> {
+  return {
+    seat: candidate.seat,
+    title: candidate.title,
+    location: normalizeLocation(candidate.location),
+    keywords: keywordsOf(candidate),
+    fix: candidate.fix,
   }
 }
 
@@ -337,10 +401,8 @@ function restate(candidate: CandidateFinding, reuse: Finding): Finding {
 function fresh(candidate: CandidateFinding, ledger: readonly Finding[]): Finding {
   return {
     id: nextId(candidate.seat, ledger),
-    seat: candidate.seat,
+    ...freshReport(candidate),
     severity: candidate.severity,
-    ...reportFields(candidate),
-    keywords: keywordsOf(candidate),
     status: FRESH.status,
     statusChangedAtRound: FRESH.statusChangedAtRound,
   }

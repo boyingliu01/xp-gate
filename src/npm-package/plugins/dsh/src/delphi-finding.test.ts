@@ -303,3 +303,31 @@ describe("T14 阻断条目计算", () => {
     expect(blocking[0].severity).toBe("major")
   })
 })
+
+/**
+ * T1f: a single keyword carries no similarity information.
+ *
+ * `keywordOverlap` refuses to score below two keywords, but `keywordDice` did
+ * not, and `resemblesDisproved` compared with Dice alone. Measured: one shared
+ * keyword on each side gives Dice 2*1/(1+1) = 1.0, which clears the 0.9
+ * cross-path bar -- so EVERY single-keyword finding "resembled" every disproved
+ * one. The review panel found this; the guard below is what closes it.
+ */
+describe("T1f 单关键词不得触发任何匹配路径", () => {
+  it("已 disproved 的条目与单关键词候选不得被判定为疑似重报", () => {
+    const disproved = settled({ status: "disproved", keywords: ["alpha"] })
+    const candidateOne = matchFinding(candidate({ title: "alpha", location: "src/other.ts:1" }), [disproved])
+    expect(candidateOne.matchingDisproved).toBeUndefined()
+  })
+
+  it("两个关键词但完全相同，仍需与已 disproved 条目比较——这是合法的高相似度", () => {
+    // The guard is about INSUFFICIENT EVIDENCE, not about suppressing real hits:
+    // two shared keywords is a genuine signal and must still surface.
+    const disproved = settled({ status: "disproved", keywords: ["alpha", "bravo"] })
+    const same = matchFinding(
+      candidate({ title: "alpha bravo", location: "src/elsewhere.ts:1" }),
+      [disproved],
+    )
+    expect(same.matchingDisproved?.id).toBe(disproved.id)
+  })
+})
