@@ -7934,3 +7934,20 @@ specification:
         - id: AC-771-02
           criteria: 干净卸载仍退出 0（反空转）
           test_type: unit
+
+    # ============================================================
+    # REQ-792: Python 信号必须是三态
+    # ============================================================
+    - id: REQ-792
+      description: 遍历预算耗尽不得被当作「没有 Python」；不确定必须显式表达且不得判为健康
+      priority: high
+      acceptance_criteria:
+        - id: AC-792-01
+          criteria: 深度上限之外的 .py 文件仍被识别为 Python 信号
+          test_type: unit
+        - id: AC-792-02
+          criteria: 预算耗尽与确认无 Python 可区分
+          test_type: unit
+        - id: AC-792-03
+          criteria: 普通标记或同层 .py 仍判定为 found（反空转）
+          test_type: unit

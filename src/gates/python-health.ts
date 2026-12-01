@@ -90,9 +90,37 @@ const VENV_DIR_NAMES = ['.venv', 'venv'];
  *
  * @param cwd project root to inspect; defaults to process.cwd()
  */
-export function hasPythonSignal(cwd?: string): boolean {
+export type PythonSignalStatus = 'found' | 'absent' | 'inconclusive';
+
+/**
+ * Whether this project is a Python project -- with "cannot tell" kept separate.
+ *
+ * #792: the walk is bounded (SIGNAL_MAX_DEPTH / SIGNAL_MAX_ENTRIES) and used to
+ * `return false` when it ran out, which already meant "no Python here". A project whose
+ * only `.py` file sat at depth 6 was therefore declared not-a-Python-project, and the
+ * chain ran to the end: mypy/pytest never probed, required tools marked
+ * `skipped (required)`, `healthy` computed as always-true, and the run finished with a
+ * confident `✅ Python environment is healthy.`
+ *
+ * Measured by the reporter across four fixture shapes differing only in depth. The
+ * three outcomes are not interchangeable:
+ *
+ *   found        a marker, venv, or .py file        -> probe
+ *   absent       walked the whole tree, found none  -> skip quietly
+ *   inconclusive the walk ran out of budget         -> skip LOUDLY, never healthy
+ *
+ * @param cwd directory to inspect, defaulting to the process cwd
+ * @returns which of the three applies
+ */
+export function pythonSignalStatus(cwd?: string): PythonSignalStatus {
   const root = cwd || process.cwd();
-  return hasMarkerFile(root) || hasVenvDir(root) || containsPythonFile(root);
+  if (hasMarkerFile(root) || hasVenvDir(root)) return 'found';
+  return classifyPythonFileSearch(root);
+}
+
+/** The boolean form, for callers that only need "is this Python or not". */
+export function hasPythonSignal(cwd?: string): boolean {
+  return pythonSignalStatus(cwd) === 'found';
 }
 
 /** Is any marker file present? An unreadable root is not evidence either way. */
@@ -152,34 +180,43 @@ function budgetExhausted(depth: number, counter: { seen: number }): boolean {
   return depth > SIGNAL_MAX_DEPTH || counter.seen > SIGNAL_MAX_ENTRIES;
 }
 
+
 /**
- * Whether this directory entry is, or contains, a Python file.
+ * Search for a .py file, telling "none" apart from "stopped looking".
  *
- * The counter is incremented per ENTRY rather than per directory, so a tree with a
- * huge flat directory is bounded too -- the depth limit alone would not stop it.
+ * The distinction is the whole point (#792): a bounded walk that returns plain `false`
+ * reports exhaustion as absence, and every downstream decision reads that as "not a
+ * Python project". A read error is the same case -- the doc comment on the old
+ * `containsPythonFile` said so, but the return value could not express it.
+ *
+ * @param root directory to search
+ * @returns 'found' when one was seen, 'absent' when the tree was exhausted, else
+ *          'inconclusive'
  */
-function entryLeadsToPython(dir: string, entry: import('fs').Dirent, depth: number, counter: { seen: number }): boolean {
-  counter.seen += 1;
-  if (counter.seen > SIGNAL_MAX_ENTRIES) return false;
-  if (isPythonFileEntry(entry)) return true;
-  if (!entry.isDirectory() || shouldSkipDir(entry)) return false;
-  return walkForPythonFile(path.join(dir, entry.name), depth + 1, counter);
+function classifyPythonFileSearch(root: string): PythonSignalStatus {
+  try {
+    return walkStatus(root, 0, { seen: 0 });
+  } catch {
+    return 'inconclusive';
+  }
 }
 
-function walkForPythonFile(dir: string, depth: number, counter: { seen: number }): boolean {
-  if (budgetExhausted(depth, counter)) return false;
+function walkStatus(dir: string, depth: number, counter: { seen: number }): PythonSignalStatus {
+  if (budgetExhausted(depth, counter)) return 'inconclusive';
   const entries = readEntries(dir);
-  if (!entries) return false;
-  return entries.some((entry) => entryLeadsToPython(dir, entry, depth, counter));
+  if (!entries) return 'inconclusive';
+
+  for (const entry of entries) {
+    counter.seen += 1;
+    if (counter.seen > SIGNAL_MAX_ENTRIES) return 'inconclusive';
+    if (isPythonFileEntry(entry)) return 'found';
+    if (!entry.isDirectory() || shouldSkipDir(entry)) continue;
+    const sub = walkStatus(path.join(dir, entry.name), depth + 1, counter);
+    if (sub !== 'absent') return sub;
+  }
+  return 'absent';
 }
 
-/**
- * Look for any .py file under root. Returns false on a read error: "could not
- * look" must never be reported as "definitely not Python".
- */
-function containsPythonFile(root: string): boolean {
-  return walkForPythonFile(root, 0, { seen: 0 });
-}
 
 // ── Python Detection ──
 
@@ -513,13 +550,17 @@ export function checkPythonHealth(cwd?: string): PythonHealthResult {
   // 2-4. Version, pip, and virtualenv — each appends its own issue if unhappy.
   const { pip, environment } = inspectEnvironment(python, cwd, issues);
 
-  // 5. Check tools (input short-circuit — see resolvePythonTools)
-  const pythonSignal = hasPythonSignal(cwd);
+  // 5. Check tools (input short-circuit — see resolvePythonTools).
+  // #792: the short-circuit is only valid when we KNOW there is no Python. "The walk
+  // ran out of budget" is not that answer, and treating it as one is what let a real
+  // Python project finish with a confident "✅ healthy".
+  const signal = pythonSignalStatus(cwd);
+  const pythonSignal = signal === 'found';
   const { tools, missingRequired } = resolvePythonTools(python.exe, cwd, pythonSignal);
 
   reportMissingTools(issues, missingRequired, python.exe, pythonSignal);
   return {
-    healthy: isHealthy(issues, missingRequired, pythonSignal),
+    healthy: isHealthy(issues, missingRequired, pythonSignal, signal === 'inconclusive'),
     python, pip, environment, tools, issues,
     toolProbesRan: pythonSignal,
   };
@@ -547,8 +588,15 @@ const BLOCKING_ISSUE = /not found|minimum/;
  * unconditionally would report "unhealthy" for a repo with nothing for Python tooling
  * to check.
  */
-function isHealthy(issues: string[], missingRequired: unknown[], pythonSignal: boolean): boolean {
+function isHealthy(
+  issues: string[],
+  missingRequired: unknown[],
+  pythonSignal: boolean,
+  inconclusive = false,
+): boolean {
   if (issues.some((issue) => BLOCKING_ISSUE.test(issue))) return false;
+  // #792: an inconclusive signal cannot be reported as healthy -- nothing was verified.
+  if (inconclusive) return false;
   return !pythonSignal || missingRequired.length === 0;
 }
 
