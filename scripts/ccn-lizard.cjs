@@ -61,4 +61,50 @@ function resolveLizard() {
   throw new Error('lizard not found (pip install lizard)');
 }
 
-module.exports = { resolveLizard, checkLizardVersion };
+
+/**
+ * Whether this lizard understands `-Ecognitive` (#746).
+ *
+ * The flag APPENDS a 12th CSV column and moves nothing else -- verified
+ * byte-identical NLOC/CCN/param_count with and without it. A lizard that predates
+ * the flag exits non-zero with "unrecognized arguments", which would fail EVERY
+ * measurement rather than just the extra column, so the capability is probed once
+ * per process and cached: it is a property of the binary, not of the file being
+ * measured.
+ *
+ * FAIL-SOFT on purpose. A missing cognitive column is a measurement this tool
+ * cannot make, not a defect in the code; only secret scanning is fail-closed here.
+ */
+const CSV_FLAGS = Object.freeze({
+  true: Object.freeze(['-Ecognitive', '--csv']),
+  false: Object.freeze(['--csv']),
+});
+
+let cognitiveSupport = null;
+
+/**
+ * @param {string} lizardCmd
+ * @returns {boolean}
+ */
+function lizardSupportsCognitive(lizardCmd) {
+  if (cognitiveSupport === null) {
+    try {
+      cognitiveSupport = execFileSync(lizardCmd || 'lizard', ['-Ecognitive', '--version'], { stdio: 'ignore' }).valueOf() !== undefined;
+    } catch {
+      cognitiveSupport = false;
+    }
+  }
+  return cognitiveSupport;
+}
+
+/** The CSV flag set this binary accepts. */
+function csvFlagsFor(lizardCmd) {
+  return CSV_FLAGS[lizardSupportsCognitive(lizardCmd)];
+}
+
+/** Test seam: the cache is process-global by necessity. */
+function _setCognitiveSupport(value) {
+  cognitiveSupport = value;
+}
+
+module.exports = { resolveLizard, checkLizardVersion, csvFlagsFor, lizardSupportsCognitive, _setCognitiveSupport };

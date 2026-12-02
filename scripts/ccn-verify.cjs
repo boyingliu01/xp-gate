@@ -301,6 +301,34 @@ function quoteField(value) {
  * A row the verifier could not correct is returned VERBATIM rather than re-serialised:
  * re-quoting an untouched row would churn the output for no change.
  */
+
+/**
+ * The cognitive complexity lizard reports in the 12th column (0-based 11).
+ *
+ * WHY ADAPTIVE RATHER THAN A FIXED INDEX (#746)
+ *   `lizard -Ecognitive --csv` appends ONE extra column. Every other column keeps
+ *   its position -- verified: NLOC/CCN/param_count are byte-identical with and
+ *   without the flag on ccn-report.cjs, import-clause.ts and dashboard.js. But a
+ *   lizard WITHOUT `-Ecognitive` (or one where the flag was dropped by a wrapper)
+ *   produces 11 columns, and reading index 11 there yields `undefined`.
+ *
+ *   `undefined` must become null, never 0: this repository has settled three
+ *   times (#543/#666/#737) that "could not measure" and "measured zero" are
+ *   different facts, and a 0 would enter a ratchet budget as if the function were
+ *   perfectly readable.
+ *
+ * @param {string} line one CSV row
+ * @returns {number|null}
+ */
+function cognitiveOfRow(line) {
+  if (!isDataRow(line)) return null;
+  const f = parseCsvLine(line);
+  // 11 fields is lizard's plain --csv; the 12th appears only with -Ecognitive.
+  if (f.length < 12) return null;
+  const cog = parseInt(f[11], 10);
+  return Number.isFinite(cog) && cog >= 0 ? cog : null;
+}
+
 function rewriteCsvRow(line, { srcPath, root, sourceLines, tally }) {
   if (!isDataRow(line)) return line;
   const row = parseCsvRowIdentity(line, srcPath, root);
@@ -721,6 +749,7 @@ module.exports = {
   findFunctionBody,
   locateBodyAtRow,
   parseCsvLine,
+  cognitiveOfRow,
   firstNonEmpty,
   intOrZero,
   verifyCcnForRow,

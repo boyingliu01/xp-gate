@@ -7590,6 +7590,29 @@ specification:
           test_type: unit
 
     # ============================================================
+    # REQ-746: lizard 认知复杂度必须被采集，且不可测须为 null
+    # ============================================================
+    - id: REQ-746
+      description: 认知复杂度按列数自适应解析，老版本 lizard 降级不阻断
+      priority: normal
+      acceptance_criteria:
+        - id: AC-746-01
+          criteria: 12 列的行走第 12 列取认知复杂度
+          test_type: unit
+        - id: AC-746-02
+          criteria: 11 列的行返回 null 而不是 0
+          test_type: unit
+        - id: AC-746-03
+          criteria: 非数据行返回 null
+          test_type: unit
+        - id: AC-746-04
+          criteria: 仅在二进制接受时加 -Ecognitive，否则退回 11 列
+          test_type: unit
+        - id: AC-746-05
+          criteria: -Ecognitive 不移动任何既有列
+          test_type: unit
+
+    # ============================================================
     # REQ-712: 安装链路必须执行 Delphi 守卫，项目可声明固定席位
     # ============================================================
     - id: REQ-712

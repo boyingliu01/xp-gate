@@ -118,9 +118,11 @@ function bucketFor(relPath) {
   return match ? match[1] : 'production';
 }
 
-// One positional target only — never a directory, never a batch list.
-function measureFileArgs(relPath) {
-  return ['--csv', path.normalize(relPath)];
+// NO DEFAULT PARAMETER for `lizardCmd`: lizard scores a defaulted binding as a
+// condition, so `lizardCmd = 'lizard'` alone measured CCN 2 and tripped the
+// ratchet -- verified on a three-line reproduction. The fallback is in csvFlagsFor.
+function measureFileArgs(relPath, lizardCmd) {
+  return [...csvFlagsFor(lizardCmd), path.normalize(relPath)];
 }
 
 /** True when `p` exists and is a directory we can list (issue #737). */
@@ -217,7 +219,7 @@ const LIZARD_TIMEOUT_MS = 120000;
 
 function runLizardOne(lizardCmd, root, relPath) {
   return new Promise((resolve, reject) => {
-    execFile(lizardCmd, measureFileArgs(relPath), { cwd: root, maxBuffer: 32 * 1024 * 1024, timeout: LIZARD_TIMEOUT_MS }, (err, stdout, stderr) => {
+    execFile(lizardCmd, measureFileArgs(relPath, lizardCmd), { cwd: root, maxBuffer: 32 * 1024 * 1024, timeout: LIZARD_TIMEOUT_MS }, (err, stdout, stderr) => {
       // Accept BOTH resolve and reject. Throwing inside this callback does NOT
       // reject the surrounding promise — the executor has already returned by
       // the time the callback runs, so a throw escapes as an unhandled
@@ -346,7 +348,7 @@ function csvRows(srcPath, root, opts = {}) {
 // could reorder them and every number here would be silently wrong — the exact
 // class of bug this sprint fixed. Verify the shape once per run, before trusting
 // any row, rather than assuming.
-const { resolveLizard, checkLizardVersion } = require('./ccn-lizard.cjs');
+const { resolveLizard, checkLizardVersion, csvFlagsFor } = require('./ccn-lizard.cjs');
 
 // A row that names a real declaration and above threshold must verify. Rows lizard
 // emits for non-declarations (a `String`/`clearTimeout`/`CCN` identifier, an
