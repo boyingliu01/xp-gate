@@ -7590,6 +7590,44 @@ specification:
           test_type: unit
 
     # ============================================================
+    # REQ-750: 认知复杂度需要独立第二基线，不与 CCN 混用
+    # ============================================================
+    - id: REQ-750
+      description: 认知复杂度使用独立基线文件，四态可区分，且两条棘轮互不影响
+      priority: normal
+      acceptance_criteria:
+        - id: AC-750-01
+          criteria: 认知基线独立成文件并声明其 population，不改动 CCN 基线
+          test_type: unit
+        - id: AC-750-02
+          criteria: PASS / DEBT / FAIL / SKIP 四态彼此不同
+          test_type: unit
+        - id: AC-750-03
+          criteria: 无嵌套惩罚的语言记为 SKIP 并给出原因
+          test_type: unit
+        - id: AC-750-04
+          criteria: 两条基线互不影响
+          test_type: unit
+        - id: AC-750-05
+          criteria: 无基线条目的函数只按硬阈值评级
+          test_type: unit
+        - id: AC-750-06
+          criteria: 未测得的值为 null 且声明测量局限
+          test_type: unit
+        - id: AC-750-07
+          criteria: 超基线把 PASS 升级为 DEBT，并带证据路径
+          test_type: unit
+        - id: AC-750-08
+          criteria: 超硬阈值判为 FAIL 而非 DEBT
+          test_type: unit
+        - id: AC-750-09
+          criteria: 降级语言在覆盖率视图中为 SKIP 且带原因
+          test_type: unit
+        - id: AC-750-10
+          criteria: 不传认知上下文时 Gate 3 行为完全不变
+          test_type: unit
+
+    # ============================================================
     # REQ-746: lizard 认知复杂度必须被采集，且不可测须为 null
     # ============================================================
     - id: REQ-746

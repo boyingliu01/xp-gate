@@ -1003,8 +1003,8 @@ async function main() {
   // keyed by path::name. Gate 3 then blocks only regressions past these
   // ceilings. Renames/moves intentionally fall out of the key space and are
   // treated as new code — moving debt around must not launder it.
-  if (argv.includes('--write-baseline')) return writeBaseline(report);
-
+  // #750: both baselines share ONE branch -- `main` is at its CCN ceiling.
+  if (argv.includes('--write-baseline')) return require('./cognitive-baseline.cjs').dispatchWrite(report, argv, { writeBaseline, baselineKey, countNames });
   printReport(report, get, { readAuditRows, gateTimingStats });
 }
 

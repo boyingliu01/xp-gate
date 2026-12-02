@@ -127,6 +127,61 @@ describe('gate coverage — four states, never a false green (#636)', () => {
     expect(boyScout.evidence).toMatch(/warnings-baseline/);
   });
 
+  // #750: cognitive complexity is a SECOND dimension on Gate 3, graded against
+  // its own baseline. These cases pin that the four states stay distinguishable
+  // in the coverage view -- the acceptance criterion -- rather than that any
+  // particular number is produced.
+  describe('cognitive dimension (#750)', () => {
+    const head = 'a0bceb9c0000000000000000000000000000000';
+
+    it('AC-750-07: over-baseline ESCALATES a passing gate to DEBT with its value', () => {
+      // Gate 3 must be PASSING for DEBT to be the outcome; DEBT is an escalation,
+      // never a rewrite of a gate that already skipped or failed.
+      const passing = artifact();
+      passing.gates.gate3_complexity = { name: 'Cyclomatic Complexity', status: 'PASS' };
+      const rows = buildCoverageRows(passing, {
+        headCommit: head,
+        cognitive: { status: 'DEBT', value: 7, baseline: 5, debt: 'rose from 5 to 7' },
+      });
+      const complexity = rows.find((r) => /complexity/i.test(r.name));
+      expect(complexity).toBeDefined();
+      expect(complexity.status).toBe(STATUS.DEBT);
+      expect(String(complexity.debt)).toMatch(/5|7/);
+      expect(complexity.evidence).toMatch(/cognitive-baseline/);
+    });
+
+    it('AC-750-08: a ceiling breach shows as FAIL, not DEBT', () => {
+      const rows = buildCoverageRows(artifact(), {
+        headCommit: head,
+        cognitive: { status: 'FAIL', value: 23, reason: 'above the hard ceiling of 20' },
+      });
+      expect(rows.find((r) => /complexity/i.test(r.name)).status).toBe(STATUS.FAIL);
+    });
+
+    it('AC-750-09: a degraded language is SKIP WITH its reason, never a silent pass', () => {
+      // The reason is the whole point: "not comparable" and "clean" must not look
+      // alike, and a SKIP without a reason is a defect in this repository.
+      const rows = buildCoverageRows(artifact(), {
+        headCommit: head,
+        cognitive: { status: 'SKIP', reason: 'cog_unsupported_language: .rb has no nesting penalty' },
+      });
+      const complexity = rows.find((r) => /complexity/i.test(r.name));
+      expect(complexity.status).toBe(STATUS.SKIP);
+      expect(complexity.reason).toMatch(/cog_unsupported_language/);
+    });
+
+    it('AC-750-10: no cognitive context leaves Gate 3 exactly as it was', () => {
+      // Whatever the artifact says, passing no cognitive context must not change
+      // it -- the dimension only ever adds information.
+      const base = artifact();
+      base.gates.gate3_complexity = { name: 'Cyclomatic Complexity', status: 'PASS' };
+      const withoutCog = buildCoverageRows(base, { headCommit: head });
+      const complexity = withoutCog.find((r) => /complexity/i.test(r.name));
+      expect(complexity.status).toBe(STATUS.PASS);
+      expect(complexity.debt).toBeUndefined();
+    });
+  });
+
   it('AC-636-05: default exit does not fail on DEBT, but --strict does', () => {
     const debtRows = [{ gate: 6, name: 'Boy Scout', status: STATUS.DEBT, debt: '1 warning' }];
     expect(buildCoverageRows).toBeDefined();
