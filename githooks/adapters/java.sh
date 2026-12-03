@@ -545,7 +545,12 @@ run_legacy_analysis() {
 
   if [ "$worst" -ne 0 ]; then
     echo "  ❌ legacy Java analysis found violations"
-    [ -n "$unable_reason" ] && echo "XP_G1_REASON: legacy engine $unable_reason"
+    # `if`, not `[ ... ] &&`: a bare && as the last statement of a branch is a
+    # `set -e` footgun if this file is ever sourced under errexit, where a false
+    # test would abort the function instead of falling through to `return 1`.
+    if [ -n "$unable_reason" ]; then
+      echo "XP_G1_REASON: legacy engine $unable_reason"
+    fi
     return 1
   fi
   if [ "${_XP_JAVA_LEGACY_WARN:-0}" = "1" ]; then
@@ -888,7 +893,19 @@ _legacy_build_run() {
   fi
   # 127 is the shell's "command not found": the tool never ran, so its exit
   # code is not a verdict about the code (#507).
-  [ "$rc" -eq 127 ] && return 0
+  #
+  # But returning 0 QUIETLY would be the same defect this whole change is
+  # about -- the caller reads 0 as "the check passed". The call sites do not
+  # pre-verify the build tool (there is no `command -v mvn` guard before them),
+  # so say out loud that nothing was checked. A separate exit code would be
+  # tidier but every call site reads `${PIPESTATUS[0]}` against 0, and changing
+  # that vocabulary is a larger change than this one should carry.
+  if [ "$rc" -eq 127 ]; then
+    echo "     ⚠️  legacy build tool not installed - ${1:-?} was never run, so this check did NOT verify the code"
+    echo "     XP_G1_REASON: legacy build tool missing: ${1:-?}"
+    _XP_JAVA_LEGACY_WARN=1
+    return 0
+  fi
   return "$rc"
 }
 

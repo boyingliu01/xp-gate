@@ -58,9 +58,10 @@ const RESOLUTION_ORDER = Object.freeze([
     template: '{name}.sh',
     comment:
       'Adapters shipped beside the hook rather than in an adapters/ subdir ' +
-      '(worktrees, fixtures). Ranked above project_nested: the copy beside the ' +
-      'running hook is the one that belongs to the install being executed, ' +
-      'while the repo tier may be the working checkout of the same files.',
+      '(worktrees, fixtures). Ranked BELOW project_nested: the adapter the ' +
+      'project declares must not be shadowed by a copy that merely sits beside ' +
+      'the running hook. Ranked above script_nested, because a flat sibling is ' +
+      "the install's own layout.",
   }),
   Object.freeze({
     tier_id: 'script_nested',

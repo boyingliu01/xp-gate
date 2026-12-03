@@ -141,12 +141,26 @@ _gate5_language_has_tests() {
   if [ -z "$found" ]; then
     found=$(find . -name "*${ext}" -path '*/src/test/*' \
               -not -path './node_modules/*' -not -path './.git/*' \
+              -not -path './vendor/*' -not -path './third_party/*' \
+              -not -path '*/build/*' -not -path '*/target/*' \
               -print -quit 2>/dev/null) || return 0
   fi
   if [ -z "$found" ]; then
-    found=$(find . -name "*${ext}" -path '*/tests/*' \
-              -not -path './node_modules/*' -not -path './.git/*' \
-              -print -quit 2>/dev/null) || return 0
+    # Anchored to ./tests/, not '*/tests/*': an unanchored match also fires on
+    # vendor/<pkg>/tests/, third_party/ and build output, which would answer
+    # "this project has tests" from a dependency's tree and defeat the
+    # fail-closed coverage floor this probe exists to protect.
+    #
+    # `find` exits 1 when ./tests does not exist, and that is the COMMON case
+    # here -- so this call must NOT reuse the `|| return 0` idiom. That idiom
+    # means "the find could not run, so do not conclude absence"; here a
+    # missing ./tests IS positive proof of absence, and returning 0 on it
+    # reported a testless project as having tests (the exact inversion this
+    # helper exists to prevent). Guard the directory instead, so the find only
+    # runs when there is something to search.
+    if [ -d ./tests ]; then
+      found=$(find ./tests -name "*${ext}" -print -quit 2>/dev/null) || return 0
+    fi
   fi
   [ -n "$found" ]
 }
