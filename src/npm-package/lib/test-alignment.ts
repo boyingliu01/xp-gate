@@ -798,144 +798,14 @@ export function parseTestFiles(testPaths: string[]): TestMap {
 
   for (const testPath of testPaths) {
     if (!fs.existsSync(testPath)) continue;
-
     // Normalise CRLF before parsing. This repo checks out with `core.autocrlf`
     // on Windows, so a `.bats` header ends its lines with `\r\n`; the `#`-block
     // matcher then stopped after the shebang and every such file parsed as
     // unannotated. Line-oriented regexes must see one line ending, not two.
     const content = fs.readFileSync(testPath, 'utf8').replace(/\r\n/g, '\n');
-    const ext = path.extname(testPath);
-
-    // `.cjs` / `.mjs` carry the same syntax as `.js` and are used by this
-    // repo's own script tests (44 and 2 files). They were in neither the
-    // supported nor the unsupported list, so those files were dropped without a
-    // trace -- a test file the checker cannot see is indistinguishable from a
-    // test that does not exist.
-    const isJSLike = ['.ts', '.tsx', '.js', '.jsx', '.cjs', '.mjs'].includes(ext);
-    if (isJSLike) {
-      const matches = extractJSDocBeforeTest(content, testPath);
-
-      for (const m of matches) {
-        // Five files in this repo fold the rationale into the `@test` line as
-        // `@test REQ-X intent: ...` instead of using a separate `@intent` tag.
-        // Without this fallback they were reported as having no intent at all.
-        const inlineIntent = m.jsdoc.match(/@test[^\n]*?\bintent:\s*([^\n]*(?:\n[ \t]*[^\n*@][^\n]*)*)/);
-        const intentValue = extractAllTags(m.jsdoc, 'intent').join(' ').trim()
-          || (inlineIntent ? inlineIntent[1]!.replace(/\s*\n\s*/g, ' ').trim() : '');
-        const coversRaw = extractAllTags(m.jsdoc, 'covers');
-        const covers = expandAcCovers(coversRaw);
-
-        // A block may name several requirements (`@test REQ-705, REQ-707`).
-        // Taking only the first left every other REQ in the list looking
-        // untested even though the same code was covered by the same tests.
-        const reqIds = Array.from(
-          new Set((m.jsdoc.match(/@test\s+([^\n*]+)/)?.[1] || '').match(/REQ-[A-Z0-9]+(?:-[A-Z0-9]+)*/g) || []),
-        );
-
-        const assertions = countAssertions(m.testBody);
-        totalAssertionsObj.value += assertions;
-
-        for (const reqId of reqIds.length ? reqIds : [undefined]) {
-          tests.push({
-            name: m.testName,
-            file: testPath,
-            requirementId: reqId,
-            intent: intentValue || undefined,
-            covers,
-            edgeCases: [],
-            assertions,
-          });
-        }
-      }
-    } else if (ext === '.py') {
-      const pyTestPattern = /(# @test\s+(REQ-[A-Z0-9]+(?:-[A-Z0-9]+)*)[\s\S]*?)(?:# @intent\s+(.+?)\n)?def\s+(test_\w+)/g;
-      let m: RegExpExecArray | null;
-      while ((m = pyTestPattern.exec(content)) !== null) {
-        const body = extractPythonTestBody(content, m.index + m[0].lastIndexOf('def '));
-        pushTestWithCovers(tests, testPath, m[4]!, m[2]!, m[3]?.trim(), content, body, totalAssertionsObj);
-      }
-    } else if (ext === '.go') {
-      const goTestPattern = /(\/\/ @test\s+(REQ-[A-Z0-9]+(?:-[A-Z0-9]+)*))\s*[\s\S]*?func\s+(Test_\w+)/g;
-      let m: RegExpExecArray | null;
-      while ((m = goTestPattern.exec(content)) !== null) {
-        const block = content.slice(Math.max(0, m.index - 500), m.index);
-        const intentMatch = block.match(/\/\/ @intent\s+(.+)/);
-        const funcStart = m.index + m[0].lastIndexOf('func ');
-        const body = extractGoTestBody(content, funcStart);
-        pushTestWithCovers(tests, testPath, m[3]!, m[2]!, intentMatch?.[1]?.trim(), content, body, totalAssertionsObj);
-      }
-    } else if (ext === '.java') {
-      // #702: JUnit 5 annotations are matched against the Javadoc block that
-      // precedes the method, because that is where this project's @test/@intent
-      // contract lives.
-      //
-      // Two phases rather than one regex, because the Javadoc may sit above the
-      // class declaration (`class Foo { @Test void a() {...} }`) or directly
-      // above the method. Scanning forward from the end of each Javadoc for the
-      // first `@Test` and then for the method name handles both without the
-      // fragile "skip N tokens" shape that a single expression needs.
-      const javaDocPattern = /\/\*\*([\s\S]*?)\*\//g;
-      let docMatch: RegExpExecArray | null;
-      while ((docMatch = javaDocPattern.exec(content)) !== null) {
-        const docBlock = docMatch[1]!;
-        const reqMatch = docBlock.match(/@test\s+(REQ-[A-Z0-9]+(?:-[A-Z0-9]+)*)/);
-        // Without a requirement tag this is not an annotated test in this
-        // project's sense; skip it rather than inventing a TestCase.
-        if (!reqMatch) continue;
-
-        const afterDoc = docMatch.index + docMatch[0].length;
-        const rest = content.slice(afterDoc);
-        const testAnnotation = rest.match(/@Test\b/);
-        if (!testAnnotation) continue;
-
-        // Method name = the identifier right before the first `(` after @Test.
-        const afterAnnotation = rest.slice(testAnnotation.index! + '@Test'.length);
-        const nameMatch = afterAnnotation.match(/\b(\w+)\s*\(/);
-        if (!nameMatch) continue;
-
-        const intentMatch = docBlock.match(/@intent\s+(.+)/);
-        const methodStart = afterDoc + testAnnotation.index! + afterAnnotation.indexOf(nameMatch[1]!);
-        const body = extractJavaTestBody(content, methodStart);
-        pushTestWithCovers(
-          tests, testPath, nameMatch[1]!, reqMatch[1]!, intentMatch?.[1]?.trim(),
-          content, body, totalAssertionsObj,
-        );
-      }
-    } else if (ext === '.bats' || ext === '.sh') {
-      // BATS bodies are shell; the annotation contract is the same `# @test` /
-      // `# @intent` / `# @covers` header used everywhere else in this repo.
-      const batsDoc = extractFileLevelJsdoc(content);
-      if (batsDoc) {
-        const header = batsDoc;
-        const reqMatch = header.match(/@test\s+(REQ-[A-Z0-9]+(?:-[A-Z0-9]+)*)/);
-        const intentMatch = header.match(/@intent\s+([\s\S]*?)(?=\n[ \t]*#?[ \t]*@|$)/);
-        // Same inline form as the JS branch: `# @test REQ-X intent: ...`.
-        const inlineIntent = header.match(/@test[^\n]*?\bintent:\s*([\s\S]*?)(?=\n[ \t]*#?[ \t]*@|\n[ \t]*#\s*$|$)/);
-        const intentValue = (intentMatch ? intentMatch[1]!.replace(/\n[ \t]*#?/g, ' ').trim() : '')
-          || (inlineIntent ? inlineIntent[1]!.replace(/\n[ \t]*#?/g, ' ').trim() : '');
-        const coversRaw = extractAllTags(header, 'covers');
-
-        if (reqMatch) {
-          const covers = expandAcCovers(coversRaw);
-          const assertions = countBashAssertions(content);
-          totalAssertionsObj.value += assertions;
-          tests.push({
-            name: testPath,
-            file: testPath,
-            requirementId: reqMatch[1],
-            intent: intentValue || undefined,
-            covers,
-            edgeCases: [],
-            assertions,
-          });
-        }
-      }
-    } else if (UNSUPPORTED_TEST_EXTENSIONS.includes(ext)) {
-      // Recognised as a test file, but no parser exists. Recording it is the
-      // whole point: previously this arm did not exist, so the file vanished
-      // and the caller could not tell "no tests" from "tests I could not read".
-      unsupportedFiles.push(testPath);
-    }
+    const parsed = parseOneTestFile(testPath, content, totalAssertionsObj);
+    if (parsed.unsupported) unsupportedFiles.push(testPath);
+    tests.push(...parsed.tests);
   }
 
   return {
@@ -944,6 +814,168 @@ export function parseTestFiles(testPaths: string[]): TestMap {
     totalAssertions: totalAssertionsObj.value,
     unsupportedFiles,
   };
+}
+
+/**
+ * Parse one test file, dispatching on its extension.
+ *
+ * Split out of `parseTestFiles`, which measured 154 lines with 8 levels of
+ * nesting against a 50-line / 4-level rule. Each extension is a self-contained
+ * grammar with its own comment syntax; keeping them as sibling functions makes
+ * that visible while the shared contract (annotation tags, assertion counting)
+ * stays in one place.
+ *
+ * @returns the parsed cases, and whether the file was recognised-but-unparsed
+ */
+function parseOneTestFile(
+  testPath: string,
+  content: string,
+  totalAssertionsObj: { value: number },
+): { tests: TestCase[]; unsupported: boolean } {
+  const ext = path.extname(testPath);
+  // `.cjs` / `.mjs` carry the same syntax as `.js` and are used by this repo's
+  // own script tests. They were in neither the supported nor the unsupported
+  // list, so those files were dropped without a trace -- a test file the checker
+  // cannot see is indistinguishable from a test that does not exist.
+  if (['.ts', '.tsx', '.js', '.jsx', '.cjs', '.mjs'].includes(ext)) {
+    return { tests: parseJsLikeTests(testPath, content, totalAssertionsObj), unsupported: false };
+  }
+  if (ext === '.py') return { tests: parsePythonTests(testPath, content, totalAssertionsObj), unsupported: false };
+  if (ext === '.go') return { tests: parseGoTests(testPath, content, totalAssertionsObj), unsupported: false };
+  if (ext === '.java') return { tests: parseJavaTests(testPath, content, totalAssertionsObj), unsupported: false };
+  if (ext === '.bats' || ext === '.sh') {
+    return { tests: parseBatsTests(testPath, content, totalAssertionsObj), unsupported: false };
+  }
+  // Recognised as a test file, but no parser exists. Recording it is the whole
+  // point: previously this arm did not exist, so the file vanished and the
+  // caller could not tell "no tests" from "tests I could not read".
+  return { tests: [], unsupported: UNSUPPORTED_TEST_EXTENSIONS.includes(ext) };
+}
+
+/** JSDoc-headed tests in any JS-like source (.ts/.tsx/.js/.jsx/.cjs/.mjs). */
+function parseJsLikeTests(
+  testPath: string,
+  content: string,
+  totalAssertionsObj: { value: number },
+): TestCase[] {
+  const out: TestCase[] = [];
+  for (const m of extractJSDocBeforeTest(content, testPath)) {
+    // Five files in this repo fold the rationale into the `@test` line as
+    // `@test REQ-X intent: ...` instead of using a separate `@intent` tag.
+    // Without this fallback they were reported as having no intent at all.
+    const inlineIntent = m.jsdoc.match(/@test[^\n]*?\bintent:\s*([^\n]*(?:\n[ \t]*[^\n*@][^\n]*)*)/);
+    const intentValue = extractAllTags(m.jsdoc, 'intent').join(' ').trim()
+      || (inlineIntent ? inlineIntent[1]!.replace(/\s*\n\s*/g, ' ').trim() : '');
+    const covers = expandAcCovers(extractAllTags(m.jsdoc, 'covers'));
+    // A block may name several requirements (`@test REQ-705, REQ-707`).
+    // Taking only the first left every other REQ in the list looking untested
+    // even though the same code was covered by the same tests.
+    const reqIds = Array.from(
+      new Set((m.jsdoc.match(/@test\s+([^\n*]+)/)?.[1] || '').match(/REQ-[A-Z0-9]+(?:-[A-Z0-9]+)*/g) || []),
+    );
+    const assertions = countAssertions(m.testBody);
+    totalAssertionsObj.value += assertions;
+    for (const reqId of reqIds.length ? reqIds : [undefined]) {
+      out.push({
+        name: m.testName,
+        file: testPath,
+        requirementId: reqId,
+        intent: intentValue || undefined,
+        covers,
+        edgeCases: [],
+        assertions,
+      });
+    }
+  }
+  return out;
+}
+
+/** `# @test` headers on `def test_*` functions. */
+function parsePythonTests(testPath: string, content: string, totalAssertionsObj: { value: number }): TestCase[] {
+  const out: TestCase[] = [];
+  const pattern = /(# @test\s+(REQ-[A-Z0-9]+(?:-[A-Z0-9]+)*)[\s\S]*?)(?:# @intent\s+(.+?)\n)?def\s+(test_\w+)/g;
+  let m: RegExpExecArray | null;
+  while ((m = pattern.exec(content)) !== null) {
+    const body = extractPythonTestBody(content, m.index + m[0].lastIndexOf('def '));
+    pushTestWithCovers(out, testPath, m[4]!, m[2]!, m[3]?.trim(), content, body, totalAssertionsObj);
+  }
+  return out;
+}
+
+/** `// @test` comments above `func Test_*`. */
+function parseGoTests(testPath: string, content: string, totalAssertionsObj: { value: number }): TestCase[] {
+  const out: TestCase[] = [];
+  const pattern = /(\/\/ @test\s+(REQ-[A-Z0-9]+(?:-[A-Z0-9]+)*))\s*[\s\S]*?func\s+(Test_\w+)/g;
+  let m: RegExpExecArray | null;
+  while ((m = pattern.exec(content)) !== null) {
+    const block = content.slice(Math.max(0, m.index - 500), m.index);
+    const intentMatch = block.match(/\/\/ @intent\s+(.+)/);
+    const funcStart = m.index + m[0].lastIndexOf('func ');
+    const body = extractGoTestBody(content, funcStart);
+    pushTestWithCovers(out, testPath, m[3]!, m[2]!, intentMatch?.[1]?.trim(), content, body, totalAssertionsObj);
+  }
+  return out;
+}
+
+/**
+ * JUnit 5 methods headed by a Javadoc carrying `@test` (#702).
+ *
+ * Two phases rather than one regex, because the Javadoc may sit above the class
+ * declaration or directly above the method. Scanning forward from the end of
+ * each Javadoc for the first `@Test` and then for the method name handles both
+ * without the fragile "skip N tokens" shape a single expression needs.
+ */
+function parseJavaTests(testPath: string, content: string, totalAssertionsObj: { value: number }): TestCase[] {
+  const out: TestCase[] = [];
+  const docPattern = /\/\*\*([\s\S]*?)\*\//g;
+  let docMatch: RegExpExecArray | null;
+  while ((docMatch = docPattern.exec(content)) !== null) {
+    const docBlock = docMatch[1]!;
+    const reqMatch = docBlock.match(/@test\s+(REQ-[A-Z0-9]+(?:-[A-Z0-9]+)*)/);
+    // Without a requirement tag this is not an annotated test in this project's
+    // sense; skip it rather than inventing a TestCase.
+    if (!reqMatch) continue;
+    const afterDoc = docMatch.index + docMatch[0].length;
+    const rest = content.slice(afterDoc);
+    const testAnnotation = rest.match(/@Test\b/);
+    if (!testAnnotation) continue;
+    const afterAnnotation = rest.slice(testAnnotation.index! + '@Test'.length);
+    const nameMatch = afterAnnotation.match(/\b(\w+)\s*\(/);
+    if (!nameMatch) continue;
+    const intentMatch = docBlock.match(/@intent\s+(.+)/);
+    const methodStart = afterDoc + testAnnotation.index! + afterAnnotation.indexOf(nameMatch[1]!);
+    const body = extractJavaTestBody(content, methodStart);
+    pushTestWithCovers(
+      out, testPath, nameMatch[1]!, reqMatch[1]!, intentMatch?.[1]?.trim(),
+      content, body, totalAssertionsObj,
+    );
+  }
+  return out;
+}
+
+/** File-level `# @test` header used by BATS and shell suites. */
+function parseBatsTests(testPath: string, content: string, totalAssertionsObj: { value: number }): TestCase[] {
+  const header = extractFileLevelJsdoc(content);
+  if (!header) return [];
+  const reqMatch = header.match(/@test\s+(REQ-[A-Z0-9]+(?:-[A-Z0-9]+)*)/);
+  if (!reqMatch) return [];
+  const intentMatch = header.match(/@intent\s+([\s\S]*?)(?=\n[ \t]*#?[ \t]*@|$)/);
+  // Same inline form as the JS branch: `# @test REQ-X intent: ...`.
+  const inlineIntent = header.match(/@test[^\n]*?\bintent:\s*([\s\S]*?)(?=\n[ \t]*#?[ \t]*@|\n[ \t]*#\s*$|$)/);
+  const intentValue = (intentMatch ? intentMatch[1]!.replace(/\n[ \t]*#?/g, ' ').trim() : '')
+    || (inlineIntent ? inlineIntent[1]!.replace(/\n[ \t]*#?/g, ' ').trim() : '');
+  const covers = expandAcCovers(extractAllTags(header, 'covers'));
+  const assertions = countBashAssertions(content);
+  totalAssertionsObj.value += assertions;
+  return [{
+    name: testPath,
+    file: testPath,
+    requirementId: reqMatch[1],
+    intent: intentValue || undefined,
+    covers,
+    edgeCases: [],
+    assertions,
+  }];
 }
 
 // ============================================================================
