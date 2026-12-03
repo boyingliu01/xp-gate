@@ -79,6 +79,19 @@ esac
 exit 0
 EOF
   chmod +x "$TEST_DIR/bin/go"
+  # Gate 13 runs `mvn compile` on any pom.xml. Those fixtures declare archunit
+  # 1.0.0 and nothing else, so a real Maven went to Maven Central on every case:
+  # on a machine with network that is minutes of downloads per case, and without
+  # network it hangs until Gate 13's own 120s budget expires — either way the
+  # suite never finished locally. The cases here are about Gate 9's verdicts, so
+  # `mvn` answers like a successful compile; a probe that actually needs Maven is
+  # out of scope for this fixture.
+  cat > "$TEST_DIR/bin/mvn" <<'EOF'
+#!/usr/bin/env bash
+echo "stub maven: $*"
+exit 0
+EOF
+  chmod +x "$TEST_DIR/bin/mvn"
   # #592: PREPEND the stub dir; keep the real PATH behind it.
   #
   # The old line REPLACED PATH with a fixed three-entry list:

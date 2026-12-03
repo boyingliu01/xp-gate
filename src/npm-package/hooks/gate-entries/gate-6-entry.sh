@@ -679,6 +679,9 @@ CSARCHPROJ
         ;;
       *)
         echo "     ⏭️  SKIPPED - Architecture validation (not configured for $CURRENT_LANG)"
+        if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
+          GATE_6_REASON_BY_LANG["$CURRENT_LANG"]="no_archlint_detector"
+        fi
         # Append rather than overwrite: languages are walked in config order, so
         # the LAST language with no architecture detector used to replace the
         # reason of a language that HAD one. Measured 2026-11-24: all 14 gate-6

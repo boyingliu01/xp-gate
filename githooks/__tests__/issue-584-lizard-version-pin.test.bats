@@ -55,7 +55,7 @@ setup() {
   }
 }
 
-@test "AC-584-03: the pinned lizard version matches the CCN baseline analyzer" {
+@test "AC-584-01: the pinned lizard version matches the CCN baseline analyzer" {
   local pinned recorded
   pinned=$(tr -d ' \t\r\n' < "$PIN_FILE")
   recorded=$(node -e 'const b=require(process.argv[1]);process.stdout.write(b.analyzer?.version||"")' "$REPO_ROOT/.ccn-baseline.json")
@@ -65,7 +65,7 @@ setup() {
   }
 }
 
-@test "AC-584-04: an installed lizard matches the repository pin" {
+@test "AC-584-01: an installed lizard matches the repository pin" {
   command -v lizard >/dev/null 2>&1 || skip "lizard is not installed"
   local pinned installed
   pinned=$(tr -d ' \t\r\n' < "$PIN_FILE")

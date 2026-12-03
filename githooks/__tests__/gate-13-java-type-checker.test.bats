@@ -21,6 +21,15 @@ setup() {
   ADAPTER="$REPO_ROOT/githooks/adapters/java.sh"
 }
 
+# The type checker is emitted only when javac exists, so on a machine without a
+# JDK the three shape assertions below would measure an empty string and report
+# "the command does not invoke javac" -- a statement nobody can make from there.
+# The absence path is pinned separately by the last case, which needs no JDK.
+require_jdk() {
+  command -v javac >/dev/null 2>&1 ||
+    skip "no javac on PATH: the adapter emits no type-checker command, so its shape cannot be asserted"
+}
+
 # @covers the adapter declares a type checker at all
 @test "the java adapter declares compiler_check_command" {
   run grep -qE '^compiler_check_command\(\)' "$ADAPTER"

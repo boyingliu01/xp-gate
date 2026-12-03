@@ -43,7 +43,11 @@ extract_fn() {
   local skips
   skips=$(grep -c 'GATE_5_STATUS="SKIP"' "$HOOK")
   [ "$skips" -ge 1 ]
-  grep -q 'GATE_5_DETAIL="docs_only_change"' "$HOOK"
+  # The detail goes through xp_gate_detail_append (it de-duplicates and joins
+  # fragments), so the reason must be the APPENDED FRAGMENT -- a direct
+  # `GATE_5_DETAIL="docs_only_change"` assignment would drop whatever earlier
+  # branches recorded.
+  grep -q 'xp_gate_detail_append GATE_5_DETAIL "docs_only_change"' "$HOOK"
 }
 
 @test "a docs-only run reports SKIP in the summary, not PASS" {

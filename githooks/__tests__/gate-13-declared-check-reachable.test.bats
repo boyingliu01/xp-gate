@@ -91,7 +91,7 @@ setup() {
 @test "a project install resolves gate-13 to a copy that defines the arm" {
   run bash -c '
     GATE_DIR="'"$REPO_ROOT"'/githooks"
-    _g13_script="$GATE_DIR/gate-13-compiler-strictness.sh"
+    _g13_script="$GATE_DIR/adapters/gate-13-compiler-strictness.sh"
     [ -f "$_g13_script" ] || _g13_script="'"$REPO_ROOT"'/githooks/gate-13-compiler-strictness.sh"
     [ -f "$_g13_script" ] || exit 1
     . "$_g13_script" >/dev/null 2>&1
@@ -100,7 +100,7 @@ setup() {
     echo "ok: $_g13_script"
   '
   [ "$status" -eq 0 ]
-  echo "$output" | grep -q 'githooks/gate-13-compiler-strictness.sh'
+  echo "$output" | grep -q 'githooks/adapters/gate-13-compiler-strictness.sh'
 }
 
 # @covers the entry keeps the simple resolution the rest of the gates use

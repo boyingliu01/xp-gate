@@ -53,6 +53,15 @@ load_gate() {
   source "$GATE"
 }
 
+# The reliability verdict now proves the flags TAKE EFFECT with one direct
+# javac probe (#659), so the "reliable" cases below need a real JDK. Without
+# one the production answer is "not proven" -- degraded, never a claim. Skip
+# rather than fail: the pom VERSION parsing these cases pin is unchanged, and
+# the no-JDK degradation has its own assertion below.
+require_jdk() {
+  command -v javac >/dev/null 2>&1 || skip "no javac on PATH; the -Xlint probe cannot run"
+}
+
 # ---------------------------------------------------------------- CI-03
 
 @test "CI-03: the analyzer loop does not initialise files to the literal 'f'" {
@@ -173,6 +182,46 @@ EOF
   load_gate
   run gate13_maven_injection_reliable pom.xml
   [ "$status" -eq 0 ]
+}
+
+@test "MA-04: without javac the good pom is still not claimed reliable (fail-closed)" {
+  # A pom that passes every STATIC check must still be downgraded when the
+  # injection probe cannot run: "could not verify" is never "verified fine"
+  # (#499/#570). Exercised by masking javac with a 127 shim, so the case is
+  # measured on machines without a JDK instead of being skipped away.
+  cat > pom.xml <<'EOF'
+<project>
+  <build><plugins><plugin>
+    <artifactId>maven-compiler-plugin</artifactId>
+    <version>3.13.0</version>
+  </plugin></plugins></build>
+</project>
+EOF
+  mkdir -p shadow
+  printf '#!/usr/bin/env bash
+exit 127
+' > shadow/javac
+  chmod +x shadow/javac
+
+  # The verdict on this machine BEFORE masking. Captured without `run` because
+  # the expected 127 exit would otherwise be reported as a missing command.
+  local with_jdk=0 reason
+  reason=$(gate13_maven_injection_reliable pom.xml 2>&1) || with_jdk=$?
+
+  run env PATH="$TEST_DIR/shadow:/usr/bin:/bin" bash -c 'source "$1"; shift; "$@"' _ "$GATE" gate13_maven_injection_reliable pom.xml
+  if command -v javac >/dev/null 2>&1; then
+    [ "$status" -ne 0 ] || {
+      echo "a masked javac still produced a reliable verdict"
+      return 1
+    }
+    [ "$with_jdk" -eq 0 ] || skip "the real JDK on this machine cannot run the probe either"
+  else
+    # No JDK anywhere: the unshadowed call must already be the degraded answer.
+    [ "$with_jdk" -ne 0 ] || {
+      echo "reliable claimed without any compiler: $reason"
+      return 1
+    }
+  fi
 }
 
 @test "MA-04: a property-reference version is unverifiable, not assumed good" {

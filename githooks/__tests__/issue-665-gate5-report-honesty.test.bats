@@ -41,6 +41,18 @@ setup() {
   # Every site that marks a partial run must also be able to explain it: the flag
   # is PARTIAL_TEST_RUN, so the report reason is derived from it rather than set
   # by hand at each branch (six branches set the flag).
-  run grep -qE 'PARTIAL_TEST_RUN[^\n]*partial_test_run|GATE_5_DETAIL=.*partial' "$HOOK"
-  [ "$status" -eq 0 ]
+  local block
+  block=$(sed -n '/^if \[ "${PARTIAL_TEST_RUN:-false}" = "true" \]; then$/,/^fi$/p' "$HOOK")
+  [ -n "$block" ] || {
+    echo "the partial-run exemption block is missing"
+    return 1
+  }
+  grep -q 'GATE_5_COVERAGE_APPLIES_TO="subset"' <<< "$block" || {
+    echo "the subset population is not derived from PARTIAL_TEST_RUN"
+    return 1
+  }
+  grep -q 'partial_test_run_coverage_not_applicable' <<< "$block" || {
+    echo "the exemption reason is not derived in the same PARTIAL_TEST_RUN block"
+    return 1
+  }
 }

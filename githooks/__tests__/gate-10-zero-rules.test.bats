@@ -136,6 +136,7 @@ STUB
   cat > "$work/drive.sh" <<'DRIVER'
 set -u
 cd "__WORK__" || exit 9
+GATE_DIR="__WORK__"
 GATE_10_START=1
 HOME="__WORK__/nohome"
 PATH="__WORK__/bin:$PATH"
@@ -145,7 +146,7 @@ record_gate_audit() { :; }
 printf 'STATUS=%s REASON=%s\n' "${GATE_10_STATUS:-unset}" "${GATE_10_REASON:-unset}"
 DRIVER
   sed -i "s|__WORK__|$work|g" "$work/drive.sh"
-  mkdir -p "$work/nohome"
+  mkdir -p "$work/nohome" "$work/lib"
   cp "$SCRIPT" "$work/gate-10.sh"
   # The gate refuses to grade an unknown population: it sources
   # githooks/lib/file-classifier.sh to decide which changed files are source, and

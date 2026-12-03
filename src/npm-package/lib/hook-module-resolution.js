@@ -53,6 +53,16 @@ const RESOLUTION_ORDER = Object.freeze([
     comment: 'Project githooks adapters/',
   }),
   Object.freeze({
+    tier_id: 'script_flat',
+    base: 'SCRIPT_DIR',
+    template: '{name}.sh',
+    comment:
+      'Adapters shipped beside the hook rather than in an adapters/ subdir ' +
+      '(worktrees, fixtures). Ranked above project_nested: the copy beside the ' +
+      'running hook is the one that belongs to the install being executed, ' +
+      'while the repo tier may be the working checkout of the same files.',
+  }),
+  Object.freeze({
     tier_id: 'script_nested',
     base: 'SCRIPT_DIR',
     template: 'adapters/{name}.sh',

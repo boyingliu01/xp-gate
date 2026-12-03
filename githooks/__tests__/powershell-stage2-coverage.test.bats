@@ -9,6 +9,15 @@ setup() {
   HOOK_PATH="$BATS_TEST_DIRNAME/../gate-entries/gate-5-entry.sh"
   cd "$TEST_DIR" || return 1
   mkdir -p coverage tests
+  # The production PowerShell arm intentionally SKIPs projects with no Pester
+  # tests. Provide a real test source so every case reaches coverage enforcement.
+  cat > tests/Example.Tests.ps1 <<'PS'
+Describe 'Example' {
+  It 'passes' {
+    $true | Should -BeTrue
+  }
+}
+PS
   cat > coverage/coverage-summary.json <<'JSON'
 {"total":{"lines":{"pct":1.26}}}
 JSON
@@ -40,10 +49,29 @@ extract_stage2_harness() {
     # wrapped in a function and CALLED. Running it as a bare script makes
     # `return 1` a bash error that exits 0, which would silently turn every
     # BLOCK assertion below into a pass.
-    printf '%s\n' 'stage2_arm() {'
-    sed -n '/^  case "$CURRENT_LANG" in$/,/^  esac$/p' "$HOOK_PATH"
-    printf '%s\n' '}'
-    printf '%s\n' 'stage2_arm'
+    printf '%s
+' 'stage2_arm() {'
+    # The extracted text is a `case` ARM, not a statement list; it only
+    # parses inside a case block.
+    printf '%s
+' '  case "$CURRENT_LANG" in'
+    # Extract the Stage-2 PowerShell arm by its boundary, not by the first
+    # `      ;;`: the arm contains a nested case, whose own terminator sits at a
+    # deeper indent but a fixed-indent sed still stops early and silently
+    # exercises half the arm.
+    awk '
+      /^    "powershell"\)$/ { capture = 1 }
+      capture { print }
+      capture && /^    (([a-z]+)|\*)\)$/ && !/"powershell"\)$/ { exit }
+      capture { seen = 1 }
+      capture && /^      ;;$/ { exit }
+    ' "$HOOK_PATH"
+    printf '%s
+' '  esac'
+    printf '%s
+' '}'
+    printf '%s
+' 'stage2_arm'
   } > "$harness"
   chmod +x "$harness"
   printf '%s\n' "$harness"
@@ -185,6 +213,12 @@ XML
 }
 
 @test "PowerShell Stage 2 BLOCKS when Pester coverage is missing and never borrows TypeScript coverage" {
+  # `setup` already creates tests/Example.Tests.ps1, but this case needs the
+  # "tests exist, coverage.xml absent" state specifically: with NO Pester tests
+  # the arm is an explicit SKIP (#806 G5a), a different verdict than the one
+  # this case is named after.
+  ls tests/*.Tests.ps1 >/dev/null
+  rm -f coverage.xml
   harness=$(extract_stage2_harness)
 
   run bash "$harness"

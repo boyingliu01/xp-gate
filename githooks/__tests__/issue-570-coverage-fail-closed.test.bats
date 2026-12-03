@@ -63,7 +63,14 @@ STUB
 # below before anything relies on it: an unbalanced cut would otherwise eval to
 # nothing and every assertion here would measure a no-op.
 stage2_block() {
-        sed -n '/^  case "\$CURRENT_LANG" in$/,/^  esac$/p' "$PRE_COMMIT"
+        # #798 added a Stage-1 case with the same opener. Start only after the
+        # Stage-2 initializer and stop at THAT case's esac, never the first one.
+        awk '
+          /^  COVERAGE_ENFORCED=false$/ { stage2 = 1; next }
+          stage2 && /^  case "\$CURRENT_LANG" in$/ { capture = 1 }
+          capture { print }
+          capture && /^  esac$/ { exit }
+        ' "$PRE_COMMIT"
 }
         # Run the extracted block for one language with a prepared working tree.
 #   $1  language
@@ -83,6 +90,11 @@ run_stage2() {
         cd "$TEST_DIR" || exit 90
         CURRENT_LANG="$lang"
         PARTIAL_TEST_RUN="$partial"
+        # Load the real Stage-2 predicates without running Gate 5. The report was
+        # deliberately written by this fixture, so mark it as current-run evidence.
+        # shellcheck disable=SC1091
+        source "$BATS_TEST_DIRNAME/../gate-entries/gate-5-entry.sh"
+        GATE_5_COVERAGE_EVIDENCE=true
         COV_EXIT=0
         COVERAGE_ENFORCED=false
         COVERAGE_THRESHOLD=80
@@ -125,6 +137,8 @@ run_stage2() {
         bash -n "$TEST_DIR/stage2.sh"
         # Every enforcing language branch must be present, otherwise a case below could
         # "pass" because the branch it targets was never extracted.
+        [ "$(grep -c '^  case "\$CURRENT_LANG" in$' "$TEST_DIR/stage2.sh")" -eq 1 ]
+        [ "$(grep -c '^  esac$' "$TEST_DIR/stage2.sh")" -eq 1 ]
         grep -q '"dart"|"flutter")' "$TEST_DIR/stage2.sh"
         grep -q '"powershell")' "$TEST_DIR/stage2.sh"
         grep -q '\*)' "$TEST_DIR/stage2.sh"
@@ -132,7 +146,10 @@ run_stage2() {
         @test "AC-599-04: generic branch with NO coverage report BLOCKS instead of warning" {
         # `cpp` has no dedicated arm, so it lands in `*)` — the generic branch. It used
         # to be driven with "python", which never reaches `*)`, so the case named one
-        # branch while exercising another.
+        # branch while exercising another. A known test-file convention makes this an
+        # enforcing project; without one the current contract is an explicit SKIP.
+        mkdir -p tests
+        touch tests/test_sample.cpp
         run run_stage2 "cpp" ""
         [ "$status" -ne 0 ]
         [[ "$output" != *"VERDICT=COMPLETED"* ]]
@@ -145,6 +162,9 @@ run_stage2() {
         [[ "$output" == *"BLOCKED"* ]]
 }
         @test "AC-599-04: PowerShell with no coverage.xml BLOCKS instead of warning" {
+        # No Pester tests is now the one explicit not-applicable SKIP. Provide a
+        # test so this case still measures the missing-artifact fail-closed path.
+        touch sample.Tests.ps1
         run run_stage2 "powershell" ""
         [ "$status" -ne 0 ]
         [[ "$output" != *"VERDICT=COMPLETED"* ]]
@@ -204,6 +224,9 @@ run_stage2() {
         cd "$TEST_DIR" || exit 90
         CURRENT_LANG="generic"
         PARTIAL_TEST_RUN=""
+        # shellcheck disable=SC1091
+        source "$BATS_TEST_DIRNAME/../gate-entries/gate-5-entry.sh"
+        GATE_5_COVERAGE_EVIDENCE=true
         COV_EXIT=0
         COVERAGE_ENFORCED=false
         COVERAGE_THRESHOLD=73          # deliberately not 80

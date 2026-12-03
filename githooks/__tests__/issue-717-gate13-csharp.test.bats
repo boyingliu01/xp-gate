@@ -116,26 +116,27 @@ _run_g13_csharp() {
   [ "$output" = "rc=1" ]
 }
 
-@test "#717 AC-717-18: no .cs staged reports SKIP without invoking dotnet" {
-  # The claim this case is named for is "dotnet is not needed when there is
-  # nothing to compile". The exit code it asserts had drifted: the arm now
-  # returns GATE13_SKIP (4), not PASS (0), because "nothing to compile" is not
-  # "compiled and clean" -- the file header states that GATE13_SKIP exists to
-  # keep those two apart, and the C/C++ arm was fixed to stop answering PASS for
-  # zero staged files. This assertion was left behind by that change and has been
-  # red ever since, on every machine with or without the SDK.
-  #
-  # SKIP is the correct answer and the more demanding one: a PASS here would claim
-  # verification that did not happen.
+@test "#717 AC-717-18: no .cs staged produces SKIP without invoking dotnet" {
+  mkdir -p "$FIXTURE/bin-shadow"
+  local marker="$FIXTURE/dotnet-called"
+  cat > "$FIXTURE/bin-shadow/dotnet" <<EOF
+#!/bin/sh
+: > '$marker'
+exit 99
+EOF
+  chmod +x "$FIXTURE/bin-shadow/dotnet"
   run bash -c "
     cd '$FIXTURE'
     git init -q .
+    DOTNET_BIN='$FIXTURE/bin-shadow/dotnet'
+    export DOTNET_BIN
     source '$G13' 2>/dev/null
     gate13_run_csharp_analysis >/dev/null 2>&1
     echo \"rc=\$?\"
   "
-  [ "$output" = "rc=4" ] || {
-    echo "expected SKIP (4) for a change set with no .cs; got: $output"
+  [ "$output" = "rc=4" ]
+  [ ! -e "$marker" ] || {
+    echo "dotnet was invoked although no .cs file was staged"
     return 1
   }
 }
@@ -153,9 +154,6 @@ _run_g13_csharp() {
 }
 
 @test "#717 AC-717-18: a missing dotnet SDK WARNs (rc=3), never BLOCKs" {
-  # Needs a REAL project to exist first, because the case is about the SDK
-  # disappearing behind one. Without `dotnet` the fixture cannot be built and the
-  # case would fail on its own setup -- a skip, not a red, is the honest report.
   _require_dotnet
   _make_cs_project clean
   mkdir -p "$FIXTURE/bin-shadow"

@@ -128,16 +128,18 @@ STUB
 
   local work="$BATS_TEST_TMPDIR/work"
   mkdir -p "$work"
-  (
-    cd "$work" || exit 70
-    export TMPDIR="$BATS_TEST_TMPDIR"
-    export PATH="$stubdir:$PATH"
+  # Gate 8 installs an EXIT trap at file scope. Run it in a fresh bash process so
+  # that trap can never replace or chain Bats' own runner trap.
+  bash -c '
+    cd "$1" || exit 70
+    export TMPDIR="$2"
+    export PATH="$3:$PATH"
     gate_start_ms() { echo "0"; }
     record_gate_audit() { :; }
     GATE_8_STATUS=""
-    source "$REPO_ROOT/githooks/gate-8.sh"
+    source "$4/githooks/gate-8.sh"
     echo "STATUS=$GATE_8_STATUS"
-  )
+  ' _ "$work" "$BATS_TEST_TMPDIR" "$stubdir" "$REPO_ROOT"
 }
 
 @test "AC-493-06: a clean scan passes the gate instead of blocking the commit" {

@@ -24,6 +24,7 @@
 setup() {
   REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/../.." && pwd)"
   PRE_COMMIT="$REPO_ROOT/githooks/pre-commit"
+  GATE6="$REPO_ROOT/githooks/gate-entries/gate-6-entry.sh"
   # #798 moved every gate BODY out of pre-commit into githooks/gate-entries/.
   # `classify_coverage_reason` stayed in the preamble (it is a shared helper),
   # but the matrix fields (`languagesSource`, `coverageMatrix`) and the Gate 6
@@ -254,7 +255,7 @@ hook_count() { grep -c "$1" <<< "$HOOK_ALL"; }
   # still true. An exact count also stays green if one branch is deleted while
   # another is duplicated, which is the wrong direction entirely.
   local arch_reason_count
-  arch_reason_count=$(hook_count 'GATE_6_REASON_BY_LANG\["\$CURRENT_LANG"\]="architecture_not_configured"')
+  arch_reason_count=$(grep -cF 'GATE_6_REASON_BY_LANG["$CURRENT_LANG"]="architecture_not_configured"' "$GATE6" || true)
   # Lower bound, per the comment above: #717 took 3 -> 5.
   [ "$arch_reason_count" -ge 3 ] || {
     echo "expected >= 3 architecture_not_configured assignments, found $arch_reason_count"
@@ -278,7 +279,7 @@ hook_count() { grep -c "$1" <<< "$HOOK_ALL"; }
       next
     }
     END { exit(recorded >= 2 ? 0 : 1) }
-  ' "$REPO_ROOT/githooks/gate-entries/gate-6-entry.sh" "$PRE_COMMIT"
+  ' "$REPO_ROOT/githooks/gate-entries/gate-6-entry.sh"
   [ "$status" -eq 0 ]
 }
 
@@ -288,7 +289,7 @@ hook_count() { grep -c "$1" <<< "$HOOK_ALL"; }
   # records a reason. Only the bare catch-all assigns no_archlint_detector; the
   # three config-missing branches assign architecture_not_configured; the two
   # tool-missing paths exit 1 before the matrix is written.
-  assigns=$(grep -c 'GATE_6_REASON_BY_LANG\[' <<< "$HOOK_ALL")
+  assigns=$(grep -c 'GATE_6_REASON_BY_LANG\[' "$GATE6" || true)
   # 1 declare/init reference + 5 assignments (catch-all + 3 config + typescript
   # case has none by design)
   [ "$assigns" -ge 5 ]

@@ -475,13 +475,34 @@ run_legacy_analysis() {
   local out_file
   out_file=$(mktemp "${TMPDIR:-/tmp}/java-legacy.XXXXXX")
 
+  # Engines present on PATH but unable to start their JVM: no verdict about
+  # the code, so they are reported, not counted as violations.
+  local unable_reason=""
+  _legacy_unable() {
+    unable_reason="${unable_reason:+$unable_reason; }$1 cannot run"
+  }
+  # A wrapper whose JVM is missing can exit with codes other than 127: the
+  # checkstyle wrapper runs under `set -e`, so bash's own "java: not found"
+  # aborts it with 1, which the rc check alone reads as "violations found".
+  _legacy_jvm_missing() {
+    grep -qiE 'java: not found|no java executable|No java executable found' "$1"
+  }
+
   # CheckStyle with Google style (legacy fallback)
   if command -v checkstyle &>/dev/null; then
     lint_tools=$((lint_tools + 1))
     rc=0
     checkstyle -c /google_checks.xml . >"$out_file" 2>&1 || rc=$?
     sed -n '1,20p' "$out_file"
-    [ "$rc" -ne 0 ] && worst=1
+    # The wrapper scripts print a diagnostic and exit non-zero when their JVM
+    # cannot start, so the text match is what separates "engine is broken" from
+    # "engine found violations" -- rc alone never could.
+    if [ "$rc" -eq 127 ] || _legacy_jvm_missing "$out_file"; then
+      lint_tools=$((lint_tools - 1))
+      _legacy_unable checkstyle
+    elif [ "$rc" -ne 0 ]; then
+      worst=1
+    fi
   fi
 
   # PMD error detection (legacy fallback)
@@ -489,8 +510,12 @@ run_legacy_analysis() {
     lint_tools=$((lint_tools + 1))
     rc=0
     pmd check -d . -R category/java/errorprone.xml >"$out_file" 2>&1 || rc=$?
-    sed -n '1,20p' "$out_file"
-    [ "$rc" -ne 0 ] && worst=1
+    if [ "$rc" -eq 127 ] || _legacy_jvm_missing "$out_file"; then
+      lint_tools=$((lint_tools - 1))
+      _legacy_unable pmd
+    elif [ "$rc" -ne 0 ]; then
+      worst=1
+    fi
   fi
   rm -f "$out_file"
 
@@ -500,6 +525,11 @@ run_legacy_analysis() {
     echo "   Install wc-java-lint (preferred) or checkstyle/pmd to restore verification"
     _XP_JAVA_LEGACY_WARN=1
     echo "XP_G1_REASON: legacy tools unavailable (warn)"
+  fi
+  if [ -n "$unable_reason" ]; then
+    echo "⚠️  Java code quality NOT verified - legacy engine(s) could not execute (#507 AC-507-01-03)"
+    _XP_JAVA_LEGACY_WARN=1
+    echo "XP_G1_REASON: legacy engine $unable_reason"
   fi
 
   # p3c-pmd check (Alibaba coding guidelines) — primary Java quality gate
@@ -515,6 +545,7 @@ run_legacy_analysis() {
 
   if [ "$worst" -ne 0 ]; then
     echo "  ❌ legacy Java analysis found violations"
+    [ -n "$unable_reason" ] && echo "XP_G1_REASON: legacy engine $unable_reason"
     return 1
   fi
   if [ "${_XP_JAVA_LEGACY_WARN:-0}" = "1" ]; then
@@ -848,12 +879,17 @@ run_p3c_check() {
 # primary engine: .xp-gate/wc-java-lint-timeout. Degrades safely when
 # `timeout` is unavailable (rc 127 must never be mistaken for a tool verdict).
 _legacy_build_run() {
+  local rc=0
   if command -v timeout >/dev/null 2>&1; then
-    timeout "$(resolve_wc_java_lint_timeout)" "$@"
+    timeout "$(resolve_wc_java_lint_timeout)" "$@" || rc=$?
   else
     echo "     ⚠️  'timeout' command not available - legacy build-tool call runs unguarded" >&2
-    "$@"
+    "$@" || rc=$?
   fi
+  # 127 is the shell's "command not found": the tool never ran, so its exit
+  # code is not a verdict about the code (#507).
+  [ "$rc" -eq 127 ] && return 0
+  return "$rc"
 }
 
 _run_p3c_check() {
