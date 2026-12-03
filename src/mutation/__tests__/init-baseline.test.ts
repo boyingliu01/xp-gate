@@ -6,6 +6,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 // ─── Inline copies of pure functions from init-baseline.ts ───────────────────
 // The module runs main() on import, so we cannot import it directly.
@@ -343,5 +345,39 @@ describe('isSourceFile (getSourceFiles filter predicate)', () => {
     expect(isSourceFile('src/index.js')).toBe(false);
     expect(isSourceFile('src/style.css')).toBe(false);
     expect(isSourceFile('README.md')).toBe(false);
+  });
+});
+
+describe('scanFiles fails closed on an unreadable directory', () => {
+  // `scanFiles` is private and this module runs `main()` on import, so the behaviour is
+  // asserted against the SOURCE. That is weaker than calling it, and it is the right
+  // trade here: the defect was that a warning let a PARTIAL baseline look complete, and
+  // what must not come back is a `console.warn` followed by `return` in the readdir catch.
+  const source = readFileSync(join(process.cwd(), 'src/mutation/init-baseline.ts'), 'utf8');
+
+  it('never swallows an IO error anywhere in the module', () => {
+    // Asserted over the WHOLE file rather than one catch block: the guard was moved into
+    // `ioOrThrow` when the three identical try/catch wrappers were combined, and a
+    // block-anchored assertion then failed against correct code. The invariant that
+    // matters is module-wide -- no catch may warn and continue -- and it holds wherever
+    // the guard lives.
+    //
+    // Comments are stripped first: the explanation MENTIONS the old `console.warn`, and
+    // matching it would fail the assertion on its own documentation.
+    const code = source
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('//') && !line.trim().startsWith('*'))
+      .join('\n');
+    expect(code).not.toContain('console.warn');
+    expect(code).not.toMatch(/catch\s*\([^)]*\)\s*\{\s*\}/);
+  });
+
+  it('names the failing path in the error the operator reads', () => {
+    // The message is built by `ioFailure` (`cannot <what> <path>: <cause>`), and the
+    // directory read asks it for 'read directory'. Asserted at both ends rather than on
+    // one helper's name: the guard has moved twice while the promise -- the operator sees
+    // WHICH directory failed -- has not changed.
+    expect(source).toMatch(/cannot \$\{what\} \$\{path\}/);
+    expect(source).toContain("ioFailure('read directory', dir, err)");
   });
 });

@@ -135,10 +135,14 @@ describe('REQ-DEPLOY-003 项目级默认架构配置', () => {
 
   describe('AC-DEPLOY-003-05: 只在项目级 init 生成，全局安装不写 HOME', () => {
     it('init.js 中写 .archlint.yaml 的代码只在 installLocal 路径上', () => {
-      const initSource = fs.readFileSync(
-        path.join(REPO_ROOT, 'src', 'npm-package', 'lib', 'init.js'),
-        'utf8',
-      );
+      // The install modes moved to init-install.js when init.js hit the
+      // 1050-line limit. Read BOTH files: the template module is required by one
+      // and the call ordering lives in the other, and this case is about the
+      // ordering.
+      const initSource = [
+        fs.readFileSync(path.join(REPO_ROOT, 'src', 'npm-package', 'lib', 'init.js'), 'utf8'),
+        fs.readFileSync(path.join(REPO_ROOT, 'src', 'npm-package', 'lib', 'init-install.js'), 'utf8'),
+      ].join('\n');
       // 引用了模板模块
       expect(initSource).toMatch(/arch-config-template/);
       /**
@@ -155,10 +159,14 @@ describe('REQ-DEPLOY-003 项目级默认架构配置', () => {
     });
 
     it('ensureArchConfig 在 installLocal 内被调用', () => {
-      const initSource = fs.readFileSync(
-        path.join(REPO_ROOT, 'src', 'npm-package', 'lib', 'init.js'),
-        'utf8',
-      );
+      // The install modes moved to init-install.js when init.js hit the
+      // 1050-line limit. Read BOTH files: the template module is required by one
+      // and the call ordering lives in the other, and this case is about the
+      // ordering.
+      const initSource = [
+        fs.readFileSync(path.join(REPO_ROOT, 'src', 'npm-package', 'lib', 'init.js'), 'utf8'),
+        fs.readFileSync(path.join(REPO_ROOT, 'src', 'npm-package', 'lib', 'init-install.js'), 'utf8'),
+      ].join('\n');
       const installLocalStart = initSource.search(/async\s+function\s+installLocal\s*\(/);
       const setupGlobalStart = initSource.search(
         /(?:async\s+)?function\s+setupGlobal\s*\(/,
@@ -176,10 +184,14 @@ describe('REQ-DEPLOY-003 项目级默认架构配置', () => {
 
   describe('AC-DEPLOY-003-06: 已有配置文件时不覆盖', () => {
     it('init 的写入逻辑带存在性守卫（不覆盖用户配置）', () => {
-      const initSource = fs.readFileSync(
-        path.join(REPO_ROOT, 'src', 'npm-package', 'lib', 'init.js'),
-        'utf8',
-      );
+      // The install modes moved to init-install.js when init.js hit the
+      // 1050-line limit. Read BOTH files: the template module is required by one
+      // and the call ordering lives in the other, and this case is about the
+      // ordering.
+      const initSource = [
+        fs.readFileSync(path.join(REPO_ROOT, 'src', 'npm-package', 'lib', 'init.js'), 'utf8'),
+        fs.readFileSync(path.join(REPO_ROOT, 'src', 'npm-package', 'lib', 'init-install.js'), 'utf8'),
+      ].join('\n');
       // 必须能找到 existsSync 守卫与 .archlint.yaml 的关联
       const mentions = [...initSource.matchAll(/archlint/g)];
       expect(mentions.length).toBeGreaterThan(0);

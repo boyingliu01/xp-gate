@@ -155,6 +155,9 @@ GATE_12_SCANNER="${GATE_12_SCANNER:-}"
 GATE_12_HAS_TRAILING_WS=" "
 GATE_12_MISSING_EOF=" "
 GATE_12_HAS_CONFLICT=" "
+# #863: set when the blob scanner refused (exit 3) or failed. An unset value means
+# the scan completed; the verdict block reads it before reporting clean.
+GATE_12_BLOB_SCAN_ERROR=""
 
 _g12_scan_blobs() {
   # ONE awk process for the whole change set (see githooks/lib/gate-12-blob-scan.awk
@@ -164,9 +167,22 @@ _g12_scan_blobs() {
   local _paths _out
   _paths=$(printf %s "$STAGED_FILES" | tr '\n' '|')
   [ -z "$_paths" ] && return 0
+  local _rc
   _out=$(printf '%s\n' "$STAGED_FILES" | sed 's/^/:/' \
     | git cat-file --batch 2>/dev/null \
-    | awk -v paths="$_paths" -f "$GATE_12_SCANNER" 2>/dev/null) || return 0
+    | LC_ALL=C awk -v paths="$_paths" -f "$GATE_12_SCANNER" 2>/dev/null)
+  _rc=$?
+  # #863: a REFUSED scanner is not a clean scan. This used to be `|| return 0`,
+  # which turned the scanner's own exit 3 ("I am counting characters, not bytes")
+  # into "nothing found" -- the guard stated the rule and the caller discarded it,
+  # which is the same fail-open one level up.
+  #
+  # Exit 3 is the scanner's deliberate refusal; any other non-zero means it did
+  # not complete. Both are recorded as UNCHECKED, never as clean.
+  if [ "$_rc" -ne 0 ]; then
+    GATE_12_BLOB_SCAN_ERROR="blob scanner exited $_rc without scanning"
+    return 0
+  fi
   [ -z "$_out" ] && return 0
   GATE_12_HAS_TRAILING_WS=$(printf %s "$_out" | sed -n 's/^WS://p')
   GATE_12_MISSING_EOF=$(printf %s "$_out" | sed -n 's/^NOEOF://p')
@@ -307,14 +323,28 @@ fi
 # whole no matter what the message contains.
 YAML_JSON_ERRORS=()
 YAML_JSON_CHECK_COUNT=0
+# #838: files for which the validator COULD NOT RUN. Counted separately from
+# errors and from checked, because the three are different facts and merging any
+# two of them is how "not checked" becomes "checked and clean".
+YAML_JSON_UNCHECKED=0
+YAML_JSON_UNCHECKED_WHY=""
 
-# Detect available validators
+# Detect available validators.
+#
+# #838: CAPABILITY, not presence. `command -v python3` answers "is there a
+# python3 binary", which is not the question -- an interpreter without PyYAML (a
+# Windows Store stub, a slim container, a pyenv that has not installed it) passes
+# the probe and then fails the import. The probe below actually imports yaml, so
+# a validator is selected only when it can do the job.
 YAML_CMD=""
-if command -v python3 >/dev/null 2>&1; then
-  YAML_CMD="python3"
-elif command -v python >/dev/null 2>&1; then
-  YAML_CMD="python"
-fi
+for _g12_py in python3 python; do
+  if command -v "$_g12_py" >/dev/null 2>&1 \
+     && "$_g12_py" -c 'import yaml' >/dev/null 2>&1; then
+    YAML_CMD="$_g12_py"
+    break
+  fi
+done
+unset _g12_py
 
 JSON_CMD=""
 if command -v node >/dev/null 2>&1; then
@@ -334,8 +364,11 @@ while IFS= read -r file; do
   case "$file" in
     *.yml|*.yaml)
       if [ -n "$YAML_CMD" ]; then
-        YAML_JSON_CHECK_COUNT=$((YAML_JSON_CHECK_COUNT + 1))
-        # Validate YAML syntax using Python's yaml module
+        # A failure of the VALIDATOR is not a verdict on the FILE, and staying
+        # silent about it is what #838 measured. The second except arm prints an
+        # STX marker (chr(2)) so this side can tell "the tool is broken" from
+        # "the file is broken" by exit code 2 vs 1. The python snippet stays
+        # comment-free: it lives inside a double-quoted shell string.
         YAML_ERROR=$(git show ":$file" 2>/dev/null | $YAML_CMD -c "
 import sys, yaml
 try:
@@ -343,13 +376,47 @@ try:
 except yaml.YAMLError as e:
     print(str(e).split(chr(10))[0])
     sys.exit(1)
-except Exception:
-    pass
-" 2>&1)
+except Exception as e:
+    print(chr(2) + str(e).split(chr(10))[0])
+    sys.exit(2)
+" 2>/dev/null)
         _g12_rc=$?
-        if [ "$_g12_rc" -ne 0 ] && [ -n "$YAML_ERROR" ]; then
-          YAML_JSON_ERRORS+=("$file(yaml:$YAML_ERROR)")
-        fi
+        # #838: the counter moved BACK, out of the pre-check. Counting a file as
+        # "checked" before checking it made the summary claim work that never
+        # happened.
+        #
+        # An empty message with a non-zero exit is the tool failing, not the file
+        # passing. It is counted and named, because "could not validate" must not
+        # become "valid" by default.
+        #
+        # THE EXIT STATUS IS THE VERDICT. stderr is not captured at all (`2>/dev/null`
+        # on the invocation): a deprecation warning from a healthy interpreter is
+        # noise, and Delphi round-1 measured that treating it as failure made the
+        # check cry wolf over VALID yaml -- with a misleading "Install PyYAML"
+        # hint. Conflating noise with failure costs the same as reporting a pass
+        # over a real defect: people stop reading the output.
+        case "$_g12_rc" in
+          0)
+            YAML_JSON_CHECK_COUNT=$((YAML_JSON_CHECK_COUNT + 1))
+            ;;
+          1)
+            # The validator ran and rejected the file. The message is the reason.
+            YAML_JSON_CHECK_COUNT=$((YAML_JSON_CHECK_COUNT + 1))
+            YAML_JSON_ERRORS+=("$file(yaml:${YAML_ERROR#$'\002'})")
+            ;;
+          *)
+            # Anything else is the TOOL failing, with or without a message.
+            YAML_JSON_UNCHECKED=$((YAML_JSON_UNCHECKED + 1))
+            if [ -n "$YAML_ERROR" ]; then
+              YAML_JSON_UNCHECKED_WHY="yaml validator exited $_g12_rc: ${YAML_ERROR#$'\002'}"
+            else
+              YAML_JSON_UNCHECKED_WHY="yaml validator exited $_g12_rc with no message"
+            fi
+            ;;
+        esac
+      else
+        YAML_JSON_UNCHECKED=$((YAML_JSON_UNCHECKED + 1))
+        YAML_JSON_UNCHECKED_WHY="no python3/python interpreter with PyYAML on PATH"
       fi
       ;;
     *.json)
@@ -384,6 +451,27 @@ if [ "${#YAML_JSON_ERRORS[@]}" -gt 0 ]; then
   HYGIENE_FILES="$HYGIENE_FILES yaml-json-syntax"
 elif [ "$YAML_JSON_CHECK_COUNT" -gt 0 ]; then
   echo "     ✅ YAML/JSON syntax OK ($YAML_JSON_CHECK_COUNT file(s) checked)"
+fi
+
+# #838: a validator that did not run is reported as a HYGIENE ISSUE, not a pass.
+# Fail-closed, by the same rule secret scanning follows: a check that cannot run
+# must not report success.
+if [ "$YAML_JSON_UNCHECKED" -gt 0 ]; then
+  echo "     ⚠️  YAML/JSON syntax NOT CHECKED for $YAML_JSON_UNCHECKED file(s): $YAML_JSON_UNCHECKED_WHY"
+  echo "        Install PyYAML (pip install pyyaml) so this check can run."
+  HYGIENE_ISSUES=$((HYGIENE_ISSUES + 1))
+  HYGIENE_FILES="$HYGIENE_FILES yaml-validator-unavailable"
+fi
+
+# #863: the blob scanner refused or did not complete. Trailing-whitespace, EOF
+# newline and conflict-marker detection all read its output, so an empty result
+# set from a failed scan means those three checks DID NOT RUN. Reporting them as
+# clean is the defect; this makes it a hygiene issue with the reason attached.
+if [ -n "${GATE_12_BLOB_SCAN_ERROR:-}" ]; then
+  echo "     ⚠️  Blob scan NOT COMPLETED: $GATE_12_BLOB_SCAN_ERROR"
+  echo "        Trailing whitespace, EOF newline and conflict markers were NOT checked."
+  HYGIENE_ISSUES=$((HYGIENE_ISSUES + 1))
+  HYGIENE_FILES="$HYGIENE_FILES blob-scan-failed"
 fi
 
 # --- Result ---

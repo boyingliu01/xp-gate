@@ -186,7 +186,15 @@ export function formatConsole(result: AnalysisResult): string {
   lines.push(`Execution time: ${result.executionTimeMs}ms`);
   
   formatErrors(lines, result);
-  
+
+  // #892: the notice says "part of this file was not checked", and it used to be
+  // rendered ONLY from `formatEmptyResult`. So a clean PHP file announced that it
+  // had not been analysed, while a PHP file with sixty violations printed
+  // nothing -- the reader most likely to mistake a partial report for a complete
+  // one was the one told the least. The data was always there
+  // (`summary.unanalysedLanguages`); only the empty branch rendered it.
+  lines.push(...emptyResultHeadline(result.summary.unanalysedLanguages));
+
   return lines.join('\n');
 }
 

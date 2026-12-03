@@ -437,6 +437,29 @@ _detect_java_build() {
 run_legacy_analysis() {
   local build_system lint_tools=0 worst=0 rc=0
 
+  # Scope guard (#845). The two engines below take `.` -- the WHOLE working tree --
+  # because neither checkstyle nor pmd has a "just the staged files" mode in the
+  # form this branch invokes. On a repository carrying one historical errorprone
+  # hit, that blocks EVERY commit forever, including one that stages a markdown
+  # file and no Java at all.
+  #
+  # The main engine already refuses this: with no staged .java file there is
+  # nothing the gate is entitled to say, so it says nothing out loud (#550). The
+  # legacy branch is what runs on a machine without wc-java-lint -- the machine
+  # least able to notice it is being told about somebody else's code.
+  #
+  # Return 0, not 1: withholding a verdict is not a finding. It is printed so the
+  # journal can show why, because "not checked" must never look like "passed".
+  local staged_java
+  staged_java=$(java_staged_files 2>/dev/null | grep -c '.' || true)
+  if [ "${staged_java:-0}" -eq 0 ]; then
+    echo "⏭️  SKIPPED - Java static analysis (legacy): no staged .java files"
+    echo "     (checkstyle/pmd take the whole tree and cannot be scoped to the index,"
+    echo "      so their verdict would describe files this commit does not touch"
+    echo "      - see xp-gate #845 and #550)"
+    return 0
+  fi
+
   build_system=$(_detect_java_build)
 
   if [ ! -d "$PLUGIN_DIR" ]; then

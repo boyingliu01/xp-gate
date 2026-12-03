@@ -92,9 +92,30 @@ run_static_analysis() {
     fi
   fi
   if [ "$linted" -eq 0 ] && command -v detekt &>/dev/null; then
-    detekt --input . 2>&1 | sed -n '1,20p; 20q'
-    lint_rc=${PIPESTATUS[0]}
-    linted=1
+    # #706: `linted=1` used to be assigned the moment detekt was INVOKED, without
+    # looking at whether it delivered a verdict. On a machine with a detekt
+    # launcher but no usable JVM the launcher prints
+    #   Error: Could not find or load main class io.gitlab.arturbosch.detekt.cli.Main
+    # and exits 1; the gate then recorded "detekt ran", had no lint verdict of its
+    # own, and reported whatever the BUILD said -- so a tool that never started
+    # was presented as a code failure. The ktlint branch above already applies the
+    # right rule ("a non-zero exit is only a verdict if some non-noise line
+    # survives"); detekt did not, and this is that inconsistency closed.
+    #
+    # What counts as "ran": exit 0 (clean), or a non-zero exit whose output names
+    # a real finding. 126/127 are explicitly "cannot execute".
+    local detekt_out=""
+    detekt_out=$(detekt --input . 2>&1)
+    lint_rc=$?
+    printf '%s\n' "$detekt_out" | sed -n '1,20p'
+    if [ "$lint_rc" -ne 127 ] && [ "$lint_rc" -ne 126 ] \
+       && ! printf '%s\n' "$detekt_out" | grep -qE 'Could not find or load main class|No such file or directory|command not found'; then
+      linted=1
+    else
+      # Say WHY it did not count. Silence here is what let the defect hide: the
+      # only remaining line in the log was the build failure.
+      echo "⚠️  detekt is installed but did not run (exit $lint_rc) — no Kotlin lint verdict was produced."
+    fi
   fi
   if [ "$linted" -eq 0 ]; then
     echo "No Kotlin lint tools (ktlint/detekt)"

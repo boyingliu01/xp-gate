@@ -12,8 +12,36 @@ const PKG_DIR = path.dirname(__dirname);
 /**
  * TUI registration path and expected plugin entry.
  */
-const TUI_JSON_PATH = path.join(HOME_DIR, '.config', 'opencode', 'tui.json');
-const TUI_PLUGIN_ENTRY = '@boyingliu01/opencode-plugin/tui';
+const OPENCODE_DIR = path.join(HOME_DIR, '.config', 'opencode');
+const TUI_JSON_PATH = path.join(OPENCODE_DIR, 'tui.json');
+/**
+ * The plugin entry to register.
+ *
+ * #839: this used to be `@boyingliu01/opencode-plugin/tui`, a subpath the published
+ * package has NEVER exported -- the plugin's own README says the TUI panel was
+ * abandoned in v0.13.0 and the subpath export was removed in 0.35.15, because v2's
+ * installer treats the whole string as a package name and fails with
+ * NpmInstallFailedError. `doctor` was writing that broken reference, reporting it as
+ * `✓ registered`, and `doctor --fix` would CREATE the fault.
+ *
+ * A failing check is information. A check that confirms a broken state is a lie that
+ * happens to be green, and this one hid the fact that the TUI side never loaded.
+ *
+ * The bare package name is what the README tells users to register, and it is what
+ * the manifest exports as ".".
+ */
+const TUI_PLUGIN_ENTRY = '@boyingliu01/opencode-plugin';
+
+/**
+ * Entries an older version wrote that no longer resolve.
+ *
+ * Reported rather than ignored: the user's config still contains them, OpenCode
+ * still trips over them at startup, and silently accepting the file would leave
+ * `doctor` green about a config that fails to load.
+ */
+const TUI_LEGACY_BROKEN_ENTRIES = [
+  '@boyingliu01/opencode-plugin/tui',
+];
 
 /**
  * Read and parse tui.json, returning { data, error }.
@@ -42,19 +70,64 @@ function diagnoseTuiRegistration(checks) {
     return 1;
   }
 
+  // #840: "no OpenCode config directory" is not "the user failed to configure it".
+  //
+  // The missing directory means there is nothing to register a TUI INTO, and no
+  // OpenCode-specific check should exist on that machine. Reporting FAIL made
+  // `doctor` exit 1 on every box that has never had OpenCode -- while the
+  // neighbouring OpenCode check on the same machine already said
+  // `[SKIP] opencode plugin: 未检测到 OpenCode`. One check disagreeing with the
+  // policy the rest of the file follows.
+  //
+  // A PRESENT directory with no registration stays FAIL below: that is the
+  // auto-registration not happening, which is exactly what this check is for.
+  if (!fs.existsSync(OPENCODE_DIR)) {
+    checks.push({
+      name: 'TUI registration',
+      status: 'SKIP',
+      detail: 'Not installed: no ~/.config/opencode on this machine',
+    });
+    return 0;
+  }
+
   if (data === null) {
     checks.push({ name: 'TUI registration', status: 'FAIL', detail: 'Not registered' });
     return 1;
   }
 
   const plugins = Array.isArray(data.plugin) ? data.plugin : [];
-  if (plugins.includes(TUI_PLUGIN_ENTRY)) {
-    checks.push({ name: 'TUI registration', status: 'PASS', detail: `${TUI_PLUGIN_ENTRY} registered` });
-    return 0;
+  const verdict = judgePluginList(plugins);
+  checks.push({ name: 'TUI registration', ...verdict });
+  return verdict.status === 'PASS' ? 0 : 1;
+}
+
+/**
+ * The verdict for a plugin list, without the check plumbing.
+ *
+ * Split out because `diagnoseTuiRegistration` crossed 50 lines as four returns
+ * accumulated -- one per reason it can decline. Those reasons are about the LIST,
+ * not about reading files, so they read better on their own.
+ *
+ * @param {string[]} plugins
+ * @returns {{status: string, detail: string}}
+ */
+function judgePluginList(plugins) {
+  // #839: an entry an older version wrote, which resolves to nothing. Reported
+  // separately from "not registered" because the repair is different -- this one
+  // has to be REMOVED, and leaving it makes OpenCode fail on every startup.
+  const broken = plugins.filter((p) => TUI_LEGACY_BROKEN_ENTRIES.includes(p));
+  if (broken.length > 0) {
+    return {
+      status: 'FAIL',
+      detail: `${broken.join(', ')} does not exist in the published plugin (no /tui export) and breaks OpenCode startup — remove it from tui.json`,
+    };
   }
 
-  checks.push({ name: 'TUI registration', status: 'FAIL', detail: 'Not registered' });
-  return 1;
+  if (plugins.includes(TUI_PLUGIN_ENTRY)) {
+    return { status: 'PASS', detail: `${TUI_PLUGIN_ENTRY} registered` };
+  }
+
+  return { status: 'FAIL', detail: 'Not registered' };
 }
 
 /**
@@ -181,6 +254,29 @@ function listInstalledSkillNames(dir) {
  * @param {Array} checks
  * @returns {number} issue count
  */
+/**
+ * Check a NAMED set of skills in every platform directory that has them (#755).
+ *
+ * The explicit `installedSkills` list names which skills, not which directories. It used
+ * to narrow the check to the current platform's directory, so a corrupted copy elsewhere
+ * reported `✓ Up to date` -- and the list is written by `install-skill`, not only by
+ * `init`, so real installs take this branch.
+ *
+ * @param {string[]} names skills to check
+ * @param {Array<{platform: string, dir: string}>} targets every known platform directory
+ * @param {string} bundledSkillsDir this package's own skills
+ * @param {Array} checks collector
+ * @returns {number} issue count
+ */
+function checkNamedSkillsEverywhere(names, targets, bundledSkillsDir, checks) {
+  let issues = 0;
+  for (const target of targets) {
+    if (!fs.existsSync(target.dir)) continue;
+    issues += diagnoseSkillsInDir(names, target.dir, bundledSkillsDir, checks, target.platform);
+  }
+  return issues;
+}
+
 function diagnoseInstalledSkills(config, checks) {
   const bundledSkillsDir = path.join(PKG_DIR, 'skills');
   if (!fs.existsSync(bundledSkillsDir)) {
@@ -191,19 +287,22 @@ function diagnoseInstalledSkills(config, checks) {
   const explicit = config && config.installedSkills ? Object.keys(config.installedSkills) : [];
   const targets = skillsDeployTargets();
 
-  // An explicit `installedSkills` list is a caller saying "check THIS list, for
-  // THIS platform" — legacy single-target behaviour, kept so existing callers
-  // and their tests retain an unchanged contract (Delphi R1 MA-02).
+  // An explicit `installedSkills` list names WHICH SKILLS to check. It says nothing
+  // about which DIRECTORIES they live in.
   //
-  // The asymmetry with the default path below is deliberate and load-bearing:
-  // the explicit list names no directory, so a platform still has to be
-  // inferred, and silently checking a different platform's directory than the
-  // caller meant would be worse than checking one. `xp-gate init` never writes
-  // this field, so in practice doctor takes the filesystem path below.
-  const platform = detectPlatform();
+  // #755: this branch used to read it as a scope narrowing and check only the current
+  // platform's directory. Measured on 0.36.0 with the opencode copy deliberately broken:
+  // doctor reported `✓ Skill: delphi-review: Up to date` -- because it had checked the
+  // qoder copy and nothing else. Removing `installedSkills` from the config made the same
+  // corruption appear immediately across four platforms.
+  //
+  // The old comment justified the asymmetry with "`xp-gate init` never writes this field".
+  // That is true of `init` and false of the product: `install-skill` writes it (see
+  // install-skill.js), so any user who has installed a single skill by name gets the
+  // narrowed branch -- and loses multi-platform drift detection, which is precisely what
+  // doctor is for.
   if (explicit.length > 0) {
-    const match = targets.find((t) => t.platform === platform) || targets[0];
-    return diagnoseSkillsInDir(explicit, match.dir, bundledSkillsDir, checks, null);
+    return checkNamedSkillsEverywhere(explicit, targets, bundledSkillsDir, checks);
   }
 
   // No explicit list: verify every directory that actually has skills deployed.
@@ -241,94 +340,97 @@ function diagnoseSkillsInDir(skillNames, userSkillsDir, bundledSkillsDir, checks
 
   let issues = 0;
   for (const name of skillNames) {
-    const bundledSkillMd = path.join(bundledSkillsDir, name, 'SKILL.md');
-    const userSkillMd = path.join(userSkillsDir, name, 'SKILL.md');
-
-    if (!fs.existsSync(bundledSkillMd)) continue;
-    if (!fs.existsSync(userSkillMd)) {
-      checks.push({ name: label(name), status: 'FAIL', detail: 'Installed SKILL.md missing' });
-      issues++;
-      continue;
-    }
-
-    const bundledContent = fs.readFileSync(bundledSkillMd, 'utf8');
-    const userContent = fs.readFileSync(userSkillMd, 'utf8');
-
-    // Try semver comparison if both SKILL.md files have version frontmatter
-    const bundledVersion = extractSkillVersion(bundledContent);
-    const userVersion = extractSkillVersion(userContent);
-
-    if (bundledVersion !== undefined && userVersion !== undefined) {
-      const cmp = compareSemver(userVersion, bundledVersion);
-      if (cmp === undefined) {
-        // Version strings not valid semver — fall back to content comparison
-        if (!sameContentIgnoringLineEndings(bundledContent, userContent)) {
-          checks.push({
-            name: label(name),
-            status: 'WARN',
-            detail: `Outdated — run xp-gate update-skill --all (installed: ${userVersion}, bundled: ${bundledVersion})`,
-          });
-          issues++;
-        } else {
-          checks.push({ name: label(name), status: 'PASS', detail: 'Up to date' });
-        }
-      } else if (cmp < 0) {
-        checks.push({
-          name: label(name),
-          status: 'WARN',
-          detail: `Outdated — run xp-gate update-skill --all (installed: ${userVersion}, bundled: ${bundledVersion})`,
-        });
-        issues++;
-      } else {
-        // cmp >= 0: installed version is same or newer than bundled.
-        //
-        // #681: an EQUAL version is a claim, not a fact. A skill that gained a
-        // whole chapter without a version bump reported "Up to date" while the
-        // installed copy was ~20k characters behind, and `update-skill` agreed.
-        // So when the versions tie, still compare the bodies — and do NOT
-        // prescribe `update-skill` on a difference: the installed copy may be
-        // NEWER than main (the same asymmetry the versionless branch below
-        // already respects), so the advice is "compare manually".
-        const sameBody = sameContentIgnoringLineEndings(
-          withoutVersionLine(bundledContent),
-          withoutVersionLine(userContent)
-        );
-        if (!sameBody) {
-          checks.push({
-            name: label(name),
-            status: 'WARN',
-            detail: `Content differs at the same version ${userVersion} — the version was not bumped when the skill changed; compare manually before running update-skill`,
-          });
-          issues++;
-        } else {
-          checks.push({ name: label(name), status: 'PASS', detail: 'Up to date' });
-        }
-      }
-    } else {
-      // No version in at least one file — compare content, but not byte-for-byte:
-      // line endings alone are not evidence of staleness (#439). And without a
-      // version we cannot call it "Outdated": update-skill pulls from main,
-      // which may be OLDER than what the user has installed, so the advice is
-      // "compare manually", never the destructive update command (#439). The
-      // version line itself is excluded from the comparison -- metadata, not
-      // content.
-      if (!sameContentIgnoringLineEndings(
-        withoutVersionLine(bundledContent),
-        withoutVersionLine(userContent)
-      )) {
-        checks.push({
-          name: label(name),
-          status: 'WARN',
-          detail: 'Content differs and version cannot be determined (missing version frontmatter) — compare manually before running update-skill (it pulls from main, which may be older than the installed copy)',
-        });
-        issues++;
-      } else {
-        checks.push({ name: label(name), status: 'PASS', detail: 'Up to date' });
-      }
-    }
+    const verdict = diagnoseOneSkill(name, userSkillsDir, bundledSkillsDir);
+    if (verdict === null) continue;
+    checks.push({ ...verdict, name: label(name) });
+    if (verdict.status !== 'PASS') issues++;
   }
 
   return issues;
+}
+
+/**
+ * Read a skill file, or null when it is absent.
+ *
+ * Guarded because a missing file is a NORMAL outcome here (the caller distinguishes
+ * "not installed" from "differs"), and an unguarded read turns that into an
+ * exception that aborts the whole doctor run.
+ */
+function readSkillOrNull(filePath) {
+  try {
+    return fs.readFileSync(filePath, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The verdict for one skill, or null when it does not need reporting.
+ *
+ * Extracted from `diagnoseSkillsInDir`, which read at 94 lines with five levels of
+ * nesting: the file's own "too long / too deep / unguarded IO" findings all pointed
+ * at the same function, and all three were the SHAPE of the loop rather than
+ * anything about a skill. Splitting the per-skill decision out lets each branch be
+ * read on its own.
+ *
+ * @returns {{status: string, detail: string} | null}
+ */
+function diagnoseOneSkill(name, userSkillsDir, bundledSkillsDir) {
+  const bundledContent = readSkillOrNull(path.join(bundledSkillsDir, name, 'SKILL.md'));
+  if (bundledContent === null) return null;
+
+  const userContent = readSkillOrNull(path.join(userSkillsDir, name, 'SKILL.md'));
+  if (userContent === null) {
+    return { status: 'FAIL', detail: 'Installed SKILL.md missing' };
+  }
+
+  const bundledVersion = extractSkillVersion(bundledContent);
+  const userVersion = extractSkillVersion(userContent);
+  if (bundledVersion === undefined || userVersion === undefined) {
+    return compareBodies(bundledContent, userContent, null, null);
+  }
+
+  const cmp = compareSemver(userVersion, bundledVersion);
+  if (cmp === undefined || cmp < 0) {
+    // An unparseable pair falls back to the same content comparison, and both
+    // cases prescribe update-skill: a lower installed version is genuinely behind.
+    const verdict = compareBodies(bundledContent, userContent, userVersion, bundledVersion);
+    return verdict.status === 'WARN' && cmp !== undefined
+      ? { status: 'WARN', detail: `Outdated — run xp-gate update-skill --all (installed: ${userVersion}, bundled: ${bundledVersion})` }
+      : verdict;
+  }
+
+  return compareBodies(bundledContent, userContent, userVersion, bundledVersion);
+}
+
+/**
+ * Compare skill bodies when the version cannot decide it.
+ *
+ * Three situations reach here, and the ADVICE differs between them:
+ *   - equal semver:  the version did not get bumped, so "compare manually" (#681)
+ *   - unparseable:   same advice
+ *   - no version:    same advice, never `update-skill`, which pulls from main and
+ *                    may be OLDER than the installed copy (#439)
+ *
+ * The version line itself is excluded: it is metadata, not content.
+ */
+function compareBodies(bundledContent, userContent, userVersion, bundledVersion) {
+  const same = sameContentIgnoringLineEndings(
+    withoutVersionLine(bundledContent),
+    withoutVersionLine(userContent),
+  );
+  if (same) return { status: 'PASS', detail: 'Up to date' };
+
+  if (userVersion && bundledVersion) {
+    return {
+      status: 'WARN',
+      detail: `Content differs at the same version ${userVersion} — the version was not bumped when the skill changed; compare manually before running update-skill`,
+    };
+  }
+  return {
+    status: 'WARN',
+    detail: 'Content differs and version cannot be determined (missing version frontmatter) — compare manually before running update-skill (it pulls from main, which may be older than the installed copy)',
+  };
 }
 
 /**
@@ -404,6 +506,7 @@ function ensureTuiRegistration() {
 module.exports = {
   TUI_JSON_PATH,
   TUI_PLUGIN_ENTRY,
+  TUI_LEGACY_BROKEN_ENTRIES,
   readTuiJson,
   diagnoseTuiRegistration,
   diagnoseInstalledSkills,

@@ -63,6 +63,16 @@ run_changed_lists() {
   (
     set -u
     cd "$FIXTURE_REPO" || exit 90
+    # #825: the list block reads `${XP_STAGED_ACM:-<git diff>}`, and Gate 0
+    # EXPORTS that variable for the commit being made. When this suite runs from
+    # inside the hook (Gate 5 runs the full bats set), the child inherits the
+    # OUTER commit's staged list, the `:-` default never fires, and the assertion
+    # below reads the real commit instead of this fixture -- red on a machine that
+    # installs its own hooks, green in CI and outside the hook.
+    #
+    # Clearing it makes the fixture evaluate the block in the state it claims to
+    # test. The variable is scratch for one gate, not an input to the repository.
+    unset XP_STAGED_ACM
     block=$(changed_lists_block)
     [ -n "$block" ] || { echo "EXTRACTION-EMPTY"; exit 91; }
     eval "$(printf '%s\n' "$block" | sed "$1")"
@@ -138,4 +148,30 @@ run_changed_lists() {
       return 1
     fi
   done
+}
+
+# ============================================================================
+# #825 -- the fixture must not inherit the OUTER commit's state
+# ============================================================================
+
+@test "AC-825-01: a polluted XP_STAGED_ACM does not change what the fixture measures" {
+  # Gate 0 exports XP_STAGED_ACM for the commit being made, and Gate 5 runs this
+  # whole suite as a child of that commit. Without isolation the list block's
+  # `${XP_STAGED_ACM:-...}` default never fires and the assertions read the REAL
+  # staged list -- red on any machine that installs its own hooks, green in CI.
+  #
+  # Set the variable to a value the fixture can never produce. If the isolation
+  # is removed, `raw=` below becomes that value and this case fails.
+  XP_STAGED_ACM=$'githooks/pre-commit\nsrc/npm-package/gate-6-layers.sh' run run_changed_lists ""
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"raw=[src/npm-package/lib/mirror.js]"* ]] || {
+    echo "the fixture read the inherited staged list instead of its own index:"
+    echo "$output"
+    false
+  }
+  [[ "$output" != *"githooks/pre-commit"* ]] || {
+    echo "the inherited value leaked into the fixture:"
+    echo "$output"
+    false
+  }
 }

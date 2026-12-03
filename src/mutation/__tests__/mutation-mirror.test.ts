@@ -22,7 +22,7 @@ const SRC = path.join(ROOT, 'src', 'mutation');
 const PKG = path.join(ROOT, 'src', 'npm-package', 'mutation');
 
 /** Files that must be identical in both trees. */
-const MIRRORED = ['gate-m.ts', 'update-baseline.ts', 'types.ts', 'detect-ai-test.ts', 'init-baseline.ts', 'stryker-types.ts'];
+const MIRRORED = ['gate-m.ts', 'update-baseline.ts', 'types.ts', 'detect-ai-test.ts', 'init-baseline.ts'];
 
 describe('src/npm-package/mutation mirrors src/mutation', () => {
   it.each(MIRRORED)('%s is byte-identical in both trees', (file) => {

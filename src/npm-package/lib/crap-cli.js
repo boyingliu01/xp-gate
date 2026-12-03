@@ -226,12 +226,14 @@ async function handleCrap(argv) {
 
   if (!opts.paths || !opts.paths.length) opts.paths = discoverSourcePaths();
 
-  const csv = runLizard(opts.paths);
-  if (csv === null) {
-    console.error('✗ Could not run lizard. Install it with: pip install --user lizard');
-    return 1;
-  }
-
+  // #804: check the coverage artifact BEFORE scanning. The two have no data dependency --
+  // when coverage is absent this function returns 1 whatever lizard said -- and the scan is
+  // the expensive half.
+  //
+  // Measured 2026-11-11 on 8 cores at 20% load: `--paths` defaulting to `['src']` took
+  // 10.5 s (36.3 s on another run) and produced 9070 CSV rows that were discarded one line
+  // later. A missing coverage file is the MOST COMMON first-use path, so the wait landed
+  // on exactly the users with the least idea what was happening.
   if (!fs.existsSync(opts.coverage)) {
     // #858: name the artifact that WOULD have been accepted. A user on Node's own
     // runner is told "npx vitest run --coverage" and reasonably concludes CRAP
@@ -244,6 +246,12 @@ async function handleCrap(argv) {
     console.error('    node --test --experimental-test-coverage               -> coverage/coverage-summary.json');
     console.error('  Both formats are read; pass either one with --coverage <file>.');
     console.error('  (Without it every function is unmeasured, which is not a ranking.)');
+    return 1;
+  }
+
+  const csv = runLizard(opts.paths);
+  if (csv === null) {
+    console.error('✗ Could not run lizard. Install it with: pip install --user lizard');
     return 1;
   }
 

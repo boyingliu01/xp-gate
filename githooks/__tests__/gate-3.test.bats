@@ -354,7 +354,7 @@ JSON
   # scripts/ccn-report.cjs and githooks/lib/ccn-ratchet.sh and takes the
   # "verifier unavailable" branch instead of the one under test.
   local work
-  work=$(mktemp -d "${XP_GATE_TEST_TMPROOT:-/c/Users/think/AppData/Local/Temp}/xpg-847col-XXXXXX")
+  work=$(mktemp -d "${XP_GATE_TEST_TMPROOT:-${TMPDIR:-/tmp}}/xpg-847col-XXXXXX")
   mkdir -p "$work/lib" "$work/scripts" "$work/githooks/lib"
   git init -q "$work"
   cat > "$work/lib/simple.py" <<'PY'
@@ -396,7 +396,7 @@ JSON
   # baseline does not declare is still excluded -- and still SAID OUT LOUD,
   # because "not checked" may never be indistinguishable from "checked clean".
   local work
-  work=$(mktemp -d "${XP_GATE_TEST_TMPROOT:-/c/Users/think/AppData/Local/Temp}/xpg-847scope-XXXXXX")
+  work=$(mktemp -d "${XP_GATE_TEST_TMPROOT:-${TMPDIR:-/tmp}}/xpg-847scope-XXXXXX")
   mkdir -p "$work/lib" "$work/scripts" "$work/githooks/lib"
   git init -q "$work"
   cat > "$work/lib/simple.py" <<'PY'
@@ -448,7 +448,7 @@ JSON
   command -v node > /dev/null 2>&1 || skip "node not installed"
 
   local work
-  work=$(mktemp -d "${XP_GATE_TEST_TMPROOT:-/c/Users/think/AppData/Local/Temp}/xpg-847multi-XXXXXX")
+  work=$(mktemp -d "${XP_GATE_TEST_TMPROOT:-${TMPDIR:-/tmp}}/xpg-847multi-XXXXXX")
   mkdir -p "$work/lib" "$work/scripts" "$work/githooks/lib"
   git init -q "$work"
   cat > "$work/lib/inside.ts" <<'TS'

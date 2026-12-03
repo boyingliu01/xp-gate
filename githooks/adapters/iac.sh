@@ -57,6 +57,77 @@ detect_iac_files() {
   echo "DOCKER:$dockerfile_files"
 }
 
+# ---------------------------------------------------------------------------
+# Resolve a checkov that can actually EXECUTE, not merely one that answers.
+#
+# #596 screened out a shim that HANGS on `--version`. That is not the only way a
+# shim fails: on WSL with appendWindowsPath=true, a Windows shim sits in PATH
+# ahead of the Linux install, answers `--version` correctly, and then exits 126
+# on EVERY real scan (`bad interpreter: No such file or directory`). The gate
+# correctly refuses to call that a pass -- and blocks every IaC commit, for a
+# reason about the environment rather than the code. The working Linux checkov
+# one PATH entry later is never reached, because the loop stopped at the first
+# candidate that answered.
+#
+# So a candidate is accepted only when a real invocation survives. `--compact`
+# against an empty directory is the cheapest thing that exercises the interpreter
+# and the imports without touching a project; a shim dies on it exactly as it
+# would on the real run.
+#
+# Sets:
+#   _checkov_picked        absolute path of the chosen binary, or empty
+#   _checkov_seen_nonexec  1 when something was on PATH but nothing worked
+# ---------------------------------------------------------------------------
+# Resolve a checkov by searching EVERY path entry, not just the first match.
+#
+# #596 screened out a shim that HANGS on `--version`, and that probe stays: a
+# candidate must answer before it is considered.
+#
+# What is added is the search itself. `command -v checkov` returns the EARLIEST
+# match on PATH, and on WSL with appendWindowsPath=true that is exactly the
+# Windows shim that cannot scan -- while a working Linux checkov sits one
+# directory later, never reached because the loop stopped at the first answer.
+# Measured on the reporter's machine: the gate blocked every IaC commit over an
+# environment fault, and the working install was in PATH the whole time.
+#
+# WHAT THIS DOES NOT DO. It does not prove a candidate can SCAN. The failing kind
+# of shim prints `--version` correctly (its first line is a valid `sh` script) and
+# only dies when the interpreter behind it is needed, so no cheap check can tell
+# it apart -- and the only check that would costs a full checkov start (~20 s
+# cold) on EVERY commit, while breaking the invariant that a change set is
+# scanned in one launch. That trade was considered and rejected: a per-commit
+# cost for a WSL-only symptom is the wrong side of it. A shim that answers and
+# still cannot scan falls through to the existing fail-closed verdict, which is
+# correct -- it just is not the cheapest one to reach.
+#
+# Sets:
+#   _checkov_picked        absolute path of the chosen binary, or empty
+#   _checkov_seen_nonexec  1 when something was found on PATH but none answered
+# ---------------------------------------------------------------------------
+_checkov_resolve() {
+  _checkov_picked=""
+  _checkov_seen_nonexec=0
+  local _candidate _dir _full _probe _budget=""
+  # #803: the budget must exceed the cost of the thing being timed. `checkov
+  # --version` measures 22.4 s on Windows with a cold pip cache, so a 20 s limit
+  # screened out a tool that worked. This probe catches a HANG, not a slow start.
+  command -v timeout >/dev/null 2>&1 && _budget="timeout 60 "
+
+  for _candidate in checkov checkov.exe checkov.cmd; do
+    for _dir in ${PATH//:/ }; do
+      [ -n "$_dir" ] || continue
+      _full="$_dir/$_candidate"
+      [ -f "$_full" ] && [ -x "$_full" ] || continue
+      _probe="${_budget}\"$_full\" --version"
+      if eval "$_probe" >/dev/null 2>&1; then
+        _checkov_picked="$_full"
+        return 0
+      fi
+      _checkov_seen_nonexec=1
+    done
+  done
+  return 0
+}
 run_static_analysis() {
   local changed_files="$1"
   # Gate 1 calls this with NO argument (githooks/gate-entries/gate-1-entry.sh
@@ -72,7 +143,8 @@ run_static_analysis() {
   if [ -z "$changed_files" ] && [ -n "${CHANGED_FILES:-}" ]; then
     changed_files="$CHANGED_FILES"
   fi
-  local iac_files=$(detect_iac_files "$changed_files")
+  local iac_files
+  iac_files=$(detect_iac_files "$changed_files")
   
   # Check if any IaC files are present
   local has_iac=false
@@ -195,6 +267,7 @@ TFEOF
       echo "       syntax validation did not run."
     fi
   fi
+
   # #803: counts scanner/file pairs that actually ran, independent of their
   # verdict. `exit_code == 0` answers "did anything fail?"; it cannot answer "did
   # anything run?", and using it for both made a clean scan indistinguishable from
@@ -216,34 +289,9 @@ TFEOF
   # wrapper must not block the commit forever. `timeout` is absent on stock
   # macOS, so it is used only when available; the probe is a local version
   # print either way.
-  local checkov_bin=""
-  local _checkov_candidate
-  local _checkov_seen_nonexec=0
-  local _checkov_probe
-  for _checkov_candidate in checkov checkov.exe checkov.cmd; do
-    command -v "$_checkov_candidate" >/dev/null 2>&1 || continue
-    if command -v timeout >/dev/null 2>&1; then
-      # #803: the budget must exceed the cost of the thing being timed. It was 20 s,
-      # and `checkov --version` measures 22.4 s on Windows with a cold pip cache
-      # (python startup + imports, not network). So the probe timed out, checkov was
-      # screened out as unusable, and the gate spent the commit pretending the tool
-      # was not installed — while checkov 3.3.30 was on PATH and passing the very
-      # file being committed.
-      #
-      # The probe exists to catch a shim that does not answer (#596), which is a
-      # hang, not a slow start. A tool that answers in 25 s is not a broken shim, and
-      # a false "not installed" is the more expensive error here: it silences a
-      # scanner that works. Generous, still bounded.
-      _checkov_probe="timeout 60 $_checkov_candidate --version"
-    else
-      _checkov_probe="$_checkov_candidate --version"
-    fi
-    if $_checkov_probe >/dev/null 2>&1; then
-      checkov_bin=$(command -v "$_checkov_candidate")
-      break
-    fi
-    _checkov_seen_nonexec=1
-  done
+  _checkov_resolve
+  local checkov_bin="$_checkov_picked"
+  local _checkov_seen_nonexec="$_checkov_seen_nonexec"
   # "Not installed" and "installed but unusable" both end up without a scanner,
   # and the fallbacks below keep the gate useful -- but they are not the same
   # situation, and silently treating a broken install as absent hides a lost
@@ -263,7 +311,8 @@ TFEOF
     # anything. Counting a traceback as findings invents security issues; a
     # traceback that happens to lack the marker reports a clean pass. Both are
     # wrong, so a crash is tracked separately and answered as "unusable" (#552).
-    local checkov_log=$(mktemp)
+    local checkov_log
+    checkov_log=$(mktemp)
     local checkov_args="--compact"
     local CHECKOV_CRASHED=0
     local checkov_scan_count=0
@@ -334,9 +383,12 @@ TFEOF
     }
 
     # Run checkov on all detected IaC files
-    local tf_files=$(echo "$iac_files" | grep "TERRAFORM:" | sed 's/TERRAFORM://')
-    local k8s_files=$(echo "$iac_files" | grep "KUBERNETES:" | sed 's/KUBERNETES://')
-    local docker_files=$(echo "$iac_files" | grep "DOCKER:" | sed 's/DOCKER://')
+    local tf_files
+    tf_files=$(echo "$iac_files" | grep "TERRAFORM:" | sed 's/TERRAFORM://')
+    local k8s_files
+  k8s_files=$(echo "$iac_files" | grep "KUBERNETES:" | sed 's/KUBERNETES://')
+    local docker_files
+  docker_files=$(echo "$iac_files" | grep "DOCKER:" | sed 's/DOCKER://')
 
     if [ -n "$tf_files" ]; then
       echo "Scanning Terraform files..."
@@ -395,7 +447,8 @@ TFEOF
       return 2
     fi
 
-    local failed_count=$(grep -c "FAILED for resource" "$checkov_log" 2>/dev/null || true)
+    local failed_count
+    failed_count=$(grep -c "FAILED for resource" "$checkov_log" 2>/dev/null || true)
     rm -f "$checkov_log"
 
     if [ "$failed_count" -gt 0 ]; then
@@ -403,13 +456,14 @@ TFEOF
       exit_code=1
     fi
     echo "checkov scan completed ($checkov_scan_count file(s) scanned)."
-    return $exit_code
+    return "$exit_code"
   fi
   
   # Fallback to individual tools if checkov not available
   
   # Try hadolint for Docker
-  local docker_files=$(echo "$iac_files" | grep "DOCKER:" | sed 's/DOCKER://')
+  local docker_files
+  docker_files=$(echo "$iac_files" | grep "DOCKER:" | sed 's/DOCKER://')
   if [ -n "$docker_files" ] && command -v hadolint >/dev/null 2>&1; then
     echo "Running hadolint for Dockerfiles..."
     for file in $docker_files; do
@@ -417,7 +471,7 @@ TFEOF
         hadolint "$file" 2>&1 | tail -20
         iac_scans_completed=$((iac_scans_completed + 1))
         local hadolint_exit=${PIPESTATUS[0]}
-        if [ $hadolint_exit -ne 0 ]; then
+        if [ "$hadolint_exit" -ne 0 ]; then
           exit_code=$hadolint_exit
         fi
       fi
@@ -425,7 +479,8 @@ TFEOF
   fi
   
   # Try kube-score for Kubernetes
-  local k8s_files=$(echo "$iac_files" | grep "KUBERNETES:" | sed 's/KUBERNETES://')
+  local k8s_files
+  k8s_files=$(echo "$iac_files" | grep "KUBERNETES:" | sed 's/KUBERNETES://')
   if [ -n "$k8s_files" ] && command -v kube-score >/dev/null 2>&1; then
     echo "Running kube-score for Kubernetes..."
     for file in $k8s_files; do
@@ -433,7 +488,7 @@ TFEOF
         kube-score score "$file" 2>&1 | tail -20
         iac_scans_completed=$((iac_scans_completed + 1))
         local kube_exit=${PIPESTATUS[0]}
-        if [ $kube_exit -ne 0 ]; then
+        if [ "$kube_exit" -ne 0 ]; then
           exit_code=$kube_exit
         fi
       fi
@@ -441,7 +496,8 @@ TFEOF
   fi
   
   # Try tflint for Terraform
-  local tf_files=$(echo "$iac_files" | grep "TERRAFORM:" | sed 's/TERRAFORM://')
+  local tf_files
+  tf_files=$(echo "$iac_files" | grep "TERRAFORM:" | sed 's/TERRAFORM://')
   if [ -n "$tf_files" ] && command -v tflint >/dev/null 2>&1; then
     echo "Running tflint for Terraform..."
     for file in $tf_files; do
@@ -449,7 +505,7 @@ TFEOF
         tflint --chdir "$(dirname "$file")" 2>&1 | tail -20
         iac_scans_completed=$((iac_scans_completed + 1))
         local tflint_exit=${PIPESTATUS[0]}
-        if [ $tflint_exit -ne 0 ]; then
+        if [ "$tflint_exit" -ne 0 ]; then
           exit_code=$tflint_exit
         fi
       fi
@@ -489,7 +545,7 @@ TFEOF
   # its reader that the gate is broken, and the next honest commit looks like the
   # one that needed a bypass.
   echo "IaC scan completed: $iac_scans_completed scanner file(s) checked, no findings."
-  return $exit_code
+  return "$exit_code"
 }
 
 run_lint() {

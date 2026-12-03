@@ -292,7 +292,15 @@ async function handleAllMode(verbose) {
   let hasErrors = false;
   for (const skillName of names) {
     try {
-      await updateSingleSkill(skillName, verbose);
+      // #773: `installSkill()` expresses a refusal by RETURNING 1 (a missing
+      // superpowers/gstack dependency), not by throwing. Discarding the value meant
+      // twelve refusals summed to exit 0 while the single-skill form exited 1 for the
+      // same refusal -- the pair disagreed, and that disagreement was the bug.
+      //
+      // A thrown error still counts as well: both shapes mean "this skill did not
+      // update", and the exit code is about the outcome, not the mechanism.
+      const result = await updateSingleSkill(skillName, verbose);
+      if (typeof result === 'number' && result !== 0) hasErrors = true;
     } catch (err) {
       console.error(`Failed to update ${skillName}: ${err.message}`);
       hasErrors = true;

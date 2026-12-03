@@ -169,6 +169,19 @@ async function runAlignmentCheck(subargs) {
 
   const runnerPath = path.join(__dirname, '..', 'lib', 'check-alignment-runner.cjs');
 
+  // #894: the runner is referenced by PATH, so a packaging mistake turns this
+  // command into a bare ERR_MODULE_NOT_FOUND stack trace -- which shipped in every
+  // published version before 0.41.10. A gate that cannot start must say so in the
+  // same voice as the others: what is missing, and what the operator can do about
+  // it. "Cannot find module" from inside a tsx loader names neither.
+  if (!require('node:fs').existsSync(runnerPath)) {
+    console.error('❌ BLOCKED - check-alignment: the alignment runner is missing from this install.');
+    console.error(`   Expected: ${runnerPath}`);
+    console.error('   This is a packaging fault, not a problem with your project.');
+    console.error('   Reinstall with: npm install -g @boyingliu01/xp-gate@latest');
+    return 1;
+  }
+
   // Primary: run the engine in-process via tsx/cjs (fast path, works in-repo
   // where tsx is a devDependency). Fall back to `npx -y tsx` when tsx is not
   // resolvable, which happens in the published global install (the package
@@ -683,9 +696,35 @@ function handleAuditStats(auditPath) {
     printStatsTable(stats);
     printAnomalies(evalGateAuditModule('m.computeAnomalies()'));
     printSkipReasons(evalGateAuditModule('m.computeSkipReasons()'));
+    printSkipPassedViolations(evalGateAuditModule('m.replaySkipPassedViolations()'));
   } catch (err) {
     console.error('Error computing stats:', err.message);
     process.exit(1);
+  }
+}
+
+/**
+ * Print rows that recorded "SKIP" and "passed" together (#866).
+ *
+ * The three tables above answer "how often did each gate run" and "why did it
+ * skip". Neither can show that a row CONTRADICTS ITSELF, because `passed` counts a
+ * skip as a pass by design -- the retry streak reads it. So the contradiction had
+ * no place to surface, and 4529 of them sat in this repository's journal.
+ *
+ * Reported as a count per gate, not per row: the useful question is which gates
+ * produce them, and a 4529-line listing buries that.
+ */
+function printSkipPassedViolations(result) {
+  const found = result && Array.isArray(result.violations) ? result.violations.length : 0;
+  console.log('\nSelf-contradictory rows (gate_status=SKIP with passed=true):');
+  if (found === 0) {
+    console.log('  none — every SKIP row that recorded a verdict recorded it as not-passed.');
+    return;
+  }
+  console.log(`  ${found} of ${result.total} row(s). These say "nothing was checked" and`);
+  console.log('  "this passed" at once; `passed` counts both, so no pass rate shows it.');
+  for (const g of result.byGate) {
+    console.log(`  ${String(g.count).padStart(6)}  ${g.gate_id}`);
   }
 }
 

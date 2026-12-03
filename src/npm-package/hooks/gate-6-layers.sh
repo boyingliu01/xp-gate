@@ -43,17 +43,24 @@ set -uo pipefail
 LAYER_CONFIG="${XP_GATE_LAYER_CONFIG:-architecture.yaml}"
 LAYER_BASELINE="${XP_GATE_LAYER_BASELINE:-.layer-baseline.json}"
 LAYER_SCAN_ROOT="${XP_GATE_LAYER_SCAN_ROOT:-.}"
-LAYER_REASON=""
 
 # ─── Output helpers ─────────────────────────────────────────────────────────
 _layers_say() { echo "     $*"; }
 
-_layers_verdict() {
+function _layers_verdict() {
   local code="$1" text="$2" reason="${3:-}"
-  _layers_say "$text"
+  # An empty text is deliberate on the blocking path: the violation lines were
+  # already printed, and this call exists only to attach the reason and the exit
+  # code. Printing the empty string would emit a blank indented line.
+  [ -n "$text" ] && _layers_say "$text"
+  # The reason reaches the gate entry through the printed line, not through a
+  # variable: this script runs as a child process, so nothing it assigns can be
+  # read by the caller. Storing it in LAYER_REASON as well made it a write-only
+  # global -- shellcheck SC2034, which this repository treats as a real defect
+  # rather than noise (the same signal that exposed GATE_6_LAYER_STATUS being
+  # assigned six times and read zero).
   if [ -n "$reason" ]; then
     _layers_say "       reason: $reason"
-    LAYER_REASON="$reason"
   fi
   exit "$code"
 }
@@ -71,7 +78,37 @@ fi
 LAYER_TSV=$(awk '
   function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
   function unq(s)  { s = trim(s); gsub(/^["\047]|["\047]$/, "", s); return s }
-  # Split a YAML flow/block list into a comma-joined string of unquoted items.
+  # #785: a YAML list has TWO spellings and this parser only understood one.
+  #     allowedImports: [shared]        # flow  -- on the same line as the key
+  #     allowedImports:                 # block -- items on the FOLLOWING lines
+  #       - shared
+  # The block form parsed to an EMPTY string, i.e. an allow-list that permits
+  # nothing, so a repository using the standard spelling had every legal import
+  # reported as a violation. That direction is the expensive one: a gate that
+  # accuses compliant code gets baselined, and a baselined gate stops being read.
+  #
+  # `listkey` records which list a bare `- item` sequence belongs to. It is reset
+  # by any other key, so an item can never attach to the wrong list.
+  #
+  # list_value() takes the inline part (flow, or a one-line scalar) and records
+  # the key so that a following block sequence can be appended. It returns the
+  # same comma-joined form clean() produces, so downstream code is unchanged.
+  function list_value(which, rest,   v) {
+    v = clean(rest)
+    listkey = (v == "" ? which : "")
+    return v
+  }
+  # Append one `- item` line to the list named by listkey.
+  function append_item(which, line,   item, cur) {
+    item = unq(trim(substr(trim(line), 2)))
+    if (item == "") return
+    cur = (which == "pattern") ? pattern : (which == "allowed") ? allowed : forbidden
+    cur = (cur == "" ? item : cur "," item)
+    if (which == "pattern") pattern = cur
+    else if (which == "allowed") allowed = cur
+    else forbidden = cur
+  }
+  # Split a YAML flow list into a comma-joined string of unquoted items.
   function clean(v,   k,i,p,out) {
     v = trim(v); sub(/#.*$/, "", v); v = trim(v)
     sub(/^\[/, "", v); sub(/\]$/, "", v)
@@ -104,6 +141,7 @@ LAYER_TSV=$(awk '
   BEGIN {
     inlayers = 0; layerindent = -1
     name = ""; pattern = ""; allowed = ""; forbidden = ""
+    listkey = ""
   }
   /^[ \t]*#/ { next }
   /^[ \t]*$/ { next }
@@ -120,9 +158,27 @@ LAYER_TSV=$(awk '
     if (indent == layerindent && body ~ /^[A-Za-z0-9_-]+:[ \t]*$/) {
       flush()
       name = substr(body, 1, index(body, ":") - 1)
+      listkey = ""
       next
     }
-    if (indent == layerindent && body ~ /^- /) { next }
+    # #811: a `- name: X` line at the layer indent STARTS a layer in the sequence form
+    # (`layers:` followed by `- name:` items) and must not be skipped. The previous
+    # `{ next }` dropped every such line, so the standard spelling parsed to zero layers
+    # and the gate reported `layer_config_unparsable` on a config that was perfectly
+    # valid -- the verdict depended on how the file was written, not on the code.
+    #
+    # Both destructuring shapes are accepted: `- name: X` (the name rides on the dash)
+    # and `-` alone followed by an indented `name:` line.
+    if (indent == layerindent && body ~ /^- /) {
+      if (body ~ /^-[ \t]*name:[ \t]*/) {
+        flush()
+        name = unq(substr(body, index(body, ":") + 1))
+        listkey = ""
+      }
+      # A bare `-` opens a record whose `name:` comes on the next, deeper line; the
+      # existing `^name:` branch below picks it up once `layerindent` advances.
+      next
+    }
     if (name == "") next
     if (body ~ /^name:/)            { name      = unq(substr(body, 6)) }
     # `pattern:` and `patterns:` are both accepted. The singular form is the one
@@ -131,9 +187,26 @@ LAYER_TSV=$(awk '
     # naturally. Accepting only one of the two made a correct config parse to an
     # empty pattern list, which then matched no file and reported "0 violations"
     # — the silent-pass shape this gate exists to remove.
-    else if (body ~ /^patterns?:/)  { pattern = clean(substr(body, index(body, ":") + 1)) }
-    else if (body ~ /^allowedImports:/   || body ~ /^allowed_imports:/)   { allowed   = clean(substr(body, index(body, ":") + 1)) }
-    else if (body ~ /^forbiddenImports:/ || body ~ /^forbidden_imports:/) { forbidden = clean(substr(body, index(body, ":") + 1)) }
+    else if (body ~ /^patterns?:/)  { pattern = list_value("pattern", substr(body, index(body, ":") + 1)) }
+    else if (body ~ /^allowedImports:/   || body ~ /^allowed_imports:/)   { allowed   = list_value("allowed", substr(body, index(body, ":") + 1)) }
+    else if (body ~ /^forbiddenImports:/ || body ~ /^forbidden_imports:/) { forbidden = list_value("forbidden", substr(body, index(body, ":") + 1)) }
+    else if (listkey != "" && body ~ /^- /) { append_item(listkey, body) }
+    # #785 follow-up (Delphi round 1, two experts independently): ANY other line
+    # ends the block sequence. Without this, an unrecognised key -- `notes:`,
+    # `description:`, a field added later -- left `listkey` pointing at the list
+    # above, and the items under that key were appended to it.
+    #
+    # Measured 2026-08-30 before the fix: `allowedImports:` block list followed by
+    # `notes:` + `- shared` silently added `shared` to the allow-list. Silent in
+    # that direction, and a DENIAL in the other, which is the worse half: a
+    # comment holding in a block list could deny an import that nobody forbade.
+    #
+    # Reset rather than "only when the line is not an item": an item belongs to
+    # the key that IMMEDIATELY precedes it, and a blank line or a comment between
+    # them ends the sequence in YAML too. (Blank and comment lines are skipped
+    # before this block, so they do not reset -- matching YAML, where they are
+    # not significant.)
+    else if (body ~ /^[A-Za-z0-9_-]+:/) { listkey = "" }
   }
   END { flush() }
 ' "$LAYER_CONFIG" 2>/dev/null)
@@ -194,6 +267,9 @@ LAYER_CLASSIFIED=0
 # and a stdin-driven loop leaves FILENAME empty — every file would be assigned
 # layer 0 and the scan would report a clean tree. That is exactly the failure
 # mode this gate exists to prevent, so the plumbing has to be right first.
+# shellcheck disable=SC2086  # $FILE_LIST MUST be word-split: awk builds FILENAME
+# from ARGV, and one quoted argument would be treated as a single filename, which
+# leaves every file unclassified (see the comment on FILENAME above).
 FINDINGS=$(XP_LAYER_TSV="$LAYER_TSV_FILE" XP_LAYER_STATS="$LAYER_STATS_FILE" awk '
   BEGIN {
     n = 0
@@ -235,9 +311,74 @@ FINDINGS=$(XP_LAYER_TSV="$LAYER_TSV_FILE" XP_LAYER_STATS="$LAYER_STATS_FILE" awk
     }
     return best
   }
+  # #862: the same lookup for a RESOLVED IMPORT TARGET.
+  #
+  # resolve() strips the extension from a specifier, so `./router` arrives as
+  # `src/router` while a pattern that names a FILE keeps it (`src/router.js`).
+  # Matching only the literal form left every file-level boundary unenforced --
+  # and an unclassified target is not a violation, so the verdict was "0
+  # violations" over a real forbidden edge.
+  #
+  # A compiled pattern regex is therefore tried in both directions: as written,
+  # and against the extension-stripped target. Directory patterns
+  # (`src/lib/**`) end in a slash or a wildcard and match the first way, so they
+  # are unaffected.
+  function layer_of_target(tgt,   best, k, j, cand, exts) {
+    best = layer_of(tgt)
+    if (best != 0) return best
+    # The target has NO extension (resolve() stripped it) while a FILE pattern
+    # keeps one -- so the candidate is the target WITH each possible extension,
+    # not the other way round. Getting this backwards looks equivalent and is
+    # not: there is nothing to strip from `src/router`.
+    if (tgt ~ /[.](ts|tsx|js|jsx|mjs|cjs)$/) return 0
+    exts = "ts tsx js jsx mjs cjs"
+    k = split(exts, E)
+    for (j = 1; j <= k; j++) {
+      cand = tgt "." E[j]
+      best = layer_of(cand)
+      if (best != 0) return best
+    }
+    return 0
+  }
   function in_csv(list, val,   k, j, p) {
     k = split(list, p, ",")
     for (j = 1; j <= k; j++) if (p[j] == val) return 1
+    return 0
+  }
+  # Does one list ENTRY describe this import? Two accepted forms, one answer.
+  #
+  #   * a bare layer name  -- matches the destination layer ("shared")
+  #   * a path glob        -- matched against the resolved target path
+  #
+  # #862: the resolved target has its EXTENSION STRIPPED (resolve() maps
+  # `./router` onto `src/router`), while a pattern naming a FILE keeps it
+  # (`src/router.js`). The two never compared equal, so a file-level boundary was
+  # never enforced -- and an unclassified target is not a violation, so the gate
+  # reported "0 violations" over a real forbidden edge. Directory patterns end in
+  # `/` or `/**` and were unaffected, which is why this survived: every example in
+  # the docs used a directory.
+  #
+  # Both spellings of the tail are tried, so a file pattern works whether the
+  # author wrote it with or without the extension.
+  function entry_matches(entry, tgt, dstname,   stem) {
+    if (entry == dstname) return 1
+    if (entry ~ /[*]/) {
+      if (tgt ~ pat2re(entry)) return 1
+      stem = entry
+      if (sub(/[.](ts|tsx|js|jsx|mjs|cjs)$/, "", stem) && stem != entry) {
+        if (tgt ~ pat2re(stem)) return 1
+      }
+      return 0
+    }
+    if (tgt == entry || tgt ~ ("^" entry "/")) return 1
+    # A file pattern without a trailing slash: compare the extension-stripped
+    # target against the extension-stripped entry, and the target against the
+    # entry as written.
+    stem = entry
+    if (stem ~ /[.](ts|tsx|js|jsx|mjs|cjs)$/) {
+      sub(/[.](ts|tsx|js|jsx|mjs|cjs)$/, "", stem)
+      if (tgt == stem) return 1
+    }
     return 0
   }
   # `allowedImports` is written as path globs in this config ("src/shared/**")
@@ -250,9 +391,7 @@ FINDINGS=$(XP_LAYER_TSV="$LAYER_TSV_FILE" XP_LAYER_STATS="$LAYER_STATS_FILE" awk
     k = split(lallow[idx], p, ",")
     for (j = 1; j <= k; j++) {
       if (p[j] == "") continue
-      if (p[j] == dstname) return 1
-      if (p[j] ~ /[*]/ && tgt ~ pat2re(p[j])) return 1
-      if (p[j] !~ /[*]/ && (tgt == p[j] || tgt ~ ("^" p[j] "/"))) return 1
+      if (entry_matches(p[j], tgt, dstname)) return 1
     }
     return 0
   }
@@ -266,9 +405,7 @@ FINDINGS=$(XP_LAYER_TSV="$LAYER_TSV_FILE" XP_LAYER_STATS="$LAYER_STATS_FILE" awk
     k = split(lforb[idx], p, ",")
     for (j = 1; j <= k; j++) {
       if (p[j] == "") continue
-      if (p[j] == dstname) return 1
-      if (p[j] ~ /[*]/ && tgt ~ pat2re(p[j])) return 1
-      if (p[j] !~ /[*]/ && (tgt == p[j] || tgt ~ ("^" p[j] "/"))) return 1
+      if (entry_matches(p[j], tgt, dstname)) return 1
     }
     return 0
   }
@@ -328,7 +465,11 @@ FINDINGS=$(XP_LAYER_TSV="$LAYER_TSV_FILE" XP_LAYER_STATS="$LAYER_STATS_FILE" awk
       if (src == 0 || spec == "") continue
       tgt = resolve(file, spec)
       if (tgt == "") continue
-      dst = layer_of(tgt)
+      # #862: a FILE-level layer pattern keeps its extension while the resolved
+      # target does not, so membership is looked up through layer_of_target().
+      # An unclassified target is silently not a violation, which is how a real
+      # forbidden edge became "0 violations".
+      dst = layer_of_target(tgt)
       if (dst == 0 || dst == src) continue
       # Denial before grant: an explicit forbiddenImports entry is never
       # cancelled by a broader allowedImports entry.
@@ -423,4 +564,22 @@ if [ "${FORBIDDEN_SEEN:-0}" -gt 0 ]; then
 fi
 _layers_say "   A layer may import only what its allowedImports lists."
 _layers_say "   To accept an existing violation, record it in $LAYER_BASELINE."
-exit 1
+# #852: this block used a bare `exit 1`, so the exit-1 path was the ONE verdict
+# that carried no `reason:` line. The gate entry recovers the reason by parsing
+# `reason:` out of this output, so a real, measured layer BLOCK arrived at the
+# report with an empty reason -- which then fell through to the
+# "layers_config_not_enforced" placeholder and described the opposite situation
+# (nothing measured, rather than a violation found).
+#
+# Going through _layers_verdict makes the reason structural: every exit code
+# this script can produce now says why. A verdict without a reason is treated as
+# a defect in this repository, and this was the last path that produced one.
+#
+# The edge kind is part of the reason because the two diagnoses differ: a
+# forbidden edge must be removed, an unlisted one must be declared.
+if [ "${FORBIDDEN_SEEN:-0}" -gt 0 ]; then
+  _layers_reason="layer_violation_forbidden_import"
+else
+  _layers_reason="layer_violation_unlisted_import"
+fi
+_layers_verdict 1 "" "$_layers_reason"

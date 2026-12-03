@@ -157,8 +157,11 @@ has_json_parser() {
 @test "sprint-gate.sh --pre-commit PASSes Phase 2 with APPROVED verdict" {
   has_json_parser || skip "requires jq or node for JSON validation"
   mkdir -p .sprint-state
-  echo '{"phase":2}' > .sprint-state/sprint-state.json
-  echo '{"verdict":"APPROVED","mode":"design"}' > .sprint-state/delphi-reviewed.json
+  # #807: the approval must belong to the current sprint, so both timestamps are present
+  # and ordered. Before that fix a verdict with no dates at all was accepted, which is
+  # exactly the leftover-from-last-sprint case.
+  echo "{\"phase\":2,\"started_at\":\"$(date -u -d '2 days ago' +%Y-%m-%dT%H:%M:%S.000Z)\"}" > .sprint-state/sprint-state.json
+  echo "{\"verdict\":\"APPROVED\",\"mode\":\"design\",\"timestamp\":\"$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)\"}" > .sprint-state/delphi-reviewed.json
   run bash "$SPRINT_GATE" --pre-commit
   [ "$status" -eq 0 ]
   [[ "$output" == *'"decision":"allow"'* ]]

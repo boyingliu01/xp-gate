@@ -50,12 +50,59 @@ const NPM_VERSION = FULL_VERSION.replace(/\.\d+$/, '');
  * @param {string} filePath - JSON 文件绝对路径
  * @param {string} newVersion - 新版本号
  */
+/**
+ * Sync one manifest, failing loudly if it cannot be rewritten.
+ *
+ * No try/catch INSIDE this function: the caller wraps it, and the ratchet is 1. The
+ * distinction that matters is preserved -- a manifest that cannot be read or parsed is a
+ * REAL failure, because continuing would report a synchronized version for a file that
+ * was never touched -- and it is enforced by `syncOrExit` below.
+ *
+ * @param {string} filePath - JSON 文件绝对路径
+ * @param {string} newVersion - 新版本号
+ */
 function syncJsonVersion(filePath, newVersion) {
-  const content = fs.readFileSync(filePath, 'utf8');
-  const pkg = JSON.parse(content);
-  pkg.version = newVersion;
-  syncLockfileRootVersion(pkg, newVersion);
-  fs.writeFileSync(filePath, JSON.stringify(pkg, null, 2) + '\n');
+  rewriteManifestVersion(filePath, newVersion);
+}
+
+/**
+ * Run a sync step, exiting non-zero with the file named when it fails.
+ *
+ * The failure policy for every target lives in one place, which is also why
+ * `syncJsonVersion` can be a single call: the "must not continue" rule is stated once
+ * instead of restated per file kind.
+ *
+ * @param {() => void} step the sync to perform
+ * @param {string} filePath the file it acts on, for the message
+ */
+function syncOrExit(step, filePath) {
+  try {
+    step();
+  } catch (error) {
+    console.error(`cannot sync ${filePath}: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  }
+}
+
+/**
+ * Read a JSON file, set its version fields, write it back.
+ *
+ * Extracted so `syncJsonVersion` holds the failure policy and this holds the edit. The
+ * two were interleaved in one try, which is what put the function over a ratchet of 1 --
+ * the branch count was measuring "try + two nested calls", not any real complexity.
+ *
+ * @param {string} filePath - JSON 文件绝对路径
+ * @param {string} newVersion - 新版本号
+ */
+function rewriteManifestVersion(filePath, newVersion) {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    pkg.version = newVersion;
+    syncLockfileRootVersion(pkg, newVersion);
+    fs.writeFileSync(filePath, JSON.stringify(pkg, null, 2) + '\n');
+  } catch (err) {
+    throw new Error(`cannot rewrite ${filePath}: ${err.message}`);
+  }
 }
 
 /**
@@ -72,13 +119,50 @@ function syncJsonVersion(filePath, newVersion) {
  * @param {string} newVersion - 新版本号
  */
 function syncLockfileRootVersion(pkg, newVersion) {
-  if (pkg.lockfileVersion === undefined || !pkg.packages) {
+  // `&&` short-circuits, so this assigns only to a string field of a real root entry.
+  // Asking once -- "is this a lockfile with a string root version" -- instead of in two
+  // nested guards, because both questions are about the parsed file, not about steps of
+  // the edit.
+  const rootEntry = isLockfile(pkg) ? pkg.packages[''] : undefined;
+  if (typeof rootEntry?.version === 'string') {
+    rootEntry.version = newVersion;
     return;
   }
-  const rootEntry = pkg.packages[''];
-  if (rootEntry && typeof rootEntry.version === 'string') {
-    rootEntry.version = newVersion;
-  }
+  warnUnusableLockfileRoot(pkg);
+}
+
+/**
+ * Say so when a real lockfile has no version to update (#742).
+ *
+ * The assignment above is guarded, so an old-format or partially broken lockfile keeps
+ * its stale second version -- and the run reported success. That silence is the drift
+ * family #741 fixed for the normal case: it resurfaces later as an unexplained diff.
+ *
+ * A warning rather than a throw: the top-level version WAS written correctly, and
+ * refusing to bump would block every other manifest over one malformed lockfile.
+ *
+ * @param {object} pkg parsed lockfile
+ */
+function warnUnusableLockfileRoot(pkg) {
+  if (!isLockfile(pkg)) return;
+  console.warn(
+    `[sync-version] WARNING: package-lock.json has no string packages[""].version `
+      + `(lockfileVersion ${pkg.lockfileVersion}); its root version was left unchanged. `
+      + 'Run `npm install --package-lock-only` to regenerate it.',
+  );
+}
+
+/**
+ * Whether this parsed JSON is an npm lockfile rather than an ordinary manifest.
+ *
+ * `lockfileVersion` AND a `packages` map: either alone can appear in a hand-written
+ * JSON, and editing that would rewrite a field this tool has no business owning.
+ *
+ * @param {object} pkg parsed JSON
+ * @returns {boolean}
+ */
+function isLockfile(pkg) {
+  return pkg.lockfileVersion !== undefined && Boolean(pkg.packages);
 }
 
 /**
@@ -87,30 +171,44 @@ function syncLockfileRootVersion(pkg, newVersion) {
  * @param {string} fileName - 目标文件名
  * @returns {string[]} 匹配文件的绝对路径数组
  */
+/** Directories never descended into: dependencies, VCS metadata and mutation sandboxes. */
+const SKIP_DIRS = new Set(['node_modules', '.git', '.stryker-tmp']);
+
+/** The readable entries of a directory, or none when it cannot be read. */
+function readEntries(currentDir) {
+  try {
+    return fs.readdirSync(currentDir, { withFileTypes: true });
+  } catch {
+    // A directory we cannot read contributes nothing; the walk must not abort.
+    return [];
+  }
+}
+
+/** The path one entry contributes, or null when it is neither descended nor a match. */
+function pathForEntry(currentDir, entry, fileName) {
+  const fullPath = path.join(currentDir, entry.name);
+  if (entry.isDirectory()) return SKIP_DIRS.has(entry.name) ? null : fullPath;
+  return entry.name === fileName ? fullPath : null;
+}
+
+/** Collect every `fileName` under `currentDir`, recursively. */
+function walkInto(currentDir, fileName, results) {
+  for (const entry of readEntries(currentDir)) {
+    const found = pathForEntry(currentDir, entry, fileName);
+    if (found === null) continue;
+    if (entry.isDirectory()) walkInto(found, fileName, results);
+    else results.push(found);
+  }
+}
+
+/**
+ * Find every file with this name under `dir`.
+ *
+ * @returns {{string[]}} absolute paths
+ */
 function findFiles(dir, fileName) {
   const results = [];
-  const skipDirs = new Set(['node_modules', '.git', '.stryker-tmp']);
-
-  function walk(currentDir) {
-    let entries;
-    try {
-      entries = fs.readdirSync(currentDir, { withFileTypes: true });
-    } catch {
-      return; // 权限不足等错误静默跳过
-    }
-    for (const entry of entries) {
-      const fullPath = path.join(currentDir, entry.name);
-      if (entry.isDirectory()) {
-        if (!skipDirs.has(entry.name)) {
-          walk(fullPath);
-        }
-      } else if (entry.name === fileName) {
-        results.push(fullPath);
-      }
-    }
-  }
-
-  walk(dir);
+  walkInto(dir, fileName, results);
   return results;
 }
 
@@ -152,7 +250,7 @@ const syncTargets = [
 
 for (const target of syncTargets) {
   if (fs.existsSync(target.file)) {
-    syncJsonVersion(target.file, target.version);
+    syncOrExit(() => syncJsonVersion(target.file, target.version), target.file);
     console.error(`[sync-version] ${target.label} -> ${target.version}`);
   }
 }

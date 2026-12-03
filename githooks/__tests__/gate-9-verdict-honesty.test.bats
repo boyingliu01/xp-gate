@@ -72,8 +72,17 @@ run_gate9() {
   local changed="$1" tsx_outcome="$2"
   # gate_9_run reads PROJECT_ROOT through to_native_path, so the stub must pass
   # the real path through unchanged rather than re-resolving it.
+  # `to_native_path` is stubbed below to pass its argument through unchanged, so the
+  # root must be the plain POSIX path. It used to be `$(cygpath -w "$WORK")`, which is a
+  # Windows tool: on Linux the substitution failed with "cygpath: command not found",
+  # the variable arrived empty, and every assertion below ran against a gate rooted at
+  # "". Four cases failed in CI for that reason alone and no local run could see it.
+  #
+  # NOTE: this comment sits ABOVE the continuation, not inside it. A `#` line between
+  # two backslash-continued lines ends the command, so the following assignments became
+  # separate words and GATE9_ROOT never reached the subshell.
   GATE9_CHANGED="$changed" GATE9_TSX="$tsx_outcome" GATE9_LANGS="${3:-typescript java}" \
-  GATE9_ROOT="$(cygpath -w "$WORK")" GATE9_AUDIT="$AUDIT_LOG" \
+  GATE9_ROOT="$WORK" GATE9_AUDIT="$AUDIT_LOG" \
   REPO_DIR="$REPO" bash -c '
     source "$REPO_DIR/githooks/gate-entries/gate-9-entry.sh" 2>/dev/null
     PROJECT_LANG=typescript

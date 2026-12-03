@@ -113,12 +113,77 @@ function readMachineConfig(home) {
 }
 
 /**
+ * Read a PROJECT-level `.delphi-config.json` and report whether it declares
+ * `channels` (#711).
+ *
+ * WHY THIS EXISTS, AND WHY IT DOES NOT CHANGE THE ANSWER
+ *   The project file can declare profiles and seats and is read for those. Its
+ *   `channels` field was read by NOTHING, and said nothing about it: a team that
+ *   committed `{"channels": ["external"]}` believed native channels were off for
+ *   everyone who cloned the repo, while resolution fell through to the machine
+ *   default with `nativeEnabled: true`.
+ *
+ *   Making the project value WIN would let a repository narrow a machine-wide,
+ *   security-adjacent setting for whoever checks it out, which is a design
+ *   decision this defect does not authorize. Making it a hard ERROR would break
+ *   existing repos that carry the field harmlessly. So the machine remains the
+ *   only source of truth and the project field is REPORTED — the defect #711
+ *   names is the SILENCE, not the precedence.
+ *
+ * @param {string} projectDir
+ * @returns {{ declared?: boolean, error?: string }}
+ */
+function readProjectChannelIntent(projectDir) {
+  if (!projectDir) return {};
+  const file = path.join(projectDir, '.delphi-config.json');
+  if (!fs.existsSync(file)) return {};
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (err) {
+    return { error: `project ${file} is unreadable: ${err && err.message ? err.message : String(err)}` };
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { error: `project ${file} is not a JSON object` };
+  }
+  return { declared: Object.prototype.hasOwnProperty.call(parsed, 'channels') };
+}
+
+/**
  * Resolve which Delphi channels are enabled on this machine.
+ *
+ * @param {{ home?: string, projectDir?: string }} [opts]
+ *   `projectDir` is optional so existing callers keep their exact behaviour; when
+ *   supplied, a project-level `channels` field is reported but never applied.
+ * @returns {{ channels: string[], source: 'env'|'config'|'default', nativeEnabled: boolean, warning?: string }}
+ */
+function resolveChannels(opts = {}) {
+  const resolved = resolveChannelsFromMachine(opts);
+  const project = readProjectChannelIntent(opts.projectDir);
+  const notes = [];
+  if (resolved.warning) notes.push(resolved.warning);
+  if (project.error) {
+    notes.push(project.error);
+  } else if (project.declared) {
+    notes.push(
+      'project .delphi-config.json declares "channels", but the channel preference is read from '
+      + 'the MACHINE config only (~/.config/xp-gate/.delphi-config.json) — this field is IGNORED. '
+      + 'Set channels there, or use XP_GATE_DELPHI_CHANNEL.',
+    );
+  }
+  return notes.length > 0 ? { ...resolved, warning: notes.join('; ') } : resolved;
+}
+
+/**
+ * The machine-level resolution: env var, then the machine config, then defaults.
+ *
+ * Split out of `resolveChannels` so the project-scope reporting above cannot
+ * change the precedence it reports on.
  *
  * @param {{ home?: string }} [opts]
  * @returns {{ channels: string[], source: 'env'|'config'|'default', nativeEnabled: boolean, warning?: string }}
  */
-function resolveChannels(opts = {}) {
+function resolveChannelsFromMachine(opts = {}) {
   const envRaw = process.env[CHANNEL_ENV];
   if (envRaw !== undefined && envRaw.trim() !== '') {
     const { channels, unknown } = normaliseChannels(envRaw);

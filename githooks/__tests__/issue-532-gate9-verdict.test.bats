@@ -211,7 +211,24 @@ JSON
       # Keep git on PATH (the gate lists staged files) but drop node: git ships
       # from its own directory, node from the managed runtime — dir-split works.
       GIT_DIR="$(dirname "$(command -v git)")"
-      PATH="$1/bin:$GIT_DIR:/usr/bin:/bin"
+      # /usr/bin must NOT be on this PATH: on a distribution-packaged runtime node
+      # lives at /usr/bin/node, so including it made "node is missing" impossible
+      # and the fixture exited 99 ("node still resolvable") before reaching the
+      # gate. CI passed only because its node comes from the hosted toolcache,
+      # outside /usr/bin -- the test was asserting about the runner, not the gate.
+      #
+      # The gate also shells out to grep/sed/awk, which live in /usr/bin beside
+      # node on a distribution-packaged runtime. So the basic tools are supplied
+      # through a shim directory that mirrors them EXCEPT node, rather than by
+      # omitting /usr/bin (which made node unremovable) or including it (which made
+      # the gate unable to run at all).
+      SHIM="$1/shims"
+      mkdir -p "$SHIM"
+      for tool in bash sh grep sed awk cat tr head tail ls rm mkdir cp mv date wc sort uniq find xargs dirname basename env printf test mktemp; do
+        target="$(command -v "$tool" 2>/dev/null)" || continue
+        [ -n "$target" ] && ln -sf "$target" "$SHIM/$tool"
+      done
+      PATH="$SHIM:$1/bin:$GIT_DIR"
       export PATH
       if command -v node >/dev/null 2>&1; then
         echo "fixture broken: node still resolvable" >&2

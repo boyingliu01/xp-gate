@@ -23,7 +23,80 @@
 # Gate body. `return` is used instead of `exit` so the driver decides to
 # stop: see scripts/wrap-gate-entries.cjs for why the two are equivalent
 # here, and why sub-shell exits are deliberately left as `exit`.
+# Locate gate-6-layers.sh, falling through per FILE rather than per directory.
+#
+# WHY THIS IS NOT A TWO-BRANCH if (#819)
+#   The old lookup tried `$GATE_DIR/gate-6-layers.sh` and then the repo root, and
+#   stopped. `GATE_DIR` is resolved PROJECT-FIRST on purpose (a vendored copy must
+#   be able to win), but "this directory exists" does not mean "this one file is in
+#   it". A consumer repo that vendors a handful of gate scripts -- but not the layer
+#   checker -- made GATE_DIR point at that partial directory, and a complete global
+#   install was then invisible: the gate printed
+#
+#       WARN:LAYER_CHECKER_MISSING ... layer boundaries NOT checked
+#
+#   with `architecture.yaml` sitting in the repo root declaring layers.
+#
+#   Each candidate is probed for THAT FILE, so a directory can win the gate suite
+#   and still lose this one file. Order: the project/vendored dir, the global
+#   adapter dir (or the installed package's own copy), then the repo root, then
+#   the hook's own directory -- the same tier order `hook-module-resolution.js`
+#   publishes for every other module.
+#
+# @returns the path on stdout, or nothing when no tier carries it.
+_g6_find_layer_checker() {
+  local _repo_root _hook_dir _cand
+  _repo_root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+  _hook_dir="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
+  for _cand in \
+    "${GATE_DIR:-}/gate-6-layers.sh" \
+    "${ADAPTER_DIR:-}/gate-6-layers.sh" \
+    "${GLOBAL_ADAPTER_DIR:-}/gate-6-layers.sh" \
+    "${_repo_root:+$_repo_root/githooks/gate-6-layers.sh}" \
+    "${_hook_dir:+$_hook_dir/gate-6-layers.sh}" \
+    "${_hook_dir:+$_hook_dir/../gate-6-layers.sh}"; do
+    [ -n "$_cand" ] || continue
+    if [ -f "$_cand" ]; then
+      printf '%s' "$_cand"
+      return 0
+    fi
+  done
+  return 0
+}
+
+# Did this project DECLARE a layer config?
+#
+# The same test `gate-6-layers.sh` uses to decide "nothing to check": the file at
+# $XP_GATE_LAYER_CONFIG (default architecture.yaml) exists. Both sides must read
+# the same knob, or the gate and the checker can disagree about whether layers
+# were promised -- and the disagreement is exactly what #819 reported (the gate
+# said "not configured" about a repo that had architecture.yaml).
+#
+# Existence is the right threshold here, not parseability: an UNPARSEABLE config
+# is already exit 2 -> BLOCK from the checker, and that path is only reachable
+# when the checker exists.
+#
+# @returns 0 when a layer config is declared
+_g6_layers_declared() {
+  local _cfg="${XP_GATE_LAYER_CONFIG:-architecture.yaml}"
+  # Relative paths are resolved against the project, not the hook's CWD.
+  case "$_cfg" in
+    /*) [ -f "$_cfg" ] ;;
+    *) [ -f "${PROJECT_ROOT:-.}/$_cfg" ] ;;
+  esac
+}
+
 gate_6_run() {
+# #852: reset the layer verdict channel. These are plain globals, not `local`,
+# so a second invocation in the same shell inherits the first one's values --
+# and the reason extraction below is a default (`${VAR:-...}`), which keeps a
+# stale value instead of reading the fresh checker output. Every BATS case that
+# reuses a fixture and any retry in the hook itself would report the previous
+# run's reason. Clearing at entry makes each call's verdict its own.
+GATE_6_LAYER_STATUS=""
+GATE_6_LAYER_REASON=""
+GATE_6_LAYER_CRASHED=0
+GATE_6_LAYERS_WARNED=0
 # Shared verdict rules: strongest verdict wins, details append.
 _GATE_STATUS_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd)/gate-status.sh"
 if [ -r "$_GATE_STATUS_LIB" ]; then
@@ -160,12 +233,7 @@ else
     # checked directly. The checker always builds the whole-repo import graph —
     # a layer violation is an edge between two directories, so an incremental
     # per-directory scan structurally cannot see one.
-    LAYER_CHECKER=""
-    if [ -f "$GATE_DIR/gate-6-layers.sh" ]; then
-      LAYER_CHECKER="$GATE_DIR/gate-6-layers.sh"
-    elif [ -f "$(git rev-parse --show-toplevel 2>/dev/null)/githooks/gate-6-layers.sh" ]; then
-      LAYER_CHECKER="$(git rev-parse --show-toplevel)/githooks/gate-6-layers.sh"
-    fi
+    LAYER_CHECKER="$(_g6_find_layer_checker)"
     if [ -n "$LAYER_CHECKER" ]; then
       LAYER_OUT=$(cd "$PROJECT_ROOT" && bash "$LAYER_CHECKER" 2>&1)
       LAYER_RC=$?
@@ -200,13 +268,41 @@ else
           GATE_6_LAYER_CRASHED=1
           ;;
       esac
-      GATE_6_LAYER_REASON=${GATE_6_LAYER_REASON:-$(printf '%s\n' "$LAYER_OUT" | sed -n 's/^ *reason: *//p' | head -1)}
+      # #852: capture the checker's OWN reason before falling back. The
+      # `${VAR:-...}` form below is a default, not an assignment -- it keeps
+      # whatever value the variable already held. gate_6_run() is a function and
+      # these are not `local`, so on the SECOND call in one shell (every BATS
+      # case that reuses the fixture, and the hook itself after any retry) the
+      # reason from the previous run won, and a fresh BLOCK was reported under
+      # the old reason. Clearing it first makes each call's reason its own.
+      _g6_reason_from_out=$(printf '%s\n' "$LAYER_OUT" | sed -n 's/^ *reason: *//p' | head -1)
+      if [ -n "$_g6_reason_from_out" ]; then
+        GATE_6_LAYER_REASON="$_g6_reason_from_out"
+      fi
+      unset _g6_reason_from_out
     else
-      # The checker is missing, so the dimension is unmeasured — say so rather
-      # than letting the gate look like it covered layers.
-      GATE_6_LAYER_STATUS="WARN"
-      GATE_6_LAYER_REASON="layer_checker_missing"
-      echo "     ⚠️  [WARN:LAYER_CHECKER_MISSING] gate-6-layers.sh not found — layer boundaries NOT checked."
+      # The checker is missing. Whether that is a WARN or a BLOCK depends on ONE
+      # question: did the project DECLARE a layer config?
+      #
+      #   declared   the repo promised layers it must uphold, and nothing can
+      #              measure them -> fail closed. Reporting SKIP here scored an
+      #              unmeasured dimension as a measured one, and the reason string
+      #              ("architecture_not_configured") was factually wrong about a
+      #              repo that had an architecture.yaml (#819).
+      #   not        nothing to check, so blocking every project that never
+      #              configured layers would make the gate unusable -- the
+      #              opposite error, and the one that teaches people to skip it.
+      if _g6_layers_declared; then
+        GATE_6_LAYER_STATUS="BLOCK"
+        GATE_6_STATUS="FAIL"
+        GATE_6_LAYER_REASON="layer_checker_missing_config_declared"
+        echo "     ❌ [BLOCK:LAYER_CHECKER_MISSING] layer config declared, but gate-6-layers.sh was not found."
+        echo "        Layers were NOT checked. A declared architecture has to be measured or refused."
+      else
+        GATE_6_LAYER_STATUS="WARN"
+        GATE_6_LAYER_REASON="layer_checker_missing"
+        echo "     ⚠️  [WARN:LAYER_CHECKER_MISSING] gate-6-layers.sh not found — layer boundaries NOT checked."
+      fi
     fi
     # GATE_6_LAYER_STATUS is the layer dimension's own verdict, and until now
     # nothing read it. `grep -c GATE_6_LAYER_STATUS` found 6 assignments and 0
@@ -621,6 +717,25 @@ CSARCHPROJ
         fi
       done
     fi
+    # #852: GATE_6_LAYERS_UNCHECKED means "archlint's generic pass measured no
+    # layers", which is true whenever a config exists. It is NOT a statement
+    # about whether OUR checker measured them -- and the stamp above lands
+    # before this point, so a real, measured layer BLOCK was recorded as
+    # "layers_config_not_enforced" (reason) while the status was FAIL. The
+    # person reading the report then saw "unmeasured config" for a violation
+    # that had just been detected and printed.
+    #
+    # The checker's own reason wins whenever there is one. Only the languages
+    # still carrying the placeholder are rewritten; a more specific reason set
+    # by a language arm (tool missing, tests failed) is left alone, which is the
+    # same `-z` rule the block above uses.
+    if [ -n "${GATE_6_LAYER_REASON:-}" ] && [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
+      for _g6_lang in $PROJECT_LANGS; do
+        if [ "${GATE_6_REASON_BY_LANG[$_g6_lang]:-}" = "layers_config_not_enforced" ]; then
+          GATE_6_REASON_BY_LANG["$_g6_lang"]="$GATE_6_LAYER_REASON"
+        fi
+      done
+    fi
     for _g6_lang in $PROJECT_LANGS; do
       _g6_r=""
       if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
@@ -752,11 +867,23 @@ else
     # governed by Mirror Parity in CI, which compares content rather than
     # re-linting it. (See the same exclusion in adapters/powershell.sh.)
     MIRROR_EXCLUDE="$MIRROR_PATH_FILTER"
+    # The mutation corpus is DEFECT DATA, not product code: every fixture under
+    # tests/meta-gate/corpus/ carries the violation a gate is being asked to catch.
+    # Boy Scout requires zero warnings from new files, which those files cannot
+    # satisfy by construction -- a corpus with none would test nothing. Excluded here
+    # as well as in the CI workflow so the two surfaces agree about the population.
+    #
+    # A SEPARATE variable, not appended to MIRROR_EXCLUDE: that name means "the
+    # mirrored tree" everywhere else, and issue-510 pins it to exactly
+    # $MIRROR_PATH_FILTER because two definitions of the mirror prefix is the defect
+    # it was filed for. Adding a second concern to the same variable would have
+    # re-opened that.
+    CORPUS_EXCLUDE='^tests/meta-gate/corpus/'
     # filter_project_paths also removes dependencies and build output (#649):
     # a staged node_modules/ or dist/ file is not budgetable project code, and
     # entering it in the Boy Scout baseline would budget a path nobody edits.
-    NEW_FILES=$(git diff --cached --name-only --diff-filter=A | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | tr '\n' ' ')
-    MODIFIED_FILES=$(git diff --cached --name-only --diff-filter=M | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | tr '\n' ' ')
+    NEW_FILES=$(git diff --cached --name-only --diff-filter=A | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | grep -Ev "$CORPUS_EXCLUDE" | tr '\n' ' ')
+    MODIFIED_FILES=$(git diff --cached --name-only --diff-filter=M | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | grep -Ev "$CORPUS_EXCLUDE" | tr '\n' ' ')
     
     if [ -z "$NEW_FILES" ] && [ -z "$MODIFIED_FILES" ]; then
       echo "     ✅ No new or modified files to check."
@@ -837,7 +964,45 @@ fi
 record_gate_audit "gate-6" "architecture-boy-scout" "$GATE_6_STATUS" "${BS_BLOCKED:-0}" "$GATE_6_START" "${GATE_6_DETAIL:-${GATE_6_REASON:-}}"
 
 # ============================================================================
-  return 0
+# THE RETURN VALUE MUST AGREE WITH THE VERDICT (#852)
+#
+# This function used to end with an unconditional `return 0`. The driver blocks
+# on the RETURN, not on GATE_6_STATUS, so every FAIL decided by an inner branch
+# was recorded correctly and then discarded:
+#
+#     measured 2026-11-29, forbiddenImports violation, XP_GATE_ONLY_GATE=6
+#       stdout : ❌ BLOCKED - 1 new layer violation(s) (of 1 total)
+#       report : Gate 6: Architecture + Boy Scout   FAIL
+#       rc     : 0      <- the commit was CREATED
+#
+# The layer case is the one that reached the journal in a reportable shape, but
+# the bug is not specific to layers: any `GATE_6_STATUS="FAIL"` set by any arm
+# was overridden by this single line. Deriving the return from the status is the
+# only form that cannot be bypassed by adding a new arm.
+#
+# WARN and SKIP still return 0 -- they are not blocks, and returning non-zero
+# would stop the chain for a gate that merely declined to measure something.
+# The mapping lives here, once, instead of being restated per arm.
+# The blocking states are ENUMERATED. Delphi round-1 (two experts) flagged that
+# `*) return 0` made every FUTURE status non-blocking by default: a new status
+# that should block, or a typo in an existing assignment, would silently reopen
+# the fail-open this change closed. Enumerating means adding a status cannot pass
+# silently -- the unrecognised arm below BLOCKS instead of assuming safety.
+case "$GATE_6_STATUS" in
+  FAIL) return 1 ;;
+  PASS|WARN|SKIP) return 0 ;;
+  # FAIL CLOSED. Two of three seats in Delphi payload-A round 5 argued this
+  # independently, and they were right: the four statuses this file can produce are
+  # enumerated above, so an unrecognised value means the verdict channel and the
+  # mapping have DIVERGED. Waving that through with a warning restores the very
+  # fail-open #852 closed, for every status somebody adds later.
+  #
+  # The warning that returned 0 was the dangerous shape: it reads as diligence and
+  # behaves as a pass.
+  *) echo "     ❌ [BLOCK:UNRECOGNISED_STATUS] Gate 6 produced status '${GATE_6_STATUS}' — not a known verdict."
+     echo "        The gate and its status mapping have diverged; refusing to score this run as clean."
+     return 1 ;;
+esac
 }
 
 

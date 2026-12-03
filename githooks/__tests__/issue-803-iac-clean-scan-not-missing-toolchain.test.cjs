@@ -95,8 +95,14 @@ it('REQ-803-03: the executability probe budget exceeds the command it times', ()
   // start. A 20 s budget against a 22.4 s command turns a working scanner into a
   // reported-missing one, which is the more expensive error: it silences a
   // scanner that works.
-  const probe = source.match(/timeout (\d+) \$_checkov_candidate --version/);
-  assert.ok(probe, 'expected a bounded `timeout N $_checkov_candidate --version` probe');
+  // The probe is now built once into `_budget` and reused for every PATH candidate
+  // (#841 made the search positional), so matching the old inline
+  // `timeout N $_checkov_candidate --version` shape asserts how the code is
+  // WRITTEN rather than that the budget is large enough -- the property this case
+  // is named for. It looks for the budget wherever it is set.
+  const probe = source.match(/_budget="timeout (\d+) "/)
+    || source.match(/timeout (\d+) \$[\w_]+ --version/);
+  assert.ok(probe, 'expected a bounded `timeout N ... --version` probe for checkov');
 
   const budget = Number(probe[1]);
   assert.ok(budget >= 60,

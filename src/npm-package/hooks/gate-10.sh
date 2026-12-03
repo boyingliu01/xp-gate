@@ -278,7 +278,16 @@ else
   # this file's own directory (covers a test that `source`s the gate directly,
   # where no driver ran and $GATE_DIR is unset), and the repo root.
   XP_FC_LIB="${GATE_DIR:-}/lib/file-classifier.sh"
+  # In the PUBLISHED package this file lives beside `hooks/`, and the classifier
+  # lives at `hooks/lib/`. The three candidates below cover a driver that set
+  # $GATE_DIR, a test that sources this file directly (no driver, so the sibling
+  # `lib/` one level up), and a checkout. The shipped layout was none of them:
+  # `src/npm-package/gate-10.sh` + `src/npm-package/hooks/lib/`, so on CI the gate
+  # printed "source classifier missing ... refusing to grade" and exited 0 -- ten
+  # assertions in issue-532 measured that refusal instead of a verdict about SAST.
+  XP_FC_LIB="${GATE_DIR:-}/lib/file-classifier.sh"
   [ -f "$XP_FC_LIB" ] || XP_FC_LIB="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)/lib/file-classifier.sh"
+  [ -f "$XP_FC_LIB" ] || XP_FC_LIB="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)/hooks/lib/file-classifier.sh"
   [ -f "$XP_FC_LIB" ] || XP_FC_LIB="$(git rev-parse --show-toplevel 2>/dev/null)/githooks/lib/file-classifier.sh"
   if [ ! -f "$XP_FC_LIB" ]; then
     echo "BLOCKED - source classifier missing (githooks/lib/file-classifier.sh); refusing to grade an unknown population."

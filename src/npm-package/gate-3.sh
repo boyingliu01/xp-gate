@@ -350,6 +350,9 @@ else
   }
 
   CCN_THRESHOLD=$(resolve_ccn_threshold)
+# #860: lizard's own length limit (its default), used because this gate reports
+# lizard's verdict rather than a second opinion of its own.
+LIZARD_LENGTH_MAX="${LIZARD_LENGTH_MAX:-1000}"
 
   # Check lizard availability
   LIZARD_CMD=""
@@ -720,10 +723,51 @@ else
       # lizard uses, independent of version and table formatting. --csv here is
       # the flat-threshold run; the ratchet branch above builds its own.
       CC_CSV_FLAT=$(printf '%s\n' "$CC_FILES" | lizard_batches --csv -C "$CCN_THRESHOLD")
-      CC_WARNINGS=$(printf '%s\n' "$CC_CSV_FLAT" | awk -F, -v t="$CCN_THRESHOLD" '
-        NF > 1 && $2 + 0 > t + 0 { c++ }
+      # lizard's default threshold is a DISJUNCTION, not a CCN test:
+      #
+      #   cyclomatic_complexity > 15 OR length > 1000 OR nloc > 1000000
+      #                                 OR parameter_count > 100
+      #
+      # Reading only column 2 made this gate disagree with the tool it quotes. A
+      # 1469-line function with CCN 2 -- measured on dsh-aot-runner's JobRunner.cs
+      # -- is a warning to lizard and "all functions within complexity threshold"
+      # to us. The CCN verdict there was correct and the file was not: the gate's
+      # name promises a structural judgement, so it has to make one.
+      #
+      # Columns (lizard --csv): 1 NLOC, 2 CCN, 3 token, 4 PARAM, 5 length.
+      # LENGTH_MAX is lizard's own 1000, so this reports what lizard reports
+      # rather than inventing a second opinion. CCN still decides on its own.
+      # #747: lizard does NOT fail on source it cannot parse. Measured with lizard
+      # 1.25 on this host:
+      #
+      #   printf 'function broken( {\n  if (a) {\n' > bad.ts
+      #   lizard --csv bad.ts -> 2,2,7,1,2,"broken@1-2@bad.ts",...,"broken ( {} if ( a )",1,2
+      #   exit code: 0
+      #
+      # A two-line fragment that is not valid TypeScript came back as a function with
+      # CCN 2 -- indistinguishable, in the columns read below, from a genuine small
+      # function. Counting it would score a failed parse as a clean result.
+      #
+      # The signal that IS in the CSV: column 9 is the signature, and a parse that
+      # stopped at a brace leaves the brace in it.
+      #
+      #   unparsed: "broken ( {} if ( a )"    <- a `{` where the parameter list was
+      #   parsed:   "f ( a )"
+      #
+      # Rows like that are counted SEPARATELY and reported, never folded into the
+      # warning count -- a number produced by a failed parse is not a low number, it
+      # is no number.
+      CC_UNPARSED_ROWS=$(printf '%s\n' "$CC_CSV_FLAT" | awk -F, '
+        NF > 1 && $9 ~ /[{}]/ { c++ }
         END { print c + 0 }
       ')
+      CC_WARNINGS=$(printf '%s\n' "$CC_CSV_FLAT" | awk -F, -v t="$CCN_THRESHOLD" -v lenmax="$LIZARD_LENGTH_MAX" '
+        NF > 1 && $9 !~ /[{}]/ && ($2 + 0 > t + 0 || $5 + 0 > lenmax + 0) { c++ }
+        END { print c + 0 }
+      ')
+      if [ "${CC_UNPARSED_ROWS:-0}" -gt 0 ]; then
+        echo "  ⚠ lizard could not parse ${CC_UNPARSED_ROWS} function(s) — their complexity was NOT evaluated (#747)"
+      fi
       # A lizard that produced no parsable row must not read as "clean". Without
       # this, a crashing or mis-invoked lizard yields 0 warnings and the gate
       # reports PASSED on zero analysed functions -- the same silent-success
@@ -823,12 +867,30 @@ fi
 # the gate failed while the journal claimed nothing was found.
 CC_ISSUES="${CC_VIOLATIONS:-${CC_WARNINGS:-0}}"
 # Shared verdict helpers (append-with-de-duplication, strongest-verdict rule).
-_GATE_STATUS_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" 2>/dev/null && pwd)/gate-status.sh"
+# Resolve the library from the CALLER's own directory, both absolute and relative.
+#
+# `cd "$(dirname "$BASH_SOURCE[0]")/../lib"` broke when the file was sourced by a RELATIVE
+# path from inside `githooks/`: `dirname ./gate-3.sh` is `.`, `/../lib` climbs to `/lib`,
+# the test fails, and `_GATE_STATUS_LIB` becomes the bare `/gate-status.sh` -- not readable,
+# so `xp_gate_detail_append` is never defined and every caller of it dies with
+# "command not found". Measured: 70 BATS failures from this one line.
+# Resolve the SOURCE DIRECTORY first, then look for lib/ next to it and above it.
+#
+# `dirname` alone is not enough: bats sources `.../githooks/./gate-3.sh`, whose dirname
+# is `.../githooks/.`, and `cd .../githooks/./../lib` then climbs to `.../lib` -- one
+# level too high. Normalising with `pwd` before joining fixes that, and the `../lib`
+# fallback covers a gate script that lives in adapters/.
+_GATE_STATUS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
+_GATE_STATUS_LIB=""
+for _gsc_try in "$_GATE_STATUS_DIR/lib/gate-status.sh" "$_GATE_STATUS_DIR/../lib/gate-status.sh"; do
+  if [ -r "$_gsc_try" ]; then _GATE_STATUS_LIB="$_gsc_try"; break; fi
+done
+unset _gsc_try
 if [ -r "$_GATE_STATUS_LIB" ]; then
   # shellcheck source=/dev/null
   . "$_GATE_STATUS_LIB"
 fi
-unset _GATE_STATUS_LIB
+unset _GATE_STATUS_DIR _GATE_STATUS_LIB
 
 # The audit detail must say WHY when the gate skipped.
 #

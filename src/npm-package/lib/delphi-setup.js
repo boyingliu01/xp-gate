@@ -7,6 +7,7 @@
 // platform retired a model id. This command exists to rebind on purpose.
 
 const fs = require('fs');
+const { nativeAgentDeploymentIsWanted, CHANNEL_ENV } = require('./delphi-channel.js');
 const path = require('path');
 const { HOME_DIR, CONFIG_DIR } = require('./shared-paths.js');
 
@@ -164,6 +165,18 @@ async function delphiSetup(args) {
   if (parsed.error) return 1;
   if (parsed.uninstall) return uninstallDelphiAgents(parsed.scope, parsed.projectDir);
   const { models, scope, projectDir } = parsed;
+
+  // #711: honour the machine-level channel preference BEFORE writing anything. A user
+  // on `{"channels": ["external"]}` has no use for native agent files -- they are not
+  // loaded, and writing them silently reverses an explicit decision. `init` and `doctor`
+  // already ask this question; this command is the one people run to REPAIR a binding,
+  // so it was the worst place to skip it: the repair reinstalled what they turned off.
+  if (!nativeAgentDeploymentIsWanted()) {
+    console.log('[delphi-setup] Native Delphi agents are disabled by the channels preference — nothing written.');
+    console.log('  To enable them again, set {"channels": ["native"]} (or ["native","external"])');
+    console.log(`  in ${path.join(CONFIG_DIR, '.delphi-config.json')}, or unset ${CHANNEL_ENV}.`);
+    return 0;
+  }
 
   const templatesDir = path.join(__dirname, '..', 'plugins', 'qoder', 'agents');
   const targetDir = scope === 'local'

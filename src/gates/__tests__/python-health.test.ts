@@ -30,6 +30,9 @@ import {
   checkPythonHealth,
 } from '../python-health';
 
+// mypy, pytest, ruff, flake8, black: the registry python-health.ts probes.
+const PYTHON_TOOL_COUNT = 5;
+
 const mockSpawnSync = vi.mocked(spawnSync);
 const mockExistsSync = vi.mocked(fs.existsSync);
 
@@ -154,6 +157,11 @@ describe('python-health.ts', () => {
     });
 
     it('returns healthy for a properly configured Python environment', () => {
+      // #792: the Python signal is now three-valued, and this mock makes `existsSync`
+      // return undefined -- so the walk reports "cannot tell", which is no longer
+      // healthy. Declare the marker explicitly: the case is about tool probing, not
+      // about detection.
+      mockExistsSync.mockImplementation((p: any) => /pyproject\.toml$|setup\.py$/.test(String(p)));
       // detectPython: python3 found
       mockSpawnSync.mockReturnValueOnce({
         status: 0, stdout: '/usr/bin/python3\n', stderr: '', pid: 1, output: ['', '/usr/bin/python3\n', ''], signal: null,
@@ -166,7 +174,7 @@ describe('python-health.ts', () => {
         status: 0, stdout: 'pip 24.0 from /usr/lib/pip', stderr: '', pid: 1, output: ['', 'pip 24.0', ''], signal: null,
       } as any);
       // Tool checks (mypy, pytest, ruff, flake8, black) — all found
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < PYTHON_TOOL_COUNT; i++) {
         // isToolAvailable which check
         mockSpawnSync.mockReturnValueOnce({
           status: 0, stdout: `/usr/bin/tool${i}\n`, stderr: '', pid: 1, output: ['', `/usr/bin/tool${i}\n`, ''], signal: null,

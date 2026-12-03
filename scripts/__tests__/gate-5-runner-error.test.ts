@@ -451,6 +451,11 @@ function runHookWithVitestOutput(vitestOutput: string, vitestExit: number): Stub
       encoding: 'utf8',
       timeout: HOOK_TIMEOUT_MS,
       maxBuffer: MAX_BUFFER_BYTES,
+      // #823: the hook refuses to run when it detects a nested invocation, and this
+      // test runs the hook FROM a commit's Gate 5 -- where XP_GATE_HOOK_DEPTH is
+      // already 1 in the inherited environment. Resetting it here says "this is a
+      // deliberate fresh run", which is exactly what the escape hatch is for.
+      env: { ...process.env, XP_GATE_ALLOW_NESTED_HOOKS: '1', XP_GATE_HOOK_DEPTH: '' },
     });
     const exitMatch = /__HOOK_EXIT=(\d+)/.exec(stdout);
     return { stdout, exitCode: exitMatch ? Number(exitMatch[1]) : 0, callsFile };
@@ -481,7 +486,14 @@ function runHookWithVitestOutputAsync(vitestOutput: string, vitestExit: number):
     execFile(
       bashPath(),
       ['-c', hookScript(project, bin)],
-      { encoding: 'utf8', timeout: HOOK_TIMEOUT_MS, maxBuffer: MAX_BUFFER_BYTES },
+      {
+        encoding: 'utf8',
+        timeout: HOOK_TIMEOUT_MS,
+        maxBuffer: MAX_BUFFER_BYTES,
+        // #823: same reason as the sync path -- this runs the hook from a commit's
+        // Gate 5, where the inherited XP_GATE_HOOK_DEPTH is already 1.
+        env: { ...process.env, XP_GATE_ALLOW_NESTED_HOOKS: '1', XP_GATE_HOOK_DEPTH: '' },
+      },
       (err, stdout, _stderr) => {
         if (!err) {
           const exitMatch = /__HOOK_EXIT=(\d+)/.exec(stdout);

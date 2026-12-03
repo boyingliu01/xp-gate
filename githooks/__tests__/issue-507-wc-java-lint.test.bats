@@ -294,8 +294,13 @@ run_java_adapter() {
     return 1
   }
 
-  warn_hits=$(printf '%s\n' "$block" | grep -c 'GATE_1_STATUS="WARN"' || true)
-  skip_hits=$(printf '%s\n' "$block" | grep -c 'GATE_1_STATUS="SKIP"' || true)
+  # WARN is recorded through `xp_gate_status_escalate`, not a bare assignment:
+  # the helper only ever RAISES a status (SKIP -> WARN -> FAIL), so several
+  # branches escalating to WARN cannot leave the gate weaker than one of them
+  # alone. The plain assignment form therefore no longer appears, and counting
+  # only that form reported zero for a branch that escalates three times.
+  warn_hits=$(printf '%s\n' "$block" | grep -cE 'GATE_1_STATUS="WARN"|xp_gate_status_escalate GATE_1_STATUS "WARN"' || true)
+  skip_hits=$(printf '%s\n' "$block" | grep -cE 'GATE_1_STATUS="SKIP"|xp_gate_status_escalate GATE_1_STATUS "SKIP"' || true)
   echo "java branch: WARN=$warn_hits SKIP=$skip_hits"
 
   # At least the soft/report/legacy-unavailable paths must be WARN.
