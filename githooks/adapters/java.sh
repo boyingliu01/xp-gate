@@ -484,8 +484,15 @@ run_legacy_analysis() {
   # A wrapper whose JVM is missing can exit with codes other than 127: the
   # checkstyle wrapper runs under `set -e`, so bash's own "java: not found"
   # aborts it with 1, which the rc check alone reads as "violations found".
+  #
+  # Guarded by rc!=0 at each call site, and only the first few lines are
+  # searched: a startup failure prints its diagnostic immediately, while a real
+  # violation report is long and could carry these words inside quoted source,
+  # a stack trace or a documentation string. Reading the whole file would let
+  # such a report be misread as a broken engine and suppress a genuine finding.
   _legacy_jvm_missing() {
-    grep -qiE 'java: not found|no java executable|No java executable found' "$1"
+    head -n 5 "$1" 2>/dev/null |
+      grep -qiE 'java: not found|no java executable|No java executable found'
   }
 
   # CheckStyle with Google style (legacy fallback)
@@ -497,7 +504,9 @@ run_legacy_analysis() {
     # The wrapper scripts print a diagnostic and exit non-zero when their JVM
     # cannot start, so the text match is what separates "engine is broken" from
     # "engine found violations" -- rc alone never could.
-    if [ "$rc" -eq 127 ] || _legacy_jvm_missing "$out_file"; then
+    # rc!=0 is a precondition of the text match: a clean run (rc 0) is a pass
+    # whatever its (short) output happens to contain.
+    if [ "$rc" -ne 0 ] && { [ "$rc" -eq 127 ] || _legacy_jvm_missing "$out_file"; }; then
       lint_tools=$((lint_tools - 1))
       _legacy_unable checkstyle
     elif [ "$rc" -ne 0 ]; then
@@ -510,7 +519,12 @@ run_legacy_analysis() {
     lint_tools=$((lint_tools + 1))
     rc=0
     pmd check -d . -R category/java/errorprone.xml >"$out_file" 2>&1 || rc=$?
-    if [ "$rc" -eq 127 ] || _legacy_jvm_missing "$out_file"; then
+    # Show the findings the way the checkstyle arm does: a blocked commit must
+    # say what it found, not only that it found something.
+    sed -n '1,20p' "$out_file"
+    # rc!=0 is a precondition of the text match: a clean run (rc 0) is a pass
+    # whatever its (short) output happens to contain.
+    if [ "$rc" -ne 0 ] && { [ "$rc" -eq 127 ] || _legacy_jvm_missing "$out_file"; }; then
       lint_tools=$((lint_tools - 1))
       _legacy_unable pmd
     elif [ "$rc" -ne 0 ]; then
@@ -529,6 +543,9 @@ run_legacy_analysis() {
   if [ -n "$unable_reason" ]; then
     echo "⚠️  Java code quality NOT verified - legacy engine(s) could not execute (#507 AC-507-01-03)"
     _XP_JAVA_LEGACY_WARN=1
+    # Recorded once, here. The `worst` branch below does not repeat it: two
+    # XP_G1_REASON lines naming the same reason would make a consumer that
+    # collects reasons record it twice.
     echo "XP_G1_REASON: legacy engine $unable_reason"
   fi
 
@@ -545,12 +562,6 @@ run_legacy_analysis() {
 
   if [ "$worst" -ne 0 ]; then
     echo "  ❌ legacy Java analysis found violations"
-    # `if`, not `[ ... ] &&`: a bare && as the last statement of a branch is a
-    # `set -e` footgun if this file is ever sourced under errexit, where a false
-    # test would abort the function instead of falling through to `return 1`.
-    if [ -n "$unable_reason" ]; then
-      echo "XP_G1_REASON: legacy engine $unable_reason"
-    fi
     return 1
   fi
   if [ "${_XP_JAVA_LEGACY_WARN:-0}" = "1" ]; then
@@ -894,19 +905,43 @@ _legacy_build_run() {
   # 127 is the shell's "command not found": the tool never ran, so its exit
   # code is not a verdict about the code (#507).
   #
-  # But returning 0 QUIETLY would be the same defect this whole change is
-  # about -- the caller reads 0 as "the check passed". The call sites do not
-  # pre-verify the build tool (there is no `command -v mvn` guard before them),
-  # so say out loud that nothing was checked. A separate exit code would be
-  # tidier but every call site reads `${PIPESTATUS[0]}` against 0, and changing
-  # that vocabulary is a larger change than this one should carry.
+  # Returns the WARN code, not 0. Every caller funnels this rc into
+  # `[ "$rc" -ne 0 ] && worst=1`, which reads 0 as "the check passed" -- so
+  # returning 0 here would make "the tool was never installed" indistinguishable
+  # from "the code is clean", the exact defect this change exists to remove. It
+  # must not return 1 either, because the callers print "violations found" for
+  # any non-zero that is not mapped. 3 is the adapter's existing WARN code
+  # (`XP_G1_REASON` + `return 3` below), so callers can map it without learning
+  # a new vocabulary. Measured: java.sh already returns 3 for a soft downgrade.
   if [ "$rc" -eq 127 ]; then
     echo "     ⚠️  legacy build tool not installed - ${1:-?} was never run, so this check did NOT verify the code"
     echo "     XP_G1_REASON: legacy build tool missing: ${1:-?}"
     _XP_JAVA_LEGACY_WARN=1
-    return 0
+    return 3
   fi
   return "$rc"
+}
+
+# Map a legacy-build rc into the violation/warn bookkeeping shared by the
+# p3c and whalecloud paths. Returns the caller's "this is a violation" answer:
+# 0 for a real finding, 1 for a clean run or a WARN-only outcome (which
+# _XP_JAVA_LEGACY_WARN already carries).
+_legacy_build_verdict() {
+  local rc="$1"
+  # 3 is the WARN sentinel _legacy_build_run returns when the tool is absent:
+  # nothing was verified, so it is reported via the flag _legacy_build_run
+  # already set, and never treated as a finding.
+  # 127 is matched too, belt-and-braces: _legacy_build_run already converts it
+  # to 3, so this arm is unreachable today, but a caller that ever invokes the
+  # tool directly must still not read "command not found" as a violation.
+  if [ "$rc" -eq 3 ] || [ "$rc" -eq 127 ]; then
+    _XP_JAVA_LEGACY_WARN=1
+    return 1
+  fi
+  if [ "$rc" -ne 0 ]; then
+    return 0
+  fi
+  return 1
 }
 
 _run_p3c_check() {
@@ -920,7 +955,11 @@ _run_p3c_check() {
       # resolves plugins/rulesets over the network, a cold cache must not
       # hang pre-commit unbounded -- #507 Delphi round-1 C-MAJOR-2)
       _legacy_build_run mvn pmd:check -P xp-gate-p3c -Dpmd.failOnViolation=true 2>&1 | tail -30
-      return "${PIPESTATUS[0]}"
+      # verdict helper exits 0 for "a real violation" -> the caller blocks on 1.
+      if _legacy_build_verdict "${PIPESTATUS[0]}"; then
+        return 1
+      fi
+      return 0
     else
       # Profile not installed. The inline ruleset paths (/rulesets/java/ali-*)
       # resolve INSIDE the p3c-pmd jar — without that dependency in the pom,
@@ -956,7 +995,11 @@ _run_p3c_check() {
     if grep -q 'xp-gateP3cCheck\|p3c-pmd' build.gradle 2>/dev/null || \
        grep -q 'xp-gateP3cCheck\|p3c-pmd' build.gradle.kts 2>/dev/null; then
       _legacy_build_run gradle xp-gateP3cCheck --quiet 2>&1 | tail -20
-      return "${PIPESTATUS[0]}"
+      # verdict helper exits 0 for "a real violation" -> the caller blocks on 1.
+      if _legacy_build_verdict "${PIPESTATUS[0]}"; then
+        return 1
+      fi
+      return 0
     else
       echo "  ℹ️  p3c-pmd not configured in Gradle build"
       echo "  To enable: bash $PLUGIN_DIR/scripts/install-gradle-p3c.sh"
@@ -983,7 +1026,11 @@ _run_whalecloud_check() {
       _legacy_build_run mvn pmd:check checkstyle:check spotbugs:check \
         -P xp-gate-whalecloud-java -Dpmd.failOnViolation=true \
         2>&1 | tail -30
-      return "${PIPESTATUS[0]}"
+      # verdict helper exits 0 for "a real violation" -> the caller blocks on 1.
+      if _legacy_build_verdict "${PIPESTATUS[0]}"; then
+        return 1
+      fi
+      return 0
     else
       echo "  ⚠️  whalecloud-java profile not installed in pom.xml"
       echo "  To enable: bash $WHALECLOUD_PLUGIN_DIR/scripts/install-maven-whalecloud.sh"
@@ -994,7 +1041,11 @@ _run_whalecloud_check() {
     if grep -q 'xp-gateWhalecloudCheck' build.gradle 2>/dev/null || \
        grep -q 'xp-gateWhalecloudCheck' build.gradle.kts 2>/dev/null; then
       _legacy_build_run gradle xp-gateWhalecloudCheck --quiet 2>&1 | tail -20
-      return "${PIPESTATUS[0]}"
+      # verdict helper exits 0 for "a real violation" -> the caller blocks on 1.
+      if _legacy_build_verdict "${PIPESTATUS[0]}"; then
+        return 1
+      fi
+      return 0
     else
       echo "  ⚠️  whalecloud-java not configured in Gradle build"
       echo "  To enable: bash $WHALECLOUD_PLUGIN_DIR/scripts/install-gradle-whalecloud.sh"
