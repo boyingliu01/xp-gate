@@ -17,12 +17,12 @@
 
 | # | 条目 | 判据（必须能指出位置） |
 |---|------|------------------------|
-| 1 | **需求可追溯** | `specification.yaml` 有 REQ + AC；测试文件带 `@covers AC-xxx`；`scripts/__tests__/ac-reference-guard.test.cjs` 通过 |
+| 1 | **需求可追溯** | `specification.yaml` 有 REQ + AC；测试文件带 `@covers AC-xxx`。**（xp-gate 自身仓库额外要求）** `scripts/__tests__/ac-reference-guard.test.cjs` 通过；你的项目用等价的「AC 必须存在于 spec」检查 |
 | 2 | **测试先行** | 实现前存在失败的测试；或说明为何不适用（纯文档/配置） |
 | 3 | **测试真的能失败** | 至少一个变异体/破坏被测试抓住。「测试通过」在从未运行时和「功能正确」无法区分 |
 | 4 | **验证命令已运行** | 记录实际命令与输出，不是「应该是绿的」。CI 命令与本地命令一致 |
 | 5 | **门禁未降级** | 无 `--no-verify`；无新增基线额度来吸收本次改动自身的告警 |
-| 6 | **镜像已同步** | 改了 `githooks/`/`skills/`/`plugins/` → `bash scripts/check-hook-mirror.sh` 输出 PASS |
+| 6 | **镜像已同步** | **（仅 xp-gate 自身仓库）** 改了 `githooks/`/`skills/`/`plugins/` → `bash scripts/check-hook-mirror.sh` 输出 PASS。你的项目若没有镜像树，本条不适用——填「不适用」而不是发明等价检查 |
 | 7 | **不做未经要求的相邻改动** | 每行改动可追溯到本 REQ；顺手发现的无关死代码只提及不删除 |
 | 8 | **已知限制已写明** | 没做的部分、以及为什么没做，写进 issue/提交，而不是留空 |
 | 9 | **文档与实现一致** | 门禁数量、CLI 表、阈值等出现在多处的事实同步更新（见 `AGENTS.md` "Known Drift"） |

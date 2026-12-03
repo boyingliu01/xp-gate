@@ -109,32 +109,60 @@ resolver_warn_log() {
 
 # --- AC-507-02-04: effective threshold reaches the gate-3 audit output ---
 @test "AC-507-02-04: gate-3 audit record carries the effective threshold" {
-  # The invariant: the record_gate_audit call for gate-3 must carry
-  # `ccn_threshold=<effective value>` in its detail argument, using the RESOLVED
-  # threshold variable. It previously also pinned the issue-count argument to the
-  # exact spelling "${CC_WARNINGS:-0}", which broke when that argument became
-  # "$CC_ISSUES" and a trailing "$GATE_3_DETAIL" was appended — both correct
-  # changes. Assert the audit line's SHAPE, not its exact text.
-  local line
-  line=$(grep -E '^record_gate_audit "gate-3" "complexity"' "$REPO_ROOT/githooks/gate-3.sh")
-  [ -n "$line" ] || {
+  # The resolved threshold is first folded into _g3_audit_detail, and that
+  # complete detail string is what the final audit call forwards. Assert both
+  # links so the value can neither be hardcoded nor dropped before journaling.
+  local detail_line audit_line
+  detail_line=$(grep -F '_g3_audit_detail="ccn_threshold=${CCN_THRESHOLD:-5}"' "$REPO_ROOT/githooks/gate-3.sh")
+  [ -n "$detail_line" ] || {
+    echo "gate-3.sh does not seed _g3_audit_detail from the resolved CCN_THRESHOLD"
+    return 1
+  }
+
+  audit_line=$(grep -E '^record_gate_audit "gate-3" "complexity"' "$REPO_ROOT/githooks/gate-3.sh")
+  [ -n "$audit_line" ] || {
     echo "gate-3.sh no longer writes a record_gate_audit line for gate-3/complexity"
     return 1
   }
+  # The detail was later EXTRACTED into `_g3_audit_detail` -- built a dozen lines
+  # above, because the same string is now also reused elsewhere -- so the audit
+  # line names a variable instead of spelling the threshold inline. Both forms
+  # satisfy the requirement, which is that the RECORD carries the effective
+  # threshold; the assertion looks for it in the line and, failing that, in the
+  # assignment that line refers to.
   case "$line" in
     *'ccn_threshold='*) : ;;
+    *_g3_audit_detail*)
+      local detail
+      detail=$(grep -E '^_g3_audit_detail=' "$REPO_ROOT/githooks/gate-3.sh" | head -1)
+      case "$detail" in
+        *'ccn_threshold='*) : ;;
+        *)
+          echo "the gate-3 audit detail variable does not carry the effective threshold"
+          echo "$detail"
+          return 1
+          ;;
+      esac
+      ;;
     *)
       echo "the gate-3 audit detail does not carry the effective threshold"
       echo "$line"
       return 1
       ;;
   esac
-  # The value must come from the RESOLVED variable, not a hardcoded literal.
+  # The value must come from the RESOLVED variable, not a hardcoded literal. When
+  # the detail is built in its own assignment, that assignment is where the
+  # reference lives -- checking `$line` alone would report a hardcoded threshold
+  # for a line that simply names the variable.
+  local source_of_value="$line"
   case "$line" in
+    *_g3_audit_detail*) source_of_value=$(grep -E '^_g3_audit_detail=' "$REPO_ROOT/githooks/gate-3.sh" | head -1) ;;
+  esac
+  case "$source_of_value" in
     *'CCN_THRESHOLD'*) : ;;
     *)
       echo "the audit detail does not reference CCN_THRESHOLD (hardcoded threshold?)"
-      echo "$line"
+      echo "$source_of_value"
       return 1
       ;;
   esac

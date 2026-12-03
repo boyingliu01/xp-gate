@@ -58,7 +58,11 @@ describe('doctor-tui skill freshness (#439)', () => {
     const { diagnoseInstalledSkills } = require('../doctor-tui');
     const checks = [];
     const issues = diagnoseInstalledSkills({ installedSkills: { [name]: {} } }, checks);
-    const check = checks.find(c => c.name === `Skill: ${name}`);
+    // #755: an explicit `installedSkills` list used to narrow the check to ONE platform's
+    // directory, so the label carried no platform. It now covers every deployed platform --
+    // that is the fix -- so the label is `Skill [<platform>]: <name>`. This helper's subject
+    // is the freshness VERDICT, not the label, so it takes the first matching row.
+    const check = checks.find(c => c.name.includes(': ' + name));
     return { issues, check };
   }
 
@@ -291,15 +295,26 @@ describe('doctor-tui installed skills enumerate the filesystem (#635)', () => {
 
   // Backwards compatibility: an explicit list keeps the legacy single-target
   // contract and the unprefixed check names existing callers rely on.
-  it('honours an explicit installedSkills list without the platform prefix', () => {
+  it('honours an explicit installedSkills list across every deployed platform', () => {
+    // #755: this case used to assert a row named exactly `Skill: grilling` -- no platform
+    // label -- because the explicit list narrowed the check to ONE platform's directory.
+    // Measured on 0.36.0, that narrowing meant a corrupted opencode copy reported
+    // "✓ Up to date": the qoder copy had been checked and nothing else.
+    //
+    // The list names WHICH SKILLS, not which directories, so the row now carries the
+    // platform it was read from -- the same shape the no-list path already produced.
     deploy(['.config', 'opencode', 'skills'], 'grilling');
     const { diagnoseInstalledSkills } = require('../doctor-tui');
     const checks = [];
     diagnoseInstalledSkills({ installedSkills: { grilling: {} } }, checks);
 
-    const row = checks.find(c => c.name === 'Skill: grilling');
-    expect(row).toBeDefined();
-    expect(row.status).toBe('PASS');
+    const rows = checks.filter(c => c.name.includes(': grilling'));
+    expect(rows.length, 'the named skill was not checked anywhere').toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(row.status).toBe('PASS');
+      // A labelled row, so a reader can tell WHICH copy the verdict is about.
+      expect(row.name).toMatch(/^Skill \[[^\]]+\]: grilling$/);
+    }
   });
 });
 
@@ -348,7 +363,9 @@ describe('doctor-tui skill freshness #681 equal version, different content', () 
     const { diagnoseInstalledSkills } = require('../doctor-tui');
     const checks = [];
     const issues = diagnoseInstalledSkills({ installedSkills: { [name]: {} } }, checks);
-    return { issues, check: checks.find((c) => c.name === `Skill: ${name}`) };
+    // #755: the row now carries the platform it was read from, so this looks it up
+    // by suffix. The subject here is the freshness VERDICT, not the label.
+    return { issues, check: checks.find((c) => c.name.includes(`: ${name}`)) };
   }
 
   it('AC-718-01: same version but a missing chapter is WARN, not "Up to date"', () => {

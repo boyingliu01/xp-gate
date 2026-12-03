@@ -36,10 +36,51 @@ load_adapter() {
 
 # @covers the declared command is tsc --noEmit, the type checker and not a bundler
 @test "the declared command is tsc --noEmit" {
-  run bash -c "cd '$BATS_TEST_TMPDIR' && touch tsconfig.json && source '$ADAPTER' && compiler_check_command"
+  # `compiler_check_command` answers from what is INSTALLED: it prefers
+  # node_modules/.bin/tsc, falls back to `tsc` on PATH, and returns nothing when
+  # neither exists. Run from an empty temp dir, neither did on this machine --
+  # `tsc` is in node_modules here, not on PATH -- so the case silently measured
+  # the "nothing installed" branch while its name promised the other one. CI has
+  # tsc on PATH and passed, which is why the difference never showed.
+  #
+  # The fixture supplies the binary the branch is about, rather than relying on
+  # whatever the machine happens to have.
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  printf '#!/bin/sh\n' > "$BATS_TEST_TMPDIR/bin/tsc"
+  chmod +x "$BATS_TEST_TMPDIR/bin/tsc"
+  run bash -c "cd '$BATS_TEST_TMPDIR' && touch tsconfig.json && PATH='$BATS_TEST_TMPDIR/bin:\$PATH' && source '$ADAPTER' && compiler_check_command"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"tsc"* ]]
-  [[ "$output" == *"--noEmit"* ]]
+  [[ "$output" == *"tsc"* ]] || { echo "not a tsc command: [$output]"; return 1; }
+  [[ "$output" == *"--noEmit"* ]] || { echo "missing --noEmit: [$output]"; return 1; }
+}
+
+# @covers the gate resolves the adapters shipped BESIDE it, not the host's install
+#
+# Measured: an isolated install whose hook lives in <repo>/.git/hooks (CI, a
+# worktree, a test fixture) resolved $HOME/.config/xp-gate/adapters, i.e. the
+# HOST's adapters -- a different xp-gate version -- or nothing at all on a clean
+# machine. <repo>/githooks does not exist in that layout, so neither the project
+# nor the global tier can match, and #798's "script dir" doc comment described a
+# tier the table never had.
+@test "the gate resolves adapters shipped beside the hook" {
+  local inst="$BATS_TEST_TMPDIR/isolated/.git/hooks"
+  mkdir -p "$inst/adapters"
+  cp "$REPO_ROOT/githooks/pre-commit" "$REPO_ROOT/githooks/hook-module-resolution.sh" \
+     "$REPO_ROOT/githooks/adapter-common.sh" "$inst/"
+  cp "$REPO_ROOT/githooks/adapters/typescript.sh" "$inst/adapters/typescript.sh"
+
+  run bash -c '
+    SCRIPT_DIR="'"$inst"'"
+    GLOBAL_ADAPTER_DIR="/nonexistent-global-adapters"
+    PROJECT_GITHOOKS="'"$BATS_TEST_TMPDIR"'/isolated/githooks"
+    . "$SCRIPT_DIR/hook-module-resolution.sh"
+    eval "$(sed -n "/^_hook_tier_base()/,/^}/p;/^_hook_resolve()/,/^}/p" "$SCRIPT_DIR/pre-commit")"
+    ADAPTER_DIR="$( _hook_resolve adapter-common HOOK_ADAPTER_DIR_TIERS )"
+    ADAPTER_DIR="${ADAPTER_DIR%/adapter-common.sh}"
+    _hook_resolve typescript HOOK_ADAPTER_TIERS
+  '
+  [ "$status" -eq 0 ]
+  [ "$output" = "$inst/adapters/typescript.sh" ]
 }
 
 # @covers SILENCE when there is no tsconfig -- the important half

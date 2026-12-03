@@ -1,0 +1,106 @@
+# meta-gate — does the gate chain still SEE the defects it was built for? (#867)
+#
+# NIGHTLY, not per-PR, and that is deliberate:
+#   * each fixture runs the real pre-commit chain (13 gate bodies, ~1-3 min), so
+#     per-PR it would dominate the feedback loop for a check that is about the
+#     GATES, not about the change under review;
+#   * the corpus changes when a gate is fixed, not when application code changes;
+#   * #867 settled the execution parameters this way after the 12-language x
+#     14-gate matrix was rejected for flake risk and maintenance cost.
+#
+# A MISS is a gate that can no longer catch a defect class this repository has
+# already been bitten by. It is a regression in the safety net, which is why this
+# is a separate, visible job rather than a step buried in another one.
+
+name: Meta-Gate Recall
+
+on:
+  schedule:
+    - cron: '17 3 * * *'   # 03:17 UTC daily
+  # No workflow_dispatch inputs: CKV_GHA_7 forbids them, because a user-supplied
+  # parameter that reaches the build makes the output of a manual run
+  # unreproducible. The `--only` filter therefore stays a LOCAL tool; to re-check
+  # a single fixture on CI, run the whole corpus, which is what this job is for.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  meta-gate:
+    name: Gate recall against the defect corpus
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20.x'
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Self-test the judgement
+        # A runner whose verdict logic regressed would report every fixture as
+        # caught. This fails before any gate is executed.
+        run: node tests/meta-gate/run.mjs --self-test
+
+      - name: Run the defect corpus
+        env:
+          XP_GATE_NPX_PROBE: '0'
+        # The run writes the machine-readable verdict AND prints the human report
+        # from the SAME execution. Re-running the corpus in a later step (as the
+        # old `Upload the verdict` step did) produced an artifact describing a
+        # different run than the one that decided the job.
+        #
+        # `set +e` because a MISS is exactly the run whose per-fixture detail the
+        # history needs; the exit status is restored so a MISS still reddens the
+        # job. tee keeps the report visible in the log without swallowing it.
+        run: |
+          set +e
+          node tests/meta-gate/run.mjs --json > meta-gate-result.json
+          STATUS=$?
+          node tests/meta-gate/run.mjs --report < meta-gate-result.json
+          exit $STATUS
+
+      - name: Audit that fail-open fixes grew the corpus
+        # #897: running the corpus proves the defects ALREADY known are still
+        # caught. It says nothing about the next class, which is discovered the
+        # old way -- by someone being bitten -- unless every fail-open fix is
+        # required to plant its defect here. This reports the commits that did
+        # not. Non-blocking on the nightly: the backlog predates the rule, and a
+        # red nightly that no one can turn green stops being read. The count is
+        # the signal, and it is printed on every run.
+        if: always()
+        continue-on-error: true
+        run: node tests/meta-gate/run.mjs --audit-corpus 120
+
+      - name: Record the recall in the history
+        # #898: the run itself answers "did we catch them TODAY". The history file
+        # answers the question that matters: is recall DEGRADING, and which fixture
+        # started it. Without it, a gate that quietly stopped seeing a defect shows
+        # up only as 4/4 becoming 3/4 with no date and no name attached.
+        if: always()
+        run: |
+          VERSION="$(cat VERSION | tr -d '[:space:]')"
+          node tests/meta-gate/history.mjs --append .meta-gate-history.jsonl \
+            --json meta-gate-result.json --version "$VERSION" || echo "⚠️ the run could not be recorded"
+
+      - name: Print the recall trend
+        if: always()
+        run: node tests/meta-gate/history.mjs --trend .meta-gate-history.jsonl || true
+
+      - name: Keep the result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: meta-gate-result
+          path: |
+            meta-gate-result.json
+            .meta-gate-history.jsonl
+          retention-days: 90

@@ -33,6 +33,8 @@
 #
 # ASCII only.
 
+bats_require_minimum_version 1.5.0
+
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   # #798: Gate 5's vitest BRANCHES moved to gate-entries/gate-5-entry.sh, but the
@@ -78,6 +80,7 @@ _call_run_node_bin() {
   "
 }
 
+
 @test "AC-NPX-PROBE-05: --probe returns 127 without reaching npx" {
   # node_modules/vitest exists but vitest.mjs does not: the un-probed form fell
   # through to npx, which downloads the package just to answer "--version".
@@ -88,7 +91,7 @@ _call_run_node_bin() {
     export NPX_LOG='$NPX_LOG'
     export PROJECT_ROOT='$WORK'
     cd '$WORK'
-    eval \"\$(awk '/^if ! declare -F run_node_bin/,/^fi\$/' '$HOOK')\"
+    eval \"\$(awk '/^if ! declare -F run_node_bin/,/^fi\$/' '$HOOK_RUNTIME')\"
     run_node_bin --probe vitest vitest/vitest.mjs --version
   "
   run grep -c 'npx' "$NPX_LOG"
@@ -101,7 +104,7 @@ _call_run_node_bin() {
     export NPX_LOG='$NPX_LOG'
     export PROJECT_ROOT='$WORK'
     cd '$WORK'
-    eval \"\$(awk '/^if ! declare -F run_node_bin/,/^fi\$/' '$HOOK')\"
+    eval \"\$(awk '/^if ! declare -F run_node_bin/,/^fi\$/' '$HOOK_RUNTIME')\"
     run_node_bin --probe vitest vitest/vitest.mjs --version
   "
   [[ "$output" != *"vitest/5.1.0 stub"* ]]
@@ -145,8 +148,19 @@ _call_run_node_bin() {
   # inside a ~6000-line branch that needs a full project fixture to reach; the
   # dynamic proof is the end-to-end run on dsh-aot-runner (#21), which went from
   # BLOCKED to exit 0.
-  run bash -c "grep -c 'No test runner installed locally' '$HOOK'"
-  [ "$output" -ge 2 ]
-  run bash -c "grep -n -A4 'No test runner installed locally' '$HOOK' | grep -c 'TESTS_SKIPPED=true'"
+  # The SKIP is PRINTED by the adapter and RECOGNISED by the hook, and they are in
+  # different files. The assertion used to require `TESTS_SKIPPED=true` within four
+  # lines of each message LINE INSIDE THE HOOK -- but the hook's three occurrences
+  # are a comment, a commented-out example and the recogniser itself, so the
+  # contract being tested was never the one being checked. It failed on every run.
+  #
+  # Assert the contract instead: the adapters print the marker, and the hook's
+  # recogniser keys on that exact text.
+  local adapters="$REPO_ROOT/githooks/adapters"
+  run bash -c "grep -l 'No test runner installed locally' '$adapters'/*.sh | wc -l"
+  [ "$output" -ge 1 ]
+  run bash -c "grep -q \"grep -q 'No test runner installed locally' \" '$HOOK'"
+  [ "$status" -eq 0 ]
+  run bash -c "grep -c '_gate5_test_run_skipped' '$HOOK'"
   [ "$output" -ge 2 ]
 }

@@ -1,0 +1,6 @@
+{
+  "gate": "3",
+  "defect": "a .mjs/.cjs/.mts/.cts file is invisible to the gate that measures complexity",
+  "issue": "#732",
+  "mustBlock": false
+}

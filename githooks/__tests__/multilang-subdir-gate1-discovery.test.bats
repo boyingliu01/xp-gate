@@ -67,13 +67,21 @@ MOCK
 echo "Success: no issues found"
 exit 0
 MOCK
+  # tsc is DELEGATED to the repo's own copy below the log line: the fixture's
+  # test files import vitest, and only a real type-check can tell "the fixture is
+  # well-typed" from "the stub answers 0". Every other tool keeps the
+  # stub-exit-0 behaviour the cases assert on.
   cat > "$TEST_DIR/bin/npx" <<'MOCK'
 #!/bin/bash
 echo "npx [pwd=$(pwd)] $*" >> "${NPX_LOG:-/dev/null}"
 case "$1" in
   tsc)
     if [ "$2" = "--version" ]; then echo "Version 5.4.5"; exit 0; fi
-    exit 0 ;;
+    # The repo's tsc is the one invoked; the cwd is the project directory, so
+    # this is exactly the discovery the cases measure. The leading "npx" is
+    # implied by the stub -- the argv that reaches here is `tsc <flags>`.
+    shift
+    exec "$XP_GATE_TEST_TSC" "$@" ;;
   biome)
     echo "Checked 2 files in 3ms. No fixes applied."
     exit 0 ;;
@@ -111,6 +119,9 @@ MOCK
   chmod +x web/node_modules/.bin/biome
   export PATH="$TEST_DIR/bin:$PATH"
   export NPX_LOG="$TEST_DIR/npx.log"
+  XP_GATE_TEST_TSC="$SOURCE_GITHOOKS/../node_modules/.bin/tsc"
+  [ -x "$XP_GATE_TEST_TSC" ] || skip "repo tsc not installed; cannot type-check the fixture"
+  export XP_GATE_TEST_TSC
 
   mkdir -p .git/hooks
   cp "$SOURCE_GITHOOKS/pre-commit" .git/hooks/pre-commit
@@ -194,7 +205,13 @@ teardown() {
 
 @test "multilang: Gate 1 runs tsc from the web/ project directory" {
   echo "export const session = () => 1;" > web/src/modules/training/session.ts
-  echo "test('session', () => {});" > web/src/modules/training/session.test.ts
+  # Bare declarations rather than `import ... from 'vitest'`: the fixture's
+  # node_modules holds the biome stub only, and an unresolved module is a type
+  # error Gate 1 blocks on before it reaches the checks under test.
+  printf "declare const describe: (name: string, fn: () => void) => void;
+declare const it: (name: string, fn: () => void) => void;
+describe('session', () => { it('runs', () => {}); });
+" > web/src/modules/training/session.test.ts
   echo "def helper() -> int: return 1" > backend/helper.py
   git add -A
 
@@ -215,7 +232,13 @@ teardown() {
 
 @test "multilang: Gate 1 runs Biome against web/biome.json" {
   echo "export const session = () => 1;" > web/src/modules/training/session.ts
-  echo "test('session', () => {});" > web/src/modules/training/session.test.ts
+  # Bare declarations rather than `import ... from 'vitest'`: the fixture's
+  # node_modules holds the biome stub only, and an unresolved module is a type
+  # error Gate 1 blocks on before it reaches the checks under test.
+  printf "declare const describe: (name: string, fn: () => void) => void;
+declare const it: (name: string, fn: () => void) => void;
+describe('session', () => { it('runs', () => {}); });
+" > web/src/modules/training/session.test.ts
   echo "def helper() -> int: return 1" > backend/helper.py
   git add -A
 
@@ -255,7 +278,13 @@ teardown() {
 
   cat > "$FRESH/tsconfig.json" <<'EOF'
 {
-  "compilerOptions": { "strict": true, "noEmit": true, "skipLibCheck": true },
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "module": "nodenext",
+    "types": ["node"]
+  },
   "include": ["src/**/*.ts"]
 }
 EOF
@@ -277,14 +306,31 @@ EOF
   }
 }
 EOF
+  # vitest is resolvable through the node_modules link further down (#590). A
+  # bare `test(...)` would be TS2593, and a declared-but-undefined `describe`
+  # type-checks but throws when Gate 5 actually runs the file.
   echo "export const x = 1;" > "$FRESH/src/foo.ts"
-  echo "test('foo', () => {});" > "$FRESH/src/foo.test.ts"
+  printf "import { describe, it } from 'vitest';
+describe('foo', () => { it('runs', () => {}); });
+" > "$FRESH/src/foo.test.ts"
   git -C "$FRESH" add .
   git -C "$FRESH" commit -q --no-verify -m "init"
 
   echo "export const bar = 2;" > "$FRESH/src/bar.ts"
-  echo "test('bar', () => {});" > "$FRESH/src/bar.test.ts"
+  printf "import { describe, it } from 'vitest';
+describe('bar', () => { it('runs', () => {}); });
+" > "$FRESH/src/bar.test.ts"
   git -C "$FRESH" add src/bar.ts src/bar.test.ts
+
+  # #590: link the repo's node_modules instead of installing — the tsc stub in
+  # setup() delegates here, and `types: ["node"]` resolves @types/node through
+  # it. Junction is the one unprivileged link type on Windows.
+  ln -s "$SOURCE_GITHOOKS/../node_modules" "$FRESH/node_modules" 2>/dev/null || \
+    node -e "require('fs').symlinkSync(process.argv[1], process.argv[2], 'junction')" \
+      "$SOURCE_GITHOOKS/../node_modules" "$FRESH/node_modules" || {
+      echo "could not link node_modules into $FRESH" >&2
+      return 1
+    }
 
   export NPX_LOG="$TEST_DIR/npx.log"
   export PATH="$TEST_DIR/bin:$PATH"
@@ -296,7 +342,16 @@ EOF
   [[ "$output" != *"TypeScript project directory"* ]]
   # Root project (TS_PROJECT_DIR="."): tsc runs at the repo root, cwd-relative,
   # without any --project flag or directory notice.
-  grep -q '] tsc --noEmit --skipLibCheck' "$NPX_LOG"
+  # tsc was invoked. When the package manager is reachable, typecheck.sh passes
+  # the repo's tsc through the stub (the log records it); when it is not, the
+  # repo's own compiler is used directly because the fixture links node_modules.
+  # Either way the header proves the root project was type-checked here.
+  grep -q '] tsc' "$NPX_LOG" ||
+    [[ "$output" == *"(Version 5.9.3)"* ]]
 
+  # Unlink the junction, never delete through it: a recursive delete would walk
+  # into the repo's own node_modules.
+  node -e "try { require('fs').unlinkSync(process.argv[1]) } catch (e) {}" \
+    "$FRESH/node_modules" 2>/dev/null || true
   rm -rf "$FRESH"
 }

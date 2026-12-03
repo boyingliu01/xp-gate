@@ -1,0 +1,6 @@
+{
+  "gate": "5",
+  "defect": "a gate that could not evaluate anything reports PASS instead of a SKIP that carries a reason",
+  "issue": "#800",
+  "mustBlock": false
+}

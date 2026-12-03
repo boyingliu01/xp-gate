@@ -5,8 +5,8 @@
  *         {skip_reason, duration_ms, mutation_score} and nothing else, so
  *         `xp-gate retro` could not answer "which module has the most surviving
  *         mutants". The data was never missing at the source: Stryker's JSON
- *         reporter emits files[].nrOfSurvivedMutants, and stryker-types.ts
- *         already declares it. The counts were dropped on the way through, then
+ *         reporter emits files[].nrOfSurvivedMutants, and init-baseline.ts
+ *         already declares it (in init-baseline.ts). The counts were dropped on the way through, then
  *         buildMutationScores hardcoded {mutants: 0, killed: 0, survived: 0}.
  *         Three zeros written next to a real score read as "measured: no
  *         survivors" -- the same class of false success this project keeps

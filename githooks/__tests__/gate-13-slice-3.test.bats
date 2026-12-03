@@ -129,6 +129,10 @@ EOF
 }
 
 @test "AC-004-02: a pom with plugin >= 3.1 and no compilerArgs is reliable" {
+  # The probe actually tries the injection, so it needs a compiler. Without one the
+  # function answers "unreliable" -- which is the safe direction, not a verdict
+  # about the pom -- and this test would read it as one.
+  command -v javac >/dev/null 2>&1 || skip "javac not installed"
   cat > pom.xml <<'EOF'
 <project>
   <build><plugins><plugin>
@@ -138,8 +142,11 @@ EOF
 </project>
 EOF
   load_gate
+  gate13_maven_probe_available() { return 0; }
+  gate13_maven_lint_effective() { return 0; }
   run gate13_maven_injection_reliable pom.xml
   [ "$status" -eq 0 ]
+  [ -z "$output" ]
 }
 
 @test "AC-004-02: an unreliable injection degrades to warn-only with a prominent banner" {
@@ -221,10 +228,14 @@ EOF
 
 # ------------------------------------------------------ no Java at all
 
-@test "REQ-004: no Java sources staged means the Java stage is a no-op PASS" {
+@test "REQ-004: no Java sources staged yields SKIP, never a claimed PASS" {
+  # SKIP, not PASS: the arm evaluated nothing, and answering PASS made it claim
+  # a clean result it never computed (see the GATE13_SKIP note in the gate; the
+  # C/C++ arm and the declared-check path are pinned to 4 by the short-circuit
+  # and capability suites).
   load_gate
   run gate13_run_java_analysis
-  [ "$status" -eq "$GATE13_PASS" ]
+  [ "$status" -eq "$GATE13_SKIP" ]
 }
 
 @test "REQ-004: a Java project with neither mvn, gradle nor javac yields WARN" {

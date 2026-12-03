@@ -78,13 +78,16 @@ recorded_ccn() {
   # exactly its job on code that had not been committed yet.
   local work="$BATS_TEST_TMPDIR/head-tree"
   mkdir -p "$work" || return 1
-  git archive HEAD | tar -x -C "$work" || {
+  if ! (cd "$REPO_ROOT" && git archive HEAD) | tar -x -C "$work"; then
     echo "could not materialize HEAD"
     return 1
-  }
+  fi
 
-  cd "$work" || return 1
-  run node "$REPO_ROOT/scripts/ccn-report.cjs" --check --baseline "$work/.ccn-baseline.json"
+  # The checker reads .ccn-baseline.json from its cwd, so it runs INSIDE the
+  # HEAD tree -- passed as the command's own cwd, hence the -C. A bare `cd`
+  # here would move the test harness out of its temp dir behind bats' back.
+  run bash -c 'cd "$1" && exec node "$2" --check --baseline "$3"' _ \
+    "$work" "$REPO_ROOT/scripts/ccn-report.cjs" "$work/.ccn-baseline.json"
   [[ "$output" != *"BLOCK"* ]] || {
     echo "the complexity ratchet reports violations against HEAD:"
     echo "$output" | grep BLOCK

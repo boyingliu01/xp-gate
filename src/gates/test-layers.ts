@@ -76,17 +76,73 @@ function isExempt(filename: string): boolean {
   return EXEMPT_FILENAMES.includes(filename);
 }
 
-function isTestFile(filePath: string): boolean {
+/**
+ * Test-file conventions this repository has to recognise.
+ *
+ * The first two were the only ones for a long time, and the cost was measured on a
+ * real .NET + JS repository (#859): 14 xunit `.cs` files, 15 `test/*.js` and 3
+ * `plugin/test/*.js` -- all runnable -- and `xp-gate test-layers` reported
+ * "Tests: 0 total". A gate that counts nothing reports 0% pairing, which reads as
+ * "this project has no tests" rather than "this gate cannot see them".
+ *
+ * Each entry is a convention, not a language check: the gate does not care what a
+ * file IS, only that its path says "test". Adding a convention here is how a new
+ * ecosystem becomes visible; leaving it out is how it silently stays at zero.
+ */
+const TEST_FILE_PATTERNS: RegExp[] = [
+  // JS/TS littered, in-tree: foo.test.ts, foo.spec.js
+  /\.(?:test|spec)\.(?:ts|tsx|js|jsx|mjs|cjs)$/,
+  // A file inside a test DIRECTORY: test/foo.js, tests/a/b.py, plugin/test/x.js.
+  // The segment must stand alone, so `latest/` and `contest/` do not match.
+  /(?:^|\/)(?:__tests__|tests?|specs?|testcases?)(?:\/|$)/,
+  // Python: test_foo.py, foo_test.py
+  /(?:^|\/)test_[^/]*\.py$|_test\.py$/,
+  // .NET: xunit/nunit/mstest conventions, plus the namespace suffix.
+  /(?:^|\/)[A-Za-z0-9_.]*Tests?\.cs$/,
+  // Go: foo_test.go and anything inside a testdata directory.
+  /_test\.go$/,
+  // Java/Kotlin: FooTest.java, FooIT.kt, FooSpec.kt
+  /(?:Test|Tests|IT|Spec)\.(?:java|kt|kts|scala)$/,
+  // Shell: *.bats and *-verify.sh suites.
+  /\.bats$|[-_]verify\.sh$/,
+  // Ruby: foo_spec.rb and spec/ directories (covered by the segment rule above).
+  /_spec\.rb$/,
+];
+
+/**
+ * Whether this path is a test, by any convention the gate knows.
+ *
+ * A path is a test if its FILENAME matches, or if it sits under a test directory.
+ * Both halves matter: `test/helpers.js` has no marker in its name, and
+ * `src/a/foo.test.ts` has no test directory.
+ */
+export function isTestFile(filePath: string): boolean {
   const normalized = filePath.replace(/\\/g, '/');
-  return /\.test\.(ts|js)$/.test(normalized) || /\.spec\.(ts|js)$/.test(normalized);
+  return TEST_FILE_PATTERNS.some((re) => re.test(normalized));
 }
 
-function classifyTestLayer(filePath: string): 'unit' | 'integration' | 'e2e' | 'unknown' {
+/** The layer a test file belongs to. */
+type TestLayer = 'unit' | 'integration' | 'e2e' | 'unknown';
+
+/**
+ * Layer markers, OUTERMOST first.
+ *
+ * Order matters: a path under `e2e/integration/` is an E2E test, and a rule table that
+ * tested integration first would relabel it. Each entry matches a filename suffix or a
+ * directory segment, because both conventions are in use.
+ */
+const LAYER_MARKERS: Array<{ layer: TestLayer; suffix: RegExp; segment: RegExp }> = [
+  { layer: 'e2e', suffix: /\.e2e\.test\./, segment: /\/e2e\// },
+  { layer: 'integration', suffix: /\.integration\.test\./, segment: /\/integration\// },
+];
+
+function classifyTestLayer(filePath: string): TestLayer {
+  // Normalised first: every marker is written with forward slashes.
   const normalized = filePath.replace(/\\/g, '/');
-  if (/\.e2e\.test\./.test(normalized) || /\/e2e\//.test(normalized)) return 'e2e';
-  if (/\.integration\.test\./.test(normalized) || /\/integration\//.test(normalized)) return 'integration';
-  if (isTestFile(filePath)) return 'unit';
-  return 'unknown';
+  const marker = LAYER_MARKERS.find((m) => m.suffix.test(normalized) || m.segment.test(normalized));
+  if (marker) return marker.layer;
+  // Everything else that IS a test is a unit test; anything that is not is unknown.
+  return isTestFile(filePath) ? 'unit' : 'unknown';
 }
 
 /**
@@ -163,18 +219,52 @@ function scanDirectory(dir: string, basePath?: string): string[] {
   if (!fs.existsSync(dir)) return results;
 
   for (const entry of readDirectoryEntries(dir)) {
-    const fullPath = path.join(dir, entry.name);
-    const relativePath = path.relative(base, fullPath).replace(/\\/g, '/');
-
-    if (entry.isDirectory()) {
-      if (SKIPPED_DIRECTORIES.has(entry.name)) continue;
-      results.push(...scanDirectory(fullPath, base));
-    } else if (entry.name.endsWith('.ts') || entry.name.endsWith('.js')) {
-      results.push(relativePath);
-    }
+    results.push(...pathsForEntry(dir, entry, base));
   }
-
   return results;
+}
+
+/**
+ * The scan results one directory entry contributes.
+ *
+ * An empty array means "nothing here", which is what lets the caller treat a skipped,
+ * non-source and unreadable entry the same way without a cascade of conditions.
+ */
+function pathsForEntry(dir: string, entry: fs.Dirent, base: string): string[] {
+  if (isSkippedDirectory(entry)) return [];
+  const fullPath = path.join(dir, entry.name);
+  if (entry.isDirectory()) return scanDirectory(fullPath, base);
+  if (!isScannableSource(entry.name)) return [];
+  // Forward slashes everywhere: the reported paths are compared across platforms, and a
+  // Windows separator would silently fail every name match downstream.
+  return [path.relative(base, fullPath).replace(/\\/g, '/')];
+}
+
+/** Whether this directory is one the scan must not descend into. */
+function isSkippedDirectory(entry: fs.Dirent): boolean {
+  return entry.isDirectory() && SKIPPED_DIRECTORIES.has(entry.name);
+}
+
+/**
+ * Extensions the layer analysis reads.
+ *
+ * `.ts` and `.js` alone made the gate blind to every other ecosystem, and the
+ * blindness was silent: a .NET repository's 14 xunit `.cs` files were not
+ * "skipped", they were never a candidate, so the report said "Tests: 0 total".
+ *
+ * The list now covers the ecosystems `isTestFile` recognises. Pairing is still by
+ * NAME, which is why the additions are the languages whose test conventions put
+ * the name in the filename (`FooTests.cs`, `foo_test.go`, `FooTest.java`).
+ *
+ * `.tsx` and `.jsx` stay absent: they never appeared in the sets this analysis was
+ * built for, and adding an extension whose tests are not named after their source
+ * would create unpaired entries rather than pairing them.
+ */
+const SCANNED_EXTENSIONS = ['.ts', '.js', '.cs', '.go', '.py', '.java', '.kt', '.rb', '.bats', '.sh'];
+
+/** Whether this file is one the scan reports. */
+function isScannableSource(name: string): boolean {
+  return SCANNED_EXTENSIONS.some((ext) => name.endsWith(ext));
 }
 
 // ── Main Analysis ──
@@ -382,18 +472,30 @@ function shellSuitesOutside(testFiles: string[], dir: string): string[] {
 /**
  * Analyze test layer distribution for a project.
  */
-export function analyzeTestLayers(cwd?: string): TestLayerReport {
-  const dir = cwd || process.cwd();
-  const allFiles = scanDirectory(path.join(dir, 'src'));
+/**
+ * Split the scanned files into SOURCES and TESTS.
+ *
+ * An excluded path is not a source, and a test file is not a source either -- the two
+ * filters are separate because a test that is also matched by an exclude pattern must
+ * still count as a test.
+ */
+function splitSourcesAndTests(allFiles: string[]): { sourceFiles: string[]; testFiles: string[] } {
+  return {
+    sourceFiles: allFiles.filter((f) => !isExcluded(f) && !isTestFile(f)),
+    testFiles: allFiles.filter((f) => isTestFile(f)),
+  };
+}
 
-  const sourceFiles = allFiles.filter(f => !isExcluded(f) && !isTestFile(f));
-  const testFiles = allFiles.filter(f => isTestFile(f));
-  const byLayer = (layer: string): string[] => testFiles.filter(f => classifyTestLayer(f) === layer);
-
+/** The counts one analysis produces, from the file lists. */
+function gatherCounts(
+  sourceFiles: string[],
+  testFiles: string[],
+  allFiles: string[],
+  shellOutsideSrc: string[],
+): LayerCounts {
+  const byLayer = (layer: string): string[] => testFiles.filter((f) => classifyTestLayer(f) === layer);
   const { unpairedSources, outOfScopeSources, pairedCount } = computePairing(sourceFiles, allFiles);
-  const shellOutsideSrc = shellSuitesOutside(testFiles, dir);
-
-  const counts: LayerCounts = {
+  return {
     sourceFiles,
     testFiles,
     unitTests: byLayer('unit'),
@@ -404,15 +506,71 @@ export function analyzeTestLayers(cwd?: string): TestLayerReport {
     shellSuites: shellOutsideSrc,
     pairedCount,
   };
-  const totalNeedingTests = sourceFiles.filter(f => !isExempt(path.basename(f)) && !isPairingOutOfScope(f)).length;
+}
+
+/**
+ * How many sources the pair rate is computed over.
+ *
+ * Exempt names and out-of-scope sources are removed from the DENOMINATOR rather than
+ * counted as unpaired: a barrel file or a type-only module has no test to pair with, and
+ * including it would make the rate a statement about the exemption list.
+ */
+function countNeedingTests(sourceFiles: string[]): number {
+  return sourceFiles.filter((f) => !isExempt(path.basename(f)) && !isPairingOutOfScope(f)).length;
+}
+
+/**
+ * Where tests are looked for, in addition to `src/`.
+ *
+ * `src/` alone was the scan root, so a repository keeping its tests beside the
+ * code -- `tests/`, `test/`, `plugin/test/`, `spec/` -- had them counted as
+ * nothing at all (#859). The measured case: 14 xunit `.cs`, 15 `test/*.js` and 3
+ * `plugin/test/*.js`, all runnable, reported as "Tests: 0 total".
+ *
+ * Only directories that EXIST are scanned, so this costs nothing on a repository
+ * that keeps everything under `src/`. `plugin/` is listed because plugin layouts
+ * put their tests one level down (`plugin/test/`), which the segment rule then
+ * recognises.
+ */
+const TEST_ROOT_CANDIDATES = ['tests', 'test', 'spec', 'specs', 'plugin', '__tests__'];
+
+/**
+ * Files from test roots outside `src/` that actually exist.
+ *
+ * Each entry is prefixed with its own directory so the path keeps the segment the
+ * classifier keys on. A missing directory contributes nothing rather than an
+ * error: most repositories have only `src/`, and a gate that fails on an absent
+ * conventional directory would fail everywhere.
+ */
+function collectAdditionalTestRoots(dir: string): string[] {
+  const out: string[] = [];
+  for (const root of TEST_ROOT_CANDIDATES) {
+    const full = path.join(dir, root);
+    if (!fs.existsSync(full)) continue;
+    for (const rel of scanDirectory(full)) out.push(path.join(root, rel));
+  }
+  return out;
+}
+
+export function analyzeTestLayers(cwd?: string): TestLayerReport {
+  const dir = cwd || process.cwd();
+  const allFiles = [
+    ...scanDirectory(path.join(dir, 'src')),
+    ...collectAdditionalTestRoots(dir),
+  ];
+
+  const { sourceFiles, testFiles } = splitSourcesAndTests(allFiles);
+  const shellOutsideSrc = shellSuitesOutside(testFiles, dir);
+  const counts = gatherCounts(sourceFiles, testFiles, allFiles, shellOutsideSrc);
+  const totalNeedingTests = countNeedingTests(sourceFiles);
 
   return {
     summary: buildSummary(counts, shellOutsideSrc),
     layer1: {
-      pairedSources: pairedCount,
-      unpairedSources,
-      outOfScopeSources,
-      pairRate: totalNeedingTests > 0 ? Math.round((pairedCount / totalNeedingTests) * 100) : 100,
+      pairedSources: counts.pairedCount,
+      unpairedSources: counts.unpairedSources,
+      outOfScopeSources: counts.outOfScopeSources,
+      pairRate: totalNeedingTests > 0 ? Math.round((counts.pairedCount / totalNeedingTests) * 100) : 100,
     },
     shellSuites: {
       total: shellOutsideSrc.length,

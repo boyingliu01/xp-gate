@@ -147,6 +147,9 @@ async function installSkill(name, options = {}) {
     const installId = `${name}-${Date.now()}-${platformTag}`;
     const backupDir = path.join(CONFIG_DIR, 'backup', installId);
     backupExisting(targetDir, installId, backupDir);
+    // #756: called AFTER the new backup exists, so the newest copy is never a candidate for
+    // removal. See pruneSkillBackups for why the newest copies are the ones to keep.
+    pruneSkillBackups();
 
     try {
       if (verbose && finalTargets.length > 1) console.log(`Target: ${targetDir}`);
@@ -229,4 +232,66 @@ function updateConfig(updates) {
   fs.writeFileSync(configFile, JSON.stringify(config, null, 2));
 }
 
-module.exports = { installSkill };
+
+/**
+ * How many skill backups to keep.
+ *
+ * One per platform per install, so 8 covers two full installs of all four platforms -- still
+ * enough to roll back the change you just made, which is the only thing a backup is for.
+ */
+const BACKUP_KEEP = 8;
+
+/**
+ * Remove the OLDEST skill backups, keeping the newest `keep` (#756).
+ *
+ * `~/.config/xp-gate/backup/` only grew: every `install-skill` left one full copy per
+ * platform, `update-skill` reuses that path, and nothing ever pruned. Measured on the
+ * author's machine while writing this: 174 directories, 11 MB, growing linearly with
+ * installs.
+ *
+ * The newest copies are the ones that matter: a rollback restores the state before the MOST
+ * RECENT install, so older copies have no use -- and a rollback the user cannot perform is
+ * worse than the disk they would reclaim.
+ *
+ * @param {number} [keep] how many directories to leave; defaults to BACKUP_KEEP
+ * @param {string} [configDir] config root; defaults to CONFIG_DIR
+ * @returns {number} how many were removed
+ */
+function pruneSkillBackups(keep = BACKUP_KEEP, configDir = CONFIG_DIR) {
+  const backupRoot = path.join(configDir, 'backup');
+  let entries;
+  try {
+    entries = fs.readdirSync(backupRoot, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name);
+  } catch {
+    // No backup directory yet: every fresh install lands here, and it is not an error.
+    return 0;
+  }
+  if (entries.length <= keep) return 0;
+
+  // The install id is `<skill>-<Date.now()>-<platform>`, so ordering by the embedded
+  // timestamp is more faithful than mtime -- a restore or a copy can rewrite mtime.
+  const stamp = (name) => {
+    // `\d+` rather than `\d{10,}`: the real ids carry a Date.now() value, but a shorter
+    // one must still order correctly rather than collapsing to 0 and being sorted as
+    // "oldest" -- which would delete the newest copies in exactly the case this protects.
+    const m = /-(\d+)-/.exec(name);
+    return m ? Number(m[1]) : 0;
+  };
+  entries.sort((a, b) => stamp(a) - stamp(b));
+
+  let removed = 0;
+  for (const name of entries.slice(0, entries.length - keep)) {
+    try {
+      fs.rmSync(path.join(backupRoot, name), { recursive: true, force: true });
+      removed += 1;
+    } catch {
+      // A backup that cannot be removed is not worth failing an install over; the next run
+      // tries again.
+    }
+  }
+  return removed;
+}
+
+module.exports = { installSkill, pruneSkillBackups };

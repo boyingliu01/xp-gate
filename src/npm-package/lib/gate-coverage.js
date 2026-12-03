@@ -158,6 +158,9 @@ const GATE_DISPLAY_NAME = {
 
 const BOY_SCOUT_GATE = 6;
 
+/** Gate 3 is the complexity gate, and the only one that carries a second baseline. */
+const COMPLEXITY_GATE = 3;
+
 /**
  * Read `.xp-gate/quality-status/<branch>.json` if present.
  *
@@ -274,9 +277,8 @@ function buildCoverageRows(artifact, ctx) {
     row.status = STATUS.PASS;
     return row;
   }).map((row) => {
-    // Boy Scout debt does not appear as a gate status at all: Gate 6 reports
-    // PASS because it "did not increase", while 129 warnings sit in the
-    // baseline. Reading only statuses shows a clean PASS and hides the debt.
+    // Boy Scout debt is invisible in the gate status: Gate 6 reports PASS because
+    // it "did not increase" while warnings sit in the baseline.
     if (row.gate === BOY_SCOUT_GATE && context.boyScout && context.boyScout.warnings > 0) {
       return {
         ...row,
@@ -286,7 +288,25 @@ function buildCoverageRows(artifact, ctx) {
       };
     }
     return row;
-  });
+  }).map((row) => applyCognitiveDimension(row, context.cognitive));
+}
+
+
+/**
+ * Fold the cognitive dimension into Gate 3's row (#750).
+ *
+ * Kept OUT of `buildCoverageRows`'s map for the same reason the Boy Scout
+ * dimension is a separate map: the two dimensions are independent questions, and
+ * inlining this one pushed that function past the length limit. See
+ * `withCognitiveDebt` for the state table.
+ *
+ * @param {object} row
+ * @param {object|undefined} cognitive
+ * @returns {object}
+ */
+function applyCognitiveDimension(row, cognitive) {
+  if (row.gate !== COMPLEXITY_GATE || !cognitive) return row;
+  return withCognitiveDebt(row, cognitive);
 }
 
 /**
@@ -414,6 +434,42 @@ function readHookCoverageFloor(repoRoot) {
  * single total is un-actionable: clearing every real finding barely moves it, and a
  * number that cannot express progress cannot direct work.
  */
+/**
+ * Fold the cognitive verdict into Gate 3's row (#750).
+ *
+ * The four states are deliberately kept apart: a language without the nesting
+ * penalty is SKIP with its reason, over-baseline is DEBT with the value, a
+ * ceiling breach is FAIL, and everything else leaves Gate 3's own verdict alone.
+ *
+ * @param {object} row
+ * @param {{status: string, value?: number|null, baseline?: number, reason?: string, counts?: object}} cog
+ * @returns {object}
+ */
+function withCognitiveDebt(row, cog) {
+  if (cog.status === 'SKIP') {
+    // SKIP here means this DIMENSION could not be compared, not that the gate did
+    // not run. It is reported as its own state WITH its reason -- collapsing it
+    // into the gate's existing status would make "not comparable" invisible, and
+    // collapsing it into PASS would be the defect this repo keeps closing.
+    return { ...row, status: STATUS.SKIP, reason: cog.reason };
+  }
+  if (cog.status === 'FAIL') {
+    return { ...row, status: STATUS.FAIL, debt: `cognitive complexity ${cog.value}: ${cog.reason}` };
+  }
+  if (cog.status === 'DEBT') {
+    // DEBT is an ESCALATION of a passing gate, never a downgrade: when Gate 3
+    // itself was SKIP or FAIL, that verdict stands and the cognitive number is
+    // attached as detail. The dimension cannot make a skipped gate look graded.
+    return {
+      ...row,
+      status: row.status === STATUS.PASS ? STATUS.DEBT : row.status,
+      debt: cog.debt ? `cognitive complexity: ${cog.debt}` : `cognitive complexity ${cog.value} (baseline ${cog.baseline})`,
+      evidence: '.cognitive-baseline.json',
+    };
+  }
+  return row;
+}
+
 function describeBoyScoutDebt(boyScout) {
   const breakdown = boyScout.breakdown;
   if (!breakdown) return `${boyScout.warnings} warning(s) / ${boyScout.files} file(s)`;

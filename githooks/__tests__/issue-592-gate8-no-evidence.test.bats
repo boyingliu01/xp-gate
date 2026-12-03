@@ -44,6 +44,44 @@ setup() {
 # STUB_REPORT: what to copy to --report-path (empty string = write nothing)
 # STUB_STDOUT: what the stub prints
 # STUB_EXIT:   the stub's exit code
+#
+# The body runs in its own bash because gate-8.sh installs an EXIT trap, and a
+# sourced trap replaces the one bats runs every test case under: the case's
+# status is then reported twice (once as its own, once as a bogus extra
+# "ok"/"not ok"), and errexit fires on the gate's failing return before the
+# caller can observe it. The child exits with the gate's status, so each caller
+# still decides whether that status is a verdict (`|| true`) or an assertion.
+gate8_child() {
+  local stubdir="$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$stubdir"
+  cat > "$stubdir/gitleaks" << 'STUB'
+#!/bin/bash
+for arg in "$@"; do
+  case "$arg" in --report-path=*) report_path="${arg#--report-path=}" ;; esac
+done
+if [ -n "${STUB_REPORT:-}" ] && [ -n "$report_path" ]; then
+  cp "$STUB_REPORT" "$report_path"
+fi
+[ -n "${STUB_STDOUT:-}" ] && printf '%s\n' "$STUB_STDOUT"
+exit "${STUB_EXIT:-0}"
+STUB
+  chmod +x "$stubdir/gitleaks"
+
+  cd "$WORKDIR" || exit 70
+  export TMPDIR="$BATS_TEST_TMPDIR"
+  export PATH="$stubdir:$PATH"
+  export STUB_REPORT STUB_STDOUT STUB_EXIT
+  gate_start_ms() { echo "0"; }
+  record_gate_audit() { :; }
+  GATE_8_STATUS=""
+  source "$REPO_ROOT/githooks/gate-8.sh"
+  echo "STATUS=$GATE_8_STATUS"
+}
+
+gate8_in_child() {
+  bash -c "BATS_TEST_TMPDIR=$(printf %q "$BATS_TEST_TMPDIR") REPO_ROOT=$(printf %q "$REPO_ROOT") WORKDIR=$(printf %q "$WORKDIR"); export STUB_REPORT STUB_STDOUT STUB_EXIT; $(declare -f gate8_child); gate8_child"
+}
+
 run_gate8() {
   local stubdir="$BATS_TEST_TMPDIR/bin"
   mkdir -p "$stubdir"
@@ -77,11 +115,10 @@ STUB
   local clean="$BATS_TEST_TMPDIR/clean.json"
   printf '[]\n' > "$clean"
 
-  # Call the helper directly and capture, rather than `STUB_...=x run_gate8`:
-  # env-prefix assignment is not valid syntax for a FUNCTION call in bash, and
-  # `run` would replace $output — the helper already runs in a subshell.
+  # Env-prefix assignment is not valid syntax for a FUNCTION call in bash, so the
+  # stubs are applied inside `gate8_in_child` and only the child's stdout is kept.
   local out
-  out=$(STUB_REPORT="$clean" STUB_STDOUT="" STUB_EXIT=0 run_gate8 2>&1)
+  out=$(STUB_REPORT="$clean" STUB_STDOUT="" STUB_EXIT=0 gate8_in_child 2>&1)
 
   [[ "$out" == *"STATUS=PASS"* ]] || {
     echo "a clean report should be the strongest evidence there is:"
@@ -98,7 +135,7 @@ STUB
   # command substitution into the assignment under errexit — which fails the case
   # on the assignment line before any assertion runs.
   local out
-  out=$(STUB_REPORT="" STUB_STDOUT="FTL unable to load config: open .gitleaks.toml: permission denied" STUB_EXIT=0 run_gate8 2>&1) || true
+  out=$(STUB_REPORT="" STUB_STDOUT="FTL unable to load config: open .gitleaks.toml: permission denied" STUB_EXIT=0 gate8_in_child 2>&1) || true
 
   [[ "$out" != *"STATUS=PASS"* ]] || {
     echo "a fatal tool error must never be a pass"
@@ -110,7 +147,7 @@ STUB
     printf '%s\n' "$out" | head -8
     echo "--- stub sanity: does STUB_STDOUT reach the stub? ---"
     local probe
-    probe=$(STUB_STDOUT="probe-line" run_gate8 2>&1)
+    probe=$(STUB_STDOUT="probe-line" gate8_in_child 2>&1) || true
     if printf '%s\n' "$probe" | grep -q 'probe-line'; then
       echo "stub stdout DOES reach the gate"
     else
@@ -129,7 +166,7 @@ STUB
   # Whatever the cause, there is no artifact. The gate may not assert the code is
   # clean from that position — that is #449's rule and it still holds.
   local out
-  out=$(STUB_REPORT="" STUB_STDOUT="3:04AM INF scanned ~159 bytes" STUB_EXIT=0 run_gate8 2>&1)
+  out=$(STUB_REPORT="" STUB_STDOUT="3:04AM INF scanned ~159 bytes" STUB_EXIT=0 gate8_in_child 2>&1) || true
 
   [[ "$out" != *"STATUS=PASS"* ]] || {
     echo "no artifact and no evidence must not be reported as PASS"
@@ -149,7 +186,7 @@ STUB
   printf '[{"RuleID":"aws-access-token","Secret":"REDACTED"}]\n' > "$found"
 
   local rc=0
-  STUB_REPORT="$found" STUB_STDOUT="" STUB_EXIT=0 run_gate8 >/dev/null 2>&1 || rc=$?
+  STUB_REPORT="$found" STUB_STDOUT="" STUB_EXIT=0 gate8_in_child >/dev/null 2>&1 || rc=$?
 
   [ "$rc" -eq 1 ] || {
     echo "a report with a finding must still block (exit 1), got exit $rc"

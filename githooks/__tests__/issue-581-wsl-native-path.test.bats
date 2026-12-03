@@ -61,10 +61,14 @@ fi
 exit 1
 STUB
   chmod +x "$stub/wslpath"
+  # A PE header makes the consumer a native Windows binary. This keeps the test
+  # about the consumer-aware conversion contract rather than the host fallback.
+  printf 'MZ\000\000' > "$BATS_TEST_TMPDIR/windows-consumer.exe"
 
   run bash -c "
     set -u
     export WSL_DISTRO_NAME=Ubuntu
+    export NATIVE_PATH_CONSUMER='$BATS_TEST_TMPDIR/windows-consumer.exe'
     PATH='$stub:'\"\$PATH\"
     export PATH
     source '$LIB' || exit 70
@@ -73,6 +77,35 @@ STUB
   [ "$status" -eq 0 ]
   [[ "$output" == *'C:\projects\repo\src\index.ts'* ]] || {
     echo "expected a native path, got: $output"
+    return 1
+  }
+}
+
+@test "AC-615-01: an ELF consumer keeps the POSIX path and never calls the converter" {
+  local stub="$BATS_TEST_TMPDIR/tools"
+  local marker="$BATS_TEST_TMPDIR/converter-called"
+  mkdir -p "$stub"
+  cat > "$stub/wslpath" <<STUB
+#!/bin/bash
+: > '$marker'
+printf 'C:\\\\converted\\n'
+STUB
+  chmod +x "$stub/wslpath"
+  printf '\177ELF\002\001\001' > "$BATS_TEST_TMPDIR/linux-consumer"
+
+  run bash -c "
+    set -u
+    export WSL_DISTRO_NAME=Ubuntu
+    export NATIVE_PATH_CONSUMER='$BATS_TEST_TMPDIR/linux-consumer'
+    PATH='$stub:'\"\$PATH\"
+    export PATH
+    source '$LIB' || exit 70
+    to_native_path /mnt/c/projects/repo/src/index.ts
+  "
+  [ "$status" -eq 0 ]
+  [ "$output" = '/mnt/c/projects/repo/src/index.ts' ]
+  [ ! -e "$marker" ] || {
+    echo "wslpath was called for an ELF consumer"
     return 1
   }
 }

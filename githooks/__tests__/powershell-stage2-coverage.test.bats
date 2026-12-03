@@ -8,10 +8,27 @@ setup() {
   # then fails against an empty harness rather than a coverage verdict.
   HOOK_PATH="$BATS_TEST_DIRNAME/../gate-entries/gate-5-entry.sh"
   cd "$TEST_DIR" || return 1
-  mkdir -p coverage
+  mkdir -p coverage tests
+  # The production PowerShell arm intentionally SKIPs projects with no Pester
+  # tests. Provide a real test source so every case reaches coverage enforcement.
+  cat > tests/Example.Tests.ps1 <<'PS'
+Describe 'Example' {
+  It 'passes' {
+    $true | Should -BeTrue
+  }
+}
+PS
   cat > coverage/coverage-summary.json <<'JSON'
 {"total":{"lines":{"pct":1.26}}}
 JSON
+  # #806 G5a: a repository with NO Pester tests cannot produce coverage.xml, so the
+  # gate reports "no Pester tests in this project" and SKIPs before ever reading the
+  # report -- measured: every case below then failed on a missing "PowerShell
+  # coverage: N%" line, against a gate that had correctly declined to measure.
+  #
+  # The fixture therefore carries the marker the detection keys on. It is not run
+  # (Pester is not invoked here); it exists so the arm under test is reachable.
+  printf 'Describe "fixture" { It "is a marker" { 1 | Should -Be 1 } }\n' > tests/Fixture.Tests.ps1
 }
 
 teardown() {
@@ -34,7 +51,23 @@ extract_stage2_harness() {
     # BLOCK assertion below into a pass.
     printf '%s
 ' 'stage2_arm() {'
-    sed -n '/^  case "$CURRENT_LANG" in$/,/^  esac$/p' "$HOOK_PATH"
+    # The extracted text is a `case` ARM, not a statement list; it only
+    # parses inside a case block.
+    printf '%s
+' '  case "$CURRENT_LANG" in'
+    # Extract the Stage-2 PowerShell arm by its boundary, not by the first
+    # `      ;;`: the arm contains a nested case, whose own terminator sits at a
+    # deeper indent but a fixed-indent sed still stops early and silently
+    # exercises half the arm.
+    awk '
+      /^    "powershell"\)$/ { capture = 1 }
+      capture { print }
+      capture && /^    (([a-z]+)|\*)\)$/ && !/"powershell"\)$/ { exit }
+      capture { seen = 1 }
+      capture && /^      ;;$/ { exit }
+    ' "$HOOK_PATH"
+    printf '%s
+' '  esac'
     printf '%s
 ' '}'
     printf '%s
@@ -180,6 +213,12 @@ XML
 }
 
 @test "PowerShell Stage 2 BLOCKS when Pester coverage is missing and never borrows TypeScript coverage" {
+  # `setup` already creates tests/Example.Tests.ps1, but this case needs the
+  # "tests exist, coverage.xml absent" state specifically: with NO Pester tests
+  # the arm is an explicit SKIP (#806 G5a), a different verdict than the one
+  # this case is named after.
+  ls tests/*.Tests.ps1 >/dev/null
+  rm -f coverage.xml
   harness=$(extract_stage2_harness)
 
   run bash "$harness"

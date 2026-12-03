@@ -58,9 +58,12 @@ load_gate() {
 
 # ---------------------------------------------------------------- existence
 
-@test "SLICE-1: gate script exists and is executable" {
+@test "SLICE-1: gate script exists and is sourceable" {
   [ -f "$GATE" ]
-  [ -x "$GATE" ]
+  # The entry sources this library; direct execution is not its interface. Git
+  # records the tracked adapter as 100644, and core.filemode=false on Windows
+  # makes the checkout's local -x bit an environment artifact, not a contract.
+  [ -r "$GATE" ]
 }
 
 @test "SLICE-1: gate defines the verdict-code constants" {
@@ -184,6 +187,14 @@ EOF
 
 @test "AC-001-03: cross-compilation skips the gate with WARN, never a host-compiler compile" {
   export CROSS_COMPILE="aarch64-linux-gnu-"
+  cat > bin/g++ <<'EOF'
+#!/usr/bin/env bash
+[ "$1" = "--version" ] && { echo "g++ (fake) 99.1"; exit 0; }
+exit 0
+EOF
+  chmod +x bin/g++
+  export PATH="$TEST_DIR/bin:$PATH"
+  export CXX="$TEST_DIR/bin/g++"
   echo 'int main(){return 0;}' > a.cpp
   # Non-empty change set: the cross-compilation check runs only once there is
   # something to compile (input short-circuit before tool probe).

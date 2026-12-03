@@ -50,9 +50,22 @@ describe('Vitest mirror boundary (#418)', () => {
 
     expect(exclude).not.toContain('src/npm-package/**');
     for (const dir of UNIQUE_TEST_DIRS) {
-      expect(exclude.some((pattern: string) => pattern.startsWith(`src/npm-package/${dir}`))).toBe(
-        false,
+      // DIRECTORY-WIDE exclusions only. A per-FILE entry (`.../__tests__/x.test.cjs`)
+      // is a deliberate, documented opt-out for a test that cannot run under vitest
+      // -- it reads fs and needs `node:test`, say -- and several landed there after
+      // #418 (#711, #755, #770). This guard exists to stop the whole `lib/` tree
+      // being dropped at once; a test that forbade any entry under it would fail
+      // every time someone legitimately opts one file out, which is how a guard
+      // starts getting deleted instead of read.
+      const dirWide = exclude.filter(
+        (pattern: string) =>
+          pattern.startsWith(`src/npm-package/${dir}`) && !pattern.includes('__tests__/'),
       );
+      expect(
+        dirWide,
+        `a directory-wide exclude for ${dir} would delete real coverage; ` +
+          `per-file opt-outs are allowed`,
+      ).toEqual([]);
     }
     expect(fs.existsSync(path.resolve(__dirname, '../../src/npm-package/lib/__tests__'))).toBe(true);
   });

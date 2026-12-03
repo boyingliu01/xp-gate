@@ -26,7 +26,9 @@ teardown() {
 # The Java coverage arm of Gate 5, from the java) case label to the end of the
 # Jacoco probing/aggregation block.
 _java_cov_arm() {
-  sed -n '/^    "java")$/,/^      if \[ -n "\$jacoco_csv" \]; then$/p' "$PRE_COMMIT"
+  # Keep production-source extraction in a fresh bash process, outside the Bats
+  # shell that owns the runner's EXIT trap.
+  PRE_COMMIT="$PRE_COMMIT" bash -c 'sed -n "/^    \"java\")$/,/^      if \[ -n \"\$jacoco_csv\" \]; then$/p" "$PRE_COMMIT"'
 }
 
 # A JaCoCo CSV with one class row. Coverage = covered/(missed+covered).

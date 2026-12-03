@@ -124,9 +124,10 @@ setup() {
   local n
   for n in $(grep -n 'SKIPPED - Architecture' "$GATE6" | cut -d: -f1); do
     if [ "$n" -ge "$start" ] && [ "$n" -le "$end" ]; then continue; fi
-    # Look at the arm's own body: the next 4 lines must set a detail.
-    local last=$((n + 4)); [ "$last" -gt "$total" ] && last=$total
-    if ! sed -n "${n},${last}p" "$GATE6" | grep -q 'GATE_6_DETAIL='; then
+    # Look at the arm's own body: the next 12 lines must set a detail, either
+    # directly or through the shared append helper.
+    local last=$((n + 12)); [ "$last" -gt "$total" ] && last=$total
+    if ! sed -n "${n},${last}p" "$GATE6" | grep -qE 'GATE_6_DETAIL=|xp_gate_detail_append GATE_6_DETAIL'; then
       bad="$bad $n"
     fi
   done

@@ -111,6 +111,36 @@ describe('reporter.ts - Output Formatting', () => {
       expect(output).toContain('line 10');
     });
 
+    it('names the unanalysed languages even when violations were found (#892)', () => {
+      // The notice says "part of this file was not checked". A file WITH
+      // violations is exactly where that caveat matters most -- it is the case
+      // where the reader might otherwise conclude the list is complete.
+      //
+      // Measured before the fix: a clean PHP file printed the notice, a PHP file
+      // with 60 violations printed nothing, because `unanalysedLanguages` was
+      // rendered only from `formatEmptyResult`.
+      const withViolations: AnalysisResult = {
+        ...sampleResult,
+        summary: summaryOf(3, 1, 2, 0, 1, 10, ['php']),
+      };
+
+      const output = formatConsole(withViolations);
+      expect(output).toContain('NOT ANALYSED');
+      expect(output).toContain('php');
+    });
+
+    it('omits the notice entirely when every file was analysed (#892)', () => {
+      // Anti-vacuity: printing the notice unconditionally would satisfy the case
+      // above and cry wolf on every clean run, which is how a warning stops
+      // being read.
+      const fullyAnalysed: AnalysisResult = {
+        ...sampleResult,
+        summary: summaryOf(3, 1, 2, 0, 1, 10, []),
+      };
+
+      expect(formatConsole(fullyAnalysed)).not.toContain('NOT ANALYSED');
+    });
+
     it('should group violations by file', () => {
       const output = formatConsole(sampleResult);
       

@@ -66,12 +66,35 @@ _runtime_free_path() {
   printf '%s' "${out#:}"
 }
 
+
+# A PATH that resolves bash and the coreutils the hook needs, but NOT node or npx.
+#
+# Filtering whole directories is not enough on this machine: node IS /usr/bin/node, next
+# to bash, so dropping /usr/bin removes the interpreter and keeping it leaves the runtime.
+# A shim directory containing only what the hook legitimately needs makes
+# `command -v node` genuinely fail -- which is the branch under test.
+#
+# `sleep` and `date` are in the list because the drain loop waits between attempts;
+# leaving them out made the case fail with exit 127 for a reason unrelated to node.
+_shell_only_path() {
+  local shim="$TEST_DIR/shell-only"
+  mkdir -p "$shim"
+  local tool
+  for tool in bash sh git env cat mkdir sleep date; do
+    if [ ! -e "$shim/$tool" ] && command -v "$tool" >/dev/null 2>&1; then
+      ln -s "$(command -v "$tool")" "$shim/$tool" 2>/dev/null || true
+    fi
+  done
+  printf '%s' "$shim"
+}
+
+
 # ── AC-810-01: no runtime → the hook stays silent ────────────────────
 
 @test "AC-810-01: the hook does not print 'command not found' without node or npx" {
   local safe_path
   safe_path="$(_runtime_free_path)"
-  run env PATH="$safe_path" ./post-commit
+  run env PATH="$(_shell_only_path)" /usr/bin/bash "$TEST_DIR/post-commit"
   [ "$status" -eq 0 ]
   [[ "$output" != *"command not found"* ]]
   [[ "$output" != *"_flush"* ]]
@@ -86,7 +109,7 @@ _runtime_free_path() {
 @test "AC-810-02: the same hook still performs its other job (bypass detection)" {
   local safe_path
   safe_path="$(_runtime_free_path)"
-  run env PATH="$safe_path" ./post-commit
+  run env PATH="$(_shell_only_path)" /usr/bin/bash "$TEST_DIR/post-commit"
   [ "$status" -eq 0 ]
   [ -f .xp-gate/bypass-audit.jsonl ]
   grep -q 'no-verify\|bypass' .xp-gate/bypass-audit.jsonl

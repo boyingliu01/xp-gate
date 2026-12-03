@@ -176,6 +176,48 @@ read_phase() {
 
 # --- Helper: read delphi verdict ---
 # Returns verdict string or empty if unreadable
+# --- Helper: an ISO-8601 timestamp as epoch seconds, or empty ---
+# Extracted from read_sprint_age_days so the verdict-vs-sprint comparison (#807) parses
+# dates the same way the age check does. Two parsers would be two chances to disagree.
+iso_to_epoch() {
+  local iso="$1"
+  [ -n "$iso" ] && [ "$iso" != "null" ] || { echo ""; return; }
+  local epoch=""
+  # GNU date first, BSD date second, node last.
+  epoch=$(date -u -d "$iso" +%s 2>/dev/null || true)
+  if [ -z "$epoch" ]; then epoch=$(date -u -j -f "%Y-%m-%dT%H:%M:%S" "${iso%%.*}Z" +%s 2>/dev/null || true); fi
+  if [ -z "$epoch" ] && command -v node >/dev/null 2>&1; then
+    epoch=$(node -e "const t=Date.parse(process.argv[1]); if(Number.isFinite(t)) console.log(Math.floor(t/1000))" "$iso" 2>/dev/null || true)
+  fi
+  echo "$epoch"
+}
+
+# --- Helper: does the approval belong to the CURRENT sprint? (#807) ---
+# Prints "yes", "no", or "unknown". An approval dated BEFORE the sprint started belongs to
+# a previous sprint and endorses nothing: measured in a consumer repo, a verdict from 22
+# days before the sprint licensed `checks-passed` on every commit afterwards, and the
+# message told the user their change had been reviewed.
+#
+# "unknown" is returned rather than "yes" when either date is unreadable, so the caller can
+# refuse instead of assuming the approval is current.
+approval_is_current() {
+  local sprint_started approved_at start_epoch approved_epoch
+  sprint_started=$(json_extract "$SPRINT_STATE_JSON" '.started_at // ""' 2>/dev/null || echo "")
+  approved_at=$(json_extract "$APPROVED_FILE" '.timestamp // ""' 2>/dev/null || echo "")
+  if [ -z "$sprint_started" ] || [ -z "$approved_at" ] \
+     || [ "$sprint_started" = "null" ] || [ "$approved_at" = "null" ]; then
+    echo "unknown"
+    return
+  fi
+  start_epoch=$(iso_to_epoch "$sprint_started")
+  approved_epoch=$(iso_to_epoch "$approved_at")
+  if [ -z "$start_epoch" ] || [ -z "$approved_epoch" ]; then
+    echo "unknown"
+    return
+  fi
+  if [ "$approved_epoch" -lt "$start_epoch" ]; then echo "no"; else echo "yes"; fi
+}
+
 read_verdict() {
   if [ ! -f "$APPROVED_FILE" ]; then
     echo ""
@@ -219,7 +261,23 @@ read_sprint_age_days() {
   if [ -z "$started" ] || [ "$started" = "null" ]; then
     started=$(json_extract "$SPRINT_STATE_JSON" '.updated_at // ""' 2>/dev/null || echo "")
   fi
+  # #865: last resort is the state file's own mtime. Without it, a state file
+  # written before started_at existed reports "age unknown" forever -- and the
+  # measured case was a sprint untouched for over a year whose age could not be
+  # computed from the file that had been sitting there unmodified the whole time.
+  #
+  # mtime is a LOWER bound on idleness, not an exact start: an edit to the file
+  # resets it. That is the honest reading -- "nothing has touched this sprint's
+  # state since then" -- and it is strictly better than "unknown".
   if [ -z "$started" ] || [ "$started" = "null" ]; then
+    local mtime_epoch now_epoch
+    mtime_epoch=$(stat -c %Y "$SPRINT_STATE_JSON" 2>/dev/null || stat -f %m "$SPRINT_STATE_JSON" 2>/dev/null || echo "")
+    now_epoch=$(date +%s 2>/dev/null || echo "")
+    if [ -n "$mtime_epoch" ] && [ -n "$now_epoch" ] \
+       && [ "$mtime_epoch" -gt 0 ] 2>/dev/null && [ "$now_epoch" -gt 0 ] 2>/dev/null; then
+      echo $(( (now_epoch - mtime_epoch) / 86400 ))
+      return
+    fi
     echo ""
     return
   fi
@@ -251,6 +309,20 @@ read_sprint_age_days() {
 # enough that the reported 12-day case is caught within two days of it firing.
 SPRINT_STALE_DAYS="${SPRINT_STALE_DAYS:-14}"
 
+# Whether the sprint looks abandoned (#551, reordered by #865).
+#
+# Sets SPRINT_AGE_DAYS as a side effect, because the caller reports it. Returns 0
+# when the sprint is stale, 1 otherwise -- including when the age is unknown, since
+# an unmeasurable sprint is not evidence of staleness.
+sprint_is_stale() {
+  SPRINT_STATUS=$(read_sprint_status)
+  SPRINT_AGE_DAYS=$(read_sprint_age_days)
+  [ "$SPRINT_STATUS" = "in_progress" ] || return 1
+  [ -n "$SPRINT_AGE_DAYS" ] || return 1
+  [ "$SPRINT_AGE_DAYS" -ge "$SPRINT_STALE_DAYS" ] 2>/dev/null || return 1
+  return 0
+}
+
 # --- Pre-commit mode ---
 if [ "$MODE" = "pre-commit" ]; then
   PHASE=$(read_phase)
@@ -267,6 +339,22 @@ if [ "$MODE" = "pre-commit" ]; then
 
   # Phase >= 1 means PLAN is completed — delphi-review must be APPROVED
   if [ "$PHASE" -ge 1 ] 2>/dev/null; then
+    # #865: staleness FIRST, before any approval check.
+    #
+    # This block used to sit after them, so it was only reachable when
+    # delphi-reviewed.json existed. A sprint abandoned a year ago but never
+    # approved therefore hit "delphi-review not APPROVED" and was DENIED -- the
+    # same hard block a sprint opened this morning gets. #551 had already fixed the
+    # opposite error (zombie reading as PASS); this is that fix's other side, and
+    # the `skip` it should give was unreachable between the two.
+    #
+    # Ordering is the whole fix: "nobody is driving this sprint" is a fact about
+    # the sprint, and it does not become false because an approval file is missing.
+    if sprint_is_stale; then
+      echo "{\"decision\":\"skip\",\"reason\":\"STALE SPRINT: status=in_progress for ${SPRINT_AGE_DAYS} days (threshold ${SPRINT_STALE_DAYS}) — not certifying it. Finish it (sprint-flow close) or clear .sprint-state/sprint-state.json\"}"
+      exit 0
+    fi
+
     # Check if delphi-reviewed.json exists
     if [ ! -f "$APPROVED_FILE" ]; then
       echo '{"decision":"deny","reason":"delphi-review not APPROVED. Complete Phase 1 before committing code changes."}'
@@ -291,20 +379,20 @@ if [ "$MODE" = "pre-commit" ]; then
       echo "{\"decision\":\"deny\",\"reason\":\"delphi-review verdict is '${VERDICT}', not APPROVED. Fix issues and re-run: /delphi-review\"}"
       exit 1
     fi
-
-    # #551: staleness. A sprint left at status=in_progress past the threshold is
-    # abandoned, not validated -- reporting PASS for it means the gate cannot
-    # distinguish an advancing sprint from a forgotten one, and it injects
-    # ancient phase_history into every unrelated commit's audit trail. SKIP is
-    # the honest answer: the gate declines to certify a sprint nobody is
-    # driving, without blocking work that has nothing to do with it.
-    SPRINT_STATUS=$(read_sprint_status)
-    SPRINT_AGE_DAYS=$(read_sprint_age_days)
-    if [ "$SPRINT_STATUS" = "in_progress" ] && [ -n "$SPRINT_AGE_DAYS" ] \
-       && [ "$SPRINT_AGE_DAYS" -ge "$SPRINT_STALE_DAYS" ] 2>/dev/null; then
-      echo "{\"decision\":\"skip\",\"reason\":\"STALE SPRINT: status=in_progress for ${SPRINT_AGE_DAYS} days (threshold ${SPRINT_STALE_DAYS}) — not certifying it. Finish it (sprint-flow close) or clear .sprint-state/sprint-state.json\"}"
-      exit 0
+    # #807: the approval must belong to THIS sprint. The verdict file is not cleared when
+    # a sprint closes, so a leftover APPROVED endorsed every commit afterwards with the
+    # message "delphi-review APPROVED" -- and nothing downstream could notice, because the
+    # gate reported success.
+    APPROVAL_CURRENT=$(approval_is_current)
+    if [ "$APPROVAL_CURRENT" != "yes" ]; then
+      echo "{\"decision\":\"deny\",\"reason\":\"delphi-reviewed.json ${APPROVAL_CURRENT} a current approval: verdict=${VERDICT}, approval timestamp=$(json_extract "$APPROVED_FILE" '.timestamp // \"(none)\"' 2>/dev/null), sprint started_at=$(json_extract "$SPRINT_STATE_JSON" '.started_at // \"(none)\"' 2>/dev/null). Re-run: /delphi-review\"}"
+      exit 1
     fi
+
+    # The staleness verdict was taken above, BEFORE the approval checks (#865).
+    # It is not repeated here: a second copy would be a second place to keep
+    # correct, and the reported defect was precisely this check living in the
+    # wrong spot.
 
     # All checks passed. Name the age so "validated" is not an unconditional
     # claim: a 29-day-old sprint under a 30-day threshold is a very different

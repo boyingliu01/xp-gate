@@ -116,15 +116,29 @@ _run_g13_csharp() {
   [ "$output" = "rc=1" ]
 }
 
-@test "#717 AC-717-18: no .cs staged produces PASS without invoking dotnet" {
+@test "#717 AC-717-18: no .cs staged produces SKIP without invoking dotnet" {
+  mkdir -p "$FIXTURE/bin-shadow"
+  local marker="$FIXTURE/dotnet-called"
+  cat > "$FIXTURE/bin-shadow/dotnet" <<EOF
+#!/bin/sh
+: > '$marker'
+exit 99
+EOF
+  chmod +x "$FIXTURE/bin-shadow/dotnet"
   run bash -c "
     cd '$FIXTURE'
     git init -q .
+    DOTNET_BIN='$FIXTURE/bin-shadow/dotnet'
+    export DOTNET_BIN
     source '$G13' 2>/dev/null
     gate13_run_csharp_analysis >/dev/null 2>&1
     echo \"rc=\$?\"
   "
-  [ "$output" = "rc=0" ]
+  [ "$output" = "rc=4" ]
+  [ ! -e "$marker" ] || {
+    echo "dotnet was invoked although no .cs file was staged"
+    return 1
+  }
 }
 
 @test "#717 AC-717-18: .cs staged with no project WARNs instead of failing silently" {
@@ -140,6 +154,7 @@ _run_g13_csharp() {
 }
 
 @test "#717 AC-717-18: a missing dotnet SDK WARNs (rc=3), never BLOCKs" {
+  _require_dotnet
   _make_cs_project clean
   mkdir -p "$FIXTURE/bin-shadow"
   printf '#!/bin/sh\nexit 127\n' > "$FIXTURE/bin-shadow/dotnet"
@@ -156,6 +171,7 @@ _run_g13_csharp() {
 }
 
 @test "#717 AC-717-18: XP_GATE_DISABLE_13 disables the C# path too" {
+  _require_dotnet
   _make_cs_project warn
   run bash -c "
     cd '$FIXTURE'

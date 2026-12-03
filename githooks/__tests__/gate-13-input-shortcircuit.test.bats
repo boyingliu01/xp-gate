@@ -85,8 +85,13 @@ run_cpp_analysis() {
     echo "does not come first (measured 1954 ms wasted per commit)"
     return 1
   }
-  [[ "$output" == *"rc=0"* ]] || {
-    echo "expected PASS for an empty change set, got: $output"
+  # SKIP, not PASS. An empty change set means "there was nothing here", which is a
+  # different statement from "compiled and clean" -- and the gate header says so:
+  # answering PASS recorded "nothing to compile" as "compiled and clean", the worst
+  # of the three verdicts. rc=4 is GATE13_SKIP. This assertion originally demanded
+  # rc=0, which pinned the defect rather than the fix.
+  [[ "$output" == *"rc=4"* ]] || {
+    echo "expected SKIP (rc=4) for an empty change set, got: $output"
     return 1
   }
 }

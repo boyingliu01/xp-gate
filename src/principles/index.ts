@@ -1,3 +1,4 @@
+import * as fs from 'node:fs';
 import { analyze, getAdapterForFile } from './analyzer';
 import { formatConsole, formatJSON, formatSARIF } from './reporter';
 import { loadConfig, setActiveConfig } from './config';
@@ -27,7 +28,55 @@ const VALID_FORMATS: readonly string[] = ['json', 'console', 'sarif'] as const;
  * principles.sarif (#623).
  */
 function splitFileList(value: string): string[] {
-  return value.split(/\s+/).filter(f => f.trim());
+  // #821: `@path` means "the list is in this file". `lib/principles.js` writes one
+  // whenever the inline list would exceed ARGV_CHAR_BUDGET (6000 chars) and passes
+  // `--files @<tmpfile>`, documenting it as the engine's own hand-off form -- which
+  // the engine never implemented. The literal `@/tmp/...txt` matched no file, so the
+  // run checked nothing and reported "✓ No violations found / Files checked: 0"
+  // with exit 0. Measured: 5 files -> 25 violations, 60 -> 217, 134 -> clean.
+  //
+  // This is #623 one level down: a separator the producer emitted and the consumer
+  // did not read. The failure was silent both times.
+  // The whole decision lives in the helper: this function's ratchet is 1, which
+  // means no branch of its own, and the branch IS the subject here.
+  return parseFileArgument(value);
+}
+
+/**
+ * Split a `--files` value, resolving the `@list` form first.
+ *
+ * One place for both steps: a list file and an inline list differ only in where the
+ * text comes from, so the source is resolved and then split once.
+ *
+ * @param value the raw `--files` argument
+ * @returns the paths it names
+ */
+function parseFileArgument(value: string): string[] {
+  const trimmed = value.trim();
+  const text = trimmed.startsWith('@') ? readFileList(trimmed.slice(1)) : trimmed;
+  return text.split(/\s+/).filter(f => f.trim());
+}
+
+/**
+ * The paths listed in a file, one per line or space-separated.
+ *
+ * Throws rather than returning []: an unreadable list is the difference between
+ * "nothing to check" and "the list never arrived", and returning an empty array here
+ * is exactly the silent no-op this form exists to prevent.
+ *
+ * @param listPath file written by the CLI caller
+ * @returns the paths it names
+ */
+function readFileList(listPath: string): string {
+  let text: string;
+  try {
+    text = fs.readFileSync(listPath, 'utf-8');
+  } catch (err) {
+    throw new Error(
+      `--files @${listPath}: cannot read the file list (${err instanceof Error ? err.message : String(err)})`,
+    );
+  }
+  return text;
 }
 
 /**

@@ -156,15 +156,20 @@ describe('check --all skip accounting', () => {
   });
 
   test('AC-568-04: formatGateTally renders all four states without loss', () => {
-    // The pure formatter, exercised directly so the wording contract is pinned
-    // independently of the gate loop.
-    expect(formatGateTally({ passed: 3, skipped: 4, failed: 0, warned: 0, total: 7 })).toBe(
+    // The pure formatter, exercised directly so the wording contract is pinned independently
+    // of the gate loop.
+    //
+    // #778 appends a "partial" qualifier when anything was skipped, so these assert that each
+    // COUNT survives rather than the exact whole string: the property is "all four states are
+    // rendered", and pinning the literal text made any deliberate wording change look like a
+    // loss of state.
+    expect(formatGateTally({ passed: 3, skipped: 4, failed: 0, warned: 0, total: 7 })).toContain(
       '3 passed / 4 skipped / 7 total'
     );
-    expect(formatGateTally({ passed: 2, skipped: 1, failed: 1, warned: 0, total: 4 })).toBe(
+    expect(formatGateTally({ passed: 2, skipped: 1, failed: 1, warned: 0, total: 4 })).toContain(
       '2 passed / 1 failed / 1 skipped / 4 total'
     );
-    expect(formatGateTally({ passed: 1, skipped: 0, failed: 0, warned: 2, total: 3 })).toBe(
+    expect(formatGateTally({ passed: 1, skipped: 0, failed: 0, warned: 2, total: 3 })).toContain(
       '1 passed / 2 warned / 3 total'
     );
   });

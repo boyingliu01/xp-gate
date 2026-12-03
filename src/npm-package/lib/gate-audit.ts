@@ -261,6 +261,47 @@ interface GateBucket {
   verified: number;
 }
 
+/** One row whose verdict contradicts itself, with the position that names it. */
+export interface SkipPassedViolation {
+  /** Zero-based position in the input, so a replay can name the journal line. */
+  index: number;
+  gate_id: string;
+  gate_status: string;
+  passed: boolean;
+}
+
+/**
+ * Rows that say "nothing was checked" and "this passed" at the same time (#866).
+ *
+ * `aggregateByGate` keeps counting a SKIP row as `passed` on purpose: `passed`
+ * answers "did this gate block?", which the retry streak reads, and redefining it
+ * would move every number ever recorded. What was missing is a check that the pair
+ * is even coherent -- so this reports the contradiction instead of quietly
+ * averaging it into a pass rate.
+ *
+ * A row with NO `gate_status` is not accused. The field postdates the journal, and
+ * a legacy row cannot be judged by it; counting those would turn the check into
+ * noise and get it switched off, which is how the defect it guards against would
+ * come back.
+ *
+ * @param entries parsed audit rows, in file order
+ * @returns every violating row, in input order (empty when the journal is clean)
+ */
+export function findSkipPassedViolations(entries: GateAuditEntry[]): SkipPassedViolation[] {
+  const out: SkipPassedViolation[] = [];
+  entries.forEach((e, index) => {
+    if (e.gate_status !== 'SKIP') return;
+    if (e.passed !== true) return;
+    out.push({
+      index,
+      gate_id: typeof e.gate_id === 'string' && e.gate_id ? e.gate_id : 'unknown',
+      gate_status: e.gate_status,
+      passed: true,
+    });
+  });
+  return out;
+}
+
 export function aggregateByGate(entries: GateAuditEntry[]): Map<string, GateBucket> {
   const buckets = new Map<string, GateBucket>();
 
@@ -318,6 +359,33 @@ export function aggregateByGate(entries: GateAuditEntry[]): Map<string, GateBuck
   }
 
   return buckets;
+}
+
+/**
+ * Replay the recorded journal and report every self-contradictory SKIP row (#866).
+ *
+ * This exists because the constraint was missing, not the data: 4529 rows in this
+ * repository's own journal already said "SKIP" and "passed" together, and nothing
+ * ever went red for them. `passed` is still reported exactly as before -- this is
+ * a diagnostic, and it must not move a historical number.
+ *
+ * @param repoRoot project root holding `.xp-gate/audit.jsonl`
+ * @returns the violations, and the journal size they were drawn from
+ */
+export function replaySkipPassedViolations(repoRoot: string = process.cwd()): {
+  total: number;
+  violations: SkipPassedViolation[];
+  byGate: Array<{ gate_id: string; count: number }>;
+} {
+  const logPath = join(repoRoot, AUDIT_DIR, AUDIT_FILE);
+  const entries = parseAuditEntries(logPath);
+  const violations = findSkipPassedViolations(entries);
+  const counts = new Map<string, number>();
+  for (const v of violations) counts.set(v.gate_id, (counts.get(v.gate_id) ?? 0) + 1);
+  const byGate = Array.from(counts.entries())
+    .map(([gate_id, count]) => ({ gate_id, count }))
+    .sort((a, b) => b.count - a.count || a.gate_id.localeCompare(b.gate_id));
+  return { total: entries.length, violations, byGate };
 }
 
 /**

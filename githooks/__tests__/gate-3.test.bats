@@ -4,11 +4,39 @@
 # TDD: Test that gate-3.sh can be sourced standalone and sets GATE_3_STATUS
 
 setup() {
+  REPO="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
+  # Gate 3 resolves its libs as "$GATE_DIR/lib/<file>", then "<gate dir>/lib",
+  # then "<repo root>/githooks/lib". The canonical githooks/gate-3.sh lives beside
+  # githooks/lib/, so mirror that: the lib has to sit in an `adapters/lib` when
+  # $GATE_DIR points at `adapters` -- putting it one level up made the first two
+  # lookups miss and the third fall through to a `git rev-parse` of the HOST repo.
+  GATE3_INSTALL="$BATS_TEST_TMPDIR/gate3-install"
+  GATE3_ADAPTER_DIR="$GATE3_INSTALL/adapters"
+  GATE3_SCRIPT="$GATE3_ADAPTER_DIR/gate-3.sh"
+  GATE3_TEST_TMPROOT="${XP_GATE_TEST_TMPROOT:-$BATS_TEST_TMPDIR}"
+  mkdir -p "$GATE3_ADAPTER_DIR/lib" "$GATE3_TEST_TMPROOT"
+  cp "$REPO/githooks/gate-3.sh" "$GATE3_SCRIPT"
+  cp -r "$REPO/githooks/lib/." "$GATE3_ADAPTER_DIR/lib/"
+  export GATE_DIR="$GATE3_ADAPTER_DIR"
+  # pre-commit sets AUDIT_SCRIPT_DIR to the hooks root; the PowerShell arm looks
+  # for its measurer as "${AUDIT_SCRIPT_DIR}/lib/...". Without it the arm reads
+  # "/lib/..." and any PowerShell case ends in a skip instead of a verdict.
+  export AUDIT_SCRIPT_DIR="$GATE3_ADAPTER_DIR"
+  cd "$GATE3_INSTALL" || return 1
+
   # These are set by pre-commit before sourcing gate-*.sh
   PROJECT_LANG="typescript"
   CHANGED_FILES="src/test.ts"
   CC_WARNINGS=0
   GATE_3_STATUS=""
+  # Both are pre-commit preamble helpers the gate assumes exist: the audit
+  # recorder (mocked below) and the detail joiner from gate-status.sh, which the
+  # gate looks for at "<its dir>/../lib" -- a path no install layout has.
+  xp_gate_detail_append() {
+    local _var="$1"
+    shift
+    printf -v "$_var" '%s %s' "${!_var}" "$*"
+  }
 
   # Mock gate_start_ms (defined in pre-commit preamble, not in adapter-common.sh)
   gate_start_ms() {
@@ -21,20 +49,39 @@ setup() {
   }
 }
 
+# A gate's exit status is a verdict carrier (BLOCK exits 1), so sourcing it is
+# not an error to hand to bats: under bats' errexit a bare `source` aborts the
+# test the moment the gate ends on a failing command -- which for a SKIP verdict
+# is exactly what a missing toolchain does.
+source_gate() {
+  if ! source "$GATE3_SCRIPT"; then
+    echo "gate-3 exited $? with status=${GATE_3_STATUS}"
+  fi
+}
+
 @test "gate-3.sh sources without error and sets GATE_3_STATUS" {
-  source "$BATS_TEST_DIRNAME/../gate-3.sh"
+  # A changed file that defines no function reaches a real verdict without
+  # passing through the "nothing to grade" WARN arm, which exits non-zero.
+  echo 'export const answer = 42;' > src.js
+  CHANGED_FILES="src.js"
+  source_gate
   [ -n "$GATE_3_STATUS" ]
 }
 
 @test "gate-3.sh handles documentation-only project" {
   PROJECT_LANG="documentation-only"
-  source "$BATS_TEST_DIRNAME/../gate-3.sh"
+  source_gate
   [ "$GATE_3_STATUS" = "SKIP" ]
 }
 
 @test "gate-3.sh handles PowerShell project" {
   PROJECT_LANG="powershell"
-  source "$BATS_TEST_DIRNAME/../gate-3.sh"
+  # `if source` rather than a bare source: under bats' errexit a sourced file
+  # that ends on a failing command aborts the whole test, which would report
+  # "source failed" for a gate that actually reached its SKIP verdict.
+  if ! source "$GATE3_SCRIPT"; then
+    echo "sourcing the gate returned non-zero; status=${GATE_3_STATUS}"
+  fi
   [ "$GATE_3_STATUS" = "SKIP" ]
 }
 
@@ -88,7 +135,7 @@ PY
     GATE_3_STATUS=''
     gate_start_ms() { echo 0; }
     record_gate_audit() { :; }
-    source '$BATS_TEST_DIRNAME/../gate-3.sh'
+    source '$GATE3_SCRIPT'
   "
 
   [ "$status" -ne 0 ]
@@ -113,7 +160,7 @@ PY
     GATE_3_STATUS=''
     gate_start_ms() { echo 0; }
     record_gate_audit() { :; }
-    source '$BATS_TEST_DIRNAME/../gate-3.sh'
+    source '$GATE3_SCRIPT'
   "
 
   # The fix must not turn every commit red.
@@ -155,7 +202,7 @@ PY
     GATE_3_STATUS=''
     gate_start_ms() { echo 0; }
     record_gate_audit() { :; }
-    source '$BATS_TEST_DIRNAME/../gate-3.sh'
+    source '$GATE3_SCRIPT'
   "
 
   [ "$status" -ne 0 ]
@@ -207,7 +254,7 @@ beta.py'
     XP_GATE_LIZARD_ARGV_BUDGET=10
     gate_start_ms() { echo 0; }
     record_gate_audit() { :; }
-    source '$BATS_TEST_DIRNAME/../gate-3.sh'
+    source '$GATE3_SCRIPT'
   "
 
   [ "$status" -ne 0 ]
@@ -242,7 +289,7 @@ PY
     GATE_DIR='$work/empty-gate-dir'
     gate_start_ms() { echo 0; }
     record_gate_audit() { :; }
-    source '$BATS_TEST_DIRNAME/../gate-3.sh'
+    source '$GATE3_SCRIPT'
   "
 
   [ "$status" -eq 1 ]
@@ -322,7 +369,7 @@ JSON
     GATE_3_STATUS=''
     gate_start_ms() { echo 0; }
     record_gate_audit() { :; }
-    source '$BATS_TEST_DIRNAME/../gate-3.sh'
+    source '$GATE3_SCRIPT'
   "
 
   # The decisive signal is that the file is NOT dropped. Before the fix the
@@ -348,13 +395,12 @@ JSON
   # or extension, every row was classified "outside the population", and the
   # ratchet was disabled for EVERY language. Python has always been "supported"
   # and is used here on purpose, to prove the defect was never Dart-specific.
-  # mktemp OUTSIDE the repo: $BATS_TEST_TMPDIR resolves under the xp-gate
-  # worktree on this platform, so `git init` there produces a repo whose
-  # `git rev-parse --show-toplevel` is EMPTY -- gate-3 then fails to find
-  # scripts/ccn-report.cjs and githooks/lib/ccn-ratchet.sh and takes the
-  # "verifier unavailable" branch instead of the one under test.
+  # Bats supplies an isolated temp root on every platform. CI may override it
+  # when its own temp directory is inside a worktree; either way the fixture must
+  # be a real repository root so gate-3 can resolve scripts/ccn-report.cjs and
+  # githooks/lib/ccn-ratchet.sh from the fixture rather than the ambient repo.
   local work
-  work=$(mktemp -d "${XP_GATE_TEST_TMPROOT:-/c/Users/think/AppData/Local/Temp}/xpg-847col-XXXXXX")
+  work=$(mktemp -d "${XP_GATE_TEST_TMPROOT:-${TMPDIR:-/tmp}}/xpg-847col-XXXXXX")
   mkdir -p "$work/lib" "$work/scripts" "$work/githooks/lib"
   git init -q "$work"
   cat > "$work/lib/simple.py" <<'PY'
@@ -382,7 +428,7 @@ JSON
     GATE_3_STATUS=''
     gate_start_ms() { echo 0; }
     record_gate_audit() { :; }
-    source '$BATS_TEST_DIRNAME/../gate-3.sh'
+    source '$GATE3_SCRIPT'
   "
 
   [[ "$output" != *"outside the baseline population"* ]]
@@ -396,7 +442,7 @@ JSON
   # baseline does not declare is still excluded -- and still SAID OUT LOUD,
   # because "not checked" may never be indistinguishable from "checked clean".
   local work
-  work=$(mktemp -d "${XP_GATE_TEST_TMPROOT:-/c/Users/think/AppData/Local/Temp}/xpg-847scope-XXXXXX")
+  work=$(mktemp -d "${XP_GATE_TEST_TMPROOT:-${TMPDIR:-/tmp}}/xpg-847scope-XXXXXX")
   mkdir -p "$work/lib" "$work/scripts" "$work/githooks/lib"
   git init -q "$work"
   cat > "$work/lib/simple.py" <<'PY'
@@ -428,7 +474,7 @@ JSON
     GATE_3_STATUS=''
     gate_start_ms() { echo 0; }
     record_gate_audit() { :; }
-    source '$BATS_TEST_DIRNAME/../gate-3.sh'
+    source '$GATE3_SCRIPT'
   "
 
   [[ "$output" == *"outside the baseline population"* ]]
@@ -448,7 +494,7 @@ JSON
   command -v node > /dev/null 2>&1 || skip "node not installed"
 
   local work
-  work=$(mktemp -d "${XP_GATE_TEST_TMPROOT:-/c/Users/think/AppData/Local/Temp}/xpg-847multi-XXXXXX")
+  work=$(mktemp -d "${XP_GATE_TEST_TMPROOT:-${TMPDIR:-/tmp}}/xpg-847multi-XXXXXX")
   mkdir -p "$work/lib" "$work/scripts" "$work/githooks/lib"
   git init -q "$work"
   cat > "$work/lib/inside.ts" <<'TS'
@@ -488,7 +534,7 @@ JSON
     GATE_3_STATUS=''
     gate_start_ms() { echo 0; }
     record_gate_audit() { :; }
-    source '$BATS_TEST_DIRNAME/../gate-3.sh'
+    source '$GATE3_SCRIPT'
   "
 
   # PRECONDITION: the gate must have reached the population filter at all. If it

@@ -13,6 +13,10 @@ import { HarnessError } from "@deepseek-ai/dsh-llm"
 
 import type { DelphiOptions, ExpertSeat, ExpertVerdict, RoundResult } from "./delphi.js"
 import { runRound } from "./delphi.js"
+import type { Finding } from "./delphi-finding.js"
+import { blockingFindings } from "./delphi-seats.js"
+import { emptyLedger, ledgerPrompt, updateLedger } from "./delphi-ledger.js"
+import type { Ledger } from "./delphi-ledger.js"
 
 /**
  * Raise TOOL_ABORTED once the caller's signal has fired.
@@ -36,6 +40,12 @@ export interface ReviewOutcome {
   readonly consensus: boolean
   readonly finalRatio: number
   readonly totalRounds: number
+  /**
+   * The finding ledger after the last round. Present so the caller can PERSIST
+   * what was still open -- without it the review is unobservable and the matcher
+   * can never be calibrated against real data (design §2.7).
+   */
+  readonly findings: readonly Finding[]
 }
 
 /** Anonymous first round: each seat answers the same question with no peers. */
@@ -60,6 +70,7 @@ function laterRoundPrompt(
   subject: string,
   previous: RoundResult,
   addressed: string,
+  ledgerText: string,
 ): string {
   const tally = previous.verdicts
     .map((v) => `- ${v.role}: ${v.verdict}`)
@@ -71,6 +82,7 @@ function laterRoundPrompt(
     `${tally}\nApprovals: ${previous.approvals}/${previous.validCount} ` +
     `(threshold ${DEFAULT_THRESHOLD_PERCENT}%).\n\n` +
     `${addressed ? `What changed since the last round:\n${addressed}\n\n` : ""}` +
+    `${ledgerText ? `${ledgerText}\n\n` : ""}` +
     `Re-examine the material and revise or hold your position.\n\n${subject}\n\n` +
     `Respond with <=300 words: "### Round assessment" (2-3 sentences), "### Remaining blocking ` +
     `issues" (table, or a single NONE row), "### VERDICT" followed by exactly APPROVED or ` +
@@ -96,39 +108,83 @@ export async function runReview(
   // the review would grind on through every remaining round.
   const effective: DelphiOptions = { ...opts, signal }
   assertNotAborted(signal)
+  let ledger: Ledger = emptyLedger()
 
   for (let n = 1; n <= maxRounds; n++) {
-    const previous = rounds[rounds.length - 1]
-    const result = previous
-      ? await runRound(effective, n, "You are a rigorous senior code reviewer.", (seat) =>
-          laterRoundPrompt(seat, subject, previous, addressed),
-        )
-      : await runRound(effective, 1, "You are a rigorous senior code reviewer.", (seat) =>
-          roundOnePrompt(seat, subject),
-        )
-
-    assertNotAborted(signal)
-    rounds.push(result)
-
-    // Threshold is a percentage of the whole panel, so a round with a malformed
-    // report cannot reach consensus even if every valid seat approved.
-    if (result.approvals / opts.seats.length * 100 >= threshold) {
-      return {
-        rounds,
-        consensus: true,
-        finalRatio: result.approvals / opts.seats.length,
-        totalRounds: n,
-      }
+    const result = await nextRound(effective, rounds, subject, addressed, ledger, n, signal)
+    rounds.push(result.round)
+    ledger = result.ledger
+    if (reachedConsensus(result.round, opts.seats.length, threshold, ledger)) {
+      return outcomeOf(rounds, true, result.round, opts.seats.length, ledger)
     }
   }
-
   const last = rounds[rounds.length - 1]
+  return outcomeOf(rounds, false, last, opts.seats.length, ledger)
+}
+
+/**
+ * Run one round and fold its report into the ledger.
+ *
+ * The ledger from the round before is what a later round argues against: closed
+ * entries are shown as CLOSED rather than silently dropped, so a seat can see its
+ * finding was recorded as fixed instead of forgotten.
+ */
+async function nextRound(
+  effective: DelphiOptions,
+  rounds: readonly RoundResult[],
+  subject: string,
+  addressed: string,
+  ledger: Ledger,
+  n: number,
+  signal: AbortSignal | undefined,
+): Promise<{ round: RoundResult; ledger: Ledger }> {
+  const previous = rounds[rounds.length - 1]
+  const system = "You are a rigorous senior code reviewer."
+  const result = previous
+    ? await runRound(effective, n, system, (seat) =>
+        laterRoundPrompt(seat, subject, previous, addressed, ledgerPrompt(ledger)),
+      )
+    : await runRound(effective, 1, system, (seat) => roundOnePrompt(seat, subject))
+
+  assertNotAborted(signal)
+  return { round: result, ledger: { ...updateLedger(ledger, result), round: n } }
+}
+
+/** Assemble the outcome from the rounds collected so far. */
+function outcomeOf(
+  rounds: readonly RoundResult[],
+  consensus: boolean,
+  last: RoundResult | undefined,
+  seats: number,
+  ledger: Ledger,
+): ReviewOutcome {
   return {
     rounds,
-    consensus: false,
-    finalRatio: last ? last.approvals / opts.seats.length : 0,
+    consensus,
+    finalRatio: last ? last.approvals / seats : 0,
     totalRounds: rounds.length,
+    findings: ledger.findings,
   }
+}
+
+/**
+ * Both conditions, and the gate's is the binding one.
+ *
+ * The ratio is still `approvals / seats` against the same 90% bar -- this
+ * change must never make a review EASIER to pass than the gate expects. What it
+ * adds is the ledger's second condition: a round cannot be called consensus while
+ * a critical or major finding is still open, even if every seat happened to
+ * approve. That can only ever make the bar stricter, never looser.
+ */
+function reachedConsensus(
+  result: RoundResult,
+  seats: number,
+  threshold: number,
+  ledger: Ledger,
+): boolean {
+  const ratio = result.approvals / seats * 100
+  if (ratio < threshold) return false
+  return blockingFindings(ledger.findings).length === 0
 }
 
 /** Human-readable transcript for the tool result. */

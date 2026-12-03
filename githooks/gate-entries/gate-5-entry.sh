@@ -111,27 +111,57 @@
 # toolchain keeps the old fail-closed behaviour rather than gaining a new skip.
 _gate5_language_has_tests() {
   local lang="$1"
-  local pattern
+  local pattern ext
   case "$lang" in
-    csharp)               pattern='*.Tests.csproj' ;;
-    java)                 pattern='*Test.java' ;;
-    kotlin)               pattern='*Test.kt' ;;
-    go)                   pattern='*_test.go' ;;
-    python)               pattern='test_*.py' ;;
-    php)                  pattern='*Test.php' ;;
-    cpp|c)                pattern='test_*.cpp' ;;
-    dart|flutter)         pattern='*_test.dart' ;;
-    ruby)                 pattern='*_spec.rb' ;;
-    rust)                 pattern='*.rs' ;;
+    csharp)               pattern='*.Tests.csproj';   ext='.cs' ;;
+    java)                 pattern='*Test.java';       ext='.java' ;;
+    kotlin)               pattern='*Test.kt';         ext='.kt' ;;
+    go)                   pattern='*_test.go';        ext='.go' ;;
+    python)               pattern='test_*.py';        ext='.py' ;;
+    php)                  pattern='*Test.php';        ext='.php' ;;
+    cpp|c)                pattern='test_*.cpp';       ext='.cpp' ;;
+    dart|flutter)         pattern='*_test.dart';      ext='.dart' ;;
+    ruby)                 pattern='*_spec.rb';        ext='.rb' ;;
+    rust)                 pattern='*.rs';             ext='.rs' ;;
     *)                    return 0 ;;
   esac
   # A language with a known convention: report "no tests" only on positive proof
   # that the find completed AND matched nothing. `find` failing to run is not
   # evidence of absence.
+  #
+  # Both the naming convention AND the conventional test tree count. Maven and
+  # Gradle keep sources under src/test/<lang> regardless of what they are
+  # called, and suites like tests/test_sample.kt are named for their subject,
+  # not with a Test suffix. Looking only at the suffix answered "no tests" for
+  # projects that plainly have them, which SKIPped the coverage floor.
   local found
   found=$(find . -name "$pattern" \
             -not -path './node_modules/*' -not -path './.git/*' \
             -print -quit 2>/dev/null) || return 0
+  if [ -z "$found" ]; then
+    found=$(find . -name "*${ext}" -path '*/src/test/*' \
+              -not -path './node_modules/*' -not -path './.git/*' \
+              -not -path './vendor/*' -not -path './third_party/*' \
+              -not -path '*/build/*' -not -path '*/target/*' \
+              -print -quit 2>/dev/null) || return 0
+  fi
+  if [ -z "$found" ]; then
+    # Anchored to ./tests/, not '*/tests/*': an unanchored match also fires on
+    # vendor/<pkg>/tests/, third_party/ and build output, which would answer
+    # "this project has tests" from a dependency's tree and defeat the
+    # fail-closed coverage floor this probe exists to protect.
+    #
+    # `find` exits 1 when ./tests does not exist, and that is the COMMON case
+    # here -- so this call must NOT reuse the `|| return 0` idiom. That idiom
+    # means "the find could not run, so do not conclude absence"; here a
+    # missing ./tests IS positive proof of absence, and returning 0 on it
+    # reported a testless project as having tests (the exact inversion this
+    # helper exists to prevent). Guard the directory instead, so the find only
+    # runs when there is something to search.
+    if [ -d ./tests ]; then
+      found=$(find ./tests -name "*${ext}" -print -quit 2>/dev/null) || return 0
+    fi
+  fi
   [ -n "$found" ]
 }
 
@@ -812,7 +842,7 @@ else
   # of a test result was reported as the absence of a need for one. The
   # Principles extensions list got `.cs` in ac214d38; this one was left behind,
   # which is why the C# arm looked like it worked while Gate 5 stood down.
-  CODE_EXTENSIONS="\.(ts|tsx|js|jsx|mjs|cjs|py|go|java|kt|kts|cs|csx|cpp|cc|cxx|c|h|hpp|swift|m|mm|dart|php|phtml|sh|ps1)$"
+  CODE_EXTENSIONS="\.(ts|tsx|js|jsx|mjs|cjs|py|go|java|kt|kts|cs|csx|cpp|cc|cxx|c|h|hpp|swift|m|mm|dart|php|phtml|rs|sh|ps1)$"
   CHANGED_CODE_FILES=$(echo "$CHANGED_FILES" | grep -E "$CODE_EXTENSIONS" || true)
   if [ -z "$CHANGED_CODE_FILES" ]; then
     # #554: this branch DID stand down deliberately, but "PASS" is a claim that
@@ -983,7 +1013,11 @@ else
               echo "   No related test files found, running full test suite..."
               TESTS_OUTPUT=$(run_without_git_context run_node_bin vitest vitest/vitest.mjs run --coverage 2>&1)
               TESTS_EXIT_CODE=$?
-              echo "$TESTS_OUTPUT" | head -60
+              # `head` closes the pipe and the WRITER takes SIGPIPE, which is why the
+              # pipeline can print "write error: Broken pipe" -- harmless in itself, but it
+              # made a passing suite look like a failure in the log. Printed with printf and
+              # a bounded slice instead, so nothing downstream can break the writer.
+              printf '%s\n' "$(printf '%s\n' "$TESTS_OUTPUT" | sed -n '1,60p')" 
               if [ "$TESTS_EXIT_CODE" -ne 0 ]; then
                 handle_test_failure "$TESTS_OUTPUT" "full test suite" || return 1
               else
@@ -1120,10 +1154,26 @@ else
         fi
       fi
     else
-      echo "✅ PASSED - Could not source ${CURRENT_LANG} adapter for tests, assuming none to run."
+      # #830: 'assuming none to run' is a GUESS made from a failure to load the
+      # adapter, and it was printed with a ✅ PASSED badge. A missing adapter is
+      # precisely the case where the project's tests are not being run -- the
+      # moment the verdict matters most -- so the honest label is SKIPPED with a
+      # reason.
+      #
+      # A DEDICATED flag, not TESTS_SKIPPED. TESTS_SKIPPED also suppresses the
+      # whole coverage stage (#312/#760), so reusing it here made an adapter that
+      # failed to LOAD erase a coverage measurement the project still had. The
+      # requirement is narrow: this arm may not claim PASS. Whether coverage is
+      # evaluated is decided by the coverage stage's own evidence rule.
+      echo "⏭️  SKIPPED - Could not source ${CURRENT_LANG} adapter for tests; NO tests were run."
+      TESTS_NOT_RUN=true
+      xp_gate_detail_append GATE_5_DETAIL "tests_not_run: ${CURRENT_LANG} adapter could not be sourced"
     fi
   else
-    echo "✅ PASSED - No ${CURRENT_LANG} adapter found for tests, assuming none to run."
+    # #830: same shape as the branch above -- no adapter means no test run.
+    echo "⏭️  SKIPPED - No ${CURRENT_LANG} adapter found for tests; NO tests were run."
+    TESTS_NOT_RUN=true
+    xp_gate_detail_append GATE_5_DETAIL "tests_not_run: no ${CURRENT_LANG} adapter installed"
   fi
   done  # end for CURRENT_LANG
 
@@ -2218,6 +2268,40 @@ else
   # here -- absence of a failure is not a pass" and the summary line one inch
   # below still read "Gate 5: Tests + Coverage  PASS (coverage: N/A%)". The
   # summary is what a reader keeps and what the journal records.
+  # #830: an arm that could not load or find an adapter ran NO tests. Left alone
+  # it reached the epilogue's "empty status means PASS" default and became a
+  # pass, which is the one thing the verdict contract forbids: the absence of a
+  # measurement scored as a clean one.
+  #
+  # Applied BEFORE the chain rather than inside it, because the epilogue's
+  # `elif [ -z "$GATE_5_STATUS" ]` adjacency is itself pinned by a test (the
+  # #554 regression guard). Setting the status here leaves that shape untouched
+  # and keeps the demotion visible at the point where the verdict is decided.
+  if [ "${TESTS_NOT_RUN:-false}" = "true" ] && [ -z "${GATE_5_STATUS:-}" ]; then
+    GATE_5_STATUS="SKIP"
+    xp_gate_detail_append GATE_5_DETAIL "tests_not_run: no adapter executed for this change set"
+  fi
+  # #800: TESTS_SKIPPED was consumed ONLY by the coverage stage, so an adapter
+  # that declined to run (no test runner installed) still let the epilogue's
+  # "empty status means PASS" default record a PASS. Measured 2026-11-29 on a
+  # repo with no vitest:
+  #
+  #     SKIP - No test runner installed locally (node_modules/.bin has no vitest or jest)
+  #     Gate 5: Tests + Coverage    PASS (coverage: N/A%)
+  #
+  # The body printed the skip and the report said pass -- the verdict channel
+  # dropped it. A skip is now carried into the gate's own status, with the
+  # adapter's own sentence as the reason instead of a bare SKIP.
+  #
+  # Guarded on an EMPTY status so a language that really measured something
+  # still speaks for the gate: this demotes the silent default, it does not
+  # overwrite a verdict.
+  if [ "${TESTS_SKIPPED:-false}" = "true" ] && [ "${TESTS_RAN_ANY:-false}" != "true" ] \
+     && [ -z "${GATE_5_STATUS:-}" ]; then
+    GATE_5_STATUS="SKIP"
+    xp_gate_detail_append GATE_5_DETAIL "tests_skipped: no test runner produced a result for this change set"
+  fi
+
   if [ -n "${DELEGATED_LANGS:-}" ]; then
     GATE_5_STATUS="SKIP"
     # Pass ONLY the new fragment. This used to re-prepend the existing detail

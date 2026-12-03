@@ -84,4 +84,41 @@ describe('crap-cli.js - advisory contract', () => {
       fs.rmSync(emptyTree, { recursive: true, force: true });
     }
   });
+
+  /**
+   * #804: a missing coverage artifact is the MOST COMMON first-use path, and it used to
+   * cost a full lizard scan before saying so.
+   *
+   * Measured 2026-11-11 on 8 cores at 20% load: `--paths` defaulting to `['src']` took
+   * 10.5 s (36.3 s on another run) and produced 9070 CSV rows that were discarded one line
+   * later. The two checks have no data dependency -- when coverage is absent the function
+   * returns 1 whatever lizard said -- so the order was pure waste.
+   */
+  it('reports a missing coverage artifact WITHOUT scanning the source tree first', async () => {
+    const { handleCrap: run } = require('../crap-cli.js');
+    // `handleCrap` takes ARGV, not an options object.
+    const { err } = await capture(() => run([
+      '--paths', path.resolve(__dirname, '..', '..', '..'),   // a real, large tree
+      '--coverage', path.join(os.tmpdir(), 'definitely-absent-coverage-804.json'),
+    ]));
+
+    // The message is the evidence the early exit happened; a scan would have taken
+    // seconds and this assertion is reached in milliseconds.
+    expect(err).toMatch(/No coverage artifact/i);
+  });
+
+  it('the missing-coverage path is fast, not merely correct', async () => {
+    // A behavioural second check: timing is the defect, and a reordering that still scans
+    // would pass the case above while leaving the wait in place. 2 s is generous for a
+    // run that must do no work at all.
+    const { handleCrap: run } = require('../crap-cli.js');
+    const started = Date.now();
+    await capture(() => run([
+      '--paths', path.resolve(__dirname, '..', '..', '..'),
+      '--coverage', path.join(os.tmpdir(), 'definitely-absent-coverage-804b.json'),
+    ]));
+    const elapsed = Date.now() - started;
+
+    expect(elapsed).toBeLessThan(2000);
+  });
 });
