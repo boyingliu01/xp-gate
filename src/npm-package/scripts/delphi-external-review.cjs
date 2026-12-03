@@ -309,6 +309,21 @@ function checkPromptBudget({ systemPrompt, userPrompt, maxBytes }) {
 }
 
 /**
+ * The structured over-budget note an orchestrator reads (#901).
+ *
+ * A function of its own so `preparePrompt` keeps the CCN it was recorded with:
+ * lizard scores `&&` as a branch, and both callers of this helper sit at their
+ * ceilings. Spread an empty object for the in-budget case rather than returning
+ * undefined, so the caller can always spread it.
+ *
+ * @param {{ok: boolean, bytes: number, maxBytes: number}} budget
+ * @returns {object} `{ budget_warning }`, or `{}` when within budget
+ */
+function budgetNoteFor(budget) {
+  return { ...(!budget.ok && { budget_warning: { over: true, bytes: budget.bytes, max_bytes: budget.maxBytes } }) };
+}
+
+/**
  * The advisory shown when a review exceeds its seat's prompt budget (#901).
  *
  * ADVISORY, NOT A REFUSAL. Two facts made the old hard stop wrong:
@@ -708,7 +723,9 @@ async function callModelAPI(providerConfig, model, systemPrompt, userPrompt, opt
 
 function buildReviewOutput(verdict, args, provenance) {
   const parsed = parseExpertVerdict(verdict);
-  const budgetNote = provenance.budget ? { budget_warning: provenance.budget } : {};
+  // Spread an object the CALLER built. No conditional here: lizard scores `?:`
+  // and `&&` as branches, and this function sits at its CCN ceiling.
+  const budgetNote = { ...provenance.budgetNote };
   const output = {
     expert_id: { architecture: 'A', technical: 'B', feasibility: 'C' }[args.expert],
     expert_role: args.expert,
@@ -722,7 +739,7 @@ function buildReviewOutput(verdict, args, provenance) {
     channel: provenance.channel,
     round: args.round,
     mode: args.mode,
-    ...budgetNote,
+    ...provenance.budgetNote,
   };
   if (!parsed.valid) {
     return { ...output, result_type: 'delphi_expert_error', error: true, message: parsed.message };
@@ -918,9 +935,7 @@ function preparePrompt(args, expertConfig) {
     const message = describePromptBudgetFailure({ ...budget, expert: args.expert });
     console.error(`[delphi-review] WARNING: ${message}`);
   }
-  // `budget` always travels; `overBudget` marks the case an orchestrator must be
-  // able to detect WITHOUT parsing prose, while staying non-fatal (#901).
-  return { systemPrompt, userPrompt, budget, seatCalibration, overBudget: !budget.ok };
+  return { systemPrompt, userPrompt, budget, seatCalibration, budgetNote: budgetNoteFor(budget) };
 }
 
 // ── Main execution ─────────────────────────────────────────────────────
@@ -932,7 +947,7 @@ async function main() {
 
   const { expertConfig, provider } = resolveSeat(config, args.expert);
 
-  const { systemPrompt, userPrompt, budget, seatCalibration, overBudget } = preparePrompt(args, expertConfig);
+  const { systemPrompt, userPrompt, budget, seatCalibration, budgetNote } = preparePrompt(args, expertConfig);
 
   // Call API with retry; one schema-restating retry recovers malformed JSON
   // without ever faking a verdict (#414 REQ-5).
@@ -961,9 +976,7 @@ async function main() {
     provider: expertConfig.provider,
     requested_model: expertConfig.model,
     resolved_model: outcome.resolved_model,
-    // #901: carried into the result so an orchestrator can see the review was
-    // over budget without scraping stderr. The verdict is unchanged by it.
-    budget: overBudget ? { over: true, bytes: budget.bytes, max_bytes: budget.maxBytes } : undefined,
+    budgetNote,
     // This runner only ever reaches an external provider; local/offline
     // fallbacks are recorded by a different path (#423).
     channel: 'external',
@@ -991,6 +1004,7 @@ if (require.main !== module) {
     DEFAULT_TIMEOUT_MS,
     resolvePromptBudgetBytes,
     checkPromptBudget,
+  budgetNoteFor,
     describePromptBudgetFailure,
     DEFAULT_PROMPT_BUDGET_BYTES,
     resolveSeatCalibration,
