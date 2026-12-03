@@ -965,6 +965,7 @@ function checkAgainstBaseline(report, get) {
   const blockThreshold = parseInt(get('--block') || '10', 10);
   const findings = ratchetFindings(report, baseline, warnThreshold, blockThreshold);
   reportDebtRise(report, baselineRaw, warnThreshold);
+  require('./ccn-report-guards.cjs').reportStaleEntries(report, baseline, baselineKey, countNames);
   const blocked = findings.filter((line) => line.startsWith('BLOCK'));
   for (const line of findings) console.log(line);
   if (blocked.length) {
@@ -1027,8 +1028,8 @@ if (require.main === module) {
     const root = rootIdx >= 0 ? path.resolve(argv[rootIdx + 1]) : process.cwd();
     if (!target) { console.error('--csv-verified requires the measured file path'); process.exit(1); }
     let input = '';
-    process.stdin.setEncoding('utf8');
-    process.stdin.on('data', (c) => { input += c; });
+    const onChunk = (c) => { input += c; };
+    process.stdin.setEncoding('utf8').on('data', onChunk);
     process.stdin.on('end', () => {
       // csvRows reads the CSV from srcPath, and the measured source paths are
       const tmp = path.join(require('os').tmpdir(), `ccn-verified-${process.pid}.csv`);

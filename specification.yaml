@@ -7590,6 +7590,72 @@ specification:
           test_type: unit
 
     # ============================================================
+    # REQ-727: CCN 基线不得静默积压失效条目
+    # ============================================================
+    - id: REQ-727
+      description: 基线中已无对应函数的条目必须被报告，而不是被静默跳过
+      priority: high
+      acceptance_criteria:
+        - id: AC-727-01
+          criteria: 无对应函数的条目被报告为 stale
+          test_type: unit
+        - id: AC-727-02
+          criteria: 报告给出数量、最高条目与修复命令
+          test_type: unit
+        - id: AC-727-03
+          criteria: 反空转——完全匹配的基线不产生任何报告
+          test_type: unit
+        - id: AC-727-04
+          criteria: 只是变好的条目不算 stale
+          test_type: unit
+        - id: AC-727-05
+          criteria: 同名但落在 test/mirror 桶的函数不能维持条目存活
+          test_type: unit
+
+    # ============================================================
+    # REQ-900: 定位到的函数体必须覆盖被查询的行
+    # ============================================================
+    - id: REQ-900
+      description: locateBodyAtRow 不得把一行绑定到在它之前就结束的函数体
+      priority: critical
+      acceptance_criteria:
+        - id: AC-900-01
+          criteria: 不覆盖目标行的函数体被拒绝
+          test_type: unit
+        - id: AC-900-02
+          criteria: 相邻箭头函数场景不得绑定到前一个回调
+          test_type: unit
+        - id: AC-900-03
+          criteria: 无法定位的行被标记，不得静默「修正」
+          test_type: unit
+        - id: AC-900-04
+          criteria: 反空转——普通函数仍能定位并校验
+          test_type: unit
+
+    # ============================================================
+    # REQ-901: 超限评审是警告，不是拒绝
+    # ============================================================
+    - id: REQ-901
+      description: 评审 payload 超过席位预算时警告并继续，因为席位可自行读取仓库
+      priority: normal
+      acceptance_criteria:
+        - id: AC-901-01
+          criteria: 超预算的 prompt 被报告为警告
+          test_type: unit
+        - id: AC-901-02
+          criteria: 警告给出实测字节数、预算上限与消除方式
+          test_type: unit
+        - id: AC-901-03
+          criteria: 断言超预算不再声明「拒绝发送」
+          test_type: unit
+        - id: AC-901-04
+          criteria: 反空转——预算内的 prompt 不产生警告
+          test_type: unit
+        - id: AC-901-05
+          criteria: 预算仍按 UTF-8 字节而非字符计数
+          test_type: unit
+
+    # ============================================================
     # REQ-750: 认知复杂度需要独立第二基线，不与 CCN 混用
     # ============================================================
     - id: REQ-750

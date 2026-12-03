@@ -308,13 +308,48 @@ function checkPromptBudget({ systemPrompt, userPrompt, maxBytes }) {
   return { ok: bytes <= maxBytes, bytes, maxBytes };
 }
 
+/**
+ * The structured over-budget note an orchestrator reads (#901).
+ *
+ * A function of its own so `preparePrompt` keeps the CCN it was recorded with:
+ * lizard scores `&&` as a branch, and both callers of this helper sit at their
+ * ceilings. Spread an empty object for the in-budget case rather than returning
+ * undefined, so the caller can always spread it.
+ *
+ * @param {{ok: boolean, bytes: number, maxBytes: number}} budget
+ * @returns {object} `{ budget_warning }`, or `{}` when within budget
+ */
+function budgetNoteFor(budget) {
+  return { ...(!budget.ok && { budget_warning: { over: true, bytes: budget.bytes, max_bytes: budget.maxBytes } }) };
+}
+
+/**
+ * The advisory shown when a review exceeds its seat's prompt budget (#901).
+ *
+ * ADVISORY, NOT A REFUSAL. Two facts made the old hard stop wrong:
+ *
+ *   1. Its premise was disproven. The text used to say the gateway "drops
+ *      oversized requests without a diagnosable error"; measured 2026-12-03 with
+ *      real source text, 3 MB returned 200 and latency was flat from 40 KB to
+ *      640 KB. The ceiling it defended no longer exists.
+ *   2. The seats can go and look. Each one carries read_file / grep / list_files
+ *      confined to the repo root, so what is not in the prompt is no longer
+ *      invisible to it -- a large diff is a cost, not a correctness boundary.
+ *
+ * What must NOT be dropped is the SIGNAL: the warning names the measured size,
+ * the configured ceiling, and both remedies. A silent over-budget run would be
+ * the fail-open this repository keeps closing.
+ *
+ * @param {{bytes: number, maxBytes: number, expert: string}} p
+ * @returns {string}
+ */
 function describePromptBudgetFailure({ bytes, maxBytes, expert }) {
   return (
-    `Prompt for expert "${expert}" is ${bytes} bytes, over the ${maxBytes} byte budget. ` +
-    'The gateway drops oversized requests without a diagnosable error, so this run ' +
-    'refuses to send it. Narrow the review range (fewer commits or files, or exclude ' +
-    'vendored/lockfile content), or raise the seat\'s `max_prompt_bytes` in ' +
-    '.delphi-config.json if this model is known to accept larger requests.'
+    `Prompt for expert "${expert}" is ${bytes} bytes, over the ${maxBytes} byte budget. `
+    + 'The review will continue — the seats can read the repository themselves, so a larger '
+    + 'prompt costs time, not correctness. '
+    + 'To quiet this warning, either narrow the review range (fewer commits or files, or exclude '
+    + 'vendored/lockfile content) or raise the seat\'s `max_prompt_bytes` in .delphi-config.json.'
   );
 }
 
@@ -688,6 +723,9 @@ async function callModelAPI(providerConfig, model, systemPrompt, userPrompt, opt
 
 function buildReviewOutput(verdict, args, provenance) {
   const parsed = parseExpertVerdict(verdict);
+  // Spread an object the CALLER built. No conditional here: lizard scores `?:`
+  // and `&&` as branches, and this function sits at its CCN ceiling.
+  const budgetNote = { ...provenance.budgetNote };
   const output = {
     expert_id: { architecture: 'A', technical: 'B', feasibility: 'C' }[args.expert],
     expert_role: args.expert,
@@ -701,6 +739,7 @@ function buildReviewOutput(verdict, args, provenance) {
     channel: provenance.channel,
     round: args.round,
     mode: args.mode,
+    ...provenance.budgetNote,
   };
   if (!parsed.valid) {
     return { ...output, result_type: 'delphi_expert_error', error: true, message: parsed.message };
@@ -885,20 +924,18 @@ function preparePrompt(args, expertConfig) {
     maxBytes: resolvePromptBudgetBytes(expertConfig),
   });
   if (!budget.ok) {
+    // #901: WARN, do not refuse. The hard stop was defending a gateway ceiling
+    // that no longer exists (3 MB measured OK, 2026-12-03) and a blindness the
+    // read tools removed. Whether to pay for a large review is the operator's
+    // call, and they have the context this code does not.
+    //
+    // The signal still goes to BOTH channels on purpose: stderr is what a human
+    // reads, and the structured `budget_warning` field is what an orchestrator
+    // can act on without parsing prose.
     const message = describePromptBudgetFailure({ ...budget, expert: args.expert });
-    console.error(`[delphi-review] ERROR: ${message}`);
-    console.log(JSON.stringify({
-      error: true,
-      error_type: 'prompt_budget_exceeded',
-      expert_role: args.expert,
-      message,
-      bytes: budget.bytes,
-      max_bytes: budget.maxBytes,
-      retryable: false,
-    }));
-    process.exit(1);
+    console.error(`[delphi-review] WARNING: ${message}`);
   }
-  return { systemPrompt, userPrompt, budget, seatCalibration };
+  return { systemPrompt, userPrompt, budget, seatCalibration, budgetNote: budgetNoteFor(budget) };
 }
 
 // ── Main execution ─────────────────────────────────────────────────────
@@ -910,7 +947,7 @@ async function main() {
 
   const { expertConfig, provider } = resolveSeat(config, args.expert);
 
-  const { systemPrompt, userPrompt, budget, seatCalibration } = preparePrompt(args, expertConfig);
+  const { systemPrompt, userPrompt, budget, seatCalibration, budgetNote } = preparePrompt(args, expertConfig);
 
   // Call API with retry; one schema-restating retry recovers malformed JSON
   // without ever faking a verdict (#414 REQ-5).
@@ -939,6 +976,7 @@ async function main() {
     provider: expertConfig.provider,
     requested_model: expertConfig.model,
     resolved_model: outcome.resolved_model,
+    budgetNote,
     // This runner only ever reaches an external provider; local/offline
     // fallbacks are recorded by a different path (#423).
     channel: 'external',
@@ -966,6 +1004,7 @@ if (require.main !== module) {
     DEFAULT_TIMEOUT_MS,
     resolvePromptBudgetBytes,
     checkPromptBudget,
+  budgetNoteFor,
     describePromptBudgetFailure,
     DEFAULT_PROMPT_BUDGET_BYTES,
     resolveSeatCalibration,

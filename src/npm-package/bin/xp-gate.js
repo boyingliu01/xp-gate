@@ -144,36 +144,60 @@ function runAlignmentViaNpx(runnerPath, specPath, testDirs, outputPath, jsonMode
   return result.status === 0 ? 0 : 1;
 }
 
-async function runAlignmentCheck(subargs) {
-  const specIdx = subargs.indexOf('--spec');
-  const specPath = specIdx >= 0 ? subargs[specIdx + 1] : path.join(process.cwd(), 'specification.yaml');
+/**
+ * Parse check-alignment's flags.
+ *
+ * Extracted from runAlignmentCheck, which measured 63 lines against a 50-line
+ * rule. The flags are one independent question; the injection guard and the
+ * loader dance are two more.
+ *
+ * @param {string[]} subargs
+ * @returns {{specPath: string, testDirs: string[]|undefined, outputPath: string|undefined, jsonMode: boolean}}
+ */
+function parseAlignmentArgs(subargs) {
+  const pick = (flag) => {
+    const i = subargs.indexOf(flag);
+    return i >= 0 ? subargs[i + 1] : undefined;
+  };
+  const testsValue = pick('--tests');
+  return {
+    specPath: pick('--spec') ?? path.join(process.cwd(), 'specification.yaml'),
+    testDirs: testsValue === undefined ? undefined : [testsValue],
+    outputPath: pick('--output'),
+    jsonMode: subargs.includes('--json'),
+  };
+}
 
-  const testsIdx = subargs.indexOf('--tests');
-  const testDirs = testsIdx >= 0 ? [subargs[testsIdx + 1]] : undefined;
-
-  const outputIdx = subargs.indexOf('--output');
-  const outputPath = outputIdx >= 0 ? subargs[outputIdx + 1] : undefined;
-
-  const jsonMode = subargs.includes('--json');
-
-  // Injection guard (#392-#6) runs BEFORE any launcher, including the
-  // in-process fast path: a metachar path must be refused identically on both
-  // platforms (Delphi walkthrough R1, MJ-02 — behavioral, not shape-only).
-  for (const value of [specPath, ...(testDirs || []), outputPath].filter(v => v !== undefined)) {
+/**
+ * Refuse a path containing a shell metacharacter (#392-#6 / Delphi R1 MJ-02).
+ *
+ * Runs BEFORE any launcher, including the in-process fast path, so both
+ * platforms refuse identically. Behavioural, not shape-only.
+ *
+ * @param {{specPath: string, testDirs?: string[], outputPath?: string}} args
+ * @returns {1|null} exit code when refused
+ */
+function refuseUnsafeAlignmentPath({ specPath, testDirs, outputPath }) {
+  for (const value of [specPath, ...(testDirs || []), outputPath].filter((v) => v !== undefined)) {
     const unsafe = firstUnsafeArg([value]);
     if (unsafe) {
       console.error(`check-alignment: refusing path containing a shell metacharacter: ${unsafe}`);
       return 1;
     }
   }
+  return null;
+}
+
+async function runAlignmentCheck(subargs) {
+  const args = parseAlignmentArgs(subargs);
+  const refused = refuseUnsafeAlignmentPath(args);
+  if (refused !== null) return refused;
 
   const runnerPath = path.join(__dirname, '..', 'lib', 'check-alignment-runner.cjs');
 
-  // #894: the runner is referenced by PATH, so a packaging mistake turns this
-  // command into a bare ERR_MODULE_NOT_FOUND stack trace -- which shipped in every
-  // published version before 0.41.10. A gate that cannot start must say so in the
-  // same voice as the others: what is missing, and what the operator can do about
-  // it. "Cannot find module" from inside a tsx loader names neither.
+  // #894: the runner is referenced by PATH, so a packaging mistake turned this
+  // command into a bare ERR_MODULE_NOT_FOUND stack trace, shipped in every
+  // version before 0.41.10. A gate that cannot start must say what is missing.
   if (!require('node:fs').existsSync(runnerPath)) {
     console.error('❌ BLOCKED - check-alignment: the alignment runner is missing from this install.');
     console.error(`   Expected: ${runnerPath}`);
@@ -182,19 +206,13 @@ async function runAlignmentCheck(subargs) {
     return 1;
   }
 
-  // Primary: run the engine in-process via tsx/cjs (fast path, works in-repo
-  // where tsx is a devDependency). Fall back to `npx -y tsx` when tsx is not
-  // resolvable, which happens in the published global install (the package
-  // ships zero runtime deps per the zero-install contract). npx self-provisions
-  // tsx on demand, so the published command stays functional without adding a dep.
+  // Primary: run the engine in-process via tsx/cjs (fast path, works in-repo).
+  // Fall back to `npx -y tsx` when tsx is not resolvable, which is the published
+  // global install (the package ships zero runtime deps).
   //
-  // The try guards ONLY the tsx loader's module-load step. The engine call sits
-  // outside it: an engine-level failure is a real bug that must surface, not be
-  // silently swallowed and misattributed to "tsx unavailable" by the fallback.
-  // Delphi walkthrough R2 CI-02: require('../lib/test-alignment.ts') also needs
-  // the loader, so it belongs INSIDE the guard — if the .ts file itself cannot
-  // load, the npx fallback re-attempts it under a provisioned tsx instead of
-  // crashing with an unhandled exception. Engine EXECUTION stays outside.
+  // The try guards ONLY the module-LOAD step. The engine call sits outside it: an
+  // engine-level failure is a real bug that must surface, not be misattributed to
+  // "tsx unavailable" (Delphi R2 CI-02).
   let runFullAlignment;
   try {
     require('tsx/cjs');
@@ -203,9 +221,9 @@ async function runAlignmentCheck(subargs) {
     if (!err || (err.code !== 'MODULE_NOT_FOUND' && !/Cannot find module/.test(String(err && err.message)))) {
       throw err;
     }
-    return runAlignmentViaNpx(runnerPath, specPath, testDirs, outputPath, jsonMode);
+    return runAlignmentViaNpx(runnerPath, args.specPath, args.testDirs, args.outputPath, args.jsonMode);
   }
-  return runAlignmentInProcess(specPath, testDirs, outputPath, jsonMode, runFullAlignment);
+  return runAlignmentInProcess(args.specPath, args.testDirs, args.outputPath, args.jsonMode, runFullAlignment);
 }
 
 const COMMANDS = {

@@ -556,9 +556,37 @@ function bodyFromDeclaration(lines, name) {
 function bodyNearRow(lines, { from, name, mentionOnly }) {
   for (let k = from; k >= 0 && k >= from - DECL_LOOKBACK; k--) {
     const hit = bodyAtOffset(lines, k, { name, from, mentionOnly });
-    if (hit) return hit;
+    // #900: reject a span that ends BEFORE the row it was looked up for.
+    //
+    // That span is a different function by construction -- a body containing line
+    // `from` cannot end above it. Reproduced on a818bee0: `on('data', (c) =>
+    // {...})` on line 1031 and `on('end', () => {` on 1032; locating the latter
+    // returned 1029-1030, TWO functions back, and verifyRowCcn then recomputed
+    // its CCN from that code -- reporting 1 where lizard measured 2, with
+    // `corrected: true`, so a wrong number looked verified.
+    //
+    // Narrow ON PURPOSE. An earlier attempt also required `start <= from`, and
+    // that rejected the enclosing-block spans the locator legitimately returns
+    // for rows inside them, turning ~14 correct locations into new violations.
+    // This check only refuses the one shape that is provably not the row's body.
+    if (endsAtOrAfter(hit, from)) return hit;
   }
   return null;
+}
+
+/**
+ * Whether a located span ends at or after the row it was looked up for (#900).
+ *
+ * Its own function so `bodyNearRow` keeps the CCN it was recorded with: the
+ * comparison inline raised it from 4 to 5 and tripped the ratchet. That is the
+ * ratchet doing its job -- the condition is real, so it gets a name.
+ *
+ * @param {{start: number, end: number}|null} hit
+ * @param {number} from 0-based row index
+ * @returns {boolean}
+ */
+function endsAtOrAfter(hit, from) {
+  return Boolean(hit) && hit.end >= from;
 }
 
 /**
