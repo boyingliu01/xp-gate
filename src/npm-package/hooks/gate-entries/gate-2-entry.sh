@@ -90,7 +90,15 @@ EOF_CHANGED
   # a normal scan. The `no_files` branch below cannot catch it: that branch is only
   # reached after jscpd RUNS, and with no argument it runs for minutes before
   # saying anything. Deciding here keeps the cost proportional to the change.
-  if [ -z "${JSCPD_SCAN_FILES// /}" ]; then
+  #
+  # Counted, not string-matched. This list became an ARRAY so a path containing
+  # spaces survives intact; `${JSCPD_SCAN_FILES// /}` on an array expands only
+  # ELEMENT 0, so it answers "empty" whenever the first entry is blank -- and a
+  # blank first entry with real files behind it would skip the scan entirely,
+  # silently turning "not checked" into a SKIP. The loop above filters blanks
+  # today, which is the only reason that form happened to work; counting the
+  # elements does not depend on that invariant holding forever.
+  if [ "${#JSCPD_SCAN_FILES[@]}" -eq 0 ]; then
     echo "⏭️  SKIPPED - Duplicate code (no changed file is in jscpd's format set)"
     echo "   Decided BEFORE the scan: with no path argument jscpd scans the whole tree."
     GATE_2_STATUS="SKIP"

@@ -104,11 +104,30 @@ assert_paths() {
   assert_paths "src/含 空格.ts" "src/单引号'文件.ts" "src/[literal].ts"
 }
 
-@test "AC-GATE2-EMPTY-ARGV-04: an empty TypeScript scan list remains nounset-safe" {
+@test "AC-GATE2-EMPTY-ARGV-04: an empty scan list SKIPs before jscpd runs" {
+  # This case used to assert that an empty list still invoked jscpd with only
+  # --config. Upstream 0eee399d made that impossible on purpose: with no path
+  # argument jscpd defaults to scanning the WHOLE TREE, and a commit touching
+  # only package.json was measured running for 7+ minutes against a 6-7 second
+  # baseline. The gate now decides from the file list before the scan.
+  #
+  # The invariant this case exists for is unchanged -- an empty list must not
+  # break under nounset -- but the observable outcome is now "jscpd never ran",
+  # so asserting a jscpd argv would pin behaviour that was deliberately removed.
   printf '{"ignore":[]}' > "$WORK/jscpd.conf.json"
   run run_gate2 typescript ""
   [ "$status" -eq 0 ]
-  assert_paths --config "$WORK/jscpd.conf.json"
+  # No jscpd invocation at all: the argv file the stub writes must not exist.
+  [ ! -s "$ARGS_FILE" ] || {
+    echo "jscpd was invoked on an empty scan list; it would scan the whole tree"
+    od -An -tx1c "$ARGS_FILE"
+    return 1
+  }
+  # The audit line is recorded by pre-commit AFTER gate_2_run returns, so it is
+  # not observable from this harness. What IS observable -- and what the audit is
+  # built from -- is the SKIP status plus its reason, so assert those instead.
+  [[ "$output" == *"SKIPPED"* ]]
+  [[ "$output" == *"no changed file is in jscpd's format set"* ]]
 }
 
 @test "AC-GATE2-EMPTY-ARGV-05: TypeScript keeps guarded empty-array expansions" {
