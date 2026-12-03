@@ -7613,6 +7613,29 @@ specification:
           test_type: unit
 
     # ============================================================
+    # REQ-901: 超限评审是警告，不是拒绝
+    # ============================================================
+    - id: REQ-901
+      description: 评审 payload 超过席位预算时警告并继续，因为席位可自行读取仓库
+      priority: normal
+      acceptance_criteria:
+        - id: AC-901-01
+          criteria: 超预算的 prompt 被报告为警告
+          test_type: unit
+        - id: AC-901-02
+          criteria: 警告给出实测字节数、预算上限与消除方式
+          test_type: unit
+        - id: AC-901-03
+          criteria: 断言超预算不再声明「拒绝发送」
+          test_type: unit
+        - id: AC-901-04
+          criteria: 反空转——预算内的 prompt 不产生警告
+          test_type: unit
+        - id: AC-901-05
+          criteria: 预算仍按 UTF-8 字节而非字符计数
+          test_type: unit
+
+    # ============================================================
     # REQ-750: 认知复杂度需要独立第二基线，不与 CCN 混用
     # ============================================================
     - id: REQ-750
