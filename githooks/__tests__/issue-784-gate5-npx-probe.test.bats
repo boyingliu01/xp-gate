@@ -33,6 +33,8 @@
 #
 # ASCII only.
 
+bats_require_minimum_version 1.5.0
+
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   # #798: Gate 5's vitest BRANCHES moved to gate-entries/gate-5-entry.sh, but the
@@ -78,6 +80,7 @@ _call_run_node_bin() {
   "
 }
 
+
 @test "AC-NPX-PROBE-05: --probe returns 127 without reaching npx" {
   # node_modules/vitest exists but vitest.mjs does not: the un-probed form fell
   # through to npx, which downloads the package just to answer "--version".
@@ -88,7 +91,7 @@ _call_run_node_bin() {
     export NPX_LOG='$NPX_LOG'
     export PROJECT_ROOT='$WORK'
     cd '$WORK'
-    eval \"\$(awk '/^if ! declare -F run_node_bin/,/^fi\$/' '$HOOK')\"
+    eval \"\$(awk '/^if ! declare -F run_node_bin/,/^fi\$/' '$HOOK_RUNTIME')\"
     run_node_bin --probe vitest vitest/vitest.mjs --version
   "
   run grep -c 'npx' "$NPX_LOG"
@@ -101,7 +104,7 @@ _call_run_node_bin() {
     export NPX_LOG='$NPX_LOG'
     export PROJECT_ROOT='$WORK'
     cd '$WORK'
-    eval \"\$(awk '/^if ! declare -F run_node_bin/,/^fi\$/' '$HOOK')\"
+    eval \"\$(awk '/^if ! declare -F run_node_bin/,/^fi\$/' '$HOOK_RUNTIME')\"
     run_node_bin --probe vitest vitest/vitest.mjs --version
   "
   [[ "$output" != *"vitest/5.1.0 stub"* ]]

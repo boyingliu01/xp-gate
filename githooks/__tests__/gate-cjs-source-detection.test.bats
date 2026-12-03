@@ -166,6 +166,18 @@ teardown() {
   rm -rf "$TEST_DIR"
 }
 
+# Exercise Gate 5c itself. Running the whole hook let earlier gates reject the
+# fixture before the annotation check, which made these regressions unobservable.
+run_gate5c_alignment() {
+  local changed="$1"
+  run bash -c '
+    cd "$1" || exit 1
+    CHANGED_FILES="$2"
+    source "$3/lib/gate-5c-alignment.sh"
+    gate_5c_alignment
+  ' _ "$TEST_DIR" "$changed" "$SOURCE_GITHOOKS"
+}
+
 # ── Gate MW: .cjs/.mjs are source, not documentation ─────────────────
 
 @test "push containing only .cjs is NOT classified as documentation-only" {
@@ -200,27 +212,25 @@ teardown() {
 # ── Gate 5c: annotation regex covers .test.cjs ───────────────────────
 
 @test "Gate 5c blocks @test REQ-BOGUS inside a staged .test.cjs" {
-  # Gate 5c degrades to SKIP without jq (repo convention), so the check is
-  # unobservable there rather than passing vacuously.
-  command -v jq >/dev/null 2>&1 || skip "jq not installed — Gate 5c skips by design"
   setup_commit_fixture
   mkdir -p scripts
   printf '/**\n * @test REQ-BOGUS\n */\nconst { test } = require("node:test");\ntest("t", () => {});\n' > scripts/tool.test.cjs
   git add scripts/tool.test.cjs
 
-  run bash -c "SKIP_VERSION_CHECK=1 bash .git/hooks/pre-commit"
+  run_gate5c_alignment "scripts/tool.test.cjs"
+  [ "$status" -ne 0 ]
   [[ "$output" =~ "Gate 5c" ]]
   [[ "$output" =~ "REQ ID not found" ]]
 }
 
 @test "Gate 5c harness self-check: .test.ts with REQ-BOGUS still blocks" {
-  command -v jq >/dev/null 2>&1 || skip "jq not installed — Gate 5c skips by design"
   setup_commit_fixture
   mkdir -p src
   printf '/**\n * @test REQ-BOGUS\n */\nexport const t = () => {};\n' > src/tool.test.ts
   git add src/tool.test.ts
 
-  run bash -c "SKIP_VERSION_CHECK=1 bash .git/hooks/pre-commit"
+  run_gate5c_alignment "src/tool.test.ts"
+  [ "$status" -ne 0 ]
   [[ "$output" =~ "Gate 5c" ]]
   [[ "$output" =~ "REQ ID not found" ]]
 }

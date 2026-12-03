@@ -31,10 +31,12 @@ setup() {
     MIRROR="$REPO_ROOT/src/npm-package/hooks/pre-commit"
 }
 
-# 把 `$(git ... || echo X)` 这种形态找出来。git 命令在失败前可能已经写过
-# stdout，任何 `|| echo` 都会把回退值追加到已有输出之后。
+# 把会进入 JSON 报告 branch/commit 字段的 `$(git ... || echo X)` 形态找出来。
+# 报告根目录等非序列化字段也使用 git 回退，但它们不会污染 JSON 字符串，不能
+# 因为同样的 shell 形态而误报。
 find_or_echo_git_capture() {
-    grep -nE '\$\(git [^)]*\|\| echo' "$1" || true
+    grep -nE '\$\(git [^)]*\|\| echo' "$1" \
+        | grep -E '(^|[[:space:]])(CURRENT_BRANCH|BRANCH|COMMIT_HASH)=|"(branch|commit)"[[:space:]]*:' || true
 }
 
 @test "AC-711-01: report fields are never built with \$(git ... || echo ...)" {

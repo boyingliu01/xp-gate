@@ -37,6 +37,7 @@ HOOK_ADAPTER_TIERS=(
   'adapter_flat|ADAPTER_DIR|{name}.sh'
   'adapter_nested|ADAPTER_DIR|adapters/{name}.sh'
   'project_nested|PROJECT_GITHOOKS|adapters/{name}.sh'
+  'script_flat|SCRIPT_DIR|{name}.sh'
   'script_nested|SCRIPT_DIR|adapters/{name}.sh'
 )
 

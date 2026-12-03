@@ -142,8 +142,11 @@ EOF
 </project>
 EOF
   load_gate
+  gate13_maven_probe_available() { return 0; }
+  gate13_maven_lint_effective() { return 0; }
   run gate13_maven_injection_reliable pom.xml
   [ "$status" -eq 0 ]
+  [ -z "$output" ]
 }
 
 @test "AC-004-02: an unreliable injection degrades to warn-only with a prominent banner" {
@@ -225,11 +228,11 @@ EOF
 
 # ------------------------------------------------------ no Java at all
 
-@test "REQ-004: no Java sources staged means the Java stage is a no-op SKIP" {
-  # SKIP, not PASS. The gate says so at the return site: answering PASS made the
-  # arm claim a clean result it never computed. "Evaluated nothing" and "evaluated
-  # and found nothing" are the two things this codebase spends most of its
-  # warnings keeping apart.
+@test "REQ-004: no Java sources staged yields SKIP, never a claimed PASS" {
+  # SKIP, not PASS: the arm evaluated nothing, and answering PASS made it claim
+  # a clean result it never computed (see the GATE13_SKIP note in the gate; the
+  # C/C++ arm and the declared-check path are pinned to 4 by the short-circuit
+  # and capability suites).
   load_gate
   run gate13_run_java_analysis
   [ "$status" -eq "$GATE13_SKIP" ]

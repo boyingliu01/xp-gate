@@ -109,15 +109,18 @@ resolver_warn_log() {
 
 # --- AC-507-02-04: effective threshold reaches the gate-3 audit output ---
 @test "AC-507-02-04: gate-3 audit record carries the effective threshold" {
-  # The invariant: the record_gate_audit call for gate-3 must carry
-  # `ccn_threshold=<effective value>` in its detail argument, using the RESOLVED
-  # threshold variable. It previously also pinned the issue-count argument to the
-  # exact spelling "${CC_WARNINGS:-0}", which broke when that argument became
-  # "$CC_ISSUES" and a trailing "$GATE_3_DETAIL" was appended — both correct
-  # changes. Assert the audit line's SHAPE, not its exact text.
-  local line
-  line=$(grep -E '^record_gate_audit "gate-3" "complexity"' "$REPO_ROOT/githooks/gate-3.sh")
-  [ -n "$line" ] || {
+  # The resolved threshold is first folded into _g3_audit_detail, and that
+  # complete detail string is what the final audit call forwards. Assert both
+  # links so the value can neither be hardcoded nor dropped before journaling.
+  local detail_line audit_line
+  detail_line=$(grep -F '_g3_audit_detail="ccn_threshold=${CCN_THRESHOLD:-5}"' "$REPO_ROOT/githooks/gate-3.sh")
+  [ -n "$detail_line" ] || {
+    echo "gate-3.sh does not seed _g3_audit_detail from the resolved CCN_THRESHOLD"
+    return 1
+  }
+
+  audit_line=$(grep -E '^record_gate_audit "gate-3" "complexity"' "$REPO_ROOT/githooks/gate-3.sh")
+  [ -n "$audit_line" ] || {
     echo "gate-3.sh no longer writes a record_gate_audit line for gate-3/complexity"
     return 1
   }

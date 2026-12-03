@@ -25,19 +25,32 @@ setup() {
   mkdir -p "$TEST_DIR/empty-hooks"
   git config core.hooksPath "$TEST_DIR/empty-hooks"
 
-  # On this machine `python3` resolves to the Microsoft Store alias stub: it
-  # exits 0 having done nothing, so a `python3 -c "import yaml"` probe looks
-  # successful while the YAML branch silently validates nothing. That is #793's
-  # family, not this issue's subject, so the fixture puts the REAL interpreter
-  # first on PATH and lets the YAML branch actually run.
-  local real_python
-  real_python="$(command -v python 2>/dev/null || true)"
-  if [ -n "$real_python" ]; then
-    mkdir -p "$TEST_DIR/bin"
-    ln -sf "$real_python" "$TEST_DIR/bin/python3"
-    PATH="$TEST_DIR/bin:$PATH"
-    export PATH
+  # The YAML branch only runs when an interpreter exists, and the gate accepts
+  # either name. Meet the gate where it looks: if `python` exists but `python3`
+  # does not (the CI image ships only `python`), put `python3` on PATH like any
+  # user would. On Windows `python3` is the Store alias stub instead -- it exits
+  # 0 having done nothing, so `python3 -c "import yaml"` looks healthy while
+  # nothing is validated (the #793 family); there `python3` is replaced by the
+  # real interpreter.
+  local have_cmd
+  have_cmd="$(command -v python3 2>/dev/null || true)"
+  if [ -n "$have_cmd" ] && ! "$have_cmd" -c "import yaml" >/dev/null 2>&1; then
+    have_cmd=""
   fi
+  if [ -z "$have_cmd" ]; then
+    local real_python
+    real_python="$(command -v python 2>/dev/null || true)"
+    if [ -n "$real_python" ]; then
+      mkdir -p "$TEST_DIR/bin"
+      ln -sf "$real_python" "$TEST_DIR/bin/python3"
+      PATH="$TEST_DIR/bin:$PATH"
+      export PATH
+    fi
+  fi
+  command -v python3 >/dev/null 2>&1 ||
+    skip "no python3 with PyYAML: gate-12 skips the YAML branch, so this contract cannot be exercised"
+  python3 -c "import yaml" >/dev/null 2>&1 ||
+    skip "python3 lacks PyYAML: gate-12 skips the YAML branch, so this contract cannot be exercised"
 
   echo "init" > README.md
   git add README.md

@@ -83,6 +83,26 @@ teardown() {
   }
 }
 
+# AC-G5-NOTESTS-02: the conventional location counts, not just the file-name
+# suffix. Kotlin projects keep tests under src/test/kotlin as `FooTest.kt`, so
+# `tests/test_sample.kt` is named unlike a class test but sits in a test tree:
+# treating it as "no tests" skipped the coverage floor for a repo that has tests.
+@test "AC-G5-NOTESTS-02: a test source in a test directory is not reported as testless" {
+  mkdir -p "$WORK/proj/tests"
+  printf 'fun main() {}\n' > "$WORK/proj/main.kt"
+  printf 'fun test() {}\n' > "$WORK/proj/tests/test_sample.kt"
+
+  cd "$WORK/proj" || return 1
+  # shellcheck source=/dev/null
+  source "$WORK/helper.sh"
+  run _gate5_language_has_tests kotlin
+  [ "$status" -eq 0 ] || {
+    echo "tests/test_sample.kt sits in a test tree, yet kotlin was reported as testless"
+    echo "-> coverage would be silently skipped for a repo that does have tests"
+    return 1
+  }
+}
+
 # AC-G5-NOTESTS-03: an unknown language must keep the old fail-closed behaviour,
 # so adding this helper cannot widen the skip surface.
 @test "AC-G5-NOTESTS-03: an unknown language is assumed to have tests" {
@@ -105,7 +125,7 @@ teardown() {
     echo "the no-tests branch does not set GATE_5_STATUS=SKIP"
     return 1
   }
-  grep -q 'GATE_5_DETAIL="${CURRENT_LANG}: no test sources' "$GATE5" || {
+  grep -q 'xp_gate_detail_append GATE_5_DETAIL "${CURRENT_LANG}: no test sources' "$GATE5" || {
     echo "the no-tests branch does not record why it skipped"
     return 1
   }

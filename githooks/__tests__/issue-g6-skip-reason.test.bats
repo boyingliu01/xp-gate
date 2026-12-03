@@ -124,19 +124,10 @@ setup() {
   local n
   for n in $(grep -n 'SKIPPED - Architecture' "$GATE6" | cut -d: -f1); do
     if [ "$n" -ge "$start" ] && [ "$n" -le "$end" ]; then continue; fi
-    # Look at the arm's own body. The window was 4 lines, which is enough for
-    # `echo` + `GATE_6_DETAIL=`, but the "not configured for" arm carries eight
-    # lines of explanation between the two -- the measurement behind the append,
-    # which is the only record of why it appends instead of assigning. The window
-    # is 8 because the code it has to reach is 8 lines below the message.
-    local last=$((n + 8)); [ "$last" -gt "$total" ] && last=$total
-    # Two ways to record the reason, and the arm at "not configured for" uses the
-    # SECOND: `xp_gate_detail_append GATE_6_DETAIL ...` appends per language instead
-    # of overwriting, because languages are walked in config order and the last one
-    # to have nothing used to erase the reason of the one that had a detector. The
-    # assertion only recognised the assignment form, so a correctly-reasoned arm
-    # was reported as reasonless.
-    if ! sed -n "${n},${last}p" "$GATE6" | grep -qE 'GATE_6_DETAIL=|xp_gate_detail_append[[:space:]]+GATE_6_DETAIL'; then
+    # Look at the arm's own body: the next 12 lines must set a detail, either
+    # directly or through the shared append helper.
+    local last=$((n + 12)); [ "$last" -gt "$total" ] && last=$total
+    if ! sed -n "${n},${last}p" "$GATE6" | grep -qE 'GATE_6_DETAIL=|xp_gate_detail_append GATE_6_DETAIL'; then
       bad="$bad $n"
     fi
   done

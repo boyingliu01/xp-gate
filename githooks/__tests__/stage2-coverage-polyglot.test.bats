@@ -38,10 +38,43 @@ extract_stage2_harness() {
   local lang="$1"
   shift
   local harness="$TEST_DIR/stage2-coverage.sh"
+  local body="$TEST_DIR/stage2-body.sh"
+
+  # #798 put a second `case "$CURRENT_LANG"` in Stage 1. Anchor on Stage 2's
+  # COVERAGE_ENFORCED initializer, then take exactly that case through its own
+  # esac and epilogue. Starting at the first case in the file silently exercised
+  # Stage 1 instead of the coverage contract these cases claim to pin.
+  awk '
+    /^  COVERAGE_ENFORCED=false$/ { stage2 = 1; next }
+    stage2 && /^  case "\$CURRENT_LANG" in$/ { capture = 1 }
+    saw_esac && /^  done  # end for CURRENT_LANG \(Stage 2 coverage\)$/ { exit }
+    capture { print }
+    capture && /^  esac$/ { saw_esac = 1 }
+  ' "$HOOK_PATH" > "$body"
+
+  [ -s "$body" ] || { echo "Stage 2 extraction is empty" >&2; return 91; }
+  [ "$(grep -c '^  case "\$CURRENT_LANG" in$' "$body")" -eq 1 ] || {
+    echo "Stage 2 extraction does not contain exactly one language case" >&2
+    return 92
+  }
+  [ "$(grep -c '^  esac$' "$body")" -eq 1 ] || {
+    echo "Stage 2 extraction does not contain exactly one esac" >&2
+    return 92
+  }
+  grep -q 'COVERAGE_ENFORCED' "$body" || {
+    echo "Stage 2 extraction lost the coverage body" >&2
+    return 93
+  }
+  bash -n "$body" || {
+    echo "Stage 2 extraction is not valid shell" >&2
+    return 94
+  }
 
   {
     printf '%s\n' '#!/usr/bin/env bash'
     printf '%s\n' 'set -o pipefail'
+    printf 'source %q\n' "$HOOK_PATH"
+    printf '%s\n' 'GATE_5_COVERAGE_EVIDENCE=true'
     printf '%s\n' "CURRENT_LANG=$lang"
     printf '%s\n' 'COV_EXIT=0'
     printf '%s\n' 'COVERAGE_ENFORCED=false'
@@ -52,18 +85,19 @@ extract_stage2_harness() {
     # BLOCK assertion below into a pass.
     printf '%s
 ' 'stage2_arm() {'
-    sed -n '/^  case "$CURRENT_LANG" in$/,/^  echo "✅ PASSED - Coverage check completed."$/p' "$HOOK_PATH"
+    cat "$body"
     printf '%s
 ' '}'
     printf '%s
 ' 'stage2_arm'
   } > "$harness"
+  bash -n "$harness" || return 95
   chmod +x "$harness"
   printf '%s\n' "$harness"
 }
 
 @test "IaC Stage 2 does not borrow the TypeScript coverage report" {
-  harness=$(extract_stage2_harness iac)
+  harness=$(extract_stage2_harness iac) || return 1
 
   run bash "$harness"
 
@@ -81,7 +115,9 @@ extract_stage2_harness() {
   # kotlin stands in for "a language with no dedicated Stage 2 branch". It used
   # to be java here, but java now has its own JaCoCo branch, so it no longer
   # exercises the generic '*' path.
-  harness=$(extract_stage2_harness kotlin 'CHANGED_TEST_FILE_COUNT=25')
+  mkdir -p tests
+  : > tests/test_sample.kt
+  harness=$(extract_stage2_harness kotlin 'CHANGED_TEST_FILE_COUNT=25') || return 1
 
   run bash "$harness"
 
@@ -90,7 +126,7 @@ extract_stage2_harness() {
 }
 
 @test "TypeScript Stage 2 blocks low coverage after a full suite run" {
-  harness=$(extract_stage2_harness typescript 'CHANGED_TEST_FILE_COUNT=25')
+  harness=$(extract_stage2_harness typescript 'CHANGED_TEST_FILE_COUNT=25') || return 1
 
   run bash "$harness"
 
@@ -99,7 +135,9 @@ extract_stage2_harness() {
 }
 
 @test "generic language Stage 2 warns when PARTIAL_TEST_RUN is set" {
-  harness=$(extract_stage2_harness kotlin 'PARTIAL_TEST_RUN=true')
+  mkdir -p tests
+  : > tests/test_sample.kt
+  harness=$(extract_stage2_harness kotlin 'PARTIAL_TEST_RUN=true') || return 1
 
   run bash "$harness"
 
@@ -109,7 +147,9 @@ extract_stage2_harness() {
 }
 
 @test "generic language Stage 2 still blocks low coverage on a full test run" {
-  harness=$(extract_stage2_harness kotlin)
+  mkdir -p tests
+  : > tests/test_sample.kt
+  harness=$(extract_stage2_harness kotlin) || return 1
 
   run bash "$harness"
 
@@ -119,7 +159,9 @@ extract_stage2_harness() {
 
 @test "generic language Stage 2 passes coverage at or above 80 percent" {
   write_ts_coverage 85
-  harness=$(extract_stage2_harness kotlin)
+  mkdir -p tests
+  : > tests/test_sample.kt
+  harness=$(extract_stage2_harness kotlin) || return 1
 
   run bash "$harness"
 

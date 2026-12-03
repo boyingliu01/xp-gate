@@ -54,6 +54,14 @@ load_gate() {
   source "$GATE"
 }
 
+# These Maven-verdict cases follow the full production path, which now PROVES
+# -Xlint took effect with one javac probe (#659). Without a JDK the honest
+# answer is DEGRADED, so a PASS/FAIL expectation cannot be measured here; the
+# degraded outcome has its own case below.
+require_jdk() {
+  command -v javac >/dev/null 2>&1 || skip "no javac on PATH; the -Xlint probe cannot run"
+}
+
 # ===========================================================================
 # CI-01 — the Maven path must PARSE warnings, not trust the exit code.
 # ===========================================================================
@@ -135,6 +143,45 @@ EOF
   load_gate
   run gate13_run_java_analysis
   [ "$status" -eq "$GATE13_PASS" ]
+}
+
+@test "CI-01: without javac the clean pom is DEGRADED, never PASS" {
+  # The other half of the CI-01 contract: javac's exit code cannot be trusted
+  # when the lint injection was never proven to take effect. With javac masked
+  # to 127, Maven succeeding must still yield WARN -- this is the case that keeps
+  # the guarantee measured on machines with no JDK.
+  cat > bin/mvn <<'EOF'
+#!/usr/bin/env bash
+echo "[INFO] BUILD SUCCESS"
+exit 0
+EOF
+  chmod +x bin/mvn
+  mkdir -p shadow
+  printf '#!/usr/bin/env bash
+exit 127
+' > shadow/javac
+  chmod +x shadow/javac
+  # Mask javac only; keep git and the rest of the machine's PATH available.
+  _orig_path="$PATH"
+  export PATH="$TEST_DIR/shadow:$TEST_DIR/bin:$PATH"
+
+  mkdir -p src/main/java/com/x
+  echo 'package com.x; public class Clean { }' > src/main/java/com/x/Clean.java
+  cat > pom.xml <<'EOF'
+<project>
+  <build><plugins><plugin>
+    <artifactId>maven-compiler-plugin</artifactId>
+    <version>3.13.0</version>
+  </plugin></plugins></build>
+</project>
+EOF
+  git add -A >/dev/null 2>&1
+
+  load_gate
+  run gate13_run_java_analysis
+  export PATH="$_orig_path"
+  [ "$status" -ne "$GATE13_PASS" ]
+  [[ "$output" == *DEGRADED* ]]
 }
 
 @test "CI-01/Gradle: gradle output is captured too, and -q is not passed" {

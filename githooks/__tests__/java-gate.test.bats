@@ -53,15 +53,28 @@ setup() {
   #     ⏭️  SKIPPED - Architecture validation (.architecture-skip exemption)
   # Adding it scopes each case to the gate it is actually about.
   : > .architecture-skip
+  # The engine cases assert on the hook's own verdict vocabulary, so each decides
+  # for itself what is reachable: the "no engine" case strips the analysis tools
+  # from PATH, the "engine configured" case puts replacement stubs on it, and the
+  # rest inherit. Without the reset, a case that prepended a tool directory left
+  # it on PATH for every later case in the same file.
+  JAVA_GATE_BASE_PATH="$PATH"
+  export JAVA_GATE_BASE_PATH
+
   # Keep the injected hook support tree out of the staged set, so the adapter
   # only ever sees the fixture's own project files.
   cat >> .git/info/exclude <<'EOF'
+stub-bin/
 pre-commit
 adapter-common.sh
 hook-module-resolution.sh
 .architecture-skip
 lib/
 adapters/
+plugins/
+gate-driver.sh
+gate-registry.sh
+gate-entries/
 EOF
 }
 
@@ -92,6 +105,39 @@ public class App {
     }
 }
 EOF
+  # Gate 5 pairs every source file with a test and BLOCKs a source without one
+  # before Gate 1's Java verdict is ever observed.
+  cat > src/main/java/com/test/AppTest.java <<'EOF'
+package com.test;
+
+/** Fixture companion for App. */
+public class AppTest {
+}
+EOF
+}
+
+# Run the fixture hook with no Java static-analysis engine reachable, so what the
+# hook prints is its own "nothing could run" verdict and not the host's engines.
+#
+# This SHADOWS the engines instead of rebuilding PATH from scratch. An earlier
+# version kept only a hand-picked tool list and prepended it, which broke on
+# Windows: git there shells out to MSYS helpers (and prints "Top-level not
+# found"), so `git diff --cached` returned nothing and the hook concluded "no
+# code files changed" -- Gate 1 never reached the adapter, and the case failed
+# for a reason that had nothing to do with Java. Shadowing leaves the real PATH
+# intact (git, coreutils, MSYS all present) and only makes `command -v <engine>`
+# resolve to a stub that reports itself as not installed.
+run_isolated_pre_commit() {
+  local shadow="$TEST_DIR/stub-bin/shadow" tool
+  mkdir -p "$shadow"
+  for tool in wc-java-lint checkstyle pmd spotbugs simian lizard; do
+    printf '#!/usr/bin/env bash\nexit 127\n' > "$shadow/$tool"
+    chmod +x "$shadow/$tool"
+  done
+  # Isolated HOME for the same reason as the legacy-engine cases: the adapter
+  # tiers prefer the machine's global install (~/.config/xp-gate/adapters) over
+  # the fixture's own copy, and a PATH-only isolation cannot reach that tier.
+  HOME="$TEST_DIR/home" PATH="$shadow:$JAVA_GATE_BASE_PATH" run ./pre-commit
 }
 
 # -----------------------------------------------------------------------------
@@ -210,7 +256,7 @@ EOF
   add_java_source
   git add .
 
-  run ./pre-commit
+  run_isolated_pre_commit
   echo "$output"
 
   # The adapter must reach a Java static-analysis VERDICT. Assert the verdict
@@ -274,9 +320,24 @@ EOF
   add_java_source
   git add .
 
-  run ./pre-commit
+  # A configured engine must still be SELECTED and its verdict still reach the
+  # adapter. Using one that answers here (rather than reaching for the host's
+  # copies, whose behaviour is not this case's subject) keeps the assertion
+  # about engine selection instead of about whichever engines happen to be
+  # installed.
+  cat > src/wc-java-lint <<'STUB'
+#!/usr/bin/env bash
+echo '[]'
+exit 0
+STUB
+  chmod +x src/wc-java-lint
+  PATH="$TEST_DIR/src:$JAVA_GATE_BASE_PATH" run ./pre-commit
   echo "$output"
 
+  [[ "$output" == *"wc-java-lint"* ]] || {
+    echo "the configured lint plugin made the adapter skip its engine selection"
+    return 1
+  }
   # Same verdict-vocabulary assertion as the case above: naming the plugins in
   # pom.xml must neither break engine selection nor substitute for it.
   local got_verdict=false
@@ -486,6 +547,7 @@ EOF
     <version>1.0.0</version>
 </project>
 EOF
+  add_java_source
 
   git add .
   
@@ -495,6 +557,133 @@ EOF
   # Should fail with environment error
   [ "$status" -ne 0 ]
   [[ "$output" == *"ENVIRONMENT ERROR"* ]] || [[ "$output" == *"mvn"* ]] || [[ "$output" == *"Maven"* ]]
+}
+
+# -----------------------------------------------------------------------------
+# Test: An installed-but-broken legacy engine is reported as an environment
+# problem, not as a code violation
+#
+# checkstyle can be on PATH and still be unrunnable (wrapper script without a
+# JRE behind it). run_legacy_analysis treated any non-zero exit as "found
+# violations" and BLOCKed the commit with no clue that the tool never ran, and
+# the exit code leaked into the p3c pipeline that follows. Both are the same
+# defect: an engine that could not execute is not evidence about the code.
+# -----------------------------------------------------------------------------
+@test "Unrunnable legacy engine reports environment reason, not violations" {
+  ADAPTER_UNDER_TEST="${BATS_TEST_DIRNAME}/../adapters/java.sh"
+  # No pom.xml / gradle file: the p3c and whalecloud phases are build-tool
+  # driven, so they stay out of the evidence under test. What is asserted is
+  # the legacy chain itself, driven through the same function the hook's
+  # gate-1 arm calls. (run_isolated_pre_commit's HOME/PATH isolation applies as
+  # well, since the later cases drive the adapter directly too.)
+  add_java_source
+
+  # A checkstyle that is present but cannot start its JVM: the shape a user
+  # with a launcher script but no JRE gets. It used to be counted as a
+  # violation and BLOCKed the commit (#507 AC-507-01-03).
+  mkdir -p stub-bin
+  cat > stub-bin/checkstyle << 'EOF'
+#!/usr/bin/env bash
+echo "$0: line 14: exec: java: not found" >&2
+exit 127
+EOF
+  cat > stub-bin/pmd << 'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+  chmod +x stub-bin/checkstyle stub-bin/pmd
+  cat >> .git/info/exclude << 'EOF'
+stub-bin/
+EOF
+
+  git add .
+
+  # Isolated HOME: the adapter tiers prefer the machine's global install
+  # (~/.config/xp-gate/adapters) over the fixture's own copy, so without it
+  # this case would assert against whatever version is installed on the host.
+  # The adapter is driven directly instead of through ./pre-commit because
+  # later gates fail for reasons unrelated to the verdict under test.
+  (
+    set +e
+    cd "$TEST_DIR" || exit 90
+    export HOME="$TEST_DIR/home"
+    export PATH="$TEST_DIR/stub-bin:$PATH"
+    # shellcheck source=/dev/null
+    source "$ADAPTER_UNDER_TEST"
+    # The primary engine SHORT-CIRCUITS the legacy chain and its discovery
+    # probes `command -v`, which a stub cannot hide. On a host that has
+    # wc-java-lint (this developer machine does, CI does not) the primary
+    # engine graded the file and the legacy path under test never ran -- so
+    # the case measured the wrong engine and only went red where the tool is
+    # installed. Define it as absent, exactly as the sibling case below does.
+    wc_java_lint_bin() { return 1; }
+    run_static_analysis
+    echo "VERDICT:$?"
+  ) > "$TEST_DIR/g1.out" 2>&1
+
+  output="$(cat "$TEST_DIR/g1.out")"
+  [[ "$output" != *"legacy Java analysis found violations"* ]]
+  [[ "$output" == *"legacy engine checkstyle cannot run"* ]]
+  [[ "$output" == *"XP_G1_REASON: legacy engine checkstyle cannot run"* ]]
+  [[ "$output" == *"VERDICT:3"* ]]
+}
+
+# -----------------------------------------------------------------------------
+# Test: A legacy engine that reports violations still BLOCKs
+#
+# The "cannot run" downgrade above must not swallow real verdicts.
+# -----------------------------------------------------------------------------
+@test "Legacy engine reporting violations still blocks" {
+  ADAPTER_UNDER_TEST="${BATS_TEST_DIRNAME}/../adapters/java.sh"
+  cat > build.gradle << 'EOF'
+plugins {
+    id 'java'
+}
+EOF
+  add_java_source
+
+  # Only checkstyle's verdict is under test; the run below defines the primary
+  # engine as not installed so the legacy chain is the one being exercised.
+  mkdir -p stub-bin
+  cat > stub-bin/checkstyle <<'EOF'
+#!/usr/bin/env bash
+echo "[WARN] App.java:4: Missing a Javadoc comment."
+exit 1
+EOF
+  chmod +x stub-bin/checkstyle
+  cat >> .git/info/exclude <<'EOF'
+stub-bin/
+EOF
+
+  git add .
+
+  # pmd is left on PATH when present, so stub it too: only checkstyle's verdict
+  # should be under test.
+  cat > stub-bin/pmd <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+  chmod +x stub-bin/pmd
+
+  # wc-java-lint SHORT-CIRCUITS the legacy chain and its discovery probes
+  # `command -v`, which cannot be hidden by a stub, so this case runs the
+  # legacy chain where the primary engine is DEFINED as not installed.
+  (
+    set +e
+    cd "$TEST_DIR" || exit 90
+    export HOME="$TEST_DIR/home"
+    export PATH="$TEST_DIR/stub-bin:$PATH"
+    # shellcheck source=/dev/null
+    source "$ADAPTER_UNDER_TEST"
+    wc_java_lint_bin() { return 1; }
+    run_static_analysis
+    echo "VERDICT:$?"
+  ) > "$TEST_DIR/g1.out" 2>&1
+
+  output="$(cat "$TEST_DIR/g1.out")"
+  [[ "$output" == *"legacy Java analysis found violations"* ]]
+  [[ "$output" != *"XP_G1_REASON: legacy engine"* ]]
+  [[ "$output" == *"VERDICT:1"* ]]
 }
 
 # -----------------------------------------------------------------------------
@@ -521,3 +710,4 @@ EOF
   [ "$status" -ne 0 ]
   [[ "$output" == *"ENVIRONMENT ERROR"* ]] || [[ "$output" == *"gradle"* ]] || [[ "$output" == *"Gradle"* ]]
 }
+

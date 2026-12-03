@@ -111,27 +111,57 @@
 # toolchain keeps the old fail-closed behaviour rather than gaining a new skip.
 _gate5_language_has_tests() {
   local lang="$1"
-  local pattern
+  local pattern ext
   case "$lang" in
-    csharp)               pattern='*.Tests.csproj' ;;
-    java)                 pattern='*Test.java' ;;
-    kotlin)               pattern='*Test.kt' ;;
-    go)                   pattern='*_test.go' ;;
-    python)               pattern='test_*.py' ;;
-    php)                  pattern='*Test.php' ;;
-    cpp|c)                pattern='test_*.cpp' ;;
-    dart|flutter)         pattern='*_test.dart' ;;
-    ruby)                 pattern='*_spec.rb' ;;
-    rust)                 pattern='*.rs' ;;
+    csharp)               pattern='*.Tests.csproj';   ext='.cs' ;;
+    java)                 pattern='*Test.java';       ext='.java' ;;
+    kotlin)               pattern='*Test.kt';         ext='.kt' ;;
+    go)                   pattern='*_test.go';        ext='.go' ;;
+    python)               pattern='test_*.py';        ext='.py' ;;
+    php)                  pattern='*Test.php';        ext='.php' ;;
+    cpp|c)                pattern='test_*.cpp';       ext='.cpp' ;;
+    dart|flutter)         pattern='*_test.dart';      ext='.dart' ;;
+    ruby)                 pattern='*_spec.rb';        ext='.rb' ;;
+    rust)                 pattern='*.rs';             ext='.rs' ;;
     *)                    return 0 ;;
   esac
   # A language with a known convention: report "no tests" only on positive proof
   # that the find completed AND matched nothing. `find` failing to run is not
   # evidence of absence.
+  #
+  # Both the naming convention AND the conventional test tree count. Maven and
+  # Gradle keep sources under src/test/<lang> regardless of what they are
+  # called, and suites like tests/test_sample.kt are named for their subject,
+  # not with a Test suffix. Looking only at the suffix answered "no tests" for
+  # projects that plainly have them, which SKIPped the coverage floor.
   local found
   found=$(find . -name "$pattern" \
             -not -path './node_modules/*' -not -path './.git/*' \
             -print -quit 2>/dev/null) || return 0
+  if [ -z "$found" ]; then
+    found=$(find . -name "*${ext}" -path '*/src/test/*' \
+              -not -path './node_modules/*' -not -path './.git/*' \
+              -not -path './vendor/*' -not -path './third_party/*' \
+              -not -path '*/build/*' -not -path '*/target/*' \
+              -print -quit 2>/dev/null) || return 0
+  fi
+  if [ -z "$found" ]; then
+    # Anchored to ./tests/, not '*/tests/*': an unanchored match also fires on
+    # vendor/<pkg>/tests/, third_party/ and build output, which would answer
+    # "this project has tests" from a dependency's tree and defeat the
+    # fail-closed coverage floor this probe exists to protect.
+    #
+    # `find` exits 1 when ./tests does not exist, and that is the COMMON case
+    # here -- so this call must NOT reuse the `|| return 0` idiom. That idiom
+    # means "the find could not run, so do not conclude absence"; here a
+    # missing ./tests IS positive proof of absence, and returning 0 on it
+    # reported a testless project as having tests (the exact inversion this
+    # helper exists to prevent). Guard the directory instead, so the find only
+    # runs when there is something to search.
+    if [ -d ./tests ]; then
+      found=$(find ./tests -name "*${ext}" -print -quit 2>/dev/null) || return 0
+    fi
+  fi
   [ -n "$found" ]
 }
 

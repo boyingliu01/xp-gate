@@ -87,6 +87,7 @@ HARNESS
 @test "AC-806-G1a: Go with golangci-lint missing records SKIP, not PASS" {
   # The defect, reproduced verbatim before the fix: the skip message printed and
   # GATE_1_STATUS stayed at its initial PASS.
+  cd "$FIXTURE" || return 1
   printf 'package main\n\nfunc main() {}\n' > main.go
   printf 'module demo\n\ngo 1.21\n' > go.mod
   run_gate_1 "go" "main.go" \
@@ -98,6 +99,7 @@ HARNESS
 }
 
 @test "AC-806-G1a: Python with ruff missing records SKIP, not PASS" {
+  cd "$FIXTURE" || return 1
   printf 'def f():\n    return 1\n' > a.py
   run_gate_1 "python" "a.py" \
     'command() { if [ "$1" = "-v" ] && [ "$2" = "ruff" ]; then return 1; fi; builtin command "$@"; }'
@@ -110,6 +112,7 @@ HARNESS
 @test "AC-806-G1a: a language with no adapter records SKIP, not PASS" {
   # The generic `*)` fallthrough: resolve_adapter_path returns nothing (stubbed
   # above), so the gate announces "no specific checks" and must say so.
+  cd "$FIXTURE" || return 1
   printf 'x\n' > a.rb
   run_gate_1 "ruby" "a.rb"
 
@@ -120,6 +123,7 @@ HARNESS
 
 @test "AC-806-G1a anti-vacuity: a passing check still records PASS" {
   # Guards the lazy fix "always set SKIP", which would make the gate useless.
+  cd "$FIXTURE" || return 1
   printf 'def f():\n    return 1\n' > a.py
   run_gate_1 "python" "a.py" \
     'command() { if [ "$1" = "-v" ] && [ "$2" = "ruff" ]; then return 1; fi; builtin command "$@"; }'
@@ -139,6 +143,7 @@ HARNESS
   printf '{"compilerOptions":{"strict":true}}\n' > tsconfig.json
   printf '{"linter":{"enabled":true}}\n' > biome.json
   printf 'const x = 1;\n' > a.ts
+  cd "$FIXTURE" || return 1
   printf 'import os\n\ndef f():\n    return 1\n' > a.py
 
   # biome resolves but exits 127, which the arm reads as "not installed".
@@ -174,6 +179,7 @@ HARNESS
   printf '{"compilerOptions":{"strict":true}}\n' > tsconfig.json
   printf '{"linter":{"enabled":true}}\n' > biome.json
   printf 'const x = 1;\n' > a.ts
+  cd "$FIXTURE" || return 1
   printf 'import os\nimport sys\n\ndef f():\n    return 1\n' > a.py
 
   # ruff is stubbed to REPORT A VIOLATION, for the same reason as the test above:

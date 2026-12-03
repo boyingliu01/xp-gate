@@ -18,7 +18,9 @@
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   PRE_COMMIT="$REPO_ROOT/githooks/gate-entries/gate-1-entry.sh"
+  GATE10_ENTRY="$REPO_ROOT/githooks/gate-entries/gate-10-entry.sh"
   GATE10="$REPO_ROOT/githooks/gate-10.sh"
+  CLASSIFIER="$REPO_ROOT/githooks/lib/file-classifier.sh"
   PS_ADAPTER="$REPO_ROOT/githooks/adapters/powershell.sh"
 }
 
@@ -40,9 +42,9 @@ setup() {
   grep -qE '^    powershell\)' "$PRE_COMMIT"
   # That arm must speak the XP_G1_REASON protocol like the java arm does.
   local arm
-  arm=$(awk '/^    powershell\)/,/^      ;;/' "$PRE_COMMIT")
+  arm=$(awk '/^    powershell\)/,/^    ;;/' "$PRE_COMMIT")
   echo "$arm" | grep -q 'XP_G1_REASON'
-  echo "$arm" | grep -q 'GATE_1_STATUS="WARN"'
+  echo "$arm" | grep -q 'xp_gate_status_escalate GATE_1_STATUS "WARN"'
 }
 
 @test "finding 2: an engine-missing verdict WARNs instead of passing" {
@@ -63,17 +65,20 @@ setup() {
 
 @test "finding 3: Gate 10's caller predicate recognises PowerShell files" {
   local predicate
-  predicate=$(grep -n 'any_changed_files_match "\\\.(ts|tsx' "$PRE_COMMIT" | tail -1)
+  predicate=$(grep -n 'any_changed_files_match "\\\.(ts|tsx' "$GATE10_ENTRY" | tail -1)
   [ -n "$predicate" ]
   [[ "$predicate" == *"ps1"* ]]
 }
 
 @test "finding 3: gate-10.sh scans PowerShell files with semgrep" {
+  [ -f "$GATE10" ]
+  [ -f "$CLASSIFIER" ]
   local line
-  line=$(grep -n 'SEMGREP_FILES=' "$GATE10")
+  line=$(grep -n 'SEMGREP_FILES=.*xp_gate_source_exts semgrep' "$GATE10")
   [ -n "$line" ]
-  [[ "$line" == *"ps1"* ]]
-  [[ "$line" == *"psm1"* ]]
+  # The gate consumes the shared classifier; the PowerShell extensions must be
+  # present in that classifier's Semgrep family, not duplicated at the call site.
+  grep -q '^XP_GATE_SEMGREP_EXTS=.*ps1|psm1' "$CLASSIFIER"
 }
 
 @test "finding 4: engine detection probes standard Windows install paths" {

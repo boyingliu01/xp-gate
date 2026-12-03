@@ -26,6 +26,10 @@
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
+  # The packaged copies live outside githooks/, so their own directory is not a
+  # complete gate runtime. Point every copy at the canonical hook library tree.
+  GATE_DIR="$REPO_ROOT/githooks"
+  export GATE_DIR
   GATE="$REPO_ROOT/githooks/gate-10.sh"
   # The shipped mirrors, NOT the adapters/ paths. Both
   # `githooks/adapters/gate-*.sh` (.gitignore:89) and `src/npm-package/adapters/`

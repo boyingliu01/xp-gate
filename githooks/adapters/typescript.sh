@@ -81,12 +81,15 @@ _run_local_tool() {
 # was asked to detect.
 compiler_check_command() {
   [ -f tsconfig.json ] || return 0
+  # --skipLibCheck matches Gate 1's typecheck (lib/typecheck.sh): without it a
+  # third-party .d.ts shipped with a TS version newer than the project's is a
+  # hard Gate 13 BLOCK on a file the project does not own.
   if [ -x node_modules/.bin/tsc ]; then
-    printf "%s" "node_modules/.bin/tsc --noEmit"
+    printf "%s" "node_modules/.bin/tsc --noEmit --skipLibCheck"
     return 0
   fi
   if command -v tsc >/dev/null 2>&1; then
-    printf "%s" "tsc --noEmit"
+    printf "%s" "tsc --noEmit --skipLibCheck"
     return 0
   fi
   # A tsconfig with no tsc anywhere: say nothing, so the gate reports SKIP
