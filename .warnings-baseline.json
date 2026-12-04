@@ -34,5 +34,9 @@
   "scripts/ccn-report.cjs": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-02T08:04:28.603Z"
+  },
+  "plugins/dsh/src/index.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-04T01:58:55.362Z"
   }
 }

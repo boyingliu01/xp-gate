@@ -504,7 +504,15 @@ function validateCoverage(evidence, changedPaths) {
   // (it stops an unreviewed FILE) and not a proof.
   const reviewed = evidence.reviewed_paths;
   if (!Array.isArray(reviewed)) {
-    fail('reviewed_paths must be an array of the paths this walkthrough read.');
+    // #902: the message must name a remedy that EXISTS. Before the writer emitted
+    // this field, the only actionable statement was "regenerate the evidence", and
+    // regenerating produced the same document without it -- so the advice looped.
+    fail(
+      'reviewed_paths must be an array of the paths this walkthrough read. '
+      + 'Regenerate the walkthrough with `reviewedPaths` set to the files the review '
+      + 'covered (the delphi-review tool takes it as a parameter); listing every changed '
+      + 'path instead defeats the coverage check.',
+    );
   }
   // BOTH sides normalised. Stripping `./` from `reviewed_paths` only meant a genuine
   // `./src/x.ts` in the evidence failed to match git's `src/x.ts`, so a covered file was

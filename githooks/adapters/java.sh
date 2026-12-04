@@ -740,12 +740,51 @@ _run_maven_tests() {
     echo "     ℹ️  Java selective run — $targets"
     mvn test jacoco:report -q -Dtest="$targets" \
       -Dsurefire.failIfNoSpecifiedTests=false \
-      -DfailIfNoTests=false 2>&1 | tail -10
+      -DfailIfNoTests=false "${JACOCO_ASCII_ARGS[@]+"${JACOCO_ASCII_ARGS[@]}"}" 2>&1 | tail -10
   else
-    mvn test jacoco:report -q 2>&1 | tail -10
+    mvn test jacoco:report -q "${JACOCO_ASCII_ARGS[@]+"${JACOCO_ASCII_ARGS[@]}"}" 2>&1 | tail -10
   fi
   return "${PIPESTATUS[0]}"
 }
+
+# #703: the JaCoCo agent silently writes NOTHING when the build path contains
+# non-ASCII characters (measured on zh-CN Windows at D:\projects\SQL审计工具).
+# Maven then prints
+#
+#     [INFO] Skipping JaCoCo execution due to missing execution data file
+#
+# and exits 0, so "the build passed" and "coverage was never measured" are the
+# same output. Re-running `mvn verify` cannot help -- it takes the same path.
+#
+# The fix is to move the DATA FILE out of the non-ASCII tree, not to ask the user
+# to re-run. `destFile` is what the agent writes and `dataFile` is what the report
+# reads, so both are set, and both point at the SAME per-module name: sharing one
+# file across modules would merge their execution data and make the percentage
+# meaningless (the issue calls this out explicitly).
+#
+# Only when the path is non-ASCII: on a normal path the default
+# `target/jacoco.exec` keeps working, and changing it would move the file every
+# user's tooling expects to find.
+JACOCO_ASCII_ARGS=()
+if printf '%s' "$PWD" | LC_ALL=C grep -q '[^ -~]'; then
+  JACOCO_ASCII_DIR="${TMPDIR:-/tmp}/xp-gate-jacoco-$$"
+  if mkdir -p "$JACOCO_ASCII_DIR" 2>/dev/null; then
+    # `${project.artifactId}` is interpolated by Maven per module, which is what
+    # keeps multi-module projects from colliding on one file. A module whose
+    # artifactId itself is non-ASCII is the remaining edge; it is reported rather
+    # than silently skipped.
+    JACOCO_ASCII_ARGS=(
+      "-Djacoco.destFile=${JACOCO_ASCII_DIR}/\${project.artifactId}.exec"
+      "-Djacoco.dataFile=${JACOCO_ASCII_DIR}/\${project.artifactId}.exec"
+    )
+    trap 'rm -rf "$JACOCO_ASCII_DIR"' EXIT
+    echo "     ℹ️  Build path contains non-ASCII characters — JaCoCo data is being written to"
+    echo "        ${JACOCO_ASCII_DIR} so the agent does not silently skip it (#703)."
+  else
+    echo "     ⚠️  Build path contains non-ASCII characters and ${JACOCO_ASCII_DIR} could not be"
+    echo "        created; JaCoCo will likely write no execution data and coverage cannot be measured."
+  fi
+fi
 
 # Run the Gradle suite, optionally filtered with repeated --tests flags.
 #

@@ -1,6 +1,6 @@
 # SRC/MUTATION KNOWLEDGE BASE
 
-Mutation testing for pre-push **Gate M** (plus Gate M2's test-layer helper,
+Mutation testing for pre-push **Gate M** (plus the test-layer helper
 consumed by `src/mock-policy/`). Multi-language: one runner per engine, driven
 by the same incremental changed-files contract.
 
@@ -54,10 +54,14 @@ paying to mutate the mutator.
 
 ## TRAPS
 
-**Gate M2 is not here.** It is implemented inline in `githooks/pre-push`
-(regex-counted mock keywords). Only `detectTestLayer` lives in this module and is
-shared with `src/mock-policy/gate-m3.ts` — keep that export stable, or the two
-gates start disagreeing about what a file is.
+**There is no "Gate M2".** Mock-density scanning is a SUB-STEP of Gate 5
+(`gate-5-entry.sh`, advisory at 30%), not a pre-push gate — and it does not live
+here. Several documents used to name a pre-push "Gate M2"; nothing in
+`githooks/gate-registry.sh` ever matched it, and the copy it described was removed.
+
+Only `detectTestLayer` lives in this module, and its consumer is
+`src/mock-policy/gate-m3.ts` (Gate ML). Keep that export stable, or the two
+modules start disagreeing about what a file is.
 
 **On main/master, Gate M still runs** — only the Delphi code-walkthrough
 validator is skipped. Do not read "pushing to main" as "mutation did not happen".

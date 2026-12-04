@@ -227,6 +227,20 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
 
+      # #731: the C# branch of Gate 1 and Gate 5 checks `command -v dotnet` and
+      # warns "not available" when it is missing -- which it always was on the
+      # runner. So the branch EXISTED (#717 added it) and never executed: CI was
+      # green because nothing ran, not because nothing failed.
+      #
+      # Installed unconditionally rather than keyed on the detected language: the
+      # language is computed in the `setup` job, and wiring needs.setup.outputs
+      # into a step condition is one more place for the two to disagree. A cached
+      # SDK install is a few seconds against a job that already takes minutes.
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
       - name: Restore cached dependencies
         uses: actions/cache/restore@v3
         with:

@@ -209,6 +209,7 @@ async function writeWalkthroughEvidence(
   cwd: string,
   cfg: ResolvedDelphiConfig,
   outcome: ReviewOutcome,
+  reviewedPaths: readonly string[] | undefined,
 ): Promise<string> {
   try {
     const lastRound = outcome.rounds[outcome.rounds.length - 1]
@@ -227,6 +228,7 @@ async function writeWalkthroughEvidence(
       baseUrl: cfg.baseUrl,
       consensusRatio: outcome.finalRatio,
       findings: ledgerForEvidence(outcome),
+      reviewedPaths,
     })
     const target = join(cwd, EVIDENCE_FILE)
     await writeFile(target, `${JSON.stringify(evidence, null, 2)}\n`, "utf8")
@@ -244,6 +246,8 @@ interface ReviewRequest {
   readonly resolveApiKey: ApiKeyResolver
   readonly signal: AbortSignal | undefined
   readonly writeEvidence: boolean
+  /** Paths this review read; required for Gate MW coverage (#902). */
+  readonly reviewedPaths: readonly string[] | undefined
   /** Seats from the settings page; empty means "read .delphi-config.json". */
   readonly settings: DelphiSettingsLayer | undefined
 }
@@ -380,12 +384,12 @@ export function formatPluginFooter(provider: string, described: string): string 
 }
 
 async function runDelphiReview(subject: string, request: ReviewRequest): Promise<string> {
-  const { addressed, cwd, resolveApiKey, signal, writeEvidence } = request
+  const { addressed, cwd, resolveApiKey, signal, writeEvidence, reviewedPaths } = request
   try {
     const { options, provider, described, cfg } = await reviewOptions(request, resolveApiKey)
     const outcome = await runReview(options, subject, addressed, signal)
     const suffix = writeEvidence && cfg !== undefined
-      ? await writeWalkthroughEvidence(cwd, cfg, outcome)
+      ? await writeWalkthroughEvidence(cwd, cfg, outcome, reviewedPaths)
       : ""
     return `${formatOutcome(outcome)}\n\n${formatPluginFooter(provider, described)}${suffix}`
   } catch (e) {
@@ -397,11 +401,34 @@ async function runDelphiReview(subject: string, request: ReviewRequest): Promise
   }
 }
 
+/** Hoisted so `delphiReviewTool` stays inside the 50-line rule after #902 added a parameter. */
+const DELPHI_REVIEW_DESCRIPTION =
+  "Run a Delphi cross-review of a subject (a diff, a design, a spec) using three DISTINCT models from an external OpenAI-compatible provider. The seats come from the plugin's settings page (Plugins -> xp-gate -> Configure) when it holds any, otherwise from .delphi-config.json. Round 1 is anonymous and concurrent; later rounds feed back the aggregate until the approval ratio reaches the configured threshold (default 90%) or the round cap (default 5). Use this whenever a change needs independent multi-model review rather than a single model's opinion."
+
+/**
+ * The `reviewedPaths` parameter (#902), hoisted so `delphiReviewTool` stays inside
+ * the 50-line rule: the description carries the whole contract, and inlining it
+ * pushed the tool definition to 57 lines.
+ */
+/** The `writeEvidence` parameter, hoisted for the same length reason as below. */
+const WRITE_EVIDENCE_PARAM = {
+  type: "boolean",
+  description:
+    "Write .code-walkthrough-result.json for the Gate MW pre-push check. Off by default because it is a file side effect; requires an APPROVED review.",
+} as const
+
+const REVIEWED_PATHS_PARAM = {
+  type: "array",
+  items: { type: "string" },
+  description:
+    "Repository-relative paths this review actually read (#902). Gate MW requires this as a SUPERSET of the paths the push changes, so evidence written without it is rejected at push time. Pass the files you put into `subject` -- NOT every changed path, which would make the coverage check vacuously true.",
+} as const
+
 function delphiReviewTool(resolveApiKey: ApiKeyResolver, settings: DelphiSettingsLayer | undefined) {
   return defineTool({
     name: "delphi-review",
     description:
-      "Run a Delphi cross-review of a subject (a diff, a design, a spec) using three DISTINCT models from an external OpenAI-compatible provider. The seats come from the plugin's settings page (Plugins -> xp-gate -> Configure) when it holds any, otherwise from .delphi-config.json. Round 1 is anonymous and concurrent; later rounds feed back the aggregate until the approval ratio reaches the configured threshold (default 90%) or the round cap (default 5). Use this whenever a change needs independent multi-model review rather than a single model's opinion.",
+      DELPHI_REVIEW_DESCRIPTION,
     parameters: {
       subject: {
         type: "string",
@@ -422,11 +449,8 @@ function delphiReviewTool(resolveApiKey: ApiKeyResolver, settings: DelphiSetting
         type: "string",
         description: "Project root containing .delphi-config.json (defaults to the session cwd).",
       },
-      writeEvidence: {
-        type: "boolean",
-        description:
-          "Write .code-walkthrough-result.json for the Gate MW pre-push check. Off by default because it is a file side effect; requires an APPROVED review.",
-      },
+      writeEvidence: WRITE_EVIDENCE_PARAM,
+      reviewedPaths: REVIEWED_PATHS_PARAM,
     },
     output: {
       schema: { type: "string" },
@@ -442,6 +466,7 @@ function delphiReviewTool(resolveApiKey: ApiKeyResolver, settings: DelphiSetting
         resolveApiKey,
         signal: exec.signal,
         writeEvidence: args.writeEvidence ?? false,
+        reviewedPaths: args.reviewedPaths,
         settings,
       })
     },

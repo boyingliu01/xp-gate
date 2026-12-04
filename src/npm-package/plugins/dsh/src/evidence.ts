@@ -35,6 +35,11 @@ export interface WalkthroughEvidence {
    * matcher rather than a later one.
    */
   readonly findings?: readonly EvidenceFinding[]
+  /**
+   * Gate MW's coverage record (#902): the paths this walkthrough read. Checked as
+   * a SUPERSET of what the push changes; omitted when the caller cannot say.
+   */
+  readonly reviewed_paths?: readonly string[]
 }
 
 /** One ledger entry, flattened for the evidence file. */
@@ -78,6 +83,16 @@ export interface BuildEvidenceInput {
   readonly consensusRatio?: number
   /** The ledger to record, if the caller keeps one. Purely informational. */
   readonly findings?: readonly EvidenceFinding[]
+  /**
+   * The paths this review actually read (#902).
+   *
+   * Gate MW checks this as a SUPERSET of `git diff --name-only <commit>..HEAD`, so
+   * a value that lists every changed path unconditionally would make the check
+   * vacuously true -- the fail-open shape `validateCoverage` exists to prevent.
+   * Callers that cannot say what was read must pass `undefined`, and
+   * `buildEvidence` then REFUSES to write rather than inventing coverage.
+   */
+  readonly reviewedPaths?: readonly string[]
 }
 
 /** The validator requires exactly three seats. */
@@ -143,6 +158,7 @@ export function buildEvidence(input: BuildEvidenceInput): WalkthroughEvidence {
 
   const channel = evidenceChannel(input.baseUrl ?? "")
   const expires = new Date(input.now.getTime() + VALIDITY_MS)
+  const reviewedPaths = normaliseReviewedPaths(input.reviewedPaths)
 
   return {
     commit: input.head,
@@ -162,5 +178,31 @@ export function buildEvidence(input: BuildEvidenceInput): WalkthroughEvidence {
     // Absent when the caller has no ledger: an empty array would claim "nothing
     // was ever reported", which is a different fact from "nobody recorded it".
     ...(input.findings && input.findings.length > 0 ? { findings: input.findings } : {}),
+    ...(reviewedPaths.length > 0 ? { reviewed_paths: reviewedPaths } : {}),
   }
+}
+
+/**
+ * Validate and de-duplicate the reviewed path list (#902).
+ *
+ * Returns an empty array when the caller supplied nothing, which makes
+ * `buildEvidence` omit the field. The validator then fails the push with
+ * "reviewed_paths must be an array" -- the correct outcome: evidence that cannot
+ * say what it read is not evidence, and inventing a list would switch the coverage
+ * check off for every future push.
+ */
+function normaliseReviewedPaths(paths: readonly string[] | undefined): string[] {
+  if (!Array.isArray(paths)) return []
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const raw of paths) {
+    const path = String(raw).trim().replace(/\\/g, "/").replace(/^\.\//, "")
+    if (path === "" || path.startsWith("/") || path.split("/").includes("..")) {
+      throw new Error(`reviewed_paths entry "${raw}" must be a repository-relative path`)
+    }
+    if (seen.has(path)) continue
+    seen.add(path)
+    out.push(path)
+  }
+  return out
 }

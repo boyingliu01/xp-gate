@@ -1,5 +1,61 @@
 # Changelog
 
+## [0.41.73.0] - 2026-12-01
+
+**修一个门禁「说在工作、实际没工作」的阻塞缺陷，并做了一次全仓文档与代码的比对。**
+
+### 一、#902：Gate MW 要求一个没人能生成的字段
+
+校验器从 `302c7940` 起要求 `reviewed_paths`，**写入端从未产出它**——`plugins/dsh/src/evidence.ts`
+里根本没有这个字段。后果：
+
+> 任何带改动的功能分支推送都被拦截：「reviewed_paths must be an array」。
+
+更糟的是**门禁自己的测试掩盖了它**：测试用手工构造的证据 JSON（里面写了该字段）去喂校验器，
+于是证明了「校验器会接受一个实际上没人能生成的文件」。
+
+修复：
+- `buildEvidence` 接受 `reviewedPaths`，规范化（`./`、反斜杠）并去重；
+- 评审工具新增同名参数，把「这次实际读了哪些文件」传进来；
+- **不提供时省略字段，绝不编造**。填「所有改动路径」会让超集检查恒真，
+  正是 `validateCoverage` 存在的目的所在；
+- 校验器的报错改为指向真实可执行的补救（传 `reviewedPaths`），不再循环。
+
+端到端验证：写入端产出的证据能通过校验器；故意少填一个路径，会被
+「the walkthrough did not cover N changed path(s)」正确拒绝——检查没有被削弱。
+
+### 二、#703：JaCoCo 在非 ASCII 路径下静默不写数据
+
+`mvn` 打印 `Skipping JaCoCo execution due to missing execution data file` 后 **exit 0**，
+于是「构建通过」和「覆盖率从未被测量」是同一段输出。原有的诊断只告诉了用户原因，
+但补救建议（`mvn verify`）走的是同一条路径，照做无效。
+
+本次实现 issue 里的建议 3：**把数据文件移出非 ASCII 树**。
+`jacoco.destFile`（agent 写）与 `jacoco.dataFile`（report 读）指向同一 ASCII 临时路径，
+文件名按 `${project.artifactId}` 插值——**多模块不能共用一个文件**，否则执行数据被合并，
+百分比失去意义。ASCII 路径下完全不改动，保持用户工具链预期的 `target/jacoco.exec`。
+
+### 三、#731：CI 上的 C# 分支存在但从不执行
+
+Gate 1 的 C# 分支检查 `command -v dotnet`，runner 上永远没有，于是每次都走
+「not available」警告——**CI 是绿的，因为什么都没跑**。补上 `actions/setup-dotnet@v4`。
+
+### 四、文档与代码的全仓比对
+
+比对发现并修正的不一致：
+
+| 位置 | 原文 | 实际 |
+|---|---|---|
+| README ×3 | pre-commit **12 / 13** 道门禁（自相矛盾） | **16**（Gate 0-13 + 12b + 12c） |
+| README | pre-push **8** 道 | **5**（M / ML / UI / MW / S） |
+| README | Gate 4 = 14 条规则 × 9 语言 | **21 条 × 16 种** |
+| README | Gate 5 覆盖率 ≥80% | lines/statements **78%**、functions **84%**（见 `vitest.config.ts`） |
+| README | pre-push 有「Gate M2 (Mock Density)」 | **不存在**：只有测试文件，无实现，也没进 `gate-registry.sh` |
+| 14 个参考文档 | 引用 Gate M2 | mock density 其实是 **Gate 5b**（Gate 5 的子步骤） |
+
+README 与 `docs/CAPABILITIES.md` 已改为与代码一致；14 个引用 Gate M2 的参考文档
+（含 4 个插件的镜像）统一改正。历史记录（CHANGELOG、retro、已定稿的 plans）按约定不动。
+
 ## [0.41.72.0] - 2026-12-01
 
 **meta-gate 抓到了一个真实回退：语料从 4/4 掉到 3/4。**

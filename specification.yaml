@@ -7613,6 +7613,43 @@ specification:
           test_type: unit
 
     # ============================================================
+    # REQ-902: 证据写入端必须产出 reviewed_paths
+    # ============================================================
+    - id: REQ-902
+      description: Gate MW 要求的 reviewed_paths 必须由写入端产出，且不得用一个万能数组让检查恒真
+      priority: critical
+      acceptance_criteria:
+        - id: AC-902-01
+          criteria: 提供路径时写入规范化、去重后的 reviewed_paths
+          test_type: unit
+        - id: AC-902-02
+          criteria: 未提供时省略该字段，绝不编造覆盖率；空数组同样视为未提供
+          test_type: unit
+        - id: AC-902-03
+          criteria: 绝对路径与逃逸仓库的路径被拒绝
+          test_type: unit
+
+    # ============================================================
+    # REQ-703: JaCoCo 在非 ASCII 路径下不得静默不写数据
+    # ============================================================
+    - id: REQ-703
+      description: 非 ASCII 构建路径下把 JaCoCo 数据文件重定向到 ASCII 目录，按模块区分
+      priority: high
+      acceptance_criteria:
+        - id: AC-703-01
+          criteria: 非 ASCII 路径产生 ASCII 目录的数据文件重定向
+          test_type: integration
+        - id: AC-703-02
+          criteria: destFile 与 dataFile 指向同一文件
+          test_type: integration
+        - id: AC-703-03
+          criteria: 文件名包含按模块的 artifactId，避免多模块合并
+          test_type: integration
+        - id: AC-703-04
+          criteria: 反空转——ASCII 路径保持原样
+          test_type: integration
+
+    # ============================================================
     # REQ-900: 定位到的函数体必须覆盖被查询的行
     # ============================================================
     - id: REQ-900

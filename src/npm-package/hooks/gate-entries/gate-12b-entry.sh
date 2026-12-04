@@ -80,6 +80,14 @@ if [ -n "$MIRROR_STAGED" ] && printf '%s
         # mirror for it reported a BLOCK on every doc edit (harmless only because
         # GATE_FAILED was never read -- see below).
         */AGENTS.md) continue ;;
+        # Same reasoning for the other top-level `githooks/*.md` documents
+        # (QUALITY-GATES-CODE-OF-CONDUCT.md today). They are DOCUMENTATION: the
+        # sync ships the hook SUITE, and no .md file exists under
+        # src/npm-package/hooks/. The `githooks/*` catch-all below therefore
+        # produced a phantom mirror path, and editing such a document became
+        # un-committable. A .md file is never a hook artifact, so the blanket rule
+        # must not claim one.
+        githooks/*.md) continue ;;
         # `githooks/adapters/` mirrors to `src/npm-package/adapters/`, NOT under
         # `hooks/` -- that is what scripts/check-hook-mirror.sh declares (line 6)
         # and what sync-package-content.js writes. The blanket `githooks/*` rule

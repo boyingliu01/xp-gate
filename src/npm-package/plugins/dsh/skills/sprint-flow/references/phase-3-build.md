@@ -18,7 +18,7 @@
 |------|------|------|
 | Gate 5 | 单元测试 + 覆盖率 | 全部通过 + ≥80% 覆盖率 |
 | Gate 5a-BLOCK | 新增 .ts/.tsx 文件测试强制 | 新增 .ts/.tsx 文件无对应测试文件 → BLOCK；修改文件 → WARNING |
-| Gate M2 | Mock 密度检查 | 30% WARNING (Phase 1); 可配置 via `.mockpolicyrc` |
+| Gate 5b | Mock 密度检查（Gate 5 的一个子步骤） | 30% advisory，不阻断 |
 
 ---
 
@@ -350,12 +350,12 @@ tools: [Read, Grep, Glob]    # 只读 — 禁止 Write/Edit/Bash 写操作
 - **修改已有文件**仅触发 WARNING（不阻断）
 - **Escape valve**: 非 main/master 分支可设置 `SKIP_GATE_5A_BLOCK=1` 跳过阻断（仅 WARNING）
 
-### Gate M2: Mock 密度阈值调整
+### Gate 5b: Mock 密度阈值调整
 
 - Mock 密度阈值从 50% 降低至 **30%**
 - **Phase 1**: WARNING 模式（仅告警，不阻断）
 - **Phase 2**: 将在基线分析后启用 BLOCK 模式
-- 可通过 `.mockpolicyrc` 配置阈值和行为
+- Mock 密度的阈值写在 Gate 5 的 adapter 里；`.mockpolicyrc` 配置的是 **Gate ML（Mock 分层策略）**，不是本节
 
 ### Escape Valve
 

@@ -156,7 +156,7 @@ XP-Gate 历史上三次把没生效的东西当成生效了——#561（覆盖�
 | 1 | Code Quality | 静态分析 + Lint | tsc/ESLint/Ruff/shellcheck | **L2** | 语言适配器 `lint()` |
 | 2 | Duplicate Code | 重复代码检测 | jscpd/pylint | **L2** | `jscpd.conf.json` + 适配器 |
 | 3 | Cyclomatic Complexity | 圈复杂度（>5 警告，>10 阻断） | lizard / ccn-report | **L3** | `.ccn-baseline.json` 棘轮 `--check` |
-| 4 | Principles | Clean Code + SOLID（14 规则 × 9 语言） | 规则引擎 | **L2** | `.principlesrc` + `src/principles/` |
+| 4 | Principles | Clean Code + SOLID（21 条规则 × 16 种语言） | 规则引擎 | **L2** | `.principlesrc` + `src/principles/` |
 | 5 | Tests & Coverage | 单元测试 + 覆盖率 | vitest/pytest/go test | **L3** | `vitest.config.ts` thresholds（78/78/84/81）+ pre-commit `COVERAGE_THRESHOLD` |
 | 6 | Architecture + Boy Scout | 架构验证 + 童子军规则 | archlint + boy-scout.ts | **L3** | `.architecture-baseline.json` + `.warnings-baseline.json` |
 | 7 | IaC Security | checkov/hadolint/kube-score/tflint | 同上 | **L2** | 工具缺失 → SKIP（非阻断） |

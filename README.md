@@ -247,7 +247,7 @@ xp-gate init
 ```
 
 npm 包提供：
-- **Git Hooks**（pre-commit 12 道门禁 + pre-push 8 道门禁）— 每次提交/推送自动执行
+- **Git Hooks**（pre-commit 16 道门禁 + pre-push 5 道门禁）— 每次提交/推送自动执行
 - **CLI 管理命令**（doctor, baseline, audit, check-alignment 等 20+ 子命令）
 - **Skill 安装器**（`xp-gate install-skill` 从包内 `skills/<name>/` 全量复制，无需网络）
 
@@ -354,9 +354,11 @@ xp-gate sprint-status --watch
 
 ## 质量门禁详解
 
-每次 `git commit` 自动执行 13 道门禁 (Gate 0-12)，每次 `git push` 自动执行 8 道门禁：
+每次 `git commit` 自动执行 16 道门禁（Gate 0-13，含 12b/12c），每次 `git push` 自动执行 5 道门禁：
 
-### Pre-commit（13 道门禁）
+> 数字以 `xp-gate gate-list` / `xp-gate gate-capability` 为准，它们是生成的；本文手写，仅作概览。
+
+### Pre-commit（16 道门禁）
 
 | 门禁 | 检查内容 | 失败行为 |
 |------|---------|---------|
@@ -364,8 +366,8 @@ xp-gate sprint-status --watch
 | Gate 1 | 代码质量 (ESLint/Ruff/gofmt 等) | 阻断 |
 | Gate 2 | 重复代码 (jscpd, ≤5% 相似度) | 阻断 |
 | Gate 3 | 圈复杂度 (lizard, ≤5 警告, ≤10 阻断) | 警告/阻断 |
-| Gate 4 | Clean Code + SOLID (14 条规则 × 9 语言) | 阻断 |
-| Gate 5 | 单元测试 + 覆盖率 (≥80%) + 文件配对 (新 .ts/.tsx 必须有测试) | 阻断 |
+| Gate 4 | Clean Code + SOLID (21 条规则 × 16 种语言) | 阻断 |
+| Gate 5 | 单元测试 + 覆盖率 (阈值见 `vitest.config.ts`；当前 lines/statements 78%、functions 84%) + 文件配对 (新 .ts/.tsx 必须有测试) | 阻断 |
 | Gate 6 | 架构合规 + 童子军规则 (修改文件警告数不能增加) | 阻断 |
 | Gate 7 | IaC 安全扫描 (checkov/hadolint/kube-score/tflint) | 阻断 |
 | Gate 8 | 密钥扫描 (gitleaks) | 阻断 |
@@ -377,18 +379,18 @@ xp-gate sprint-status --watch
 
 > Gate 12 (File Hygiene) 仅对冲突标记和 YAML/JSON 语法错误阻断提交；其他问题（trailing whitespace, 缺少 EOF 换行）仅警告，不阻断。
 
-### Pre-push（8 道门禁）
+### Pre-push（5 道门禁）
 
 | 门禁 | 检查内容 | 失败行为 |
 |------|---------|---------|
-| Gate 10 | 构建完整性 (推送到远程前的最后编译检查) | 阻断 |
-| Gate M | 增量变异测试 (Stryker, TS, 默认 60%/关键路径 80%) | 阻断 |
-| Gate M-Python/Go/Java/Kotlin | 多语言变异测试（按项目语言自动选择） | 阻断 |
-| Gate M2 (Mock Density) | Mock 密度扫描 (≤30% 或带 `@mock-justified`) — **警告，不阻断** | 警告 |
-| Gate ML (Mock Layering) | Mock 分层策略 | 阻断 |
-| Gate UI | UI Sprint 质量门禁 (UI 相关变更时) | 阻断 |
-| Gate MW | 代码走查 (`.code-walkthrough-result.json` 必须存在且未过期) | 阻断 |
+| Gate M | 增量变异测试（按项目语言选择引擎：Stryker / mutmut / go-mutesting / PIT） | 阻断 |
+| Gate ML | Mock 分层策略 | 阻断 |
+| Gate UI | UI Sprint 质量门禁（UI 相关变更时） | 阻断 |
+| Gate MW | 代码走查（`.code-walkthrough-result.json` 必须存在、未过期且覆盖本次推送） | 阻断 |
 | Gate S | Sprint Flow 执行 | 阻断 |
+
+> Gate 10（构建完整性）在 **pre-commit** 中执行，不是 pre-push 的一部分。
+> 本表曾出现一个不存在的 "Gate M2 (Mock Density)"：仓库里只有它的测试文件，没有实现，也不在 `githooks/gate-registry.sh` 中。已移除。
 
 > **Pre-push 大小限制已移除**：AI 工作流产生大体积累积推送，文件数量不是质量信号。预推送门禁强制执行突变、模拟和代码走查，但不限制推送大小。
 
