@@ -245,13 +245,18 @@ describe('checkDocsDrift', () => {
     const readmePreCommit = '| Gate | Name |\n|------|------|\n| Gate 1 | Code Quality |';
     const agentsPreCommit = '| Gate | Name |\n|------|------|\n| 1 | Code Quality |';
 
-    // Pre-push: 2 M-gates in script (M, M2)
+    // Pre-push: 2 M-gates in script (M, M2).
+    //
+    // These are CODE lines, not comments. They used to be `# Gate M: ...` and the
+    // checker still passed, because it matched any line -- which is exactly the
+    // defect that broke a publish: a retired gate named only in a comment ("# M2
+    // ... was removed") was read as live, so removing its README row failed the
+    // release. The checker now strips comments first, so a fixture that expresses
+    // its gates as comments tests the old, wrong behaviour.
     const prePushContent = [
       '#!/bin/bash',
-      '# Gate M: Mutation Testing',
-      'echo "gate m"',
-      '# Gate M2: Mock Density',
-      'echo "gate m2"',
+      'echo "Gate M: Mutation Testing"',
+      'echo "Gate M2: Mock Density"',
     ].join('\n');
     writeScript(prePushPath, prePushContent);
 

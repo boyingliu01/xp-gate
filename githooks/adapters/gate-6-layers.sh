@@ -43,6 +43,11 @@ set -uo pipefail
 LAYER_CONFIG="${XP_GATE_LAYER_CONFIG:-architecture.yaml}"
 LAYER_BASELINE="${XP_GATE_LAYER_BASELINE:-.layer-baseline.json}"
 LAYER_SCAN_ROOT="${XP_GATE_LAYER_SCAN_ROOT:-.}"
+# stderr goes to a FILE, not to /dev/null: an awk syntax or runtime error yields
+# "no findings", and in this script no findings means "everything is compliant".
+# Swallowing it turned a broken scanner into a clean run.
+LAYER_SCAN_ERR="${TMPDIR:-/tmp}/xp-layer-scan-err.$$"
+trap 'rm -f "$LAYER_SCAN_ERR"' EXIT
 
 # ─── Output helpers ─────────────────────────────────────────────────────────
 _layers_say() { echo "     $*"; }
@@ -172,7 +177,9 @@ LAYER_TSV=$(awk '
     if (indent == layerindent && body ~ /^- /) {
       if (body ~ /^-[ \t]*name:[ \t]*/) {
         flush()
-        name = unq(substr(body, index(body, ":") + 1))
+        # A trailing comment must be stripped too: layer names here often carry
+        # `# explanation`, and keeping it makes the name match no path at all.
+        name = unq(substr(body, index(body, ":") + 1)); sub(/[ 	]+#.*$/, "", name)
         listkey = ""
       }
       # A bare `-` opens a record whose `name:` comes on the next, deeper line; the
@@ -187,7 +194,10 @@ LAYER_TSV=$(awk '
     # naturally. Accepting only one of the two made a correct config parse to an
     # empty pattern list, which then matched no file and reported "0 violations"
     # — the silent-pass shape this gate exists to remove.
-    else if (body ~ /^patterns?:/)  { pattern = list_value("pattern", substr(body, index(body, ":") + 1)) }
+    # Both spellings: `patterns:` is what this repository writes, `paths:` is the
+    # synonym some projects use. Accepting only one silently classifies every file
+    # as "matches no layer", which reads as "nothing to check".
+    else if (body ~ /^(patterns?|paths?):/)  { pattern = list_value("pattern", substr(body, index(body, ":") + 1)) }
     else if (body ~ /^allowedImports:/   || body ~ /^allowed_imports:/)   { allowed   = list_value("allowed", substr(body, index(body, ":") + 1)) }
     else if (body ~ /^forbiddenImports:/ || body ~ /^forbidden_imports:/) { forbidden = list_value("forbidden", substr(body, index(body, ":") + 1)) }
     else if (listkey != "" && body ~ /^- /) { append_item(listkey, body) }
@@ -234,12 +244,12 @@ LAYER_COUNT=$(printf '%s\n' "$LAYER_TSV" | grep -c . || true)
 # Fallback to find for non-git fixtures (the BATS suite uses bare temp dirs).
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   FILE_LIST=$(git ls-files --cached --others --exclude-standard -- \
-      '*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' '*.cjs' 2>/dev/null \
+      '*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' '*.cjs' '*.java' 2>/dev/null \
     | grep -v '^\.layer-fixture' || true)
 else
   FILE_LIST=$(find "$LAYER_SCAN_ROOT" -type f \
     \( -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.jsx' \
-       -o -name '*.mjs' -o -name '*.cjs' \) \
+       -o -name '*.mjs' -o -name '*.cjs' -o -name '*.java' \) \
     -not -path '*/node_modules/*' -not -path '*/.git/*' \
     -not -path '*/dist/*' -not -path '*/coverage/*' \
     -not -path '*/.stryker-tmp/*' -not -path '*/.layer-fixture*' 2>/dev/null | sed 's|^\./||')
@@ -490,8 +500,14 @@ FINDINGS=$(XP_LAYER_TSV="$LAYER_TSV_FILE" XP_LAYER_STATS="$LAYER_STATS_FILE" awk
       close(ENVIRON["XP_LAYER_STATS"])
     }
   }
-' $FILE_LIST 2>/dev/null)
+' $FILE_LIST 2>"$LAYER_SCAN_ERR")
 rm -f "$LAYER_TSV_FILE"
+# A scanner that wrote to stderr may have produced partial findings, and partial
+# findings here read as "compliant". Say so rather than letting the silence stand.
+if [ -s "$LAYER_SCAN_ERR" ]; then
+  _layers_say "   ⚠️  the scanner wrote to stderr — findings may be incomplete:"
+  sed 's/^/      /' "$LAYER_SCAN_ERR" | head -3
+fi
 
 if [ -s "$LAYER_STATS_FILE" ]; then
   read -r LAYER_CLASSIFIED_FILES LAYER_CLASSIFIED < "$LAYER_STATS_FILE" || true

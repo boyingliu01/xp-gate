@@ -87,6 +87,7 @@ DEPLOY_MODULE_FILES=(
   'lib/gate-12-blob-scan.awk'
   'lib/gate-5c-alignment.sh'
   'lib/gate-status.sh'
+  'lib/stage-split.sh'
   'lib/java-test-selection.sh'
   'lib/jscpd-run.sh'
   'lib/layer-baseline.cjs'

@@ -30,13 +30,5 @@
   "src/npm-package/scripts/sync-package-content.js": {
     "lastAnalyzed": "2026-11-05T10:35:00.000Z",
     "totalWarnings": 0
-  },
-  "scripts/ccn-report.cjs": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-02T08:04:28.603Z"
-  },
-  "plugins/dsh/src/index.ts": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-04T01:58:55.362Z"
   }
 }

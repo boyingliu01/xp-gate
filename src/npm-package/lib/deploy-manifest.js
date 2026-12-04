@@ -135,6 +135,8 @@ const MODULE_FILES = Object.freeze([
   'lib/gate-12-blob-scan.awk',
   'lib/gate-5c-alignment.sh',
   'lib/gate-status.sh',
+  // #907: pre-push sources this to enforce the coverage floor.
+  'lib/stage-split.sh',
   'lib/java-test-selection.sh',
   'lib/jscpd-run.sh',
   'lib/layer-baseline.cjs',

@@ -1,5 +1,49 @@
 # Changelog
 
+## [0.41.78.0] - 2026-12-01
+
+**注册新库时，四道一致性门禁同时报警——每一道都是对的。**
+
+### 四道门禁抓到的真实遗漏
+
+| 门禁 | 问题 |
+|---|---|
+| `deploy-manifest.js` | `lib/stage-split.sh` 不在 `MODULE_FILES`，卸载会残留（#837）|
+| `check-hook-mirror.sh` | 在镜像里但不在 `HOOK_MIRROR_FILES` |
+| `ac-reference-guard` | `AC-507-01-03` 在**注释**里冒充需求；`AC-819-03` 用了却没定义 |
+| warnings baseline | 两条给「零告警文件」发预算——等于允许以后加告警 |
+
+### 其中一条暴露了一个真 bug
+
+`src/npm-package/lib/init-manifest.js`：
+
+```js
+function generateGlobalManifest(srcDir) { ... path.join(GLOBAL_HOOKS_DIR, ...) }
+```
+
+**`srcDir` 是个从未被读取的形参。** 函数描述的是「别人交给它的那个安装」，
+实际测的却是本机全局目录。在唯一调用方总是要全局目录时无害，
+对其它一切是陷阱——**包括一个建好目录树、再去测另一个目录的测试**。
+
+它这次浮出来，是因为 `stage-split.sh` 在 `MODULE_FILES` 里、在受测目录树里，
+却仍被报成「无人认领」。
+
+### 顺带修掉的
+
+- `sync-package-content` 的 pre-push 夹具用**注释**表达门禁（`# Gate M2: ...`），
+  正是两个版本前弄坏发布的那种写法。检查器现在会剥离注释，所以那个夹具在断言旧行为。
+- `githooks/adapters/gate-6-layers.sh` 是个过期副本：#897 的四处修复只到了规范文件，
+  没到这份重复。这正是「同一个程序、两条投递路径」的检查存在的理由。
+
+### 验证
+
+```
+Test Files  474 passed | 1 skipped (475)
+Tests       4839 passed | 11 skipped | 2 todo (4852)
+```
+
+覆盖率门槛满足。
+
 ## [0.41.77.0] - 2026-12-01
 
 **提交阶段不再为覆盖率付插桩的代价：判定按阶段拆开。**

@@ -7893,6 +7893,9 @@ specification:
         - id: AC-819-02
           criteria: 已声明架构配置但检查器缺失时 BLOCK，且理由不得称「未配置」
           test_type: integration
+        - id: AC-819-03
+          criteria: 缺失检查器时链不中断，其余门禁照常执行
+          test_type: integration
         - id: AC-819-04
           criteria: 反空转——实际执行的是全局副本，而不是任意一个检查器
           test_type: integration

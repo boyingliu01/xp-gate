@@ -108,9 +108,20 @@ function generateGlobalManifest(srcDir) {
     gitConfig: {}
   };
 
+  // `srcDir` was a PARAMETER THAT WAS NEVER READ: every probe below used
+  // GLOBAL_HOOKS_DIR, so the function described an install it had not been handed
+  // and a caller passing a different directory silently got the machine's global
+  // one. Harmless while the real caller always wanted the global install, and a
+  // trap for anything else -- including tests, which built a tree and then
+  // measured a different one. #907's new lib surfaced it: the file was in
+  // MODULE_FILES, present in the tree under test, and still reported unowned,
+  // because the probe looked somewhere else.
+  const hooksRoot = srcDir ? path.join(srcDir, 'hooks') : GLOBAL_HOOKS_DIR;
+  const adaptersRoot = srcDir ? path.join(srcDir, 'adapters') : GLOBAL_ADAPTERS_DIR;
+
   // Global hooks (same manifest list as above, REQ-DEPLOY-001)
   require('./deploy-manifest.js').HOOK_FILES.forEach(hook => {
-    recordFile(manifest, `hooks/${hook}`, path.join(GLOBAL_HOOKS_DIR, hook));
+    recordFile(manifest, `hooks/${hook}`, path.join(hooksRoot, hook));
   });
 
   // #837: the gate bodies and lib modules. Deployed but never recorded, so the
@@ -121,14 +132,14 @@ function generateGlobalManifest(srcDir) {
   // MODULE_FILES names every one of them, and lists `lib/` file by file precisely
   // so a new module cannot slip out unnoticed. It was never iterated here.
   require('./deploy-manifest.js').MODULE_FILES.forEach(rel => {
-    recordFile(manifest, `hooks/${rel}`, path.join(GLOBAL_HOOKS_DIR, rel));
+    recordFile(manifest, `hooks/${rel}`, path.join(hooksRoot, rel));
   });
 
   // adapter-common.sh and the per-language adapters
-  recordFile(manifest, 'adapters/adapter-common.sh', path.join(GLOBAL_ADAPTERS_DIR, 'adapter-common.sh'));
-  for (const f of listAdapters(GLOBAL_ADAPTERS_DIR)) {
+  recordFile(manifest, 'adapters/adapter-common.sh', path.join(adaptersRoot, 'adapter-common.sh'));
+  for (const f of listAdapters(adaptersRoot)) {
     if (f !== 'adapter-common.sh') {
-      recordFile(manifest, `adapters/${f}`, path.join(GLOBAL_ADAPTERS_DIR, f));
+      recordFile(manifest, `adapters/${f}`, path.join(adaptersRoot, f));
     }
   }
 

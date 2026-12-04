@@ -580,7 +580,7 @@ EOF
 
   # A checkstyle that is present but cannot start its JVM: the shape a user
   # with a launcher script but no JRE gets. It used to be counted as a
-  # violation and BLOCKed the commit (#507 AC-507-01-03).
+  # violation and BLOCKed the commit (#507).
   mkdir -p stub-bin
   cat > stub-bin/checkstyle << 'EOF'
 #!/usr/bin/env bash
