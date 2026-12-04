@@ -70,6 +70,42 @@ function isXpGateHook(file) {
 
 section('0/6 基线快照');
 let runDir = '';
+
+// #906: a crash must say how to finish, because by this point the machine may be
+// in the state this script exists to avoid -- xp-gate uninstalled and the new
+// version not yet installed. The user is told to "stop on failure" by the skill
+// documentation, so stopping here without guidance leaves them to work it out
+// while nothing works.
+//
+// Instance-scoped, not global: the script performs destructive steps in a fixed
+// order, and an uncaught error is the moment the operator needs the three facts
+// (what was preserved, what is installed, what to run next) rather than a stack.
+process.on('uncaughtException', (err) => {
+  const lines = [
+    '',
+    '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
+    '❌ 重装中断 — xp-gate 可能处于「已卸载、未重装」状态',
+    '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
+    `原因: ${err && err.message ? err.message : String(err)}`,
+    '',
+    '你的数据没有丢：',
+    runDir
+      ? `  本次 run 目录（含 .delphi-config.json 等快照）: ${runDir}`
+      : '  （尚未创建 run 目录，配置未被改动）',
+    '',
+    '恢复步骤：',
+    '  1. npm install -g @boyingliu01/xp-gate@latest',
+    '  2. xp-gate setup-global',
+    runDir
+      ? '  3. 如有需要，从上面的 run 目录取回配置（尤其 .delphi-config.json）'
+      : '',
+    '  4. node "<本 skill>/scripts/verify.mjs"   # 确认恢复完整',
+    '',
+  ];
+  console.error(lines.filter((l) => l !== '' || true).join('\n'));
+  process.exit(1);
+});
+
 if (apply) {
   runDir = makeRunDir();
   const copied = snapshotConfig(runDir);
@@ -122,10 +158,20 @@ if (apply) {
     }
   }
 
+  // #906: guard the mirror of the template loop four lines down, which already
+  // checks `isDir`. These entries come from a snapshot taken BEFORE
+  // `uninstall --purge` ran, and the purge deletes some of the very directories it
+  // lists -- so "the scan saw it" does not mean "it is still there". Without this
+  // the walk threw ENOENT between uninstall and install.
+  //
+  // The count is of what was ATTEMPTED: a vanished entry was already cleaned by
+  // the purge, so it is neither a failure nor lost evidence.
+  let removedCount = 0;
   for (const r of residue.identical) {
-    backupThenRemove(r.dir, runDir, path.join('skills', `${r.agent}-${r.name}`));
+    if (!isDir(r.dir)) continue;
+    if (backupThenRemove(r.dir, runDir, path.join('skills', `${r.agent}-${r.name}`))) removedCount += 1;
   }
-  log(`已删除并备份 skill 残留 ${residue.identical.length} 个`);
+  log(`已删除并备份 skill 残留 ${removedCount}/${residue.identical.length} 个`);
 
   for (const dir of templateDirs) {
     if (!isDir(dir)) continue;

@@ -276,3 +276,51 @@ test('sweepLegacySelfCopy never touches the current name', (t) => {
   assert.equal(sweepLegacySelfCopy(root), 0);
   assert.equal(fs.existsSync(current), true);
 });
+
+// --- #906: the scan snapshot outlives the directory it describes -------------
+//
+// `reinstall --apply` SCANS the residue set, then runs `uninstall --purge`, which
+// deletes many of the same skill copies, and only THEN walks the snapshot. The
+// snapshot is static, so some of its entries point at directories that no longer
+// exist by the time they are visited.
+//
+// Measured (0.41.65 and 0.41.72): the walk crashed with
+//   ENOENT: no such file or directory, lstat
+//     .../opencode/skills/admin-template-guidelines
+// -- between uninstall and install, leaving the machine with the CLI shim present
+// but the config purged and skills half-removed. The worst possible half-state.
+
+test('#906: backupThenRemove is a no-op for a path that has already disappeared', (t) => {
+  // Nothing to back up and nothing to delete. Throwing here aborts a destructive
+  // sequence halfway through, which is strictly worse than skipping an entry that
+  // the previous step already handled.
+  const runDir = tmpDir(t);
+  const gone = path.join(tmpDir(t), 'skills', 'admin-template-guidelines');
+
+  assert.doesNotThrow(() => backupThenRemove(gone, runDir, 'skills/opencode-admin'));
+});
+
+test('#906: a disappeared FILE entry is also a no-op, not an ENOENT', (t) => {
+  const runDir = tmpDir(t);
+  const goneFile = path.join(tmpDir(t), 'ghost.md');
+
+  assert.doesNotThrow(() => backupThenRemove(goneFile, runDir, 'files/ghost.md', true));
+});
+
+test('#906: a live path is still backed up and removed (anti-vacuity)', (t) => {
+  // A helper that skipped EVERYTHING would satisfy the two cases above while
+  // silently dropping the backup guarantee this module exists to provide.
+  const runDir = tmpDir(t);
+  const victim = tmpDir(t);
+  fs.writeFileSync(path.join(victim, 'SKILL.md'), '# real\n');
+
+  const ok = backupThenRemove(victim, runDir, 'skills/real');
+
+  assert.equal(ok, true);
+  assert.equal(fs.existsSync(victim), false, 'the live directory should still be removed');
+  assert.equal(
+    fs.readFileSync(path.join(runDir, 'residue', 'skills', 'real', 'SKILL.md'), 'utf8'),
+    '# real\n',
+    'and its contents should still be backed up',
+  );
+});

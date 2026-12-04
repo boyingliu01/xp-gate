@@ -1,5 +1,59 @@
 # Changelog
 
+## [0.41.80.0] - 2026-12-01
+
+**重装脚本不再在「旧版已卸、新版未装」的位置崩溃。**
+
+### 缺陷（#906）
+
+`reinstall --apply` 的顺序是：
+
+1. 预扫描，记下 108 个可清理的 skill 副本（**此刻都在**）；
+2. 执行 `xp-gate uninstall --purge --force`，把其中 12 个目录**删掉**；
+3. 遍历第 1 步的**静态快照**逐个备份删除 → `fs.cpSync` 对已不存在的源 `lstat` → **ENOENT 崩溃**。
+
+崩溃点是最糟的位置：CLI shim 还在，配置已被 purge，skill 删了一半，而**安装阶段从未执行**。
+
+对照就在下方四行——template 循环有 `if (!isDir(dir)) continue;`，说明风险是知道的，只是漏了一处。
+
+### 修复
+
+两处都补，双向幂等：
+
+| 位置 | 改动 |
+|---|---|
+| `residue.mjs` `backupThenRemove` | 源不存在时 `return false`（no-op），不抛异常 |
+| `reinstall.mjs` 清理循环 | 加 `isDir` 守卫，与 template 循环一致；日志改为「已清理 N/M」 |
+
+日志从「已删除并备份 X 个」改为「N/M」——**被 purge 提前删掉的条目既不是失败，也不是丢失证据**，如实说明比报一个虚数好。
+
+### 顺带：崩溃时给出恢复指引
+
+这个脚本没有全局异常处理。崩溃时用户只看到 ENOENT 堆栈，而此刻机器**什么都干不了**。现在会打印：
+
+```
+❌ 重装中断 — xp-gate 可能处于「已卸载、未重装」状态
+你的数据没有丢：
+  本次 run 目录（含 .delphi-config.json 等快照）: /path/to/run
+恢复步骤：
+  1. npm install -g @boyingliu01/xp-gate@latest
+  2. xp-gate setup-global
+  3. 如有需要，从上面的 run 目录取回配置
+  4. node "<本 skill>/scripts/verify.mjs"
+```
+
+### 验证
+
+`tests/residue.test.mjs` 新增 3 条：目录消失不抛、文件消失不抛、**存在的路径仍被备份删除**（反空转）。
+
+skill 测试 255 通过 / 1 失败——那个失败（`npmLatest`）**修复前就是失败的**，与本次改动无关。
+
+### 一个必须说明的事实
+
+这个 skill 的规范源 `skills/reinstall-xp-gate/` 被 `.gitignore` 排除（它要卸载包含自己的包，这是有意设计）。**真正发布的是 `src/npm-package/plugins/dsh/skills/` 下的被追踪副本**，本次修复改的是后者。
+
+顺带发现：本机那份被忽略的副本里**早有同样的修复且日期就是今天**，但从未进入版本控制——所以用户拿到的仍是坏版本。这类「修了但没发布」的形态值得单独留意。
+
 ## [0.41.79.0] - 2026-12-01
 
 **#907 补上另一半：非 JS 项目现在也能通过 push 阶段的覆盖率门槛。**

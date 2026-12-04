@@ -15,11 +15,32 @@ const XP_GATE_MARKER = /xp-gate/i;
  * 东西能拦住，而这里每个分支都在删用户文件。
  */
 export function backupThenRemove(abs, runDir, label, isFileEntry = false) {
+  // The path may already be gone by the time we get here (#906).
+  //
+  //  SCANS the residue set, then runs `uninstall --purge`,
+  // which deletes many of those same skill copies, and only then walks the
+  // snapshot. The snapshot is static: entries describe a disk state that the
+  // purge changed. Measured on 0.41.65 and 0.41.72, the walk died with
+  //
+  //     ENOENT: no such file or directory, lstat
+  //       .../opencode/skills/admin-template-guidelines
+  //
+  // BETWEEN uninstall and install, leaving the machine with the CLI shim present,
+  // the config purged and the skills half-removed -- the worst half-state this
+  // script can produce.
+  //
+  // Nothing is left to back up or delete, so returning false is the honest answer:
+  // the caller logs how many it ATTEMPTED, and no evidence was lost because there
+  // was nothing there. Throwing here would abort a destructive sequence over work
+  // that a previous step already finished.
+  if (!fs.existsSync(abs)) return false;
+
   const dest = path.join(runDir, 'residue', label);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   if (isFileEntry) fs.copyFileSync(abs, dest);
   else fs.cpSync(abs, dest, { recursive: true, force: true });
   rmrf(abs);
+  return true;
 }
 
 /** 目录内任意文件含 xp-gate 标记才算我们的产物，避免误删同名的用户目录。 */

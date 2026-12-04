@@ -7613,6 +7613,26 @@ specification:
           test_type: unit
 
     # ============================================================
+    # REQ-906: 重装不得在「已卸载、未重装」的半空状态崩溃
+    # ============================================================
+    - id: REQ-906
+      description: 扫描快照可能指向已被 uninstall --purge 删除的路径，清理必须对其幂等
+      priority: critical
+      acceptance_criteria:
+        - id: AC-906-01
+          criteria: backupThenRemove 对已消失的路径是 no-op，不抛异常
+          test_type: unit
+        - id: AC-906-02
+          criteria: 已消失的单文件条目同样不抛 ENOENT
+          test_type: unit
+        - id: AC-906-03
+          criteria: 反空转——存在的路径仍被备份并删除
+          test_type: unit
+        - id: AC-906-04
+          criteria: 崩溃时打印恢复指引（run 目录、安装命令、verify）
+          test_type: manual
+
+    # ============================================================
     # REQ-907: 测试判定归 commit，覆盖率判定归 push
     # ============================================================
     - id: REQ-907
