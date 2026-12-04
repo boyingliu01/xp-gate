@@ -7631,6 +7631,9 @@ specification:
         - id: AC-903-04
           criteria: 反空转——非子集运行仍为 PASS 且保持 project 作用域
           test_type: integration
+        - id: AC-903-05
+          criteria: 第二个放弃测量的子检查（Gate 5c）追加原因而非被丢弃
+          test_type: integration
 
     # ============================================================
     # REQ-902: 证据写入端必须产出 reviewed_paths

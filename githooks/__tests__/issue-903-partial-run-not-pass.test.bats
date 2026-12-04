@@ -29,6 +29,7 @@
 # @covers AC-903-02 the reason still explains WHY (it is not just a downgrade)
 # @covers AC-903-03 a gate that already recorded something stricter is not lowered
 # @covers AC-903-04 a full run is unaffected
+# @covers AC-903-05 a second sub-check's reason is APPENDED, not discarded
 #
 # ASCII only.
 
@@ -113,4 +114,32 @@ run_partial_block() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"status=PASS"* ]] || { echo "a full run was downgraded:"; printf '%s\n' "$output"; false; }
   [[ "$output" == *"applies_to=project"* ]] || { echo "a full run lost its project scope:"; printf '%s\n' "$output"; false; }
+}
+
+@test "AC-903-05: a second declining sub-check appends its reason instead of being dropped" {
+  # Gate 5c keeps its own verdict and folds it into the detail. Its guard used to
+  # be "only when the detail is empty", so once the partial-run arm wrote a
+  # reason, 5c's SKIP became unobservable -- two sub-checks declining to measure
+  # recorded as one. Both must survive.
+  run bash -c '
+    set -u
+    . "$1"
+    GATE_5_DETAIL="partial_test_run_coverage_not_applicable"
+    GATE_5C_STATUS="SKIP"
+    GATE_5C_REASON="tool_missing"
+    '"$(sed -n "/^# APPEND, do not overwrite/,/^fi$/p" "$ENTRY")"'
+    printf "%s\n" "$GATE_5_DETAIL"
+  ' _ "$LIB"
+
+  [ "$status" -eq 0 ] || { echo "block failed:"; printf '%s\n' "$output"; false; }
+  [[ "$output" == *"partial_test_run_coverage_not_applicable"* ]] || {
+    echo "the earlier reason was overwritten:"
+    printf '%s\n' "$output"
+    false
+  }
+  [[ "$output" == *"alignment_skipped:tool_missing"* ]] || {
+    echo "the second sub-check's reason was dropped, so it is unobservable:"
+    printf '%s\n' "$output"
+    false
+  }
 }

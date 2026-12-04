@@ -2366,10 +2366,19 @@ fi
 # a real test run would trade one wrong record for another. What must survive
 # is the REASON, and it is prefixed so a reader can tell which sub-check it
 # came from.
-if [ -n "${GATE_5C_STATUS:-}" ] && [ -z "${GATE_5_DETAIL:-}" ]; then
+# APPEND, do not overwrite. The old guard was "only when the detail is empty",
+# which silently dropped 5c's verdict whenever another arm had already written a
+# reason -- and after #903 the partial-run arm always does. Two sub-checks that
+# both declined to measure are two facts, not one: keeping only the first makes
+# the second unobservable, which is the defect this block exists to prevent.
+#
+# `alignment_clean` is still skipped when anything else is recorded: it says "no
+# problem here", and a reader looking at a non-empty detail is already being told
+# something more specific.
+if [ -n "${GATE_5C_STATUS:-}" ]; then
   case "$GATE_5C_STATUS" in
-    SKIP) GATE_5_DETAIL="alignment_skipped:${GATE_5C_REASON:-unspecified}" ;;
-    PASS) GATE_5_DETAIL="alignment_clean" ;;
+    SKIP) xp_gate_detail_append GATE_5_DETAIL "alignment_skipped:${GATE_5C_REASON:-unspecified}" ;;
+    PASS) [ -z "${GATE_5_DETAIL:-}" ] && GATE_5_DETAIL="alignment_clean" ;;
   esac
 fi
 
