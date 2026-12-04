@@ -7646,6 +7646,12 @@ specification:
         - id: AC-907-09
           criteria: 测试失败时不产出数字，禁止复用陈旧报告
           test_type: integration
+        - id: AC-907-10
+          criteria: 非 JS 项目经其自有覆盖率产物（Cobertura/Clover/LCOV/Go）被测量
+          test_type: integration
+        - id: AC-907-11
+          criteria: 无任何覆盖率产物时不猜测，返回空并由调用方 fail-closed
+          test_type: integration
 
     # ============================================================
     # REQ-903: 子集测试运行不得把「未校验全局覆盖率」记为 PASS

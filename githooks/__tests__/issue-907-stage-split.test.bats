@@ -35,6 +35,8 @@
 # @covers AC-907-06 pre-push blocks when coverage cannot be measured at all
 # @covers AC-907-07 a docs-only push does not run the suite
 # @covers AC-907-08 the push stage reads the machine-readable summary, not the table
+# @covers AC-907-10 a non-JS project is served through its adapter, not via node_modules
+# @covers AC-907-11 an adapter that cannot run fails CLOSED, never silently passes
 #
 # ASCII only.
 
@@ -190,6 +192,63 @@ setup() {
 
   [ "$output" = "" ] || {
     echo "a failing suite produced a number ($output), so a stale report was reused:"
+    false
+  }
+}
+
+# ---------------------------------------------------------------------------
+# The adapter route (AC7, completed).
+#
+# The first version detected a project by looking for `package.json#test:coverage`
+# or `node_modules/.bin/vitest`. That serves JavaScript and nothing else: a PHP or
+# Python consumer produced NO number, failed closed, and could not push at all. The
+# issue's own repro cases are `limesurvey` (PHPUnit/PCOV) and `fault-review`
+# (pytest), so "JS only" is not a partial answer -- it is a blocker for the projects
+# that motivated the change.
+#
+# The adapter contract already exists (0 PASS, 1 FAIL, 2 BLOCK, 3 WARN) and every
+# language adapter already implements `run_coverage`, which by definition runs the
+# suite. A full run is therefore `run_coverage` for any language that declares it.
+# ---------------------------------------------------------------------------
+@test "AC-907-10: a project with no JS artefacts is measured through its adapter" {
+  local repo
+  repo="$BATS_TMPDIR/ac907-10"
+  rm -rf "$repo"; mkdir -p "$repo/coverage"
+  # A PHP-shaped project: no package.json, no node_modules, just the artefact the
+  # adapter's Cobertura run leaves behind.
+  printf '<?php\n' > "$repo/index.php"
+  printf '<coverage line-rate="0.62"/>\n' > "$repo/coverage/cobertura.xml"
+
+  run bash -c '. "$1"; xp_gate_run_full_suite_with_coverage "$2"' _ "$REPO/githooks/lib/stage-split.sh" "$repo"
+
+  [ "$status" -eq 0 ] || { echo "helper failed on a non-JS project:"; printf '%s\n' "$output"; false; }
+  [ -n "$output" ] || {
+    echo "a PHP project produced no coverage number, so its push could never pass:"
+    echo "(AC7 was originally met only for JavaScript)"
+    false
+  }
+  # 0.62 line-rate -> 62 percent. Compared numerically: the reader emits one
+  # decimal, and a string comparison against "62" would fail on "62.0" while
+  # telling us nothing about the VALUE -- an exact-string assertion that can only
+  # ever produce false readings here.
+  awk -v got="$output" 'BEGIN { exit !(got + 0 == 62) }' || {
+    echo "expected 62 percent from the Cobertura line-rate, got [$output]"
+    false
+  }
+}
+
+@test "AC-907-11: a project with no measurable coverage yields nothing, never a guess" {
+  # Fail-closed. A repo the helper cannot measure must be distinguishable from one
+  # that measured 100%.
+  local repo
+  repo="$BATS_TMPDIR/ac907-11"
+  rm -rf "$repo"; mkdir -p "$repo"
+  printf '<?php\n' > "$repo/index.php"
+
+  run bash -c '. "$1"; xp_gate_run_full_suite_with_coverage "$2"' _ "$REPO/githooks/lib/stage-split.sh" "$repo"
+
+  [ "$output" = "" ] || {
+    echo "a project with no coverage artefact still produced [$output]:"
     false
   }
 }

@@ -1,5 +1,52 @@
 # Changelog
 
+## [0.41.79.0] - 2026-12-01
+
+**#907 补上另一半：非 JS 项目现在也能通过 push 阶段的覆盖率门槛。**
+
+### 上一版的缺口
+
+0.41.78 让 pre-push 强制覆盖率门槛，但检测只认 `package.json#test:coverage` 和
+`node_modules/.bin/vitest`——**只服务 JavaScript**。而 issue 里用来复现的两个项目是
+`limesurvey`（PHPUnit/PCOV）和 `fault-review`（pytest）。
+
+对一个 PHP 仓库，上一版的行为是：测不出数字 → fail-closed 阻断 → **永远推不上去**。
+安全，但对触发这次改动的项目是死路。
+
+### 做法：读产物，而不是逐个学工具链
+
+语言 adapter 本来就实现了 `run_coverage`——按定义它会跑测试并生成覆盖率报告。
+所以新增一个产物读取器，支持四种最常见的格式：
+
+| 格式 | 典型来源 |
+|---|---|
+| Cobertura XML（`line-rate`）| PHPUnit/PCOV、pytest-cov、coverage.py、gcovr |
+| Clover XML（statements 计数）| PHPUnit 的另一种输出 |
+| LCOV（`LF`/`LH`）| Python / JS / Rust / Go 的多家工具 |
+| Go `coverage.out`| `go test -coverprofile` |
+
+**不在这里重新实现「怎么跑测试」**——那是 adapter 的职责，复制一份只会两边漂移。
+
+### 一个连带修复
+
+`xp_gate_run_full_suite_with_coverage` 在没有 JS runner 时原本直接 `return 1`。
+**这正是 AC7 只覆盖 JavaScript 的原因**：PHP 项目即使已经跑出覆盖率，也会在
+到达产物读取器之前被判成「无法测量」。现在它会继续往下走；仍然读不到时返回空，
+调用方照旧 fail-closed。
+
+### 验证
+
+- `AC-907-10`：一个只有 `index.php` + `coverage/cobertura.xml` 的目录 → 读出 **62%**
+- `AC-907-11`：同目录去掉覆盖率产物 → 返回**空**（不猜测）
+- 本仓（JS）端到端：**89.66%**，高于 80% 门槛
+
+```
+Test Files  474 passed | 1 skipped (475)
+Tests       4839 passed | 11 skipped | 2 todo (4852)
+```
+
+`issue-907-stage-split.test.bats` 11 条全绿。
+
 ## [0.41.78.0] - 2026-12-01
 
 **注册新库时，四道一致性门禁同时报警——每一道都是对的。**

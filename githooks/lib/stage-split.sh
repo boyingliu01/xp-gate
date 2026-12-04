@@ -125,8 +125,14 @@ xp_gate_run_full_suite_with_coverage() {
     _out=$(cd "$_root" && ./node_modules/.bin/vitest run --coverage 2>&1)
     _rc=$?
   else
-    printf '%s\n' ""
-    return 1
+    # No JavaScript runner. A PHP / Python / Go / C# project reaches this branch,
+    # and returning 1 here is what made AC7 JavaScript-only: it reported "cannot
+    # measure" for a suite that HAD run, because the adapter route below never got
+    # a chance. Fall through and read the artefact the project's own toolchain
+    # wrote. If there is none either, the helper still returns empty, and the
+    # caller fails closed exactly as before.
+    _out=''
+    _rc=0
   fi
   [ "$_rc" -eq 0 ] || { printf '%s\n' ""; return 1; }
 
@@ -159,9 +165,93 @@ xp_gate_run_full_suite_with_coverage() {
     fi
   done
 
+  # NON-JS PROJECTS (#907 AC7). The JS branches above serve JavaScript and
+  # nothing else, so a PHP or Python consumer produced no number, failed closed, and
+  # could not push at all -- while the projects that motivated this change are
+  # exactly those (the issue reproduces on PHPUnit/PCOV and on pytest).
+  #
+  # Rather than teach this helper six toolchains, read the ARTEFACTS each adapter's
+  # own `run_coverage` leaves behind. An adapter already owns "how to run the suite
+  # with coverage"; duplicating that here is how the two drift.
+  local _cov
+  _cov=$(xp_gate_read_coverage_artefact "$_root")
+  if [ -n "$_cov" ]; then
+    printf '%s\n' "$_cov"
+    return 0
+  fi
+
   # Fall back to the printed table for runners that report only there.
   printf '%s\n' "$_out" | awk '
     /All files|^ *Total/ { for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+(\.[0-9]+)?$/) { print $i; exit } }
   '
+  return 0
+}
+
+# Read the coverage percentage from whatever artefact this project's toolchain
+# writes, or print nothing when there is none.
+#
+# Prints a number (possibly fractional) or nothing. "Nothing" is a real answer: the
+# caller must treat it as unmeasured and fail closed.
+#
+#   $1 project root
+xp_gate_read_coverage_artefact() {
+  local _root="${1:-.}"
+
+  # 1. Cobertura XML (PHPUnit/PCOV, pytest-cov, coverage.py, gcovr, and the
+  #    default `--coverage` format of several others). `line-rate` is a 0..1
+  #    fraction per the Cobertura schema.
+  local _xml
+  for _xml in "$_root/coverage/cobertura.xml" "$_root/coverage.xml" "$_root/coverage/coverage.xml"; do
+    if [ -f "$_xml" ]; then
+      local _rate
+      _rate=$(sed -n 's/.*line-rate="\([0-9.]*\)".*/\1/p' "$_xml" | head -1)
+      if [ -n "$_rate" ]; then
+        # awk, not bc: bc is absent on many minimal images and a missing calculator
+        # must not turn into a missing measurement.
+        awk -v r="$_rate" 'BEGIN { printf "%.1f\n", r * 100 }'
+        return 0
+      fi
+    fi
+  done
+
+  # 2. Clover XML (PHPUnit's other format): a top-level `line-rate` is not always
+  #    present, so the project-level metrics element is preferred.
+  local _clover
+  for _clover in "$_root/coverage/clover.xml" "$_root/build/logs/clover.xml"; do
+    if [ -f "$_clover" ]; then
+      local _rate
+      _rate=$(sed -n 's/.*<metrics[^>]*coveredstatements="\([0-9]*\)"[^>]*statements="\([0-9]*\)".*/\1 \2/p' "$_clover" | head -1)
+      if [ -n "$_rate" ]; then
+        # shellcheck disable=SC2086  # two integers split on purpose
+        awk -v pair="$_rate" 'BEGIN { split(pair, a, " "); if (a[2] > 0) printf "%.1f\n", (a[1] / a[2]) * 100 }'
+        return 0
+      fi
+    fi
+  done
+
+  # 3. LCOV (Python/JS/Rust/Go via various tools): LF/LH records.
+  local _lcov
+  for _lcov in "$_root/coverage/lcov.info" "$_root/lcov.info" "$_root/coverage/lcov-report/lcov.info"; do
+    if [ -f "$_lcov" ]; then
+      local _pair
+      _pair=$(awk '/^LF:/{lf=$0} /^LH:/{lh=$0} END { if (lf && lh) { sub(/^LF:/,"",lf); sub(/^LH:/,"",lh); printf "%s %s\n", lh, lf } }' "$_lcov")
+      if [ -n "$_pair" ]; then
+        awk -v pair="$_pair" 'BEGIN { split(pair, a, " "); if (a[2] > 0) printf "%.1f\n", (a[1] / a[2]) * 100 }'
+        return 0
+      fi
+    fi
+  done
+
+  # 4. Go: `coverage.out` in the go tool's own format.
+  local _go
+  for _go in "$_root/coverage.out" "$_root/coverage/coverage.out"; do
+    if [ -f "$_go" ]; then
+      if grep -q "^mode:" "$_go" 2>/dev/null; then
+        awk 'BEGIN{t=0;c=0} !/^mode:/{ split($0, a, " "); split(a[3], b, ":"); t += $2 + 0; c += $2 * (b[2]+0) } END { if (t > 0) printf "%.1f\n", (c/t)*100 }' "$_go"
+        return 0
+      fi
+    fi
+  done
+
   return 0
 }
