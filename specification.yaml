@@ -7613,6 +7613,26 @@ specification:
           test_type: unit
 
     # ============================================================
+    # REQ-905: 非 2xx 响应必须被分类，不得被 ReferenceError 掩盖
+    # ============================================================
+    - id: REQ-905
+      description: delphi-repo-tools 的 postChat 在非 2xx 时复用状态阶梯，且不得依赖循环
+      priority: high
+      acceptance_criteria:
+        - id: AC-905-01
+          criteria: 429 被报告为限流条件而非 ReferenceError
+          test_type: unit
+        - id: AC-905-02
+          criteria: 分类不受模块加载顺序影响（循环依赖安全）
+          test_type: unit
+        - id: AC-905-03
+          criteria: 401 被报告为凭据问题
+          test_type: unit
+        - id: AC-905-04
+          criteria: 反空转——2xx 仍正常返回
+          test_type: unit
+
+    # ============================================================
     # REQ-906: 重装不得在「已卸载、未重装」的半空状态崩溃
     # ============================================================
     - id: REQ-906

@@ -1,5 +1,55 @@
 # Changelog
 
+## [0.41.81.0] - 2026-12-01
+
+**所有非 2xx 网关响应都被 `ReferenceError` 掩盖。**
+
+### 缺陷（#905）
+
+`delphi-repo-tools.cjs` 是从 `delphi-external-review.cjs` 拆出来的新文件，`postChat` 复制了重试阶梯的
+逻辑和注释，**却漏搬了依赖** `classifyHttpResponse`——调用点还在，函数从未定义或导入：
+
+```js
+if (!response.ok) return await classifyHttpResponse(response);
+```
+
+于是每一次 429 限流、502 代理错误、401 凭据失效，都变成：
+
+```
+Tool round failed: ReferenceError: classifyHttpResponse is not defined
+```
+
+**2xx 路径不受影响**，这就是为什么它读起来像「网关偶发故障」而不是代码缺陷——
+同一份配置、同一个网关，大多数轮次都正常。
+
+### 为什么这比崩溃更值得修
+
+这条错误消息正是运维判断「换 key / 重试 / 网关挂了」的依据。`ReferenceError` **一个都不能回答**，
+恰好在最需要诊断的时候把诊断丢掉了。
+
+### 修复中的陷阱
+
+`delphi-external-review.cjs` 第 222 行 require 了本模块，**反向 require 就是循环**，
+而 Node 处理循环的方式是交出**部分构建**的 exports——取决于加载顺序，导入会是 `undefined`，
+缺陷会换一种形式活下来。
+
+所以改为**调用时惰性解析**：等响应到达时，两个模块都已完全加载，循环早已结算完毕。
+
+### 为什么不把函数搬到叶子模块
+
+那个状态阶梯约 190 行、带自己的辅助闭包（`providerErrorOf` / `readProviderError` / `choiceMessage` 等）。
+搬走会让「如何读 provider 错误」出现第二份实现——**两份就会开始互相不同意**。一份实现，无循环地解析。
+
+### 验证
+
+```
+修复前: {"error":true,"message":"Tool round failed: ReferenceError: classifyHttpResponse is not defined"}
+修复后: {"error":true,"retryable":true,"message":"Rate limit exceeded (429)."}
+```
+
+新增 4 条测试，其中 `AC-905-02` 专门用「先加载本模块」的顺序，把循环依赖这个坑钉住。
+delphi 套件 172 通过。
+
 ## [0.41.80.0] - 2026-12-01
 
 **重装脚本不再在「旧版已卸、新版未装」的位置崩溃。**

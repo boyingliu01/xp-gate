@@ -224,6 +224,50 @@ async function converseWithTools(providerConfig, model, systemPrompt, userPrompt
   return last;
 }
 
+/**
+ * Classify a non-2xx response by borrowing `delphi-external-review`'s ladder.
+ *
+ * The function is not defined here and cannot simply be required here either:
+ * `delphi-external-review.cjs` requires THIS module (line 222), so a top-level
+ * `require` back is a cycle, and Node resolves a cycle by handing over a
+ * PARTIALLY-BUILT exports object -- depending on load order the import would be
+ * `undefined`, and the defect below would simply return in a new form (#905).
+ *
+ * Resolving INSIDE the call avoids that: by the time a response arrives, both
+ * modules are fully loaded, so the cycle has long since settled.
+ *
+ * WHY THIS IS NOT A WORKAROUND FOR A MODULE LAYOUT PROBLEM. The ladder is ~190 lines
+ * with its own helper closure (`providerErrorOf`, `readProviderError`,
+ * `choiceMessage`, ...). Moving it into a leaf module is the tidier answer, but it
+ * would relocate the error-classification rules that `delphi-external-review`
+ * already applies, and a second copy of "how to read a provider error" is how the
+ * two halves start disagreeing. One implementation, resolved without a cycle.
+ *
+ * Before this existed the call site named a function nobody had imported, so every
+ * non-2xx answer became:
+ *
+ *     Tool round failed: ReferenceError: classifyHttpResponse is not defined
+ *
+ * Measured on 0.41.71/0.41.72. The 2xx path never touched it, which is why it read
+ * as an intermittent gateway fault: the same config succeeded on most rounds.
+ *
+ * @param {Response} response a non-ok fetch response
+ * @returns {Promise<{error: true, message: string}>}
+ */
+async function classifyHttpResponseLazy(response) {
+  const review = require('./delphi-external-review.cjs');
+  if (typeof review.classifyHttpResponse === 'function') {
+    return review.classifyHttpResponse(response);
+  }
+  // Say what is known rather than returning a ReferenceError to the operator: the
+  // status is the one fact that survives when the ladder is unreachable.
+  return {
+    error: true,
+    message: `API request failed (${response.status} ${response.statusText || ''}). `.trim()
+      + ' The HTTP status classifier was unavailable in this install.',
+  };
+}
+
 const MAX_TOOL_ROUNDS = 8;
 const GREP_MAX_HITS = 200;
 
@@ -250,7 +294,7 @@ async function postChat(providerConfig, body, opts) {
     // The status ladder is reused; the BODY is read here, because a tool-calling reply has
     // an EMPTY content and `readSuccessfulResponse` treats that as "no message" -- it was
     // written for single-shot completions, where empty content really is a failure.
-    if (!response.ok) return await classifyHttpResponse(response);
+    if (!response.ok) return await classifyHttpResponseLazy(response);
     const data = await response.json();
     const message = data?.choices?.[0]?.message;
     if (!message) return { error: true, message: 'No assistant message in the response.' };
