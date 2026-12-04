@@ -1,5 +1,61 @@
 # Changelog
 
+## [0.41.82.0] - 2026-12-01
+
+**Delphi 评审的第 0 步：专家早就说了严重度，共识计算却只看 `verdict` 一个词。**
+
+### 根因（#904 P0）
+
+15 次评审、每轮 0/3，设计已经写到「函数签名 + SQL + 异常处理伪代码」，专家仍能继续下钻。
+issue 里的关键观察是对的：**30 次评审中真正 critical 的只有 2~3 条，其余全是 major/minor。**
+
+而在代码里，专家报告本来就带三级严重度：
+
+```
+| ID | Severity | Description | ... |
+```
+
+`delphi-model-validation.cjs` 会**校验**这三个列表（`critical_issues` / `major_concerns` /
+`minor_concerns`），然后 `parseVerdict` 只返回 `{ verdict, confidence }`——**信息被收集、被校验、然后丢掉了**。
+
+于是共识计数退化为：
+
+```js
+const approvals = counted.filter((v) => v.verdict === "APPROVED").length
+```
+
+一条「`normalizeNames` 键顺序」和一条「迁移会污染其它语言」等重。
+
+### 修复
+
+`parseVerdict` 从 Findings 表恢复严重度，判定改为**「是否阻断」而非「说了什么词」**：
+
+| 报告 | 判定 |
+|---|---|
+| APPROVED | 通过 |
+| REQUEST_CHANGES + 列举了意见，无 critical | **通过**（改进请求）|
+| REQUEST_CHANGES + 含 critical | 阻断 |
+| REQUEST_CHANGES + **没有意见表** | **阻断** |
+| 无 verdict token | INVALID，从不计为通过 |
+
+### 一个差点走错的地方
+
+最初版本是「REQUEST_CHANGES 且无 critical → 不阻断」。跑原有用例时 6 条测试变红——
+因为它们构造的是**只有 verdict、没有 Findings 表**的报告。
+
+如果那样定义，**「拒绝但不说理由」会变成通过**——说得最少的席位最容易满足门禁。
+这正是本仓反复修的 fail-open。收敛为：只有**确实列举了意见且其中无 critical** 才放宽。
+
+### 验证
+
+- 新增 5 条测试，修复前的代码上失败 4 条
+- plugin 套件 **308 通过**，原有 delphi 用例全部保持通过（说明放宽的范围是精确的）
+
+### 未做的部分
+
+issue 还提了 P1（跨轮去重与状态跟踪）、P2（`xp-gate delphi override` 命令）、
+P4（只读工具应能「验证」而不只「证成问题」）。这些是独立工作，本次只做了收益最大、语义最明确的 P0。
+
 ## [0.41.81.0] - 2026-12-01
 
 **所有非 2xx 网关响应都被 `ReferenceError` 掩盖。**

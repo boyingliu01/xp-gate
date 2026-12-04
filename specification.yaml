@@ -7613,6 +7613,26 @@ specification:
           test_type: unit
 
     # ============================================================
+    # REQ-904: 只有 critical 意见参与共识计算
+    # ============================================================
+    - id: REQ-904
+      description: REQUEST_CHANGES 若未列举 critical 意见则视为改进请求，不阻断共识
+      priority: critical
+      acceptance_criteria:
+        - id: AC-904-01
+          criteria: 仅有 major/minor 的 REQUEST_CHANGES 计为通过
+          test_type: unit
+        - id: AC-904-02
+          criteria: 含 critical 的 REQUEST_CHANGES 仍然阻断
+          test_type: unit
+        - id: AC-904-03
+          criteria: 各级 concern 保留进判定记录，不被丢弃
+          test_type: unit
+        - id: AC-904-04
+          criteria: 无判定token的报告仍为 INVALID，绝不视为通过
+          test_type: unit
+
+    # ============================================================
     # REQ-905: 非 2xx 响应必须被分类，不得被 ReferenceError 掩盖
     # ============================================================
     - id: REQ-905

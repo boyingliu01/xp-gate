@@ -27,6 +27,10 @@ const FINDINGS_REPORT =
 const APPROVED_REPORT = "### Findings\nNONE\n\n### VERDICT\nAPPROVED\n### CONFIDENCE\n8"
 
 function verdict(id: string, role: string, report: string, verdictValue: string, confidence: number) {
+  // #904: a REQUEST_CHANGES blocks only when it names a CRITICAL finding. Derived
+  // from the report text here rather than hard-coded, so this fixture keeps
+  // agreeing with the producer instead of freezing one interpretation of it.
+  const critical = /\|\s*critical\s*\|/i.test(report)
   return {
     id,
     role,
@@ -35,6 +39,10 @@ function verdict(id: string, role: string, report: string, verdictValue: string,
     verdict: verdictValue as "APPROVED" | "REQUEST_CHANGES",
     confidence,
     counted: true,
+    blocksConsensus: verdictValue !== "APPROVED" && critical,
+    criticalConcerns: [] as readonly string[],
+    majorConcerns: [] as readonly string[],
+    minorConcerns: [] as readonly string[],
     report,
   }
 }
@@ -60,7 +68,7 @@ const DELPHI_THRESHOLD_PERCENT = 90
 function outcomeOf(rounds: Array<{ round: number; verdicts: ReturnType<typeof verdict>[] }>): ReviewOutcome {
   const mapped = rounds.map((r) => {
     const counted = r.verdicts.filter((v) => v.counted)
-    const approvals = counted.filter((v) => v.verdict === "APPROVED").length
+    const approvals = counted.filter((v) => !v.blocksConsensus).length
     // Mirrors runRound: consensus is measured over VALID responses only.
     const consensusRatio = counted.length === 0 ? 0 : approvals / counted.length
     return {

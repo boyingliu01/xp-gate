@@ -42,6 +42,11 @@ function verdict(role: string, v: string, body: string): ExpertVerdict {
     verdict: v as "APPROVED" | "REQUEST_CHANGES",
     confidence: 8,
     counted: true,
+    // #904: derived from the body, so this fixture keeps agreeing with the producer.
+    blocksConsensus: v !== "APPROVED" && /\|\s*critical\s*\|/i.test(body),
+    criticalConcerns: [] as readonly string[],
+    majorConcerns: [] as readonly string[],
+    minorConcerns: [] as readonly string[],
     report: body,
   }
 }
