@@ -30,9 +30,5 @@
   "src/npm-package/scripts/sync-package-content.js": {
     "lastAnalyzed": "2026-11-05T10:35:00.000Z",
     "totalWarnings": 0
-  },
-  "plugins/dsh/src/delphi.ts": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-04T16:20:45.871Z"
   }
 }
