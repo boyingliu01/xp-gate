@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.41.74.0] - 2026-12-01
+
+**发布流水线被自己的一条注释拦住了。**
+
+0.41.73 的发布任务在 `publish-cli` 上失败：
+
+```
+[drift-check] ERROR: Pre-push Gate table drift detected!
+  Script githooks/pre-push has 2 gates: [M, M2]
+  README.md documents 1 gates: [M]
+```
+
+`M2 (mock density)` 早已在 2026-11-20 移除，`githooks/pre-push` 只剩一行注释提到它
+（`# M2 ... was removed 2026-11-20`）。但漂移检查器的正则 `/[Gg][Aa][Tt][Ee] (M\d*)/g`
+**按行扫描全文，把注释当成了活着的门禁**——于是它要求 README 为一条已经不运行的门禁保留一行，
+而上一版把那一行删掉（正确地删掉）之后，发布就失败了。
+
+修复：匹配前先剥离注释。**门禁清单必须来自代码，不能来自关于代码的散文。**
+
+这也回头证实了上一版对 README 的判断是对的：`Gate M2` 确实不存在。
+
 ## [0.41.73.0] - 2026-12-01
 
 **修一个门禁「说在工作、实际没工作」的阻塞缺陷，并做了一次全仓文档与代码的比对。**

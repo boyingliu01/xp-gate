@@ -459,7 +459,17 @@ function checkPrePushDrift(prePushPath, readmePath) {
     return null;
   }
 
-  const scriptGates = extractReadmeGateNumbers(scriptContent, /[Gg][Aa][Tt][Ee] (M\d*)/g);
+  // Strip comments BEFORE matching. A retired gate that a comment still names --
+  // `# M2 (mock density) was removed 2026-11-20: ...` -- was read as a live gate,
+  // so the check demanded a README row for one that no longer runs, and removing
+  // that row failed the publish. The gate list must come from CODE, not from prose
+  // about code.
+  const codeOnly = scriptContent
+    .split('\n')
+    .filter((line) => !/^\s*#/.test(line))
+    .map((line) => line.replace(/\s#.*$/, ''))
+    .join('\n');
+  const scriptGates = extractReadmeGateNumbers(codeOnly, /[Gg][Aa][Tt][Ee] (M\d*)/g);
 
   let readmeContent = '';
   if (fs.existsSync(readmePath)) {
