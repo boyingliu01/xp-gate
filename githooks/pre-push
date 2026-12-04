@@ -230,6 +230,7 @@ write_pre_push_report() {
     printf '%s\n' '_gates = ['
     printf '%s\n' "    {'id': 'MP', 'name': 'Gate-Script Mirror Parity', 'status': '${GATE_MP_STATUS:-SKIP}', 'details': {'duration_ms': '${MP_DURATION_MS:-0}', 'skip_reason': '${GATE_MP_SKIP_REASON:-}'}},"
     printf '%s\n' "    {'id': '10', 'name': 'Build Integrity', 'status': '${GATE_10_STATUS:-SKIP}', 'details': {'skip_reason': '${GATE_10_SKIP_REASON:-}'}},"
+    printf '%s\n' "    {'id': 'T', 'name': 'Full Regression + Coverage Floor', 'status': '${GATE_T_STATUS:-SKIP}', 'details': {'skip_reason': '${GATE_T_REASON:-}', 'detail': '${GATE_T_DETAIL:-}', 'duration_ms': '${GATE_T_DURATION_MS:-0}'}},"
     printf '%s\n' "    {'id': 'M', 'name': 'Mutation Testing', 'status': '${GATE_M_STATUS:-SKIP}', 'details': _m_details},"
     printf '%s\n' "    {'id': 'M-Python', 'name': 'Mutation Testing (Python)', 'status': '${GATE_M_PY_STATUS:-SKIP}', 'details': {'skip_reason': '${GATE_M_PY_SKIP_REASON:-}'}},"
     printf '%s\n' "    {'id': 'M-Go', 'name': 'Mutation Testing (Go)', 'status': '${GATE_M_GO_STATUS:-SKIP}', 'details': {'skip_reason': '${GATE_M_GO_SKIP_REASON:-}'}},"
@@ -1650,6 +1651,89 @@ else
       echo "ℹ️  No UI changes detected — skipping UI Gate"
     fi
   fi
+
+# ============================================================================
+# GATE T: FULL REGRESSION + COVERAGE FLOOR (#907)
+# ============================================================================
+# The other half of the stage split. pre-commit judges whether the TESTS pass and
+# deliberately does not measure coverage (see githooks/lib/stage-split.sh for the
+# measurement); the floor is enforced HERE, against a FULL run.
+#
+# WHY THIS MUST EXIST. Removing coverage from the commit stage without adding it
+# here would leave the floor verified NOWHERE while every gate stayed green --
+# the fail-open shape this repository keeps closing. A helper nobody calls is how
+# that would happen quietly, which is why AC-907-04 asserts the call site.
+#
+# The suite is skipped for a docs-only push: running a full instrumented suite for
+# a README edit would recreate exactly the cost this issue exists to remove.
+# Load the two verdict libraries this gate needs. Sourced HERE rather than at the
+# top of the hook so a repo whose library is missing fails at the gate that needs
+# it, with a message naming it, instead of at hook load with a bare "command not
+# found" that reads like a broken install.
+for _t_lib in gate-status stage-split; do
+  # Resolved from this script's own location: `HOOK_DIR` is not assigned until
+  # later in the file, and using it here would expand to an empty string and send
+  # the lookup to `/lib/...` -- readable on some systems, silently the wrong file.
+  # shellcheck disable=SC1007  # "CDPATH= cd" suppresses cd's output; same idiom as HOOK_DIR below
+  _t_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+  _t_path="$_t_dir/lib/${_t_lib}.sh"
+  if [ -r "$_t_path" ]; then
+    # shellcheck source=/dev/null
+    . "$_t_path"
+  else
+    echo "❌ BLOCKED - Gate T: githooks/lib/${_t_lib}.sh is missing from this install."
+    echo "   The coverage floor cannot be enforced without it, and a gate that cannot"
+    echo "   run must not report success. Reinstall with: npm install -g @boyingliu01/xp-gate@latest"
+    exit 1
+  fi
+done
+unset _t_lib _t_path
+
+GATE_T_STATUS="SKIP"
+GATE_T_DETAIL=''
+FULL_SUITE_SKIP="false"
+FULL_SUITE_WHY=''
+xp_gate_push_suite_selection "${DOC_ONLY:-false}" FULL_SUITE_SKIP FULL_SUITE_WHY
+if [ "$FULL_SUITE_SKIP" = "true" ]; then
+  GATE_T_DETAIL="$FULL_SUITE_WHY"
+  GATE_T_REASON="$FULL_SUITE_WHY"
+  echo "⏭️  Gate T: Full regression — SKIPPED ($FULL_SUITE_WHY: no source changed)"
+else
+  echo "→ Gate T: Full regression + coverage floor..."
+  GATE_T_START=$(date +%s 2>/dev/null || echo 0)
+  FULL_COV_PCT=$(xp_gate_run_full_suite_with_coverage "." 2>/dev/null)
+  FULL_SUITE_RC=$?
+  if [ "$FULL_SUITE_RC" -ne 0 ]; then
+    GATE_T_STATUS="BLOCK"
+    GATE_T_DETAIL="full_suite_failed_or_unmeasured"
+    GATE_T_REASON="full_suite_failed_or_unmeasured"
+    echo "❌ BLOCKED - Gate T: the full test suite failed, or produced no coverage report."
+    echo "   Coverage was NOT verified. A suite that did not finish has not checked anything,"
+    echo "   and 'no number' is never a passing number (#570)."
+  else
+    COVERAGE_FLOOR="${COVERAGE_THRESHOLD:-80}"
+    xp_gate_coverage_gate_verdict GATE_T_RC GATE_T_STATUS "$FULL_COV_PCT" "$COVERAGE_FLOOR"
+    if [ "$GATE_T_RC" -ne 0 ]; then
+      GATE_T_DETAIL="coverage ${FULL_COV_PCT}% below floor ${COVERAGE_FLOOR}%"
+      GATE_T_REASON="coverage_below_floor"
+      echo "❌ BLOCKED - Gate T: coverage ${FULL_COV_PCT}% is below the ${COVERAGE_FLOOR}% floor."
+      echo "   This is the stage that enforces the floor; the commit stage only judged the tests."
+    else
+      GATE_T_STATUS="PASS"
+      GATE_T_DETAIL="coverage ${FULL_COV_PCT}% (floor ${COVERAGE_FLOOR}%)"
+      GATE_T_REASON="coverage_floor_met"
+      echo "✅ Gate T: PASS — coverage ${FULL_COV_PCT}% (floor ${COVERAGE_FLOOR}%)"
+    fi
+  fi
+  GATE_T_END=$(date +%s 2>/dev/null || echo 0)
+  GATE_T_DURATION_MS=$(( (GATE_T_END - GATE_T_START) * 1000 ))
+  if [ "$GATE_T_STATUS" = "BLOCK" ]; then
+    echo ""
+    echo "Gate T blocked this push. The full suite + coverage floor is the price of a"
+    echo "fast commit stage; fixing it here is cheaper than a broken release."
+    exit 1
+  fi
+fi
 
 # ============================================================================
 # GATE MW: VALIDATE CODE WALKTHROUGH RESULT FILE

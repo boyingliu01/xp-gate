@@ -7613,6 +7613,41 @@ specification:
           test_type: unit
 
     # ============================================================
+    # REQ-907: 测试判定归 commit，覆盖率判定归 push
+    # ============================================================
+    - id: REQ-907
+      description: pre-commit 只判测试是否通过（不插桩覆盖率），pre-push 跑全量并强制覆盖率门槛
+      priority: critical
+      acceptance_criteria:
+        - id: AC-907-01
+          criteria: commit 阶段不再请求覆盖率插桩
+          test_type: integration
+        - id: AC-907-02
+          criteria: commit 阶段覆盖率记为 SKIP，不得为 PASS
+          test_type: integration
+        - id: AC-907-03
+          criteria: 跳过原因指明由 push 阶段判定
+          test_type: integration
+        - id: AC-907-04
+          criteria: pre-push 调用全量 + 覆盖率运行
+          test_type: integration
+        - id: AC-907-05
+          criteria: 覆盖率低于门槛时阻断推送
+          test_type: integration
+        - id: AC-907-06
+          criteria: 覆盖率无法测量时阻断推送（#570 fail-closed）
+          test_type: integration
+        - id: AC-907-07
+          criteria: 纯文档推送不跑全量测试
+          test_type: integration
+        - id: AC-907-08
+          criteria: 覆盖率数值取自 coverage-summary.json 而非解析终端表格
+          test_type: integration
+        - id: AC-907-09
+          criteria: 测试失败时不产出数字，禁止复用陈旧报告
+          test_type: integration
+
+    # ============================================================
     # REQ-903: 子集测试运行不得把「未校验全局覆盖率」记为 PASS
     # ============================================================
     - id: REQ-903

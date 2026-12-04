@@ -205,6 +205,17 @@ if [ -r "$_GATE_STATUS_LIB" ]; then
 fi
 unset _GATE_STATUS_LIB
 
+# #907: the stage split. Coverage is no longer measured at commit time -- the
+# floor is enforced by pre-push against a FULL run. This library records the
+# commit stage's "not judged here" honestly instead of letting a passing test
+# suite colour the whole line green.
+_SPLIT_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/../lib" && pwd)/stage-split.sh"
+if [ -r "$_SPLIT_LIB" ]; then
+  # shellcheck source=/dev/null
+  . "$_SPLIT_LIB"
+fi
+unset _SPLIT_LIB
+
 # GATE 5: Tests & Coverage Combined (Combines Old Gates 3 - Tests and 4 - Coverage)
 # Uses adapter system to run tests + coverage for language
 # 
@@ -938,22 +949,29 @@ else
           if [ "$CHANGED_TEST_FILE_COUNT" -gt 20 ] 2>/dev/null; then
             # Too many test files changed → full run
             echo "Too many test files changed ($CHANGED_TEST_FILE_COUNT), running full test suite..."
-            TESTS_OUTPUT=$(run_without_git_context run_node_bin vitest vitest/vitest.mjs run --coverage 2>&1)
+            # #907: NO `--coverage` at the commit stage. Measured on one test
+            # file in this repository: 12.9 s / 243 MB without instrumentation,
+            # 26.6 s / 474 MB with it. The floor is enforced by pre-push against a
+            # FULL run; a subset's coverage total is meaningless anyway (#399), so
+            # paying for it here bought a number nobody could use.
+            TESTS_OUTPUT=$(run_without_git_context run_node_bin vitest vitest/vitest.mjs run 2>&1)
             TESTS_EXIT_CODE=$?
             echo "$TESTS_OUTPUT" | head -60
             if [ "$TESTS_EXIT_CODE" -ne 0 ]; then
               handle_test_failure "$TESTS_OUTPUT" "full test suite" || return 1
             else
-              echo "✅ PASSED - Full test suite passed (with coverage)."
+              echo "✅ PASSED - Full test suite passed (coverage judged at push, #907)."
               TESTS_RAN_ANY=true
             fi
           elif [ "$CHANGED_TEST_FILE_COUNT" -gt 0 ] 2>/dev/null; then
-            # Run only changed test files with coverage
+            # Run only changed test files. No coverage instrumentation: it doubles both time
+            # and memory (12.9 s/243 MB vs 26.6 s/474 MB for one file) and a subset total
+            # is meaningless anyway (#399). The floor is enforced by pre-push (#907).
             PARTIAL_TEST_RUN=true  # Mark as partial run for coverage check
             SMART_TARGETS=$(echo "$SELECTED_TEST_FILES" | tr '\n' ' ')
-            echo "Running ${CHANGED_TEST_FILE_COUNT} changed test file(s) with coverage..."
+            echo "Running ${CHANGED_TEST_FILE_COUNT} changed test file(s) (no coverage instrumentation, #907)..."
             echo "   Target(s): $(echo "$SELECTED_TEST_FILES" | tr '\n' ' ')"
-            TESTS_OUTPUT=$(run_without_git_context run_node_bin vitest vitest/vitest.mjs run --coverage $SMART_TARGETS 2>&1)
+            TESTS_OUTPUT=$(run_without_git_context run_node_bin vitest vitest/vitest.mjs run $SMART_TARGETS 2>&1)
             TESTS_EXIT_CODE=$?
             echo "$TESTS_OUTPUT" | head -60
             if [ "$TESTS_EXIT_CODE" -ne 0 ]; then
@@ -962,7 +980,7 @@ else
               # keeps the message consistent across every Gate 5 branch.
               handle_test_failure "$TESTS_OUTPUT" "changed test files" || return 1
             else
-              echo "✅ PASSED - Changed test files passed (with coverage)."
+              echo "✅ PASSED - Changed test files passed (coverage judged at push, #907)."
               TESTS_RAN_ANY=true
             fi
           elif [ "$CHANGED_SRC_COUNT" -gt 0 ] 2>/dev/null; then
@@ -999,19 +1017,19 @@ else
             if [ -n "$RELATED_TESTS" ]; then
               echo "   Found related test(s): $(echo "$RELATED_TESTS" | tr '\n' ' ')"
               PARTIAL_TEST_RUN=true  # Mark as partial run for coverage check
-              TESTS_OUTPUT=$(run_without_git_context run_node_bin vitest vitest/vitest.mjs run --coverage $RELATED_TESTS 2>&1)
+              TESTS_OUTPUT=$(run_without_git_context run_node_bin vitest vitest/vitest.mjs run $RELATED_TESTS 2>&1)
               TESTS_EXIT_CODE=$?
               echo "$TESTS_OUTPUT" | head -60
               if [ "$TESTS_EXIT_CODE" -ne 0 ]; then
                 handle_test_failure "$TESTS_OUTPUT" "related test files" || return 1
               else
-                echo "✅ PASSED - Related test files passed (with coverage)."
+                echo "✅ PASSED - Related test files passed (coverage judged at push, #907)."
                 TESTS_RAN_ANY=true
               fi
             else
               # No related tests found → full run is safest
               echo "   No related test files found, running full test suite..."
-              TESTS_OUTPUT=$(run_without_git_context run_node_bin vitest vitest/vitest.mjs run --coverage 2>&1)
+              TESTS_OUTPUT=$(run_without_git_context run_node_bin vitest vitest/vitest.mjs run 2>&1)
               TESTS_EXIT_CODE=$?
               # `head` closes the pipe and the WRITER takes SIGPIPE, which is why the
               # pipeline can print "write error: Broken pipe" -- harmless in itself, but it
@@ -1021,7 +1039,7 @@ else
               if [ "$TESTS_EXIT_CODE" -ne 0 ]; then
                 handle_test_failure "$TESTS_OUTPUT" "full test suite" || return 1
               else
-                echo "✅ PASSED - Full test suite passed (with coverage)."
+                echo "✅ PASSED - Full test suite passed (coverage judged at push, #907)."
                 TESTS_RAN_ANY=true
               fi
             fi
@@ -2319,6 +2337,20 @@ else
   fi
 fi
 
+# #907: the commit stage no longer measures coverage AT ALL -- not just for subset
+# runs. The four vitest call sites above dropped `--coverage` because the
+# instrumentation was what cost (12.9 s/243 MB vs 26.6 s/474 MB for one file), and
+# a subset's coverage total is meaningless anyway (#399).
+#
+# So a green "tests passed" must never be recorded as a green "tests AND coverage
+# passed". The floor is judged by pre-push against a full run; this stage says so
+# and escalates to SKIP. Applied AFTER the epilogue above so it also catches the
+# plain full-run PASS -- marking only the subset branch was the #903 fix, and it
+# left the full run claiming a coverage verdict it had not produced either.
+if [ "${GATE_5_STATUS:-}" = "PASS" ]; then
+  xp_gate_stage_mark_commit_coverage_gap GATE_5_STATUS GATE_5_DETAIL
+fi
+
 # #665: a subset run is exempt from the GLOBAL coverage floor by design (#473),
 # but the exemption was never published, so the persisted report showed
 # `actual.coverage = 29` beside `thresholds.lines = 82` with `status = PASS` and
@@ -2345,8 +2377,10 @@ if [ "${PARTIAL_TEST_RUN:-false}" = "true" ]; then
   # Escalate, not assign: a branch that already recorded BLOCK (a real coverage
   # failure) is the stronger verdict and must survive.
   if [ "$GATE_5_STATUS" = "PASS" ] || [ -z "${GATE_5_STATUS:-}" ]; then
-    xp_gate_status_escalate GATE_5_STATUS "SKIP"
-    xp_gate_detail_append GATE_5_DETAIL "partial_test_run_coverage_not_applicable"
+    # #907 supersedes the narrower #903 reason for this stage: EVERY commit-stage
+    # run now defers coverage to pre-push, not only the subset ones. The helper
+    # escalates to SKIP and names the stage that will judge it.
+    xp_gate_stage_mark_commit_coverage_gap GATE_5_STATUS GATE_5_DETAIL
   fi
 else
   GATE_5_COVERAGE_APPLIES_TO="project"
