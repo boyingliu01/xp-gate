@@ -1,5 +1,59 @@
 # Changelog
 
+## [0.41.75.0] - 2026-12-01
+
+**又一次「SKIP 记成 PASS」：规则写了、API 建了、调用点没接。**
+
+### 现象（#903）
+
+子集测试运行时，Gate 5 打印
+
+```
+Gate 5: Tests + Coverage   PASS (coverage: 15%, subset run -- global floor not checked)
+```
+
+日志里同时是 `status: PASS` 和 `applies_to: "subset"`——**这行字自己说「全局门槛没校验」，判定却写「通过」。**
+
+### 为什么这次复发更值得记一笔
+
+规则和工具**都已经存在**：
+
+- `gate-5-entry.sh` 里的注释写着「记录了自己判定的分支，不能被尾声重新判定」；
+- `hooks/lib/gate-status.sh` 定义了 `BLOCK > WARN > SKIP > PASS` 和 `xp_gate_status_escalate`。
+
+但 `grep -c xp_gate_status_escalate githooks/gate-entries/gate-5-entry.sh` 在修复前是 **0**。
+全仓也只有 `gate-1` 用了它（8 处），其余 15 个门禁全是 0。
+
+**读库的注释会以为这件事已经解决了。** 这比完全没修更隐蔽。
+
+### 修复
+
+分支从「只追加说明」改为「追加说明 + 升级判定」：
+
+```bash
+xp_gate_status_escalate GATE_5_STATUS "SKIP"
+```
+
+用 escalate 而不是直接赋值：分支若已记录 BLOCK（真实的覆盖率不达标），那是更强的判定，必须保留。
+
+### 证伪证据
+
+新增 meta-gate fixture `05-partial-run-passed-cov`：
+
+| 版本 | 判定 |
+|---|---|
+| 修复前 | **MISS** |
+| 修复后 | **CAUGHT**（`SKIP: coverage: 90%, subset run -- global floor not checked`）|
+
+语料 **5/5**。这是 #897 之后第一个真正能证伪的新 fixture——之前几轮尝试都卡在「缺陷不是 gate 可观测」，
+而这一例恰好是 verdict 型的，可以种出来。
+
+### 一个仍在的系统性风险
+
+7 个门禁把状态变量初始化为 `PASS`（gate-0/1/2/11/12b/12c/13），Gate 5 也有一个
+「空状态提升为 PASS」的尾声。任何**没有被任何分支明确判定**的路径都会变成通过。
+本次修复的正是其中一条，但这个默认值本身没有改动——它需要单独评估，#903 未涵盖。
+
 ## [0.41.74.0] - 2026-12-01
 
 **发布流水线被自己的一条注释拦住了。**

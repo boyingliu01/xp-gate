@@ -2334,7 +2334,18 @@ if [ "${PARTIAL_TEST_RUN:-false}" = "true" ]; then
   GATE_5_COVERAGE_APPLIES_TO="subset"
   # Never overwrite a reason the branch itself recorded (docs_only_change,
   # no_code_files_changed, ...) -- those explain a different verdict.
-  if [ -z "${GATE_5_DETAIL:-}" ] && [ "$GATE_5_STATUS" = "PASS" ]; then
+  # #903: append the reason AND downgrade the verdict. Recording only the reason
+  # left `status: PASS` beside `applies_to: "subset"` -- the line said the global
+  # floor was not checked and the verdict said the gate passed, which is the
+  # #554/#800/#830 family exactly. The rule ("a branch that records its own
+  # verdict must not be re-decided") and the API (xp_gate_status_escalate) both
+  # already existed; this call site was simply never wired to them, so reading
+  # the library suggested the problem was solved.
+  #
+  # Escalate, not assign: a branch that already recorded BLOCK (a real coverage
+  # failure) is the stronger verdict and must survive.
+  if [ "$GATE_5_STATUS" = "PASS" ] || [ -z "${GATE_5_STATUS:-}" ]; then
+    xp_gate_status_escalate GATE_5_STATUS "SKIP"
     xp_gate_detail_append GATE_5_DETAIL "partial_test_run_coverage_not_applicable"
   fi
 else

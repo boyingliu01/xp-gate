@@ -7613,6 +7613,26 @@ specification:
           test_type: unit
 
     # ============================================================
+    # REQ-903: 子集测试运行不得把「未校验全局覆盖率」记为 PASS
+    # ============================================================
+    - id: REQ-903
+      description: PARTIAL_TEST_RUN 分支必须降级为 SKIP 并保留原因，不得让 PASS 与 applies_to=subset 并存
+      priority: critical
+      acceptance_criteria:
+        - id: AC-903-01
+          criteria: 子集运行的判定为 SKIP 而非 PASS，且标记 applies_to=subset
+          test_type: integration
+        - id: AC-903-02
+          criteria: 降级同时保留解释原因，日志仍能说明为何是 SKIP
+          test_type: integration
+        - id: AC-903-03
+          criteria: 分支已记录更严格的判定（BLOCK）时不被降低
+          test_type: integration
+        - id: AC-903-04
+          criteria: 反空转——非子集运行仍为 PASS 且保持 project 作用域
+          test_type: integration
+
+    # ============================================================
     # REQ-902: 证据写入端必须产出 reviewed_paths
     # ============================================================
     - id: REQ-902
