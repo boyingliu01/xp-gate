@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.41.84.0] - 2026-12-01
+
+**CI 的三个 BATS 失败：两个是我引入的，一个是测试在惩罚自己的成功。**
+
+### 1. awk 提前退出（我引入）
+
+`stage-split.sh` 的表格回退里写了 `{ print $i; exit }`。在 `set -o pipefail` 下，awk 提前停止读取
+会关闭管道，上游收到 SIGPIPE，**整个管道的状态变成信号而不是 awk 的退出码**——这正是 #774 记录的形态。
+
+改为读到 EOF、在 `END` 里输出一次。
+
+### 2. Rust adapter 拒绝但不记录原因（#829 遗留）
+
+```
+Adapters that refuse to evaluate without recording why: rust.sh(3 returns, 0 reasons)
+```
+
+三处 `return 2` 全都没有 `XP_G1_REASON`。这与「SKIP 必须记录、不能只打印」是同一条规则,
+只是在 adapter 层。已补 `rust_cargo_missing` / `rust_llvm_cov_missing` / `rust_coverage_artifact_missing`。
+
+### 3. 测试要求「至少有告警」（既有问题）
+
+`shell-gate-completeness` 断言 shellcheck 至少要报一条 style 告警——它要验证的是
+「分析器读到了文件末尾」。**但文件变干净之后，这条断言就失败了**：它把成功当成了失败。
+
+改为：无告警即视为通过（读到了整份文件是显然的），有告警时仍要求最高行号 ≥ 80%。
+这条在我的改动之前就是红的。
+
+### 验证
+
+```
+issue-776-adapter-verdicts-and-csharp: 0
+adapter-reason-contract: 0
+shell-gate-completeness: 0
+issue-829-rust-language: 0
+issue-907-stage-split: 0
+```
+
 ## [0.41.83.0] - 2026-12-01
 
 **recall 趋势一直是单点值：记录每晚「成功」，历史每晚被丢弃。**

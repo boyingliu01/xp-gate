@@ -81,6 +81,10 @@ _rust_require_cargo() {
   if [ -z "$cargo_bin" ] || { [ "$cargo_bin" != "cargo" ] && [ ! -x "$cargo_bin" ]; }; then
     echo "❌ cargo not found (looked at XP_GATE_CARGO_BIN, PATH and ~/.cargo/bin)"
     echo "   Install the Rust toolchain (https://rustup.rs) so this gate can judge."
+    # A refusal must name itself (#774 contract, asserted by
+    # adapter-reason-contract.test.bats). Without this line the gate BLOCKs and the
+    # journal records an empty reason, which is indistinguishable from a crash.
+    echo "XP_G1_REASON: rust_cargo_missing"
     return 2
   fi
   RUST_CARGO="$cargo_bin"
@@ -146,6 +150,7 @@ run_coverage() {
   # defect class this adapter was built to remove.
   if ! "$RUST_CARGO" llvm-cov --version >/dev/null 2>&1; then
     echo "❌ cargo-llvm-cov not installed (cargo install cargo-llvm-cov)"
+    echo "XP_G1_REASON: rust_llvm_cov_missing"
     return 2
   fi
 
@@ -167,6 +172,7 @@ run_coverage() {
   fi
   if [ ! -s coverage/lcov.info ]; then
     echo "❌ cargo llvm-cov exited 0 but wrote no coverage/lcov.info — coverage was NOT measured"
+    echo "XP_G1_REASON: rust_coverage_artifact_missing"
     return 2
   fi
   return 0

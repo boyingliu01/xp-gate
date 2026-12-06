@@ -181,8 +181,15 @@ xp_gate_run_full_suite_with_coverage() {
   fi
 
   # Fall back to the printed table for runners that report only there.
+  # No early `exit` in the action block (#774): under `set -o pipefail` an awk
+  # that stops reading closes the pipe, the producer takes SIGPIPE, and the
+  # pipeline's status becomes the signal instead of awk's. Reading to EOF and
+  # printing once from END costs nothing here -- the output is a summary table.
   printf '%s\n' "$_out" | awk '
-    /All files|^ *Total/ { for (i = 1; i <= NF; i++) if ($i ~ /^[0-9]+(\.[0-9]+)?$/) { print $i; exit } }
+    /All files|^ *Total/ {
+      for (i = 1; i <= NF; i++) if (!found && $i ~ /^[0-9]+(\.[0-9]+)?$/) { value = $i; found = 1 }
+    }
+    END { if (found) print value }
   '
   return 0
 }

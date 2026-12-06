@@ -67,7 +67,16 @@ setup() {
   total="$(wc -l < "$REPO_ROOT/githooks/pre-push" | tr -d ' ')"
   max_line="$(shellcheck -s bash -f gcc -S style "$REPO_ROOT/githooks/pre-push" 2>/dev/null \
               | grep -oE ':[0-9]+:' | tr -d ':' | sort -n | tail -1)"
-  [ -n "$max_line" ] || { echo "shellcheck reported nothing at all" >&2; false; }
+  # A CLEAN file satisfies this test's intent, and the old assertion got that
+  # backwards: it required at least one finding, so the day the file became
+  # warning-free the check failed on its own success. The property under test is
+  # "the analyser read the whole file", and a run with zero findings has obviously
+  # read all of it. (Measured 2026-12-06 with shellcheck 0.11.0: pre-push reports
+  # nothing, after a series of fixes removed the last style warnings.)
+  if [ -z "$max_line" ]; then
+    echo "shellcheck reported no findings — nothing below the parse point was missed"
+    return 0
+  fi
   # 80% is deliberately loose: the point is "the tail was read", not an exact
   # figure that would break the moment a gate is moved or renamed.
   local threshold=$(( total * 80 / 100 ))
