@@ -7613,6 +7613,26 @@ specification:
           test_type: unit
 
     # ============================================================
+    # REQ-898: recall 历史必须跨越 CI 运行存活
+    # ============================================================
+    - id: REQ-898
+      description: meta-gate 的 recall 历史要被上传并回写仓库，否则趋势退化为单点
+      priority: high
+      acceptance_criteria:
+        - id: AC-898-01
+          criteria: artifact 步骤保留点开头文件，历史被上传
+          test_type: unit
+        - id: AC-898-02
+          criteria: 历史被提交回仓库，使序列跨运行存活
+          test_type: unit
+        - id: AC-898-03
+          criteria: --append 累积而非覆盖
+          test_type: unit
+        - id: AC-898-04
+          criteria: 反空转——--trend 能报告某个 fixture 的状态变化
+          test_type: unit
+
+    # ============================================================
     # REQ-904: 只有 critical 意见参与共识计算
     # ============================================================
     - id: REQ-904

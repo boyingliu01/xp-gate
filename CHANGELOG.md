@@ -1,5 +1,52 @@
 # Changelog
 
+## [0.41.83.0] - 2026-12-01
+
+**recall 趋势一直是单点值：记录每晚「成功」，历史每晚被丢弃。**
+
+### 实测缺口（#898）
+
+CI 日志每晚都在说成功：
+
+```
+history: recorded 5/5 caught -> .meta-gate-history.jsonl
+Record the recall in the history -> success
+```
+
+但拉取真实 artifact：
+
+```
+$ unzip -l meta-gate-result.zip
+  1878  meta-gate-result.json      <- 只有 1 个文件
+```
+
+**历史文件不在里面。** 两个独立原因，任何一个都足以摧毁序列：
+
+| 原因 | 后果 |
+|---|---|
+| `upload-artifact@v4` **默认排除点开头的文件** | 历史被写入、被记录，然后在上传时静默丢弃 |
+| 从未回写仓库 | 即使上传成功也是**单次**的，下一晚从零开始 |
+
+
+两者是同一个形态：**步骤成功，而它存在的产物不存在。** 这是本仓反复在修的 fail-open，只是上升到了流水线层面。
+
+### 修复
+
+1. `include-hidden-files: true` —— 让 artifact 保住历史
+2. 新增「提交历史」步骤 —— `[skip ci]`，失败非致命，含 rebase 重试（避免夜间与人工推送冲突）
+3. `permissions: contents: write`（原为 `read`，回写需要写权限）
+
+### 验证
+
+`scripts/__tests__/issue-898-meta-gate-history.test.cjs` 4 条，修复前 **2 条红**：
+
+- artifact 步骤必须显式开启隐藏文件
+- 必须有回写
+- `--append` 累积而非覆盖
+- **`--trend` 能命名发生变化的 fixture**（`REGRESSED fx CAUGHT -> MISS`）
+
+顺带确认：`history.mjs` 本身一直是好的，回归检测时**故意返回非零**——那正是 CI 该响应的信号。坏的只有持久化那一段。
+
 ## [0.41.82.0] - 2026-12-01
 
 **Delphi 评审的第 0 步：专家早就说了严重度，共识计算却只看 `verdict` 一个词。**

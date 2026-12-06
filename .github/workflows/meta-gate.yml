@@ -23,8 +23,11 @@ on:
   # a single fixture on CI, run the whole corpus, which is what this job is for.
   workflow_dispatch:
 
+# #898: `write` because the recall history must PERSIST to be a history. The
+# nightly appends a record, and an artifact is per-run -- the next night started
+# from nothing, so `--trend` could never report that a fixture had changed state.
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   meta-gate:
@@ -103,4 +106,50 @@ jobs:
           path: |
             meta-gate-result.json
             .meta-gate-history.jsonl
+          # #898: `upload-artifact@v4` EXCLUDES dotfiles by default. Without this the
+          # history file was written every night, reported as "recorded 5/5 caught"
+          # in the log, and then silently dropped from the artifact -- so the only
+          # remaining trace of the series was a per-run file that nothing kept.
+          # Measured: a 1878-byte artifact containing exactly one file.
+          include-hidden-files: true
           retention-days: 90
+
+      - name: Commit the recall history
+        # #898. The artifact above is per-run; this is what makes the series exist.
+        #
+        # `[skip ci]` because this commit changes no product behaviour and would
+        # otherwise trigger the full gate suite on every nightly.
+        #
+        # Non-fatal on purpose: a protected branch or a concurrent run must not
+        # redden the job. The artifact still carries the run, and a failure here is
+        # reported rather than swallowed -- a history that silently stops updating
+        # is worse than one that never started, because it reads as "no change".
+        if: always() && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          if [ ! -f .meta-gate-history.jsonl ]; then
+            echo "⚠️ no history file was produced by this run; nothing to commit"
+            exit 0
+          fi
+          git config user.name  'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add .meta-gate-history.jsonl
+          if git diff --cached --quiet; then
+            echo "history unchanged"
+            exit 0
+          fi
+          git commit -m "chore(meta-gate): record the nightly recall [skip ci]"
+          # A concurrent nightly is impossible (one cron), but a human push is not.
+          # Rebase-and-retry keeps the series linear instead of force-pushing over
+          # someone's work.
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then
+              echo "history committed (attempt $attempt)"
+              exit 0
+            fi
+            git pull --rebase --autostash origin main || true
+            sleep $((attempt * 5))
+          done
+          echo "⚠️ could not push the history after 3 attempts; the artifact still holds this run"
+          exit 0
