@@ -46,10 +46,15 @@ export function emptyLedger(): Ledger {
  * the only one that can say it is satisfied, and the verdict is the only
  * signal the protocol has ever had. Everything else stays open.
  */
-function settledBy(verdict: ExpertVerdict, findings: readonly Finding[]): Finding[] {
+function settledBy(verdict: ExpertVerdict, findings: readonly Finding[], roundNo: number): Finding[] {
   if (verdict.verdict !== "APPROVED") return []
   const owned = findings.filter((f) => f.status === "open" && ownedBy(f, verdict.role))
-  return owned.map((f) => ({ ...f, status: "resolved" as const, statusChangedAtRound: f.statusChangedAtRound }))
+  // `statusChangedAtRound` records WHEN the entry changed, and it used to be
+  // assigned its own value back onto itself -- so a closed entry reported round 0
+  // forever. Measured 2026-12-07: the status moved to `resolved` while the round
+  // never left 0, which makes "which round closed this?" unanswerable -- the one
+  // question the field exists for.
+  return owned.map((f) => ({ ...f, status: "resolved" as const, statusChangedAtRound: roundNo }))
 }
 
 /**
@@ -76,10 +81,18 @@ export function closeByAnyOwner(findings: readonly Finding[], role: string): num
   return findings.filter((f) => f.status === "open" && ownedBy(f, role)).length
 }
 
-/** Apply a closing pass over the ledger, keeping non-owned findings untouched. */
+/**
+ * Apply a closing pass over the ledger, keeping non-owners untouched.
+ *
+ * The CLOSED entry is used as-is rather than rebuilt from its id. Rebuilding it
+ * (`{ ...f, status: "resolved" }`) silently dropped every other field the closer
+ * had set -- and `statusChangedAtRound` was lost that way, so the ledger recorded
+ * the status change while its round stayed at the opening value. Whatever a future
+ * closer decides belongs on the closed entry, this now keeps.
+ */
 function closeOwned(ledger: readonly Finding[], closed: readonly Finding[]): Finding[] {
-  const closedIds = new Set(closed.map((f) => f.id))
-  return ledger.map((f) => closedIds.has(f.id) ? { ...f, status: "resolved" as const } : f)
+  const byId = new Map(closed.map((f) => [f.id, f]))
+  return ledger.map((f) => byId.get(f.id) ?? f)
 }
 
 /**
@@ -90,7 +103,7 @@ function closeOwned(ledger: readonly Finding[], closed: readonly Finding[]): Fin
  * the same report that closed it.
  */
 export function updateLedger(ledger: Ledger, round: RoundResult): LedgerUpdate {
-  const closed = round.verdicts.flatMap((v) => settledBy(v, ledger.findings))
+  const closed = round.verdicts.flatMap((v) => settledBy(v, ledger.findings, round.round))
   const afterClose = closeOwned(ledger.findings, closed)
   const added = round.verdicts.reduce<Absorbed>((acc, v) => absorb(acc, v), { findings: afterClose, opened: [] })
   return { findings: added.findings, closed, opened: added.opened }

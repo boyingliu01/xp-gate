@@ -7613,6 +7613,26 @@ specification:
           test_type: unit
 
     # ============================================================
+    # REQ-877: 台账的状态变更必须记录发生的那一轮
+    # ============================================================
+    - id: REQ-877
+      description: statusChangedAtRound 记录状态变化所在轮次，且行为由确定性指纹钉住
+      priority: high
+      acceptance_criteria:
+        - id: AC-877-01
+          criteria: open→resolved 时记录关闭发生的那一轮，而非 0
+          test_type: unit
+        - id: AC-877-T2
+          criteria: resolved 与 disproved 条目不计入阻断（经公开聚合面验证）
+          test_type: unit
+        - id: AC-877-T6
+          criteria: 默认路径的结构由确定性指纹钉住（不含模型名与原文）
+          test_type: unit
+        - id: AC-877-T10
+          criteria: 证据层不启动任何子进程（回归护栏，非安全边界）
+          test_type: unit
+
+    # ============================================================
     # REQ-878: 满分共识必须带出它所依据的 finding 台账
     # ============================================================
     - id: REQ-878

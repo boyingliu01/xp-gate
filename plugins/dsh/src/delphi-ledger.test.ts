@@ -1,6 +1,25 @@
 import { describe, it, expect } from "vitest"
 
 import { closeByAnyOwner, emptyLedger, ledgerPrompt, updateLedger } from "./delphi-ledger.js"
+import { blockingFindings, releaseSeats } from "./delphi-seats.js"
+import { extractKeywords } from "./delphi-finding.js"
+
+/** A finding with sensible defaults, for cases that vary one field. */
+function settled(overrides: Partial<Finding> = {}): Finding {
+  const title = "exit code discarded"
+  return {
+    id: "TC-01",
+    seat: "technical",
+    severity: "critical",
+    title,
+    location: "src/run.ts",
+    keywords: extractKeywords(title),
+    fix: "propagate it",
+    status: "open",
+    statusChangedAtRound: 1,
+    ...overrides,
+  }
+}
 import { matchFinding } from "./delphi-finding.js"
 import type { Finding } from "./delphi-finding.js"
 import type { RoundResult } from "./delphi.js"
@@ -211,5 +230,93 @@ describe("T16 multi 条目必须能被关闭", () => {
 
   it("两个原席位都记录在 raisedBy 里，不只是先到的那个", () => {
     expect(sharedFinding()[0].raisedBy).toEqual(["technical", "architecture"])
+  })
+})
+
+describe("statusChangedAtRound 必须记录变更发生的那一轮 (#877)", () => {
+  /**
+   * The field exists to answer "which round closed this?", and the diagnosis it
+   * supports is the whole reason a ledger is kept rather than a count. Measured
+   * 2026-12-07: `settledBy` wrote `statusChangedAtRound: f.statusChangedAtRound` --
+   * the entry's own value back onto itself. The field therefore never moved off 0
+   * while the status moved to `resolved`, so every closed entry claimed it had been
+   * closed in round 0.
+   *
+   * A review may also take several rounds to settle the same entry, which is the
+   * case worth pinning: the value must be the round it ACTUALLY changed, not the
+   * round it was first seen.
+   */
+
+  it("open -> resolved 时记录的是关闭发生的那一轮，不是 0", () => {
+    // Round 1 raises it and the seat still objects; round 2 approves.
+    const afterRaise = updateLedger(emptyLedger(), round(1, [verdict("technical", "REQUEST_CHANGES", report())]))
+    expect(afterRaise.findings[0].status).toBe("open")
+
+    const afterClose = updateLedger(afterRaise, round(2, [verdict("technical", "APPROVED", report())]))
+    const closed = afterClose.findings[0]
+
+    expect(closed.status).toBe("resolved")
+    expect(closed.statusChangedAtRound).toBe(2)
+  })
+
+  it("多轮后才关闭时，记录的是最终关闭的那一轮", () => {
+    // Rounds 1-3 keep it open; round 4 closes it. A field that merely counts
+    // rounds, or that copies the opening round, would report 1 here.
+    let ledger = updateLedger(emptyLedger(), round(1, [verdict("technical", "REQUEST_CHANGES", report())]))
+    for (const r of [2, 3]) {
+      ledger = updateLedger(ledger, round(r, [verdict("technical", "REQUEST_CHANGES", report())]))
+    }
+    ledger = updateLedger(ledger, round(4, [verdict("technical", "APPROVED", report())]))
+
+    expect(ledger.findings[0].status).toBe("resolved")
+    expect(ledger.findings[0].statusChangedAtRound).toBe(4)
+  })
+})
+
+describe("T2: resolved 与 disproved 不得计入未决条目 (#877)", () => {
+  /**
+   * The consumer of a ledger asks one question -- "what still blocks?" -- and gets
+   * it from `blockingFindings`. The filter has always been `status === "open"`, but
+   * nothing asserted that a SETTLED entry stays out of the answer.
+   *
+   * Why that matters beyond tidiness: a settled entry that still counted would
+   * block consensus forever, and the ledger would be decorative -- the review would
+   * behave exactly as the two-valued vote it replaced, while APPEARING to track
+   * progress. The ledger only earns its place if closing an entry changes what
+   * comes next.
+   *
+   * Driven through the public surface (`blockingFindings`), not an internal count,
+   * and paired with the release decision, so a regression in either is visible.
+   */
+
+  const blocking = (status: "open" | "resolved" | "disproved"): string[] =>
+    blockingFindings([settled({ severity: "critical", status, seat: "technical", statusChangedAtRound: 1 })])
+      .map((f) => f.status)
+
+  it("open 的 critical 计入阻断", () => {
+    expect(blocking("open")).toEqual(["open"])
+  })
+
+  it("resolved 的 critical 不再计入阻断", () => {
+    expect(blocking("resolved")).toEqual([])
+  })
+
+  it("disproved 的 critical 不再计入阻断", () => {
+    expect(blocking("disproved")).toEqual([])
+  })
+
+  it("关闭一条后，原本阻断的席位才可释放（端到端，经公开面）", () => {
+    // The seat approved, so it is releasable once nothing is blocking. Before the
+    // entry closes, the critical keeps the panel engaged.
+    const seats = [{ role: "technical", verdict: "APPROVED" as const, released: false }]
+    const openEntry = settled({ severity: "critical", status: "open", seat: "technical", statusChangedAtRound: 1 })
+
+    expect(blockingFindings([openEntry])).toHaveLength(1)
+
+    const closedEntry = { ...openEntry, status: "resolved" as const, statusChangedAtRound: 2 }
+    expect(blockingFindings([closedEntry])).toEqual([])
+    expect(releaseSeats(seats, [closedEntry])[0].released).toBe(true)
+    // ...and the seat's verdict is not rewritten by releasing it (T5).
+    expect(releaseSeats(seats, [closedEntry])[0].verdict).toBe("APPROVED")
   })
 })

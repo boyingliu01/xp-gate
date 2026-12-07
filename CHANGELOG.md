@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.41.88.0] - 2026-12-01
+
+**#877 S1 收尾：一个字段被赋值为它自己，而且赋值之后又被丢掉。**
+
+### 真实缺陷：`statusChangedAtRound` 从未更新
+
+`delphi-ledger.ts` 的关闭逻辑：
+
+```ts
+return owned.map((f) => ({ ...f, status: "resolved" as const, statusChangedAtRound: f.statusChangedAtRound }))
+```
+
+**把自己的值赋给自己。** 更糟的是修复第一层后测试仍红——`closeOwned` 只取 `closed` 的 **id**，
+自己重造一个只改 status 的条目，把这个字段又丢掉一次。
+
+```
+期望 changedAtRound = 2，实际 +0
+```
+
+**两层都要改**：`settledBy` 接收轮次；`closeOwned` 直接使用 `closed` 的完整对象。
+
+影响：该字段目前**没有外部消费方**，所以是潜在缺陷——但依赖它的任何诊断（「这条在哪一轮被解决」）
+都会拿到错误数据。
+
+### 补齐的三项验收
+
+| 判据 | 做法 |
+|---|---|
+| **T2** | 经**公开聚合面**（`blockingFindings` + `releaseSeats`）验证 resolved/disproved 不计入阻断，并端到端串联「关闭后才能释放」 |
+| **T6** | 确定性**行为指纹**：轮次、每轮 approvals、最终 consensus/ratio、条目 id/status/severity/seat、变更轮次。**不含**模型名、原文、时间戳 |
+| **T10** | 原判据要求校验 `disprove` 的 `cwd`——但核实后 `CommandEvidence` **没有 cwd 字段**，证据层**不导入任何模块**。改为运行时边界测试：替换七个 `child_process` 入口为抛错替身，断言驱动 disprove 时无一被调用 |
+
+### 关于 T10 的定位，必须说清
+
+它是**回归护栏**，不是安全边界。看不见 `process.binding`、原生插件、
+或未被替换的模块。三轮 Delphi 评审（13 次往返，未达共识）反复指出这一点，
+最后方案采纳了他们的判断——**不声称做不到的事**。
+
+### 验证
+
+- 修复前代码上，快照指纹测试 **2 条红**
+- 插件套件 **325 通过**
+
 ## [0.41.87.0] - 2026-12-01
 
 **#878 T7b 的后续：让证据夹具和文档示例符合新规则。**
