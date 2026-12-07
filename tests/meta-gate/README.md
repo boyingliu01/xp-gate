@@ -88,7 +88,7 @@ being read; the count is the signal and it is printed on every run.
 ```
 tests/meta-gate/corpus/<NN-class-name>/
   fixture/     a self-contained tree carrying ONE defect
-  case.json    { gate, defect, issue, mustBlock, env? }
+  case.json    { gate, defect, issue, mustBlock, regressionCommit, regressionNote?, env? }
   setup.sh     materialise `fixture/` as a throwaway git repo
 ```
 
@@ -114,3 +114,27 @@ Points that have already cost time, twice each:
 - **Verify the fixture can fail.** Revert the fix (or check out the pre-fix file)
   and confirm the case reports MISS. If it does not, the fixture is not testing
   what its `case.json` claims.
+
+## A fixture must be able to go RED (#897)
+
+The corpus proves that a gate still sees a defect it was built for. A fixture that
+stays GREEN whatever the gate does proves nothing, and — as of 2026-12 — three of
+them had been written and were only discovered by hand:
+
+| fixture | why it proved nothing |
+|---|---|
+| #819 | **Unbuildable.** `_g6_find_layer_checker`'s last tier is the hook's own directory, which for any fixture is THIS repository, so "checker not found" cannot happen. |
+| #732 | **Satisfied by a second path.** Gate 3 also discovers files through `ccn-report.cjs`'s `SOURCE_EXT`, which has always listed `.mjs`; removing `.mjs` from the classifier changed no colour. |
+| #907 | **Measured a different branch.** The stand-in was in `node_modules/.bin`, where Gate 5 never looks (`run_node_bin --probe vitest vitest/vitest.mjs`), so it reported an honest SKIP and "passed". |
+
+Each was found by reverting code and observing. That method is correct and does not
+scale — it depends on guessing which file the verdict flows through.
+
+**So every fixture must now name `regressionCommit`**: the commit it was built
+against, where the defect was still live. `node tests/meta-gate/run.mjs
+--verify-fixtures` enforces that the field exists and that the id resolves, and CI
+runs it on every nightly.
+
+This does not *prove* falsifiability (only running against the pre-fix revision
+does). It makes the claim **auditable**: an undeclared fixture is one nobody has
+shown can fail, and that is now a failing check rather than a note in a README.

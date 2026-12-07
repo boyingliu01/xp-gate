@@ -2,5 +2,7 @@
   "gate": "3",
   "defect": "a .mjs/.cjs/.mts/.cts file is invisible to the gate that measures complexity",
   "issue": "#732",
-  "mustBlock": false
+  "mustBlock": false,
+  "regressionCommit": "57d92c80",
+  "regressionNote": "fix(gates): three gates stop answering \"not checked\" as \"no problem\" (#732)"
 }

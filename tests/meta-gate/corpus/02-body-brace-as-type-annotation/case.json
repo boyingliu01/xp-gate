@@ -2,5 +2,7 @@
   "gate": "4",
   "defect": "the function body is read as its return type annotation, so long-function/deep-nesting never measure the real body",
   "issue": "#754",
-  "mustBlock": false
+  "mustBlock": false,
+  "regressionCommit": "08bd686a",
+  "regressionNote": "chore(release): 0.40.0 — the meta-gate that these fixtures were built with"
 }

@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.41.85.0] - 2026-12-01
+
+**语料的价值全在「能变红」。这一点现在可被机器检查，而不是靠人记得去试。**
+
+### 三个 fixture 证明了空气，都是手工发现的
+
+| fixture | 为什么它什么也没证明 |
+|---|---|
+| #819 | **不可构造**：检查器的最后一级回退是 hook 自身目录，对任何 fixture 而言就是**本仓库**，所以「找不到检查器」不可能发生 |
+| #732 | **被第二条路径满足**：Gate 3 还通过 `ccn-report.cjs` 的 `SOURCE_EXT` 发现文件，那里**一直**列着 `.mjs`。从 classifier 移除 `.mjs`，颜色不变 |
+| #907 | **测了另一个分支**：替身放在 `node_modules/.bin`，而 Gate 5 从不看那里（它用 `run_node_bin --probe vitest vitest/vitest.mjs`），于是报了一个「诚实的 SKIP」并算通过 |
+
+每一个都是靠**回滚代码、观察颜色**发现的。方法正确，但不可扩展——它依赖有人猜对判定流经哪个文件。
+
+### 这一版加的
+
+每个 fixture 必须声明 `regressionCommit`：它构建所针对的那个提交（缺陷当时还在）。
+
+```
+$ node tests/meta-gate/run.mjs --verify-fixtures
+OK: every fixture names its regression commit (5 fixtures)
+```
+
+缺失时：
+
+```
+03-extension-blind: no regressionCommit -- nobody has shown this fixture can fail
+1 of 5 fixture(s) cannot name their counter-evidence.
+```
+
+CI 每晚跑这个检查。
+
+### 它证明什么、不证明什么
+
+**不证明**「能变红」——只有拿修复前的版本跑一遍才证明。**证明**的是这个主张**可被审计**：
+未声明的 fixture 就是没人展示过它能失败的那个，而这现在是**会失败的检查**，不是 README 里的一句话。
+
+### 本轮实测：确认了 #732 的判定路径
+
+对 `03-extension-blind` 做了逐项回滚：
+
+- 回滚 `githooks/gate-3.sh`（0 处 `mjs`）→ 仍 BLOCK
+- 回滚 `githooks/adapters/gate-3.sh`（`mjs` 从 1 处变 0 处）→ 仍 BLOCK
+- 从 `file-classifier.sh` 的 `XP_GATE_JS_TS_EXTS` 移除 `mjs` → **仍 BLOCK**
+
+即：这个 fixture 的判定**不经过**这三个文件中的任何一个。它当前确实抓到了复杂度问题，
+但**无法用回滚证明它测的是扩展名失明**——这正是需要 `regressionCommit` 的原因。
+
 ## [0.41.84.0] - 2026-12-01
 
 **CI 的三个 BATS 失败：两个是我引入的，一个是测试在惩罚自己的成功。**

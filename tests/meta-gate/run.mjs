@@ -68,7 +68,7 @@
 
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -370,8 +370,76 @@ function selfTest() {
 /**
  * Parse the command line.
  * @param {string[]} argv
- * @returns {{json: boolean, only: string|null, selfTest: boolean, audit: number|null, report: boolean}}
+ * @returns {{json: boolean, only: string|null, selfTest: boolean, audit: number|null, report: boolean, verifyFixtures: boolean}}
  */
+/**
+ * Check that every fixture names the commit it was built against (#897).
+ *
+ * WHY THIS IS A CHECK AND NOT A CONVENTION. A fixture's value is entirely in its
+ * ability to go RED on the pre-fix code. A fixture that stays green no matter what
+ * proves nothing, and three of them were found by hand this way:
+ *
+ *   #819  unbuildable -- the checker's last resolution tier is the hook's own
+ *         directory, which for any fixture is THIS repository, so "not found"
+ *         cannot happen.
+ *   #732  satisfied by a SECOND discovery path (ccn-report's SOURCE_EXT always
+ *         listed .mjs), so removing .mjs from the classifier changed nothing.
+ *   #907  a stand-in placed where the gate never looks, so it measured a different
+ *         branch and reported an honest SKIP -- a green fixture proving nothing.
+ *
+ * Finding each took a manual revert-and-observe. That method is correct and does
+ * not scale; it depends on guessing which file the verdict flows through. Requiring
+ * every fixture to NAME its counter-evidence makes the claim auditable: an
+ * undeclared fixture is one nobody has demonstrated can fail.
+ *
+ * This does not prove falsifiability -- only running against the pre-fix revision
+ * does that. It makes the assertion checkable, which is the part a human forgets.
+ *
+ * @param {{root: string}} ctx
+ * @returns {number} exit code
+ */
+function verifyFixtures(ctx) {
+  const corpusDir = join(ctx.root, 'tests', 'meta-gate', 'corpus');
+  let names = [];
+  try {
+    names = readdirSync(corpusDir).filter((n) => existsSync(join(corpusDir, n, 'case.json')));
+  } catch {
+    console.error(`no corpus at ${corpusDir}`);
+    return 1;
+  }
+  const problems = [];
+  for (const name of names) {
+    let c;
+    try {
+      c = JSON.parse(readFileSync(join(corpusDir, name, 'case.json'), 'utf8'));
+    } catch (err) {
+      problems.push(`${name}: case.json is unreadable (${err.message})`);
+      continue;
+    }
+    const sha = c.regressionCommit;
+    if (typeof sha !== 'string' || !/^[0-9a-f]{7,40}$/.test(sha)) {
+      problems.push(`${name}: no regressionCommit -- nobody has shown this fixture can fail`);
+      continue;
+    }
+    let exists = false;
+    try {
+      execFileSync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd: ctx.root, stdio: 'ignore' });
+      exists = true;
+    } catch {
+      exists = false;
+    }
+    if (!exists) problems.push(`${name}: regressionCommit ${sha} is not a commit in this repository`);
+  }
+  if (problems.length > 0) {
+    console.error('fixture declarations:');
+    for (const p of problems) console.error(`  ${p}`);
+    console.error(`\n${problems.length} of ${names.length} fixture(s) cannot name their counter-evidence.`);
+    return 1;
+  }
+  console.log(`OK: every fixture names its regression commit (${names.length} fixtures)`);
+  return 0;
+}
+
 function parseArgs(argv) {
   const onlyIdx = argv.indexOf('--only');
   const auditIdx = argv.indexOf('--audit-corpus');
@@ -382,6 +450,8 @@ function parseArgs(argv) {
     only: onlyIdx >= 0 ? argv[onlyIdx + 1] ?? null : null,
     // #897: default window of commits to check, or null when not auditing.
     audit: auditIdx >= 0 ? Number(argv[auditIdx + 1] ?? DEFAULT_AUDIT_WINDOW) : null,
+    // #897: check that every fixture names a REAL commit it was built against.
+    verifyFixtures: argv.includes('--verify-fixtures'),
   };
 }
 
@@ -622,7 +692,8 @@ function reportMode() {
 }
 
 function main() {
-  const { json, only, selfTest: wantSelfTest, audit, report } = parseArgs(process.argv.slice(2));
+  const { json, only, selfTest: wantSelfTest, audit, report, verifyFixtures: wantVerify } = parseArgs(process.argv.slice(2));
+  if (wantVerify) return verifyFixtures({ root: REPO_ROOT });
   if (wantSelfTest) return selfTest();
   if (audit !== null) return corpusAudit(audit);
   if (report) return reportMode();

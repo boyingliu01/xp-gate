@@ -2,5 +2,7 @@
   "gate": "5",
   "defect": "a subset test run reports PASS for a coverage floor it never compared against (line prints 'global floor not checked', verdict says passed)",
   "issue": "#903",
-  "mustBlock": false
+  "mustBlock": false,
+  "regressionCommit": "b42cb7bb",
+  "regressionNote": "fix(gate-5): a subset run must not record PASS (#903)"
 }

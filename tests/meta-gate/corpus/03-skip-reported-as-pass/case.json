@@ -2,5 +2,7 @@
   "gate": "5",
   "defect": "a gate that could not evaluate anything reports PASS instead of a SKIP that carries a reason",
   "issue": "#800",
-  "mustBlock": false
+  "mustBlock": false,
+  "regressionCommit": "122ed398",
+  "regressionNote": "fix(gate-0,gate-1): \"not checked\" recorded as \"passed\" (#800)"
 }

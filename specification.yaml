@@ -7613,6 +7613,26 @@ specification:
           test_type: unit
 
     # ============================================================
+    # REQ-897: 每个 fixture 必须能命名它的反证提交
+    # ============================================================
+    - id: REQ-897
+      description: meta-gate fixture 必须声明 regressionCommit，使「能否变红」可审计
+      priority: high
+      acceptance_criteria:
+        - id: AC-897-01
+          criteria: 每个 fixture 声明其构建所针对的提交
+          test_type: unit
+        - id: AC-897-02
+          criteria: 声明的提交必须在本仓库中真实存在
+          test_type: unit
+        - id: AC-897-03
+          criteria: 验证器报告未声明的 fixture
+          test_type: unit
+        - id: AC-897-04
+          criteria: 反空转——格式正确的语料通过验证
+          test_type: unit
+
+    # ============================================================
     # REQ-898: recall 历史必须跨越 CI 运行存活
     # ============================================================
     - id: REQ-898

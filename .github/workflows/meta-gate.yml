@@ -71,6 +71,20 @@ jobs:
           node tests/meta-gate/run.mjs --report < meta-gate-result.json
           exit $STATUS
 
+      - name: Check every fixture can name its counter-evidence
+        # #897: a fixture's whole value is its ability to go RED on the pre-fix code.
+        # Three fixtures in this repository were found by hand to prove nothing --
+        # unbuildable, satisfied by a second path, or measuring a branch the gate
+        # never reaches -- and each was discovered by someone reverting code and
+        # guessing which file the verdict flows through.
+        #
+        # This does not run that experiment (slow, and needs the pre-fix tree). It
+        # requires the experiment's RESULT to be recorded: every fixture names the
+        # commit it was built against, and the id must resolve. An undeclared
+        # fixture is one nobody has shown can fail.
+        if: always()
+        run: node tests/meta-gate/run.mjs --verify-fixtures
+
       - name: Audit that fail-open fixes grew the corpus
         # #897: running the corpus proves the defects ALREADY known are still
         # caught. It says nothing about the next class, which is discovered the
