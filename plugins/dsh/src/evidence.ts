@@ -26,13 +26,21 @@ export interface WalkthroughEvidence {
   readonly verdict: "APPROVED"
   readonly experts: readonly EvidenceExpert[]
   /**
-   * The finding ledger as it stood at the end of the review (design §2.7).
+   * The finding ledger as it stood at the end of the review (design §2.7, #878).
    *
-   * Written for OBSERVABILITY, not for validation: the gate does not read it, so
-   * omitting a finding here never changes a push decision. Without it the matcher
-   * is unobservable and its thresholds could never be calibrated against real
-   * reviews -- which is the whole reason this is in the same sprint as the
-   * matcher rather than a later one.
+   * MOSTLY observational: the threshold is defined over `consensus_ratio`, not over
+   * the number of entries, so a well-formed ledger never fails a push on its
+   * contents alone.
+   *
+   * ONE EXCEPTION, and it is the reason this comment changed. A review claiming
+   * `consensus_ratio: 1.0` asserts that NOTHING was open, and the gate now requires
+   * the ledger that claim was concluded from -- otherwise "no open finding" and "the
+   * array was omitted" are the same document, and the anti-forgery check is bypassed
+   * by deleting the evidence it examines (T7b, caught by the technical seat at R3).
+   *
+   * Below 1.0 the field stays optional: the ratio already admits something was open,
+   * so a missing ledger hides nothing that changes the verdict. That keeps every
+   * evidence file written before this rule valid.
    */
   readonly findings?: readonly EvidenceFinding[]
   /**
@@ -175,11 +183,36 @@ export function buildEvidence(input: BuildEvidenceInput): WalkthroughEvidence {
       channel,
       verdict: "APPROVED",
     })),
-    // Absent when the caller has no ledger: an empty array would claim "nothing
-    // was ever reported", which is a different fact from "nobody recorded it".
-    ...(input.findings && input.findings.length > 0 ? { findings: input.findings } : {}),
+    // A UNANIMOUS review must carry its ledger (#878 T7b): the gate rejects
+    // `consensus_ratio: 1.0` without one, because that ratio claims nothing was open
+    // and the claim has to be backed. An empty array is the honest encoding of
+    // "the review produced no entries" and is exactly what a clean panel returns.
+    //
+    // Below 1.0 an empty ledger is still omitted: the ratio already admits something
+    // was open, and writing `[]` there would claim the opposite.
+    ...findingsField(input.findings, ratio),
     ...(reviewedPaths.length > 0 ? { reviewed_paths: reviewedPaths } : {}),
   }
+}
+
+/**
+ * The `findings` field, or nothing.
+ *
+ * The rule (#878 T7b): a `consensus_ratio` of 1.0 asserts that NOTHING was open, so
+ * the ledger it was concluded from is required -- otherwise "no open finding" and
+ * "the array was omitted" are the same document, and the check is bypassed by
+ * deleting its own input. Below 1.0 the field stays optional.
+ *
+ * @param findings the ledger, if the caller keeps one
+ * @param ratio the consensus ratio being written
+ * @returns the spreadable field, or an empty object
+ */
+function findingsField(
+  findings: readonly EvidenceFinding[] | undefined,
+  ratio: number,
+): { findings?: readonly EvidenceFinding[] } {
+  if (findings && findings.length > 0) return { findings }
+  return ratio >= 1 ? { findings: [] } : {}
 }
 
 /**

@@ -61,3 +61,28 @@ describe("evidence writer: reviewed_paths (#902)", () => {
     expect(() => buildEvidence({ ...base, reviewedPaths: ["../outside.ts"] })).toThrow(/repository-relative/)
   })
 })
+
+describe("evidence writer: findings ledger (#878 T7b)", () => {
+  it("AC-878-06: a unanimous review carries an (empty) ledger", () => {
+    // The gate rejects `consensus_ratio: 1.0` without a ledger. The writer used to
+    // omit the field whenever the array was empty, which produced documents its own
+    // validator refuses -- the two would have disagreed on every clean review.
+    const evidence = buildEvidence(base)
+    expect(evidence.consensus_ratio).toBe(1)
+    expect(Array.isArray(evidence.findings)).toBe(true)
+  })
+
+  it("AC-878-07: a sub-perfect review omits an empty ledger rather than claiming one", () => {
+    // Below 1.0, `[]` would claim "nothing was open" while the ratio says otherwise.
+    const evidence = buildEvidence({ ...base, consensusRatio: 0.9 })
+    expect(evidence.findings).toBeUndefined()
+  })
+
+  it("AC-878-08: supplied findings are written as given, above or below 1.0", () => {
+    const findings = [
+      { id: "F1", seat: "technical", severity: "minor", status: "REJECTED", location: "x.ts", title: "nit" },
+    ]
+    expect(buildEvidence({ ...base, findings }).findings).toEqual(findings)
+    expect(buildEvidence({ ...base, consensusRatio: 0.9, findings }).findings).toEqual(findings)
+  })
+})

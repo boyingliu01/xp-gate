@@ -49,14 +49,39 @@ describe("findings 落盘：写得出来，且不改变判定", () => {
     expect(evidence.findings?.[0]).toMatchObject({ id: "TC-01", status: "open", severity: "critical" })
   })
 
-  it("不传台账时该字段缺席，而不是空数组", () => {
-    // "nothing recorded" and "nothing was ever reported" are different facts, and
-    // an empty array silently claims the second.
-    expect(approved()).not.toHaveProperty("findings")
+  it("不传台账、全票通过时必须写出空台账（#878 T7b）", () => {
+    // THIS REVERSES an earlier assertion, deliberately.
+    //
+    // The old reasoning was sound: "nothing recorded" and "nothing was ever
+    // reported" are different facts, and `[]` claims the second. But the gate
+    // cannot tell them apart either -- so an evidence file could claim
+    // `consensus_ratio: 1.0` and omit the array, and the anti-forgery check was
+    // bypassed by deleting the evidence it examines (caught at R3 by the technical
+    // seat, #878).
+    //
+    // A unanimous review now states the fact it is asserting: the panel produced no
+    // entries. The writer and the validator must agree, or every clean review emits
+    // a document its own gate refuses.
+    expect(approved()).toHaveProperty("findings")
+    expect(approved().findings).toEqual([])
   })
 
-  it("空台账同样视为缺席", () => {
-    expect(approved([])).not.toHaveProperty("findings")
+  it("空台账在 1.0 时同样写出空数组", () => {
+    expect(approved([]).findings).toEqual([])
+  })
+
+  it("低于 1.0 时，空台账仍然缺席而不是空数组", () => {
+    // Below 1.0 the ratio already admits something was open; writing `[]` there
+    // would claim the opposite, so the original reasoning survives where it applies.
+    const evidence = buildEvidence({
+      head: HEAD,
+      branch: BRANCH,
+      seats: SEATS,
+      verdict: "APPROVED",
+      now: NOW,
+      consensusRatio: 0.9,
+    })
+    expect(evidence).not.toHaveProperty("findings")
   })
 
   it("台账里的 open critical 不会让 buildEvidence 拒绝出证", () => {

@@ -7613,6 +7613,29 @@ specification:
           test_type: unit
 
     # ============================================================
+    # REQ-878: 满分共识必须带出它所依据的 finding 台账
+    # ============================================================
+    - id: REQ-878
+      description: consensus_ratio 1.0 是「无未决条目」的断言，必须附带台账，否则可被省略规避
+      priority: critical
+      acceptance_criteria:
+        - id: AC-878-01
+          criteria: ratio 1.0 且无台账被拒绝
+          test_type: integration
+        - id: AC-878-02
+          criteria: ratio 低于 1.0 且无台账仍被接受（过渡路径）
+          test_type: integration
+        - id: AC-878-03
+          criteria: 反空转——ratio 1.0 且带台账被接受
+          test_type: integration
+        - id: AC-878-04
+          criteria: 台账条目缺 severity 被拒绝
+          test_type: integration
+        - id: AC-878-05
+          criteria: findings 非数组被拒绝
+          test_type: integration
+
+    # ============================================================
     # REQ-897: 每个 fixture 必须能命名它的反证提交
     # ============================================================
     - id: REQ-897

@@ -559,6 +559,7 @@ function validateEvidence(evidence, expectedCommit, expectedBranch, now, binding
   validateCoverage(evidence, comparablePaths(evidence, expectedCommit, coversHead, changedPathsOf));
   validateEvidenceTimestamps(evidence, now);
   validateConsensusRatio(evidence.consensus_ratio);
+  validateFindingsLedger(evidence);
   validateExperts(evidence.experts, bindingSeats);
 }
 
@@ -603,6 +604,55 @@ function validateEvidenceTimestamps(evidence, now) {
 function validateConsensusRatio(ratio) {
   if (typeof ratio !== 'number' || !Number.isFinite(ratio) || ratio < 0.90 || ratio > 1) {
     fail('consensus_ratio must be a finite number from 0.90 through 1.');
+  }
+}
+
+/**
+ * A full consensus must be supported by a ledger that shows why (#878 T7b).
+ *
+ * THE HOLE THIS CLOSES. The first design said "an open critical finding implies
+ * consensus_ratio < 1.0". That only holds WHEN `findings[]` is present, so an
+ * evidence file that simply OMITS the array satisfied it -- the anti-forgery check
+ * could be bypassed by deleting the evidence it checks. The technical seat caught
+ * this at R3.
+ *
+ * WHY THE FIELD CANNOT SIMPLY BECOME REQUIRED. Every evidence file written before
+ * this change lacks it; requiring it would invalidate them all at once, and the
+ * gate would block pushes for a reason that predates the rule.
+ *
+ * WHAT IS CHECKED INSTEAD. `1.0` is a claim of PERFECTION, and perfection is the
+ * one claim that has to be evidenced: a panel that reports no open finding at all
+ * must show the ledger it concluded that from. A ratio below 1.0 already carries
+ * its own admission that something was open, so a missing ledger there is not
+ * hiding anything that changes the verdict.
+ *
+ * Findings are otherwise OBSERVATIONAL: a well-formed ledger never fails a push
+ * on its contents alone, because the consensus ratio -- not the entry count -- is
+ * what the threshold is defined over.
+ *
+ * @param {object} evidence the parsed evidence document
+ */
+function validateFindingsLedger(evidence) {
+  const findings = evidence.findings;
+  if (findings === undefined) {
+    // No ledger. Acceptable only when the ratio already admits something was open.
+    if (Number(evidence.consensus_ratio) >= 1) {
+      fail(
+        'an evidence file claiming consensus_ratio 1.0 must include the findings ledger '
+        + 'it concluded that from -- otherwise "no open finding" cannot be distinguished '
+        + 'from "the array was omitted".',
+      );
+    }
+    return;
+  }
+  if (!Array.isArray(findings)) fail('findings, when present, must be an array.');
+  for (const [i, f] of findings.entries()) {
+    if (!isPlainObject(f)) fail(`findings[${i}] must be an object.`);
+    // A finding that names no severity cannot be classified as critical or not,
+    // and "unreadable" must not be read as "harmless".
+    if (typeof f.severity !== 'string' || f.severity.trim() === '') {
+      fail(`findings[${i}].severity must be a non-empty string.`);
+    }
   }
 }
 
