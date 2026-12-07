@@ -368,6 +368,7 @@ IF 任何检查失败:
   ],
   "issues": [],
   "consensus_ratio": 1.0,
+  "findings": [],
   "files_reviewed": 5,
   "lines_added": 120,
   "lines_deleted": 45
@@ -387,6 +388,7 @@ IF 任何检查失败:
 | `experts` | array | 专家评审结果 |
 | `issues` | array | 未解决的问题（如有） |
 | `consensus_ratio` | number | 问题共识比例 (≥0.90 为共识) |
+| `findings` | array | 评审条目台账。**`consensus_ratio` 为 1.0 时必填**（空数组即「评审未产生条目」）——1.0 断言「无未决项」，省略该字段会让「零发现」与「删掉了数组」无法区分（#878 T7b）。低于 1.0 时可省略 |
 
 **有效期机制**：
 

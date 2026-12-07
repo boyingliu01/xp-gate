@@ -36,17 +36,14 @@
 
 // vitest globals: true - no import needed
 const { execFileSync, spawnSync } = require('node:child_process');
-const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = require('node:fs');
-const { tmpdir } = require('node:os');
+const { mkdirSync, rmSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 
-// Resolved from cwd rather than __dirname: vitest's CJS transform does not
-// guarantee __dirname matches the file's real directory (same reasoning as
-// gate-mw-provenance.test.cjs).
-const VALIDATOR = join(process.cwd(), 'githooks', 'lib', 'validate-code-walkthrough.cjs');
+// Shared with gate-mw-provenance (gate-mw-fixtures.cjs).
+const {
+  VALIDATOR, NOW, COMMIT, makeTempDir, cleanupTempDirs,
+} = require('./gate-mw-fixtures.cjs');
 
-const NOW = '2026-10-03T11:30:00.000Z';
-const COMMIT = 'a'.repeat(40);
 const BRANCH = 'sprint/2026-10-22-seat-binding';
 
 const LOCAL_SEATS = {
@@ -54,14 +51,6 @@ const LOCAL_SEATS = {
   technical: 'local-qwen3.8-flash',
   feasibility: 'local-qwen3.8-27b',
 };
-
-const tempDirs = [];
-
-function makeTempDir() {
-  const dir = mkdtempSync(join(tmpdir(), 'xpgate-574-'));
-  tempDirs.push(dir);
-  return dir;
-}
 
 /**
  * Build a `.delphi-config.json` in the documented profiles shape.
@@ -98,6 +87,9 @@ function evidenceFor(seats) {
     timestamp: '2026-10-03T11:00:00.000Z',
     expires: '2026-10-03T12:00:00.000Z',
     consensus_ratio: 1.0,
+    // #878 T7b: a 1.0 ratio asserts nothing was open, so the gate requires the
+    // ledger that claim came from. `[]` is the encoding of a clean panel.
+    findings: [],
     experts: roles.map((role) => ({
       role,
       verdict: 'APPROVED',
@@ -136,12 +128,45 @@ function evidenceFor(seats) {
  * @param options.globalConfig machine-wide config to place in an isolated HOME
  * @returns {exitCode, output}
  */
+/**
+ * An isolated HOME carrying a machine-wide `.delphi-config.json`.
+ *
+ * The validator falls back to `$HOME/.config/xp-gate/.delphi-config.json` when the
+ * project has none, so a suite that cares about which config WINS has to control
+ * both. Repeated inline in three cases, which also meant three places to keep the
+ * env-variable list right.
+ *
+ * @param {string} dir the fixture directory
+ * @param {object} config contents for the machine-wide config
+ * @returns {NodeJS.ProcessEnv} env for the child process
+ */
+function isolatedHome(dir, config) {
+  const fakeHome = join(dir, 'home');
+  const globalDir = join(fakeHome, '.config', 'xp-gate');
+  try {
+    mkdirSync(globalDir, { recursive: true });
+    writeFileSync(join(globalDir, '.delphi-config.json'), JSON.stringify(config), 'utf8');
+  } catch (err) {
+    throw new Error(`cannot write the machine-wide fixture config under ${fakeHome}: ${err.message}`);
+  }
+  const env = { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome };
+  delete env.XDG_CONFIG_HOME;
+  return env;
+}
+
 function run(document, config, options = {}) {
   const dir = makeTempDir();
   const projectRoot = join(dir, 'project');
-  mkdirSync(projectRoot, { recursive: true });
   const evidencePath = join(dir, 'evidence.json');
-  writeFileSync(evidencePath, JSON.stringify(document), 'utf8');
+  // A fixture that cannot be written must fail the CASE with its own path, not
+  // surface as a bare ENOENT from inside setup: the assertion would then be
+  // reported against the validator, which never ran.
+  try {
+    mkdirSync(projectRoot, { recursive: true });
+    writeFileSync(evidencePath, JSON.stringify(document), 'utf8');
+  } catch (err) {
+    throw new Error(`cannot write Gate MW fixture under ${dir}: ${err.message}`);
+  }
   if (config !== null) {
     writeFileSync(join(projectRoot, '.delphi-config.json'), JSON.stringify(config), 'utf8');
   }
@@ -173,13 +198,7 @@ function run(document, config, options = {}) {
 }
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    try {
-      rmSync(dir, { recursive: true, force: true });
-    } catch {
-      /* best effort */
-    }
-  }
+  cleanupTempDirs();
 });
 
 describe('#574 Gate MW binds evidence to the configured Delphi seats', () => {
@@ -347,16 +366,7 @@ describe('#574 Gate MW binds evidence to the configured Delphi seats', () => {
     const dir = makeTempDir();
     const evidencePath = join(dir, 'evidence.json');
     writeFileSync(evidencePath, JSON.stringify(evidenceFor(drifted)), 'utf8');
-    const fakeHome = join(dir, 'home');
-    const globalDir = join(fakeHome, '.config', 'xp-gate');
-    mkdirSync(globalDir, { recursive: true });
-    writeFileSync(
-      join(globalDir, '.delphi-config.json'),
-      JSON.stringify(delphiConfig(LOCAL_SEATS)),
-      'utf8'
-    );
-    const env = { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome };
-    delete env.XDG_CONFIG_HOME;
+    const env = isolatedHome(dir, delphiConfig(LOCAL_SEATS));
 
     // Empty 5th argument == "no project context".
     const result = spawnSync('node', [VALIDATOR, evidencePath, COMMIT, BRANCH, NOW, ''], {

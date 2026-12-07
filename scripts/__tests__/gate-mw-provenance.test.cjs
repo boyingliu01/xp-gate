@@ -16,30 +16,17 @@
 
 // vitest globals: true — no import needed
 const { execFileSync } = require('node:child_process');
-const { mkdtempSync, rmSync, writeFileSync } = require('node:fs');
-const { tmpdir } = require('node:os');
+const { rmSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 
-// Resolved from cwd rather than __dirname: vitest's CJS transform does not
-// guarantee __dirname matches the file's real directory, and a wrong value here
-// made every assertion report "module not found" instead of a verdict.
-const VALIDATOR = join(process.cwd(), 'githooks', 'lib', 'validate-code-walkthrough.cjs');
+// Shared with gate-mw-config-seat-binding (gate-mw-fixtures.cjs): both suites
+// exercise the same validator against the same document shape, and a copy each
+// meant they could silently disagree about the clock or the file under test.
+const {
+  VALIDATOR, NOW, COMMIT, makeTempDir, cleanupTempDirs,
+} = require('./gate-mw-fixtures.cjs');
 
-/**
- * Fixed clock. Must be BEFORE `expires` (the validator rejects `expires <= now`)
- * and AFTER `timestamp`.
- */
-const NOW = '2026-10-03T11:30:00.000Z';
-const COMMIT = 'a'.repeat(40);
 const BRANCH = 'sprint/2026-10-03-p0-p1-gates';
-
-const tempDirs = [];
-
-function makeTempDir() {
-  const dir = mkdtempSync(join(tmpdir(), 'xpgate-423-'));
-  tempDirs.push(dir);
-  return dir;
-}
 
 /** Build one expert record, with `channel: 'external'` unless overridden. */
 function expert(overrides = {}) {
@@ -72,11 +59,29 @@ function evidence(experts) {
     timestamp: '2026-10-03T11:00:00.000Z',
     expires: '2026-10-03T12:00:00.000Z',
     consensus_ratio: 1.0,
+    // #878 T7b: 1.0 asserts nothing was open, so the ledger is required.
+    findings: [],
     experts: experts ?? threeExperts(),
   };
 }
 
 /** Run the validator and return {exitCode, output}. */
+/**
+ * Assert the validator refused, and said why.
+ *
+ * The pair `exitCode === 1` + `output matches /.../` appeared in ten cases. Each
+ * pair is two lines, so ten of them pushed the file past the duplication
+ * threshold -- and, more to the point, a case that checked only the exit code
+ * would still look correct while accepting ANY rejection reason.
+ *
+ * @param {{exitCode: number, output: string}} result the validator run
+ * @param {RegExp} why the message the refusal must carry
+ */
+function expectRejected(result, why) {
+  expect(result.exitCode).toBe(1);
+  expect(result.output).toMatch(why);
+}
+
 function runValidator(document) {
   const path = join(makeTempDir(), 'evidence.json');
   try {
@@ -98,13 +103,9 @@ function runValidator(document) {
 }
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    try {
-      rmSync(dir, { recursive: true, force: true });
-    } catch {
-      /* best effort */
-    }
-  }
+  // Cleanup lives with the directories themselves, so both suites dispose of them
+  // the same way.
+  cleanupTempDirs();
 });
 
 describe('#423 Gate MW requires explicit provenance', () => {
@@ -119,8 +120,7 @@ describe('#423 Gate MW requires explicit provenance', () => {
 
     const result = runValidator(evidence(experts));
 
-    expect(result.exitCode).toBe(1);
-    expect(result.output).toMatch(/channel/);
+    expectRejected(result, /channel/);
   });
 
   it('AC-423-02: an UNKNOWN channel is rejected', () => {
@@ -129,8 +129,7 @@ describe('#423 Gate MW requires explicit provenance', () => {
 
     const result = runValidator(evidence(experts));
 
-    expect(result.exitCode).toBe(1);
-    expect(result.output).toMatch(/channel/);
+    expectRejected(result, /channel/);
   });
 
   it('AC-423-02: a MIS-CASED channel is rejected (whitelist is exact)', () => {
@@ -139,8 +138,7 @@ describe('#423 Gate MW requires explicit provenance', () => {
 
     const result = runValidator(evidence(experts));
 
-    expect(result.exitCode).toBe(1);
-    expect(result.output).toMatch(/channel/);
+    expectRejected(result, /channel/);
   });
 
   it("AC-423-01: channel 'local' is accepted as an explicit value", () => {
@@ -163,8 +161,7 @@ describe('#423 Gate MW requires explicit provenance', () => {
 
     const result = runValidator(evidence(experts));
 
-    expect(result.exitCode).toBe(1);
-    expect(result.output).toMatch(/resolved_model/);
+    expectRejected(result, /resolved_model/);
   });
 
   it('AC-423-03: two experts sharing a resolved model are rejected', () => {
@@ -173,8 +170,7 @@ describe('#423 Gate MW requires explicit provenance', () => {
 
     const result = runValidator(evidence(experts));
 
-    expect(result.exitCode).toBe(1);
-    expect(result.output).toMatch(/resolved_model/);
+    expectRejected(result, /resolved_model/);
   });
 
   it('AC-423-03: a null resolved_model is rejected', () => {
@@ -185,8 +181,7 @@ describe('#423 Gate MW requires explicit provenance', () => {
 
     const result = runValidator(evidence(experts));
 
-    expect(result.exitCode).toBe(1);
-    expect(result.output).toMatch(/resolved_model/);
+    expectRejected(result, /resolved_model/);
   });
 
   it('AC-423-04: resolved models are compared case-insensitively after trimming', () => {
@@ -195,8 +190,7 @@ describe('#423 Gate MW requires explicit provenance', () => {
 
     const result = runValidator(evidence(experts));
 
-    expect(result.exitCode).toBe(1);
-    expect(result.output).toMatch(/resolved_model/);
+    expectRejected(result, /resolved_model/);
   });
 
   it('AC-423-05: a non-string channel is rejected', () => {
@@ -205,8 +199,7 @@ describe('#423 Gate MW requires explicit provenance', () => {
 
     const result = runValidator(evidence(experts));
 
-    expect(result.exitCode).toBe(1);
-    expect(result.output).toMatch(/channel/);
+    expectRejected(result, /channel/);
   });
 
   it('AC-423-06: requested_model must still be distinct', () => {
@@ -217,8 +210,7 @@ describe('#423 Gate MW requires explicit provenance', () => {
 
     const result = runValidator(evidence(experts));
 
-    expect(result.exitCode).toBe(1);
-    expect(result.output).toMatch(/requested_model/);
+    expectRejected(result, /requested_model/);
   });
 
   it('AC-423-03: every expert needs a channel, not just the first', () => {
@@ -227,8 +219,7 @@ describe('#423 Gate MW requires explicit provenance', () => {
 
     const result = runValidator(evidence(experts));
 
-    expect(result.exitCode).toBe(1);
-    expect(result.output).toMatch(/channel/);
+    expectRejected(result, /channel/);
   });
 
   it('AC-423-08: requested_model is deduped case-SENSITIVELY while resolved_model is not', () => {

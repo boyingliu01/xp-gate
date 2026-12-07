@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.41.87.0] - 2026-12-01
+
+**#878 T7b 的后续：让证据夹具和文档示例符合新规则。**
+
+### 新规则暴露的既有不一致
+
+`consensus_ratio: 1.0` 现在要求带 `findings` 台账。但有两类地方还在按旧契约构造：
+
+| 位置 | 问题 |
+|---|---|
+| 4 个测试夹具 | 构造 `ratio: 1.0` 但无 `findings` → 描述了门禁现在会拒绝的证据 |
+| `skills/delphi-review/references/code-walkthrough.md` | 文档里的示例证据同样缺该字段 |
+
+**夹具当时断言的是旧契约。** 补 `findings: []`（「评审未产生条目」的编码），并在文档里说明为什么省略不可接受。
+
+### 顺带清掉两个测试文件的警告
+
+Boy Scout 规则要求 ≤5 个警告的文件清零，这两个文件（`gate-mw-provenance`、`gate-mw-config-seat-binding`）卡在那里。提取了共享夹具：
+
+- **`gate-mw-fixtures.cjs`** —— `VALIDATOR`、固定时钟、临时目录。两个套件原本各抄一份，**这也意味着它们可能对「测的是哪个校验器」产生分歧**。
+- **`isolatedHome()`** —— 隔离 HOME 的三处重复
+- **`expectRejected(result, why)`** —— 十处 `exitCode === 1` + 正则应成对
+
+最后一条不只是去重：**只查退出码的用例，在拒绝理由完全错时也会显示正确**。辅助函数强制两者同时断言。
+
+三个文件现在**零违规**。
+
+### 验证
+
+```
+Test Files  478 passed | 1 skipped (479)
+Tests       4858 passed | 11 skipped | 2 todo (4871)
+```
+
 ## [0.41.86.0] - 2026-12-01
 
 **#878 T7b：满分共识可以被「删掉证据」规避——现在不行了。**
