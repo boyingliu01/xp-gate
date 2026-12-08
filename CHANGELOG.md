@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.41.94.0] - 2026-12-08
+
+**修复 #909（P0）：`--all` 没能到达 TypeScript 门禁 —— `GATE_SCOPE` 被设置，但没有任何门禁读它。**
+
+### 实测
+
+```
+grep -rn "GATE_SCOPE" src/gates/     →  0 hits
+```
+
+`gate-runner.js` 自 #820 起就把 `GATE_SCOPE=all` 导出进每个 TS 门禁的环境，
+而 gate-3/7/8/9 的入口一律调用 `getChangedFiles()`（读 **暂存区**）。
+在 clean tree 上它返回空列表，于是：
+
+```
+⏭️  SKIPPED - Complexity (no source files to check).
+```
+
+与此同时 Gate 4 从同一份提交里枚举到 **342 个 Java 文件**并报了 149 条警告。
+
+### 为什么 #820 的测试没拦住
+
+它断言的是 `GATE_SCOPE` **到达**子进程环境 —— 那是这条线的**一端**。
+没有任何测试断言另一端**有人读**。这是「夹具验证了错误的一半」，
+也是 #903 的形态低一层：**「检查了子集」被当成「检查了全部」**。
+
+### 修法
+
+- 新模块 `src/gates/gate-scope.ts`：`readGateScope()` / `resolveScopeFiles()` /
+  `scopedChangedFiles()`
+- gate-3/7/8/9 的入口全部改走 `scopedChangedFiles()`
+  —— 让「顺手拿到的那个 helper」自动带 scope，这个缺陷才不会以第四个副本回来
+- 默认值仍是 `diff`：拼错的值不会被读成「扫全树」
+- SKIP 文案改为**说明哪个人群是空的**（空 diff 还是空项目），并给出 `--all` 提示
+
+### 验证
+
+- **RED 先行**：AC-909-04 在未接线的 gate-3 上失败，接上后通过（已双向验证）
+- 全量 gate 测试 **169 passed**
+- 既有 `gate-3.test.ts` 的 SKIP 用例断言的是旧的含糊文案，已改为断言新契约
+- 夹具使用 `core.hooksPath=/dev/null`：本机全局安装的钩子会拦下夹具的
+  initial commit，使夹具没有 HEAD 而**误报**——夹具不该依赖机器的 git 配置
+
 ## [0.41.93.0] - 2026-12-08
 
 **修复 #908（P0）：CLI 汇总层把 WARN 塌缩掉 —— `warned` 字段设计了却从未接线。**

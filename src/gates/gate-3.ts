@@ -6,8 +6,8 @@
 import {
   GateInput, GateOutput, isToolAvailable, runTool, recordAudit,
   filterSourceFiles, detectPowerShell, isPowerShellProject, runPowerShellTool,
-  getChangedFiles, detectProjectLang,
 } from './common';
+import { readGateScope, runGateCli, type GateScope } from './gate-scope';
 
 const CCN_THRESHOLD = 5;
 
@@ -53,7 +53,7 @@ export function runGate3(input: GateInput): GateOutput {
   // No second PowerShell check: `earlyVerdict` already returned for that project type, so
   // a branch here could never run (review technical MC-01). It read as a fallback and was
   // not one.
-  return runLizardPath(input, startMs, messages);
+  return runLizardPath(input, startMs, messages, readGateScope());
 }
 
 /**
@@ -62,12 +62,17 @@ export function runGate3(input: GateInput): GateOutput {
  * The `ccFiles` check precedes the tool probe deliberately -- "is there anything to
  * check?" is free and "is the tool installed?" is not (#782 ordering).
  */
-function runLizardPath(input: GateInput, startMs: number, messages: string[]): GateOutput {
+function runLizardPath(
+  input: GateInput,
+  startMs: number,
+  messages: string[],
+  scope: GateScope,
+): GateOutput {
   const tool = isToolAvailable('lizard', input.cwd);
   if (!tool.available) return warnLizardMissing(startMs, messages);
 
   const ccFiles = filterSourceFiles(input.changedFiles);
-  if (ccFiles.length === 0) return skipNoSourceFiles(startMs, messages);
+  if (ccFiles.length === 0) return skipNoSourceFiles(startMs, messages, scope);
 
   messages.push('Checking complexity for source files...');
   const verdict = lizardVerdict(tool, ccFiles, input.cwd ?? process.cwd());
@@ -76,11 +81,43 @@ function runLizardPath(input: GateInput, startMs: number, messages: string[]): G
   return { status: verdict.status, messages, exitCode: verdict.exitCode };
 }
 
-/** SKIP when a change set carries no source lizard can read. */
-function skipNoSourceFiles(startMs: number, messages: string[]): GateOutput {
-  messages.push('⏭️  SKIPPED - Complexity (no source files to check).');
+/**
+ * SKIP when the run in scope carries no source lizard can read.
+ *
+ * The wording names the SCOPE, because the two causes need different fixes and
+ * the old message described neither (#589, #909). "no source files to check"
+ * read as "this project is clean", when the actual cause was usually "nothing is
+ * staged": the scan had looked at the diff and not the tree the caller asked for.
+ *
+ * @param startMs start of the gate run
+ * @param messages output buffer
+ * @param scope which population was resolved
+ * @returns the SKIP verdict
+ */
+function skipNoSourceFiles(startMs: number, messages: string[], scope: GateScope): GateOutput {
+  messages.push(`⏭️  SKIPPED - Complexity (${emptyScopeReason(scope)}).`);
   recordAudit('gate-3', 'complexity', 'SKIP', 0, startMs);
   return { status: 'SKIP', messages, exitCode: 0 };
+}
+
+/**
+ * Why a scope yielded nothing, in the terms that tell the reader what to do.
+ *
+ * A lookup, not a branch: `skipNoSourceFiles` carries a complexity baseline of
+ * 1, and the #909 message rewrite tripped the ratchet the first time it was
+ * written as an if/else.
+ */
+const EMPTY_SCOPE_REASONS: Record<GateScope, string> = {
+  all: 'no tracked source files in this repository (--all already scanned the whole tree)',
+  diff: 'no changed files in this run (0 staged, 0 vs HEAD) — run with `--all` to scan the whole tree',
+};
+
+/**
+ * @param scope which population was resolved
+ * @returns the explanation to print
+ */
+function emptyScopeReason(scope: GateScope): string {
+  return EMPTY_SCOPE_REASONS[scope];
 }
 
 /**
@@ -178,15 +215,9 @@ export function countCcnWarnings(csv: string): { warnings: number; analysed: boo
 }
 
 // ── CLI Entry Point ──
-if (process.argv.includes('--run')) {
-  const cwdIdx = process.argv.indexOf('--cwd');
-  const cwd = cwdIdx >= 0 ? process.argv[cwdIdx + 1] : process.cwd();
-  const changedFiles = getChangedFiles(cwd);
-  const projectLang = detectProjectLang(cwd);
-  const result = runGate3({ changedFiles, projectLang, cwd });
-  result.messages.forEach(m => console.log(m));
-  process.exit(result.exitCode);
-}
+// #909: the entry body is shared, so the scope cannot reach three of the
+// four gates again. See gate-scope.ts:runGateCli.
+if (process.argv.includes('--run')) runGateCli(runGate3);
 
 /**
  * PowerShell project complexity check using PSScriptAnalyzer.

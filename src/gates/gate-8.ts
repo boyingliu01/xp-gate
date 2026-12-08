@@ -14,8 +14,8 @@ import path from 'path';
 import fs from 'fs';
 import {
   GateInput, GateOutput, isToolAvailable, runTool, recordAudit, getTempDir,
-  getChangedFiles, detectProjectLang,
 } from './common';
+import { runGateCli } from './gate-scope';
 
 /**
  * SKIP when gitleaks is absent, naming how to install it.
@@ -146,12 +146,6 @@ function buildGitleaksArgs(viaNpx: boolean, configPath: string | null): string[]
 }
 
 // ── CLI Entry Point ──
-if (process.argv.includes('--run')) {
-  const cwdIdx = process.argv.indexOf('--cwd');
-  const cwd = cwdIdx >= 0 ? process.argv[cwdIdx + 1] : process.cwd();
-  const changedFiles = getChangedFiles(cwd);
-  const projectLang = detectProjectLang(cwd);
-  const result = runGate8({ changedFiles, projectLang, cwd });
-  result.messages.forEach(m => console.log(m));
-  process.exit(result.exitCode);
-}
+// #909: the entry body is shared, so the scope cannot reach three of the
+// four gates again. See gate-scope.ts:runGateCli.
+if (process.argv.includes('--run')) runGateCli(runGate8);

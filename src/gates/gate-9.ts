@@ -14,8 +14,8 @@
 import {
   GateInput, GateOutput, isToolAvailable, runTool, recordAudit,
   filterSemgrepFiles, detectPowerShell, isPowerShellProject, runPowerShellTool,
-  getChangedFiles, detectProjectLang,
 } from './common';
+import { runGateCli } from './gate-scope';
 
 // The semgrep ruleset, in ONE place (#640). It appears in the scan invocation and in
 // two messages that tell the user which command to re-run by hand; three copies of a
@@ -483,12 +483,6 @@ function reportPowerShellFindings(
 }
 
 // ── CLI Entry Point ──
-if (process.argv.includes('--run')) {
-  const cwdIdx = process.argv.indexOf('--cwd');
-  const cwd = cwdIdx >= 0 ? process.argv[cwdIdx + 1] : process.cwd();
-  const changedFiles = getChangedFiles(cwd);
-  const projectLang = detectProjectLang(cwd);
-  const result = runGate9({ changedFiles, projectLang, cwd });
-  result.messages.forEach(m => console.log(m));
-  process.exit(result.exitCode);
-}
+// #909: the entry body is shared, so the scope cannot reach three of the
+// four gates again. See gate-scope.ts:runGateCli.
+if (process.argv.includes('--run')) runGateCli(runGate9);

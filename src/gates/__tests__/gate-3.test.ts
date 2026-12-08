@@ -73,7 +73,7 @@ describe('gate-3.ts', () => {
     expect(result.messages.some(m => m.includes('lizard not installed'))).toBe(true);
   });
 
-  it('SKIPs when no source files to check', () => {
+  it('SKIPs when no source files to check, naming the scope that was empty', () => {
     // lizard found
     mockSpawnSync.mockReturnValueOnce({
       status: 0, stdout: '/usr/bin/lizard\n', stderr: '', pid: 1, output: ['', '/usr/bin/lizard\n', ''], signal: null,
@@ -81,7 +81,11 @@ describe('gate-3.ts', () => {
 
     const result = runGate3({ changedFiles: ['README.md', 'data.json'], projectLang: 'typescript' });
     expect(result.status).toBe('SKIP');
-    expect(result.messages.some(m => m.includes('no source files'))).toBe(true);
+    // #909: the message must say WHICH population was empty. "no source files to
+    // check" described the project when the cause was an empty diff, and it read
+    // as a pass -- the reporter saw exactly that line on a 342-file Java project.
+    expect(result.messages.some(m => m.includes('no changed files in this run'))).toBe(true);
+    expect(result.messages.some(m => m.includes('--all'))).toBe(true);
   });
 
   it('PASSes when all functions within complexity threshold', () => {

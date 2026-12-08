@@ -7,8 +7,8 @@ import path from 'path';
 import fs from 'fs';
 import {
   GateInput, GateOutput, isToolAvailable, runTool, recordAudit, filterIaCFiles,
-  getChangedFiles, detectProjectLang,
 } from './common';
+import { runGateCli } from './gate-scope';
 
 export function runGate7(input: GateInput): GateOutput {
   const startMs = Date.now();
@@ -107,22 +107,41 @@ function runCheckov(
   checkovArgs.push('--file', ...files, '--quiet', '--compact');
 
   const result = runTool(checkovCmd, checkovArgs, { cwd });
-  const combinedOutput = result.stdout + result.stderr;
-
-  if (result.exitCode === 0) {
-    messages.push(combinedOutput);
-    messages.push('✅ PASSED - IaC security scan.');
-    recordAudit('gate-7', 'iac-security', 'PASS', 0, startMs);
-    return { status: 'PASS', messages, exitCode: 0 };
-  }
-
-  messages.push(combinedOutput);
-  messages.push('');
-  messages.push('❌ BLOCKED - IaC security issues detected');
-  messages.push('Fix the security issues above before committing.');
-  recordAudit('gate-7', 'iac-security', 'FAIL', result.exitCode, startMs);
-  return { status: 'FAIL', messages, exitCode: 1 };
+  return checkovVerdict(result.exitCode, result.stdout + result.stderr, startMs, messages);
 }
+
+/**
+ * The verdict for a completed checkov run.
+ *
+ * Split from `runCheckov` for two reasons that point the same way: the inline
+ * version raised that function's complexity from its recorded 5 to 8 (Gate 3's
+ * ratchet refused the commit), and it repeated four consecutive
+ * `messages.push(...)` lines, which is exactly the run the duplication rule
+ * looks for. One push, one branch.
+ *
+ * @param exitCode checkov's exit status: 0 clean, 1 findings, anything else an error
+ * @param output its stdout and stderr, shown either way
+ * @param startMs start of the gate run
+ * @param messages output buffer
+ * @returns the gate verdict
+ */
+function checkovVerdict(exitCode: number, output: string, startMs: number, messages: string[]): GateOutput {
+  const clean = exitCode === 0;
+  messages.push(output, ...(clean ? CHECKOV_CLEAN_LINES : CHECKOV_BLOCKED_LINES));
+  const status = clean ? 'PASS' : 'FAIL';
+  recordAudit('gate-7', 'iac-security', status, clean ? 0 : exitCode, startMs);
+  return { status, messages, exitCode: clean ? 0 : 1 };
+}
+
+/** What a clean checkov run says. */
+const CHECKOV_CLEAN_LINES = ['✅ PASSED - IaC security scan.'];
+
+/** What a checkov run with findings says. */
+const CHECKOV_BLOCKED_LINES = [
+  '',
+  '❌ BLOCKED - IaC security issues detected',
+  'Fix the security issues above before committing.',
+];
 
 function findIaCAdapter(cwd: string): string | null {
   const candidates = [
@@ -136,12 +155,6 @@ function findIaCAdapter(cwd: string): string | null {
 }
 
 // ── CLI Entry Point ──
-if (process.argv.includes('--run')) {
-  const cwdIdx = process.argv.indexOf('--cwd');
-  const cwd = cwdIdx >= 0 ? process.argv[cwdIdx + 1] : process.cwd();
-  const changedFiles = getChangedFiles(cwd);
-  const projectLang = detectProjectLang(cwd);
-  const result = runGate7({ changedFiles, projectLang, cwd });
-  result.messages.forEach(m => console.log(m));
-  process.exit(result.exitCode);
-}
+// #909: the entry body is shared, so the scope cannot reach three of the
+// four gates again. See gate-scope.ts:runGateCli.
+if (process.argv.includes('--run')) runGateCli(runGate7);
