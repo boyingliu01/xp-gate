@@ -1046,9 +1046,5 @@
   "src/principles/rules/__tests__/solid/lsp.test.ts": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/build-integrity/gate-10.ts": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:19:49.200Z"
   }
 }
