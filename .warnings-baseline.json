@@ -30,5 +30,1025 @@
   "src/npm-package/scripts/sync-package-content.js": {
     "lastAnalyzed": "2026-11-05T10:35:00.000Z",
     "totalWarnings": 0
+  },
+  ".perf-measure/probe-timing.cjs": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "githooks/lib/layer-baseline.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "plugins/dsh/src/client.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "plugins/dsh/src/delphi-config-global-fallback.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "plugins/dsh/src/delphi-config.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "plugins/dsh/src/delphi.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "plugins/qoder/skills/sprint-flow/__tests__/sprint-flow.test.cjs": {
+    "totalWarnings": 11,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/ac-reference-guard.test.cjs": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/adapters-gate-mirror-parity.test.cjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/adr-0003-pins.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/arch-doc-counts.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/arch-rules-doc-honesty.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/build-integrity-mirror.test.cjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/build-plugin-helpers.test.cjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/build-plugin-npm-spawn.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/ccn-baseline-analyzer-version.test.cjs": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/ccn-baseline-format.test.cjs": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/check-design-evidence.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/copy-skills.test.cjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/coverage-threshold-enforced.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/cross-platform-ci-mirror.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/dead-plugin-test-script.test.cjs": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/delphi-runner-mirror.test.cjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/dsh-bundle-contract.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/errexit-leak-guard.test.cjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/gate-1-biome-noop.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/gate-8-staged-scan.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/gate-identity-cross-surface.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/gate4-copy-landscape.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/generate-hook-resolution.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/hook-lib-mirror.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/hook-mirror-parity.test.cjs": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/in-tree-drift-guards.test.cjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/mutation-workflow-lizard.test.cjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/pack-stdout-clean.test.cjs": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/package-lock-registry.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/prepush-gate-table-drift.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/render-sprint-progress.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/resolve-orphan-copy.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/resolve-upgrade-equivalence.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/runtime-discipline-rules.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/sprint-flow-adr-trigger.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/sync-version-deterministic.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/__tests__/worktree-pollution-guard.test.cjs": {
+    "totalWarnings": 4,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/build-plugin.mjs": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/generate-deploy-manifest.cjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/generate-hook-resolution.cjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/lib/read-markdown.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "scripts/test-plugins.mjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "skills/sprint-flow/__tests__/sprint-flow.test.cjs": {
+    "totalWarnings": 11,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/build-integrity/__tests__/orchestrator.test.ts": {
+    "totalWarnings": 8,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/debugger/__tests__/batch-exporter.test.ts": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/debugger/__tests__/sprint-recorder.test.ts": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/debugger/__tests__/sprint-state-io.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/debugger/__tests__/types.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/gates/__tests__/gate-9.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/mock-policy/__tests__/config.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/mock-policy/__tests__/gate-m3.test.ts": {
+    "totalWarnings": 13,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/mock-policy/__tests__/scope-scanner.test.ts": {
+    "totalWarnings": 7,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/mock-policy/config.ts": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/mutation/__tests__/detect-ai-test.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/mutation/__tests__/go-mutant-runner.test.ts": {
+    "totalWarnings": 5,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/mutation/__tests__/stryker-runner.test.ts": {
+    "totalWarnings": 8,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/mutation/__tests__/update-baseline.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/arch.test.js": {
+    "totalWarnings": 5,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/audit-skip-reasons.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/backup-pruning.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/baseline-completeness.test.js": {
+    "totalWarnings": 6,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/baseline-unevaluated.test.js": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/check-tools-list.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/check-version.test.js": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/crap.test.js": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/delphi-channel-doctor.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/delphi-channel-uninstall.test.js": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/delphi-channel.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/delphi-setup.test.js": {
+    "totalWarnings": 6,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/deploy-manifest-check-wired.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/deploy-manifest-completeness.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/deploy-manifest-shell-parity.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/detect-deps-dsh-profile.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/detect-deps.test.js": {
+    "totalWarnings": 9,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/detect-languages-cli.test.js": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/doctor-audit-ledger.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/doctor-delphi.test.js": {
+    "totalWarnings": 22,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/doctor-drift-round2.test.js": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/doctor-executed-surface.test.js": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/doctor-fix-helpers.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/doctor-helpers.test.js": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/doctor-hook-drift.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/doctor-machine-mutation.test.js": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/doctor-module-drift.test.js": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/doctor-module-resolution-parity.test.js": {
+    "totalWarnings": 6,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/doctor-opencode-plugin-version.test.js": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/doctor-spawn-capability.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/doctor-tui-entry-resolves.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+  },
+  "src/npm-package/lib/__tests__/doctor-tui-skill-freshness.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/find-bash-wsl.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/foreign-hooks-global.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/gate-audit.test.ts": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/gate-coverage-hook-floor.test.js": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/gate-coverage.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/gate-entry-provenance.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/gate-numbering.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/gate-runner.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/hook-health.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/init-gitignore.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/init-global-manifest-modules.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/init.test.js": {
+    "totalWarnings": 18,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/install-skill-full-dir.test.js": {
+    "totalWarnings": 7,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/install-skill.test.js": {
+    "totalWarnings": 15,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/install-tools-repair.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/issue-917-contradictory-summary.test.js": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/language-capability.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/language-tools-detect.test.js": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/migrate.test.js": {
+    "totalWarnings": 11,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/next-sprint.test.js": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/phase-transition.test.js": {
+    "totalWarnings": 16,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/qoder-delphi-agents.test.js": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/retro-gate-m.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/retro.test.js": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/rollback.test.js": {
+    "totalWarnings": 7,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/runtime-journal.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/shared-paths.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/sprint-audit.test.js": {
+    "totalWarnings": 4,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/sprint-discovery.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/sprint-init.test.js": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/sprint-status-rework-window.test.js": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/sprint-status-rework.test.js": {
+    "totalWarnings": 6,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/sprint-status.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/sprint-status.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/test-alignment-range-guard.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/ui-review.test.ts": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/uninstall-global-residue.test.js": {
+    "totalWarnings": 6,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/uninstall-keeps-foreign-shell-files.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/uninstall-skill.test.js": {
+    "totalWarnings": 7,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/uninstall.test.js": {
+    "totalWarnings": 23,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/update-hooks.test.js": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/update-skill-all-exit-code.test.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/update-skill-flags.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/update-skill.test.js": {
+    "totalWarnings": 10,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/upgrade-exec.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/__tests__/vitest-coverage-exclude-parity.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/arch.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/audit-log.ts": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/bootstrap.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/check-version.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/crap-cli.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/crap.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/delphi-setup.js": {
+    "totalWarnings": 5,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/detect-deps.js": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/gate-audit.ts": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/gate-capability.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/gate-coverage.js": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/gate-identity.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/hook-health.js": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/init-manifest.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/install-skill.js": {
+    "totalWarnings": 5,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/layer-baseline.cjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/migrate.js": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/mirror-sync.js": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/retro.js": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/rework.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/rollback.js": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/runtime-journal.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/shared-utils.js": {
+    "totalWarnings": 3,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/sprint-audit.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/sprint-discovery.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/sprint-init.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/tool-install.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/ui-detector.ts": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/ui-review.ts": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/uninstall-skill.js": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/update-hooks.js": {
+    "totalWarnings": 8,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/lib/upgrade.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/coverage.mjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/hp-gate.mjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/lib/baseline.mjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/lib/fs-tree.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/lib/gatecheck.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/lib/json-file.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/lib/pluginload.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/lib/probes.mjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/lib/residue.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/lib/selfsync.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/lib/spawn.mjs": {
+    "totalWarnings": 4,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/mutation.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/tests/agents.test.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/tests/baseline.test.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/tests/cleanup.test.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/tests/fixtures.mjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/tests/gatecheck-audit.test.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/tests/residue.test.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/tests/selfsync.test.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/tests/source-checkout.test.mjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/claude-code/skills/sprint-flow/__tests__/sprint-flow.test.cjs": {
+    "totalWarnings": 11,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/coverage.mjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/hp-gate.mjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/lib/baseline.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/lib/fs-tree.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/lib/gatecheck.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/lib/json-file.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/lib/probes.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/lib/residue.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/lib/selfsync.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/lib/spawn.mjs": {
+    "totalWarnings": 4,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/mutation.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/tests/agents.test.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/tests/cleanup.test.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/tests/fixtures.mjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/tests/gatecheck-audit.test.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/tests/residue.test.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/tests/selfsync.test.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/dsh/skills/sprint-flow/__tests__/sprint-flow.test.cjs": {
+    "totalWarnings": 11,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/dsh/src/client.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/dsh/src/delphi-config-global-fallback.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/dsh/src/delphi-config.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/dsh/src/delphi.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/coverage.mjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/hp-gate.mjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/lib/baseline.mjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/lib/fs-tree.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/lib/gatecheck.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/lib/json-file.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/lib/pluginload.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/lib/probes.mjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/lib/residue.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/lib/selfsync.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/lib/spawn.mjs": {
+    "totalWarnings": 4,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/mutation.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/tests/agents.test.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/tests/baseline.test.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/tests/cleanup.test.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/tests/fixtures.mjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/tests/gatecheck-audit.test.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/tests/residue.test.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/tests/selfsync.test.mjs": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/tests/source-checkout.test.mjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/opencode/skills/sprint-flow/__tests__/sprint-flow.test.cjs": {
+    "totalWarnings": 11,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/plugins/qoder/skills/sprint-flow/__tests__/sprint-flow.test.cjs": {
+    "totalWarnings": 11,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/scripts/__tests__/check-mattpocock-license.test.js": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/scripts/__tests__/sync-package-content-isolation.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/scripts/__tests__/sync-package-content.test.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/scripts/check-mattpocock-license.cjs": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/npm-package/scripts/generate-mirrors.cjs": {
+    "totalWarnings": 4,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/principles/__tests__/analyze-read-failure.test.ts": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/principles/__tests__/boy-scout.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/principles/__tests__/config-merge-warnings.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/principles/__tests__/dip-composition-root.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/principles/__tests__/lint-baseline.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/principles/adapters/__tests__/cpp.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/principles/adapters/__tests__/error-handling-detection.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/principles/rules/__tests__/clean-code/many-exports.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/principles/rules/__tests__/solid/issue-588-lsp-base-contract.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/principles/rules/__tests__/solid/lsp.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/build-integrity/gate-10.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T10:19:49.200Z"
   }
 }

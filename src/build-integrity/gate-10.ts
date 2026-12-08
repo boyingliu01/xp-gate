@@ -373,6 +373,9 @@ function tryAccess(filePath: string): boolean {
  */
 const IMPORT_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'];
 
+/** The same list as a set, for the "is this suffix really an extension" test. */
+const EXTENSION_SET = new Set(IMPORT_EXTENSIONS);
+
 /** Directory-index filenames tried last, when no sibling file matched. */
 const INDEX_FILES = ['index.ts', 'index.js'];
 
@@ -423,9 +426,15 @@ export function resolveImportPath(importPath: string, fromFile: string): string 
   const resolved = path.resolve(path.dirname(fromFile), importPath);
   const ext = path.extname(importPath);
 
-  return ext
-    ? resolveExplicitExtension(resolved, ext)
-    : resolveBareImport(resolved);
+  // #922: a dot in the BASENAME is not an extension. `path.extname` returns
+  // `.config` for `./vitest.config`, so the specifier took the explicit-extension
+  // path and "did not exist" -- every dotted module name was a false violation.
+  // The rule is "does the suffix NAME an extension", not "is there a dot";
+  // a genuine `.cjs`/`.mjs` keeps its exact match with no fallback (AC-627-02).
+  // A lookup, not a compound test: the ratchet pins this function at 3, and
+  // `ext !== '' && SET.has(...)` is a second branch for what is one question.
+  const resolveBy = EXTENSION_SET.has(ext.toLowerCase()) ? resolveExplicitExtension : resolveBareImport;
+  return resolveBy(resolved, ext);
 }
 
 /**

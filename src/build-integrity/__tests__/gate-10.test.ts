@@ -343,3 +343,63 @@ describe('runPackCheck', () => {
     expect(result.durationMs).toBeGreaterThanOrEqual(0);
   });
 });
+
+/**
+ * #922: a DOTTED MODULE NAME is not an explicit extension.
+ *
+ * `path.extname('./vitest.config')` returns `.config`, so the resolver treated
+ * the specifier as "explicitly asks for a .config file", skipped the `+EXTENSION`
+ * fallback entirely, and reported "Import target does not exist on disk" for a
+ * module that resolves perfectly well at runtime (Node/Vite/tsc all try `.ts`).
+ *
+ * Measured on `vitest.fast.config.ts`, whose first line imports
+ * `./vitest.config`: Gate 9 BLOCKED the commit with
+ * `imports: Found 1 import violation(s)`. The configuration was correct; the
+ * checker was wrong. Any dotted basename (`foo.config`, `api.v2`, `user.model`)
+ * is affected, so this is not one file's problem.
+ *
+ * The fix keeps the explicit-extension rule intact -- `./mod.cjs` must NOT fall
+ * back to `.ts`, and the case above still proves it -- by only treating the
+ * suffix as an extension when it actually IS one.
+ */
+describe('resolveImportPath: dotted module names (#922)', () => {
+  let dir: string;
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'gate10-dotted-'));
+  });
+
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  const from = (): string => path.join(dir, 'importer.ts');
+
+  /** Create a fixture file, failing loudly rather than half-building the case. */
+  function writeSource(name: string, content: string): void {
+    try {
+      fss.writeFileSync(path.join(dir, name), content);
+    } catch (error) {
+      throw new Error(`could not create fixture ${name}: ${String(error)}`);
+    }
+  }
+
+  it('AC-922-01: `./vitest.config` resolves to vitest.config.ts', async () => {
+    writeSource('vitest.config.ts', 'export default {};\n');
+    expect(resolveImportPath('./vitest.config', from())).toBe(path.join(dir, 'vitest.config.ts'));
+  });
+
+  it('AC-922-02: any dotted basename resolves through the extension list', async () => {
+    writeSource('api.v2.ts', 'export const v = 2;\n');
+    writeSource('user.model.ts', 'export type U = {};\n');
+    expect(resolveImportPath('./api.v2', from())).toBe(path.join(dir, 'api.v2.ts'));
+    expect(resolveImportPath('./user.model', from())).toBe(path.join(dir, 'user.model.ts'));
+  });
+
+  it('AC-922-03: a real extension is still exact, and still gets no fallback', async () => {
+    // Reverse judgement: the dotted-name fix must not turn `.cjs` into "try .ts".
+    writeSource('mod.ts', 'export {};\n');
+    expect(resolveImportPath('./mod.cjs', from())).toBeNull();
+    expect(resolveImportPath('./mod.mjs', from())).toBeNull();
+  });
+});

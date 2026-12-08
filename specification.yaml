@@ -8878,3 +8878,68 @@ specification:
         - id: AC-918-03
           criteria: 每个文件型 export 都能在包内解析到实际文件
           test_type: integration
+
+    # ============================================================
+    # REQ-919: 陈旧编译产物不得遮蔽它的源码
+    # ============================================================
+    - id: REQ-919
+      description: plugins/dsh/lib 是未跟踪的构建产物，比 src 旧时必须报错，而不是让源码改动看起来无效
+      priority: critical
+      acceptance_criteria:
+        - id: AC-919-01
+          criteria: 构建产物不早于它所编译的源码
+          test_type: unit
+        - id: AC-919-02
+          criteria: 每个编译模块都有对应的源文件（或位于 client/ 的手写源）
+          test_type: unit
+
+    # ============================================================
+    # REQ-920: 提交前预检必须如实报告它检查了什么
+    # ============================================================
+    - id: REQ-920
+      description: preflight 把最常打回提交的四项检查串成一次本地运行，且必须说明它没有检查什么
+      priority: high
+      acceptance_criteria:
+        - id: AC-920-01
+          criteria: 空变更集被明确报告，而不是记成一次干净通过
+          test_type: integration
+        - id: AC-920-02
+          criteria: 输出总是点名它没有检查的项目与已运行的项数
+          test_type: integration
+        - id: AC-920-03
+          criteria: 任一检查失败时退出码非零
+          test_type: unit
+
+    # ============================================================
+    # REQ-921: 快速测试通道必须是全量的真子集
+    # ============================================================
+    - id: REQ-921
+      description: 日常迭代用 test:fast 排除慢文件，默认通道仍运行全部（issue #921）
+      priority: high
+      acceptance_criteria:
+        - id: AC-921-01
+          criteria: test:fast 存在且确实排除了文件
+          test_type: unit
+        - id: AC-921-02
+          criteria: 每条排除路径都真实存在（防止陈旧排除项空转）
+          test_type: unit
+        - id: AC-921-03
+          criteria: 默认 test 通道不带任何排除
+          test_type: unit
+
+    # ============================================================
+    # REQ-922: 带点的模块名不是扩展名
+    # ============================================================
+    - id: REQ-922
+      description: Gate 9 的导入解析必须把「点」与「模块扩展名」区分开，否则 foo.config / api.v2 一律误报为坏导入
+      priority: critical
+      acceptance_criteria:
+        - id: AC-922-01
+          criteria: ./vitest.config 解析到 vitest.config.ts
+          test_type: unit
+        - id: AC-922-02
+          criteria: 任意带点的 basename 都走扩展名列表
+          test_type: unit
+        - id: AC-922-03
+          criteria: 真正的 .cjs/.mjs 仍是精确匹配且不回落（反向判据）
+          test_type: unit

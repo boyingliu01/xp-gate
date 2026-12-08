@@ -1,6 +1,6 @@
 {
   "name": "xp-gate",
-  "version": "0.41.98.0",
+  "version": "0.41.99.0",
   "description": "XP-Gate - Quality Gate & AI Review for Every Commit",
   "type": "module",
   "engines": {
@@ -11,6 +11,8 @@
     "test": "vitest run && npm run test:bats",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "test:fast": "vitest run --config vitest.fast.config.ts",
+    "test:fast:watch": "vitest --config vitest.fast.config.ts",
     "test:mutation": "npx stryker run",
     "mutation:baseline:init": "npx tsx src/mutation/init-baseline.ts",
     "mutation:baseline:download": "npx tsx src/mutation/update-baseline.ts --download",
