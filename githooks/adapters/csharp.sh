@@ -24,6 +24,14 @@
 # PowerShell. run_tests() below therefore reports "test host did not start"
 # separately from "tests failed", because a gate that reads the former as the
 # latter would block every commit in a working repo.
+#
+# #916: "the machine cannot run the tests" has more than one cause, and the list
+# keeps growing -- a denied testhost (#717), then a missing target runtime (.NET
+# 10 installed, project targeting net8.0). Enumerating the error TEXT cannot
+# converge: it changes with every SDK, every locale and every version of the
+# fault. So the runtime case is decided from the PROJECT (its TargetFramework
+# against `dotnet --list-runtimes`) before anything runs, and the text match is
+# kept only as a backstop for the faults that cannot be predicted.
 
 # ---------------------------------------------------------------------------
 # Project discovery
@@ -114,6 +122,55 @@ _detect_dotnet() {
     return 0
   fi
   return 1
+}
+
+# The runtime a test project needs, from its TargetFramework, or nothing.
+#
+# Reads the FIRST <TargetFramework> in the project file. TargetFrameworks
+# (plural, multi-targeting) is deliberately not handled: a project that
+# multi-targets needs a more careful answer than one runtime name, and guessing
+# would be worse than leaving this probe silent. Silence means "cannot predict",
+# which falls through to the text backstop rather than claiming a fault.
+#
+# `net8.0-windows` needs Microsoft.WindowsDesktop.App 8.0; `net8.0` needs
+# Microsoft.NETCore.App 8.0. The Windows suffix is what selects the desktop
+# runtime, so it is parsed rather than matched loosely.
+_target_runtime_name() {
+  local proj="$1" tfm
+  tfm=$(sed -n 's:.*<TargetFramework>[[:space:]]*\([^<[:space:]]*\)[[:space:]]*</TargetFramework>.*:\1:p' "$proj" 2>/dev/null | sed -n '1p')
+  [ -n "$tfm" ] || return 0
+  # net8.0 / net8.0-windows / netcoreapp3.1 -> "8.0" / "3.1"
+  local version
+  version=$(printf '%s' "$tfm" | sed -n 's/^net\(coreapp\)\{0,1\}\([0-9][0-9.]*\).*/\2/p')
+  [ -n "$version" ] || return 0
+  case "$tfm" in
+    *-windows*) printf 'Microsoft.WindowsDesktop.App %s\n' "$version" ;;
+    *)          printf 'Microsoft.NETCore.App %s\n' "$version" ;;
+  esac
+}
+
+# True when the project's target runtime is installed.
+#
+# Returns 0 (installed / cannot tell) or 1 (definitely missing). "Cannot tell"
+# is the safe default here in the direction that does NOT block: a probe that
+# cannot read the runtime list must let the tests run, where the text backstop
+# can still recognise a fault. Refusing to run on an unreadable probe would turn
+# a tooling problem into a blocked commit.
+_target_runtime_installed() {
+  local dotnet="$1" proj="$2" need rts
+  need=$(_target_runtime_name "$proj")
+  [ -n "$need" ] || return 0
+  rts=$("$dotnet" --list-runtimes 2>/dev/null) || return 0
+  [ -n "$rts" ] || return 0
+  # `--list-runtimes` reports `Microsoft.WindowsDesktop.App 8.0.11`, while the
+  # TFM names `8.0`: match on the runtime NAME plus the major.minor prefix, in
+  # fixed-string mode so a dotted version cannot be read as a regex.
+  #
+  # `-i` is load-bearing, not defensive: dotnet itself spells the runtime
+  # `Microsoft.NetCore.App` in some output paths and `Microsoft.NETCore.App` in
+  # others (measured on the same SDK), so a case-sensitive match reports a
+  # missing runtime on a machine that has it.
+  printf '%s\n' "$rts" | grep -qiF "$need" >/dev/null 2>&1
 }
 
 # Print the first staged/changed .cs file, or nothing. Used only for messages.
@@ -251,11 +308,26 @@ run_tests() {
   fi
   echo "Test project: ${test_proj}"
 
+  # #916: decide "this machine cannot run these tests" from the project, not
+  # from the error text. A missing target runtime produces a testhost that
+  # exits before running a case, and its message is localized and version
+  # specific -- matching it is how the previous attempt missed the real one.
+  if ! _target_runtime_installed "$dotnet" "$test_proj"; then
+    echo "The runtime this test project targets is not installed; tests were NOT run."
+    echo "   Install the matching runtime (dotnet --list-runtimes shows what is present)."
+    echo "XP_G1_REASON: dotnet_runtime_missing"
+    return 2
+  fi
+
   out=$("$dotnet" test "$test_proj" --nologo 2>&1)
   rc=$?
   printf '%s\n' "$out" | sed -n '1,25p'
 
-  if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -qiE 'Win32Exception|Access is denied|拒绝访问|test host 进程已退出|Testhost.*exited'; then
+  # The measured message is `Testhost 进程已退出` -- no space, capital T -- which
+  # the old `test host 进程已退出` could not match (#916). `\s*` accepts both the
+  # joined and the spaced spelling; the English form says "exited" before "host",
+  # so the alternation is ordered by phrase rather than assuming a word order.
+  if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -qiE 'Win32Exception|Access is denied|拒绝访问|test\s*host\s*进程已退出|test\s*host\s*process exited|You must install or update \.NET'; then
     # The testhost never started, so nothing was verified. Reporting this as a
     # test FAILURE would block every commit in a repo whose tests are fine;
     # reporting it as PASS would be a lie. 2 is the "could not execute" channel
