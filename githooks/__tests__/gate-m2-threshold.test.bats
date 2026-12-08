@@ -60,6 +60,14 @@ MOCK
   # nothing. Measured without the copy: the failure text appears and
   # `status -eq 0` still holds, so the suite reported coverage it did not have.
   cp "$SOURCE_GITHOOKS/lib/prepush-score.py" .git/hooks/lib/prepush-score.py 2>/dev/null || true
+  # Gate T sources these two before it runs the suite (pre-push:1673). Without
+  # them EVERY case in this file died at "githooks/lib/gate-status.sh is missing
+  # from this install" -- before reaching the mock-density decision under test.
+  # Measured 2026-12-09 on main: all 9 cases red for this reason, none for the
+  # behaviour they claim to check. The copies are silent-failure-prone on the
+  # same pattern as the line above, so each is asserted.
+  cp "$SOURCE_GITHOOKS/lib/gate-status.sh" .git/hooks/lib/gate-status.sh
+  cp "$SOURCE_GITHOOKS/lib/stage-split.sh" .git/hooks/lib/stage-split.sh
   # adapter-common.sh is sourced by pre-push at Gate M
   cp "$SOURCE_GITHOOKS/adapter-common.sh" .git/hooks/adapter-common.sh 2>/dev/null || true
   cp "$SOURCE_GITHOOKS/hook-module-resolution.sh" .git/hooks/hook-module-resolution.sh 2>/dev/null || true
@@ -80,6 +88,23 @@ MOCK
   }
 }
 CFG
+
+  # Gate T runs the project's own `npm run test:coverage` and enforces an 80%
+  # floor. A fixture with NO runner reports 0% and blocks at Gate T -- AFTER the
+  # mock-density decision under test has already been printed, so the case failed
+  # for a reason unrelated to what it checks (measured 2026-12-09: "coverage %
+  # is below the 80% floor" on every case whose density was correct).
+  #
+  # The honest fix is a real runner with real coverage, not a skip: the fixture
+  # must exercise the same path a consumer would. `test:coverage` is scanned for
+  # a number by xp_gate_run_full_suite_with_coverage.
+  cat > package.json << 'PKG'
+{
+  "name": "gate-m2-fixture",
+  "private": true,
+  "scripts": { "test:coverage": "node -e \"console.log('All files | 100 | 100 | 100 | 100 |')\"" }
+}
+PKG
 
   # Create initial commit (no test files — clean baseline for diff-tree)
   echo "init" > README.md

@@ -156,7 +156,19 @@ EOF
 }
 
 @test "pre-commit isolates the project-root repository lookup" {
-  run grep -F 'PROJECT_ROOT="$(run_without_git_context git rev-parse --show-toplevel' "$BATS_TEST_DIRNAME/../pre-commit"
+  # The BEHAVIOUR is "the toplevel lookup runs without the caller's git context".
+  # It was once inlined into the PROJECT_ROOT assignment; the hook now resolves
+  # it into _xp_toplevel first (so an empty result can fall back) and assigns
+  # PROJECT_ROOT from that. Asserting the old literal made this case fail on a
+  # refactor that kept the guarantee -- measured 2026-12-09, the ONLY red case in
+  # this file, on main as well as on any branch.
+  #
+  # Assert the invariant instead: some line resolves the toplevel THROUGH
+  # run_without_git_context, and PROJECT_ROOT ends up holding that value.
+  run grep -E '^_xp_toplevel="\$\(run_without_git_context git rev-parse --show-toplevel' "$BATS_TEST_DIRNAME/../pre-commit"
+  [ "$status" -eq 0 ]
+
+  run grep -E '^PROJECT_ROOT="\$_xp_toplevel"$' "$BATS_TEST_DIRNAME/../pre-commit"
   [ "$status" -eq 0 ]
 }
 

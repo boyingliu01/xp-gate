@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.41.107.0] - 2026-12-08
+
+**修复两处既有的 BATS 夹具缺陷——它们让 10 条断言长期为红且原因与断言无关。**
+
+这两个问题在 **main 上同样存在**（`quality-gates` 工作流最近 5 次全部 failure），
+与 sprint 内容无关，但它们阻断了所有 PR 的 CI。
+
+### `gate-m2-threshold.test.bats`：9 条用例从未验证过它们声称的行为
+
+夹具复制了 `prepush-score.py`，却**没有复制 `gate-status.sh` 与 `stage-split.sh`**
+（pre-push:1673 需要它们）。于是每个用例都在
+`BLOCKED - Gate T: githooks/lib/gate-status.sh is missing` 处死亡——**在到达
+mock density 判定之前**。
+
+修好这两处后，又暴露第二层问题：夹具里**没有任何测试运行器**，
+Gate T 报 `coverage % is below the 80% floor`——同样发生在 mock density 已经
+正确打印 `✅ 29.0% (within 30% threshold)` 之后。
+
+两处都修了：
+- 补齐 `gate-status.sh` / `stage-split.sh`，并**不加** `|| true`（静默吞掉复制失败正是上一行引入问题的方式）
+- 给夹具一个**真实的 `test:coverage` 脚本**——不是跳过 Gate T，而是让它有东西可测
+
+结果：**10/10 通过**（此前 1/10）。
+
+### `adapter-common.test.bats`：断言了一个已重构掉的字面量
+
+用例检查 `PROJECT_ROOT="$(run_without_git_context git rev-parse --show-toplevel`
+这一整行；而 `pre-commit` 已改为先解析到 `_xp_toplevel`（好让空值能回退），
+再从它赋值 `PROJECT_ROOT`。**行为没变，写法变了，断言就红了。**
+
+改为断言**不变式**：某行通过 `run_without_git_context` 解析 toplevel，
+且 `PROJECT_ROOT` 最终持有该值。
+
+结果：**18/18 通过**。
+
+### 为什么值得单独修
+
+这两处都是「测试失败的原因与它名字说的无关」——断言红着、但红在一个早已不存在的前提上。
+它们不会让代码变坏，只会让**每一次 PR 的 CI 都变红**，于是真正的失败淹没在噪声里。
+
 ## [0.41.106.0] - 2026-12-08
 
 **sprint-2026-12-08-01 VERIFY 收尾：code walkthrough 共识 3/3，修掉两个真实缺陷。**
