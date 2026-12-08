@@ -19,7 +19,7 @@
  * aborts the tool call, which is a worse failure than letting an edit through.
  */
 
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, isAbsolute, join, resolve } from "node:path"
 
 /**
@@ -68,6 +68,14 @@ const UNGATED_TOOLS: ReadonlySet<string> = new Set([
   // cannot be satisfied in a sprint that has state but no recorded verdict.
   "delphi-review",
   "sprint",
+  // #915: a skill LOAD is not a code change, and MCP tooling reports on
+  // external services the guard has no opinion about. Denying them widened a
+  // design-review guard into "the session is unusable": the escape hatch a
+  // caught operator reaches for first is the one this list must not close.
+  // The `bash` hole stays closed, because `bash` is not on this list and the
+  // "unrecognised means writable" rule still applies to it.
+  "skill",
+  "mcp_connector_status",
 ])
 
 /** Where Sprint Flow records the review verdict. */
@@ -189,6 +197,88 @@ export function isCheckablePath(path: string): boolean {
   return CHECKABLE_EXTENSIONS.has(lowered.slice(dot))
 }
 
+/**
+ * How long a sprint may sit untouched before the guard stands down.
+ *
+ * A sprint is an active work unit. Two weeks without a state write is not "in
+ * progress" -- it is abandoned, or it was a test/demo that nobody cleaned up.
+ * The number is deliberately generous: being wrong LOW is harmless (the guard
+ * keeps guarding), while being wrong HIGH is the outage #915 reports.
+ */
+const STALE_SPRINT_DAYS = 14
+
+/** Milliseconds in one day, for the age arithmetic. */
+const MS_PER_DAY = 24 * 60 * 60 * 1000
+
+/**
+ * The action that ALWAYS works, printed with every denial.
+ *
+ * #915: the old message said only "run delphi-review", which is not always the
+ * escape -- and in the reported deadlock nothing at all could be run. A denial
+ * that names no workable exit converts a guard into an outage, so the one
+ * escape that needs no tools is stated every time.
+ */
+const ESCAPE_HATCH =
+  "To unblock without the review: delete .sprint-state/ (gitignored; it is tool " +
+  "state, not project data)."
+
+/**
+ * A denial message for the "no verdict" case.
+ *
+ * Split out so the wording has one home; the escape hatch is part of the
+ * contract a reader depends on, not decoration.
+ *
+ * @param _toolName the refused tool, kept for future per-tool wording
+ * @returns the message shown to the caller
+ */
+function denialReason(_toolName: string): string {
+  return (
+    "delphi-review has not run for this sprint. Complete the Phase 2 delphi-review " +
+    `before modifying code, then retry. ${ESCAPE_HATCH}`
+  )
+}
+
+/**
+ * Age of the sprint state in days, or null when it cannot be measured.
+ *
+ * Measured from `sprint-state.json`'s mtime rather than a recorded timestamp on
+ * purpose: a sprint that only ever wrote `started_at` and then sat idle has no
+ * "last touched" field, and the file mtime is the honest answer. Null rather
+ * than 0 when unreadable -- an unmeasurable age must not look like a fresh
+ * sprint, and it must not look stale either.
+ *
+ * @param root the directory holding `.sprint-state`
+ * @returns age in days, or null
+ */
+function sprintAgeDays(root: string): number | null {
+  const stateFile = join(root, SPRINT_STATE_DIR, "sprint-state.json")
+  try {
+    return (Date.now() - statSync(stateFile).mtimeMs) / MS_PER_DAY
+  } catch {
+    return null
+  }
+}
+
+/**
+ * A notice when the guard has stood down for a stale sprint, or "".
+ *
+ * Advisory, never a denial: the caller prints it so a reader knows the guard is
+ * NOT protecting them right now. Silence here would make an abandoned sprint
+ * and a protected one look identical from the outside, which is the same
+ * "absence of a verdict scored as a pass" shape this file keeps fixing.
+ *
+ * @param root the directory holding `.sprint-state`
+ * @returns a one-line notice, or "" when the sprint is fresh or absent
+ */
+export function sprintStaleness(root: string): string {
+  const age = sprintAgeDays(root)
+  if (age === null || age <= STALE_SPRINT_DAYS) return ""
+  return (
+    `sprint state is stale (${Math.floor(age)} days since it last changed); ` +
+    "the design-review guard is NOT enforcing for this sprint"
+  )
+}
+
 /** Read the recorded verdict, or a reason it cannot be read. */
 function readVerdict(root: string): { verdict?: string; unreadable?: string } {
   const file = join(root, SPRINT_STATE_DIR, VERDICT_FILE)
@@ -221,14 +311,17 @@ export function delphiGuardDecision(
   const stateRoot = guardRoot(root, target)
   if (!existsSync(join(stateRoot, SPRINT_STATE_DIR))) return undefined
 
+  // #915: an abandoned sprint must not seal the project for ever. The guard
+  // exists to stop SKIPPING the review; it is not a permanent lock. #865 gave
+  // the pre-commit side this same reasoning (a zombie sprint is a SKIP, not a
+  // DENY); the session side never learned it, so a sprint paused on `wait_uat`
+  // a year ago still jailed every write.
+  const age = sprintAgeDays(stateRoot)
+  if (age !== null && age > STALE_SPRINT_DAYS) return undefined
+
   const verdictFile = join(stateRoot, SPRINT_STATE_DIR, VERDICT_FILE)
   if (!existsSync(verdictFile)) {
-    return {
-      kind: "deny",
-      reason:
-        "delphi-review has not run for this sprint. Complete the Phase 2 delphi-review " +
-        "before modifying code, then retry.",
-    }
+    return { kind: "deny", reason: denialReason("delphiGuardDecision") }
   }
 
   const { verdict, unreadable } = readVerdict(stateRoot)
@@ -243,7 +336,8 @@ export function delphiGuardDecision(
       kind: "deny",
       reason:
         `delphi-review verdict is "${verdict || "(missing)"}", not APPROVED. ` +
-        "Address the findings and re-run delphi-review, then retry.",
+        "Address the findings and re-run delphi-review, then retry. " +
+        ESCAPE_HATCH,
     }
   }
   return undefined

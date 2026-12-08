@@ -9043,3 +9043,26 @@ specification:
         - id: AC-911-04
           criteria: URL / AbortController / WebSocket 等平台全局被豁免
           test_type: unit
+
+    # ============================================================
+    # REQ-915: sprint 守卫不得把会话本身关进牢里
+    # ============================================================
+    - id: REQ-915
+      description: DSH 的 delphi 守卫必须放行只读工具、必须对僵尸 sprint 自动失效、且拒绝文案必须给出可行的出口（issue #915）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-915-01
+          criteria: 加载 skill 不是改代码，永不被守卫拦截
+          test_type: unit
+        - id: AC-915-02
+          criteria: MCP 工具不写工作区，不被守卫拦截
+          test_type: unit
+        - id: AC-915-03
+          criteria: 停滞超过阈值的 sprint 不再锁死项目
+          test_type: unit
+        - id: AC-915-04
+          criteria: 新鲜的 sprint 无 verdict 时仍被拒绝（反向判据）
+          test_type: unit
+        - id: AC-915-05
+          criteria: 拒绝文案点名一个不需要任何工具的可执行出口；僵尸 sprint 失效要有提示
+          test_type: unit
