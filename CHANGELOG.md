@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.41.102.0] - 2026-12-08
+
+**收尾：对齐 gate-3/4 的镜像，并修掉预检自身的一次空判定。**
+
+### #918 的修复重现了 #918 本身
+
+批次 A/B 让 `githooks/gate-3.sh` 与 `gate-4.sh` 的注释块和它们的 `adapters/` 副本
+差了一行——**正是 #918 讲的复制粘贴漂移，被我修它的补丁重新引入了**。
+`check-hook-mirror.sh` 的判据说的是：
+
+> the gate script has diverged between the two places it ships
+
+两个镜像测试随后拦下了推送。已对齐。
+
+### 预检报了一次"什么都没检查，但退出 0"
+
+在清理镜像时，预检对一组 `.sh` + JSON 的改动画出：
+
+```
+[preflight] 0/5 check(s) ran, 0 failed
+```
+
+五项检查全部因"没有对应文件"而 SKIP，汇总行却和一次干净运行说的是同一句话。
+现在它会明确说：
+
+```
+[preflight] nothing was verified — every check declined this change set
+[preflight] the pre-commit hook is the only thing that will judge this commit
+```
+
+**这是 #923 的形态出现在一个专门用来抓 #923 形态的工具里。**
+
 ## [0.41.101.0] - 2026-12-08
 
 **批次 B：Gate 4 的三条规则误报（#913、#912、#911）。**

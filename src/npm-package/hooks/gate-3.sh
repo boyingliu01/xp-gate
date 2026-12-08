@@ -383,9 +383,11 @@ LIZARD_LENGTH_MAX="${LIZARD_LENGTH_MAX:-1000}"
     # their own literal, and all four had forgotten mjs/cjs/mts/cts -- so a .cjs
     # build script was never a candidate for grading, and the gate's "no changed
     # source files" SKIP was factually wrong about a file that HAD changed.
-    # Three places to look, in order: the driver's own resolution ($GATE_DIR),
-    # this file's own directory (covers a test that `source`s the gate directly,
-    # where no driver ran and $GATE_DIR is unset), and the repo root.
+    # Four places to look, in order: the driver's own resolution ($GATE_DIR),
+    # this file's own directory plus its sibling hooks/ (covers the PACKAGE-ROOT
+    # entry point, where the fragment sits beside `hooks/lib/` rather than
+    # beside `lib/` -- #918), this file's own directory (#905 test harnesses
+    # that `source` the gate directly), and the repo root.
     # #918: ONE resolver for a candidate list that was copy-pasted six times
     # and drifted (gate-3 and gate-4 never looked in hooks/lib/, so the
     # package-root entry found nothing). See githooks/lib/require-lib.sh.

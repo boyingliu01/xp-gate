@@ -410,6 +410,16 @@ function report(results, quiet) {
   const ran = results.filter((r) => r.status !== 'SKIP').length;
   console.log('');
   console.log(`[preflight] ${ran}/${results.length} check(s) ran, ${failed.length} failed`);
+  // #923: "0 of 5 ran, 0 failed" must not read as a clean preflight. This
+  // happens whenever the change set is docs/config only -- not an error, but a
+  // statement that this run verified NOTHING, which is the one thing the line
+  // above is least able to say. Measured on a commit that touched only .sh and
+  // JSON files: the summary printed exactly that and exited 0.
+  if (ran === 0) {
+    console.log('[preflight] nothing was verified — every check declined this change set');
+    console.log('[preflight] the pre-commit hook is the only thing that will judge this commit');
+    return 0;
+  }
   // Completeness is stated, not implied: the pre-commit hook checks far more
   // (lint, secrets, architecture, file hygiene, build integrity) and remains
   // the authority. Claiming otherwise is the defect this repo keeps finding.

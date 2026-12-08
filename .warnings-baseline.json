@@ -990,9 +990,5 @@
   "src/principles/rules/__tests__/solid/lsp.test.ts": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/principles/adapters/typescript.ts": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T11:40:09.040Z"
   }
 }
