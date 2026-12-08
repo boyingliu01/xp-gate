@@ -36,13 +36,25 @@ const { tallyGateCodes, formatGateTally, printBriefSummary } = require('../check
 
 describe('#908 the CLI tally keeps all four verdicts', () => {
   test('AC-908-01: a WARN code is counted as warned, not failed', () => {
-    const tally = tallyGateCodes([0, 3, 'NOT_RUN', 1], 4);
+    // No pre-skipped gates here: every verdict comes from a code this test
+    // supplied, so the arithmetic is the only thing under examination.
+    const tally = tallyGateCodes([0, 3, 'NOT_RUN', 1]);
 
     expect(tally.warned).toBe(1);
     expect(tally.passed).toBe(1);
     expect(tally.skipped).toBe(1);
     expect(tally.failed).toBe(1);
     expect(tally.total).toBe(4);
+  });
+
+  test('AC-908-01b: pre-commit-only gates are counted as skipped and stay in the total', () => {
+    // #568's contract: a gate the CLI cannot run is a skip, never a pass, and
+    // the total still names everything the run considered.
+    const tally = tallyGateCodes([0, 0], 5);
+
+    expect(tally.skipped).toBe(5);
+    expect(tally.passed).toBe(2);
+    expect(tally.total).toBe(7);
   });
 
   test('AC-908-02: an honest run says warned in the summary line', () => {

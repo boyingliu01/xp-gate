@@ -13,25 +13,56 @@ function resolveGateToken(token) {
   return resolveAlias(token);
 }
 
+/** Split a comma-separated `--gates` value into trimmed, non-empty tokens. */
+function splitGateIds(value) {
+  return value.split(',').map(s => s.trim()).filter(Boolean);
+}
+
+/**
+ * The boolean flags `check` accepts.
+ *
+ * A table rather than an if/else chain: the chain had one branch per flag and
+ * the checker measured the function at 7 nesting levels against a limit of 4.
+ * Adding a flag is now a row.
+ */
+const BOOLEAN_FLAGS = {
+  '--all': 'all',
+  '--list': 'list',
+  '--changed': 'changed',
+  '--brief': 'brief',
+};
+
+/**
+ * Parse `xp-gate check` arguments.
+ *
+ * Two shapes for `--gates`: `--gates a,b` consumes the next argv slot, while
+ * `--gates=a,b` carries its value inline. Both are supported because the help
+ * text documents the first and shell users habitually type the second.
+ *
+ * @param {string[]} args argv after the subcommand
+ * @returns {{all: boolean, list: boolean, gateIds: string[]|null, changed: boolean,
+ *   brief: boolean, positionals: string[], pathArg: string|null, gateNumber: string|null}}
+ */
 function parseCheckArgs(args) {
   const flags = { all: false, list: false, gateIds: null, changed: false, brief: false };
   const posArgs = [];
   let i = 0;
   while (i < args.length) {
     const arg = args[i];
-    if (arg === '--all') { flags.all = true; i++; }
-    else if (arg === '--list') { flags.list = true; i++; }
-    else if (arg === '--changed') { flags.changed = true; i++; }
-    else if (arg === '--brief') { flags.brief = true; i++; }
-    else if (arg === '--gates' && i + 1 < args.length) {
-      flags.gateIds = args[i + 1].split(',').map(s => s.trim()).filter(Boolean);
+    const boolField = BOOLEAN_FLAGS[arg];
+    if (boolField) {
+      flags[boolField] = true;
+      i += 1;
+    } else if (arg === '--gates' && i + 1 < args.length) {
+      flags.gateIds = splitGateIds(args[i + 1]);
       i += 2;
+    } else if (arg.startsWith('--gates=')) {
+      flags.gateIds = splitGateIds(arg.slice('--gates='.length));
+      i += 1;
+    } else {
+      posArgs.push(arg);
+      i += 1;
     }
-    else if (arg.startsWith('--gates=')) {
-      flags.gateIds = arg.split('=')[1].split(',').map(s => s.trim()).filter(Boolean);
-      i++;
-    }
-    else { posArgs.push(arg); i++; }
   }
   const rawTarget = posArgs[0] || null;
   // Try to resolve positional as a gate alias/number
@@ -176,6 +207,42 @@ function formatGateTally(tally) {
 }
 
 /**
+ * The exit code a shell gate returns for a WARN verdict.
+ *
+ * `githooks/lib/gate-status.sh` documents a FOUR-state machine —
+ * `BLOCK > WARN > SKIP > PASS` — and `gate-1-entry.sh` escalates to WARN in
+ * several places. This constant is the CLI's half of that contract; #908 is what
+ * happens when only one side knows about it.
+ */
+const GATE_WARN_EXIT = 3;
+
+/**
+ * Count gate exit codes into the four verdicts the shell layer recognises.
+ *
+ * Split out of `checkAllGates` so the arithmetic is testable without a project
+ * that happens to make a real gate warn. #908 is exactly the defect that an
+ * untestable seam hides: `tally.warned` was initialised, rendered by
+ * `formatGateTally`, and never incremented, so every WARN silently landed in
+ * `failed` — and a run with 149 warnings and 0 failures printed neither.
+ *
+ * @param {Array<number|string>} codes exit code or GATE_NOT_RUN sentinel, per gate
+ * @param {number} [preSkipped] gates not invokable from the CLI, counted as skipped
+ * @returns {{passed: number, failed: number, warned: number, skipped: number, total: number}}
+ */
+function tallyGateCodes(codes, preSkipped = 0) {
+  const tally = { passed: 0, failed: 0, warned: 0, skipped: preSkipped, total: codes.length + preSkipped };
+  for (const code of codes) {
+    if (code === GATE_NOT_RUN) tally.skipped += 1;
+    else if (code === 0) tally.passed += 1;
+    // #908: without this arm a WARN is indistinguishable from a BLOCK in the
+    // only summary most users read.
+    else if (code === GATE_WARN_EXIT) tally.warned += 1;
+    else tally.failed += 1;
+  }
+  return tally;
+}
+
+/**
  * Run every standalone-invokable gate and report the result honestly.
  *
  * `preCommitOnly` entries are NOT invokable from the CLI: `runGate` prints
@@ -193,33 +260,25 @@ async function checkAllGates(target) {
   const invokableGates = allGates.filter(g => !g.preCommitOnly);
   const skippedGates = allGates.filter(g => g.preCommitOnly);
 
-  const tally = {
-    passed: 0,
-    skipped: skippedGates.length,
-    failed: 0,
-    warned: 0,
-    total: allGates.length,
-  };
-
   for (const gate of skippedGates) {
     console.log(`━━━ Gate ${gate.id}: ${gate.name} ━━━`);
     console.log(`⏭️  SKIPPED (not invokable from the CLI) - ${gate.reason || 'runs during commit'}`);
     console.log('');
   }
 
+  const codes = [];
   for (const gate of invokableGates) {
     // #589: `--all` means the whole tree. Passing the scope keeps the gates that
     // read CHANGED_FILES from scanning an empty diff and reporting SKIP — which
     // read like a pass while checking LESS than an ordinary commit.
-    const code = await runGate(gate.id, target, { scope: 'all' });
-    // #618: a gate that ran nothing (no TS module, no bash fallback) returns the
-    // GATE_NOT_RUN sentinel. Counting it as passed put three gates that analysed
-    // nothing inside "8 passed"; it is a skip, and the summary must say so.
-    if (code === GATE_NOT_RUN) tally.skipped += 1;
-    else if (code === 0) tally.passed += 1;
-    else tally.failed += 1;
+    codes.push(await runGate(gate.id, target, { scope: 'all' }));
     console.log('');
   }
+
+  // #618: a gate that ran nothing (no TS module, no bash fallback) returns the
+  // GATE_NOT_RUN sentinel. Counting it as passed put three gates that analysed
+  // nothing inside "8 passed"; it is a skip, and the summary must say so.
+  const tally = tallyGateCodes(codes, skippedGates.length);
 
   console.log(`[xp-gate check --all] ${formatGateTally(tally)}`);
   if (tally.skipped > 0) {
@@ -341,6 +400,19 @@ async function runBriefGates(sourceFiles) {
 const BRIEF_GATE_NAMES = { '2': 'Duplicates', '3': 'Complexity', '4': 'Principles' };
 const COMMIT_TIME_GATES = ['1 lint', '5 tests', '6 Boy Scout', '7 IaC', '8 secrets', '9 sast', '10 build', '11 sprint'];
 
+/**
+ * The label for one gate's exit code, matching `githooks/lib/gate-status.sh`.
+ *
+ * @param {number|string} code exit code or the GATE_NOT_RUN sentinel
+ * @returns {'PASS'|'WARN'|'SKIP'|'BLOCK'} the verdict to print
+ */
+function verdictLabel(code) {
+  if (code === 0) return 'PASS';
+  if (code === GATE_NOT_RUN) return 'SKIP';
+  if (code === GATE_WARN_EXIT) return 'WARN';
+  return 'BLOCK';
+}
+
 /** Print the one-screen summary; returns the number of blocking gates. */
 function printBriefSummary(changed, sourceFiles, results, ms) {
   console.log('');
@@ -350,10 +422,12 @@ function printBriefSummary(changed, sourceFiles, results, ms) {
   }
   let failures = 0;
   for (const r of results) {
-    let verdict;
-    if (r.code === 0) verdict = 'PASS';
-    else if (r.code === 'NOT_RUN') verdict = 'SKIP';
-    else { verdict = 'BLOCK'; failures += 1; }
+    // #908: this used to label every non-zero code 'BLOCK', which reported a
+    // gate that said "verified, imperfect" one severity too high -- the same
+    // four-state machine as gate-status.sh, collapsed at the display instead of
+    // at the count. Only a real BLOCK moves the blocking total.
+    const verdict = verdictLabel(r.code);
+    if (verdict === 'BLOCK') failures += 1;
     console.log(`  Gate ${r.id} ${(BRIEF_GATE_NAMES[r.id] || r.id).padEnd(12)} ${verdict}`);
   }
   const rest = sourceFiles.length > 0 ? COMMIT_TIME_GATES.filter((g) => !/^(1 |5 |6 )/.test(g)) : COMMIT_TIME_GATES;
@@ -421,4 +495,5 @@ module.exports = {
   resolveGateToken, parseCheckArgs, gitChangedNames, readChangedFiles,
   check, checkAllGates, formatGateTally, runChangedBrief, fileExtension,
   printBriefSummary, normalizeGateExit, celebrateCleanRun,
+  tallyGateCodes, verdictLabel,
 };

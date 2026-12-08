@@ -1,5 +1,52 @@
 # Changelog
 
+## [0.41.93.0] - 2026-12-08
+
+**修复 #908（P0）：CLI 汇总层把 WARN 塌缩掉 —— `warned` 字段设计了却从未接线。**
+
+### 实测（修复前）
+
+`check --all` 里一个返回 WARN 的门禁，既不计入 `warned`，也不计入 `failed`，
+而是落进 `failed`；`check --changed` 的摘要则把 WARN 直接标成 `BLOCK`。
+issue 报告的实测：149 条 Gate-4 警告 + 90 处重复克隆，汇总仍是
+`10 passed / 9 skipped / 19 total` —— 零 warned、零 failed。
+
+### 根因
+
+shell 层有**四级**判定并写明了理由（`githooks/lib/gate-status.sh`）：
+
+```
+BLOCK > WARN > SKIP > PASS
+```
+
+CLI 汇总层只认三级。两处：
+
+1. `checkAllGates()` 的 `tally.warned` 初始化了、`formatGateTally()` 也会渲染，
+   但循环**从未写入**这个字段 —— 与 #618 当时给 SKIP 修的是同一个位置，SKIP 修了，
+   WARN 留成了空位。
+2. `printBriefSummary()` 把任何非零码都标成 `BLOCK`，严重度高了一级。
+
+### 修法
+
+- 计数循环提取为纯函数 `tallyGateCodes()`，四态一目了然且可直接测试
+  ——「测试不到的接缝」正是这条 bug 能活下来的原因
+- `printBriefSummary()` 走同一个 `verdictLabel()`，只让真正的 BLOCK 计入阻断数
+- **退出契约不变**：WARN 与 SKIP 都不阻断（与 `gate_N_run()` 的返回值一致），
+  改的是汇总，不是退出码
+
+### 顺带
+
+`check.js` 的 `parseCheckArgs()` 被原则检查器测出 7 层嵌套（上限 4）——文件一旦被触碰
+就会暴露。改为表驱动，新增 flag 现在是一行。
+
+### 验证
+
+- **RED 先行**：5 条 AC，修复前 **4 条红**
+  （`src/npm-package/lib/__tests__/issue-908-warn-collapse.test.js`）
+- 相关 8 个 check 套件全绿（check-args / check-all-skip-accounting /
+  check-changed-brief / check-summary / check-route / check-normalize-exit /
+  check-changed / issue-589，52 passed）
+
 ## [0.41.92.0] - 2026-12-08
 
 **修复 #917（P0）：`xp-gate principles` 的汇总与自己矛盾，且退出码站在"干净"一边。**
