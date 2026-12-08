@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.41.100.0] - 2026-12-08
+
+**批次 A：两条"声明/文件在，读它的代码没找到它"的缺陷（#918、#919）。**
+
+### #918 门禁片段找不到自己的辅助库
+
+`gate-3.sh` 的三处候选路径在**已安装布局**下全部落空：
+
+```
+<pkg>/gate-3.sh                 ← 入口在这里
+<pkg>/hooks/lib/file-classifier.sh   ← 库在这里
+（没有 <pkg>/lib/）
+```
+
+于是 `xp_gate_ext_regex` 为空，`grep -E ""` 匹配不到任何文件，Gate 3 报告
+"no changed source files"——**一个坏掉的门禁，说的是"没东西可查"，而不是"我坏了"**。
+
+**根因不是少写一行**：同一份候选列表被复制了 **6 次**（gate-3/4/10 × `githooks/` 与包根）。
+其中 `gate-10.sh` 有 `hooks/lib` 候选，`gate-3.sh` 和 `gate-4.sh` 没有——**这就是六份副本能买到的东西**。
+
+修法：抽出 `githooks/lib/require-lib.sh`，六个片段统一调用。
+
+顺带修掉一个更危险的问题：拒绝路径写的是 `return 1`，而片段既会被 **source**（钩子、测试）
+也会被**当作脚本执行**（包根副本）。在后者中 `return` 是运行时错误——bash 打印一行错误后**继续执行**，
+于是"拒绝"没有拒绝。改为按上下文选择 `return` / `exit`（子 shell 的 `( exit 1 )` 同样不行：它只结束子 shell，
+调用方继续，然后空 pattern 匹配一切并报 PASS）。
+
+### #919 C# 项目的覆盖率门槛无法被声明
+
+`_resolve_coverage_threshold()` 只读 pyproject.toml / .coveragerc / vitest.config，
+**没有 .NET 分支**。声明了自己门槛的 .NET 仓库仍被 80 判定：
+
+```
+❌ BLOCKED - csharp coverage 52% below 80% threshold
+```
+
+这不是漏报，是**制造**了一个阻断：唯一的出路是达到一个自己从未同意的 80%，或者 `--no-verify`。
+
+修复读取 coverlet 的两种拼写（`<Threshold>` / `<CoverageThreshold>`），
+位置覆盖 `Directory.Build.props`、`.props` 与 `*.csproj`（`-maxdepth 3`，即 `dotnet new xunit` 的布局）。
+`threshold_source` 现在会点名来源文件——审计才能回答"这个数字是谁定的"。
+
+### 验证
+
+- #918：4 条 AC，**旧代码 2 红 / 新代码 4 绿**（双向验证），且在**已安装布局**下复现
+- #919：6 条 AC，**修复前 3 红**；两条反向判据（pyproject 仍优先、非数字回落 80 而非 0）全程为绿
+- 相关回归 26 passed / 0 failed
+
 ## [0.41.99.0] - 2026-12-08
 
 **迭代效率：修掉一个让每轮都多等 40 分钟的黑洞，并把提交前的往返从 8 次压到 0。**

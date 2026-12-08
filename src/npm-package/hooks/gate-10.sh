@@ -277,23 +277,28 @@ else
   # Three places to look, in order: the driver's own resolution ($GATE_DIR),
   # this file's own directory (covers a test that `source`s the gate directly,
   # where no driver ran and $GATE_DIR is unset), and the repo root.
-  XP_FC_LIB="${GATE_DIR:-}/lib/file-classifier.sh"
-  # In the PUBLISHED package this file lives beside `hooks/`, and the classifier
-  # lives at `hooks/lib/`. The three candidates below cover a driver that set
-  # $GATE_DIR, a test that sources this file directly (no driver, so the sibling
-  # `lib/` one level up), and a checkout. The shipped layout was none of them:
-  # `src/npm-package/gate-10.sh` + `src/npm-package/hooks/lib/`, so on CI the gate
-  # printed "source classifier missing ... refusing to grade" and exited 0 -- ten
-  # assertions in issue-532 measured that refusal instead of a verdict about SAST.
-  XP_FC_LIB="${GATE_DIR:-}/lib/file-classifier.sh"
-  [ -f "$XP_FC_LIB" ] || XP_FC_LIB="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)/lib/file-classifier.sh"
-  [ -f "$XP_FC_LIB" ] || XP_FC_LIB="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)/hooks/lib/file-classifier.sh"
-  [ -f "$XP_FC_LIB" ] || XP_FC_LIB="$(git rev-parse --show-toplevel 2>/dev/null)/githooks/lib/file-classifier.sh"
-  if [ ! -f "$XP_FC_LIB" ]; then
-    echo "BLOCKED - source classifier missing (githooks/lib/file-classifier.sh); refusing to grade an unknown population."
+  # #918: ONE resolver for a candidate list that was copy-pasted six times
+  # and drifted (gate-3 and gate-4 never looked in hooks/lib/, so the
+  # package-root entry found nothing). See githooks/lib/require-lib.sh.
+  _xp_self_dir="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)"
+  # Consumed by lib/require-lib.sh, which shellcheck cannot follow across files.
+  # shellcheck disable=SC2034
+  XP_GATE_LIB_CALLER_DIR="$_xp_self_dir"
+  # The resolver sits BESIDE this script in one layout (lib/) and one level up in
+  # the other (adapters/). Try the same places the resolver itself tries, so the
+  # loader and the resolver can never disagree about where the layout puts it.
+  for _xp_rl in "$_xp_self_dir/lib/require-lib.sh" "$_xp_self_dir/hooks/lib/require-lib.sh" \
+              "$_xp_self_dir/../lib/require-lib.sh" \
+                "${GATE_DIR:-/nonexistent}/lib/require-lib.sh" \
+                "$(git rev-parse --show-toplevel 2>/dev/null)/githooks/lib/require-lib.sh"; do
+    [ -f "$_xp_rl" ] && { . "$_xp_rl"; break; }
+  done
+  unset _xp_rl
+  if ! XP_FC_LIB=$(xp_gate_require_lib file-classifier.sh); then
+    echo "BLOCKED - source classifier missing (lib/file-classifier.sh); refusing to grade an unknown population."
+    xp_gate_lib_candidates_hint file-classifier.sh
     return 1
   fi
-  # shellcheck source=/dev/null
   . "$XP_FC_LIB"
   SEMGREP_FILES=$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null | grep -E "$(xp_gate_ext_regex "$(xp_gate_source_exts semgrep)")" || true)
 

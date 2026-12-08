@@ -194,6 +194,34 @@ _resolve_coverage_threshold() {
       fi
     done
   fi
+  # #919: .NET. coverlet is the collector every .NET test stack uses, and it
+  # reads its floor from an MSBuild property. Two spellings are in the wild:
+  #   - <Threshold>N</Threshold>          coverlet.msbuild's own property
+  #   - <CoverageThreshold>N</CoverageThreshold>  the project-level name
+  # in a test .csproj, a .props file beside it, or Directory.Build.props.
+  #
+  # Read rather than assumed, for the same reason as the branches above: a .NET
+  # repo that declares 65 was judged against 80, and the only escapes were an
+  # arbitrary 80% or `--no-verify` -- a manufactured BLOCK, not a finding.
+  #
+  # `-maxdepth 3` covers `tests/Project.Tests/Project.Tests.csproj`, the layout
+  # `dotnet new xunit` produces and the one the reporting repo used.
+  if [ -z "$_rct_value" ] && [ -f Directory.Build.props ]; then
+    _rct_value=$(grep -oE '<(CoverageThreshold|Threshold)[[:space:]]*>[[:space:]]*[0-9]+' Directory.Build.props 2>/dev/null \
+      | grep -oE '[0-9]+' | head -1 || true)
+    [ -n "$_rct_value" ] && _rct_src="Directory.Build.props CoverageThreshold"
+  fi
+  if [ -z "$_rct_value" ]; then
+    _rct_props=$(find . -maxdepth 3 \( -name '*.props' -o -name '*.csproj' \) -not -path './.git/*' 2>/dev/null | head -50 || true)
+    for _rct_cfg in $_rct_props; do
+      _rct_value=$(grep -oE '<(CoverageThreshold|Threshold)[[:space:]]*>[[:space:]]*[0-9]+' "$_rct_cfg" 2>/dev/null \
+        | grep -oE '[0-9]+' | head -1 || true)
+      if [ -n "$_rct_value" ]; then
+        _rct_src="$_rct_cfg Threshold"
+        break
+      fi
+    done
+  fi
   case "$_rct_value" in
     ''|*[!0-9]*) _rct_value="80"; _rct_src="default (no coverage threshold declared)" ;;
   esac

@@ -8943,3 +8943,40 @@ specification:
         - id: AC-922-03
           criteria: 真正的 .cjs/.mjs 仍是精确匹配且不回落（反向判据）
           test_type: unit
+
+    # ============================================================
+    # REQ-918: 门禁片段必须从每一个入口找到它的辅助库
+    # ============================================================
+    - id: REQ-918
+      description: 六个片段各写一份库解析，其中两个漏了 hooks/lib，导致已安装布局下 gate-3 找不到分类器并假 SKIP（issue #918）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-918-01
+          criteria: 已安装布局（<pkg>/gate-3.sh + hooks/lib/）下解析成功，无 shell 错误
+          test_type: integration
+        - id: AC-918-02
+          criteria: 缺失分类器时大声拒绝，绝不报告"没有改动的源文件"
+          test_type: integration
+        - id: AC-918-03
+          criteria: 所有片段都使用同一个共享解析器，不再各自维护候选列表
+          test_type: unit
+
+    # ============================================================
+    # REQ-919: 声明的覆盖率门槛必须就是被强制执行的那个
+    # ============================================================
+    - id: REQ-919
+      description: _resolve_coverage_threshold 必须有 .NET 分支，否则声明了自己门槛的 C# 项目仍被 80 拦住（issue #919）
+      priority: high
+      acceptance_criteria:
+        - id: AC-919-01
+          criteria: 未声明任何门槛时保持历史默认 80
+          test_type: unit
+        - id: AC-919-02
+          criteria: coverlet 的 Threshold / CoverageThreshold 被读取
+          test_type: unit
+        - id: AC-919-03
+          criteria: pyproject 仍优先于 .NET 声明；非数字回落 80 而非 0
+          test_type: unit
+        - id: AC-919-04
+          criteria: 解析结果记录来源，使审计能说明这个数字来自哪里
+          test_type: unit
