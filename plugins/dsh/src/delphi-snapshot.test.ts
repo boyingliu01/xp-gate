@@ -54,7 +54,11 @@ const RAISE = findingsTable(["| F1 | critical | restorePyproject deletes the fil
 // keyword -- `code` is dropped as a common word -- so Jaccard is 1/3 and the
 // matcher correctly treats them as different entries. The fixture must be a
 // rephrase of the same TERM, not a paraphrase of the same complaint.
-const RAISE_AGAIN = findingsTable(["| F1 | critical | restorePyproject destroys the original file when the write fails | src/run.ts:44 | propagate it |"])
+// (A second rephrase fixture was declared here and never used. Removed with the
+// note above kept: the constraint it documents -- a REPHRASE must share the
+// identifying token, not merely restate the complaint -- is what the remaining
+// fixture is built to respect, and @typescript-eslint/no-unused-vars had been
+// failing on main because of it.)
 
 /** A report with the given verdict and body. */
 function report(verdict: string, body = ""): string {
