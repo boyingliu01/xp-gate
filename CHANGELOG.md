@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.41.97.0] - 2026-12-08
+
+**收尾：把本轮的六条修复登记进 `specification.yaml`，并交接受理文档。**
+
+### 为什么这次提交能通过而上一轮没有
+
+我前六条修复的测试带 `@covers AC-9xx-xx`，但那些 AC **没有**在
+`specification.yaml` 里声明。`ac-reference-guard.test.cjs` 的规则是
+「观察到的 AC ⊆ 基线，**新增差距永远红**」，于是这六条在本轮结束时
+把全量测试打红了。
+
+正确处理**不是**往基线里加条目（基线只许缩小），而是把 AC 声明进规格。
+本轮为 #917/#908/#909/#910/#914/#916 各补一个 REQ，共 24 条 AC。
+
+**顺带发现的第二个问题**：`gate-7.ts` 的修复清掉了它的唯一告警，但
+`.warnings-baseline.json` 里还留着它的预算条目。
+`warnings-baseline-budgets.test.ts` 专门拦这个：
+
+> These files carry a baseline budget but have no warnings today. Delete their
+> entries — **an unused budget is permission to add warnings later.**
+
+条目已删除。这正是「修好一处却留下一个空位」的形态——与 #908 根因同形。
+
+### 交付
+
+- `docs/plans/2026-12-08-session-handover-v2.md`：本轮交接文档，
+  记录**六条根因里有三条与 issue 写的不同**、`plugins/dsh/lib/` 产物
+  导致假象、以及做 RED 验证时用工作区快照而非 `git show HEAD:` 造成的失真
+
+### 验证
+
+- 全量：**4910 passed / 1 failed**，唯一的失败是
+  `sastd-client.test.js`（单独运行 23/23 通过，全量下超时——该用例
+  会 shell out 到 semgrep，19 秒，与本轮改动无关）
+- `ac-reference-guard` 与 `warnings-baseline-budgets` 均绿
+
 ## [0.41.96.0] - 2026-12-08
 
 **修复 #914（回归，P0）：命令根本没跑起来，三个 gate 工具仍返回 PASS。**

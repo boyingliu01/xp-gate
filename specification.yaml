@@ -8741,3 +8741,123 @@ specification:
         - id: AC-720D-03
           criteria: 归属需求不存在的 AC 仍被保留并记录（反空转）
           test_type: unit
+
+    # ============================================================
+    # REQ-917: principles 的结论行不得与同一份报告里的汇总矛盾
+    # ============================================================
+    - id: REQ-917
+      description: xp-gate principles 的文本汇总与退出码必须与它自己报告的违规计数一致（issue #917）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-917-01
+          criteria: 检出违规的运行不得打印 "No violations found"
+          test_type: unit
+        - id: AC-917-02
+          criteria: 每次运行最多打印一条结论行
+          test_type: unit
+        - id: AC-917-03
+          criteria: 退出码不得与打印的汇总矛盾
+          test_type: unit
+        - id: AC-917-04
+          criteria: 真正干净的目录仍报 clean 且退出 0（反向判据）
+          test_type: unit
+
+    # ============================================================
+    # REQ-908: CLI 汇总必须保留 shell 层的四态判定
+    # ============================================================
+    - id: REQ-908
+      description: xp-gate check 的汇总把 WARN 计为 warned 而不是 failed，并且渲染为 WARN 而不是 BLOCK（issue #908）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-908-01
+          criteria: WARN 退出码计入 warned，不计入 failed
+          test_type: unit
+        - id: AC-908-02
+          criteria: 汇总行出现 warned 计数，且不出现 failed
+          test_type: unit
+        - id: AC-908-03
+          criteria: --changed 摘要把 WARN 显示为 WARN，且不计入阻断数
+          test_type: unit
+        - id: AC-908-04
+          criteria: 仅 WARN 不使 --all 变成失败（退出契约不变）
+          test_type: unit
+
+    # ============================================================
+    # REQ-909: --all 必须到达 TypeScript 门禁
+    # ============================================================
+    - id: REQ-909
+      description: GATE_SCOPE=all 时 TS 门禁扫描全树而非暂存区；无法枚举时如实说明是哪个人群为空（issue #909）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-909-01
+          criteria: GATE_SCOPE=all 枚举已跟踪的源码树
+          test_type: integration
+        - id: AC-909-02
+          criteria: diff 作用域仍读索引，干净的工作树返回空（反向判据）
+          test_type: unit
+        - id: AC-909-03
+          criteria: 未知的 scope 值解析为 diff，不被读成 all
+          test_type: unit
+        - id: AC-909-04
+          criteria: gate-3 --run 在 --all 下检查树中的文件而不是空索引
+          test_type: integration
+
+    # ============================================================
+    # REQ-910: 渲染层不得陈述与其上方证据矛盾的结论
+    # ============================================================
+    - id: REQ-910
+      description: 零分母不显示百分比；Issues 与结论一致；无 Python 信号时不得报 healthy（issue #910）
+      priority: high
+      acceptance_criteria:
+        - id: AC-910-01
+          criteria: 0/0 配对率不打印任何百分比，真实比例仍打印
+          test_type: unit
+        - id: AC-910-02
+          criteria: 无 Python 信号时报 not applicable，不使用 healthy 或 ✅
+          test_type: unit
+        - id: AC-910-03
+          criteria: required 工具未被探测时不报 healthy
+          test_type: unit
+        - id: AC-910-04
+          criteria: 真实 Python 项目且工具齐备时仍报 healthy（反向判据）
+          test_type: unit
+
+    # ============================================================
+    # REQ-914: 命令未能启动不得被判定为 PASS
+    # ============================================================
+    - id: REQ-914
+      description: DSH 的 gate 工具在命令无法启动时必须返回无判定，而不是 PASS（issue #914）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-914-01
+          criteria: PowerShell 分支把 null 状态码转成 126，而不是 0
+          test_type: unit
+        - id: AC-914-02
+          criteria: 没有退出标记的运行没有判定
+          test_type: unit
+        - id: AC-914-03
+          criteria: 结构探测在无证据时仍回落 powershell，不猜测
+          test_type: unit
+        - id: AC-914-04
+          criteria: 仅当失败形态是无法启动时换方言重试一次，普通失败不重试
+          test_type: unit
+
+    # ============================================================
+    # REQ-916: 测试宿主未启动不得被判为测试失败
+    # ============================================================
+    - id: REQ-916
+      description: C# 适配器把测试宿主未启动与测试失败分开，且优先从项目声明的目标运行时预判（issue #916）
+      priority: high
+      acceptance_criteria:
+        - id: AC-916-01
+          criteria: Testhost 进程已退出（无空格）被识别为环境故障
+          test_type: integration
+        - id: AC-916-02
+          criteria: 英文拼写的同一故障被识别为环境故障
+          test_type: integration
+        - id: AC-916-03
+          criteria: 目标运行时未安装时不运行测试，返回 2
+          test_type: integration
+        - id: AC-916-04
+          criteria: 真实的测试失败仍返回 1，通过仍返回 0（反向判据）
+          test_type: integration
