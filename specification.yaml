@@ -8861,3 +8861,20 @@ specification:
         - id: AC-916-04
           criteria: 真实的测试失败仍返回 1，通过仍返回 0（反向判据）
           test_type: integration
+
+    # ============================================================
+    # REQ-918: 发布包不得携带测试文件，exports 不得指向不存在的文件
+    # ============================================================
+    - id: REQ-918
+      description: 发布 tarball 的非 skill 部分不含测试文件，且每个文件型 export 都能解析（issue #918）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-918-01
+          criteria: npm pack 产出可检视的文件清单（反空转）
+          test_type: integration
+        - id: AC-918-02
+          criteria: skill 载荷之外不含任何测试文件
+          test_type: integration
+        - id: AC-918-03
+          criteria: 每个文件型 export 都能在包内解析到实际文件
+          test_type: integration

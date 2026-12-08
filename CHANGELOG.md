@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.41.98.0] - 2026-12-08
+
+**修复发布流水线：#918 发布包不再携带测试文件，且 `exports` 不再指向不存在的文件。**
+
+### 现象
+
+`npm-publish` 在「Verify tarball size」一步失败：
+
+```
+Tarball size: 2103775 bytes
+FAIL: tarball >= 2MB (limit is 2097152 bytes)
+```
+
+### 根因：`.npmignore` 的否定规则对 `files` 白名单**不生效**
+
+`src/npm-package/.npmignore` 早就写了 `**/*.test.ts` 等规则，并说明了理由
+（"a test file is not a thing the package should ship"），
+`lib/__tests__/` 也因此被排除。但 **46 个非 skill 的测试文件仍在包里**
+（约 250 KB），其中包括 `plugins/dsh/src/*.test.ts` 全部。
+
+原因不是拼写：`package.json` 用的是**白名单** `files: [..., "plugins/", ...]`，
+npm 先解析白名单，再让 `.npmignore` 的 `**` 前缀 glob 去削减它——这条路径不可靠。
+`lib/__tests__/` 能生效是因为显式写了目录名。
+
+**修法**：把否定规则写进**白名单本身**（`files` 支持 `!pattern`），
+那里是权威来源。
+
+结果：**2 103 775 → 1 973 782 bytes**，非 skill 测试文件 **46 → 0**。
+
+### 顺带发现：一个指向空处的 `exports`
+
+`exports["./tui"] → ./plugins/opencode/tui-plugin.ts`，而该文件**在仓库里不存在**
+（canonical 与镜像里都没有）。`plugins/opencode/contract-v2.test.ts` 的注释里
+早就描述过这个坏点（"a dangling export makes the v2 installer fail on every
+start"），但**没有断言**，所以它活到了今天。全文检索确认无任何调用方，已删除。
+
+### 验证
+
+- **RED 先行**：新增 `scripts/__tests__/tarball-excludes-tests.test.cjs`，
+  修复前 46 个测试文件被打包 / 1 个 dangling export，修复后全部通过
+- 该测试**直接问 npm**（`npm pack --dry-run --json`），而不是读配置——
+  「配置写了」与「包里真的没有」是两件事
+- 相关回归：`gates-shipped` / `issue-894-published-lib-paths` /
+  `test-plugins.mjs`（Failed: 0）/ `src/npm-package/lib` 全套 2005 passed
+
 ## [0.41.97.0] - 2026-12-08
 
 **收尾：把本轮的六条修复登记进 `specification.yaml`，并交接受理文档。**

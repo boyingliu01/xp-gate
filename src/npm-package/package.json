@@ -1,6 +1,6 @@
 {
   "name": "@boyingliu01/xp-gate",
-  "version": "0.41.97",
+  "version": "0.41.98",
   "description": "Deterministic quality gates for AI-generated code: 15 gates, Delphi review, sprint flow. Works with Claude Code, OpenCode, Qoder.",
   "bin": {
     "xp-gate": "bin/xp-gate.js"
@@ -34,7 +34,11 @@
     "gate-12-file-hygiene.sh",
     "gate-13-compiler-strictness.sh",
     "gate-registry.sh",
-    "sprint-gate.sh"
+    "sprint-gate.sh",
+    "!**/*.test.ts",
+    "!**/*.test.js",
+    "!**/*.test.mjs",
+    "!**/*.test.cjs"
   ],
   "dsh": {
     "bundle": {
@@ -42,7 +46,6 @@
     }
   },
   "exports": {
-    "./tui": "./plugins/opencode/tui-plugin.ts",
     "./dsh": {
       "import": "./plugins/dsh/lib/index.js",
       "default": "./plugins/dsh/lib/index.js"
