@@ -1,0 +1,94 @@
+/**
+ * @test REQ-915 `xp-gate doctor` must report a stale sprint, using the same
+ *       function the DSH guard uses
+ * @intent Sprint sprint-2026-12-08-01, design D3.
+ *
+ *         The DSH guard stands down for a sprint that has not been touched in
+ *         14 days (hooks.ts `sprintStaleness`). Standing down SILENTLY would
+ *         make an abandoned sprint and a protected one look identical from the
+ *         outside -- the "absence of a verdict scored as a pass" shape this
+ *         repository keeps fixing.
+ *
+ *         `doctor` is the surface a user reaches for when they want to know
+ *         "what is my installation actually doing", and it is reachable from a
+ *         shell where the DSH guard is not in the way. It must therefore say so.
+ *
+ *         The check must read the SAME threshold and the SAME file the guard
+ *         reads. A second implementation here would be a second answer, and the
+ *         two would drift -- the failure mode #918, #919 and #913 all share.
+ * @covers AC-915-10
+ */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const { checkSprintStaleness } = require('../sprint-staleness');
+
+let TMP;
+
+beforeAll(() => {
+  TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-staleness-'));
+});
+
+afterAll(() => {
+  fs.rmSync(TMP, { recursive: true, force: true });
+});
+
+/**
+ * Build a project with a sprint state of a given age.
+ * @param {string} name subdirectory name
+ * @param {number} ageDays how long ago the state file was last written
+ */
+function projectWithSprint(name, ageDays) {
+  const dir = path.join(TMP, name);
+  const stateDir = path.join(dir, '.sprint-state');
+  const file = path.join(stateDir, 'sprint-state.json');
+  try {
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ id: 'sprint-x', phase: 4, status: 'paused' }));
+    const when = (Date.now() - ageDays * 24 * 60 * 60 * 1000) / 1000;
+    fs.utimesSync(file, when, when);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    throw new Error(`fixture could not build ${name}: ${msg}`);
+  }
+  return dir;
+}
+
+describe('#915 doctor reports sprint staleness', () => {
+  it('AC-915-10: a fresh sprint is reported as active, not stale', () => {
+    const check = checkSprintStaleness(projectWithSprint('fresh', 0));
+
+    expect(check.status).toBe('PASS');
+    expect(check.detail).toMatch(/active/i);
+  });
+
+  it('AC-915-10b: a stale sprint is WARNed, not silently passed', () => {
+    const check = checkSprintStaleness(projectWithSprint('stale', 400));
+
+    // WARN, not FAIL: an abandoned sprint is not a broken installation.
+    expect(check.status).toBe('WARN');
+    expect(check.detail).toMatch(/stale/i);
+    expect(check.detail).toMatch(/guard/i);
+  });
+
+  it('AC-915-10c: a project with no sprint is SKIP with the reason', () => {
+    const dir = path.join(TMP, 'none');
+    fs.mkdirSync(dir, { recursive: true });
+    const check = checkSprintStaleness(dir);
+
+    expect(check.status).toBe('SKIP');
+    expect(check.detail).toMatch(/no \.sprint-state/i);
+  });
+
+  it('AC-915-10d: the threshold is the guard\'s, not a second copy', () => {
+    // 13 days: inside the guard's 14-day window, so still active. This would
+    // fail if doctor had invented its own (smaller) threshold.
+    const check = checkSprintStaleness(projectWithSprint('edge-in', 13));
+    expect(check.status).toBe('PASS');
+
+    // 15 days: outside it.
+    const out = checkSprintStaleness(projectWithSprint('edge-out', 15));
+    expect(out.status).toBe('WARN');
+  });
+});

@@ -49,7 +49,13 @@ import { dirname, isAbsolute, join, resolve } from "node:path"
  * stands between a model and the code until that review actually returns
  * APPROVED, which is the behaviour it was built to enforce.
  */
-const UNGATED_TOOLS: ReadonlySet<string> = new Set([
+/**
+ * The exemption list, before validation.
+ *
+ * An entry here means "this tool cannot modify the workspace, so the design-review
+ * guard has nothing to say about it". Everything else is treated as writable.
+ */
+const RAW_UNGATED: readonly string[] = [
   "read",
   "read_image",
   "grep",
@@ -76,7 +82,80 @@ const UNGATED_TOOLS: ReadonlySet<string> = new Set([
   // "unrecognised means writable" rule still applies to it.
   "skill",
   "mcp_connector_status",
-])
+]
+
+/**
+ * Sentinel for any input that is not a string.
+ *
+ * Contains a NUL, so no tool can be named it, and `assertCanonical` refuses any
+ * registry entry equal to it. Under I1 that makes every non-string input gated.
+ */
+const SENTINEL = "\u0000unrecognised"
+
+/**
+ * Refuse a registry entry that is not already canonical.
+ *
+ * #915 R0: "safe by construction" is only true if the construction is checked.
+ * An entry with a capital, a namespace separator, or a duplicate would silently
+ * widen what the guard exempts -- exactly the class of bug revision 1 of the
+ * design shipped. Failing at MODULE LOAD turns a subtle runtime hole into a
+ * startup error that no test can miss.
+ *
+ * @param name the entry as written
+ * @returns the same entry, when it is already canonical
+ */
+function assertCanonical(name: string): string {
+  if (typeof name !== "string" || name.length === 0) throw new Error("ungated entry must be a non-empty string")
+  if (name !== name.trim()) throw new Error(`ungated entry has surrounding whitespace: ${JSON.stringify(name)}`)
+  if (name !== name.toLowerCase()) throw new Error(`ungated entry must be lower-case: ${name}`)
+  if (name.includes("/")) throw new Error(`ungated entry must not be namespaced: ${name}`)
+  if (name === SENTINEL) throw new Error("ungated entry must not be the non-string sentinel")
+  return name
+}
+
+/**
+ * The canonical exemption registry: validated, frozen, sorted, de-duplicated.
+ *
+ * Sorted and de-duplicated so {@link ungatedToolNames} can return it directly
+ * without a second copy that could drift.
+ */
+const UNGATED_TOOLS: readonly string[] = Object.freeze(
+  [...new Set(RAW_UNGATED.map(assertCanonical))].sort(),
+)
+
+/**
+ * Fold a tool name to its canonical form. The ONLY normaliser.
+ *
+ * ASCII-only on purpose. `String#toLowerCase()` is locale-sensitive for a few
+ * code points (the Turkish dotless i), while I2 is stated in ASCII terms -- if
+ * the fold were locale-dependent the invariant and the code would disagree, which
+ * is exactly the mistake revision 3 made with I3.
+ *
+ * A non-string returns {@link SENTINEL} rather than being coerced: `String(["bash"])`
+ * is `"bash"`, and that coercion was revision 1's bypass.
+ *
+ * @param name the tool name as the host reported it
+ * @returns the canonical form, or the sentinel for a non-string
+ */
+function canonical(name: unknown): string {
+  if (typeof name !== "string") return SENTINEL
+  return name
+    .replace(/^[\u0020\u0009]+|[\u0020\u0009]+$/g, "")
+    .replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32))
+}
+
+/**
+ * The effective exemption set, as data.
+ *
+ * For `xp-gate doctor` and for diagnosis: a user who was denied cannot otherwise
+ * tell whether their tool was exempted, misspelled, or never reached the guard.
+ * Deliberately NOT inlined in denial messages -- see the design's D2.
+ *
+ * @returns the frozen canonical registry
+ */
+export function ungatedToolNames(): readonly string[] {
+  return UNGATED_TOOLS
+}
 
 /** Where Sprint Flow records the review verdict. */
 const SPRINT_STATE_DIR = ".sprint-state"
@@ -179,8 +258,10 @@ export function isEditTool(name: string): boolean {
  * for its call sites even though an exempt tool such as `delphi-review` can
  * write — see {@link UNGATED_TOOLS} for why membership is not "cannot write".
  */
-export function mayModifyFiles(name: string): boolean {
-  return !UNGATED_TOOLS.has(name)
+export function mayModifyFiles(name: unknown): boolean {
+  // I1: exempt iff the canonical form is a registry entry. Everything else --
+  // including every namespaced name (I3) and every non-string (I4) -- is gated.
+  return !UNGATED_TOOLS.includes(canonical(name))
 }
 
 /**
