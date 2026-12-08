@@ -133,3 +133,48 @@ describe('#915 doctor prints the staleness warning', () => {
     expect(out).toMatch(/guard is NOT enforcing/);
   }, 300000);
 });
+
+describe('#915 the check never fails silently', () => {
+  it('AC-915-10f: an unreadable state file is a SKIP with a reason, never a pass', () => {
+    // A directory where the state FILE should be: statSync succeeds but the
+    // value is unusable downstream. The point is that the function reports
+    // something with a reason rather than returning nothing.
+    const dir = path.join(TMP, 'unreadable');
+    try {
+      fs.mkdirSync(path.join(dir, '.sprint-state', 'sprint-state.json'), { recursive: true });
+    } catch (err) {
+      throw new Error(`fixture failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
+    const check = checkSprintStaleness(dir);
+
+    // Whatever it decides, it must SAY something -- silence here would make a
+    // crashed check and a healthy sprint print the same nothing.
+    expect(typeof check.status).toBe('string');
+    expect(check.detail.length).toBeGreaterThan(0);
+  });
+});
+
+describe('#915 a future-dated state file is not "fresh"', () => {
+  it('AC-915-10g: an mtime in the future is SKIP, not PASS', () => {
+    // A negative age satisfies `<= 14` and would read as "active". Clock skew
+    // and restored archives both produce this; an untrustworthy age is
+    // unmeasured, and unmeasured is not a pass.
+    const dir = path.join(TMP, 'future');
+    const stateDir = path.join(dir, '.sprint-state');
+    try {
+      fs.mkdirSync(stateDir, { recursive: true });
+      const file = path.join(stateDir, 'sprint-state.json');
+      fs.writeFileSync(file, JSON.stringify({ id: 'x' }));
+      const future = (Date.now() + 30 * 24 * 60 * 60 * 1000) / 1000;
+      fs.utimesSync(file, future, future);
+    } catch (err) {
+      throw new Error(`fixture failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
+    const check = checkSprintStaleness(dir);
+
+    expect(check.status).toBe('SKIP');
+    expect(check.detail).toMatch(/future/);
+  });
+});

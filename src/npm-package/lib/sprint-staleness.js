@@ -56,6 +56,18 @@ function checkSprintStaleness(projectRoot) {
     return { name: 'Sprint state', status: 'SKIP', detail: 'no .sprint-state/sprint-state.json' };
   }
   const ageDays = (Date.now() - mtimeMs) / MS_PER_DAY;
+  // A state file dated in the FUTURE (clock skew, a restored backup, a checkout
+  // from an archive) yields a negative age, which satisfies `<= STALE_SPRINT_DAYS`
+  // and would be reported as "active". An age that cannot be trusted is not
+  // "fresh": it is unmeasured, and unmeasured is not a pass.
+  if (ageDays < 0) {
+    return {
+      name: 'Sprint state',
+      status: 'SKIP',
+      detail: `state file is dated ${Math.abs(Math.floor(ageDays))} day(s) in the future -- ` +
+        'age cannot be trusted, so staleness was NOT measured',
+    };
+  }
   if (ageDays <= STALE_SPRINT_DAYS) {
     return { name: 'Sprint state', status: 'PASS', detail: `active (${Math.floor(ageDays)} day(s) old)` };
   }

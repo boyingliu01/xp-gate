@@ -340,8 +340,13 @@ const COMMANDS = {
           if (check.status === 'WARN') {
             console.log(`\n   ⚠ ${check.name}: ${check.detail}`);
           }
-        } catch {
-          // A diagnostic add-on must never break doctor itself.
+        } catch (err) {
+          // A diagnostic add-on must never break doctor itself -- but it must
+          // not hide its own failure either. A silent `catch {}` here would make
+          // "the staleness check crashed" and "the sprint is fine" print the
+          // same nothing, which is the shape this whole issue is about.
+          const msg = err instanceof Error ? err.message : String(err);
+          console.log(`\n   ⚠ Sprint state: check could not run (${msg}) -- NOT a pass`);
         }
       }
       return doctor(subargs).then(code => process.exit(code));
