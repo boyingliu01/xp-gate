@@ -99,7 +99,15 @@ export function buildCommand(options: BuildCommandOptions): string {
   //
   // Same defect as the POSIX branch (#669): Write-Output resets the status, so
   // the failing gate's code must be captured and re-exited explicitly.
-  return `${inner} 2>&1; $__rc=$LASTEXITCODE; Write-Output "[XP-Gate] exit:$__rc"; exit $__rc`
+  //
+  // #914: `$null` is what `$LASTEXITCODE` holds when the process could not be
+  // STARTED at all -- ResourceUnavailable, "拒绝访问", a bash script handed to a
+  // PowerShell executor. `exit $null` is a SUCCESSFUL exit, so the outer status
+  // was 0, the marker printed as `[XP-Gate] exit:` with nothing after the colon,
+  // and the gate reported PASS for a command that never ran. 126 is the POSIX
+  // code for "found but could not execute", which is exactly what happened.
+  return `${inner} 2>&1; $__rc = if ($null -eq $LASTEXITCODE) { 126 } else { $LASTEXITCODE }; ` +
+    `Write-Output "[XP-Gate] exit:$__rc"; exit $__rc`
 }
 
 /** Resolve a model-supplied path against the session cwd; absolutes pass through. */

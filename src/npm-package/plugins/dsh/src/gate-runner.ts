@@ -2,6 +2,9 @@ import { TOOL_ABORTED } from "@deepseek-ai/dsh-tools"
 import { HarnessError } from "@deepseek-ai/dsh-llm"
 import type { ShellExecRequest, ShellExecSpec, ShellRunResult } from "@deepseek-ai/dsh-shell"
 
+import { buildCommand, type BuildCommandOptions } from "./command.js"
+import { shouldRetryWithOtherDialect, type ShellDialect } from "./dialect.js"
+
 /**
  * Structural view of `ctx.shell` so the runner is testable with a fake shell
  * without importing the abstract `ShellExecutor` service.
@@ -49,8 +52,18 @@ export function classifyGateRun(result: ShellRunResult): GateVerdict {
   // be established must not be reported as a pass. This is the backstop for the
   // case where the exit code is lost outside our control -- the suffix fix makes
   // the two agree, but only an explicit check proves they do.
+  //
+  // #914: the marker is MANDATORY, not merely a cross-check. The old condition
+  // only fired when a marker was present AND disagreed, so a run that never
+  // reached the suffix -- which is precisely how an exit code gets lost -- fell
+  // through to the exitCode test. The backstop built to catch a lost exit code
+  // did nothing when the exit code was lost.
+  //
+  // No marker means the command did not run to its end. That is "no verdict",
+  // never a pass: it is the same rule as `result.timedOut` above.
   const marker = parseExitMarker(stdout)
-  if (marker !== null && result.exitCode !== null && marker !== result.exitCode) return "INDETERMINATE"
+  if (marker === null) return "INDETERMINATE"
+  if (result.exitCode !== null && marker !== result.exitCode) return "INDETERMINATE"
 
   if (result.exitCode === 0) return stdout.length > 0 ? "PASS" : "INDETERMINATE"
 
@@ -67,6 +80,17 @@ function parseExitMarker(stdout: string): number | null {
   // must be judged by the status our suffix wrote at the end.
   const value = Number.parseInt(matches[matches.length - 1][1], 10)
   return Number.isNaN(value) ? null : value
+}
+
+/**
+ * Remove the `[XP-Gate] exit:<n>` marker lines from stdout.
+ *
+ * @param stream the run's captured stdout
+ * @returns the same stream with every marker line removed
+ */
+function stripExitMarker(stream: ShellRunResult["stdout"]): ShellRunResult["stdout"] {
+  const text = stream.text.replace(/\n?\[XP-Gate\] exit:(-?\d*)[ \t]*\n?/g, "\n").replace(/\n+$/, "")
+  return { ...stream, text }
 }
 
 /** Detailed diagnostics appended after the verdict line, when present. */
@@ -107,7 +131,10 @@ const INDETERMINATE_HINT =
  */
 export function renderGateResult(result: ShellRunResult): string {
   const verdict = classifyGateRun(result)
-  const lines = renderDetails(result)
+  // #914: the `[XP-Gate] exit:N` marker is transport, not report. Classification
+  // needs it; the reader does not, and printing it left a status line dangling at
+  // the end of every gate body. Stripped here, after it has been used.
+  const lines = renderDetails({ ...result, stdout: stripExitMarker(result.stdout) })
 
   if (verdict === "PASS") {
     return `[XP-Gate] PASS\n${lines.join("\n")}`
@@ -128,11 +155,67 @@ export function renderGateResult(result: ShellRunResult): string {
 export async function runXpGate(
   shell: XpGateShell,
   signal: AbortSignal,
-  command: string,
+  opts: BuildCommandOptions | string,
   workdir: string,
   timeoutMs: number,
 ): Promise<string> {
-  const spec = shell.resolve({ command, workdir, timeoutMs, signal })
+  // A pre-built string is accepted for callers with their own command builder
+  // (sprint). #914's retry needs the OPTIONS, so those callers get no retry --
+  // stated here rather than left as a silent difference between tools.
+  if (typeof opts === "string") {
+    return renderGateResult(await executeOnce(shell, { command: opts, workdir, timeoutMs, signal }))
+  }
+
+  const result = await executeOnce(shell, { command: buildCommand(opts), workdir, timeoutMs, signal })
+  // #914: the structural dialect probe cannot succeed on a host whose shell
+  // object exposes nothing, so a Git Bash executor was addressed as PowerShell
+  // and every gate printed a bash script at a shell that could not start it.
+  // A start failure is the one piece of evidence the shell object withheld:
+  // retry ONCE with the other dialect rather than report the crash as a verdict
+  // about the code.
+  if (!shouldRetryWithOtherDialect({ exitCode: result.exitCode, stderr: result.stderr.text })) {
+    return renderGateResult(result)
+  }
+  const from: ShellDialect = opts.dialect === "posix" ? "posix" : "powershell"
+  const switched: ShellDialect = from === "posix" ? "powershell" : "posix"
+  const second = await executeOnce(shell, {
+    command: buildCommand({ ...opts, dialect: switched }),
+    workdir,
+    timeoutMs,
+    signal,
+  })
+  return `${dialectRetryNotice(from, switched)}\n${renderGateResult(second)}`
+}
+
+/**
+ * The line announcing a dialect switch.
+ *
+ * Separate from the decision so a user reading the output learns WHY the result
+ * changed shape — a silent second attempt would look like a flaky tool.
+ *
+ * @param from the dialect that could not start the command
+ * @param to the dialect that was tried instead
+ * @returns the notice to print above the retried verdict
+ */
+export function dialectRetryNotice(from: ShellDialect, to: ShellDialect): string {
+  return `[XP-Gate] the ${from} executor could not start the command — retried once with ${to} (#914)`
+}
+
+/**
+ * Run the command once and hand back its raw result.
+ *
+ * Cancellation is checked here, not by the caller: a retry must not resurrect a
+ * call the user has already aborted.
+ *
+ * @param shell the harness shell seam
+ * @param req the resolved invocation
+ * @returns the completed run
+ */
+async function executeOnce(
+  shell: XpGateShell,
+  req: { command: string; workdir: string; timeoutMs: number; signal: AbortSignal },
+): Promise<ShellRunResult> {
+  const spec = shell.resolve(req)
   const execution = await shell.execute(spec)
   const result = await execution.result()
   if (result.aborted) {
@@ -140,5 +223,6 @@ export async function runXpGate(
     error.name = "AbortError"
     throw error
   }
-  return renderGateResult(result)
+  return result
 }
+

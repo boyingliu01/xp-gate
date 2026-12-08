@@ -26,6 +26,13 @@ function makeSpec(req: ShellExecRequest): ShellExecSpec {
   }
 }
 
+/**
+ * A completed run, with the marker the command suffix appends (#669).
+ *
+ * #914 made the marker mandatory: without it the run never reached the end of
+ * its command, which is how a refused start once looked like a pass. A fixture
+ * that omits it is simulating that crash, not a successful gate.
+ */
 function makeRunResult(stdoutText: string): ShellRunResult {
   return {
     exitCode: 0,
@@ -33,7 +40,7 @@ function makeRunResult(stdoutText: string): ShellRunResult {
     timedOut: false,
     aborted: false,
     timeoutMs: 1000,
-    stdout: { text: stdoutText, truncated: false },
+    stdout: { text: `${stdoutText}\n[XP-Gate] exit:0\n`, truncated: false },
     stderr: { text: "", truncated: false },
   }
 }

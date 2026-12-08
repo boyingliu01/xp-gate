@@ -34,9 +34,22 @@ function makeResult(over: Partial<ShellRunResult> = {}): ShellRunResult {
   } as ShellRunResult
 }
 
+/**
+ * Append the marker the real command suffix writes after its output (#669).
+ *
+ * #914 made the marker MANDATORY: a run with no marker never reached the end of
+ * its command, which is the one case where "exit 0 plus some output" is
+ * happening to a refusal message rather than to a gate report. These fixtures
+ * test the CLASSIFICATION given a completed run, so they must look like one --
+ * leaving the marker out made them assert against the payload of a crash.
+ */
+function withMarker(text: string, exitCode: number): string {
+  return `${text}\n[XP-Gate] exit:${exitCode}\n`
+}
+
 describe("renderGateResult tri-state", () => {
   it("reports PASS on exit 0 with non-empty stdout", () => {
-    const out = renderGateResult(makeResult({ stdout: { text: "all gates ok", truncated: false } }))
+    const out = renderGateResult(makeResult({ stdout: { text: withMarker("all gates ok", 0), truncated: false } }))
     expect(out).toContain("[XP-Gate] PASS")
     expect(out).toContain("all gates ok")
     expect(out).not.toContain("INDETERMINATE")
@@ -55,7 +68,7 @@ describe("renderGateResult tri-state", () => {
     const out = renderGateResult(
       makeResult({
         exitCode: VIOLATIONS_FOUND,
-        stdout: { text: `${VIOLATIONS_FOUND} violations found`, truncated: false },
+        stdout: { text: withMarker(`${VIOLATIONS_FOUND} violations found`, VIOLATIONS_FOUND), truncated: false },
       }),
     )
     expect(out).toContain("GATE FAILED")
@@ -68,6 +81,7 @@ describe("renderGateResult tri-state", () => {
     const out = renderGateResult(
       makeResult({
         exitCode: 1,
+        stdout: { text: withMarker("", 1), truncated: false },
         stderr: { text: "adapter crashed", truncated: false },
       }),
     )

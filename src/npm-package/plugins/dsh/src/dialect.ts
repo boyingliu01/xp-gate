@@ -81,3 +81,46 @@ export function detectDialectForShell(
   if (typeof view.bashPath === "string" && view.bashPath.length > 0) return "posix"
   return fallback
 }
+
+/**
+ * Exit codes that mean "the command did not run", not "the command ran and failed".
+ *
+ * `126` is POSIX "found but could not execute" — the code the PowerShell suffix
+ * now produces for a null status (#914), and also the code a shell gives when a
+ * file lacks its execute bit. `127` is "not found". Both describe a broken
+ * INVOCATION rather than a verdict about the code.
+ */
+const COULD_NOT_EXECUTE = 126
+const COMMAND_NOT_FOUND = 127
+
+/**
+ * Whether a failed run is explained by the WRONG DIALECT, and should be retried
+ * once with the other one.
+ *
+ * #914: `detectDialectForShell` is structural by design — an explicit
+ * announcement, or a resolved `bashPath`, never a guess. That is right, and it
+ * also means it cannot succeed on a host that exposes none of those fields. DSH
+ * passes such a shell object, the probe returned "powershell" for a Git Bash
+ * executor, and every gate tool printed `xp-gate` — a bash script — at a
+ * PowerShell that could not start it.
+ *
+ * The structural probe stays as it is. What changes is that its failure is now
+ * OBSERVABLE and recoverable: a start failure of this shape is the one piece of
+ * evidence the shell object withheld, so it is used — once.
+ *
+ * Deliberately narrow. An ordinary nonzero exit is a verdict about the code, and
+ * retrying it under the other dialect would double the cost of every real
+ * failure and bury the first result.
+ *
+ * @param run the finished run's status and stderr
+ * @returns true when the other dialect should be tried once
+ */
+export function shouldRetryWithOtherDialect(run: { exitCode: number | null; stderr: string }): boolean {
+  if (run.exitCode === COULD_NOT_EXECUTE || run.exitCode === COMMAND_NOT_FOUND) return true
+  // PowerShell's own "the program could not be started" family. Matched on the
+  // message because Windows has no exit code for this: the process is never
+  // created, so nothing reports a status.
+  return /ResourceUnavailable|CantActivateDocumentInPipeline|无法启动|运行失败|cannot find the file|不是内部或外部命令/i.test(
+    run.stderr,
+  )
+}

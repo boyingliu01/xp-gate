@@ -9,7 +9,7 @@ import type { PostToolDecision, ToolExecution, ToolExecutionResult } from "@deep
 import z from "@deepseek-ai/schemastery"
 import type { Context } from "@deepseek-ai/cordis"
 import type { ShellDialect } from "./command.js"
-import { GATE_WHITELIST, buildCommand, detectDialectForShell, resolveTarget } from "./command.js"
+import { GATE_WHITELIST, detectDialectForShell, resolveTarget } from "./command.js"
 import { runXpGate } from "./gate-runner.js"
 import type { ResolvedDelphiConfig } from "./delphi-config.js"
 import {
@@ -119,8 +119,9 @@ function gateCheckTool(shell: Context["shell"], dialect: ShellDialect) {
     async execute(args, exec) {
       const cwd = exec.agent?.session?.header?.cwd ?? process.cwd()
       const target = resolveTarget(args.path, cwd)
-      const command = buildCommand({ subcommand: "check", target, gates: args.gates, dialect })
-      return runXpGate(shell, exec.signal, command, cwd, DEFAULT_TIMEOUT_MS)
+      return runXpGate(
+        shell, exec.signal, { subcommand: "check", target, gates: args.gates, dialect }, cwd, DEFAULT_TIMEOUT_MS,
+      )
     },
   })
 }
@@ -145,8 +146,7 @@ function gatePrinciplesTool(shell: Context["shell"], dialect: ShellDialect) {
     async execute(args, exec) {
       const cwd = exec.agent?.session?.header?.cwd ?? process.cwd()
       const target = resolveTarget(args.path, cwd)
-      const command = buildCommand({ subcommand: "principles", target, dialect })
-      return runXpGate(shell, exec.signal, command, cwd, DEFAULT_TIMEOUT_MS)
+      return runXpGate(shell, exec.signal, { subcommand: "principles", target, dialect }, cwd, DEFAULT_TIMEOUT_MS)
     },
   })
 }
@@ -170,8 +170,7 @@ function gateArchTool(shell: Context["shell"], dialect: ShellDialect) {
     timeoutMs: DEFAULT_TIMEOUT_MS,
     async execute(args, exec) {
       const cwd = exec.agent?.session?.header?.cwd ?? process.cwd()
-      const command = buildCommand({ subcommand: "arch", config: args.config, dialect })
-      return runXpGate(shell, exec.signal, command, cwd, DEFAULT_TIMEOUT_MS)
+      return runXpGate(shell, exec.signal, { subcommand: "arch", config: args.config, dialect }, cwd, DEFAULT_TIMEOUT_MS)
     },
   })
 }
@@ -513,6 +512,10 @@ function sprintTool(shell: Context["shell"], dialect: ShellDialect) {
     timeoutMs: DEFAULT_TIMEOUT_MS,
     async execute(args, exec) {
       const cwd = exec.agent?.session?.header?.cwd ?? process.cwd()
+      // Sprint commands are pre-built strings (their own builder, not
+      // BuildCommandOptions), so the dialect retry does not apply here: the
+      // #914 start-failure path is about the gate tools, and re-deriving a
+      // sprint command under another dialect would need its own design.
       const command = buildSprintCommand(args.subcommand, args, dialect)
       return runXpGate(shell, exec.signal, command, cwd, DEFAULT_TIMEOUT_MS)
     },
@@ -725,7 +728,7 @@ async function principlesNote(
     const report = await runXpGate(
       shell,
       AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
-      buildCommand({ subcommand: "principles", target: absolute, dialect }),
+      { subcommand: "principles", target: absolute, dialect },
       cwd,
       DEFAULT_TIMEOUT_MS,
     )

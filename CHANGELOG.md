@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.41.96.0] - 2026-12-08
+
+**修复 #914（回归，P0）：命令根本没跑起来，三个 gate 工具仍返回 PASS。**
+
+### 实测形态
+
+```
+[XP-Gate] PASS
+[XP-Gate] exit:
+[stderr] ResourceUnavailable: 程序'xp-gate'运行失败：拒绝访问。
+```
+
+### 三个互相独立的缺陷
+
+| # | 位置 | 缺陷 |
+|---|---|---|
+| 1 | `command.ts` PowerShell 分支 | 进程无法启动时 `$LASTEXITCODE` 是 `$null`，而 **`exit $null` 是成功退出**。改为 `126`（POSIX 的「找到但无法执行」） |
+| 2 | `gate-runner.ts` `classifyGateRun` | 标记校验只在「标记存在且不一致」时触发。**为「防止 exit code 丢失」而写的 backstop，恰好在 exit code 丢失时不做任何事**。现在无标记 = 无判定 |
+| 3 | `dialect.ts` | DSH 传的 shell 对象不含 `shellDialect`/`dialect`/`bashPath`，结构探测必然回落到 powershell，而宿主执行器其实是 Git Bash。改为：启动失败（`ResourceUnavailable` / 126 / 127）时换方言**重试一次**，并打印切换说明 |
+
+结构探测本身**没有**改成猜测——没有证据时猜 posix 会破坏真正的 PowerShell 宿主。
+改动是让它的失败**可观测、可恢复**。
+
+### 验证
+
+- **RED/GREEN 双向验证**：把 #1#2 还原成修复前的精确代码后
+  AC-914-02 报 `expected 'GATE FAILED' to be 'INDETERMINATE'`；恢复后 8/8 通过
+- 同时修正 4 个既有测试的夹具：它们构造的 `ShellRunResult` 从不带
+  `[XP-Gate] exit:N` 标记，模拟的其实是**崩溃**而不是完成的门禁运行
+- 渲染层同样剥掉标记行（那是传输信息，不是报告内容）
+- dsh 插件 **333 passed**，tsc 无新增错误
+
+### 过程中踩到的坑（值得记）
+
+`plugins/dsh/lib/` 是编译产物且**已被 git 跟踪**。我多次用 vitest 探测时，
+测试解析到的却是 `lib/` 的旧代码，导致「改了源码但行为不变」的假象，
+浪费了多轮排查。**改了 `src/` 必须 `npm run build`，否则 `lib/` 会以旧行为
+继续存在**——这正是本仓「镜像/产物漂移」家族在插件层的又一次现身。
+
 ## [0.41.95.0] - 2026-12-08
 
 **修复 #910（P1）：三处「结论行与自己上方的证据矛盾」。**
