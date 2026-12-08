@@ -81,6 +81,20 @@ describe("#915 canonical registry", () => {
     expect([...names]).toEqual([...names].sort())
   })
 
+  it("AC-915-09c: mutating the returned list cannot widen the guard", () => {
+    // AR-01 from the code walkthrough: a frozen array still hands out the same
+    // reference, and a caller that casts it can push into the list the guard
+    // reads. A copy makes that impossible.
+    const names = ungatedToolNames() as string[]
+    try {
+      names.push("bash")
+    } catch {
+      // A frozen array would throw; either way the guard must be unaffected.
+    }
+    expect(mayModifyFiles("bash")).toBe(true)
+    expect(ungatedToolNames()).not.toContain("bash")
+  })
+
   it("AC-915-09b: the exported list is the one the comparison uses", () => {
     // Anti-drift: a second list is what lets the two disagree.
     for (const name of ungatedToolNames()) {

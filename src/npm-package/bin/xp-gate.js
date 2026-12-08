@@ -320,6 +320,30 @@ const COMMANDS = {
         const { doctorDelphi } = require('../lib/doctor.js');
         return doctorDelphi({}).then(code => process.exit(code));
       }
+      // #915: report sprint staleness alongside the doctor run. Done HERE, not
+      // inside doctor.js, because that module is 4 437 lines with a baselined
+      // large-file warning, and Boy Scout requires <=5-warning files be cleared
+      // -- measured, it BLOCKs on any touch at all. Wrapping at the CLI keeps
+      // the user-visible behaviour the design promises without forcing a
+      // 4 000-line refactor into a sprint about the guard.
+      //
+      // Machine-readable modes (--json / --format json) are skipped: injecting a
+      // human line into a JSON document would corrupt it, and the same check is
+      // available to a script through the module directly.
+      const machineReadable = subargs.includes('--json')
+        || subargs.includes('--format')
+        || subargs.includes('--brief');
+      if (!machineReadable) {
+        try {
+          const { checkSprintStaleness } = require('../lib/sprint-staleness.js');
+          const check = checkSprintStaleness();
+          if (check.status === 'WARN') {
+            console.log(`\n   ⚠ ${check.name}: ${check.detail}`);
+          }
+        } catch {
+          // A diagnostic add-on must never break doctor itself.
+        }
+      }
       return doctor(subargs).then(code => process.exit(code));
     },
     usage: 'xp-gate doctor [--fix [--install-tools] | --sync-hooks [--force] | --refresh-env | --brief] | --json | --format json  (--brief is a read-only one-shot fact dump and refuses --fix/--sync-hooks/--install-tools/--force; the two machine-readable modes print one JSON document and refuse --fix/--sync-hooks; --refresh-env is read-only so it combines with them)'

@@ -92,3 +92,44 @@ describe('#915 doctor reports sprint staleness', () => {
     expect(out.status).toBe('WARN');
   });
 });
+
+// ── AC-915-10 end to end: the CLI actually prints it ─────────────────────────
+
+const { execFileSync } = require('child_process');
+
+const BIN = require('path').resolve(__dirname, '..', '..', 'bin', 'xp-gate.js');
+
+describe('#915 doctor prints the staleness warning', () => {
+  it('AC-915-10e: a stale sprint produces a warning line in doctor output', () => {
+    // The module existing is not the deliverable; the user SEEING it is.
+    // Slice 3 was nearly shipped unwired, and the code walkthrough caught it.
+    const dir = path.join(TMP, 'cli-stale');
+    const stateDir = path.join(dir, '.sprint-state');
+    try {
+      fs.mkdirSync(stateDir, { recursive: true });
+      const file = path.join(stateDir, 'sprint-state.json');
+      fs.writeFileSync(file, JSON.stringify({ id: 'sprint-x', phase: 4 }));
+      const when = (Date.now() - 400 * 24 * 60 * 60 * 1000) / 1000;
+      fs.utimesSync(file, when, when);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(`fixture could not build cli-stale: ${msg}`);
+    }
+
+    let out;
+    try {
+      out = execFileSync(process.execPath, [BIN, 'doctor'], {
+        cwd: dir,
+        encoding: 'utf8',
+        timeout: 240000,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (err) {
+      // doctor exits non-zero when it finds issues; its STDOUT is still the report.
+      out = `${(err && err.stdout) || ''}`;
+    }
+
+    expect(out).toMatch(/Sprint state: stale/);
+    expect(out).toMatch(/guard is NOT enforcing/);
+  }, 300000);
+});

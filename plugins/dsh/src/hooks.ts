@@ -154,7 +154,11 @@ function canonical(name: unknown): string {
  * @returns the frozen canonical registry
  */
 export function ungatedToolNames(): readonly string[] {
-  return UNGATED_TOOLS
+  // A COPY, not the array itself. `Object.freeze` stops a write in strict mode,
+  // but a caller that casts (`as string[]`) or runs in a sloppy-mode consumer
+  // would still be pushing into the very list the guard reads -- and a widened
+  // exemption list is a security change. A copy cannot be reached that way.
+  return [...UNGATED_TOOLS]
 }
 
 /** Where Sprint Flow records the review verdict. */
