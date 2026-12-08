@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.41.92.0] - 2026-12-08
+
+**修复 #917（P0）：`xp-gate principles` 的汇总与自己矛盾，且退出码站在"干净"一边。**
+
+### 实测（修复前）
+
+两文件夹具、三条 `info` 违规：
+
+```
+PASS
+3 violations total
+✓ No violations found     ← 与上面直接矛盾
+exit 0
+```
+
+### 根因与 issue 描述不同
+
+issue 归因于 `lib/principles.js` 的 `stdio: 'inherit'` 让子进程汇总泄漏。
+**实际不是**：那个子进程就是 `src/principles/index.ts` 本身，它只输出**一份**
+报告，矛盾的两行都来自这一份报告。
+
+真实原因：`formatConsole()` 的**非空分支**也调用了 `emptyResultHeadline()`，
+而该 helper 不看计数、直接打印 `✓ No violations found`。两行读的是**不同字段**——
+`formatSummary` 按 error+warning 判定（#764：info 不得阻断提交），headline 则按
+全部严重级计数。要改的是 headline：把"查到了东西"说成"什么都没查到"正是
+#623 的方向。
+
+同时修掉同族的退出码路径：`if (exitCode !== 0) process.exit(...)` 让 0 靠事件循环
+自然退出，于是"promise 已 resolve 但状态从未计算"与"确实干净"无法区分。
+改为 `process.exitCode = exitCode`，两条分支都显式赋值。
+
+### 验证
+
+- **RED 先行**：新增 4 条 AC，修复前 **3 条红**
+  （`src/npm-package/lib/__tests__/issue-917-contradictory-summary.test.js`）
+- Gate 4 相关 6 个 bats 套件全绿（gate-4 / exit-code / severity-count /
+  language-coverage / issue-661 / subdir-paths，27 ok）
+- `reporter.test.ts` 38 条、`index.test.ts` 12 条全绿
+
 ## [0.41.91.0] - 2026-12-01
 
 **新增交接文档 `docs/plans/2026-12-08-session-handover.md`。**

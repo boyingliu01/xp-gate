@@ -289,9 +289,16 @@ const args = process.argv.slice(2);
 if (isDirectExecution(process.argv[1], import.meta.url)) {
   main(args)
     .then(exitCode => {
-      if (exitCode !== 0) {
-        process.exit(exitCode);
-      }
+      // #917: this used to be `if (exitCode !== 0) process.exit(exitCode)`, which
+      // left 0 to fall out of the event loop. That reads as "0 is the natural
+      // exit", but the contract is not symmetric: an unresolved promise leaves
+      // the process status at 0 as well, so every path that RESOLVED — including
+      // one whose status was never computed — exited 0. The status is now set
+      // from the one value `main` exists to return, on both branches.
+      //
+      // `exitCode` is used rather than `process.exit(0)` so a pending stdout flush
+      // still completes on the clean path.
+      process.exitCode = exitCode;
     })
     .catch(err => {
       console.error('Analysis failed:', err.message);

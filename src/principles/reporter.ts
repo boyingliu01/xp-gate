@@ -81,7 +81,7 @@ function getRuleDescription(ruleId: string): string {
     'arch.domain-event': 'Domain event must not depend on the infrastructure layer',
     'arch.util-service': 'Utility depends on an application service'
   };
-  
+
   return descriptions[ruleId] || ruleId;
 }
 
@@ -91,19 +91,70 @@ function getRuleLevel(ruleId: string): string {
     'clean-code.long-function', 'clean-code.large-file', 'clean-code.god-class',
     'clean-code.deep-nesting', 'clean-code.code-duplication'
   ];
-  
+
   if (errorRules.includes(ruleId)) return 'error';
   if (warningRules.includes(ruleId)) return 'warning';
   return 'note';
 }
 
+/**
+ * The phrasing for "nothing to report", chosen by the count the run ACTUALLY saw.
+ *
+ * #917: `formatEmptyResult` pushed a flat "✓ No violations found" whenever
+ * `violations.length === 0` and was ALSO reached from the non-empty branch, so a
+ * run with three `info` findings printed
+ *
+ *     PASS / 3 violations total / ✓ No violations found
+ *
+ * The two lines disagreed because they read different fields: the summary counts
+ * block on error+warning (#764 — info must not block a commit), while this
+ * headline counted every severity. The headline is the side that must change:
+ * replacing "we found work" with silence is the fail-open direction #623 and the
+ * language-coverage notice already exist to prevent.
+ *
+ * @param total every violation the run reported, of any severity
+ * @returns the line to print, which never claims zero while the run found some
+ */
+function emptyResultClaim(total: number): string {
+  const fmt = total === 0 ? CLEAN_CLAIM : NON_BLOCKING_CLAIM;
+  return fmt(total);
+}
+
+/** "Nothing was found" — only for a run whose violation count really is zero. */
+const CLEAN_CLAIM = (): string => '✓ No violations found';
+
+/**
+ * "Something was found, nothing blocked" — the line the #917 run needed.
+ *
+ * Named rather than inlined so the two claims form one table: the choice between
+ * them is then a lookup, which keeps `emptyResultClaim` at the cyclomatic
+ * complexity its own baseline recorded (the #917 fix first wrote it as an if/else
+ * and Gate 3 correctly refused the commit).
+ */
+const NON_BLOCKING_CLAIM = (total: number): string =>
+  `ℹ ${total} violation(s) found, none of them blocking ` +
+  '(info is logged only — see the list above)';
+
 function formatEmptyResult(result: AnalysisResult, lines: string[]): string {
-  lines.push(...emptyResultHeadline(result.summary.unanalysedLanguages));
+  lines.push(...emptyResultHeadline(result.summary.unanalysedLanguages, result.violations.length));
   lines.push('');
   lines.push(`Files checked: ${result.summary.filesChecked}`);
   lines.push(`Rules run: ${result.summary.rulesRun}`);
   lines.push(`Execution time: ${result.executionTimeMs}ms`);
   return lines.join('\n');
+}
+
+/**
+ * The first words of a "some files were not analysed" headline.
+ *
+ * Two wordings, not three: the count is always stated, so the pair is
+ * "found none" and "found N", and the NOT ANALYSED notice follows either way.
+ *
+ * @param total every violation the run reported, of any severity
+ * @returns the sentence opener the notice is appended to
+ */
+function countedPrefix(total: number): string {
+  return total === 0 ? '✓ No violations found' : `ℹ ${total} violation(s) found`;
 }
 
 /**
@@ -121,21 +172,21 @@ function formatEmptyResult(result: AnalysisResult, lines: string[]): string {
  * cyclomatic complexity: it is a formatting decision, not an additional path
  * through the reporting.
  */
-function emptyResultHeadline(unanalysed: string[]): string[] {
+function emptyResultHeadline(unanalysed: string[], total = 0): string[] {
   if (unanalysed.length > 0) {
     return [
-      '✓ No violations found in the files that were analysed',
+      `${countedPrefix(total)} in the files that were analysed`,
       '',
       `⚠️  NOT ANALYSED: ${unanalysed.join(', ')} — an adapter exists (the language ` +
         'is detected and counted below) but no clean-code rule can read it. These ' +
         'files were not checked; their absence from the list above is not a pass.',
     ];
   }
-  return ['✓ No violations found'];
+  return [emptyResultClaim(total)];
 }
 
 function formatViolationLines(violation: Violation): string[] {
-  const severityIcon = violation.severity === 'error' ? '✗' : 
+  const severityIcon = violation.severity === 'error' ? '✗' :
                        violation.severity === 'warning' ? '⚠' : 'ℹ';
   const severityLabel = violation.severity.toUpperCase();
   return [
@@ -165,11 +216,11 @@ function formatErrors(lines: string[], result: AnalysisResult): void {
 
 export function formatConsole(result: AnalysisResult): string {
   const lines: string[] = [];
-  
+
   if (result.violations.length === 0) {
     return formatEmptyResult(result, lines);
   }
-  
+
   const filesMap: Record<string, Violation[]> = {};
   for (const v of result.violations) {
     if (!filesMap[v.file]) {
@@ -177,14 +228,14 @@ export function formatConsole(result: AnalysisResult): string {
     }
     filesMap[v.file].push(v);
   }
-  
+
   formatFileViolations(lines, filesMap);
-  
+
   lines.push('');
   lines.push('─'.repeat(CONSOLE_RULE_WIDTH));
   lines.push(formatSummary(result));
   lines.push(`Execution time: ${result.executionTimeMs}ms`);
-  
+
   formatErrors(lines, result);
 
   // #892: the notice says "part of this file was not checked", and it used to be
@@ -193,7 +244,7 @@ export function formatConsole(result: AnalysisResult): string {
   // nothing -- the reader most likely to mistake a partial report for a complete
   // one was the one told the least. The data was always there
   // (`summary.unanalysedLanguages`); only the empty branch rendered it.
-  lines.push(...emptyResultHeadline(result.summary.unanalysedLanguages));
+  lines.push(...emptyResultHeadline(result.summary.unanalysedLanguages, result.violations.length));
 
   return lines.join('\n');
 }
@@ -207,7 +258,7 @@ export function formatJSON(result: AnalysisResult): string {
     executionTimeMs: result.executionTimeMs,
     errors: result.errors
   };
-  
+
   return JSON.stringify(output, null, 2);
 }
 

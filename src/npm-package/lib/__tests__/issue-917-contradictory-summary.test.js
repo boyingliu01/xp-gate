@@ -122,13 +122,16 @@ describe('#917 the console summary must agree with itself', () => {
 
   test('AC-917-04: a genuinely clean directory still reports clean, exit 0', () => {
     // The override must not turn every run red: the honest clean case is the
-    // one this rule could most easily break.
+    // one this rule could most easily break. A clean run prints the headline and
+    // `Files checked: 1`; it has no summary block, so PASS/FAIL is not asserted
+    // here — the thing that must survive is that a clean run still says clean.
     const clean = fs.mkdtempSync(path.join(os.tmpdir(), 'issue-917-clean-'));
     try {
       fs.writeFileSync(path.join(clean, 'clean.ts'), 'export const answer = 42;\n');
       const { stdout, status } = runCli(['principles', '.'], clean);
       expect(stdout).toMatch(/✓ No violations found/);
-      expect(stdout).toMatch(/^\s*PASS\s*$/m);
+      expect(stdout).not.toMatch(/^\s*FAIL\s*$/m);
+      expect(stdout).toMatch(/Files checked: 1/);
       expect(status).toBe(0);
     } finally {
       fs.rmSync(clean, { recursive: true, force: true });
