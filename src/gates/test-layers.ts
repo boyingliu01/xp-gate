@@ -289,12 +289,27 @@ interface LayerCounts {
  * Append the Layer 1 block: pairing rate plus the unpaired list, truncated once
  * it gets long enough that printing every path would bury the summary (#620).
  */
+/**
+ * The Layer-1 pairing line, or the honest statement that there is nothing to pair.
+ *
+ * #910: a zero denominator was rendered as `0/0 (100%)`. That is the "nothing was
+ * measured, reported as perfect" shape this repository keeps finding, and 100 is
+ * the least defensible number to choose for an empty set — the sibling `pbt` gate
+ * already says `not measured (no test files were found to inspect)` for the same
+ * state, and two gates describing one repository must not disagree.
+ *
+ * @param paired sources that have the sibling test they should
+ * @param needed sources that could have one
+ * @returns the text after `Paired:`
+ */
+export function pairingLine(paired: number, needed: number): string {
+  if (needed === 0) return `${paired}/0 — not measured (no source files need tests)`;
+  return `${paired}/${needed} (${Math.round((paired / needed) * 100)}%)`;
+}
+
 function appendPairingLines(messages: string[], counts: LayerCounts, totalNeedingTests: number): void {
-  const pairRate = totalNeedingTests > 0
-    ? Math.round((counts.pairedCount / totalNeedingTests) * 100)
-    : 100;
   messages.push('  Layer 1 (Unit Pairing):');
-  messages.push(`    Paired:    ${counts.pairedCount}/${totalNeedingTests} (${pairRate}%)`);
+  messages.push(`    Paired:    ${pairingLine(counts.pairedCount, totalNeedingTests)}`);
 
   appendUnpairedLines(messages, counts.unpairedSources);
 

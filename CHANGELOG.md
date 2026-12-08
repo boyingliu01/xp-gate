@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.41.95.0] - 2026-12-08
+
+**修复 #910（P1）：三处「结论行与自己上方的证据矛盾」。**
+
+三处的计算都是对的，错在**呈现**——把「什么都没测」用「测了、很好」的措辞写出来，
+而结论行恰恰是读者唯一会记住的那一行。
+
+| 处 | 修复前 | 修复后 |
+|---|---|---|
+| `test-layers` | `Paired: 0/0 (100%)` | `0/0 — not measured (no source files need tests)` |
+| `python-health` | `Issues:` 段列警告，下一行 `✅ ... is healthy.` | 警告按是否阻断分为 `Issues:` / `Notes (not blocking):` |
+| `python-health` | 两个 required 工具全 skipped，结论仍是 `✅ healthy` | 无 Python 信号 → `⏭️ not applicable or not verified` |
+
+### 第三处的根因值得单独记
+
+```js
+return !pythonSignal || missingRequired.length === 0;
+```
+
+没有 Python 信号时工具**从不探测**，于是「没有缺失的必需工具」在构造上恒真——
+**一个没被问过的问题被记成了通过**。这正是 `gate-status.sh` 把 SKIP 排在 PASS 之上的原因。
+
+### 顺带的拆分
+
+`python-health.ts` 的导出数触顶（10），判定逻辑（`isHealthy` / `verdictLine` /
+`partitionIssues`）拆到 `python-health-verdict.ts`。这同时把「判定」与
+「与判定一致的措辞」放进了同一个文件——#910 正是这两者漂移的产物。
+
+### 验证
+
+- **RED 先行**：6 条 AC，修复前 **6 条全红**
+  （`src/gates/__tests__/issue-910-conflicting-conclusions.test.ts`）
+- 全量 gate 测试 **169 passed**
+- 每条 AC 都配了反向判断（真实比例仍打印百分比、真健康的 Python 项目仍报 healthy），
+  防止「修成永远不通过」
+
 ## [0.41.94.0] - 2026-12-08
 
 **修复 #909（P0）：`--all` 没能到达 TypeScript 门禁 —— `GATE_SCOPE` 被设置，但没有任何门禁读它。**

@@ -5,6 +5,7 @@
  *
  * Reuses common.ts infrastructure (isToolAvailable, runTool).
  */
+import { isHealthy, partitionIssues, verdictLine } from './python-health-verdict';
 import {
   isToolAvailable, runTool,
 } from './common';
@@ -578,28 +579,6 @@ function reportMissingTools(issues: string[], missingRequired: Array<{ name: str
   issues.push(`Required tools missing: ${names}. Install: ${exe} -m pip install ${names}`);
 }
 
-/** Issues that describe a BROKEN install rather than a missing optional convenience. */
-const BLOCKING_ISSUE = /not found|minimum/;
-
-/**
- * The overall verdict.
- *
- * `missingRequired` counts only when the tools were actually PROBED. Counting them
- * unconditionally would report "unhealthy" for a repo with nothing for Python tooling
- * to check.
- */
-function isHealthy(
-  issues: string[],
-  missingRequired: unknown[],
-  pythonSignal: boolean,
-  inconclusive = false,
-): boolean {
-  if (issues.some((issue) => BLOCKING_ISSUE.test(issue))) return false;
-  // #792: an inconclusive signal cannot be reported as healthy -- nothing was verified.
-  if (inconclusive) return false;
-  return !pythonSignal || missingRequired.length === 0;
-}
-
 // ── CLI Entry Point ──
 
 if (process.argv.includes('--run')) {
@@ -627,17 +606,23 @@ if (process.argv.includes('--run')) {
     console.log('');
   }
 
-  if (result.issues.length > 0) {
+  // #910: `Issues:` used to print every note beside `✅ ... is healthy.`, leaving the
+  // reader to guess which of the two lines was the verdict. The section heading now
+  // says which it is: anything that would block belongs under "Issues", and a
+  // convenience note ("no venv") that does not block belongs under "Notes".
+  const { blocking, notes } = partitionIssues(result.issues);
+  if (notes.length > 0) {
+    console.log('  Notes (not blocking):');
+    notes.forEach(i => console.log(`    ⚠️  ${i}`));
+    console.log('');
+  }
+  if (blocking.length > 0) {
     console.log('  Issues:');
-    result.issues.forEach(i => console.log(`    ⚠️  ${i}`));
+    blocking.forEach(i => console.log(`    ⚠️  ${i}`));
     console.log('');
   }
 
-  if (result.healthy) {
-    console.log('  ✅ Python environment is healthy.');
-  } else {
-    console.log('  ❌ Python environment has issues.');
-  }
+  console.log(verdictLine(result.healthy));
 
   process.exit(result.healthy ? 0 : 1);
 }
