@@ -240,7 +240,43 @@ const SOURCE_EXTENSIONS = new Set([
 const SKIP_DIRS = new Set([
   'node_modules', '.git', 'dist', 'build', 'coverage',
   '.stryker-tmp', '.worktrees', '__pycache__', '.venv', 'venv',
+  // #913: GENERATED output, not build output. These are the directories codegen
+  // tools write by convention (Prisma, protobuf, graphql-codegen, OpenAPI).
+  // Reviewing them produced findings the user can neither fix -- the next run
+  // of the generator overwrites them -- nor adopt as debt, because the code is
+  // not theirs. Measured on one project: 36% of Gate 4's warnings came from
+  // `src/generated/prisma`.
+  'generated', '__generated__',
 ]);
+
+/**
+ * Generated FILES that live among hand-written ones.
+ *
+ * A path COMPONENT is not enough: codegen tools write `schema.generated.ts` and
+ * `service_pb.ts` beside real source in the same directory. Matched as suffixes
+ * so a file merely named `generator.ts` -- a source file that GENERATES things
+ * -- is still reviewed.
+ *
+ * Deliberately NOT a per-project setting: a config key means a project that has
+ * not set it keeps the noise, and the projects that suffer most are the ones
+ * that never configure anything.
+ */
+const GENERATED_FILE_PATTERNS = [
+  /\.generated\.[cm]?[jt]sx?$/,
+  /\.gen\.[cm]?[jt]sx?$/,
+  /_pb\.[cm]?[jt]s$/,
+  /\.pb\.[cm]?[jt]s$/,
+];
+
+/**
+ * Whether a filename is generator output rather than source.
+ *
+ * @param {string} name basename to test
+ * @returns {boolean} true when the file should not be reviewed
+ */
+function isGeneratedFile(name) {
+  return GENERATED_FILE_PATTERNS.some((re) => re.test(name));
+}
 
 /**
  * Walk a directory and collect every source file the engine can analyse.
@@ -273,6 +309,8 @@ function collectSourceFiles(dir) {
     // long functions and missing error handling, so including them would bury
     // the real findings in noise.
     if (/\.(test|spec)\.[cm]?[jt]sx?$/.test(entry.name)) continue;
+    // #913: generator output is not the user's code to fix.
+    if (isGeneratedFile(entry.name)) continue;
     if (SOURCE_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) out.push(abs);
   }
   return out;

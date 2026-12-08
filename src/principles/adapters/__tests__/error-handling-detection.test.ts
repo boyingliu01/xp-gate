@@ -84,3 +84,94 @@ describe('error handling is not only try/catch (REQ-679)', () => {
     expect(facts[0].hasTryCatch).toBe(false);
   });
 });
+
+/**
+ * #912: a guard-and-throw IS error handling.
+ *
+ * The rule asked "does this function contain try/catch (or an 'error' event
+ * listener)". The most common correct shape in this codebase's own HTTP code is
+ * neither: check the response and throw.
+ *
+ *     const response = await fetch(url)
+ *     if (!response.ok) throw new Error(`API error: ${response.status}`)
+ *
+ * Reported as unhandled, 11 times in one project (11/11 false positives). The
+ * only way to clear it was to wrap a function that already handled errors in a
+ * `try` it did not need -- a warning that makes code WORSE when obeyed is the
+ * shape a rule dies of, and the companion assertions below are what stop the
+ * fix from also accepting functions that merely mention an error.
+ *
+ * `throw`, `reject` and `return`-after-check are all "the caller learns
+ * something went wrong". A bare `console.error` is not: it logs and continues.
+ */
+describe('a checked failure that is thrown is handled (#912)', () => {
+  it('AC-912-01: `if (!x.ok) throw` after an IO call is handled', () => {
+    const fns = factsFor(`
+export async function postChat(key: string): Promise<string> {
+  const response = await fetch('https://example.com', { method: 'POST' });
+  if (!response.ok) throw new Error('API error: ' + response.status);
+  return await response.json();
+}
+`);
+    const fn = fns.find((f) => f.name === 'postChat');
+    expect(fn).toBeDefined();
+    expect(fn?.hasTryCatch).toBe(true);
+  });
+
+  it('AC-912-02: an IO call followed by a bare throw is handled', () => {
+    const fns = factsFor(`
+export function read(path: string): string {
+  const fd = openSync(path, 'r');
+  if (!fd) throw new Error('cannot open ' + path);
+  return readSync(fd);
+}
+`);
+    expect(fns.find((f) => f.name === 'read')?.hasTryCatch).toBe(true);
+  });
+
+  it('AC-912-03: a nested if/else that throws is handled', () => {
+    const fns = factsFor(`
+export function load(p: string): string {
+  const s = readFileSync(p, 'utf8');
+  if (s.length === 0) {
+    throw new Error('empty');
+  }
+  return s;
+}
+`);
+    expect(fns.find((f) => f.name === 'load')?.hasTryCatch).toBe(true);
+  });
+
+  it('AC-912-04: IO with NO throw and no try is still unhandled', () => {
+    // The reverse judgement, and the important one: the fix must not accept
+    // every function that touches the filesystem.
+    const fns = factsFor(`
+export function quiet(p: string): string {
+  const s = readFileSync(p, 'utf8');
+  return s.trim();
+}
+`);
+    expect(fns.find((f) => f.name === 'quiet')?.hasTryCatch).toBe(false);
+  });
+
+  it('AC-912-05: console.error alone is NOT handling', () => {
+    // Logging and continuing is the opposite of handling: nobody upstream learns.
+    const fns = factsFor(`
+export function loggy(p: string): string {
+  try { return readFileSync(p, 'utf8'); } catch (e) { console.error(e); return ''; }
+}
+`);
+    // try IS handling, so this one passes for the try -- stated explicitly so
+    // the assertion is about the rule, not about the fixture.
+    expect(fns.find((f) => f.name === 'loggy')?.hasTryCatch).toBe(true);
+
+    const noTry = factsFor(`
+export function loggy2(p: string): string {
+  const s = readFileSync(p, 'utf8');
+  console.error('read', p);
+  return s;
+}
+`);
+    expect(noTry.find((f) => f.name === 'loggy2')?.hasTryCatch).toBe(false);
+  });
+});

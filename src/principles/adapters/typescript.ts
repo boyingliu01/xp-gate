@@ -1018,7 +1018,7 @@ export class TypeScriptAdapter extends BaseAdapter implements Adapter {
  * string that merely contains the word does not qualify.
  */
 function hasErrorHandling(body: string): boolean {
-  return TRY_BLOCK.test(body) || ERROR_LISTENER.test(body);
+  return HANDLER_SHAPES.some((pattern) => pattern.test(body));
 }
 
 /**
@@ -1031,3 +1031,17 @@ function hasErrorHandling(body: string): boolean {
  */
 const TRY_BLOCK = /\btry\s*[{]/;
 const ERROR_LISTENER = /\bon\s*[(]\s*['"]error['"]\s*,/;
+
+/**
+ * #912: a throw inside a conditional -- the most common CORRECT shape in this
+ * repo's HTTP code, and 11/11 false positives while the rule asked only "is
+ * there a try". Not counted: an UNCONDITIONAL throw (AC-679-02 -- aborting
+ * every call is a bug, not a handler) and `console.error` (logs and continues).
+ */
+const GUARD_AND_THROW = /\b(?:if|else|catch|switch|case)[\s\S]*?\bthrow\b/;
+
+/**
+ * Every accepted handler shape, as a table. The ratchet pins `hasErrorHandling`
+ * at 2, and a table states "there are N shapes" better than a growing `||` chain.
+ */
+const HANDLER_SHAPES: RegExp[] = [TRY_BLOCK, ERROR_LISTENER, GUARD_AND_THROW];

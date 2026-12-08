@@ -55,10 +55,6 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
-  "plugins/qoder/skills/sprint-flow/__tests__/sprint-flow.test.cjs": {
-    "totalWarnings": 11,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
   "scripts/__tests__/ac-reference-guard.test.cjs": {
     "totalWarnings": 3,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
@@ -155,14 +151,6 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
-  "scripts/__tests__/hook-mirror-parity.test.cjs": {
-    "totalWarnings": 3,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "scripts/__tests__/in-tree-drift-guards.test.cjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
   "scripts/__tests__/mutation-workflow-lizard.test.cjs": {
     "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
@@ -225,10 +213,6 @@
   },
   "scripts/test-plugins.mjs": {
     "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "skills/sprint-flow/__tests__/sprint-flow.test.cjs": {
-    "totalWarnings": 11,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/build-integrity/__tests__/orchestrator.test.ts": {
@@ -393,10 +377,6 @@
   },
   "src/npm-package/lib/__tests__/doctor-module-drift.test.js": {
     "totalWarnings": 3,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "src/npm-package/lib/__tests__/doctor-module-resolution-parity.test.js": {
-    "totalWarnings": 6,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/npm-package/lib/__tests__/doctor-opencode-plugin-version.test.js": {
@@ -643,10 +623,6 @@
     "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/lib/gate-identity.js": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/lib/hook-health.js": {
     "totalWarnings": 3,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
@@ -707,10 +683,6 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/lib/ui-detector.ts": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/lib/ui-review.ts": {
     "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
@@ -759,10 +731,6 @@
     "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/lib/residue.mjs": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/lib/selfsync.mjs": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
@@ -805,10 +773,6 @@
   },
   "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/tests/source-checkout.test.mjs": {
     "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/claude-code/skills/sprint-flow/__tests__/sprint-flow.test.cjs": {
-    "totalWarnings": 11,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/coverage.mjs": {
@@ -879,10 +843,6 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/plugins/dsh/skills/sprint-flow/__tests__/sprint-flow.test.cjs": {
-    "totalWarnings": 11,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/plugins/dsh/src/client.test.ts": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
@@ -931,10 +891,6 @@
     "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/lib/residue.mjs": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/lib/selfsync.mjs": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
@@ -977,14 +933,6 @@
   },
   "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/tests/source-checkout.test.mjs": {
     "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/opencode/skills/sprint-flow/__tests__/sprint-flow.test.cjs": {
-    "totalWarnings": 11,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/qoder/skills/sprint-flow/__tests__/sprint-flow.test.cjs": {
-    "totalWarnings": 11,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/scripts/__tests__/check-mattpocock-license.test.js": {
@@ -1031,10 +979,6 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/principles/adapters/__tests__/error-handling-detection.test.ts": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/principles/rules/__tests__/clean-code/many-exports.test.ts": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
@@ -1046,5 +990,9 @@
   "src/principles/rules/__tests__/solid/lsp.test.ts": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/principles/adapters/typescript.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-08T11:40:09.040Z"
   }
 }

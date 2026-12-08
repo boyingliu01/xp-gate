@@ -8980,3 +8980,66 @@ specification:
         - id: AC-919-04
           criteria: 解析结果记录来源，使审计能说明这个数字来自哪里
           test_type: unit
+
+    # ============================================================
+    # REQ-913: 生成代码不得被当作手写代码评审
+    # ============================================================
+    - id: REQ-913
+      description: principles 必须默认排除生成目录与生成文件名，且尊重 .gitignore（issue #913）
+      priority: high
+      acceptance_criteria:
+        - id: AC-913-01
+          criteria: generated / __generated__ / graphql/generated 等约定目录被跳过
+          test_type: unit
+        - id: AC-913-02
+          criteria: "*.generated.ts / *.gen.ts / *_pb.ts 等约定文件名被跳过"
+          test_type: unit
+        - id: AC-913-03
+          criteria: 被 .gitignore 的目录不被读取
+          test_type: unit
+        - id: AC-913-04
+          criteria: 普通源码仍被收集，含名为 generator.ts 的真源码（反向判据）
+          test_type: unit
+
+    # ============================================================
+    # REQ-912: 条件分支内的 throw 就是错误处理
+    # ============================================================
+    - id: REQ-912
+      description: missing-error-handling 必须认可 if (!x.ok) throw，而仍拒绝无条件 throw 与仅 console.error（issue #912）
+      priority: high
+      acceptance_criteria:
+        - id: AC-912-01
+          criteria: if (!x.ok) throw 被认作已处理
+          test_type: unit
+        - id: AC-912-02
+          criteria: IO 之后的条件 throw 被认作已处理
+          test_type: unit
+        - id: AC-912-03
+          criteria: 嵌套 if 块内的 throw 被认作已处理
+          test_type: unit
+        - id: AC-912-04
+          criteria: 只有 IO 而没有 try/throw 仍报未处理（反向判据）
+          test_type: unit
+        - id: AC-912-05
+          criteria: 只有 console.error 不算处理（反向判据）
+          test_type: unit
+
+    # ============================================================
+    # REQ-911: 错误类型是控制流，不是可注入的协作者
+    # ============================================================
+    - id: REQ-911
+      description: solid.dip 必须豁免 Error 子类与平台全局构造，同时仍报告真实协作对象（issue #911）
+      priority: high
+      acceptance_criteria:
+        - id: AC-911-01
+          criteria: 同文件内 extends Error 的子类被豁免
+          test_type: unit
+        - id: AC-911-02
+          criteria: 真实协作对象仍被报告（反向判据）
+          test_type: unit
+        - id: AC-911-03
+          criteria: Error/Exception/Fault 后缀在他文件声明时同样被豁免
+          test_type: unit
+        - id: AC-911-04
+          criteria: URL / AbortController / WebSocket 等平台全局被豁免
+          test_type: unit

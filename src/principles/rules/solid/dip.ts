@@ -9,6 +9,12 @@ import { getActiveConfig } from '../../config';
 const DEFAULT_EXCLUDED_CLASSES = [
   'Date', 'Map', 'Set', 'Error', 'Array', 'Object', 'Promise',
   'RegExp', 'Number', 'String', 'Boolean', 'BigInt', 'Symbol', 'WeakMap', 'WeakSet',
+  // #911: runtime-provided platform globals. `new URL(p)` is a VALUE the
+  // platform hands you, not a collaborator with an alternative implementation --
+  // the issue names these three as examples of the same false positive as the
+  // error subclasses, and asking for them to be injected is meaningless.
+  'URL', 'URLSearchParams', 'AbortController', 'AbortSignal', 'WebSocket',
+  'TextEncoder', 'TextDecoder', 'Headers', 'Request', 'Response', 'FormData',
 ];
 
 /**
@@ -28,10 +34,53 @@ function excludedClasses(): (string | number)[] {
   return [...new Set([...DEFAULT_EXCLUDED_CLASSES, ...configured])];
 }
 
-function shouldSkipInstantiation(className: string): boolean {
-  if (excludedClasses().includes(className)) return true;
-  if (className.endsWith('Factory') || className.endsWith('Builder')) return true;
-  return false;
+/**
+ * Error-type suffixes, exempt regardless of where the subclass is declared.
+ *
+ * #911: the exclusion list matched names EXACTLY, so `Error` was exempt and
+ * `DomainError` was not -- but domain code always throws a subclass, and the
+ * suggestion ("prefer dependency injection") asks the author to inject an error
+ * CONSTRUCTOR, which is not a thing any framework supports and no reviewer
+ * wants. A same-file `extends Error` clause is the stronger signal and is
+ * checked first; this is the fallback for a subclass declared in another file,
+ * which this rule cannot see (it receives one class body at a time).
+ *
+ * The suffixes are conventional across Java, C#, Python, TypeScript and Kotlin,
+ * which is what makes a name test acceptable where an AST test is unavailable.
+ */
+const ERROR_TYPE_SUFFIXES = ['Error', 'Exception', 'Fault'];
+
+/** Suffixes that mark a class as an ASSEMBLER rather than a collaborator. */
+const ASSEMBLER_SUFFIXES = ['Factory', 'Builder'];
+
+const shouldSkipInstantiation = (className: string, code: string): boolean => {
+  const reasons = [
+    excludedClasses().includes(className),
+    ASSEMBLER_SUFFIXES.some((suffix) => className.endsWith(suffix)),
+    isErrorType(className, code),
+  ];
+  return reasons.some(Boolean);
+};
+
+/**
+ * Whether `new <className>` is constructing an error rather than a collaborator.
+ *
+ * Two signals, in order of strength:
+ *   1. the class is declared in this same body as `extends Error` (or
+ *      extends anything whose name ends in an error suffix);
+ *   2. its name carries an error-type suffix.
+ *
+ * @param className the class being instantiated
+ * @param code the body being inspected
+ * @returns true when this is control flow, not a dependency
+ */
+function isErrorType(className: string, code: string): boolean {
+  const escaped = className.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const declaresExtension = new RegExp(
+    `\\bclass\\s+${escaped}\\s+extends\\s+[\\w.]*(?:Error|Exception|Fault)\\b`,
+  ).test(code);
+  if (declaresExtension) return true;
+  return ERROR_TYPE_SUFFIXES.some((suffix) => className.endsWith(suffix));
 }
 
 /**
@@ -104,7 +153,7 @@ function instantiationViolations(
   let match: RegExpExecArray | null;
   while ((match = newPattern.exec(code)) !== null) {
     const className = classNameFromNewMatch(match[0]);
-    if (shouldSkipInstantiation(className)) continue;
+    if (shouldSkipInstantiation(className, code)) continue;
     // Offset -> line: count the newlines between the class start and this match.
     const linesIntoBody = (code.slice(0, match.index).match(/\n/g) || []).length;
     const line = classBodyStartLine > 0 ? classBodyStartLine + linesIntoBody : 0;
