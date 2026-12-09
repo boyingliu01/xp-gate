@@ -58,14 +58,33 @@ setup() {
     return 1
   }
 
-  # It must appear in an assignment to GATE_5_DETAIL (the audited field), not
-  # merely in a comment explaining that 5c sets it.
+  # It must reach GATE_5_DETAIL (the audited field), not merely appear in a
+  # comment explaining that 5c sets it.
+  #
+  # Same-line matching was too strict. The wiring is a `case` block:
+  #
+  #     case "$GATE_5C_STATUS" in
+  #       SKIP) xp_gate_detail_append GATE_5_DETAIL "alignment_skipped:${...}" ;;
+  #       PASS) [ -z "${GATE_5_DETAIL:-}" ] && GATE_5_DETAIL="alignment_clean" ;;
+  #     esac
+  #
+  # so the token and the field are two lines apart by construction. Measured
+  # 2026-12-09: the wiring was present and correct the whole time; the grep
+  # required them on one line and reported "computed and never read", which is
+  # the strongest possible false alarm for this AC -- it accuses the gate of the
+  # exact defect the AC exists to prevent.
+  #
+  # The assertion now scopes to the case block that switches on the token, so it
+  # still fails if wiring is deleted, but not because the code is formatted
+  # across lines.
   local wiring
-  wiring=$(grep -vE '^[[:space:]]*#' "$ENTRY" | grep -E 'GATE_5_DETAIL' | grep -c 'GATE_5C_STATUS')
+  wiring=$(grep -vE '^[[:space:]]*#' "$ENTRY" \
+    | awk '/case[[:space:]]+"\$GATE_5C_STATUS"/{inside=1} inside{print} inside&&/esac/{exit}' \
+    | grep -c 'GATE_5_DETAIL')
   [ "$wiring" -gt 0 ] || {
     echo "GATE_5C_STATUS is computed and never read: the distance between"
     echo "'alignment ran and was clean' and 'alignment never ran' is invisible"
-    echo "in the journal. Found no GATE_5_DETAIL assignment using it."
+    echo "in the journal. Found no GATE_5_DETAIL write inside the GATE_5C_STATUS case."
     return 1
   }
 }

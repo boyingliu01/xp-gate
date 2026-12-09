@@ -202,9 +202,22 @@ exit 1
 STUB
   chmod +x "$stub/wslpath"
 
+  # The consumer must be named. `to_native_path` is consumer-aware: when the
+  # binary on this host is a Linux ELF (7f454c46) it does NOT convert, because a
+  # native binary must receive the POSIX path unchanged -- converting it is the
+  # bug on a native host. With NATIVE_PATH_CONSUMER unset it falls back to `node`
+  # and reads the ELF header, so on CI (linux node) no conversion happens and this
+  # case reported "the module path is still POSIX absolute" for a correct result.
+  #
+  # A PE-header stub names the Windows consumer this case is about, exactly as
+  # the two cases above already do. Measured 2026-12-09: the only difference
+  # between this case and the passing ones was the missing export.
+  printf 'MZ\000\000' > "$BATS_TEST_TMPDIR/gate9-windows-consumer.exe"
+
   run bash -c "
     set -u
     export WSL_DISTRO_NAME=Ubuntu
+    export NATIVE_PATH_CONSUMER='$BATS_TEST_TMPDIR/gate9-windows-consumer.exe'
     PATH='$stub:'\"\$PATH\"
     export PATH
     source '$REPO_ROOT/githooks/lib/native-path.sh' || exit 70
