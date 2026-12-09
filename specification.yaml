@@ -9084,3 +9084,29 @@ specification:
         - id: AC-915-10
           criteria: xp-gate doctor 通过与守卫同一个 sprintStaleness 报告停滞
           test_type: integration
+
+    # ============================================================
+    # REQ-926: --all 必须把每个门禁关心的文件都交给它
+    # ============================================================
+    - id: REQ-926
+      description: --all 的文件总体必须是整棵已跟踪树，由各门禁自己的 filter 决定读哪些；Gate 8 的扫描源也必须跟随 scope（issue #926）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-919-11
+          criteria: 无扩展名的 Dockerfile 出现在 --all 列表中
+          test_type: unit
+        - id: AC-919-12
+          criteria: IaC 与配置文件（.tf/.yaml/env.ini/Chart.yaml）出现在列表中
+          test_type: unit
+        - id: AC-919-13
+          criteria: 源码文件仍被枚举（反向判据）
+          test_type: unit
+        - id: AC-919-14
+          criteria: 未跟踪与被忽略的文件仍被排除（反向判据）
+          test_type: unit
+        - id: AC-919-15
+          criteria: --all 下 gitleaks 扫描文件系统而非 git --staged
+          test_type: unit
+        - id: AC-919-16
+          criteria: diff 作用域仍扫描暂存区（反向判据）
+          test_type: unit

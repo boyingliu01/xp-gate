@@ -19,10 +19,6 @@
     "lastAnalyzed": "2026-11-20T14:42:46.812Z",
     "totalWarnings": 1
   },
-  "src/npm-package/lib/gate-runner.js": {
-    "lastAnalyzed": "2026-11-20T14:42:46.813Z",
-    "totalWarnings": 1
-  },
   "src/npm-package/lib/test-alignment.ts": {
     "lastAnalyzed": "2026-10-31T07:31:43.881Z",
     "totalWarnings": 2

@@ -118,7 +118,10 @@ describe('#909 a TS gate honours the scope it was handed', () => {
     const files = resolveScopeFiles(project, 'all');
 
     const names = files.map((f: string) => path.relative(project, f).replace(/\\/g, '/')).sort();
-    expect(names).toEqual(['src/A.java', 'src/B.java']);
+    // #926: the population is the whole tracked tree, not only source
+    // extensions -- Gate 7/8/10 need the files that were being dropped. The
+    // narrowing to analysable sources happens in the GATE's own filter.
+    expect(names).toEqual(expect.arrayContaining(['src/A.java', 'src/B.java']));
   });
 
   it('AC-909-02: the diff scope keeps reading the index, so commit-time stays cheap', () => {

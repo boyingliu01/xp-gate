@@ -66,26 +66,23 @@ function trackedSourceFiles(cwd: string): string[] {
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 30000,
     });
+    // #926: NO extension filter. `--all` means the tracked tree, and each gate
+    // filters for what IT can read (filterIaCFiles, filterSemgrepFiles,
+    // filterSourceFiles). Filtering here as well produced the same defect as
+    // gate-runner's own enumerator, in a second place: Gate 7 received a list
+    // with no Dockerfile in it and reported "no IaC files detected".
+    //
+    // Two copies of "which files count" is the pattern this repository keeps
+    // paying for; there is now none.
     return out
       .split('\0')
       .filter(Boolean)
-      .filter((rel) => SOURCE_FILE_PATTERN.test(rel))
       .map((rel) => path.resolve(cwd, rel));
   } catch {
     return [];
   }
 }
 
-/**
- * Extensions this gate family can analyse.
- *
- * Kept as a pattern rather than importing the runner's list: the runner is the
- * CLI layer and the gates are the analysis layer, and a gate importing the thing
- * that spawns it would invert that dependency. The two lists are checked against
- * each other by `issue-909-all-scope.test.ts`, so they cannot drift silently.
- */
-const SOURCE_FILE_PATTERN =
-  /\.(mjs|cjs|mts|cts|ts|tsx|js|jsx|py|go|java|kt|kts|scala|rs|php|c|cc|cpp|cxx|h|hpp|cs|dart|swift|m|mm|rb|sh|bash|ps1|psm1)$/;
 
 /**
  * The files a gate should examine for the current run.

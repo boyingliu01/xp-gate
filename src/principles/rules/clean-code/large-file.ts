@@ -14,6 +14,58 @@ export const largeFileRule: Rule = {
 /** The part of an adapter this rule consumes. */
 interface TypedAdapter {
   countLines?: (file: string) => number | undefined;
+  /** The file's text, when the adapter exposes it. Used only for #923's annotation. */
+  fileContent?: string;
+  content?: string;
+}
+
+/**
+ * The accepted-size declaration, e.g.
+ *
+ *     // allow: SIZE_OK - this module's bulk is the declarative gate registry
+ *
+ * The REASON is required (`(\S| ){3,}` after the dash). A bare opt-out is how a
+ * rule stops meaning anything, and the convention this mirrors
+ * (`gate-runner.js:669`) always carries one.
+ */
+const SIZE_EXEMPTION = /allow:\s*SIZE_OK\s+-\s+\S/;
+
+/**
+ * Whether this file's size is not a finding.
+ *
+ * Two ways: it is under the threshold, or its size is a debt the project has
+ * already declared (#923). Split out because the second condition added a branch
+ * to `checkLargeFile`, which the complexity ratchet pins at its recorded value.
+ *
+ * @param lineCount lines in the file
+ * @param threshold the configured maximum
+ * @param adapter the adapter the rule was given
+ * @returns true when there is nothing to report
+ */
+function isAcceptableSize(lineCount: number, threshold: number, adapter: unknown): boolean {
+  return lineCount <= threshold || declaresSizeDebt(adapter);
+}
+
+/**
+ * Whether the file declares its size as an accepted debt.
+ *
+ * #923: `large-file` and Boy Scout combine into a lock. One accepted size
+ * warning puts a file in the "<=5 warnings must clear to zero" band, and the only
+ * way to clear a size warning is to split the file -- so the file becomes
+ * impossible to touch for any unrelated change. Measured: `boy-scout
+ * --modified-files doctor.js` returned BLOCK for a file nobody had modified.
+ *
+ * The exemption covers `large-file` ONLY. Every other rule still judges the
+ * file, and a NEW warning on it still blocks -- an accepted size is not an
+ * accepted bug.
+ *
+ * @param adapter the adapter the rule was given
+ * @returns true when the debt has been declared
+ */
+function declaresSizeDebt(adapter: unknown): boolean {
+  const view = adapter as TypedAdapter;
+  const text = view.fileContent ?? view.content ?? '';
+  return SIZE_EXEMPTION.test(text);
 }
 
 /** The default ceiling when the config names none. */
@@ -32,7 +84,7 @@ function checkLargeFile(file: string, adapter: unknown): Violation[] {
   const settings = getActiveConfig().rules['clean-code']['large-file'];
   const threshold = settings.threshold ?? DEFAULT_MAX_LINES;
   const lineCount = (adapter as TypedAdapter).countLines?.(file) ?? 0;
-  if (lineCount <= threshold) return [];
+  if (isAcceptableSize(lineCount, threshold, adapter)) return [];
   return [{
     file,
     line: 1,

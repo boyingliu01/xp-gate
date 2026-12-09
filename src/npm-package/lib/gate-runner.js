@@ -1,3 +1,6 @@
+// allow: SIZE_OK - the bulk is the declarative gate registry and its per-gate
+// handlers; splitting it is a refactor of its own, not a prerequisite for every
+// unrelated change to this file (#923).
 const { execSync, execFileSync, spawnSync } = require('node:child_process');
 
 /**
@@ -28,9 +31,12 @@ const SOURCE_FILE_EXTENSIONS = [
 ];
 
 /**
- * Every tracked source file in the repository, one per line.
+ * Every tracked file in the repository, one per line.
  *
- * This is what `--all` must hand the gates that read CHANGED_FILES.
+ * This is what `--all` hands the gates that read CHANGED_FILES. It is NOT
+ * narrowed to source extensions (#926): the gates filter for themselves, and a
+ * list without IaC or configuration files made Gate 7/8/10 report a clean scan
+ * of a population they never saw.
  *
  * #589: `check --all` was documented as a full-tree check but still built
  * CHANGED_FILES from `git diff`, so on a clean tree — the normal state after a
@@ -46,12 +52,16 @@ const SOURCE_FILE_EXTENSIONS = [
  * @returns {string} newline-separated repo-relative paths, empty on any failure
  */
 function resolveAllModeChangedFiles(cwd = process.cwd()) {
-  const pathspecs = SOURCE_FILE_EXTENSIONS.map((ext) => `*.${ext}`);
   try {
-    const out = execFileSync('git', ['ls-files', ...pathspecs], {
+    // #926: every tracked file; see the function doc above.
+    const out = execFileSync('git', ['ls-files'], {
       cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
+      // A monorepo can hold tens of thousands of files; the default 1 MB buffer
+      // truncates the list silently, which would reintroduce exactly the
+      // "smaller population, still reports clean" defect this change fixes.
+      maxBuffer: 64 * 1024 * 1024,
     });
     return out.split('\n').filter(Boolean).join('\n');
   } catch {

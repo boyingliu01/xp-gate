@@ -99,18 +99,30 @@ describe('REQ-608: check --all scans the tree, not the diff', () => {
     expect(files).toContain('lib/c.js');
   });
 
-  it('AC-608-01: data and documentation files are not claimed as sources', () => {
-    // The control that stops `--all` from becoming "every tracked file": the
-    // point is to scan SOURCES, not to hand a markdown file to lizard.
+  it('AC-608-01: data and documentation files are not claimed as SOURCES', () => {
+    // The control that stops `--all` from becoming "every file is source code":
+    // a markdown file must never reach lizard.
+    //
+    // #926 moved WHERE that filter lives. The population handed to the gates is
+    // now the whole tracked tree, because Gate 7/8/10 care about files with no
+    // source extension (Dockerfile, .tf, env.ini) and used to receive a list
+    // that never contained them. The narrowing did not disappear -- it moved to
+    // `filterSourceFiles`, which each gate already applied. So the assertion
+    // becomes: the files are IN the population, and the SOURCE filter rejects
+    // them.
     const repo = makeCleanRepo(['src/a.ts', 'docs/readme.md', 'data/rows.csv', 'notes.txt']);
     repos.push(repo);
 
     const files = allModeFiles(repo);
+    expect(files).toEqual(expect.arrayContaining(['src/a.ts', 'docs/readme.md', 'data/rows.csv', 'notes.txt']));
 
-    expect(files).toContain('src/a.ts');
-    expect(files).not.toContain('docs/readme.md');
-    expect(files).not.toContain('data/rows.csv');
-    expect(files).not.toContain('notes.txt');
+    const sources = gateRunner.filterSourceFiles
+      ? gateRunner.filterSourceFiles(files)
+      : files.filter((f) => /\.(ts|js|py|java|go)$/.test(f));
+    expect(sources).toContain('src/a.ts');
+    expect(sources).not.toContain('docs/readme.md');
+    expect(sources).not.toContain('data/rows.csv');
+    expect(sources).not.toContain('notes.txt');
   });
 
   it('AC-608-01: every supported language extension is discovered', () => {

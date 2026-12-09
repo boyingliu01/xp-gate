@@ -15,7 +15,7 @@ import fs from 'fs';
 import {
   GateInput, GateOutput, isToolAvailable, runTool, recordAudit, getTempDir,
 } from './common';
-import { runGateCli } from './gate-scope';
+import { readGateScope, runGateCli, type GateScope } from './gate-scope';
 
 /**
  * SKIP when gitleaks is absent, naming how to install it.
@@ -44,11 +44,11 @@ function passNoSecrets(startMs: number, messages: string[]): GateOutput {
  * `npx` is a COMMAND LINE, not a path: the tool reports it as `npx gitleaks`, which cannot
  * be executed as a file.
  */
-function runGitleaks(tool: { via?: string; path: string }, cwd: string) {
+function runGitleaks(tool: { via?: string; path: string }, cwd: string, scope: GateScope) {
   const viaNpx = tool.via === 'npx';
   return runTool(
     viaNpx ? 'npx' : tool.path,
-    buildGitleaksArgs(viaNpx, findGitleaksConfig(cwd)),
+    buildGitleaksArgsForScope(viaNpx, findGitleaksConfig(cwd), scope),
     { cwd },
   );
 }
@@ -65,7 +65,7 @@ export function runGate8(input: GateInput): GateOutput {
   const tool = isToolAvailable('gitleaks', cwd);
   if (!tool.available) return skipNoGitleaks(startMs, messages);
 
-  const result = runGitleaks(tool, cwd);
+  const result = runGitleaks(tool, cwd, readGateScope());
 
   if (result.exitCode === 0) return passNoSecrets(startMs, messages);
 
@@ -79,7 +79,7 @@ export function runGate8(input: GateInput): GateOutput {
  * Its findings go to stdout as JSON, which is what `secretsFoundMessages` renders.
  */
 function secretsFound(startMs: number, messages: string[], stdout: string): GateOutput {
-  messages.push(...secretsFoundMessages(stdout));
+  messages.push(...secretsFoundMessages(stdout, readGateScope()));
   recordAudit('gate-8', 'secret-scanning', 'FAIL', 1, startMs);
   return { status: 'FAIL', messages, exitCode: 1 };
 }
@@ -111,11 +111,23 @@ function gitleaksErrored(startMs: number, messages: string[], exitCode: number):
 }
 
 /** The report + remediation shown when gitleaks finds secrets (exit code 1). */
-function secretsFoundMessages(stdout: string): string[] {
+/**
+ * Where the secrets were found, in words the reader can act on.
+ *
+ * #926: naming "staged files" under `--all` sends the reader to the index when
+ * the scan actually walked the tree.
+ */
+const SCAN_POPULATION: Record<GateScope, string> = {
+  all: 'the tracked tree',
+  diff: 'staged files',
+};
+
+function secretsFoundMessages(stdout: string, scope: GateScope = 'diff'): string[] {
+  const where = SCAN_POPULATION[scope];
   return [
     stdout,
     '',
-    '❌ BLOCKED - Secrets detected in staged files.',
+    `❌ BLOCKED - Secrets detected in ${where}.`,
     '',
     'Remediation options:',
     '  1. Remove the secret and use environment variables instead',
@@ -132,15 +144,32 @@ function findGitleaksConfig(cwd: string): string | null {
 }
 
 /**
- * Assemble the gitleaks argument vector.
+ * The gitleaks argument vector for a given scan scope.
  *
- * Report goes to a cross-platform temp path (the old hardcoded `/tmp` broke on
- * Windows), and the scan reads the INDEX -- see the file header for why (#675).
+ * #926: `git --staged` walks `git diff --cached`, which is EMPTY on a fresh
+ * clone. `xp-gate check . --all` therefore reported "No secrets detected"
+ * having read no bytes -- measured on 0.41.108 with a Slack token sitting in a
+ * tracked `secret.txt`.
+ *
+ * Under `--all` the scan reads the FILESYSTEM (`dir .`) instead, which is what
+ * "--all" says. The diff scope keeps `git --staged`, because a commit should
+ * stay cheap and the index is exactly the commit's payload -- that is #675's
+ * reasoning and it is still right for that scope.
+ *
+ * @param viaNpx run through `npx gitleaks` rather than a resolved binary
+ * @param configPath `.gitleaks.toml`, when the project has one
+ * @param scope `all` scans the tree, `diff` scans the index
+ * @returns the argv for gitleaks
  */
-function buildGitleaksArgs(viaNpx: boolean, configPath: string | null): string[] {
+export function buildGitleaksArgsForScope(
+  viaNpx: boolean,
+  configPath: string | null,
+  scope: GateScope,
+): string[] {
   const args = viaNpx ? ['-y', 'gitleaks'] : [];
   if (configPath) args.push(`--config=${configPath}`);
-  args.push('git', '--staged', '--redact', '--no-banner',
+  const target = scope === 'all' ? ['dir', '.'] : ['git', '--staged'];
+  args.push(...target, '--redact', '--no-banner',
     '--report-format=json', `--report-path=${path.join(getTempDir(), 'gitleaks-report.json')}`);
   return args;
 }

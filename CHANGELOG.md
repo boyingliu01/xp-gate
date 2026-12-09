@@ -1,5 +1,69 @@
 # Changelog
 
+## [0.41.109.0] - 2026-12-09
+
+**修复 #926（P0）：`--all` 只枚举源码扩展名，导致 Gate 7/8/10 在干净树上系统性假绿。**
+
+这是 coderace8（47 个异构仓库批量评审）中影响面最大的单点缺陷。
+
+### 实测（修复前，0.41.108）
+
+三处确凿缺陷的干净夹具（7 层嵌套 `.py`、Slack token、`USER root` Dockerfile）：
+
+```
+Gate 3  ❌ BLOCKED - 1 functions with CCN > 5     ← 正确（#909 已修）
+Gate 7  ✅ PASSED - No IaC files detected         ← 假绿
+Gate 8  ✅ PASSED - No secrets detected           ← 假绿
+汇总    7 passed / 2 failed / 19 total
+```
+
+**修复后同一夹具**：
+
+```
+Gate 3  ❌ BLOCKED - 1 functions with CCN > 5
+Gate 7  ❌ BLOCKED - IaC security issues detected
+Gate 8  ❌ BLOCKED - Secrets detected in the tracked tree.
+汇总    5 passed / 4 failed / 19 total
+```
+
+### 同一个缺陷有**三处实现**
+
+| 位置 | 问题 |
+|---|---|
+| `gate-runner.js` `resolveAllModeChangedFiles` | 用 `SOURCE_FILE_EXTENSIONS` 构造 pathspec，`Dockerfile` / `env.ini` 被丢弃 |
+| `gates/gate-scope.ts` `trackedSourceFiles` | 同样按 `SOURCE_FILE_PATTERN` 过滤（#909 引入的第二份） |
+| `gates/gate-8.ts` | 硬编码 `git --staged`，**根本不看 scope** |
+
+实测 `resolveAllModeChangedFiles('/tmp/gv')` 只返回 `"c.py"`。
+
+### 修法
+
+- 枚举改为 `git ls-files`（整棵已跟踪树），**由各门禁自己的 filter 决定读什么**
+  （`filterIaCFiles` / `filterSemgrepFiles` / `filterSourceFiles` 本就能做这件事）
+- `gate-scope.ts` 删除重复的扩展名过滤
+- Gate 8 在 `--all` 下改为 `gitleaks dir .`，在 `diff` 下保持 `git --staged`
+- 报错措辞跟随 scope（`--all` 下不再说 "staged files"）
+- `maxBuffer` 提到 64MB：monorepo 的 `ls-files` 输出被 1MB 默认值截断会**重新引入同一个缺陷**
+
+### 同时修复 #923：存量大文件债务让文件「不可触碰」
+
+`large-file` 与 Boy Scout 组合成一把锁：一个已登记的尺寸告警让文件落入
+"≤5 条必须清零" 区间，而清掉尺寸告警的唯一办法是拆分整个文件。
+实测 `boy-scout --modified-files doctor.js` 对**一个字节都没改**的文件返回 BLOCK；
+本会话中 `gate-runner.js` 撞上同一堵墙三次。
+
+修法：`large-file` 识别文件头的 `// allow: SIZE_OK - <理由>`（仓库既有约定，
+但此前只有 CCN ratchet 读它）。
+- **必须带理由**，裸豁免被拒绝
+- **只豁免 `large-file`**：同一文件上的其他告警照常计数，新增仍阻断
+
+### 验证
+
+- #926：6 条 AC，修复前 2 红；两条反向判据（源码仍枚举、gitignore 仍排除）全程为绿
+- #923：5 条 AC，修复前 1 红；4 条反向判据为绿
+- 既有测试 AC-608-01 / AC-909-01 断言旧的窄枚举，已更新为**断言新契约**
+  （文件进入总体，由 source filter 拒绝）——保证仍在，位置变了
+
 ## [0.41.108.0] - 2026-12-09
 
 **sprint-2026-12-08-01 CLOSE：交付记录与复盘。**
