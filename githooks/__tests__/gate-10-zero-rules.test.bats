@@ -172,9 +172,18 @@ DRIVER
   # the assertion below while testing none of the zero-rules path. Measured
   # 2026-12-09: the classifier loader was missing and the gate refused with
   # STATUS=unset, which this case reported as "did not report SKIP".
-  [[ "$output" != *"refusing to grade"* ]] || {
-    echo "the gate refused before scanning; the zero-rules verdict was never reached:"
-    printf '%s\n' "$output" | tail -8
+  # Positive evidence, not the absence of a refusal phrase. The zero-rules arm
+  # announces the outcome it decided -- "semgrep loaded no code rules" -- which
+  # only the SCAN can produce. A gate that refused early, skipped for docs-only,
+  # or could not classify the language says something else, so this line cannot
+  # appear unless the ruleset was actually inspected.
+  #
+  # (A first draft used `[[ ! ... "refusing to grade" ]]`; a reviewer rejected it
+  # correctly: that closes one observed refusal and proves nothing about the
+  # other SKIP paths.)
+  [[ "$output" == *"semgrep loaded no code rules"* ]] || {
+    echo "the zero-rules arm never ran -- the SKIP below would come from another path:"
+    printf '%s\n' "$output" | tail -10
     return 1
   }
   [[ "$output" == *"STATUS=SKIP"* ]] || {
