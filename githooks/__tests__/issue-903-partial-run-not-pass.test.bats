@@ -37,6 +37,11 @@ setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   ENTRY="$REPO/githooks/gate-entries/gate-5-entry.sh"
   LIB="$REPO/githooks/lib/gate-status.sh"
+  # The block under test also calls xp_gate_stage_mark_commit_coverage_gap,
+  # which lives in stage-split.sh. With only gate-status.sh sourced the block
+  # died at "command not found" and the test read that as "the downgrade carries
+  # no reason" -- a missing library reported as a verdict defect.
+  STAGE_LIB="$REPO/githooks/lib/stage-split.sh"
 }
 
 # Reproduce the block under test in isolation. The whole gate cannot be run here
@@ -50,6 +55,7 @@ run_partial_block() {
   bash -c '
     set -u
     . "$1"           # gate-status.sh: xp_gate_status_escalate / xp_gate_detail_append
+    . "$4"           # stage-split.sh: xp_gate_stage_mark_commit_coverage_gap
     GATE_5_STATUS="$2"
     GATE_5_DETAIL="$3"
     PARTIAL_TEST_RUN=true
@@ -57,7 +63,7 @@ run_partial_block() {
     # The exact lines from githooks/gate-entries/gate-5-entry.sh.
     '"$(sed -n '/^if \[ "${PARTIAL_TEST_RUN:-false}" = "true" \]; then$/,/^fi$/p' "$ENTRY")"'
     printf "status=%s\ndetail=%s\napplies_to=%s\n" "$GATE_5_STATUS" "$GATE_5_DETAIL" "$GATE_5_COVERAGE_APPLIES_TO"
-  ' _ "$LIB" "$status" "$detail"
+  ' _ "$LIB" "$status" "$detail" "$STAGE_LIB"
 }
 
 @test "AC-903-01: a subset run whose coverage floor was never checked is SKIP, not PASS" {
@@ -81,7 +87,15 @@ run_partial_block() {
   # reason is what `xp-gate audit` and the debt trackers read.
   run run_partial_block "PASS" ""
 
-  [[ "$output" == *"partial_test_run_coverage_not_applicable"* ]] || {
+  # #907 split the two stages: the commit stage now judges TESTS only and hands
+  # the coverage floor to pre-push, so the journal reason became
+  # `coverage_deferred_to_push` (githooks/lib/stage-split.sh, XP_GATE_COMMIT_COVERAGE_REASON).
+  # This case still asserted the pre-#907 token, so it reported "the downgrade
+  # carries no reason" while the detail plainly read
+  #   coverage_deferred_to_push: the commit stage judges tests only, ...
+  # The assertion is about "a reason exists and it explains why", so it now names
+  # the token the code actually uses.
+  [[ "$output" == *"coverage_deferred_to_push"* ]] || {
     echo "the downgrade carries no reason, so the journal cannot say why:"
     printf '%s\n' "$output"
     false
