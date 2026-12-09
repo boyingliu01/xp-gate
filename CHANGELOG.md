@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.41.112.0] - 2026-12-09
+
+**修复 #703 的剩余缺口：注释承诺了「会报告」，而代码从未检查。**
+
+### 已经修好的部分（0.41.102 起）
+
+issue 报告者测的是 0.41.87，而两层修复早已发布：
+
+1. **ASCII 重定向**：非 ASCII 构建路径下把 JaCoCo 执行数据写到 `/tmp/xp-gate-jacoco-$$/`
+2. **死路文案分流**：Gate 5 的阻断信息不再让用户"重跑 `mvn verify`"（那条路无效），
+   而是指出路径非 ASCII 并给出可行做法
+
+### 本次补上的部分
+
+`adapters/java.sh` 的重定向块旁边写着：
+
+> A module whose artifactId itself is non-ASCII is the remaining edge;
+> **it is reported rather than silently skipped.**
+
+**没有任何代码做这件事。** 重定向用的是 `${project.artifactId}.exec`，
+一个叫 `审计核心` 的模块会把非 ASCII 拼回路径——正是重定向要避免的条件。
+
+修法：读取 `pom.xml` 的 artifactId，非 ASCII 时输出警告并建议改名。
+
+### 一个值得记的过程细节
+
+第一版测试**全绿**——因为断言"块里提到 artifactId 且含有 echo"，
+而这两个条件被**周围的注释**满足了。测试通过的原因不对，等于没测。
+
+重写后断言"块里**主动读取** artifactId 并**主动 echo 警告**"，才暴露出 2 条红。
+
+### 验证
+
+- 4 条 AC，修正断言后 2 红
+- 实测：中文 artifactId `审计核心` 被正确识别并警告
+- java 相关 bats 11 passed / 0 failed
+
 ## [0.41.111.0] - 2026-12-09
 
 **修复 #922：`.principlesrc` 里规则不认识的键被静默忽略，导致门禁假绿。**

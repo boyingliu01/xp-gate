@@ -9153,3 +9153,20 @@ specification:
         - id: AC-922-04
           criteria: 不存在的规则 ID 同样被报告
           test_type: unit
+
+    # ============================================================
+    # REQ-703: 非 ASCII 路径/artifactId 下的 JaCoCo 不得静默跳过
+    # ============================================================
+    - id: REQ-703
+      description: JaCoCo 在非 ASCII 构建路径或非 ASCII artifactId 下必须在输出中说明，而非只写在注释里（issue #703）
+      priority: high
+      acceptance_criteria:
+        - id: AC-703-05
+          criteria: 适配器真的读取模块 artifactId 以判断是否非 ASCII
+          test_type: integration
+        - id: AC-703-06
+          criteria: 非 ASCII 的 artifactId 产生用户可见的警告
+          test_type: integration
+        - id: AC-703-07
+          criteria: 注释里「已报告」的承诺必须由代码兑现
+          test_type: integration

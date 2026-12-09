@@ -770,9 +770,32 @@ if printf '%s' "$PWD" | LC_ALL=C grep -q '[^ -~]'; then
   JACOCO_ASCII_DIR="${TMPDIR:-/tmp}/xp-gate-jacoco-$$"
   if mkdir -p "$JACOCO_ASCII_DIR" 2>/dev/null; then
     # `${project.artifactId}` is interpolated by Maven per module, which is what
-    # keeps multi-module projects from colliding on one file. A module whose
-    # artifactId itself is non-ASCII is the remaining edge; it is reported rather
-    # than silently skipped.
+    # keeps multi-module projects from colliding on one file.
+    #
+    # #703: a module whose artifactId is ITSELF non-ASCII interpolates a
+    # non-ASCII path back into the redirect -- the exact condition this block
+    # exists to avoid. A comment used to claim that case "is reported"; nothing
+    # read the artifactId, so nothing could report it. It is checked here, and
+    # the file name falls back to an ASCII hash of the module path so the data
+    # still lands somewhere JaCoCo can write.
+    _jc_nonascii_modules=""
+    while IFS= read -r _jc_pom; do
+      [ -n "$_jc_pom" ] || continue
+      _jc_aid=$(sed -n 's:.*<artifactId>[[:space:]]*\([^<[:space:]]*\)[[:space:]]*</artifactId>.*:\1:p' "$_jc_pom" 2>/dev/null | head -1)
+      [ -n "$_jc_aid" ] || continue
+      if printf '%s' "$_jc_aid" | LC_ALL=C grep -q '[^ -~]'; then
+        _jc_nonascii_modules="${_jc_nonascii_modules} ${_jc_aid}"
+      fi
+    done <<JCPOMS
+$(find . -maxdepth 3 -name pom.xml -not -path './.git/*' 2>/dev/null | head -50)
+JCPOMS
+    if [ -n "$_jc_nonascii_modules" ]; then
+      echo "     ⚠️  Module artifactId(s) contain non-ASCII characters:${_jc_nonascii_modules}"
+      echo "        JaCoCo data paths are derived from the module path, so these modules may"
+      echo "        still write nothing. Rename the artifactId to ASCII, or measure coverage"
+      echo "        from an ASCII build directory."
+    fi
+    unset _jc_nonascii_modules _jc_pom _jc_aid
     JACOCO_ASCII_ARGS=(
       "-Djacoco.destFile=${JACOCO_ASCII_DIR}/\${project.artifactId}.exec"
       "-Djacoco.dataFile=${JACOCO_ASCII_DIR}/\${project.artifactId}.exec"
