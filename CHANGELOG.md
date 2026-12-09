@@ -1,6 +1,78 @@
 # Changelog
 
-## [0.41.114.0] - 2026-12-09
+## [0.41.115.0] - 2026-12-09
+
+**门禁判定协议收归一处：状态、排序、退出码由共享契约定义，shell 与 TS 两侧对同一 fixture 受测。**
+
+### 为什么做这件事
+
+近 30 天 15 个 issue 中 **11 个**是同一个形态：**判定知识在多处各自表述**。
+
+| Issue | 表现 |
+|---|---|
+| #908 | `tally.warned` 声明了但从不递增 → **149 条警告报成 0 failed** |
+| #830 | 无适配器时打印 `✅ PASSED — assuming none to run` |
+| #910 | 三处"结论与证据矛盾"（0/0 显示 100%） |
+| #917 | 打印 FAIL 之后紧接 `✓ No violations found` |
+| #903 | `PARTIAL_TEST_RUN` 记为 PASS（#554/#800/#830 同族） |
+
+判定规则原本分散在：`gate-status.sh` 的 `case` 语句、`src/gates/*.ts` 的 **29 处字面量构造**、`check.js` 的渲染与计数。
+
+### 新增
+
+**`verdict-contract.json`** —— 协议的唯一描述，两侧共同受测：
+
+```json
+{ "status": "PASS",        "rank": 1, "exitCode": 0, "requiresReason": false },
+{ "status": "SKIP",        "rank": 2, "exitCode": 0, "requiresReason": true  },
+{ "status": "NOT_CHECKED", "rank": 3, "exitCode": 0, "requiresReason": true  },
+{ "status": "WARN",        "rank": 4, "exitCode": 0, "requiresReason": false },
+{ "status": "BLOCK",       "rank": 5, "exitCode": 1, "requiresReason": true  }
+```
+
+**`src/gates/verdict.ts`** —— `rankOf` / `exitCodeFor` / `requiresReason` / `outranks` / `gateVerdict`。
+`gateVerdict(status, messages)` **派生 exitCode**，门禁无法把 `WARN` 配成 1 或 `BLOCK` 配成 0。
+
+**`NOT_CHECKED` 新状态** —— 位置在 `SKIP` 与 `WARN` 之间：
+
+| 状态 | 含义 |
+|---|---|
+| `SKIP` | **按设计不适用**（文档项目无代码）—— 什么都没漏 |
+| `NOT_CHECKED` | **本该检查却没检查**（适配器/工具缺失）—— 覆盖空洞 |
+
+把第二种叫 `SKIP`，正是 #830 把"零个测试"报成 PASSED 的方式。
+
+**`scripts/check-verdict-literals.cjs`** —— AST 扫描（非正则），识别单行/跨行/双引号/计算属性四种写法，且不误报转发变量与无关 `status` 字段。
+
+### 契约测试：两侧读同一份 fixture
+
+| 侧 | 测试 |
+|---|---|
+| shell | `githooks/__tests__/verdict-contract.test.bats`（5 例） |
+| TypeScript | `src/gates/__tests__/verdict.test.ts`（7 例） |
+| 聚合层 | `issue-928-not-checked.test.js`（5 例，含渲染与桶分离） |
+| 扫描器 | `check-verdict-literals.test.cjs`（3 例，含两条反向判据） |
+
+**任何一侧漂移，至少一边变红。**
+
+### 本轮不覆盖（明确划界）
+
+| 不覆盖 | 原因 |
+|---|---|
+| #910 / #917 | 渲染层矛盾，非判定层 |
+| #929 | 解析层兜底 0 |
+| #926 | 枚举层 |
+
+### 关于设计过程
+
+这份设计经 **5 轮 Delphi 评审**，前 4 轮全部 REQUEST_CHANGES。关键修正：
+
+- R1 提出"三种约束" → 评审指出应优先评估"门禁输出层统一"这个更高杠杆的单点，实测确认（11/15 issue 属该层）
+- R2/R3 的 `NOT_CHECKED` exit code 3 被指出语义矛盾 → 改为与 `WARN` 同构（rank 更高，exit 0）
+- R4 的 ESLint overrides 方案被指出无法与 git diff 联动 → 改为独立 AST 扫描脚本
+- R5 的 `NOT_CHECKED` 聚合桶被要求端到端证明 → 补 AC-928-08..12
+
+**第 5 轮评审自身定性："剩余是实现细节，不是设计缺陷"。**
 
 **消除 6 个「必须一致的事实」的重复定义——不建新机制，直接删掉第二份。**
 

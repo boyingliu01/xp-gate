@@ -195,6 +195,11 @@ function formatGateTally(tally) {
   const parts = [`${tally.passed} passed`];
   if (tally.failed > 0) parts.push(`${tally.failed} failed`);
   if (tally.warned > 0) parts.push(`${tally.warned} warned`);
+  // Rendered separately from `skipped` on purpose. A gate that could not look
+  // is a different claim from one that had nothing to look at, and folding the
+  // two together is how #830's "no adapter, assuming none to run" read as a
+  // complete run.
+  if (tally.notChecked > 0) parts.push(`${tally.notChecked} not-checked`);
   if (tally.skipped > 0) parts.push(`${tally.skipped} skipped`);
   parts.push(`${tally.total} total`);
   // #778: seven of seventeen surfaces are structurally absent from the CLI path, and a line
@@ -202,7 +207,9 @@ function formatGateTally(tally) {
   // running this in VERIFY had no way to tell that Code Quality, Tests, Build Integrity,
   // Sprint Flow, File Hygiene and Compiler Strictness were never consulted. The skip COUNT is
   // not enough -- it reads as an ordinary tally; the line has to say it measured a subset.
-  if (tally.skipped > 0) parts.push('partial — not a full-gate verdict');
+  // Either gap makes the line a subset: skipped and not-checked both mean some
+  // gate said nothing about the project.
+  if (tally.skipped > 0 || tally.notChecked > 0) parts.push('partial — not a full-gate verdict');
   return parts.join(' / ');
 }
 
@@ -217,6 +224,20 @@ function formatGateTally(tally) {
 const GATE_WARN_EXIT = 3;
 
 /**
+ * The exit code a shell gate returns when it could not check the project.
+ *
+ * NOT the same claim as SKIP: a skip is "by design this does not apply", while
+ * NOT_CHECKED is "this should have been checked and was not" (no adapter, no
+ * tool, the run never happened). #830 reported exactly that case as
+ * `✅ PASSED -- assuming none to run`.
+ *
+ * It gets its own exit code so the tally can count it in its own bucket. Sharing
+ * GATE_WARN_EXIT would let an unverified gate hide inside the warning count, and
+ * sharing the PASS code is the bug #830 fixed.
+ */
+const GATE_NOT_CHECKED_EXIT = 4;
+
+/**
  * Count gate exit codes into the four verdicts the shell layer recognises.
  *
  * Split out of `checkAllGates` so the arithmetic is testable without a project
@@ -229,16 +250,40 @@ const GATE_WARN_EXIT = 3;
  * @param {number} [preSkipped] gates not invokable from the CLI, counted as skipped
  * @returns {{passed: number, failed: number, warned: number, skipped: number, total: number}}
  */
+/**
+ * Which bucket a gate exit code belongs in.
+ *
+ * A table rather than an if-chain: the chain grew an arm per verdict until it
+ * nested past the clean-code limit, and a table makes the mapping readable as
+ * the protocol it is -- the same reason `RANKS` and `EXIT_CODES` in
+ * `src/gates/verdict.ts` are tables.
+ *
+ * Two of these used to be the SAME answer (#908: WARN fell through to `failed`;
+ * #830: a missing adapter fell through to `passed`). Naming every arm is what
+ * makes a new verdict impossible to add without deciding where it goes.
+ */
+const CODE_BUCKETS = [
+  [GATE_NOT_RUN, 'skipped'],
+  [GATE_WARN_EXIT, 'warned'],
+  [GATE_NOT_CHECKED_EXIT, 'notChecked'],
+  [0, 'passed'],
+];
+
+/** @returns {string} the tally field this exit code increments. */
+function bucketFor(code) {
+  const hit = CODE_BUCKETS.find(([value]) => value === code);
+  return hit ? hit[1] : 'failed';
+}
+
 function tallyGateCodes(codes, preSkipped = 0) {
-  const tally = { passed: 0, failed: 0, warned: 0, skipped: preSkipped, total: codes.length + preSkipped };
-  for (const code of codes) {
-    if (code === GATE_NOT_RUN) tally.skipped += 1;
-    else if (code === 0) tally.passed += 1;
-    // #908: without this arm a WARN is indistinguishable from a BLOCK in the
-    // only summary most users read.
-    else if (code === GATE_WARN_EXIT) tally.warned += 1;
-    else tally.failed += 1;
-  }
+  // Every bucket is initialised here, in one place. That is the whole point:
+  // #908 was a field that existed in this object and was never incremented,
+  // and nothing could see the difference.
+  const tally = {
+    passed: 0, failed: 0, warned: 0, notChecked: 0,
+    skipped: preSkipped, total: codes.length + preSkipped,
+  };
+  for (const code of codes) tally[bucketFor(code)] += 1;
   return tally;
 }
 

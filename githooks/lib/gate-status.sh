@@ -26,7 +26,14 @@
 # --------
 # Carry the strongest verdict any language produced.
 #
-#   BLOCK > WARN > SKIP > PASS
+#   BLOCK > WARN > NOT_CHECKED > SKIP > PASS
+#
+# `NOT_CHECKED` sits between SKIP and WARN because the two lower states make
+# different claims: SKIP is "by design this does not apply" (nothing was missed),
+# while NOT_CHECKED is "this should have been checked and was not" (the adapter
+# or tool was absent). Calling the second one SKIP is how #830 reported a run of
+# zero tests as PASSED. The numbers live in `verdict-contract.json` and are
+# asserted on both this side and `src/gates/verdict.ts`.
 #
 # A gate reports the worst thing that happened to it, never the last. `PASS` is
 # "checked and clean", so ANY other state outranks it: an incomplete check must
@@ -64,11 +71,12 @@
 # typo can never silently outrank a real verdict.
 xp_gate_status_rank() {
   case "${1:-}" in
-    BLOCK) printf '4' ;;
-    WARN)  printf '3' ;;
-    SKIP)  printf '2' ;;
-    PASS)  printf '1' ;;
-    *)     printf '0' ;;
+    BLOCK)       printf '5' ;;
+    WARN)        printf '4' ;;
+    NOT_CHECKED) printf '3' ;;
+    SKIP)        printf '2' ;;
+    PASS)        printf '1' ;;
+    *)           printf '0' ;;
   esac
 }
 
@@ -89,7 +97,7 @@ xp_gate_status_escalate() {
   # An unrecognised candidate would rank 0 and could never win; refuse it
   # loudly rather than producing a gate whose status silently never moves.
   if [ "$_new_rank" = "0" ]; then
-    printf 'xp_gate_status_escalate: unknown status %q (expected PASS|SKIP|WARN|BLOCK)\n' \
+    printf 'xp_gate_status_escalate: unknown status %q (expected PASS|SKIP|NOT_CHECKED|WARN|BLOCK)\n' \
       "$_candidate" >&2
     return 2
   fi

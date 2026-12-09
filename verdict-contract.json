@@ -1,0 +1,15 @@
+{
+  "_comment": "The verdict protocol both layers are tested against. shell: githooks/lib/gate-status.sh, ts/js: src/gates/verdict.ts + src/npm-package/lib/verdict.js. A drift in either makes one side red.",
+  "version": 1,
+  "cases": [
+    { "status": "PASS",        "rank": 1, "exitCode": 0, "requiresReason": false },
+    { "status": "SKIP",        "rank": 2, "exitCode": 0, "requiresReason": true },
+    { "status": "NOT_CHECKED", "rank": 3, "exitCode": 0, "requiresReason": true },
+    { "status": "WARN",        "rank": 4, "exitCode": 0, "requiresReason": false },
+    { "status": "BLOCK",       "rank": 5, "exitCode": 1, "requiresReason": true }
+  ],
+  "negative": [
+    { "status": "FOO",  "rank": 0, "_why": "an unrecognised status must never outrank a real verdict" },
+    { "status": "",     "rank": 0, "_why": "empty is the pre-gate value, not a verdict" }
+  ]
+}

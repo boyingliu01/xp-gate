@@ -122,6 +122,15 @@ MOCK
   export PATH="$TEST_DIR/bin:$PATH"
 
   mkdir -p .git/hooks
+  # THE HOOK UNDER TEST. Without this line `.git/hooks/pre-push` does not exist,
+  # and `bash .git/hooks/pre-push` silently falls through to whatever the
+  # machine has installed -- so both Gate-MW cases were reading a DIFFERENT
+  # pre-push than the one in this repo, and failing on a global install whose
+  # lib/ predates gate-status.sh. Measured 2026-12-09: the fixture was clean,
+  # the classification under test was correct, and the two cases were red for a
+  # file that was never copied.
+  cp "$SOURCE_GITHOOKS/pre-push" .git/hooks/pre-push
+  chmod +x .git/hooks/pre-push
   cp "$SOURCE_GITHOOKS/pre-commit" .git/hooks/pre-commit
   chmod +x .git/hooks/pre-commit
   cp "$SOURCE_GITHOOKS/adapter-common.sh" .git/hooks/adapter-common.sh 2>/dev/null || true
@@ -133,6 +142,18 @@ MOCK
   # which surfaced as `[[ "$output" =~ "Gate 5c" ]]` failing — the gate looked
   # broken when the fixture simply could not start the hook.
   cp -R "$SOURCE_GITHOOKS/lib/." .git/hooks/lib/ 2>/dev/null || true
+  # Gate T sources gate-status.sh and stage-split.sh by name (pre-push:1673),
+  # and the pre-push journal needs prepush-score.py. The bulk `cp -R` above ends
+  # in `|| true`, so anything it failed to place produced no error -- it surfaced
+  # 200 lines later as
+  #   ❌ BLOCKED - Gate T: githooks/lib/gate-status.sh is missing from this install
+  #   ❌ Gate M journal: prepush-score.py not found
+  # and the two Gate-MW cases died before reaching the classification they claim
+  # to test. Copied by name WITHOUT silencing, so a future rename fails here
+  # instead of inside an unrelated assertion.
+  cp "$SOURCE_GITHOOKS/lib/gate-status.sh" .git/hooks/lib/gate-status.sh
+  cp "$SOURCE_GITHOOKS/lib/stage-split.sh" .git/hooks/lib/stage-split.sh
+  cp "$SOURCE_GITHOOKS/lib/prepush-score.py" .git/hooks/lib/prepush-score.py
   mkdir -p .git/hooks/adapters
   cp -R "$SOURCE_GITHOOKS/adapters/." .git/hooks/adapters/ 2>/dev/null || true
   # #798: pre-commit is an entry point now; every gate body -- Gate 5c included --

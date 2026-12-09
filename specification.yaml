@@ -9199,3 +9199,59 @@ specification:
         - id: AC-927-07
           criteria: 共享模块仍导出三个值，使守卫不能空转通过（反向判据）
           test_type: unit
+
+    # ============================================================
+    # REQ-928: 门禁判定协议只有一处实现
+    # ============================================================
+    - id: REQ-928
+      description: 门禁的状态、排序与退出码由共享契约唯一定义，shell 与 TS 两侧对同一 fixture 受测；判定桶不得塌缩（issue #928）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-928-01
+          criteria: 契约中每个状态在 TS 侧的 rank 与其声明一致
+          test_type: unit
+        - id: AC-928-02
+          criteria: 契约中每个状态在 TS 侧的 exitCode 与其声明一致
+          test_type: unit
+        - id: AC-928-03
+          criteria: 只有 BLOCK 退出非零（反向判据）
+          test_type: unit
+        - id: AC-928-04
+          criteria: 未知状态 rank 为 0，无法压过真实判定
+          test_type: unit
+        - id: AC-928-05
+          criteria: gateVerdict 派生 exitCode，门禁无法配错
+          test_type: unit
+        - id: AC-928-06
+          criteria: NOT_CHECKED 强于 SKIP 且弱于 WARN
+          test_type: unit
+        - id: AC-928-07
+          criteria: 会读成通过的状态必须携带理由
+          test_type: unit
+        - id: AC-928-08
+          criteria: NOT_CHECKED 进入独立计数桶，不落入其他四个桶
+          test_type: integration
+        - id: AC-928-09
+          criteria: 渲染结果点名 not-checked 并标注 partial
+          test_type: integration
+        - id: AC-928-10
+          criteria: WARN 与 NOT_CHECKED 在同数值下渲染不同（反向判据）
+          test_type: integration
+        - id: AC-928-11
+          criteria: 全部门禁都检查过时不出现 not-checked（反向判据）
+          test_type: integration
+        - id: AC-928-12
+          criteria: skipped 与 not-checked 分别计数
+          test_type: integration
+        - id: AC-928-13
+          criteria: 扫描器识别单行/跨行/双引号三种字面量写法
+          test_type: unit
+        - id: AC-928-14
+          criteria: 不误报转发的变量（反向判据）
+          test_type: unit
+        - id: AC-928-15
+          criteria: 不误报与判定无关的 status 字段（反向判据）
+          test_type: unit
+        - id: AC-928-16
+          criteria: shell 侧 rank 与共享契约一致
+          test_type: integration

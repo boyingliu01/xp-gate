@@ -58,11 +58,24 @@ setup() {
     echo "the PASS-with-unverified warning is gone; this test can no longer check it"
     return 1
   }
-  # Everything after the SKIP assignment block must not re-stamp the reason.
+  # Everything after the PASS branch must not ASSIGN the skip reason.
+  #
+  # This asserted on the raw token for a week and was red in CI while green on a
+  # developer machine, for two reasons that are both worth naming:
+  #
+  #   1. commit 2b92d690 added a comment in the SKIP branch that spells the
+  #      token, so a plain grep matched prose;
+  #   2. the SKIP branch also COMPARES the token
+  #      (`[ "$GATE_9_UNVERIFIED" != "no_change_needing_build_integrity" ]`),
+  #      which is a read, not a write, and is exactly what keeps the journal
+  #      token out of the human-facing line.
+  #
+  # What the test is protecting is the WRITE. So it now matches an assignment,
+  # and comments are stripped first: documentation must never fail a test.
   local after
-  after=$(sed -n "$((pass_line + 1)),\$p" "$GATE9")
-  ! printf '%s' "$after" | grep -q 'no_change_needing_build_integrity' || {
-    echo "the skip reason is written after the PASS branch too -- PASS rows would lie"
+  after=$(sed -n "$((pass_line + 1)),\$p" "$GATE9" | sed 's/#.*$//')
+  ! printf '%s' "$after" | grep -qE '^[[:space:]]*GATE_9_UNVERIFIED=.*no_change_needing_build_integrity' || {
+    echo "the skip reason is assigned after the PASS branch too -- PASS rows would lie"
     return 1
   }
 }
