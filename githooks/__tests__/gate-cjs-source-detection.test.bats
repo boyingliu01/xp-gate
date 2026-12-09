@@ -47,8 +47,26 @@ setup_push_fixture() {
   cp "$SOURCE_GITHOOKS/pre-push" .git/hooks/pre-push
   chmod +x .git/hooks/pre-push
   mkdir -p .git/hooks/lib
-  cp "$SOURCE_GITHOOKS/lib/validate-code-walkthrough.cjs" .git/hooks/lib/
+  # The whole lib/ tree, not one file. pre-push sources helpers by name:
+  # Gate T needs gate-status.sh and stage-split.sh (pre-push:1673) and the
+  # M-journal needs prepush-score.py. With only validate-code-walkthrough.cjs
+  # present, both Gate-MW cases died at
+  #   ❌ BLOCKED - Gate T: githooks/lib/gate-status.sh is missing from this install
+  #   ❌ Gate M journal: prepush-score.py not found
+  # BEFORE reaching the classification they claim to test -- and because
+  # pre-push still exited 0 there, the failure looked like a wrong verdict.
+  #
+  # Copied by name (not `cp -R`, not silenced): a file renamed upstream must
+  # break this fixture loudly rather than silently shrink it.
+  for _lib in validate-code-walkthrough.cjs gate-status.sh stage-split.sh prepush-score.py; do
+    cp "$SOURCE_GITHOOKS/lib/$_lib" ".git/hooks/lib/$_lib"
+  done
+  unset _lib
   cp "$SOURCE_GITHOOKS/adapter-common.sh" .git/hooks/adapter-common.sh 2>/dev/null || true
+  cp "$SOURCE_GITHOOKS/hook-module-resolution.sh" .git/hooks/hook-module-resolution.sh 2>/dev/null || true
+  cp "$SOURCE_GITHOOKS/gate-driver.sh" .git/hooks/gate-driver.sh 2>/dev/null || true
+  cp "$SOURCE_GITHOOKS/gate-registry.sh" .git/hooks/gate-registry.sh 2>/dev/null || true
+  cp -R "$SOURCE_GITHOOKS/gate-entries" .git/hooks/gate-entries 2>/dev/null || true
 
   # The seats the evidence below claims. Declaring them here keeps the fixture
   # independent of any machine-wide config (#636).
@@ -101,6 +119,21 @@ run_pre_push_with_files() {
   ]
 }
 EOF
+  # Gate T runs the full instrumented suite against an 80% coverage floor before
+  # it will let a source push through. This fixture has no test runner, so
+  # `xp_gate_run_full_suite_with_coverage` returns "" -- fail-closed by design --
+  # and Gate T blocked both Gate-MW cases for a reason that has nothing to do
+  # with the classification they assert on.
+  #
+  # Supplying the artefact is the honest fix: that helper reads
+  # `coverage/coverage-summary.json` (the same file a real run writes) and Gate T
+  # then evaluates a real number through its real verdict path. Lowering
+  # COVERAGE_THRESHOLD was tried first and did NOT work -- pre-push reads the
+  # variable into a local, so an exported floor never reaches the comparison.
+  mkdir -p coverage
+  printf '{"total":{"lines":{"pct":95},"statements":{"pct":95},"functions":{"pct":95},"branches":{"pct":95}}}
+' \
+    > coverage/coverage-summary.json
   run bash -c "echo 'refs/heads/test-branch $head_sha refs/heads/test-branch $INIT_SHA' | .git/hooks/pre-push origin https://example.com"
 }
 
