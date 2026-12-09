@@ -94,8 +94,20 @@ allow_reason() {
   cat > .sprint-state/requirements-reviewed.json <<'EOF'
 {"verdict": "APPROVED", "experts": ["a", "b", "c"]}
 EOF
-  # sprint-gate.sh reads the verdict from .sprint-state/delphi-reviewed.json.
-  echo '{"verdict": "APPROVED"}' > .sprint-state/delphi-reviewed.json
+  # sprint-gate.sh reads the verdict from .sprint-state/delphi-reviewed.json AND
+  # requires it to prove it is CURRENT: an approval counts only when its
+  # `timestamp` is at or after the sprint's `started_at`. Without one the gate
+  # answers
+  #   {"decision":"deny","reason":"delphi-reviewed.json ... approval timestamp=(none)"}
+  # and `bash "$SPRINT_GATE"` exits non-zero.
+  #
+  # Measured 2026-12-09: this case wrote a bare `{"verdict":"APPROVED"}`, so it
+  # was asserting against a stale-approval denial rather than the validated
+  # sprint it describes. write_state() above already places the sprint a day ago;
+  # the approval is stamped now, which is the shape "reviewed during this
+  # sprint" actually has.
+  printf '{"verdict": "APPROVED", "timestamp": "%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    > .sprint-state/delphi-reviewed.json
 
   local out
   out=$(bash "$SPRINT_GATE" --pre-commit 2>&1)

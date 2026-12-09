@@ -156,8 +156,36 @@ DRIVER
   # the lib, so the fixture does too.
   mkdir -p "$work/lib"
   cp "$REPO/githooks/lib/file-classifier.sh" "$work/lib/file-classifier.sh"
+  # Its LOADER. Gate 10 resolves the classifier through `xp_gate_require_lib`,
+  # defined in require-lib.sh (5593376b). Copying only the classifier leaves the
+  # function undefined, so the gate takes the `if ! XP_FC_LIB=$(...)` arm and
+  # prints "refusing to grade an unknown population" -- the case then saw
+  # STATUS=unset REASON=unset and reported "a zero-rules scan did not report
+  # SKIP" for a gate that never reached the scan.
+  cp "$REPO/githooks/lib/require-lib.sh" "$work/lib/require-lib.sh"
 
   run bash "$work/drive.sh"
+
+  # PRECONDITION: the scan must have RUN. `STATUS=SKIP` alone is not evidence --
+  # the gate has several ways to SKIP (docs-only, unclassified language, a
+  # missing classifier), and a fixture that fails at any of them would satisfy
+  # the assertion below while testing none of the zero-rules path. Measured
+  # 2026-12-09: the classifier loader was missing and the gate refused with
+  # STATUS=unset, which this case reported as "did not report SKIP".
+  # Positive evidence, not the absence of a refusal phrase. The zero-rules arm
+  # announces the outcome it decided -- "semgrep loaded no code rules" -- which
+  # only the SCAN can produce. A gate that refused early, skipped for docs-only,
+  # or could not classify the language says something else, so this line cannot
+  # appear unless the ruleset was actually inspected.
+  #
+  # (A first draft used `[[ ! ... "refusing to grade" ]]`; a reviewer rejected it
+  # correctly: that closes one observed refusal and proves nothing about the
+  # other SKIP paths.)
+  [[ "$output" == *"semgrep loaded no code rules"* ]] || {
+    echo "the zero-rules arm never ran -- the SKIP below would come from another path:"
+    printf '%s\n' "$output" | tail -10
+    return 1
+  }
   [[ "$output" == *"STATUS=SKIP"* ]] || {
     echo "a zero-rules scan did not report SKIP; output:"
     printf '%s\n' "$output" | tail -12

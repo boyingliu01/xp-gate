@@ -22,10 +22,22 @@ setup() {
   git -C "$WORK" add README.md
   git -C "$WORK" commit -q -m init 2>/dev/null
   # APPROVED delphi file so the only remaining variable is staleness.
-  printf '{"verdict":"APPROVED"}\n' > "$WORK/.sprint-state/delphi-reviewed.json"
+  # The `timestamp` is written by write_state() below, because sprint-gate only
+  # accepts an approval that is CURRENT (timestamp >= sprint started_at). A bare
+  # {"verdict":"APPROVED"} makes the gate answer
+  #   {"decision":"deny","reason":"...approval timestamp=(none)"} and exit 1,
+  # which three cases here were reading as a staleness verdict.
+  write_delphi_approval "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   # Gate resolves its dirs relative to cwd / repo root.
   cp "$GATE" "$WORK/sprint-gate.sh"
   chmod +x "$WORK/sprint-gate.sh"
+}
+
+# Write a delphi approval stamped at $1, so it is "current" for any sprint that
+# started at or before that instant.
+write_delphi_approval() {
+  printf '{"verdict":"APPROVED","timestamp":"%s"}\n' "$1" \
+    > "$WORK/.sprint-state/delphi-reviewed.json"
 }
 
 write_state() { # phase status started_at
@@ -33,6 +45,8 @@ write_state() { # phase status started_at
   cat > "$WORK/.sprint-state/sprint-state.json" <<JSON
 {"id":"sprint-test","phase":$phase,"status":"$status","started_at":"$started"}
 JSON
+  # Re-stamp the approval so it stays current for THIS sprint's start time.
+  write_delphi_approval "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }
 
 run_gate() { # cwd = WORK

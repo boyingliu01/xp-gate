@@ -19,11 +19,25 @@
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   HOOK="$REPO_ROOT/githooks/gate-entries/gate-5-entry.sh"
+  # The exemption reason itself lives beside the helper that appends it, not in
+  # the entry point: #907 moved the text into
+  # stage-split.sh's XP_GATE_COMMIT_COVERAGE_REASON.
+  STAGE_LIB="$REPO_ROOT/githooks/lib/stage-split.sh"
 }
 
 # AC-670-06: the subset-run exemption is recorded as a reason, not left empty.
 @test "AC-670-06: Gate 5's report carries a reason when coverage was exempted by a subset run" {
-  run grep -q 'partial_test_run' "$HOOK"
+  # #907 renamed the journal token to `coverage_deferred_to_push` (the commit
+  # stage now judges tests and pre-push enforces the floor) and removed the old
+  # `partial_test_run_coverage_not_applicable` string. The FLAG that carries the
+  # fact is still PARTIAL_TEST_RUN; this asserts on the flag AND on the reason
+  # reaching the detail, so renaming the token again fails here rather than
+  # silently losing the exemption notice.
+  run grep -q 'PARTIAL_TEST_RUN' "$HOOK"
+  [ "$status" -eq 0 ]
+  run grep -q 'XP_GATE_COMMIT_COVERAGE_REASON' "$STAGE_LIB"
+  [ "$status" -eq 0 ]
+  run grep -q 'coverage_deferred_to_push' "$STAGE_LIB"
   [ "$status" -eq 0 ]
 }
 
@@ -51,8 +65,19 @@ setup() {
     echo "the subset population is not derived from PARTIAL_TEST_RUN"
     return 1
   }
-  grep -q 'partial_test_run_coverage_not_applicable' <<< "$block" || {
-    echo "the exemption reason is not derived in the same PARTIAL_TEST_RUN block"
+  # #907/#903 moved the reason behind ONE helper call rather than repeating the
+  # literal at each site: the block passes the STATUS and DETAIL variable NAMES
+  # and `xp_gate_stage_mark_commit_coverage_gap` appends
+  # XP_GATE_COMMIT_COVERAGE_REASON. So the chain to assert is
+  #   block -> names the helper -> helper defines the constant
+  # which is strictly stronger than "the literal appears in this block", because
+  # it also fails if the call site stops passing the detail variable.
+  grep -q 'xp_gate_stage_mark_commit_coverage_gap[[:space:]]\+GATE_5_STATUS[[:space:]]\+GATE_5_DETAIL' <<< "$block" || {
+    echo "the partial-run block does not route its reason through the shared helper"
+    return 1
+  }
+  grep -q 'XP_GATE_COMMIT_COVERAGE_REASON=' "$STAGE_LIB" || {
+    echo "the exemption reason constant is not defined in stage-split.sh"
     return 1
   }
 }

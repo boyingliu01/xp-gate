@@ -130,6 +130,13 @@ resolver_warn_log() {
   # satisfy the requirement, which is that the RECORD carries the effective
   # threshold; the assertion looks for it in the line and, failing that, in the
   # assignment that line refers to.
+  #
+  # `$line` was never assigned in this test -- the case block below read a
+  # variable left over from an earlier test (or empty), so it always fell to the
+  # outer `*)` arm and printed "does not carry the effective threshold" no matter
+  # what the gate did. Measured 2026-12-09: gate-3.sh carries the threshold
+  # correctly at both links. `audit_line` is the value this test actually read.
+  line="$audit_line"
   case "$line" in
     *'ccn_threshold='*) : ;;
     *_g3_audit_detail*)
