@@ -156,6 +156,13 @@ DRIVER
   # the lib, so the fixture does too.
   mkdir -p "$work/lib"
   cp "$REPO/githooks/lib/file-classifier.sh" "$work/lib/file-classifier.sh"
+  # Its LOADER. Gate 10 resolves the classifier through `xp_gate_require_lib`,
+  # defined in require-lib.sh (5593376b). Copying only the classifier leaves the
+  # function undefined, so the gate takes the `if ! XP_FC_LIB=$(...)` arm and
+  # prints "refusing to grade an unknown population" -- the case then saw
+  # STATUS=unset REASON=unset and reported "a zero-rules scan did not report
+  # SKIP" for a gate that never reached the scan.
+  cp "$REPO/githooks/lib/require-lib.sh" "$work/lib/require-lib.sh"
 
   run bash "$work/drive.sh"
   [[ "$output" == *"STATUS=SKIP"* ]] || {

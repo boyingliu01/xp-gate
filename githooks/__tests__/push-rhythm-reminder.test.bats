@@ -65,6 +65,13 @@ setup_file() {
 }
 
 @test "a branch with no upstream warns about the FIRST push" {
+  # The function counts from the merge-base with the DEFAULT branch, and returns
+  # silently when it cannot find one. A throwaway repo whose only branch is
+  # `feature` has no main/master to merge-base against, so this case printed
+  # nothing and reported "the reminder did not appear" (measured 2026-12-09).
+  # The fixture needs the shape a real branch has: a base to diverge FROM.
+  commit_n 1 base
+  git branch -f main HEAD
   commit_n 12
   run run_note
   [ "$status" -eq 0 ]
@@ -79,6 +86,10 @@ setup_file() {
   commit_n 3 base
   git push -q -u origin feature
   git checkout -q -b second
+  # `checkout -b` does NOT inherit an upstream, so `second` is a no-upstream
+  # branch and the function took the FIRST-push arm (threshold 10) rather than
+  # the unpushed arm (threshold 5). Give it the upstream the case is about.
+  git push -q -u origin second
   commit_n 12 more
   run run_note
   [ "$status" -eq 0 ]

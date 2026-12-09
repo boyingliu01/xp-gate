@@ -1387,7 +1387,9 @@ _QUALITY_REPORT_DONE=1
 # commit that succeeds must not be turned into a failure because the operator has
 # not pushed yet, and no verdict may depend on a count this cannot compute.
 _xp_gate_push_rhythm_note() {
-  local branch unpushed
+  # `base` is assigned inside the no-upstream arm; declaring it here keeps the
+  # function safe under `set -u`, which bats runs the extracted copy under.
+  local branch unpushed base
   branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null) || return 0
 
   # main/master skip Gate MW by design, so there is nothing to warn about there.
