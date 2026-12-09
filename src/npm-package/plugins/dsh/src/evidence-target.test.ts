@@ -15,7 +15,7 @@
  */
 
 import { describe, expect, it } from "vitest"
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -55,6 +55,22 @@ describe("resolveEvidenceDir：证据写入目录必须可显式指定", () => {
     // 静默创建目录会让"写错位置"继续不可见：证据落在空目录里，推送照样被拦，
     // 而错误现场已被改造成一个看起来正常的目录。
     expect(() => resolveEvidenceDir("/definitely/not/here/xyz", "/repo/main")).toThrow(/does not exist/)
+  })
+
+  it("目录存在但不可穿越时抛可操作的错误，而不是裸系统错误", () => {
+    // `throwIfNoEntry: false` 只吞 ENOENT。父目录无执行权限时 statSync 会抛
+    // EACCES（实测），调用方拿到的是一条系统错误，而下面那几个检查存在的意义
+    // 正是给出可操作的说明——两种情形都是"这个目录我用不了"，就该用同一种话说。
+    const root = mkdtempSync(join(tmpdir(), "evidence-target-eacces-"))
+    const child = join(root, "child")
+    try {
+      mkdirSync(child)
+      chmodSync(root, 0o000)
+      expect(() => resolveEvidenceDir("child", root)).toThrow(/not accessible \(EACCES\)/)
+    } finally {
+      chmodSync(root, 0o755)
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it("指向文件而非目录时抛错", () => {

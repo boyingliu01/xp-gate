@@ -38,7 +38,18 @@ export function resolveEvidenceDir(evidenceDir: string | undefined, sessionCwd: 
     return sessionCwd
   }
   const target = resolve(sessionCwd, given)
-  const stat = statSync(target, { throwIfNoEntry: false })
+  // `throwIfNoEntry: false` only silences ENOENT. A path the process may not
+  // traverse throws EACCES straight out of statSync, and the caller gets a bare
+  // system error instead of the actionable message the checks below exist to
+  // produce -- measured: an unreadable parent yields `THREW: EACCES`. Both cases
+  // are "I cannot use this directory", and both must say so in the same terms.
+  let stat;
+  try {
+    stat = statSync(target, { throwIfNoEntry: false })
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code ?? 'unknown'
+    throw new Error(`evidenceDir is not accessible (${code}): ${target}`)
+  }
   if (stat === undefined) {
     throw new Error(`evidenceDir does not exist: ${target}`)
   }
