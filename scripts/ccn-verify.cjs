@@ -12,6 +12,7 @@
  */
 
 const path = require('path');
+const { SPAN_ARTEFACT_MAX_LINES, CCN_BLOCK_THRESHOLD, RESCUE_WINDOW_LINES } = require('./ccn-thresholds.cjs');
 const fs = require('fs');
 
 const { stripNonCode, skipQuoted } = require('./ccn-strip-noncode.cjs');
@@ -21,17 +22,14 @@ const { stripNonCode, skipQuoted } = require('./ccn-strip-noncode.cjs');
 // the file. Shared by verifyRowCcn and classifyUnverifiedRow, which must agree --
 // two independent 250s drifting apart would classify the same row differently
 // depending on which path reached it.
-const SPAN_ARTEFACT_MAX_LINES = 250;
 
 // How far below a row's reported start to search for the body. Must exceed
 // SPAN_ARTEFACT_MAX_LINES: a row whose real body sits well inside the span it claims
 // has to be findable, or the rescue window and the artefact threshold would disagree
 // about the same row.
-const RESCUE_WINDOW_LINES = 400;
 
 // The CCN the gate blocks on, named so the classification and the FAIL message
 // cannot disagree about which rows carry a verdict.
-const CCN_BLOCK_THRESHOLD = 10;
 
 
 /**

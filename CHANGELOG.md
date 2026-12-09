@@ -1,6 +1,63 @@
 # Changelog
 
-## [0.41.113.0] - 2026-12-09
+## [0.41.114.0] - 2026-12-09
+
+**消除 6 个「必须一致的事实」的重复定义——不建新机制，直接删掉第二份。**
+
+### 为什么是「删」而不是「检测」
+
+前三轮 Delphi（15 轮）否决了全部"检测语义重复"的路线，第四轮（5 轮）又否决了
+"契约文件 + 检查器"：它需要 scope 白名单、候选三态、ratchet 期限、审计记录、
+单调时钟、8 类能力边界声明……**为 6 个常量造一套配置治理系统，成本远超收益。**
+
+而 `#927` 的数据显示：这 6 个事实**都是可以直接合并的**。合并之后重复消失，
+不需要任何检测规则。**"定义只有一处"是可以机械断言的，"两处是否同义"不是。**
+
+### 消除的三组
+
+| 事实 | 修复前 | 修复后 |
+|---|---|---|
+| `DEFAULT_THRESHOLD_PERCENT = 90` | `delphi.ts` / `delphi-run.ts` / `delphi-settings.ts` **3 处** | `delphi-defaults.ts` **1 处** |
+| `DEFAULT_MAX_ROUNDS = 5` | `delphi-run.ts` / `delphi-settings.ts` **2 处** | 同上 |
+| `CCN_BLOCK_THRESHOLD` / `SPAN_ARTEFACT_MAX_LINES` / `RESCUE_WINDOW_LINES` | `ccn-report.cjs` / `ccn-verify.cjs` **各 2 处** | `ccn-thresholds.cjs` **各 1 处** |
+
+`STALE_SPRINT_DAYS` 因跨包边界（TS 插件 vs CommonJS 库）**必须**保留两份，
+但补了一条跨包一致性断言。
+
+### 值得记录的两处细节
+
+**1. 三份 Delphi 常量各有解释性注释**
+```typescript
+/** Delphi's defining invariant: exactly three seats and a 90% approval bar. */
+const DEFAULT_THRESHOLD_PERCENT = 90;   // delphi.ts
+/** Delphi's documented defaults, applied when the settings omit a consensus value. */
+const DEFAULT_THRESHOLD_PERCENT = 90    // delphi-settings.ts
+```
+**每份都写得很有道理，这正是它看起来安全的原因。** 改一处而漏另一处时，
+设置界面会告诉操作者一个 runner 根本不用的阈值，而没有任何东西会失败。
+
+**2. ccn 两处连注释都在警告漂移**
+> "Shared by verifyRowCcn and classifyUnverifiedRow, which must agree —
+>   two independent 250s drifting apart would classify the same row differently"
+
+**注释说对了，也恰恰是整个问题**：它命名了一个自己无法阻止的失败。
+现在 `ccn-thresholds.cjs` 用运行期断言把「必须大于」变成会执行的约束。
+
+### 守卫：代码而非注释
+
+| 守卫 | 机制 |
+|---|---|
+| `delphi-defaults.test.ts` | 断言两个常量只在该文件定义；**实测新增一份副本即变红** |
+| `sprint-staleness.test.js` AC-927-04 | 跨包读取 `hooks.ts` 断言取值一致；**实测改成 30 即变红** |
+| `contract.test.ts` | 改为断言"单一来源"，而非"字面量出现在某文件" |
+| `ccn-thresholds.cjs` | `RESCUE_WINDOW_LINES > SPAN_ARTEFACT_MAX_LINES` 运行期断言 |
+
+**两条都做了反向验证（写入副本 → 红，恢复 → 绿），不是"现在通过"就当证据。**
+
+### 剩余重复
+
+`#927` 的 L1 14 组 / L2 33 组中，其余各项（`median`、`pad`、`isPlainObject` 等）
+是**代码重复**而非**事实重复**，合并会丢失各自的语义注释，价值低风险高，保留在 issue 中。
 
 **新增 `docs/analysis/` 重复代码扫描脚本，并记录 #927 的完整清单。**
 

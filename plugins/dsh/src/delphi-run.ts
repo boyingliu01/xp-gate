@@ -17,6 +17,7 @@ import type { Finding } from "./delphi-finding.js"
 import { blockingFindings } from "./delphi-seats.js"
 import { emptyLedger, ledgerPrompt, updateLedger } from "./delphi-ledger.js"
 import type { Ledger } from "./delphi-ledger.js"
+import { DEFAULT_MAX_ROUNDS, DEFAULT_THRESHOLD_PERCENT } from "./delphi-defaults.js"
 
 /**
  * Raise TOOL_ABORTED once the caller's signal has fired.
@@ -32,8 +33,7 @@ function assertNotAborted(signal: AbortSignal | undefined): void {
 }
 
 /** Mirrors delphi.ts; declared here so orchestrators need not import internals. */
-const DEFAULT_THRESHOLD_PERCENT = 90;
-const DEFAULT_MAX_ROUNDS = 5;
+
 
 export interface ReviewOutcome {
   readonly rounds: readonly RoundResult[]

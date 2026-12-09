@@ -9170,3 +9170,32 @@ specification:
         - id: AC-703-07
           criteria: 注释里「已报告」的承诺必须由代码兑现
           test_type: integration
+
+    # ============================================================
+    # REQ-927: 同一事实只能有一个定义（概念级重复根治）
+    # ============================================================
+    - id: REQ-927
+      description: Delphi 协议默认值与 CCN 阈值等「必须一致的事实」只允许一处定义，重复副本必须以代码而非注释来防止（issue #927）
+      priority: high
+      acceptance_criteria:
+        - id: AC-927-01
+          criteria: DEFAULT_THRESHOLD_PERCENT 只在 delphi-defaults.ts 定义
+          test_type: unit
+        - id: AC-927-02
+          criteria: DEFAULT_MAX_ROUNDS 只在 delphi-defaults.ts 定义
+          test_type: unit
+        - id: AC-927-03
+          criteria: owner 仍定义两者，使守卫不能空转通过（反向判据）
+          test_type: unit
+        - id: AC-927-04
+          criteria: 跨包边界的 STALE_SPRINT_DAYS 在插件与库中取值一致
+          test_type: integration
+        - id: AC-927-05
+          criteria: RESCUE_WINDOW_LINES 大于 SPAN_ARTEFACT_MAX_LINES（原本只是注释）
+          test_type: unit
+        - id: AC-927-06
+          criteria: ccn-report 与 ccn-verify 不再各自定义阈值常量
+          test_type: unit
+        - id: AC-927-07
+          criteria: 共享模块仍导出三个值，使守卫不能空转通过（反向判据）
+          test_type: unit

@@ -20,6 +20,7 @@
 
 import type { ExpertSeat } from "./delphi.js"
 import { validateSeats } from "./delphi.js"
+import { DEFAULT_MAX_ROUNDS, DEFAULT_THRESHOLD_PERCENT } from "./delphi-defaults.js"
 import { DelphiSetupError } from "./delphi-config.js"
 
 /** One seat as the settings document stores it. */
@@ -48,9 +49,6 @@ export interface SettingsReviewSetup {
   readonly maxRounds: number
 }
 
-/** Delphi's documented defaults, applied when the settings omit a consensus value. */
-const DEFAULT_THRESHOLD_PERCENT = 90
-const DEFAULT_MAX_ROUNDS = 5
 
 /**
  * Is the settings layer actually configured?

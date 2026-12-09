@@ -90,7 +90,16 @@ describe("packaging contract", () => {
     // The invariants must live in code, not only in prose.
     const core = readFileSync(join(PKG_ROOT, "src", "delphi.ts"), "utf8")
     expect(core).toMatch(/REQUIRED_EXPERTS\s*=\s*3/)
-    expect(core).toMatch(/DEFAULT_THRESHOLD_PERCENT\s*=\s*90/)
+    // #927: the 90% bar has ONE definition, in delphi-defaults.ts. It used to be
+    // written out in delphi.ts, delphi-run.ts and delphi-settings.ts with three
+    // separate comments; changing one left the other two telling the operator a
+    // threshold the runner does not use. The invariant is now checked as a
+    // SINGLE SOURCE, which is the property that actually protects it -- asserting
+    // "the literal 90 appears in delphi.ts" would be satisfied again the moment
+    // someone copied it back.
+    const defaults = readFileSync(join(PKG_ROOT, "src", "delphi-defaults.ts"), "utf8")
+    expect(defaults).toMatch(/DEFAULT_THRESHOLD_PERCENT\s*=\s*90/)
+    expect(core).not.toMatch(/DEFAULT_THRESHOLD_PERCENT\s*=\s*90/)
     expect(core).toMatch(/distinct/)
     // A report with no explicit verdict must not be counted toward consensus.
     expect(core).toContain("INVALID_NO_VERDICT")

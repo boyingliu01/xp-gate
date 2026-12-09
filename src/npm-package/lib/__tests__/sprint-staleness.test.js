@@ -22,7 +22,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { checkSprintStaleness } = require('../sprint-staleness');
+const { checkSprintStaleness, STALE_SPRINT_DAYS } = require('../sprint-staleness');
 
 let TMP;
 
@@ -176,5 +176,26 @@ describe('#915 a future-dated state file is not "fresh"', () => {
 
     expect(check.status).toBe('SKIP');
     expect(check.detail).toMatch(/future/);
+  });
+});
+
+describe('#927 the stale-day threshold has ONE value across the package boundary', () => {
+  it('AC-927-04: the plugin and the library agree on STALE_SPRINT_DAYS', () => {
+    // These two cannot import each other: hooks.ts is the TypeScript plugin and
+    // sprint-staleness.js is a CommonJS library that must stay importable on its
+    // own. The value is therefore declared twice BY NECESSITY, and a boundary
+    // test is the mechanism that keeps them equal -- not a comment saying so.
+    //
+    // The failure this prevents: the guard stands down at 14 days while doctor
+    // warns at 30, so a session is told its sprint is stale long before the
+    // guard actually lets go (or the reverse, which is the outage #915 reports).
+    const hooksSource = fs.readFileSync(
+      path.join(__dirname, '..', '..', '..', '..', 'plugins', 'dsh', 'src', 'hooks.ts'),
+      'utf8',
+    );
+    const inPlugin = hooksSource.match(/const STALE_SPRINT_DAYS = (\d+)/);
+
+    expect(inPlugin).not.toBeNull();
+    expect(Number(inPlugin[1])).toBe(STALE_SPRINT_DAYS);
   });
 });

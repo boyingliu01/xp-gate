@@ -17,6 +17,8 @@
  * @covers AC-DSH-016-01
  */
 
+import { DEFAULT_THRESHOLD_PERCENT } from "./delphi-defaults.js"
+
 /** One expert seat. `model` is the id sent to the provider. */
 export interface ExpertSeat {
   readonly id: string
@@ -84,7 +86,6 @@ export interface DelphiOptions {
 
 /** Delphi's defining invariant: exactly three seats and a 90% approval bar. */
 const REQUIRED_EXPERTS = 3;
-const DEFAULT_THRESHOLD_PERCENT = 90;
 
 const DEFAULT_MAX_TOKENS = 8000;
 const DEFAULT_TIMEOUT_MS = 180_000;

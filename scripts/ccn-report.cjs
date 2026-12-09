@@ -17,6 +17,7 @@
 const { execFile, execFileSync } = require('child_process');
 const { stripNonCode, skipQuoted } = require('./ccn-strip-noncode.cjs');
 const { findSourceFiles } = require('./ccn-find-sources.cjs');
+const { SPAN_ARTEFACT_MAX_LINES, CCN_BLOCK_THRESHOLD, RESCUE_WINDOW_LINES } = require('./ccn-thresholds.cjs');
 const { printReport, productionOverThreshold } = require('./ccn-report-render.cjs');
 const {
   ccnOfBody,
@@ -78,17 +79,14 @@ const ANOMALY_MAX_MS = 2 * 3600 * 1000; // anything above a 2h gate run is poiso
 // the file. Shared by verifyRowCcn and classifyUnverifiedRow, which must agree —
 // two independent 250s drifting apart would classify the same row differently
 // depending on which path reached it.
-const SPAN_ARTEFACT_MAX_LINES = 250;
 
 // The CCN the gate blocks on, named so the classification and the FAIL message
 // cannot disagree about which rows carry a verdict.
-const CCN_BLOCK_THRESHOLD = 10;
 
 // How far below a row's reported start findFunctionBody will search for the body.
 // Must exceed SPAN_ARTEFACT_MAX_LINES: a row whose real body sits well inside the
 // span it claims has to be findable, or the rescue window and the artefact
 // threshold would disagree about the same row.
-const RESCUE_WINDOW_LINES = 400;
 
 /**
  * Which population a file belongs to, in TEST order.

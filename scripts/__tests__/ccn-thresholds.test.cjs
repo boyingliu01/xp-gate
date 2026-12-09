@@ -1,0 +1,51 @@
+/**
+ * @test REQ-927 The CCN thresholds have ONE definition, and its invariant holds.
+ * @intent `ccn-report.cjs` decides which rows carry a verdict and `ccn-verify.cjs`
+ *         checks those verdicts. Both carried their own copies of all three
+ *         constants, each commented with the same warning:
+ *
+ *             Shared by verifyRowCcn and classifyUnverifiedRow, which must agree —
+ *             two independent 250s drifting apart would classify the same row
+ *             differently depending on which path reached it.
+ *
+ *         The comment was accurate and was the whole problem: it named a failure
+ *         it could not prevent. "Must agree" in prose is not a mechanism.
+ *
+ *         The constants now have one definition and two importers, so `require`
+ *         identity is the guarantee. What still needs asserting is the
+ *         RELATIONSHIP between them, which used to be another comment: the rescue
+ *         window must exceed the artefact span, or it cannot reach the body of a
+ *         row whose span is an artefact.
+ * @covers AC-927-05, AC-927-06, AC-927-07
+ */
+const path = require('node:path');
+const fs = require('node:fs');
+
+const THRESHOLDS = path.join(__dirname, '..', 'ccn-thresholds.cjs');
+const { SPAN_ARTEFACT_MAX_LINES, CCN_BLOCK_THRESHOLD, RESCUE_WINDOW_LINES } = require(THRESHOLDS);
+
+describe('#927 the CCN thresholds are defined once', () => {
+  it('AC-927-05: the rescue window exceeds the artefact span', () => {
+    // The relationship that used to live only in a comment.
+    expect(RESCUE_WINDOW_LINES).toBeGreaterThan(SPAN_ARTEFACT_MAX_LINES);
+  });
+
+  it('AC-927-06: neither consumer defines its own copy', () => {
+    // The guard against regression: writing the literal back into either script
+    // is how the original duplication appeared.
+    for (const name of ['ccn-report.cjs', 'ccn-verify.cjs']) {
+      const src = fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
+      for (const symbol of ['SPAN_ARTEFACT_MAX_LINES', 'CCN_BLOCK_THRESHOLD', 'RESCUE_WINDOW_LINES']) {
+        expect(src, `${name} must import ${symbol}, not define it`)
+          .not.toMatch(new RegExp(`^\\s*const\\s+${symbol}\\s*=`, 'm'));
+      }
+    }
+  })
+
+  it('AC-927-07: the module still exports the three values, so the guard cannot pass vacuously', () => {
+    // Without this, deleting the constants would satisfy AC-927-06.
+    expect(CCN_BLOCK_THRESHOLD).toBe(10);
+    expect(SPAN_ARTEFACT_MAX_LINES).toBe(250);
+    expect(RESCUE_WINDOW_LINES).toBe(400);
+  })
+})
