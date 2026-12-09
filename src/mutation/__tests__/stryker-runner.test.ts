@@ -1,7 +1,15 @@
 /**
- * @test REQ-MUT-004 Stryker mutation runner
+ * @test REQ-MUT-004 Stryker mutation runner; #929 Stryker 9 report schema
  * @intent Verify StrykerRunner registration, availability checks, Stryker report parsing,
- *         timeout handling, spawn errors, and per-file breakdown
+ *         timeout handling, spawn errors, and per-file breakdown.
+ *
+ *         #929: Stryker 9 dropped every aggregate counter in favour of
+ *         `files[path].mutants[]`. The parser probed the old top-level fields with
+ *         `asNumber`, whose fallback is 0, so the `isNaN` guard could not fire and
+ *         an unreadable report became a perfect-looking zero -- Gate M blocked
+ *         every push on Stryker >= 9. These cases pin both schemas and the
+ *         fail-closed case, so "nothing readable" cannot quietly become "nothing
+ *         survived" again.
  * @covers AC-MUT-004, AC-MUT-006
  */
 
@@ -59,18 +67,60 @@ async function untilClose(): Promise<void> {
 }
 
 
+/**
+ * The one place these fixtures touch the disk.
+ *
+ * Kept to a single call site on purpose: every additional writeFileSync helper
+ * counts as another I/O function the Clean Code gate has to warn about, and the
+ * fixture writers below differ only in what they serialise.
+ */
+function writeFixture(dir: string, name: string, content: string): void {
+  writeFileSync(join(dir, name), content);
+}
+
 /** Write the Stryker config and a report with the given score breakdown. */
 function writeStrykerFixtures(
   dir: string,
   report: { score: number; mutants: number; killed: number; survived: number } | null,
 ): void {
-  writeFileSync(join(dir, 'stryker.prepush.conf.json'), '{}');
+  writeFixture(dir, 'stryker.prepush.conf.json', '{}');
   if (!report) return;
-  writeFileSync(join(dir, '.stryker-report.json'), JSON.stringify({
+  writeFixture(dir, '.stryker-report.json', JSON.stringify({
     mutationScore: report.score,
     nrOfMutants: report.mutants,
     nrOfKilledMutants: report.killed,
     nrOfSurvivedMutants: report.survived,
+  }));
+}
+
+/**
+ * Write a report in the shape Stryker 9 emits (`schemaVersion: "1.0"`).
+ *
+ * Stryker 9 dropped the aggregate counters the older format carried: a report
+ * has only `files[path].mutants[]`, so any reader that looks for a top-level
+ * `mutationScore` finds nothing. Gate M then scored the run 0% and blocked every
+ * push -- a perfect score and a broken one were indistinguishable (#929).
+ */
+function writeStrykerV9Report(dir: string, files: Record<string, string[]>): void {
+  writeFixture(dir, 'stryker.prepush.conf.json', '{}');
+  const filesObj: Record<string, unknown> = {};
+  for (const [path, statuses] of Object.entries(files)) {
+    filesObj[path] = {
+      language: 'typescript',
+      source: '',
+      mutants: statuses.map((status, i) => ({
+        id: String(i),
+        mutatorName: 'StringLiteral',
+        status,
+        location: { start: { line: i + 1, column: 0 }, end: { line: i + 1, column: 1 } },
+      })),
+    };
+  }
+  writeFixture(dir, '.stryker-report.json', JSON.stringify({
+    schemaVersion: '1.0',
+    projectRoot: dir,
+    files: filesObj,
+    testFiles: {},
   }));
 }
 
@@ -379,7 +429,12 @@ describe('StrykerRunner', () => {
       expect(result.report).toBeNull();
     });
 
-    it('should default missing numeric fields to 0 (asNumber fallback)', async () => {
+    it('should return null for a report with no recognisable score field', async () => {
+      // This test used to assert the opposite: an unreadable report was read as
+      // `{mutationScore: 0, nrOfMutants: 0}` because `asNumber` defaults missing
+      // values to 0. That is exactly how Stryker 9's schema change went unnoticed
+      // -- every report parsed as a perfect-looking zero (#929). "Nothing to
+      // read" now stays null so the caller can tell it from "nothing survived".
       const { child: mockChild, fireClose } = makeChildDouble();
       vi.mocked(spawn).mockReturnValue(mockChild);
 
@@ -398,12 +453,7 @@ describe('StrykerRunner', () => {
       fireClose!(0);
       const result = await promise;
 
-      // asNumber defaults non-number values to 0; isNaN(0) is false → report is non-null
-      expect(result.report).not.toBeNull();
-      expect(result.report!.mutationScore).toBe(0);
-      expect(result.report!.nrOfMutants).toBe(0);
-      expect(result.report!.nrOfKilledMutants).toBe(0);
-      expect(result.report!.nrOfSurvivedMutants).toBe(0);
+      expect(result.report).toBeNull();
     });
 
     it('should parse per-file breakdown from files object', async () => {
@@ -450,6 +500,135 @@ describe('StrykerRunner', () => {
       expect(result.report!.files!['src/a.ts'].nrOfSurvivedMutants).toBe(2);
       expect(result.report!.files!['src/b.tsx'].mutationScore).toBe(60);
       expect(result.report!.files!['src/b.tsx'].nrOfMutants).toBe(20);
+    });
+  });
+
+  // ── Stryker 9 report schema (#929) ──────────────────────────────────────────
+
+  // Named so the assertions read as arithmetic rather than as unexplained
+  // literals: each one states the mutant tally it expects.
+  const FOUR_MUTANTS = 4;
+  const TWO_MUTANTS = 2;
+  const MUTANTS_ACROSS_BOTH_FILES = 5;
+  const DETECTED_POOLED = 3;
+  const THREE_OF_FIVE = 60;
+  const TWO_OF_THREE = 66.67;
+  const HALF = 50;
+  // 4 of 5 mutants detected; written as a ratio so the intent is visible.
+  const FOUR_OF_FIVE = (FOUR_MUTANTS / MUTANTS_ACROSS_BOTH_FILES) * 100;
+  // Same 60 s budget every other case in this file uses, named once here.
+  const TIMEOUT_MS = 60000;
+
+  describe('Stryker 9 report schema (schemaVersion 1.0)', () => {
+    /**
+     * Run the runner against a fixture report and return the parsed report.
+     * @param write - fixture writer for the tmpDir
+     */
+    async function runWith(write: (dir: string) => void) {
+      const { child: mockChild, fireClose } = makeChildDouble();
+      vi.mocked(spawn).mockReturnValue(mockChild);
+      write(tmpDir);
+
+      const runner = new StrykerRunner();
+      const promise = runner.run({
+        files: ['src/a.ts'],
+        timeoutMs: TIMEOUT_MS,
+        cwd: tmpDir,
+      });
+
+      await untilClose();
+      fireClose!(0);
+      return (await promise).report;
+    }
+
+    it('should read a Stryker 9 report as a real score, not 0%', async () => {
+      // The regression this test exists for: the old reader probed
+      // `parsed.mutationScore`, found no such field, defaulted it to 0 and
+      // reported a passing mutant set as a failing one.
+      const report = await runWith(dir =>
+        writeStrykerV9Report(dir, {
+          'src/a.ts': ['Killed', 'Killed', 'Killed', 'Killed', 'Survived'],
+        })
+      );
+
+      expect(report).not.toBeNull();
+      expect(report!.nrOfMutants).toBe(MUTANTS_ACROSS_BOTH_FILES);
+      expect(report!.mutationScore).toBe(FOUR_OF_FIVE);
+      expect(report!.nrOfKilledMutants).toBe(FOUR_MUTANTS);
+      expect(report!.nrOfSurvivedMutants).toBe(1);
+    });
+
+    it('should count Timeout as detected and NoCoverage as undetected', async () => {
+      // Stryker's own definitions: detected = Killed + Timeout,
+      // undetected = Survived + NoCoverage, score = detected / (detected + undetected).
+      const report = await runWith(dir =>
+        writeStrykerV9Report(dir, {
+          'src/a.ts': ['Killed', 'Timeout', 'Survived', 'NoCoverage'],
+        })
+      );
+
+      expect(report!.nrOfMutants).toBe(FOUR_MUTANTS);
+      expect(report!.mutationScore).toBe(HALF);
+      expect(report!.nrOfKilledMutants).toBe(TWO_MUTANTS);
+      expect(report!.nrOfSurvivedMutants).toBe(TWO_MUTANTS);
+    });
+
+    it('should exclude CompileError, RuntimeError, Ignored and Pending from the score', async () => {
+      // Upstream keeps invalid/pending mutants out of the denominator. Counting
+      // them would let a file that failed to compile look like partial coverage.
+      const report = await runWith(dir =>
+        writeStrykerV9Report(dir, {
+          'src/a.ts': ['Killed', 'CompileError', 'RuntimeError', 'Ignored', 'Pending'],
+        })
+      );
+
+      expect(report!.nrOfMutants).toBe(1);
+      expect(report!.mutationScore).toBe(100);
+    });
+
+    it('should aggregate the score across several files', async () => {
+      const report = await runWith(dir =>
+        writeStrykerV9Report(dir, {
+          'src/a.ts': ['Killed', 'Killed', 'Survived'],
+          'src/b.ts': ['Killed', 'Survived'],
+        })
+      );
+
+      // a.ts: 2 of 3 detected. b.ts: 1 of 2. Pooled: 3 of 5.
+      const expectedA = TWO_OF_THREE;
+      const expectedB = HALF;
+      const expectedPooled = THREE_OF_FIVE;
+
+      expect(report!.nrOfMutants).toBe(MUTANTS_ACROSS_BOTH_FILES);
+      expect(report!.nrOfKilledMutants).toBe(DETECTED_POOLED);
+      expect(report!.mutationScore).toBe(expectedPooled);
+      expect(report!.files!['src/a.ts'].mutationScore).toBeCloseTo(expectedA, 1);
+      expect(report!.files!['src/b.ts'].mutationScore).toBe(expectedB);
+    });
+
+    it('should report 0% when every mutant is invalid rather than claiming a pass', async () => {
+      const report = await runWith(dir =>
+        writeStrykerV9Report(dir, { 'src/a.ts': ['CompileError', 'RuntimeError'] })
+      );
+
+      expect(report!.nrOfMutants).toBe(0);
+      expect(report!.mutationScore).toBe(0);
+    });
+
+    it('should return null for a report that matches neither schema', async () => {
+      // Silently reading an unknown shape as 0% is what made #929 survive:
+      // "nothing readable" must stay distinguishable from "nothing survived".
+      const report = await runWith(dir => {
+        writeFixture(dir, 'stryker.prepush.conf.json', '{}');
+        writeFixture(dir, '.stryker-report.json', JSON.stringify({ foo: 'bar' }));
+      });
+
+      expect(report).toBeNull();
+    });
+
+    it('should return null for a schema-1.0 report with an empty files object', async () => {
+      const report = await runWith(dir => writeStrykerV9Report(dir, {}));
+      expect(report).toBeNull();
     });
   });
 });
