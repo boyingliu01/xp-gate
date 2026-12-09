@@ -360,6 +360,14 @@ JSON
   # which would make every assertion below vacuous. Copy it, then assert below that
   # the refusal did not happen.
   cp "$BATS_TEST_DIRNAME/../lib/file-classifier.sh" "$work/githooks/lib/file-classifier.sh"
+  # ...and its LOADER. Gate 3 resolves the classifier through
+  # `xp_gate_require_lib`, which is defined in require-lib.sh; copying only the
+  # classifier leaves that function undefined, so the arm takes the
+  # `if ! XP_FC_LIB=$(...)` branch, prints "refusing to grade an unknown
+  # population", and the precondition below catches it. Measured 2026-12-09: the
+  # guard worked exactly as intended -- it stopped a vacuous pass -- it was the
+  # fixture that was one file short.
+  cp "$BATS_TEST_DIRNAME/../lib/require-lib.sh" "$work/githooks/lib/require-lib.sh"
 
   run bash -c "
     cd '$work' || exit 9
