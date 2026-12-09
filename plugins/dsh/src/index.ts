@@ -26,6 +26,7 @@ import { seatsFromSettings } from "./delphi-settings.js"
 import type { ReviewOutcome } from "./delphi-run.js"
 import { formatOutcome, runReview } from "./delphi-run.js"
 import { buildEvidence } from "./evidence.js"
+import { resolveEvidenceDir } from "./evidence-target.js"
 import type { EvidenceFinding } from "./evidence.js"
 import { readGitContext } from "./git-context.js"
 import { delphiGuardDecision, isCheckablePath, isEditTool } from "./hooks.js"
@@ -209,6 +210,7 @@ async function writeWalkthroughEvidence(
   cfg: ResolvedDelphiConfig,
   outcome: ReviewOutcome,
   reviewedPaths: readonly string[] | undefined,
+  evidenceDir: string | undefined,
 ): Promise<string> {
   try {
     const lastRound = outcome.rounds[outcome.rounds.length - 1]
@@ -217,7 +219,10 @@ async function writeWalkthroughEvidence(
       model: v.requestedModel,
       resolved: v.resolvedModel ?? "",
     }))
-    const git = readGitContext(cwd)
+    // Gate MW 在“正在推送的那个树”里找证据，所以 head/branch 与写入目录必须同源。
+    // 会话 cwd 是创建时快照，agent 切到 worktree 后不会变（见 evidence-target.ts）。
+    const outDir = resolveEvidenceDir(evidenceDir, cwd)
+    const git = readGitContext(outDir)
     const evidence = buildEvidence({
       head: git.head,
       branch: git.branch,
@@ -229,7 +234,7 @@ async function writeWalkthroughEvidence(
       findings: ledgerForEvidence(outcome),
       reviewedPaths,
     })
-    const target = join(cwd, EVIDENCE_FILE)
+    const target = join(outDir, EVIDENCE_FILE)
     await writeFile(target, `${JSON.stringify(evidence, null, 2)}\n`, "utf8")
     return `\nEvidence: ${EVIDENCE_FILE} written for ${evidence.commit.slice(0, 8)}.`
   } catch (error) {
@@ -247,6 +252,7 @@ interface ReviewRequest {
   readonly writeEvidence: boolean
   /** Paths this review read; required for Gate MW coverage (#902). */
   readonly reviewedPaths: readonly string[] | undefined
+  readonly evidenceDir: string | undefined
   /** Seats from the settings page; empty means "read .delphi-config.json". */
   readonly settings: DelphiSettingsLayer | undefined
 }
@@ -383,12 +389,12 @@ export function formatPluginFooter(provider: string, described: string): string 
 }
 
 async function runDelphiReview(subject: string, request: ReviewRequest): Promise<string> {
-  const { addressed, cwd, resolveApiKey, signal, writeEvidence, reviewedPaths } = request
+  const { addressed, cwd, resolveApiKey, signal, writeEvidence, reviewedPaths, evidenceDir } = request
   try {
     const { options, provider, described, cfg } = await reviewOptions(request, resolveApiKey)
     const outcome = await runReview(options, subject, addressed, signal)
     const suffix = writeEvidence && cfg !== undefined
-      ? await writeWalkthroughEvidence(cwd, cfg, outcome, reviewedPaths)
+      ? await writeWalkthroughEvidence(cwd, cfg, outcome, reviewedPaths, evidenceDir)
       : ""
     return `${formatOutcome(outcome)}\n\n${formatPluginFooter(provider, described)}${suffix}`
   } catch (e) {
@@ -414,6 +420,12 @@ const WRITE_EVIDENCE_PARAM = {
   type: "boolean",
   description:
     "Write .code-walkthrough-result.json for the Gate MW pre-push check. Off by default because it is a file side effect; requires an APPROVED review.",
+} as const
+
+const EVIDENCE_DIR_PARAM = {
+  type: "string",
+  description:
+    "Directory to write .code-walkthrough-result.json into, and whose HEAD/branch the evidence is stamped with. Absolute, or relative to the session cwd. Supply this whenever the review runs in a worktree other than the session's start directory: the DSH session cwd is creation-time metadata and does not follow a later cd, so the evidence would otherwise land in (and be stamped by) the wrong tree, and Gate MW rejects it with `branch does not match the current branch`.",
 } as const
 
 const REVIEWED_PATHS_PARAM = {
@@ -450,6 +462,7 @@ function delphiReviewTool(resolveApiKey: ApiKeyResolver, settings: DelphiSetting
       },
       writeEvidence: WRITE_EVIDENCE_PARAM,
       reviewedPaths: REVIEWED_PATHS_PARAM,
+      evidenceDir: EVIDENCE_DIR_PARAM,
     },
     output: {
       schema: { type: "string" },
@@ -466,6 +479,7 @@ function delphiReviewTool(resolveApiKey: ApiKeyResolver, settings: DelphiSetting
         signal: exec.signal,
         writeEvidence: args.writeEvidence ?? false,
         reviewedPaths: args.reviewedPaths,
+        evidenceDir: args.evidenceDir,
         settings,
       })
     },

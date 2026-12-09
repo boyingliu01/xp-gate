@@ -19,7 +19,7 @@
  * aborts the tool call, which is a worse failure than letting an edit through.
  */
 
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, isAbsolute, join, resolve } from "node:path"
 
 /**
@@ -49,7 +49,13 @@ import { dirname, isAbsolute, join, resolve } from "node:path"
  * stands between a model and the code until that review actually returns
  * APPROVED, which is the behaviour it was built to enforce.
  */
-const UNGATED_TOOLS: ReadonlySet<string> = new Set([
+/**
+ * The exemption list, before validation.
+ *
+ * An entry here means "this tool cannot modify the workspace, so the design-review
+ * guard has nothing to say about it". Everything else is treated as writable.
+ */
+const RAW_UNGATED: readonly string[] = [
   "read",
   "read_image",
   "grep",
@@ -68,7 +74,92 @@ const UNGATED_TOOLS: ReadonlySet<string> = new Set([
   // cannot be satisfied in a sprint that has state but no recorded verdict.
   "delphi-review",
   "sprint",
-])
+  // #915: a skill LOAD is not a code change, and MCP tooling reports on
+  // external services the guard has no opinion about. Denying them widened a
+  // design-review guard into "the session is unusable": the escape hatch a
+  // caught operator reaches for first is the one this list must not close.
+  // The `bash` hole stays closed, because `bash` is not on this list and the
+  // "unrecognised means writable" rule still applies to it.
+  "skill",
+  "mcp_connector_status",
+]
+
+/**
+ * Sentinel for any input that is not a string.
+ *
+ * Contains a NUL, so no tool can be named it, and `assertCanonical` refuses any
+ * registry entry equal to it. Under I1 that makes every non-string input gated.
+ */
+const SENTINEL = "\u0000unrecognised"
+
+/**
+ * Refuse a registry entry that is not already canonical.
+ *
+ * #915 R0: "safe by construction" is only true if the construction is checked.
+ * An entry with a capital, a namespace separator, or a duplicate would silently
+ * widen what the guard exempts -- exactly the class of bug revision 1 of the
+ * design shipped. Failing at MODULE LOAD turns a subtle runtime hole into a
+ * startup error that no test can miss.
+ *
+ * @param name the entry as written
+ * @returns the same entry, when it is already canonical
+ */
+function assertCanonical(name: string): string {
+  if (typeof name !== "string" || name.length === 0) throw new Error("ungated entry must be a non-empty string")
+  if (name !== name.trim()) throw new Error(`ungated entry has surrounding whitespace: ${JSON.stringify(name)}`)
+  if (name !== name.toLowerCase()) throw new Error(`ungated entry must be lower-case: ${name}`)
+  if (name.includes("/")) throw new Error(`ungated entry must not be namespaced: ${name}`)
+  if (name === SENTINEL) throw new Error("ungated entry must not be the non-string sentinel")
+  return name
+}
+
+/**
+ * The canonical exemption registry: validated, frozen, sorted, de-duplicated.
+ *
+ * Sorted and de-duplicated so {@link ungatedToolNames} can return it directly
+ * without a second copy that could drift.
+ */
+const UNGATED_TOOLS: readonly string[] = Object.freeze(
+  [...new Set(RAW_UNGATED.map(assertCanonical))].sort(),
+)
+
+/**
+ * Fold a tool name to its canonical form. The ONLY normaliser.
+ *
+ * ASCII-only on purpose. `String#toLowerCase()` is locale-sensitive for a few
+ * code points (the Turkish dotless i), while I2 is stated in ASCII terms -- if
+ * the fold were locale-dependent the invariant and the code would disagree, which
+ * is exactly the mistake revision 3 made with I3.
+ *
+ * A non-string returns {@link SENTINEL} rather than being coerced: `String(["bash"])`
+ * is `"bash"`, and that coercion was revision 1's bypass.
+ *
+ * @param name the tool name as the host reported it
+ * @returns the canonical form, or the sentinel for a non-string
+ */
+function canonical(name: unknown): string {
+  if (typeof name !== "string") return SENTINEL
+  return name
+    .replace(/^[\u0020\u0009]+|[\u0020\u0009]+$/g, "")
+    .replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32))
+}
+
+/**
+ * The effective exemption set, as data.
+ *
+ * For `xp-gate doctor` and for diagnosis: a user who was denied cannot otherwise
+ * tell whether their tool was exempted, misspelled, or never reached the guard.
+ * Deliberately NOT inlined in denial messages -- see the design's D2.
+ *
+ * @returns the frozen canonical registry
+ */
+export function ungatedToolNames(): readonly string[] {
+  // A COPY, not the array itself. `Object.freeze` stops a write in strict mode,
+  // but a caller that casts (`as string[]`) or runs in a sloppy-mode consumer
+  // would still be pushing into the very list the guard reads -- and a widened
+  // exemption list is a security change. A copy cannot be reached that way.
+  return [...UNGATED_TOOLS]
+}
 
 /** Where Sprint Flow records the review verdict. */
 const SPRINT_STATE_DIR = ".sprint-state"
@@ -171,8 +262,10 @@ export function isEditTool(name: string): boolean {
  * for its call sites even though an exempt tool such as `delphi-review` can
  * write — see {@link UNGATED_TOOLS} for why membership is not "cannot write".
  */
-export function mayModifyFiles(name: string): boolean {
-  return !UNGATED_TOOLS.has(name)
+export function mayModifyFiles(name: unknown): boolean {
+  // I1: exempt iff the canonical form is a registry entry. Everything else --
+  // including every namespaced name (I3) and every non-string (I4) -- is gated.
+  return !UNGATED_TOOLS.includes(canonical(name))
 }
 
 /**
@@ -187,6 +280,88 @@ export function isCheckablePath(path: string): boolean {
   const dot = lowered.lastIndexOf(".")
   if (dot < 0) return false
   return CHECKABLE_EXTENSIONS.has(lowered.slice(dot))
+}
+
+/**
+ * How long a sprint may sit untouched before the guard stands down.
+ *
+ * A sprint is an active work unit. Two weeks without a state write is not "in
+ * progress" -- it is abandoned, or it was a test/demo that nobody cleaned up.
+ * The number is deliberately generous: being wrong LOW is harmless (the guard
+ * keeps guarding), while being wrong HIGH is the outage #915 reports.
+ */
+const STALE_SPRINT_DAYS = 14
+
+/** Milliseconds in one day, for the age arithmetic. */
+const MS_PER_DAY = 24 * 60 * 60 * 1000
+
+/**
+ * The action that ALWAYS works, printed with every denial.
+ *
+ * #915: the old message said only "run delphi-review", which is not always the
+ * escape -- and in the reported deadlock nothing at all could be run. A denial
+ * that names no workable exit converts a guard into an outage, so the one
+ * escape that needs no tools is stated every time.
+ */
+const ESCAPE_HATCH =
+  "To unblock without the review: delete .sprint-state/ (gitignored; it is tool " +
+  "state, not project data)."
+
+/**
+ * A denial message for the "no verdict" case.
+ *
+ * Split out so the wording has one home; the escape hatch is part of the
+ * contract a reader depends on, not decoration.
+ *
+ * @param _toolName the refused tool, kept for future per-tool wording
+ * @returns the message shown to the caller
+ */
+function denialReason(_toolName: string): string {
+  return (
+    "delphi-review has not run for this sprint. Complete the Phase 2 delphi-review " +
+    `before modifying code, then retry. ${ESCAPE_HATCH}`
+  )
+}
+
+/**
+ * Age of the sprint state in days, or null when it cannot be measured.
+ *
+ * Measured from `sprint-state.json`'s mtime rather than a recorded timestamp on
+ * purpose: a sprint that only ever wrote `started_at` and then sat idle has no
+ * "last touched" field, and the file mtime is the honest answer. Null rather
+ * than 0 when unreadable -- an unmeasurable age must not look like a fresh
+ * sprint, and it must not look stale either.
+ *
+ * @param root the directory holding `.sprint-state`
+ * @returns age in days, or null
+ */
+function sprintAgeDays(root: string): number | null {
+  const stateFile = join(root, SPRINT_STATE_DIR, "sprint-state.json")
+  try {
+    return (Date.now() - statSync(stateFile).mtimeMs) / MS_PER_DAY
+  } catch {
+    return null
+  }
+}
+
+/**
+ * A notice when the guard has stood down for a stale sprint, or "".
+ *
+ * Advisory, never a denial: the caller prints it so a reader knows the guard is
+ * NOT protecting them right now. Silence here would make an abandoned sprint
+ * and a protected one look identical from the outside, which is the same
+ * "absence of a verdict scored as a pass" shape this file keeps fixing.
+ *
+ * @param root the directory holding `.sprint-state`
+ * @returns a one-line notice, or "" when the sprint is fresh or absent
+ */
+export function sprintStaleness(root: string): string {
+  const age = sprintAgeDays(root)
+  if (age === null || age <= STALE_SPRINT_DAYS) return ""
+  return (
+    `sprint state is stale (${Math.floor(age)} days since it last changed); ` +
+    "the design-review guard is NOT enforcing for this sprint"
+  )
 }
 
 /** Read the recorded verdict, or a reason it cannot be read. */
@@ -221,14 +396,17 @@ export function delphiGuardDecision(
   const stateRoot = guardRoot(root, target)
   if (!existsSync(join(stateRoot, SPRINT_STATE_DIR))) return undefined
 
+  // #915: an abandoned sprint must not seal the project for ever. The guard
+  // exists to stop SKIPPING the review; it is not a permanent lock. #865 gave
+  // the pre-commit side this same reasoning (a zombie sprint is a SKIP, not a
+  // DENY); the session side never learned it, so a sprint paused on `wait_uat`
+  // a year ago still jailed every write.
+  const age = sprintAgeDays(stateRoot)
+  if (age !== null && age > STALE_SPRINT_DAYS) return undefined
+
   const verdictFile = join(stateRoot, SPRINT_STATE_DIR, VERDICT_FILE)
   if (!existsSync(verdictFile)) {
-    return {
-      kind: "deny",
-      reason:
-        "delphi-review has not run for this sprint. Complete the Phase 2 delphi-review " +
-        "before modifying code, then retry.",
-    }
+    return { kind: "deny", reason: denialReason("delphiGuardDecision") }
   }
 
   const { verdict, unreadable } = readVerdict(stateRoot)
@@ -243,7 +421,8 @@ export function delphiGuardDecision(
       kind: "deny",
       reason:
         `delphi-review verdict is "${verdict || "(missing)"}", not APPROVED. ` +
-        "Address the findings and re-run delphi-review, then retry.",
+        "Address the findings and re-run delphi-review, then retry. " +
+        ESCAPE_HATCH,
     }
   }
   return undefined
