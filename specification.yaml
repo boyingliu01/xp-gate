@@ -9255,3 +9255,20 @@ specification:
         - id: AC-928-16
           criteria: shell 侧 rank 与共享契约一致
           test_type: integration
+
+    # ============================================================
+    # REQ-930: xp-gate 自身的检测不进发布包
+    # ============================================================
+    - id: REQ-930
+      description: 只对 xp-gate 自身有意义的维护工具（重复扫描、协议迁移扫描）不得出现在发布给消费项目的 npm 包中（issue #930）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-930-01
+          criteria: 自用工具与 docs/ 不出现在实际打包产物中
+          test_type: integration
+        - id: AC-930-02
+          criteria: 守卫不空转——打包产物必须包含 bin/ 与 lib/（反向判据）
+          test_type: integration
+        - id: AC-930-03
+          criteria: 门禁判定协议本身必须随包发布，因为消费方同样需要它（反向判据）
+          test_type: integration
