@@ -5,7 +5,7 @@
  *
  * Reuses common.ts infrastructure (isToolAvailable, runTool).
  */
-import { isHealthy, partitionIssues, verdictLine } from './python-health-verdict';
+import { exitStatusFor, isHealthy, partitionIssues, verdictLine } from './python-health-verdict';
 import {
   isToolAvailable, runTool,
 } from './common';
@@ -624,5 +624,7 @@ if (process.argv.includes('--run')) {
 
   console.log(verdictLine(result.healthy));
 
-  process.exit(result.healthy ? 0 : 1);
+  // #921: the exit status is its own decision, not `healthy ? 0 : 1`. A
+  // project with no Python has nothing for this gate to be wrong about.
+  process.exit(exitStatusFor(result));
 }

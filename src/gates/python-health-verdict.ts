@@ -55,6 +55,31 @@ export function isHealthy(
 }
 
 /**
+ * The process exit status for a health result.
+ *
+ * Split from `healthy` because "not healthy" bundles two different things, and
+ * only one of them is a failure about the PROJECT (#921):
+ *
+ *   no Python signal at all   -> "not applicable": nothing to check, exit 0
+ *   Python present, broken    -> a real finding, exit 1
+ *   Python present, fine      -> exit 0
+ *
+ * `healthy` must stay false for every non-healthy state -- that is #792's rule,
+ * and it is what stops an exhausted walk from being reported as clean. But a
+ * batch of mixed-language repositories reported 40 failing Python gates for
+ * projects containing no Python at all, because the exit code read `healthy`.
+ *
+ * @param result the computed health result
+ * @returns 0 when there is nothing wrong with this project, 1 when there is
+ */
+export function exitStatusFor(result: { healthy: boolean; toolProbesRan: boolean }): number {
+  if (result.healthy) return 0;
+  // Tools are probed only when the project showed a Python signal, so "never
+  // probed" means "not a Python project" -- not applicable, and not a failure.
+  return result.toolProbesRan ? 1 : 0;
+}
+
+/**
  * The concluding line, chosen so it never claims a measurement that did not happen.
  *
  * Kept beside `isHealthy` because the two now have to agree: a verdict of "not

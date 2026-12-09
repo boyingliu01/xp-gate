@@ -9110,3 +9110,26 @@ specification:
         - id: AC-919-16
           criteria: diff 作用域仍扫描暂存区（反向判据）
           test_type: unit
+
+    # ============================================================
+    # REQ-921: 没有 Python 的项目不是 Python 门禁的失败
+    # ============================================================
+    - id: REQ-921
+      description: python-health 的退出码必须区分「不适用」与「环境有问题」；无 Python 信号时 exit 0（issue #921）
+      priority: high
+      acceptance_criteria:
+        - id: AC-921-01
+          criteria: 深层目录且无 Python 文件时不报 healthy（#792 约束保持）
+          test_type: unit
+        - id: AC-921-02
+          criteria: 同一情形也不是失败——退出码为 0
+          test_type: unit
+        - id: AC-921-03
+          criteria: 浅层无 Python 项目结果相同（目录深度不得决定判定）
+          test_type: unit
+        - id: AC-921-04
+          criteria: 真实的 Python 环境问题仍退出 1（反向判据）
+          test_type: unit
+        - id: AC-921-05
+          criteria: "「不适用」的措辞不得读成通过"
+          test_type: unit

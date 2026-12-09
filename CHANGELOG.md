@@ -1,5 +1,47 @@
 # Changelog
 
+## [0.41.110.0] - 2026-12-09
+
+**修复 #921：没有 Python 的项目不再被 Python 门禁判为失败。**
+
+### 现象（issue 报告于 0.41.91）
+
+零 Python 文件的项目，只要有一个深度 ≥4 的目录，`python-health` 就退出 1：
+
+```
+mkdir -p /tmp/d6/a/b/c/d/e && cd /tmp/d6 && echo x > a/b/c/d/e/note.txt
+xp-gate check python-health .     # ❌ exit 1
+```
+
+### 报告部分已在 #910 修掉，退出码没有
+
+本会话早先的 #910 已让措辞变成 `⏭️ not applicable`（不再谎称 healthy），
+但 `process.exit(result.healthy ? 0 : 1)` 仍返回 1 —— 而 `check` 的**退出码就是判定**。
+对 47 个混合语言仓库批量出报告时，约 40 个不含 Python 的项目会显示为 Python 门禁失败。
+
+### 根因：`healthy` 把两类完全不同的事捆绑在一起
+
+| 情形 | 应为 |
+|---|---|
+| 项目里没有 Python | **不适用** → exit 0 |
+| 有 Python，环境正常 | 健康 → exit 0 |
+| 有 Python，环境有问题 | 真实发现 → exit 1 |
+
+`healthy` 必须对所有非健康状态为 `false`（这是 #792 的规则，防止"遍历预算耗尽"被报成干净）。
+但**退出码不该读 `healthy`**，它要读的是"这个项目有没有问题"。
+
+### 修法
+
+新增 `exitStatusFor()`：`healthy` 为 false 时，再问一句 `toolProbesRan`——
+工具只在项目显示出 Python 信号时才会被探测，所以"从未探测"即"不是 Python 项目"。
+
+### 验证
+
+- 5 条 AC，修复前 3 红
+- 实测三态：深层零 Python → 0 / 浅层零 Python → 0 / 真实 Python 项目 → 0；
+  `exitStatusFor({healthy:false, toolProbesRan:true})` → 1（反向判据）
+- 全量 gates 测试 183 passed
+
 ## [0.41.109.0] - 2026-12-09
 
 **修复 #926（P0）：`--all` 只枚举源码扩展名，导致 Gate 7/8/10 在干净树上系统性假绿。**
