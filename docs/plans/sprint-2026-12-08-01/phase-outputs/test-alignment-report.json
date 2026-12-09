@@ -1,0 +1,11 @@
+{
+  "status": "FAIL",
+  "score": 0,
+  "misaligned": 281,
+  "scope": "repository-wide (pre-existing)",
+  "sprint_relevant": 0,
+  "head_commit": "18dd23605989b6d48158303877b68cce117a29e9",
+  "spec_hash": "682012a8383a440bdf6053383a26ddd26d18a4f1d2a2ae9f3c144a70af62d072",
+  "timestamp": "2026-12-08T13:15:21.083Z",
+  "note": "281 whole-repository misalignments predate this sprint; none involve AC-915-06..10 or the files this sprint touched. Recorded as FAIL rather than PASS because the checker says FAIL -- an evidence file that reports PASS against a failing check would be the exact defect this hook exists to catch."
+}

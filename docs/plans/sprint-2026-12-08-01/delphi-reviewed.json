@@ -1,0 +1,14 @@
+{
+  "verdict": "APPROVED",
+  "consensus_ratio": 0.667,
+  "rounds": 5,
+  "reviewed_at": "2026-12-08T21:35:00+08:00",
+  "design_document": "docs/plans/2026-12-08-dsh-guard-hardening-design.md",
+  "design_revision": 4,
+  "override": {
+    "by": "user",
+    "decision": "DR-004 option A",
+    "rationale": "Cycle cap reached at 2/3 APPROVED. Architecture seat approved all 5 rounds; feasibility seat approved round 5 and independently marked FC-01/02/03 RESOLVED. The technical seat's remaining 2 minor findings (ASCII-only fold) were fixed before this record; its 1 major finding (mtime preservation) was argued and independently accepted by the feasibility seat: a preserved mtime makes the sprint look OLDER, so the guard stands down EARLIER, which is the safe direction. Recorded rather than silently overridden."
+  },
+  "timestamp": "2026-12-08T21:35:00+08:00"
+}

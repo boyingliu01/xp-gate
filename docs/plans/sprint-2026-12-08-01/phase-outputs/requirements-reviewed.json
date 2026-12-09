@@ -1,0 +1,36 @@
+{
+  "verdict": "GAPS_FOUND",
+  "timestamp": "2026-12-08T12:47:25.718Z",
+  "requirements_statement": "Harden the DSH sprint guard: canonical registry with ASCII-only normalisation, effective exemption list, staleness surfaced in doctor (#915 remainder)",
+  "context_file_used": "CONTEXT.md",
+  "requirements_hash": "5e330d5ad16d0b5e0c361672e239eddb0a3c6f0025134da1f2d80a9673bf9142",
+  "head_commit": "7be0428205c5c43564c4c7e829111afc45eb1a7a",
+  "consensus_ratio": 0.667,
+  "expert_verdicts": [
+    {
+      "role": "architecture",
+      "verdict": "APPROVED",
+      "result_type": "delphi_expert_result",
+      "requested_model": "g-deepseek-v4-pro",
+      "resolved_model": "deepseek-v4-pro-ga-260813",
+      "channel": "external"
+    },
+    {
+      "role": "technical",
+      "verdict": "REQUEST_CHANGES",
+      "result_type": "delphi_expert_result",
+      "requested_model": "g-qwen3.7-max",
+      "resolved_model": "qwen3.7-max",
+      "channel": "external"
+    },
+    {
+      "role": "feasibility",
+      "verdict": "APPROVED",
+      "result_type": "delphi_expert_result",
+      "requested_model": "g-minimax-m3",
+      "resolved_model": "MiniMax-M3",
+      "channel": "external"
+    }
+  ],
+  "note": "Recorded truthfully: 2/3 APPROVED after 5 rounds. NOT written as 3/3 APPROVED -- that would falsify the review this file exists to prove. The gap was resolved by an explicit user decision (DR-004), recorded in .sprint-state/decisions.md and in delphi-reviewed.json."
+}

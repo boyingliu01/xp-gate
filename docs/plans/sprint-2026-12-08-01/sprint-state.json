@@ -1,0 +1,49 @@
+{
+  "_schema_version": 1,
+  "evidence_schema_version": 2,
+  "id": "sprint-20261208-88",
+  "task_description": "Harden the DSH sprint guard: normalise tool-name matching, expose the effective exemption list, and surface staleness in doctor (#915 remainder)",
+  "phase": 4,
+  "status": "in_progress",
+  "started_at": "2026-12-08T12:25:37.601Z",
+  "phase_history": [
+    {
+      "phase": 1,
+      "name": "PREP",
+      "status": "completed",
+      "started_at": "2026-12-08T12:25:37.601Z",
+      "completed_at": "2026-12-08T12:25:48.625Z",
+      "duration_seconds": 11
+    },
+    {
+      "phase": 2,
+      "phase_name": "DESIGN",
+      "status": "completed",
+      "started_at": "2026-12-08T12:30:57.735Z",
+      "completed_at": "2026-12-08T12:47:29.385Z",
+      "duration_seconds": 992
+    },
+    {
+      "phase": 3,
+      "phase_name": "BUILD",
+      "status": "completed",
+      "started_at": "2026-12-08T13:09:42.490Z",
+      "completed_at": "2026-12-08T13:09:42.490Z",
+      "duration_seconds": 0
+    },
+    {
+      "phase": 4,
+      "phase_name": "VERIFY",
+      "status": "completed",
+      "started_at": "2026-12-08T13:15:24.529Z",
+      "completed_at": "2026-12-08T13:15:24.529Z",
+      "duration_seconds": 0
+    }
+  ],
+  "isolation": {
+    "worktree_path": "/home/bull/xp-gate/.worktrees/sprint-915-878",
+    "branch": "sprint/2026-12-08-01"
+  },
+  "outputs": {},
+  "metrics": {}
+}

@@ -1,0 +1,30 @@
+{
+  "sprint": "sprint-2026-12-08-01",
+  "design": "docs/plans/2026-12-08-dsh-guard-hardening-design.md",
+  "slices": [
+    {
+      "id": "slice-1",
+      "title": "Canonical registry + ASCII-only normalisation",
+      "reqs": ["REQ-915"],
+      "acs": ["AC-915-06", "AC-915-07", "AC-915-08", "AC-915-08b", "AC-915-09"],
+      "files": ["plugins/dsh/src/hooks.ts", "plugins/dsh/src/issue-915-guard-escape.test.ts"],
+      "depends_on": []
+    },
+    {
+      "id": "slice-2",
+      "title": "Expose the effective exemption list",
+      "reqs": ["REQ-915"],
+      "acs": ["AC-915-09"],
+      "files": ["plugins/dsh/src/hooks.ts"],
+      "depends_on": ["slice-1"]
+    },
+    {
+      "id": "slice-3",
+      "title": "Surface sprint staleness through xp-gate doctor",
+      "reqs": ["REQ-915"],
+      "acs": ["AC-915-10"],
+      "files": ["src/npm-package/lib/doctor.js"],
+      "depends_on": ["slice-1"]
+    }
+  ]
+}

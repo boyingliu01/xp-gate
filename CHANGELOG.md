@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.41.108.0] - 2026-12-09
+
+**sprint-2026-12-08-01 CLOSE：交付记录与复盘。**
+
+PR #920 已合并（`a04451a6`），发布为 **0.41.107**。
+
+### 这次 sprint 的流程买到了什么
+
+设计被驳回 **10 次（5 轮）**，实现走查又被驳回 2 次，**每一轮都发现了真实问题**，
+其中三轮改变了设计：
+
+| 轮 | 发现 | 若不修复的后果 |
+|---|---|---|
+| 设计 R1 | 丢弃命名空间前缀**不是单射** | `xp-gate/skill` 借到 `skill` 的豁免，任何注册该名的 MCP 服务可绕过守卫 |
+| 设计 R2 | 安全主张只是断言 | 改为 R0 + I1–I4，这才使 R3 可被发现 |
+| 设计 R3 | **I3 与实现自相矛盾** | 一条否认 `canonical` 保留 `/` 的不变式，而函数正保留它 |
+| 走查 1 | 空的 `catch {}` | "检查崩溃"与"sprint 正常"打印出同样的什么都没有 |
+| 走查 2 | 未来时间戳 → 负 age → PASS | 时钟偏移或归档恢复被读成"活跃" |
+| 走查 3 | `throwIfNoEntry: false` 只吞 ENOENT | EACCES 以裸系统错误泄漏（已实测） |
+
+**一个没经过这套流程的设计，会带着 R1 的绕过面上线。**
+
+### 顺带修复的既有缺陷
+
+- `gate-m2-threshold.test.bats`：10 条用例中 9 条**从未验证过它们名字里的行为**（1/10 → 10/10）
+- `adapter-common.test.bats`：断言了一个已被重构的字面量，保证仍在、写法变了（18/18）
+- `delphi-snapshot.test.ts`：main 上就失败的 lint 错误，阻断每个 PR 的 Code Quality
+- `resolveEvidenceDir`：EACCES 泄漏
+
+### 记录的遗留
+
+- **#923** `doctor.js` 的存量 `large-file` 债务让该文件"不可触碰"
+- **#924** BATS 在 CI 与本地红项不一致；main 的 `quality-gates` 连续 5 次 failure
+- **#925** 共享检出被并发会话改写（`.git/config` 变 `bare`、分支被覆盖、stash 连带他人 WIP）
+
+复盘见 `docs/plans/2026-12-09-sprint-2026-12-08-01-retro.md`。
+
+### 验证
+
+```
+npm run test:coverage   4968 passed, 0 failed, coverage 89.85%
+dsh plugin              348 passed
+走查                    3/3 APPROVED, 100%
+```
+
 ## [0.41.107.0] - 2026-12-08
 
 **修复两处既有的 BATS 夹具缺陷——它们让 10 条断言长期为红且原因与断言无关。**
