@@ -9133,3 +9133,23 @@ specification:
         - id: AC-921-05
           criteria: "「不适用」的措辞不得读成通过"
           test_type: unit
+
+    # ============================================================
+    # REQ-922: 配置里无人读取的键必须被报告
+    # ============================================================
+    - id: REQ-922
+      description: .principlesrc 中规则不认识的键或规则 ID 必须警告「未生效」，合法配置保持静默（issue #922）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-922-01
+          criteria: 规则块内无规则读取的键被点名警告
+          test_type: unit
+        - id: AC-922-02
+          criteria: 警告说明该键「未生效」，而不只是「未知」
+          test_type: unit
+        - id: AC-922-03
+          criteria: 完全合法的配置不产生任何警告（反向判据）
+          test_type: unit
+        - id: AC-922-04
+          criteria: 不存在的规则 ID 同样被报告
+          test_type: unit

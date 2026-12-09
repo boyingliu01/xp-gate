@@ -366,6 +366,7 @@ function mergeGroup<T extends Record<string, RuleConfig>>(
 ): T {
   const result = { ...defaults };
   if (!isPlainObject(user)) return result;
+  reportUnknownRuleIds(defaults, user);
 
   for (const ruleId of Object.keys(defaults)) {
     const override = user[ruleId];
@@ -378,6 +379,28 @@ function mergeGroup<T extends Record<string, RuleConfig>>(
     );
   }
   return result;
+}
+
+/**
+ * Warn about rule blocks whose id matches no rule (#922).
+ *
+ * This loop only ever visits `Object.keys(defaults)`, so a misspelled rule id
+ * (`magic-number` for `magic-numbers`) produced a whole block that was parsed,
+ * validated and then dropped. The gateway consequence is the one #922 reports:
+ * the project believes it tightened a threshold, the gate enforces the default,
+ * and nothing anywhere says the two disagree.
+ *
+ * @param defaults the rule set this engine actually has
+ * @param user the rule blocks the config file asked for
+ */
+function reportUnknownRuleIds(
+  defaults: Record<string, RuleConfig>,
+  user: Record<string, Partial<RuleConfig>>,
+): void {
+  for (const ruleId of Object.keys(user)) {
+    if (ruleId in defaults) continue;
+    warn(`.principlesrc: no rule named "${ruleId}" — that block was NOT applied`);
+  }
 }
 
 /**
@@ -475,7 +498,45 @@ function mergeRule(
     warn(`rules.${ruleId}.enabled must be a boolean — keeping default`);
   }
 
+  reportUnknownRuleKeys(ruleId, override);
   return merged;
+}
+
+/**
+ * Keys a rule block may carry. `enabled` plus every guarded category.
+ *
+ * Derived from the same table `mergeRule` iterates, so a new category is
+ * recognised here automatically -- a hand-kept second list would report the
+ * engine's OWN keys as unknown.
+ */
+function knownRuleKeys(): Set<string> {
+  return new Set<string>(['enabled', ...valueGuards().map(([key]) => key)]);
+}
+
+/**
+ * Warn about keys inside a rule block that nothing reads (#922).
+ *
+ * This is the exact shape the issue reports. A project wrote
+ *
+ *     { "rules": { "clean-code": { "magic-numbers": { "excludePaths": ["a.ts"] } } } }
+ *
+ * -- the spelling a comment in `analyzer.ts` suggested -- and got
+ * `✓ No violations found`. Forty-eight violations were real. Removing the file
+ * and re-measuring was what revealed it.
+ *
+ * Reported, not rejected: an older engine reading a newer config must keep
+ * working. What it must not do is leave the operator believing the key took
+ * effect.
+ *
+ * @param ruleId the rule whose block is being merged
+ * @param override the block as written in the config file
+ */
+function reportUnknownRuleKeys(ruleId: string, override: Partial<RuleConfig>): void {
+  const known = knownRuleKeys();
+  for (const key of Object.keys(override)) {
+    if (known.has(key)) continue;
+    warn(`rules.${ruleId}.${key} is not a key this rule reads — it was NOT applied`);
+  }
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

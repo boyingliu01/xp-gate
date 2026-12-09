@@ -1,5 +1,52 @@
 # Changelog
 
+## [0.41.111.0] - 2026-12-09
+
+**修复 #922：`.principlesrc` 里规则不认识的键被静默忽略，导致门禁假绿。**
+
+### 实测（issue 报告的原始场景）
+
+```bash
+echo '{"rules":{"clean-code":{"magic-numbers":{"excludePaths":["a.ts"]}}}}' > .principlesrc
+xp-gate principles a.ts
+#   修复前: line 1: Potential magic number detected: 4242.   ← 什么提示都没有
+#   修复后: ⚠️  rules.magic-numbers.excludePaths is not a key this rule reads — it was NOT applied
+#           line 1: Potential magic number detected: 4242.
+```
+
+issue 报告者在真实项目上踩到：写了 `excludePaths`（`analyzer.ts` 注释里提到过这个键），
+`xp-gate principles src` 输出 `✓ No violations found`，据此报告"Gate 4 已清零"——
+**实际是 48 条违规**。
+
+### 为什么比"没有配置文件"更糟
+
+没有配置文件时，用户知道自己没配置。
+配置了但没生效时，用户以为**自己改过门禁行为**，而门禁按默认规则判定——
+这是"配置存在、执行存在、两者没连上"的又一实例。
+
+### 两处静默丢弃
+
+| 位置 | 问题 |
+|---|---|
+| `mergeRule` | 只处理已知键，其余静默丢弃 |
+| `mergeGroup` | 只遍历 `defaults` 的键，**未知规则 ID 整块消失** |
+
+### 修法
+
+两处都加检测，**报告而非拒绝**：
+- 旧版本引擎读到新版本配置必须仍能工作
+- 但它不能让操作者以为键生效了
+
+`knownRuleKeys()` 从 `mergeRule` 迭代的同一张表派生，
+所以新增键类别会自动被识别——手写第二份清单会把引擎自己的键报成未知。
+
+### 验证
+
+- 4 条 AC，修复前 3 红
+- 反向判据 AC-922-03（合法配置零警告）全程为绿
+- 实测：未知键被点名 + 违规照常报告；合法 `exclude` 无任何警告
+- principles 全量 **909 passed**
+
 ## [0.41.110.0] - 2026-12-09
 
 **修复 #921：没有 Python 的项目不再被 Python 门禁判为失败。**
