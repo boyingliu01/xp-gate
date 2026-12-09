@@ -165,6 +165,18 @@ DRIVER
   cp "$REPO/githooks/lib/require-lib.sh" "$work/lib/require-lib.sh"
 
   run bash "$work/drive.sh"
+
+  # PRECONDITION: the scan must have RUN. `STATUS=SKIP` alone is not evidence --
+  # the gate has several ways to SKIP (docs-only, unclassified language, a
+  # missing classifier), and a fixture that fails at any of them would satisfy
+  # the assertion below while testing none of the zero-rules path. Measured
+  # 2026-12-09: the classifier loader was missing and the gate refused with
+  # STATUS=unset, which this case reported as "did not report SKIP".
+  [[ "$output" != *"refusing to grade"* ]] || {
+    echo "the gate refused before scanning; the zero-rules verdict was never reached:"
+    printf '%s\n' "$output" | tail -8
+    return 1
+  }
   [[ "$output" == *"STATUS=SKIP"* ]] || {
     echo "a zero-rules scan did not report SKIP; output:"
     printf '%s\n' "$output" | tail -12
