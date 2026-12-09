@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.41.113.0] - 2026-12-09
+
+**新增 `docs/analysis/` 重复代码扫描脚本，并记录 #927 的完整清单。**
+
+### 背景
+
+本仓最反复的缺陷形态是「同一逻辑多处实现，改一处漏一处」（#918、#926、`STALE_SPRINT_DAYS`）。
+"用门禁检测它"这一目标经过**三轮 Delphi 评审、15 轮讨论、5 条技术路线**，全部被否决，
+每条都有实测数据：
+
+| 路线 | 实测 |
+|---|---|
+| jscpd（现行 Gate 2） | 变量名一变即 0 命中 |
+| AST 精确匹配 | 33 组，20-30% 需人工判断 |
+| AST 模糊 Jaccard 0.65 | 3341 组，约 99% 噪音 |
+| Semble 向量检索 | 关键案例完全没找到或排第 7 |
+| git 共变 | 无区分力（分母小造成的假象） |
+| 单一入口约束 | 三处枚举的错误契约相反，合并即过度抽象 |
+
+**根本原因**：「同一语义的两种实现」不是代码属性，是设计意图。证据：
+- 结构同、语义不同：`isRecord`（"TOML 表"）vs `isPlainRecord`（"路径映射"）
+- 结构不同、语义同：`resolveAllModeChangedFiles` vs `trackedSourceFiles`，Jaccard 仅 0.6308
+
+### 产出
+
+- `docs/analysis/scan-duplicate-constants.mjs` — L1：跨文件同名同值常量
+- `docs/analysis/scan-duplicate-structure.cjs` — L2：AST 形状相同的函数
+- issue #927 — 完整清单（L1 14 组 + L2 33 组），含每组的路径与合并建议
+
+两个脚本**明确标注为诊断工具，不是门禁**——若接进 commit 流程就会重演 #924
+「永远红的检查」。
+
+### 清单里最值得先处理的
+
+1. `DEFAULT_THRESHOLD_PERCENT = 90`（3 处）、`DEFAULT_MAX_ROUNDS = 5`（2 处）—— Delphi 配置
+2. `CCN_BLOCK_THRESHOLD = 10` / `RESCUE_WINDOW_LINES = 400` / `SPAN_ARTEFACT_MAX_LINES = 250` —— ccn-report 与 ccn-verify
+3. `errMessage` / `errorMessageOf` / `describeError` —— 逐字重复，连文档注释都相同
+
 ## [0.41.112.0] - 2026-12-09
 
 **修复 #703 的剩余缺口：注释承诺了「会报告」，而代码从未检查。**
