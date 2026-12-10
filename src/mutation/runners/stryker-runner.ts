@@ -123,7 +123,6 @@ export class StrykerRunner implements MutationRunner {
 
     let killed = 0;
     let survived = 0;
-    let noCoverage = 0;
     let total = 0;
     const files: NonNullable<MutationRunResult['files']> = {};
 
@@ -134,7 +133,6 @@ export class StrykerRunner implements MutationRunner {
       total += mutants.length;
       killed += counts.killed;
       survived += counts.survived;
-      noCoverage += counts.noCoverage;
       files[file] = {
         mutationScore: (counts.killed / mutants.length) * 100,
         nrOfMutants: mutants.length,

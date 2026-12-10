@@ -58,7 +58,16 @@ setup() {
   # would silently inflate the first-pass denominator.
   run grep -q '_XP_GATE_ATTEMPT=""' "$HOOK"
   [ "$status" -eq 0 ]
-  run grep -qF '${_XP_GATE_ATTEMPT:+--attempt "$_XP_GATE_ATTEMPT"}' "$HOOK"
+  # #823 replaced the `:+` string expansion with an argv ARRAY: the expansion
+  # pushed an empty word for every unset flag, which is what `_extra_args` now
+  # expresses as "zero elements". The requirement is unchanged -- an empty
+  # attempt must contribute NO argument -- so the assertion follows the form the
+  # code uses, and still fails if the guard disappears.
+  run grep -qF '_extra_args+=(--attempt "$_XP_GATE_ATTEMPT")' "$HOOK"
+  [ "$status" -eq 0 ]
+  # ...and it must stay guarded by the non-empty test, or an empty attempt would
+  # be passed through as a blank value.
+  run grep -qE '\[ -n "\$\{_XP_GATE_ATTEMPT:-\}" \] && _extra_args\+=\(--attempt' "$HOOK"
   [ "$status" -eq 0 ]
 }
 
