@@ -28,7 +28,17 @@ setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   # The helper sits beside the module so it can use a relative import. A Windows
   # absolute specifier is rejected by ESM (ERR_UNSUPPORTED_ESM_URL_SCHEME).
-  HELPER="$REPO_ROOT/src/build-integrity/__entry-probe.mts"
+  #
+  # UNIQUE per case (#924). A fixed name meant every case wrote the same path and
+  # each teardown deleted it -- harmless when bats runs a file serially, fatal
+  # under CI's parallel shards, where one case's teardown removes the probe another
+  # case is about to execute:
+  #
+  #     Error [ERR_MODULE_NOT_FOUND]: Cannot find module
+  #       '.../src/build-integrity/__entry-probe.mts'
+  #
+  # and the resulting empty output made four cases look like wrong answers.
+  HELPER="$REPO_ROOT/src/build-integrity/__entry-probe-$$.mts"
   cat > "$HELPER" <<'MTS'
 import { missingEntryPoints } from './entry-points.js';
 const [manifestJson, presentCsv] = process.argv.slice(2);
