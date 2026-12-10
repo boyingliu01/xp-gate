@@ -78,13 +78,14 @@ entry_probe() {
 @test "every missing entry is reported" {
   run entry_probe '{"main":"dist/a.js","types":"dist/a.d.ts"}' 'package.json'
   [ "$status" -eq 0 ]
-  echo "$output" | node -e '
-    let d = "";
-    process.stdin.on("data", (c) => (d += c)).on("end", () => {
-      const arr = JSON.parse(d);
-      if (arr.length !== 2) { console.error("expected 2, got " + d); process.exit(1); }
-    });
-  '
+
+  # Asserted by comparing the whole string, like every other case in this file.
+  #
+  # The previous form piped into `node -e '<multi-line script>'`, which passed
+  # locally and failed on CI (#924): the script arrives at the shell as one
+  # argument, and how it survives quoting differs between shells. The assertion
+  # does not need a JavaScript interpreter -- the probe already prints the array.
+  [ "$output" = '["dist/a.js","dist/a.d.ts"]' ]
 }
 
 @test "a manifest without entry points is silent" {

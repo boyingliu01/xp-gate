@@ -77,6 +77,18 @@ setup() {
 }
 CFG
   cd "$TEST_DIR" || exit 1
+  # A PROJECT-level config as well as the HOME one (#924).
+  #
+  # The validator prefers <project>/.delphi-config.json and only falls back to
+  # $HOME/.config/xp-gate. Writing just the HOME copy left this file depending on
+  # $HOME surviving into the validator's process -- which it does locally and did
+  # not on CI, where every case here failed with
+  #
+  #     Looked in: /tmp/tmp.XXX/.delphi-config.json
+  #
+  # and no fallback path at all. A fixture that needs no machine state is the only
+  # version that means the same thing in both places.
+  cp "$HOME/.config/xp-gate/.delphi-config.json" "$TEST_DIR/.delphi-config.json"
   git init -q -b work .
   # A throwaway repository: the machine's GLOBAL hooks must not run here, or the
   # fixture commits are gated by the project's own pre-commit chain.

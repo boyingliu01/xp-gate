@@ -9352,3 +9352,17 @@ specification:
         - id: AC-791-04
           criteria: 超时可配置，且默认有界
           test_type: integration
+
+    # ============================================================
+    # REQ-924: BATS 夹具不得依赖机器状态或 shell 引号细节
+    # ============================================================
+    - id: REQ-924
+      description: BATS 用例在 CI 与本地的判定必须一致；不得依赖 $HOME、全局配置或多行 node -e 引号（issue #924）
+      priority: high
+      acceptance_criteria:
+        - id: AC-924-01
+          criteria: gate-9 多缺失项的断言不依赖 JavaScript 解释器
+          test_type: integration
+        - id: AC-924-02
+          criteria: gate-mw 夹具在无 $HOME 时仍全部通过
+          test_type: integration
