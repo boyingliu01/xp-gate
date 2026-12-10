@@ -67,7 +67,13 @@ xp_gate_coverage_gate_verdict() {
   local _floor="${4:-80}"
   case "$_pct" in
     ''|*[!0-9.]*)
-      printf -v "$_rc_var" '%s' 1
+      # #928: a coverage figure that was never MEASURED is not the same claim as
+      # one measured below the floor. Both block -- a suite that did not report is
+      # not evidence of coverage -- but the caller must be able to say which
+      # happened. Callers that cannot tell print "coverage % below floor 80%",
+      # with the percentage MISSING, sending the operator to add tests for a
+      # project measured at 97.92%.
+      printf -v "$_rc_var" '%s' 2
       printf -v "$_status_var" '%s' BLOCK
       return 0
       ;;

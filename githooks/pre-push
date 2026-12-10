@@ -1713,7 +1713,18 @@ else
   else
     COVERAGE_FLOOR="${COVERAGE_THRESHOLD:-80}"
     xp_gate_coverage_gate_verdict GATE_T_RC GATE_T_STATUS "$FULL_COV_PCT" "$COVERAGE_FLOOR"
-    if [ "$GATE_T_RC" -ne 0 ]; then
+    if [ "$GATE_T_RC" -eq 2 ]; then
+      # #928: the figure was never MEASURED. It still blocks -- a suite that
+      # reported no coverage is not evidence of coverage -- but saying "below the
+      # 80% floor" with the percentage blank sends the operator to add tests for a
+      # project that may already be at 97%. The fix belongs in the test script.
+      GATE_T_DETAIL="coverage not measured (floor ${COVERAGE_FLOOR}%)"
+      GATE_T_REASON="coverage_not_measured"
+      echo "❌ BLOCKED - Gate T: the suite reported NO coverage figure, so the ${COVERAGE_FLOOR}% floor"
+      echo "   could not be checked. This is not 'below the floor' — nothing was measured."
+      echo "   Make the project's test:coverage script emit a percentage (node --test"
+      echo "   --experimental-test-coverage, vitest --coverage, or equivalent)."
+    elif [ "$GATE_T_RC" -ne 0 ]; then
       GATE_T_DETAIL="coverage ${FULL_COV_PCT}% below floor ${COVERAGE_FLOOR}%"
       GATE_T_REASON="coverage_below_floor"
       echo "❌ BLOCKED - Gate T: coverage ${FULL_COV_PCT}% is below the ${COVERAGE_FLOOR}% floor."

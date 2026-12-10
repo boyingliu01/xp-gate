@@ -131,3 +131,39 @@ describe('readManifest', () => {
     }
   });
 });
+
+describe('#928 exports wildcards are npm syntax, not missing files', () => {
+  it('AC-928-20: a `./locale/*.json` export is satisfied by the files it matches', () => {
+    // npm expands this pattern when packing -- measured: `npm pack --dry-run`
+    // lists locale/en.json and locale/zh.json for exactly this manifest. Treating
+    // the asterisk as a literal path made Gate 9 report a file the package
+    // demonstrably contains, and BLOCK the commit (#928).
+    const manifest = {
+      exports: {
+        '.': './lib/index.js',
+        './locale/*.json': './locale/*.json',
+        './icon': './icon.svg',
+      },
+    };
+    const present = new Set(['package.json', 'lib/index.js', 'locale/en.json', 'locale/zh.json', 'icon.svg']);
+
+    expect(missingEntryPoints(manifest, present)).toEqual([]);
+  })
+
+  it('AC-928-21: a wildcard matching NOTHING is still reported', () => {
+    // Reverse judgement. The pattern is a claim that these files ship; a pattern
+    // whose population is empty is the defect the check exists to find.
+    const manifest = { exports: { './locale/*.json': './locale/*.json' } };
+    const present = new Set(['package.json', 'lib/index.js']);
+
+    expect(missingEntryPoints(manifest, present)).toEqual(['./locale/*.json']);
+  })
+
+  it('AC-928-22: a wildcard is satisfied by a file in a SUBDIRECTORY of the pattern', () => {
+    // `*` in npm exports matches across path segments.
+    const manifest = { exports: { './features/*': './features/*.js' } };
+    const present = new Set(['package.json', 'features/a.js', 'features/nested/b.js']);
+
+    expect(missingEntryPoints(manifest, present)).toEqual([]);
+  })
+})

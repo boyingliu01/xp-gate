@@ -1,6 +1,53 @@
 # Changelog
 
-## [0.41.117.0] - 2026-12-10
+## [0.41.118.0] - 2026-12-10
+
+**修复 #928 的两处「不知道」被说成「不达标」。**
+
+### 缺陷 1：`exports` 通配符被判为缺失文件
+
+`build-integrity/entry-points.ts` 把 `*` 当作普通文件名的字符去做字符串相等比较：
+
+```js
+entryCandidates('./locale/*.json')  // => ['locale/*.json', 'locale/*.json.js', ...]
+```
+
+于是任何用 `"./locale/*.json"`、`"./*.css"`、`"./icons/*"`（i18n / 组件库的标准写法）
+的包，Gate 9 恒定 BLOCK，报错文案却说"文件真缺失"——而文件就在磁盘上、
+也确实被打进了 tarball。
+
+**实测 npm 的实际语义**（`npm pack --dry-run`）：`"./features/*": "./features/*.js"`
+**会**把 `features/nested/b.js` 包含进来，即 `*` **跨路径段**。
+issue 建议"`*` 不应跨越 `/`"，但那是 `files` 的语义，`exports` 不是——已按实测实现。
+
+修法：含 `*` 的条目改为正则匹配（其余元字符转义，`*` → `.*`），任一 shipped 路径命中即满足。
+**匹配不到任何文件时仍然报告**——那条通配符是一个"这些文件会发布"的声明。
+
+### 缺陷 2：Gate T 把「覆盖率未测出」说成「低于阈值」
+
+```
+❌ BLOCKED - Gate T: coverage % is below the 80% floor.
+```
+
+百分号前面**是空的**——覆盖率根本没测出来。而该项目实际覆盖率 **97.92%**，
+只是 `test` 脚本没开覆盖率收集。
+
+`xp_gate_coverage_gate_verdict` 原本对空值返回 `rc 1`，与"确实低于阈值"同码，
+调用方只能写死"低于阈值"的文案。
+
+修法：
+- 空值/非数字 → **`rc 2`**（仍 BLOCK，fail-closed 不变）
+- 确实低 → `rc 1`
+- 达标 → `rc 0`
+
+调用方据此分流：`coverage_not_measured` 明确说「这不是"低于阈值"，是什么都没测」，
+并指出该改 `test:coverage` 脚本，而不是去加测试。
+
+### 验证
+
+- 7 条 AC，含 3 条反向判据（匹配不到要报、确实低要 rc 1、达标要 rc 0）
+- issue 原始复现工程实测：`missingEntryPoints` 返回 `[]`
+- 覆盖率相关 bats 145 passed / 0 failed
 
 **清偿 `sync-package-content.js` 的 14 条告警——把 Boy Scout 的日常收债机制真正跑通一次。**
 

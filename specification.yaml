@@ -9272,3 +9272,32 @@ specification:
         - id: AC-930-03
           criteria: 门禁判定协议本身必须随包发布，因为消费方同样需要它（反向判据）
           test_type: integration
+
+    # ============================================================
+    # REQ-928b: Gate 9 exports 通配符 + Gate T 覆盖率归因（issue #928）
+    # ============================================================
+    - id: REQ-928B
+      description: npm 支持的 exports 通配符不得被判为缺失文件；覆盖率「未测出」与「低于阈值」必须可区分（issue #928）
+      priority: high
+      acceptance_criteria:
+        - id: AC-928-20
+          criteria: "./locale/*.json" 由它匹配到的文件满足，不再报缺失
+          test_type: unit
+        - id: AC-928-21
+          criteria: 通配符匹配不到任何文件时仍然报告（反向判据）
+          test_type: unit
+        - id: AC-928-22
+          criteria: 通配符可跨路径段匹配，与 npm 实际行为一致
+          test_type: unit
+        - id: AC-928-30
+          criteria: 覆盖率未测出时返回 rc 2 且 BLOCK
+          test_type: integration
+        - id: AC-928-31
+          criteria: 覆盖率确实低于阈值时返回 rc 1 且 BLOCK（反向判据）
+          test_type: integration
+        - id: AC-928-32
+          criteria: 达标覆盖率仍然通过（反向判据）
+          test_type: integration
+        - id: AC-928-33
+          criteria: 非数字覆盖率同样按「未测出」处理
+          test_type: integration

@@ -89,6 +89,31 @@ function entryCandidates(raw: string): string[] {
   ];
 }
 
+/**
+ * Whether any shipped path matches a wildcard export pattern.
+ *
+ * `exports` accepts `*`, which npm expands when packing (#928 -- measured:
+ * `npm pack --dry-run` lists `locale/en.json` and `locale/zh.json` for
+ * `"./locale/*.json"`). The asterisk matches ACROSS path segments, so
+ * `./features/*` is satisfied by `features/nested/b.js` too.
+ *
+ * Treating the pattern as a literal path reported a file the package
+ * demonstrably contains, and BLOCKed the commit.
+ *
+ * @param pattern the declared entry, still relative to the package root
+ * @param presentPaths every path the tarball will contain
+ * @returns true when at least one shipped path matches
+ */
+function wildcardSatisfied(pattern: string, presentPaths: Set<string>): boolean {
+  // Escape every regex metacharacter except `*`, then let `*` span separators.
+  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+  const matcher = new RegExp(`^${escaped.replace(/\*/g, '.*')}$`);
+  for (const shipped of presentPaths) {
+    if (matcher.test(shipped)) return true;
+  }
+  return false;
+}
+
 /** The fields npm treats as package entry points. */
 const ENTRY_FIELDS = ['main', 'module', 'types', 'exports'] as const;
 
@@ -108,7 +133,23 @@ export function missingEntryPoints(
   }
   return declared
     .filter(isPackageRelativeEntry)
-    .filter((raw) => !entryCandidates(raw).some((c) => presentPaths.has(c)));
+    .filter((raw) => !isShipped(raw, presentPaths));
+}
+
+/**
+ * Whether a declared entry point is really shipped.
+ *
+ * Two ways it can be: the literal path (with the extension/`index` variants npm
+ * resolves), or -- when the entry contains a wildcard -- at least one shipped
+ * path matching it.
+ *
+ * @param raw the entry as written in package.json
+ * @param presentPaths every path the tarball will contain
+ * @returns true when the entry resolves
+ */
+function isShipped(raw: string, presentPaths: Set<string>): boolean {
+  if (raw.includes('*')) return wildcardSatisfied(toPackageRelative(raw), presentPaths);
+  return entryCandidates(raw).some((c) => presentPaths.has(c));
 }
 
 /**
