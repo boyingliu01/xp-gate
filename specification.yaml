@@ -9332,3 +9332,23 @@ specification:
         - id: AC-932-03
           criteria: 无任何覆盖率产物时仍然报告为空（反向判据）
           test_type: integration
+
+    # ============================================================
+    # REQ-791: 被切断的扫描不是干净的扫描
+    # ============================================================
+    - id: REQ-791
+      description: semgrep 超时被 kill 时必须报 SKIP 并说明「既非发现也非干净」，且 124/137 都算超时（issue #791）
+      priority: high
+      acceptance_criteria:
+        - id: AC-791-01
+          criteria: 超时的扫描报 SKIP，绝不报 PASSED
+          test_type: integration
+        - id: AC-791-02
+          criteria: 124（timeout 自身）与 137（SIGKILL）都被认作超时
+          test_type: integration
+        - id: AC-791-03
+          criteria: 文案区分「无判定」与「无发现」
+          test_type: integration
+        - id: AC-791-04
+          criteria: 超时可配置，且默认有界
+          test_type: integration
