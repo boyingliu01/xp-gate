@@ -1,6 +1,56 @@
 # Changelog
 
-## [0.41.116.0] - 2026-12-09
+## [0.41.117.0] - 2026-12-10
+
+**清偿 `sync-package-content.js` 的 14 条告警——把 Boy Scout 的日常收债机制真正跑通一次。**
+
+### 为什么做这件事
+
+这 14 条告警**不是本轮引入的**：文件在 HEAD 状态就是 14 条。它们一直存在，因为没人改这个文件。
+
+这正是 Boy Scout 规则的设计意图：**改动即承担**。但当承担成本高于改动收益时（本次我只想加一行注释，却要清偿 14 条），机制就退化成"别碰它"——和 #923 记录的 `doctor.js` 死锁同源。
+
+本次选择**清偿而不是绕过**，因为清偿一次之后，后续任何改动都不再有这个门槛。
+
+### 14 条告警的构成
+
+| 类型 | 数量 | 修法 |
+|---|---|---|
+| 缺错误处理 | 11 | 抽出 `ensureDir` / `readDir` / `readNames` / `readText` / `readBytes` 五个具名 IO 函数 |
+| 函数过长 | 3 | `syncAdapters` 90→拆 3 个；`syncHooks` 88→拆 4 个；`checkAdapterDrift` 80→拆 2 个 |
+
+### 错误处理：从"吞掉"到"指名"
+
+这个脚本的既有策略是**遇错即 `process.exit(1)`**——同步到一半比完全不同步更危险，因为 `npm pack` 会发出去一棵没人审过的树。
+
+缺的不是"要不要中止"，是**中止时说不清是哪一步**：`mkdirSync` 直接抛出的错误里有 syscall 和 errno，唯独没有**哪个目录**。而这个脚本要走几十棵树。
+
+五个 helper 把路径和用途写进消息，然后照旧 `exit(1)`。
+
+### 拆分：每一段有自己的名字
+
+| 原函数 | 行数 | 拆成 |
+|---|---|---|
+| `syncAdapters` | 90 | `copyAdapterTree` / `copyGateScripts` / `findStaleAdapterGates` |
+| `syncHooks` | 88 | `copyToPackageRoot` / `copyListedFiles` / `copyHookGateScripts` / `mirrorSubdir` / `copyProjection` |
+| `checkAdapterDrift` | 80 | `hashDirectory` / `diffHashTables` |
+
+原有注释（#683 的 canonical 树只读、#505 的投影同步、REQ-DEPLOY-001 的 manifest 单一来源）**全部保留在对应的新函数上**。
+
+### 过程中踩到的两个 bug（都是我自己引入的）
+
+1. **`plugin is not defined`** —— 批量替换时把一个循环变量名用在了错误的作用域
+2. **`f.startsWith is not a function`** —— `readDir` 返回 `Dirent` 对象，但两处调用点需要的是**文件名字符串**。补了 `readNames` 变体
+
+两个 bug 都是**同步脚本实际运行时**暴露的，不是静态检查能发现的——这也是为什么我对发布链路做了逐步验证：每次改动后都跑 `--fix` 和 check-only 两种模式。
+
+### 验证
+
+- `sync-package-content.js --fix` → exit 0，`hooks/ (22 entries)`、`adapters/ (25 entries)`
+- check-only 模式 → `298 adapter files match`，exit 0
+- `check-hook-mirror.sh` → PASS（字节与权限一致）
+- 包目录仅 1 个文件变化（脚本自身的镜像）
+- 全量 **5013 tests passed**
 
 **新增守卫：xp-gate 自身的维护工具不得进入发布包（#930）。**
 

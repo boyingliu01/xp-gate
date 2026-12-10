@@ -23,10 +23,6 @@
     "lastAnalyzed": "2026-10-31T07:31:43.881Z",
     "totalWarnings": 2
   },
-  "src/npm-package/scripts/sync-package-content.js": {
-    "lastAnalyzed": "2026-11-05T10:35:00.000Z",
-    "totalWarnings": 0
-  },
   ".perf-measure/probe-timing.cjs": {
     "totalWarnings": 3,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"

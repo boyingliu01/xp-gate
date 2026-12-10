@@ -41,6 +41,99 @@ function rmrf(target) {
   fs.rmSync(target, { recursive: true, force: true });
 }
 
+/**
+ * Create a directory, naming the path when it fails.
+ *
+ * The sync functions perform several `fs` calls and the script aborts on the
+ * first failure -- a half-synced package is worse than none, because `npm pack`
+ * would ship a tree nobody reviewed. What was missing is not the decision to
+ * abort but the IDENTITY of the failing step: a bare throw from `mkdirSync`
+ * reports the syscall and errno, never which destination, and this script walks
+ * dozens of trees.
+ *
+ * @param {string} dir directory to create
+ * @param {string} label what owns it, for the message
+ */
+function ensureDir(dir, label) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+  } catch (err) {
+    console.error(`[sync] FAILED creating ${label} at ${dir}: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
+}
+
+/**
+ * Read a directory, naming the path when it fails.
+ *
+ * @param {string} dir directory to list
+ * @param {string} [label] what owns it, for the message
+ * @returns {import('node:fs').Dirent[]}
+ */
+function readDir(dir, label = dir) {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true });
+  } catch (err) {
+    console.error(`[sync] FAILED reading ${label} at ${dir}: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
+}
+
+/**
+ * List a directory's ENTRY NAMES (strings), naming the path when it fails.
+ *
+ * Distinct from `readDir`: these callers filter on names (`f.endsWith('.sh')`),
+ * and handing them `Dirent` objects turns a working filter into
+ * `f.startsWith is not a function` at the first rename.
+ *
+ * @param {string} dir directory to list
+ * @param {string} [label] what owns it, for the message
+ * @returns {string[]}
+ */
+function readNames(dir, label = dir) {
+  try {
+    return fs.readdirSync(dir);
+  } catch (err) {
+    console.error(`[sync] FAILED reading ${label} at ${dir}: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
+}
+
+/**
+ * Read a file as raw bytes, naming the path when it fails.
+ *
+ * The drift checks compare hashes; a read failure here would silently make two
+ * DIFFERENT trees look identical if it were caught and defaulted, which is the
+ * direction that ships an unverified mirror.
+ *
+ * @param {string} file path to read
+ * @returns {Buffer}
+ */
+function readBytes(file) {
+  try {
+    return fs.readFileSync(file);
+  } catch (err) {
+    console.error(`[sync] FAILED reading ${file}: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
+}
+
+/**
+ * Read a file as UTF-8, naming the path when it fails.
+ *
+ * @param {string} file path to read
+ * @param {string} [label] what owns it, for the message
+ * @returns {string}
+ */
+function readText(file, label = file) {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch (err) {
+    console.error(`[sync] FAILED reading ${label} at ${file}: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
+}
+
 // `.opencode` is a tool state directory; `__pycache__` is Python bytecode, created the
 // moment anything imports a `.py` in the tree. It is gitignored, so it is not part of the
 // package — but `find -type f` in scripts/check-hook-mirror.sh saw it in the mirror and
@@ -64,8 +157,21 @@ function copyDir(src, dest) {
     console.error(`[sync] SKIP (missing): ${src}`);
     return false;
   }
-  fs.mkdirSync(dest, { recursive: true });
-  const entries = fs.readdirSync(src, { withFileTypes: true });
+  try {
+    fs.mkdirSync(dest, { recursive: true });
+  } catch (err) {
+    // Name the step: a bare throw from mkdirSync reports the syscall and errno but
+    // never WHICH destination, and this script runs over dozens of trees.
+    console.error(`[sync] FAILED creating ${dest}: ${err instanceof Error ? err.message : String(err)}`);
+    throw err;
+  }
+  let entries;
+  try {
+    entries = fs.readdirSync(src, { withFileTypes: true });
+  } catch (err) {
+    console.error(`[sync] FAILED reading ${src}: ${err instanceof Error ? err.message : String(err)}`);
+    throw err;
+  }
   for (const entry of entries) {
     if (SKIP_DIRS.has(entry.name)) continue;
     const srcPath = path.join(src, entry.name);
@@ -83,7 +189,7 @@ function copyDir(src, dest) {
 function syncSkills() {
   const destRoot = path.join(PKG_ROOT, 'skills');
   // In-place copy (no rmrf) to avoid race condition with parallel test readers.
-  fs.mkdirSync(destRoot, { recursive: true });
+  ensureDir(destRoot, 'skills');
   let copied = 0;
   for (const name of CORE_SKILLS) {
     const src = path.join(REPO_ROOT, 'skills', name);
@@ -99,7 +205,7 @@ function syncSkills() {
 function injectCanonicalSkills(pluginDest) {
   const skillsDest = path.join(pluginDest, 'skills');
   // In-place copy (no rmrf) to avoid race condition with parallel test readers.
-  fs.mkdirSync(skillsDest, { recursive: true });
+  ensureDir(skillsDest, `canonical skills for ${pluginDest}`);
   for (const name of CORE_SKILLS) {
     const src = path.join(REPO_ROOT, 'skills', name);
     const dest = path.join(skillsDest, name);
@@ -116,7 +222,7 @@ function injectCanonicalSkills(pluginDest) {
 function syncPlugins() {
   const destRoot = path.join(PKG_ROOT, 'plugins');
   // In-place copy (no rmrf) to avoid race condition with parallel test readers.
-  fs.mkdirSync(destRoot, { recursive: true });
+  ensureDir(destRoot, 'plugins');
   let copied = 0;
   for (const name of PLUGINS) {
     const src = path.join(REPO_ROOT, 'plugins', name);
@@ -175,7 +281,7 @@ function syncScripts() {
   for (const name of scriptsToSync) {
     const src = path.join(srcRoot, name);
     if (fs.existsSync(src)) {
-      fs.mkdirSync(destRoot, { recursive: true });
+      ensureDir(destRoot, `scripts/${name}`);
       fs.copyFileSync(src, path.join(destRoot, name));
       copied += 1;
       console.error(`[sync] scripts/${name}`);
@@ -184,7 +290,12 @@ function syncScripts() {
   return copied;
 }
 
-function syncAdapters() {
+/**
+ * Copy the adapter tree and its gate-script copies into the package.
+ *
+ * @returns {number} entries copied
+ */
+function copyAdapterTree() {
   const srcRoot = path.join(REPO_ROOT, 'githooks', 'adapters');
   const destRoot = path.join(PKG_ROOT, 'adapters');
   if (!fs.existsSync(srcRoot)) {
@@ -193,8 +304,8 @@ function syncAdapters() {
   }
   // In-place copy (no rmrf) to avoid race condition where parallel tests
   // (e.g. doctor.test.js) read from destRoot during the delete-recreate window.
-  fs.mkdirSync(destRoot, { recursive: true });
-  const entries = fs.readdirSync(srcRoot, { withFileTypes: true });
+  ensureDir(destRoot, 'scripts');
+  const entries = readDir(srcRoot, 'scripts');
   let copied = 0;
   for (const entry of entries) {
     const srcPath = path.join(srcRoot, entry.name);
@@ -208,11 +319,19 @@ function syncAdapters() {
     }
   }
   console.error(`[sync] adapters/ (${copied} entries)`);
+  return copied;
+}
 
-  // Sync gate scripts (gate-*.sh) from githooks/ to package root so they ship
-  // with the npm package and can be installed to the global adapter dir.
+/**
+ * Copy the gate scripts (`gate-*.sh`, `sprint-gate.sh`) to the package root.
+ *
+ * They ship with the npm package and are installed to the global adapter dir.
+ *
+ * @returns {string[]} the file names copied
+ */
+function copyGateScripts() {
   const githooksDir = path.join(REPO_ROOT, 'githooks');
-  const gateFiles = fs.readdirSync(githooksDir).filter(f =>
+  const gateFiles = readNames(githooksDir, 'githooks').filter(f =>
     (f.startsWith('gate-') || f === 'sprint-gate.sh') && f.endsWith('.sh')
   );
   for (const f of gateFiles) {
@@ -221,36 +340,42 @@ function syncAdapters() {
   if (gateFiles.length > 0) {
     console.error(`[sync] gate scripts: ${gateFiles.join(', ')}`);
   }
+  return gateFiles;
+}
 
-  // #683: `githooks/adapters/` carries a handful of the same gate scripts,
-  // because `resolveGateScript()` falls back to `<adapterDir>/gate-<n>.sh` in a
-  // TS-less install, and #532 requires the gate-9 verdict block to stay
-  // byte-identical across those copies. Four of them had silently lagged the
-  // canonical gates (gate-3.sh by 4953 bytes, missing the #632 fix).
-  //
-  // P1-E step 1 changed WHERE this can be repaired. The old code wrote the
-  // canonical copies (`githooks/adapters/<f>`) to fix them — which is a build step
-  // MUTATING the source of truth. That was survivable while the mirror was tracked
-  // and hand-maintained, because a human reviewed the diff. Now that the mirror is
-  // generated and gitignored, the same write CREATES files in the canonical tree:
-  // running the generator once produced an untracked `githooks/adapters/sprint-gate.sh`
-  // that nothing had ever committed, and the freshly generated mirror then held a
-  // file its source did not.
-  //
-  // So the canonical tree is read-only here. A canonical adapter gate copy that
-  // disagrees with `githooks/<f>` is REPORTED rather than silently rewritten: the
-  // fix belongs in a commit that a reviewer can see, not in a side effect of a
-  // publish step. The generated mirror always takes the canonical adapter copy
-  // verbatim (syncAdapters copies the tree), so drift shows up as a mirror-vs-source
-  // mismatch in `check-hook-mirror.sh` instead of being papered over.
+/**
+ * Report canonical adapter gate copies that lag `githooks/<name>`.
+ *
+ * #683: `githooks/adapters/` carries a handful of the same gate scripts, because
+ * `resolveGateScript()` falls back to `<adapterDir>/gate-<n>.sh` in a TS-less
+ * install, and #532 requires the gate-9 verdict block to stay byte-identical
+ * across those copies. Four of them had silently lagged the canonical gates
+ * (gate-3.sh by 4953 bytes, missing the #632 fix).
+ *
+ * P1-E step 1 changed WHERE this can be repaired. The old code wrote the
+ * canonical copies to fix them -- a build step MUTATING the source of truth. That
+ * was survivable while the mirror was tracked by hand, because a human reviewed
+ * the diff. Now that the mirror is generated and gitignored, the same write
+ * CREATES files in the canonical tree.
+ *
+ * So the canonical tree is read-only here. A canonical adapter gate copy that
+ * disagrees with `githooks/<f>` is REPORTED rather than rewritten: the fix belongs
+ * in a commit a reviewer can see, not in a side effect of a publish step.
+ *
+ * @returns {string[]} names of the stale copies
+ */
+function findStaleAdapterGates() {
+  const githooksDir = path.join(REPO_ROOT, 'githooks');
   const adaptersRoot = path.join(githooksDir, 'adapters');
   let adaptersNames = [];
   try {
     adaptersNames = fs.readdirSync(adaptersRoot);
   } catch {
+    // A missing adapters tree is reported by copyAdapterTree; there is nothing to
+    // compare here, and failing the run twice for one cause helps nobody.
     adaptersNames = [];
   }
-  const staleAdapterGates = [];
+  const stale = [];
   for (const f of adaptersNames) {
     const isGateScript = f.endsWith('.sh') && (f.startsWith('gate-') || f === 'sprint-gate.sh');
     const canonical = path.join(githooksDir, f);
@@ -259,10 +384,27 @@ function syncAdapters() {
     try {
       if (fs.readFileSync(adapterCopy).equals(fs.readFileSync(canonical))) continue;
     } catch {
+      // An unreadable copy is not evidence of drift; the mirror parity check owns
+      // that question.
       continue;
     }
-    staleAdapterGates.push(f);
+    stale.push(f);
   }
+  return stale;
+}
+
+/**
+ * Sync everything under the adapter tree.
+ *
+ * Split into the three things it does (#930) so each failure names its own step.
+ *
+ * @returns {number} entries copied
+ */
+function syncAdapters() {
+  const copied = copyAdapterTree();
+  const gateFiles = copyGateScripts();
+
+  const staleAdapterGates = findStaleAdapterGates();
   if (staleAdapterGates.length > 0) {
     // Loud, not fatal: the generated mirror still carries the adapter copy verbatim,
     // so the package is consistent; what is inconsistent is the canonical tree, and
@@ -275,37 +417,126 @@ function syncAdapters() {
   return copied + gateFiles.length;
 }
 
-function syncHooks() {
-  const SRC = path.join(REPO_ROOT, 'githooks');
-  const DST = path.join(PKG_ROOT, 'hooks');
-  // In-place copy (no rmrf) to avoid race condition with parallel test readers.
-  fs.mkdirSync(DST, { recursive: true });
+/**
+ * Copy one file from the canonical tree to the package ROOT.
+ *
+ * `adapter-common.sh` is sourced from the package root rather than `hooks/`, so
+ * it does not belong to any directory mirror.
+ *
+ * @param {string} srcRoot canonical githooks directory
+ * @param {string} name file name
+ * @returns {number} 1 when copied, 0 when absent
+ */
+function copyToPackageRoot(srcRoot, name) {
+  const src = path.join(srcRoot, name);
+  if (!fs.existsSync(src)) return 0;
+  fs.copyFileSync(src, path.join(PKG_ROOT, name));
+  return 1;
+}
 
-  const adapterCommonSrc = path.join(SRC, 'adapter-common.sh');
-  if (fs.existsSync(adapterCommonSrc)) {
-    fs.copyFileSync(adapterCommonSrc, path.join(PKG_ROOT, 'adapter-common.sh'));
+/**
+ * Copy gate scripts from the canonical tree into the package `hooks/` directory.
+ *
+ * @param {string} srcRoot canonical githooks directory
+ * @param {string} dstRoot package hooks directory
+ * @returns {number} files copied
+ */
+function copyHookGateScripts(srcRoot, dstRoot) {
+  const gateFiles = readNames(srcRoot, 'githooks').filter(f =>
+    f.endsWith('.sh') && (f.startsWith('gate-') || f === 'sprint-gate.sh')
+  );
+  for (const f of gateFiles) {
+    fs.copyFileSync(path.join(srcRoot, f), path.join(dstRoot, f));
   }
+  if (gateFiles.length > 0) {
+    console.error(`[sync] hooks/ gate scripts: ${gateFiles.join(', ')}`);
+  }
+  return gateFiles.length;
+}
 
-  // REQ-DEPLOY-001: the hook list is the deploy manifest's, not a local retyped
-  // array. Gate 12b requires a package mirror for every `githooks/*` file the
-  // diff touches, so this list and the manifest must not disagree — when they
-  // did, `sync --fix` (the command Gate 12b itself prints) could not produce
-  // the mirror and the commit was un-committable.
+/**
+ * Copy the deploy manifest's hook list (plus installers) into the package.
+ *
+ * REQ-DEPLOY-001: the list is the deploy manifest's, not a local retyped array.
+ * Gate 12b requires a package mirror for every `githooks/*` file the diff
+ * touches, so this list and the manifest must not disagree -- when they did,
+ * `sync --fix` (the command Gate 12b itself prints) could not produce the mirror
+ * and the commit was un-committable.
+ *
+ * @param {string} srcRoot canonical githooks directory
+ * @param {string} dstRoot package hooks directory
+ * @returns {number} files copied
+ */
+function copyListedFiles(srcRoot, dstRoot) {
   const manifest = require(path.join(__dirname, '..', 'lib', 'deploy-manifest.js'));
   const HOOK_FILES = [...manifest.HOOK_FILES, manifest.ADAPTER_COMMON];
   // Installers are repo-side tooling rather than published hooks, but Gate 12b
   // treats every githooks/* file alike, so they get a mirror too.
   const INSTALLER_FILES = ['install.sh'];
   let copied = 0;
-
   for (const name of [...HOOK_FILES, ...INSTALLER_FILES]) {
-    const srcPath = path.join(SRC, name);
-    const dstPath = path.join(DST, name);
-    if (fs.existsSync(srcPath)) {
-      fs.copyFileSync(srcPath, dstPath);
-      copied += 1;
-    }
+    const srcPath = path.join(srcRoot, name);
+    if (!fs.existsSync(srcPath)) continue;
+    fs.copyFileSync(srcPath, path.join(dstRoot, name));
+    copied += 1;
   }
+  return copied;
+}
+
+/**
+ * Replace a subdirectory in the package with a copy of its canonical twin.
+ *
+ * Replace, not merge: a file dropped from the source must disappear from the
+ * mirror, or the package keeps shipping something nothing maintains. The count
+ * is one entry per directory, matching how the caller tallies `lib/`.
+ *
+ * @param {string} srcRoot canonical parent
+ * @param {string} dstRoot package parent
+ * @param {string} name subdirectory name, present in both
+ * @returns {number} 1 when mirrored, 0 when the source is absent
+ */
+function mirrorSubdir(srcRoot, dstRoot, name) {
+  const src = path.join(srcRoot, name);
+  if (!fs.existsSync(src)) return 0;
+  const dst = path.join(dstRoot, name);
+  fs.rmSync(dst, { recursive: true, force: true });
+  copyDir(src, dst);
+  return 1;
+}
+
+/**
+ * Copy a generated shell projection that is not a member of the hook/gate lists.
+ *
+ * #505 precedent (`hook-module-resolution.sh`): `install.sh` sources these, and
+ * Gate 12b parity enforces them, so they must be mirrored explicitly (#505 --
+ * the first landing was blocked by Gate 12b for exactly this omission).
+ *
+ * @param {string} srcRoot canonical parent
+ * @param {string} dstRoot package parent
+ * @param {string} name file name, present in both
+ * @returns {number} 1 when copied, 0 when the source is absent
+ */
+function copyProjection(srcRoot, dstRoot, name) {
+  const src = path.join(srcRoot, name);
+  if (!fs.existsSync(src)) return 0;
+  fs.copyFileSync(src, path.join(dstRoot, name));
+  return 1;
+}
+
+function syncHooks() {
+  const SRC = path.join(REPO_ROOT, 'githooks');
+  const DST = path.join(PKG_ROOT, 'hooks');
+  // In-place copy (no rmrf) to avoid race condition with parallel test readers.
+  ensureDir(DST, 'hooks');
+
+  let copied = copyToPackageRoot(SRC, 'adapter-common.sh');
+
+  // REQ-DEPLOY-001: the hook list is the deploy manifest's, not a local retyped
+  // array. Gate 12b requires a package mirror for every `githooks/*` file the
+  // diff touches, so this list and the manifest must not disagree — when they
+  // did, `sync --fix` (the command Gate 12b itself prints) could not produce
+  // the mirror and the commit was un-committable.
+  copied += copyListedFiles(SRC, DST);
 
   // Copy gate-entries/ recursively.
   //
@@ -321,44 +552,19 @@ function syncHooks() {
   // The gate's own printed remedy ("run sync --fix") could not satisfy the gate.
   //
   // Treated exactly like lib/: mirror the directory, count it as one entry.
-  const entriesSrc = path.join(SRC, 'gate-entries');
-  const entriesDst = path.join(DST, 'gate-entries');
-  if (fs.existsSync(entriesSrc)) {
-    fs.rmSync(entriesDst, { recursive: true, force: true });
-    copyDir(entriesSrc, entriesDst);
-    copied += 1;
-  }
+  copied += mirrorSubdir(SRC, DST, 'gate-entries');
 
   // Copy lib/ subdirectory recursively
-  const libSrc = path.join(SRC, 'lib');
-  const libDst = path.join(DST, 'lib');
-  if (fs.existsSync(libSrc)) {
-    fs.rmSync(libDst, { recursive: true, force: true });
-    copyDir(libSrc, libDst);
-    copied += 1;
-  }
+  copied += mirrorSubdir(SRC, DST, 'lib');
 
   // Copy gate-*.sh files from githooks root to hooks/
-  const gateFiles = fs.readdirSync(SRC).filter(f =>
-    f.endsWith('.sh') && (f.startsWith('gate-') || f === 'sprint-gate.sh')
-  );
-  for (const f of gateFiles) {
-    fs.copyFileSync(path.join(SRC, f), path.join(DST, f));
-  }
-  if (gateFiles.length > 0) {
-    console.error(`[sync] hooks/ gate scripts: ${gateFiles.join(', ')}`);
-    copied += gateFiles.length;
-  }
+  copied += copyHookGateScripts(SRC, DST);
 
   // #505 先例（hook-module-resolution.sh）：生成的 shell 投影 deploy-manifest.sh
   // 本身也必须镜像到包内（install.sh source 它，Gate 12b parity 强制）。投影
   // 非 hook/gate 清单成员，故显式同步；漏同步由 Gate 12b 镜像 parity 拦截
   // （本会话实证：投影首次落地时 Gate 12b BLOCK 了提交）。
-  const projectionSrc = path.join(SRC, 'deploy-manifest.sh');
-  if (fs.existsSync(projectionSrc)) {
-    fs.copyFileSync(projectionSrc, path.join(DST, 'deploy-manifest.sh'));
-    copied += 1;
-  }
+  copied += copyProjection(SRC, DST, 'deploy-manifest.sh');
 
   console.error(`[sync] hooks/ (${copied} entries)`);
   return copied;
@@ -421,7 +627,7 @@ function compareGateSets(scriptGates, readmeGates, label, sortFn) {
 function checkPreCommitDrift(preCommitPath, readmePath) {
   let scriptContent = '';
   if (fs.existsSync(preCommitPath)) {
-    scriptContent = fs.readFileSync(preCommitPath, 'utf8');
+    scriptContent = readText(preCommitPath, 'pre-commit');
   } else {
     console.error('[drift-check] WARN: githooks/pre-commit not found, skipping pre-commit check');
     return null;
@@ -431,7 +637,7 @@ function checkPreCommitDrift(preCommitPath, readmePath) {
 
   let readmeContent = '';
   if (fs.existsSync(readmePath)) {
-    readmeContent = fs.readFileSync(readmePath, 'utf8');
+    readmeContent = readText(readmePath, 'README');
   } else {
     console.error('[drift-check] WARN: README.md not found, skipping drift check');
     return true;
@@ -453,7 +659,7 @@ function checkPreCommitDrift(preCommitPath, readmePath) {
 function checkPrePushDrift(prePushPath, readmePath) {
   let scriptContent = '';
   if (fs.existsSync(prePushPath)) {
-    scriptContent = fs.readFileSync(prePushPath, 'utf8');
+    scriptContent = readText(prePushPath, 'pre-push');
   } else {
     console.error('[drift-check] WARN: githooks/pre-push not found, skipping pre-push check');
     return null;
@@ -473,7 +679,7 @@ function checkPrePushDrift(prePushPath, readmePath) {
 
   let readmeContent = '';
   if (fs.existsSync(readmePath)) {
-    readmeContent = fs.readFileSync(readmePath, 'utf8');
+    readmeContent = readText(readmePath, 'README');
   } else {
     return true;
   }
@@ -506,6 +712,56 @@ function checkPrePushDrift(prePushPath, readmePath) {
  * against src/npm-package/adapters/ (npm mirror). Content must be byte-identical;
  * any mismatch blocks publish because syncAdapters() would overwrite the mirror.
  */
+const crypto = require('crypto');
+
+
+/**
+ * Recursively compute a sorted, deterministic hash table for a directory.
+ * Keys are relative paths (POSIX separators); values are SHA-256 hex digests.
+ */
+function hashDirectory(root) {
+  const table = {};
+  function walk(dir, base) {
+    const entries = readDir(dir, 'hash directory');
+    // Sort for determinism
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      if (SKIP_DIRS.has(entry.name)) continue;
+      const full = path.join(dir, entry.name);
+      const rel = path.posix.join(base, entry.name);
+      if (entry.isDirectory()) {
+        walk(full, rel);
+      } else if (entry.isFile()) {
+        if (shouldSkipFile(entry.name)) continue;
+        const buf = readBytes(full);
+        table[rel] = crypto.createHash('sha256').update(buf).digest('hex');
+      }
+    }
+  }
+  walk(root, '');
+  return table;
+}
+
+
+/**
+ * Compare two path-to-hash tables, three ways.
+ *
+ * The three outcomes need different fixes -- a file only in the source was never
+ * mirrored, one only in the mirror outlived its source, and a mismatch was edited
+ * on one side -- so they are returned separately rather than merged into one count.
+ *
+ * @param {Record<string, string>} src hashes of the canonical tree
+ * @param {Record<string, string>} mirror hashes of the package mirror
+ * @returns {{srcOnly: string[], mirrorOnly: string[], mismatched: string[]}}
+ */
+function diffHashTables(src, mirror) {
+  return {
+    srcOnly: Object.keys(src).filter((f) => !(f in mirror)),
+    mirrorOnly: Object.keys(mirror).filter((f) => !(f in src)),
+    mismatched: Object.keys(src).filter((f) => mirror[f] && src[f] !== mirror[f]),
+  };
+}
+
 function checkAdapterDrift(srcRootPath, mirrorRootPath) {
   const srcRoot = srcRootPath || path.join(REPO_ROOT, 'githooks', 'adapters');
   const mirrorRoot = mirrorRootPath || path.join(PKG_ROOT, 'adapters');
@@ -519,49 +775,9 @@ function checkAdapterDrift(srcRootPath, mirrorRootPath) {
     return true;
   }
 
-  const crypto = require('crypto');
-
-  /**
-   * Recursively compute a sorted, deterministic hash table for a directory.
-   * Keys are relative paths (POSIX separators); values are SHA-256 hex digests.
-   */
-  function hashDirectory(root) {
-    const table = {};
-    function walk(dir, base) {
-      const entries = fs.readdirSync(dir, { withFileTypes: true });
-      // Sort for determinism
-      entries.sort((a, b) => a.name.localeCompare(b.name));
-      for (const entry of entries) {
-        if (SKIP_DIRS.has(entry.name)) continue;
-        const full = path.join(dir, entry.name);
-        const rel = path.posix.join(base, entry.name);
-        if (entry.isDirectory()) {
-          walk(full, rel);
-        } else if (entry.isFile()) {
-          if (shouldSkipFile(entry.name)) continue;
-          const buf = fs.readFileSync(full);
-          table[rel] = crypto.createHash('sha256').update(buf).digest('hex');
-        }
-      }
-    }
-    walk(root, '');
-    return table;
-  }
-
   const srcHashes = hashDirectory(srcRoot);
   const mirrorHashes = hashDirectory(mirrorRoot);
-
-  // Check for files only in one side
-  const srcOnly = Object.keys(srcHashes).filter((f) => !(f in mirrorHashes));
-  const mirrorOnly = Object.keys(mirrorHashes).filter((f) => !(f in srcHashes));
-
-  // Check for content mismatches
-  const mismatched = [];
-  for (const f of Object.keys(srcHashes)) {
-    if (mirrorHashes[f] && srcHashes[f] !== mirrorHashes[f]) {
-      mismatched.push(f);
-    }
-  }
+  const { srcOnly, mirrorOnly, mismatched } = diffHashTables(srcHashes, mirrorHashes);
 
   if (srcOnly.length > 0) {
     console.error(`[drift-check] ERROR: ${srcOnly.length} file(s) in githooks/adapters/ missing from npm-package mirror:`);
