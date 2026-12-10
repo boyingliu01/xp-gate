@@ -9301,3 +9301,34 @@ specification:
         - id: AC-928-33
           criteria: 非数字覆盖率同样按「未测出」处理
           test_type: integration
+
+    # ============================================================
+    # REQ-929b / REQ-932: 变异报告与覆盖率产物读取
+    # ============================================================
+    - id: REQ-929B
+      description: Stryker 9 报告（无顶层聚合字段）必须从 files[].mutants[] 聚合，且分数与 CLI 一致（issue #929）
+      priority: high
+      acceptance_criteria:
+        - id: AC-929-01
+          criteria: Stryker 9 报告聚合出与 CLI 相同的 72.22%，而非 0%
+          test_type: unit
+        - id: AC-929-02
+          criteria: 旧格式（含顶层聚合字段）仍能解析（反向判据）
+          test_type: unit
+        - id: AC-929-03
+          criteria: 无法解析的报告返回 null，而不是 0 分
+          test_type: unit
+
+    - id: REQ-932
+      description: coverlet 的覆盖率产物位置必须被读取器覆盖，否则 .NET 项目被判为未测出（issue #932）
+      priority: high
+      acceptance_criteria:
+        - id: AC-932-01
+          criteria: TestResults/<guid>/coverage.cobertura.xml 能被找到并读出百分比
+          test_type: integration
+        - id: AC-932-02
+          criteria: 仓库根的既有路径仍然优先（反向判据）
+          test_type: integration
+        - id: AC-932-03
+          criteria: 无任何覆盖率产物时仍然报告为空（反向判据）
+          test_type: integration

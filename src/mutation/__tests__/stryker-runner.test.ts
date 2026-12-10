@@ -379,7 +379,7 @@ describe('StrykerRunner', () => {
       expect(result.report).toBeNull();
     });
 
-    it('should default missing numeric fields to 0 (asNumber fallback)', async () => {
+    it('should return null for a report with no aggregate fields (#929)', async () => {
       const { child: mockChild, fireClose } = makeChildDouble();
       vi.mocked(spawn).mockReturnValue(mockChild);
 
@@ -398,12 +398,13 @@ describe('StrykerRunner', () => {
       fireClose!(0);
       const result = await promise;
 
-      // asNumber defaults non-number values to 0; isNaN(0) is false → report is non-null
-      expect(result.report).not.toBeNull();
-      expect(result.report!.mutationScore).toBe(0);
-      expect(result.report!.nrOfMutants).toBe(0);
-      expect(result.report!.nrOfKilledMutants).toBe(0);
-      expect(result.report!.nrOfSurvivedMutants).toBe(0);
+      // #929 REVERSED THIS. It used to assert `mutationScore === 0` for a report
+      // it could not read: `asNumber` returned 0 for absent fields, `isNaN(0)` is
+      // false, so the guard below it never fired and "unreadable" became "0%".
+      // Gate M then compared that 0% against a 60% threshold and blocked every
+      // push -- for Stryker 9 reports, which carry no aggregate fields at all, that
+      // was every project. A report that cannot be read is null, not zero.
+      expect(result.report).toBeNull();
     });
 
     it('should parse per-file breakdown from files object', async () => {
@@ -452,4 +453,72 @@ describe('StrykerRunner', () => {
       expect(result.report!.files!['src/b.tsx'].nrOfMutants).toBe(20);
     });
   });
+
+  describe('#929 Stryker 9 reports have no aggregate fields', () => {
+    /**
+     * A Stryker 9 report: `files[path].mutants[]` and nothing else.
+     *
+     * Counts come from the issue's real report, whose CLI score was 72.22%:
+     * 144 mutants, 104 killed, 36 survived, 4 no-coverage.
+     */
+    function stryker9Report() {
+      const make = (status: string, n: number) =>
+        Array.from({ length: n }, (_, i) => ({ id: String(i), status, mutatorName: 'X' }));
+      return {
+        schemaVersion: '1.0',
+        thresholds: { high: 80, low: 60, break: 0 },
+        files: {
+          'src/services/stream-message-utils.ts': {
+            language: 'typescript',
+            source: '...',
+            mutants: [...make('Killed', 104), ...make('Survived', 36), ...make('NoCoverage', 4)],
+          },
+        },
+      };
+    }
+
+    /**
+     * Run the runner against a report written into the fixture directory.
+     *
+     * @param report the JSON the runner will read
+     * @returns the parsed result
+     */
+    async function runAgainst(report: unknown) {
+      const { child: mockChild, fireClose } = makeChildDouble();
+      vi.mocked(spawn).mockReturnValue(mockChild);
+      try {
+        writeFileSync(join(tmpDir, '.stryker-report.json'), JSON.stringify(report));
+      } catch (err) {
+        throw new Error(`fixture failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      const runner = new StrykerRunner();
+      const promise = runner.run({ files: ['src/a.ts'], timeoutMs: 60000, cwd: tmpDir });
+      await untilClose();
+      fireClose!(0);
+      return promise;
+    }
+
+    it('AC-929-01: aggregates the score Stryker itself prints, not 0%', async () => {
+      const result = await runAgainst(stryker9Report());
+
+      // 104 / 144 = 72.22% -- the number Stryker's own CLI printed, including
+      // NoCoverage in the denominator. Reading this report through the legacy
+      // path gave 0.0%, which Gate M blocked.
+      expect(result.report).not.toBeNull();
+      expect(result.report!.mutationScore).toBeCloseTo(72.22, 1);
+      expect(result.report!.nrOfMutants).toBe(144);
+      expect(result.report!.nrOfKilledMutants).toBe(104);
+      expect(result.report!.nrOfSurvivedMutants).toBe(36);
+    })
+
+    it('AC-929-02: a legacy report with aggregate fields still parses', async () => {
+      // Reverse judgement: the pre-9 shape must keep working.
+      const result = await runAgainst({
+        mutationScore: 81.5, nrOfMutants: 200, nrOfKilledMutants: 163, nrOfSurvivedMutants: 37,
+      });
+
+      expect(result.report!.mutationScore).toBe(81.5);
+      expect(result.report!.nrOfMutants).toBe(200);
+    })
+  })
 });

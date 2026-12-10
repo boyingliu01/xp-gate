@@ -982,5 +982,9 @@
   "src/principles/rules/__tests__/solid/lsp.test.ts": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/mutation/runners/stryker-runner.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-10T12:12:47.413Z"
   }
 }

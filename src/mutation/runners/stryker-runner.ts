@@ -66,6 +66,19 @@ export class StrykerRunner implements MutationRunner {
   }
 
   private parseReportObject(parsed: Record<string, unknown>): MutationRunResult | null {
+    const legacy = this.parseLegacyAggregate(parsed);
+    if (legacy) return legacy;
+    // Stryker 9 emits NO aggregate fields at all: only `files[path].mutants[]`.
+    return this.aggregateFromMutants(parsed);
+  }
+
+  /**
+   * The pre-9 shape: aggregate counters at the top level.
+   *
+   * @param parsed the report object
+   * @returns the result, or null when those fields are absent
+   */
+  private parseLegacyAggregate(parsed: Record<string, unknown>): MutationRunResult | null {
     const mutationScore = asNumber(parsed.mutationScore);
     const nrOfMutants = asNumber(parsed.nrOfMutants);
     const nrOfKilledMutants = asNumber(parsed.nrOfKilledMutants);
@@ -86,10 +99,98 @@ export class StrykerRunner implements MutationRunner {
 
     return result;
   }
+
+  /**
+   * Stryker 9 shape: aggregate `files[path].mutants[]` into the same counters.
+   *
+   * Measured (#929): a real Stryker 9 report for a project the CLI scored at
+   * 72.22% carries 144 mutants (104 killed, 36 survived, 4 no-coverage) and NO
+   * top-level fields. Reading it through the legacy path produced 0.0%, which
+   * Gate M compared against a 60% threshold and blocked every push.
+   *
+   * The denominator is EVERY mutant, including NoCoverage -- measured against the
+   * issue's report: 104 killed / 144 total = 72.22%, which is exactly the figure
+   * Stryker's own CLI printed. Dividing by (killed + survived) instead gives
+   * 74.29%, a score the tool never reported; agreeing with the tool matters more
+   * than being generous, because Gate M's threshold is quoted in the tool's terms.
+   *
+   * @param parsed the report object
+   * @returns the aggregated result, or null when there is nothing to aggregate
+   */
+  private aggregateFromMutants(parsed: Record<string, unknown>): MutationRunResult | null {
+    const filesObj = parsed.files;
+    if (!filesObj || typeof filesObj !== 'object') return null;
+
+    let killed = 0;
+    let survived = 0;
+    let noCoverage = 0;
+    let total = 0;
+    const files: NonNullable<MutationRunResult['files']> = {};
+
+    for (const [file, data] of Object.entries(filesObj as Record<string, Record<string, unknown>>)) {
+      const mutants = Array.isArray(data.mutants) ? data.mutants : [];
+      if (mutants.length === 0) continue;
+      const counts = countMutantStatuses(mutants);
+      total += mutants.length;
+      killed += counts.killed;
+      survived += counts.survived;
+      noCoverage += counts.noCoverage;
+      files[file] = {
+        mutationScore: (counts.killed / mutants.length) * 100,
+        nrOfMutants: mutants.length,
+        nrOfKilledMutants: counts.killed,
+        nrOfSurvivedMutants: counts.survived,
+      };
+    }
+
+    if (total === 0) return null;
+    return {
+      // Same denominator Stryker uses for its own printed score: every mutant.
+      mutationScore: (killed / total) * 100,
+      nrOfMutants: total,
+      nrOfKilledMutants: killed,
+      nrOfSurvivedMutants: survived,
+      files,
+    };
+  }
 }
 
-function asNumber(value: unknown, fallback = 0): number {
-  return typeof value === 'number' ? value : fallback;
+/**
+ * Count the mutant statuses Stryker 9 records per file.
+ *
+ * `Timeout` counts as killed: Stryker's own score treats a mutant the suite could
+ * not finish as detected, and disagreeing would make this gate's number differ
+ * from the tool the operator is reading.
+ *
+ * @param mutants the raw `files[path].mutants` array
+ * @returns counts per status
+ */
+function countMutantStatuses(mutants: unknown[]): { killed: number; survived: number; noCoverage: number } {
+  let killed = 0;
+  let survived = 0;
+  let noCoverage = 0;
+  for (const m of mutants) {
+    const status = (m as Record<string, unknown>).status;
+    if (status === 'Killed' || status === 'Timeout') killed += 1;
+    else if (status === 'Survived') survived += 1;
+    else if (status === 'NoCoverage') noCoverage += 1;
+  }
+  return { killed, survived, noCoverage };
+}
+
+/**
+ * A numeric field, or NaN when it is absent or not a number.
+ *
+ * The fallback used to be `0`, which made the `isNaN` guards downstream dead
+ * code: a report with no aggregate field was read as "zero mutants, zero score"
+ * instead of "unreadable" (#929). Stryker 9 stopped emitting those fields, so
+ * every project scored 0.0% and Gate M blocked every push.
+ *
+ * @param value the raw field
+ * @returns the number, or NaN when the field carries no number
+ */
+function asNumber(value: unknown): number {
+  return typeof value === 'number' ? value : NaN;
 }
 
 function parseFilesObject(

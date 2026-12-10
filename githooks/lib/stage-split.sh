@@ -213,8 +213,19 @@ xp_gate_read_coverage_artefact() {
   # 1. Cobertura XML (PHPUnit/PCOV, pytest-cov, coverage.py, gcovr, and the
   #    default `--coverage` format of several others). `line-rate` is a 0..1
   #    fraction per the Cobertura schema.
-  local _xml
-  for _xml in "$_root/coverage/cobertura.xml" "$_root/coverage.xml" "$_root/coverage/coverage.xml"; do
+  #
+  # #932: coverlet (.NET) writes to `TestResults/<guid>/coverage.cobertura.xml`,
+  # one GUID-named directory per run, under the TEST project rather than the repo
+  # root. None of the fixed paths above can reach it, so a .NET project measured at
+  # 90.1% was reported as "coverage % below floor 80%" -- with the percentage
+  # blank -- and blocked. The glob is UNQUOTED on purpose: the GUID is not known
+  # in advance. `find` rather than shell globbing so `nullglob` settings in the
+  # sourcing shell cannot change the answer.
+  local _xml _coverlet
+  _coverlet=$(find "$_root" -name 'coverage.cobertura.xml' -path '*TestResults*' \
+      -not -path '*/node_modules/*' 2>/dev/null | head -1)
+  for _xml in "$_root/coverage/cobertura.xml" "$_root/coverage.xml" "$_root/coverage/coverage.xml" "$_coverlet"; do
+    [ -n "$_xml" ] || continue
     if [ -f "$_xml" ]; then
       local _rate
       _rate=$(sed -n 's/.*line-rate="\([0-9.]*\)".*/\1/p' "$_xml" | head -1)

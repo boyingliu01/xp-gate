@@ -1,6 +1,54 @@
 # Changelog
 
-## [0.41.118.0] - 2026-12-10
+## [0.41.119.0] - 2026-12-10
+
+**修复 #929（Stryker 9 报告恒判 0%）与 #932（coverlet 产物读不到）。**
+
+两者是同一个形状：**读不出来被当成了读出来是零**。
+
+### #929：`asNumber` 的兜底 0 让 `isNaN` 守卫成为死代码
+
+```ts
+function asNumber(value: unknown, fallback = 0): number {
+  return typeof value === 'number' ? value : fallback;   // ← 缺字段返回 0
+}
+const mutationScore = asNumber(parsed.mutationScore);
+if (isNaN(mutationScore) || isNaN(nrOfMutants)) return null;   // ← 永远进不来
+```
+
+Stryker 9 的报告**没有顶层聚合字段**，只有 `files[path].mutants[]`。
+旧解析路径把它读成 `0 / 0`，Gate M 拿 0.0% 去比 60% 阈值 → **任何项目任何 push 都被拦**，
+即使变异分数实际是 72%。
+
+修法两条：
+1. `asNumber` 默认改 `NaN`，守卫真正生效——读不出来返回 `null`，不是 0 分
+2. 新增 `aggregateFromMutants()`：从 `files[].mutants[]` 聚合
+
+**分母按实测确定**：issue 的报告 144 mutants / 104 killed = **72.22%**，
+正是 Stryker CLI 打印的分数——所以分母是**全部 mutant（含 NoCoverage）**，
+不是我最初假设的 `killed + survived`（那样得 74.29%，一个工具从未报过的数字）。
+
+### #932：coverlet 写的地方，读取器不知道
+
+`dotnet test --collect:"XPlat Code Coverage"` 写到
+`tests/<Project>.Tests/TestResults/<guid>/coverage.cobertura.xml`——
+GUID 命名的目录、在测试工程下、不在仓库根。读取器只扫四个固定根路径，
+于是 .NET 项目测出 90.1% 仍被 Gate T 以「coverage below floor」拦下。
+
+补一条 `find` 探测（GUID 无法预先知道，且用 `find` 而非 shell glob，
+避免调用方 `nullglob` 设置改变结果）。**仓库根的既有路径仍然优先**。
+
+### 一个被废弃的测试
+
+`stryker-runner.test.ts` 里有一条测试断言「无法解析的报告应得 0 分」——
+**它固化的正是 #929 的缺陷**。已改为断言 `report` 为 `null`，
+并注明「不可读的报告不是零分」。
+
+### 验证
+
+- #929：3 条 AC；17/17 通过；分数 72.22% 与 CLI 一致
+- #932：3 条 AC，含 2 条反向判据（根路径仍优先、无产物仍报空）
+- mutation 全量 228 passed；覆盖率相关 bats 7 passed
 
 **修复 #928 的两处「不知道」被说成「不达标」。**
 
