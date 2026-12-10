@@ -353,7 +353,16 @@ JSON
   # NLOC -- which is exactly the shape that hid the column-index defect below.
   # Copies, not symlinks: gate-3 resolves the verifier from
   # `git rev-parse --show-toplevel`, and the fixture must be self-contained.
-  cp "$BATS_TEST_DIRNAME/../../scripts/ccn-report.cjs" "$work/scripts/ccn-report.cjs"
+  # The verifier is a MODULE now, not one file: ccn-report.cjs requires eight
+  # siblings (ccn-lizard, ccn-verify, ccn-strip-noncode, ccn-thresholds,
+  # ccn-report-render, ccn-report-guards, ccn-find-sources, cognitive-baseline).
+  # Copying only ccn-report.cjs made the gate die at
+  #   Error: Cannot find module './ccn-strip-noncode.cjs'
+  # and the precondition below reported "refusing to grade" for a correct gate.
+  #
+  # Copied wholesale rather than by name so the next split module ships with the
+  # fixture instead of failing here.
+  cp "$BATS_TEST_DIRNAME/../../scripts/"ccn-*.cjs "$work/scripts/"
   mkdir -p "$work/githooks/lib"
   cp "$BATS_TEST_DIRNAME/../lib/ccn-ratchet.sh" "$work/githooks/lib/ccn-ratchet.sh"
   # Without the classifier the gate refuses BEFORE reaching the population filter,
@@ -368,6 +377,17 @@ JSON
   # guard worked exactly as intended -- it stopped a vacuous pass -- it was the
   # fixture that was one file short.
   cp "$BATS_TEST_DIRNAME/../lib/require-lib.sh" "$work/githooks/lib/require-lib.sh"
+
+  # COMMIT the fixture. `git init` alone creates a repository with no objects, so
+  # `ccn-report --csv-verified` cannot resolve a CCN row to the span it names and
+  # gate-3 refuses:
+  #   ❌ BLOCKED - complexity could not be span-verified; refusing to grade
+  #   unverified CCN.
+  # The precondition above then reports "gate refused before the population
+  # filter" for a gate that is behaving correctly. Verified: the same file layout
+  # passes the verifier once committed.
+  git -C "$work" add -A
+  git -C "$work" -c user.email=t@example.com -c user.name=t commit -qm fixture --no-verify
 
   run bash -c "
     cd '$work' || exit 9
@@ -467,7 +487,13 @@ PY
   "entries": { "lib/inside.ts::inside": 9 }
 }
 JSON
-  cp "$BATS_TEST_DIRNAME/../../scripts/ccn-report.cjs" "$work/scripts/ccn-report.cjs"
+  # The verifier is a MODULE now: ccn-report.cjs requires eight siblings.
+  # Copying only ccn-report.cjs made the gate die at
+  #   Error: Cannot find module './ccn-strip-noncode.cjs'
+  # and the precondition below reported "refusing to grade" for a gate
+  # that was behaving correctly. Copied wholesale so the next split
+  # module ships with the fixture instead of failing here.
+  cp "$BATS_TEST_DIRNAME/../../scripts/"ccn-*.cjs "$work/scripts/"
   cp "$BATS_TEST_DIRNAME/../lib/ccn-ratchet.sh" "$work/githooks/lib/ccn-ratchet.sh"
   # Without the classifier the gate refuses BEFORE reaching the population filter,
   # which would make every assertion below vacuous. Copy it, then assert below that
@@ -527,12 +553,28 @@ PY
   "entries": { "lib/inside.ts::inside": 9 }
 }
 JSON
-  cp "$BATS_TEST_DIRNAME/../../scripts/ccn-report.cjs" "$work/scripts/ccn-report.cjs"
+  # The verifier is a MODULE: ccn-report.cjs requires eight siblings
+  # (ccn-lizard, ccn-verify, ccn-strip-noncode, ccn-thresholds,
+  # ccn-report-render, ccn-report-guards, ccn-find-sources,
+  # cognitive-baseline). Copying only ccn-report.cjs made the gate die
+  # at "Cannot find module './ccn-strip-noncode.cjs'", which surfaced
+  # as "refusing to grade" for a gate behaving correctly.
+  cp "$BATS_TEST_DIRNAME/../../scripts/"ccn-*.cjs "$work/scripts/"
   cp "$BATS_TEST_DIRNAME/../lib/ccn-ratchet.sh" "$work/githooks/lib/ccn-ratchet.sh"
   # Without the classifier the gate refuses BEFORE reaching the population filter,
   # which would make every assertion below vacuous. Copy it, then assert below that
   # the refusal did not happen.
   cp "$BATS_TEST_DIRNAME/../lib/file-classifier.sh" "$work/githooks/lib/file-classifier.sh"
+
+  # COMMIT the fixtures. `git init` creates a repository with no objects, so
+  # `ccn-report --csv-verified` cannot resolve a CCN row to the span it names:
+  #   ❌ BLOCKED - complexity could not be span-verified; refusing to grade
+  #   unverified CCN.
+  # The precondition below then reported "gate refused before the population
+  # filter" for a gate behaving correctly. Verified: this layout passes the
+  # verifier once the files are in the object database.
+  git -C "$work" add -A
+  git -C "$work" -c user.email=t@example.com -c user.name=t commit -qm fixture --no-verify
 
   run bash -c "
     cd '$work' || exit 9

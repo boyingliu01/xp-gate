@@ -138,7 +138,27 @@ setup() {
     xp_gate_coverage_gate_verdict GATE_RC GATE_STATUS "" 80
     printf "rc=%s status=%s\n" "$GATE_RC" "$GATE_STATUS"
   ' _ "$REPO/githooks/lib/gate-status.sh" "$REPO/githooks/lib/stage-split.sh"
-  [[ "$output" == *"rc=1"* ]] || { echo "unmeasurable coverage was allowed to push:"; printf '%s\n' "$output"; false; }
+  # #928 moved this verdict from rc=1 to rc=2 so the caller can tell "never
+  # measured" from "measured below the floor" -- both block, but only one of them
+  # means "add tests". The requirement here is the BLOCK, so assert that, and
+  # assert the two causes stay DISTINGUISHABLE (the reason #928 exists).
+  [[ "$output" == *"rc=2"* && "$output" == *"status=BLOCK"* ]] || {
+    echo "unmeasurable coverage was allowed to push (want rc=2 status=BLOCK):"
+    printf '%s\n' "$output"; false
+  }
+  run bash -c '
+    set -u
+    . "$1"
+    . "$2"
+    xp_gate_coverage_gate_verdict GATE_RC GATE_STATUS "" 80
+    printf "rc=%s " "$GATE_RC"
+    xp_gate_coverage_gate_verdict GATE_RC2 GATE_STATUS2 "10" 80
+    printf "rc2=%s\n" "$GATE_RC2"
+  ' _ "$REPO/githooks/lib/gate-status.sh" "$REPO/githooks/lib/stage-split.sh"
+  [[ "$output" == *"rc=2"* && "$output" == *"rc2=1"* ]] || {
+    echo "unmeasured and below-floor coverage are no longer distinguishable:"
+    printf '%s\n' "$output"; false
+  }
 }
 
 @test "AC-907-07: a docs-only push does not run the suite" {
