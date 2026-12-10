@@ -1,6 +1,44 @@
 # Changelog
 
-## [0.41.122.0] - 2026-12-11
+## [0.41.123.0] - 2026-12-11
+
+**#925：让「检出不是检出」这一个故障在顶部就被说清，而不是被每个门禁各自解释一遍。**
+
+### 症状与代价
+
+本仓库被多个 agent 会话同时编辑，期间两次出现 `.git/config` 里带着 `bare = true`
+回来。表现出来的却是四个互不相干的失败：
+
+```
+git rev-parse --show-toplevel   -> fatal: this operation must be run in a work tree
+git checkout <branch>           -> fatal: this operation must be run in a work tree
+gate 3                          -> ❌ BLOCKED - complexity verifier unavailable
+                                   (scripts/ccn-report.cjs needs node)
+```
+
+**最贵的是最后一条**：门禁用 `git rev-parse --show-toplevel` 拼验证器路径，拿到空字符串，
+于是为一个明明存在的文件报告"工具缺失"。时间先花在工具上，还没花到仓库上。
+
+### 修法
+
+`scripts/__tests__/repo-config-sanity.test.cjs`：
+
+| AC | 断言 |
+|---|---|
+| AC-925-01 | `git rev-parse --show-toplevel` 指向本目录 |
+| AC-925-02 | 配置不声称 `bare = true` |
+| AC-925-03 | **反向判据**：配置文件确实被读到（防止空文件空转） |
+
+失败信息直接给出可执行动作：「如果 `.git/config` 里有 `bare = true`，删掉那一行——
+多个会话共享这个目录，一次改写会看起来像十几个无关的失败」。
+
+**反向验证**：往 `.git/config` 追加 `bare = true` → AC-925-02 变红；移除 → 变绿。
+
+### 这条守卫不做什么
+
+它**不阻止**另一个进程改写配置。它让那个状态**不可能被误认为代码缺陷**——
+一次开始全线失败的运行，应该在顶部说一句「这个检出不是检出」，
+而不是让人从某个门禁的报错里去反推。
 
 **#923 收尾：`doctor.js` 加上尺寸债务声明，解除「不可触碰」死锁。**
 

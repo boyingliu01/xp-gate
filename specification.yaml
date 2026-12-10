@@ -9389,3 +9389,20 @@ specification:
         - id: AC-923-05
           criteria: doctor.js 在声明后 Boy Scout 判定为 PASS
           test_type: integration
+
+    # ============================================================
+    # REQ-925: 共享检出必须仍然是一个检出
+    # ============================================================
+    - id: REQ-925
+      description: .git/config 被外部改写为 bare 时，必须有一条断言直接指名，而不是让各门禁各自编造原因（issue #925）
+      priority: high
+      acceptance_criteria:
+        - id: AC-925-01
+          criteria: git rev-parse --show-toplevel 指向本仓库
+          test_type: integration
+        - id: AC-925-02
+          criteria: 配置不声称自己是 bare
+          test_type: integration
+        - id: AC-925-03
+          criteria: 配置确实被读取（反向判据，防止空文件空转）
+          test_type: integration
