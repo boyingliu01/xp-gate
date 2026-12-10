@@ -9281,7 +9281,7 @@ specification:
       priority: high
       acceptance_criteria:
         - id: AC-928-20
-          criteria: "./locale/*.json" 由它匹配到的文件满足，不再报缺失
+          criteria: './locale/*.json 由它匹配到的文件满足，不再报缺失'
           test_type: unit
         - id: AC-928-21
           criteria: 通配符匹配不到任何文件时仍然报告（反向判据）
