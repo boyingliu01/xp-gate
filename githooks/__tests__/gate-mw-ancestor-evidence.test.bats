@@ -41,9 +41,41 @@ seat_models() {
   ' 2>/dev/null
 }
 
+# Seed an isolated HOME with the seats this file declares.
+#
+# The validator reads .delphi-config.json from <project> or <HOME>/.config/xp-gate,
+# and it FAILS CLOSED when neither exists. Reading the developer's real HOME made
+# the whole file green locally and red on CI, where no such file exists:
+#
+#   Invalid code walkthrough evidence: no .delphi-config.json found, so the
+#   reviewer seats cannot be verified. Looked in: /tmp/.../.delphi-config.json,
+#   /home/runner/.config/xp-gate/.delphi-config.json.
+#
+# The fixture now owns the HOME it is graded against, so the seats are whatever
+# this file says they are -- on any machine.
+
 
 setup() {
   export TEST_DIR="$(mktemp -d)"
+  # Isolated HOME: the validator's seat lookup must not see this machine's config.
+  export HOME="$TEST_DIR/home"
+  export USERPROFILE="$TEST_DIR/home"
+  unset XDG_CONFIG_HOME
+  mkdir -p "$HOME/.config/xp-gate"
+  cat > "$HOME/.config/xp-gate/.delphi-config.json" << 'CFG'
+{
+  "active_profile": "fixture",
+  "profiles": {
+    "fixture": {
+      "experts": {
+        "architecture": { "provider": "fixture", "model": "fixture-arch" },
+        "technical": { "provider": "fixture", "model": "fixture-tech" },
+        "feasibility": { "provider": "fixture", "model": "fixture-feas" }
+      }
+    }
+  }
+}
+CFG
   cd "$TEST_DIR" || exit 1
   git init -q -b work .
   # A throwaway repository: the machine's GLOBAL hooks must not run here, or the
