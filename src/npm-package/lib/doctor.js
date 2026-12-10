@@ -1,3 +1,8 @@
+// allow: SIZE_OK - this module is the diagnostic surface for every gate, plugin
+// and hook this tool installs: each check is a handful of lines that only makes
+// sense next to the other checks, and splitting it would scatter the report
+// across files that cannot be read as one page (#923). The debt is registered
+// here so a change to this file is not blocked by the size it already had.
 const fs = require('fs');
 const path = require('path');
 const { execSync, execFileSync, spawnSync } = require('child_process');

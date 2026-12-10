@@ -9366,3 +9366,26 @@ specification:
         - id: AC-924-02
           criteria: gate-mw 夹具在无 $HOME 时仍全部通过
           test_type: integration
+
+    # ============================================================
+    # REQ-923: 已登记的尺寸债务不得让文件「不可触碰」
+    # ============================================================
+    - id: REQ-923
+      description: 带有已声明 SIZE_OK 的文件不得因 large-file 告警而阻断任何改动，其他告警仍照常计数（issue #923）
+      priority: high
+      acceptance_criteria:
+        - id: AC-923-01
+          criteria: 声明了 SIZE_OK 的文件不再报 large-file 告警
+          test_type: unit
+        - id: AC-923-02
+          criteria: 未声明的超限文件仍然报告（反向判据）
+          test_type: unit
+        - id: AC-923-03
+          criteria: 裸豁免（无理由）被拒绝（反向判据）
+          test_type: unit
+        - id: AC-923-04
+          criteria: 豁免只作用于 large-file，不豁免其他规则（反向判据）
+          test_type: unit
+        - id: AC-923-05
+          criteria: doctor.js 在声明后 Boy Scout 判定为 PASS
+          test_type: integration

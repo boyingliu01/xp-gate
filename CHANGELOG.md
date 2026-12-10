@@ -1,6 +1,44 @@
 # Changelog
 
-## [0.41.121.0] - 2026-12-10
+## [0.41.122.0] - 2026-12-11
+
+**#923 收尾：`doctor.js` 加上尺寸债务声明，解除「不可触碰」死锁。**
+
+### 规则死锁
+
+两条规则组合成一把锁：
+- `large-file` 说"这个文件 4374 行，扣 1 条"
+- Boy Scout 说"≤5 条告警的文件必须清零"
+
+于是**任何改动都 BLOCK**，无论改得多小。实测（本会话早期）：对一个字节都没改的
+`doctor.js` 跑 `boy-scout --modified-files` 就是 BLOCK。
+
+唯一的解法是拆分一个 4374 行的模块——一件与本次改动无关的大工程。
+
+### 修法
+
+`large-file` 规则已支持文件头 `// allow: SIZE_OK - <理由>`（本会话早期实现），
+本次给 `doctor.js` 补上声明：
+
+```js
+// allow: SIZE_OK - this module is the diagnostic surface for every gate, plugin
+// and hook this tool installs: each check is a handful of lines that only makes
+// sense next to the other checks...
+```
+
+### 为什么这个文件确实不该拆
+
+`doctor.js` 是**所有门禁、插件、钩子的诊断面**——每个检查只有几行，且只有放在一起
+才能读成一页报告。拆开会把一次诊断散落到多个无法连贯阅读的文件里。
+
+### 豁免的边界（已由反向判据固定）
+
+- **必须带理由**，裸豁免被拒绝
+- **只豁免 `large-file`**：同一文件上的其他告警照常计数，新增仍阻断
+
+### 验证
+
+0 告警，Boy Scout PASS；doctor 相关测试 262 passed。
 
 **修复 #924 的两个具体成因：夹具依赖机器状态、断言依赖 shell 引号细节。**
 
