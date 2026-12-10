@@ -42,40 +42,60 @@ teardown() {
 }
 
 entry_probe() {
-  node "$REPO_ROOT/node_modules/tsx/dist/cli.mjs" "$HELPER" "$1" "$2" 2>/dev/null | tail -1
+  # No `2>/dev/null` (#924). It hid the reason this suite failed on CI while
+  # passing locally: when the tsx entry is missing or unrunnable, the probe prints
+  # NOTHING, every `[ "$output" = '[]' ]` assertion fails as if the function
+  # returned the wrong answer, and the actual error was thrown away.
+  node "$REPO_ROOT/node_modules/tsx/dist/cli.mjs" "$HELPER" "$1" "$2" | tail -1
+}
+
+# Whether the TypeScript runner this suite needs is present AND runnable.
+#
+# A missing runner means the suite has not checked anything, which must be a
+# visible SKIP rather than four assertions failing for a reason unrelated to the
+# code they test.
+tsx_available() {
+  [ -f "$REPO_ROOT/node_modules/tsx/dist/cli.mjs" ] || return 1
+  node "$REPO_ROOT/node_modules/tsx/dist/cli.mjs" --version >/dev/null 2>&1
 }
 
 @test "a main entry the package does not contain is reported" {
+  tsx_available || skip "tsx runner not available — this suite has not checked anything"
   run entry_probe '{"main":"dist/nonexistent.js"}' 'dist/tsconfig.tsbuildinfo,package.json'
   [ "$status" -eq 0 ]
   [ "$output" = '["dist/nonexistent.js"]' ]
 }
 
 @test "a main entry that is present is not reported" {
+  tsx_available || skip "tsx runner not available — this suite has not checked anything"
   run entry_probe '{"main":"dist/index.js"}' 'dist/index.js,package.json'
   [ "$status" -eq 0 ]
   [ "$output" = '[]' ]
 }
 
 @test "an extensionless main resolves to its .js file" {
+  tsx_available || skip "tsx runner not available — this suite has not checked anything"
   run entry_probe '{"main":"dist/index"}' 'dist/index.js'
   [ "$status" -eq 0 ]
   [ "$output" = '[]' ]
 }
 
 @test "a bare specifier is not treated as a path" {
+  tsx_available || skip "tsx runner not available — this suite has not checked anything"
   run entry_probe '{"main":"some-dependency"}' 'package.json'
   [ "$status" -eq 0 ]
   [ "$output" = '[]' ]
 }
 
 @test "a missing export leaf is reported" {
+  tsx_available || skip "tsx runner not available — this suite has not checked anything"
   run entry_probe '{"exports":{".":{"require":"./dist/a.js","types":"./dist/a.d.ts"}}}' 'dist/a.js'
   [ "$status" -eq 0 ]
   [ "$output" = '["./dist/a.d.ts"]' ]
 }
 
 @test "every missing entry is reported" {
+  tsx_available || skip "tsx runner not available — this suite has not checked anything"
   run entry_probe '{"main":"dist/a.js","types":"dist/a.d.ts"}' 'package.json'
   [ "$status" -eq 0 ]
 
@@ -89,6 +109,7 @@ entry_probe() {
 }
 
 @test "a manifest without entry points is silent" {
+  tsx_available || skip "tsx runner not available — this suite has not checked anything"
   run entry_probe '{"name":"p","version":"1.0.0"}' 'package.json'
   [ "$status" -eq 0 ]
   [ "$output" = '[]' ]
