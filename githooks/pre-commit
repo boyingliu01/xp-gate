@@ -797,6 +797,10 @@ source_gate_lib "${AUDIT_SCRIPT_DIR}/lib/docs-only.sh"
 # Issue #473 (+ #454): Gate 5's vitest exit-code judgement, sourced as a library
 # so the fail-closed contract is unit-testable without executing this hook.
 source_gate_lib "${AUDIT_SCRIPT_DIR}/lib/test-failure.sh"
+# #949: git exports GIT_DIR into every hook. Gate 13 runs the project's own
+# typecheck, and a test-shaped command inside it must not operate on the caller's
+# repository. Measured: `git branch -D` in a child deleted the parent's branch.
+source_gate_lib "${AUDIT_SCRIPT_DIR}/lib/git-context.sh"
 
 # Issue #602: test-suite hygiene detectors (.only / .skip / deleted test files),
 # sourced so the same vocabulary is unit-testable and reusable by Gate 5d (#601).

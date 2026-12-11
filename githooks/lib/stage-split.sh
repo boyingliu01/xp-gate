@@ -118,6 +118,16 @@ xp_gate_push_suite_selection() {
 # This is the push-stage entry point; pre-push calls it by this exact name
 # (AC-907-04 asserts the call site exists, because a helper nobody calls is how
 # the coverage floor would silently stop being enforced).
+# `xp_gate_without_git_context` lives in `lib/git-context.sh` so pre-commit can use
+# it too (Gate 13 runs the project's typecheck). Sourced lazily: pre-push already
+# loads this file, and a missing optional helper must not break the push path.
+if ! declare -F xp_gate_without_git_context >/dev/null 2>&1; then
+  # shellcheck source=githooks/lib/git-context.sh
+  [ -f "$(dirname "${BASH_SOURCE[0]}")/git-context.sh" ] \
+    && source "$(dirname "${BASH_SOURCE[0]}")/git-context.sh"
+fi
+
+
 xp_gate_run_full_suite_with_coverage() {
   local _root="${1:-.}"
   local _out _rc
@@ -125,10 +135,12 @@ xp_gate_run_full_suite_with_coverage() {
   # owns its own flags (xdist workers, memory ceilings), and overriding them from
   # here is how `pytest -n auto` exhausted the issue reporter's swap.
   if [ -f "$_root/package.json" ] && grep -q '"test:coverage"' "$_root/package.json" 2>/dev/null; then
-    _out=$(cd "$_root" && npm run --silent test:coverage 2>&1)
+    # #949: no git context. A test that runs `git init` or `git branch -D` must
+    # act on its own fixture, never on the repository that invoked this hook.
+    _out=$(cd "$_root" && xp_gate_without_git_context npm run --silent test:coverage 2>&1)
     _rc=$?
   elif [ -x "$_root/node_modules/.bin/vitest" ]; then
-    _out=$(cd "$_root" && ./node_modules/.bin/vitest run --coverage 2>&1)
+    _out=$(cd "$_root" && xp_gate_without_git_context ./node_modules/.bin/vitest run --coverage 2>&1)
     _rc=$?
   else
     # No JavaScript runner. A PHP / Python / Go / C# project reaches this branch,

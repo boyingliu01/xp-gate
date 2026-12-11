@@ -9496,3 +9496,23 @@ specification:
         - id: AC-901-08
           criteria: 无读取点时报告「0 个键」，与「什么都没扫」可区分（反空转）
           test_type: integration
+
+    # ============================================================
+    # REQ-949: 嵌套命令不得继承调用方仓库的 git 上下文
+    # ============================================================
+    - id: REQ-949
+      description: 钩子内运行的测试/类型检查必须清除 GIT_DIR 等变量，否则子进程的 git 操作会作用于调用方仓库（issue #949）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-949-01
+          criteria: helper 从子进程环境中移除 GIT_DIR
+          test_type: integration
+        - id: AC-949-02
+          criteria: 移除整个 GIT_* 家族，不只 GIT_DIR
+          test_type: integration
+        - id: AC-949-03
+          criteria: 调用方自身的 GIT_DIR 不受影响（反向判据）
+          test_type: integration
+        - id: AC-949-04
+          criteria: 子进程的 git 删分支命令无法触及父仓库
+          test_type: integration

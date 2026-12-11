@@ -178,7 +178,13 @@ run_typescript_typecheck() {
     local checker_argv=()
     read -r -a checker_argv <<< "$project_checker"
     echo "Running project typecheck (${project_checker})..."
-    "${checker_argv[@]}" 2>&1 | head -30
+    # #949: no inherited GIT_DIR. The checker is the project's own command and may
+    # shell out to git; it must see the project, not the hook's repository.
+    if declare -F xp_gate_without_git_context >/dev/null 2>&1; then
+      xp_gate_without_git_context "${checker_argv[@]}" 2>&1 | head -30
+    else
+      "${checker_argv[@]}" 2>&1 | head -30
+    fi
     if [ "${PIPESTATUS[0]}" -ne 0 ]; then
       echo ""
       echo "❌ BLOCKED - TYPE ERRORS detected by the project's own typecheck script"

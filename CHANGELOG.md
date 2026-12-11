@@ -1,6 +1,57 @@
 # Changelog
 
-## [0.41.126.0] - 2026-12-11
+## [0.41.127.0] - 2026-12-11
+
+**#949：嵌套命令不再继承调用方仓库的 git 上下文——这一类会毁掉用户仓库。**
+
+### 缺陷
+
+git 会把 `GIT_DIR` 等变量导出给每个钩子。Gate T 随后运行项目的
+`test:coverage`，于是**测试里的任何 `git` 命令都作用于调用方仓库**，而不是它自己的夹具。
+
+**本仓库内实测复现**：
+
+```bash
+# 父仓库有一个 keepme 分支
+$ cd /tmp/child && GIT_DIR=/tmp/repo/.git git branch -D keepme
+Deleted branch keepme (was 8848ebb).
+# 调用方分支被删了
+```
+
+issue 报告在 **linked worktree** 里更严重：`git init` 把共享 `.git` re-init 成
+`core.bare = true`，HEAD 与 refs 被覆盖成夹具提交——**仓库被毁**。
+
+这也补上了 #925 留下的怀疑：那次「并发会话改写 `.git/config`」不需要并发，
+单次推送即可复现。
+
+### 修法
+
+新增 `githooks/lib/git-context.sh`：
+
+```bash
+xp_gate_without_git_context() {
+  env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE \
+      -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES \
+      -u GIT_COMMON_DIR -u GIT_PREFIX -u GIT_QUARANTINE_PATH "$@"
+}
+```
+
+用 `env -u` 而非 `unset`：**只对子进程生效**，钩子自己仍需 git 上下文。
+
+接入点：
+| 位置 | 原因 |
+|---|---|
+| `stage-split.sh` 的两处 `test:coverage` 调用 | Gate T 的核心路径 |
+| `typecheck.sh` 的项目 typecheck | Gate 13 运行项目自己的命令 |
+
+### 验证
+
+4 条 AC，含**双向对照**：
+
+- 不带 wrapper：子进程 `git branch -D victim` **成功**删除父仓库分支
+- 带 wrapper：同一命令**失败**，父仓库分支完好
+
+以及反向判据：调用方自身的 `GIT_DIR` 在 wrapper 调用后仍然存在。
 
 **#901：配置键的拼写漂移可被机械发现——同时把「发现不了什么」也固定下来。**
 
