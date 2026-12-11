@@ -1,6 +1,64 @@
 # Changelog
 
-## [0.41.127.0] - 2026-12-11
+## [0.41.128.0] - 2026-12-11
+
+**#948：Gate M 的三个参数缺陷——第一个让它永远报假 PASS。**
+
+### 缺陷 1：20 个文件只 mutate 1 个
+
+```ts
+...options.files.flatMap(f => ['--mutate', f])
+```
+
+生成 `--mutate f1 --mutate f2 --mutate f3`。**stryker 的 `--mutate` 接受一个逗号分隔值**，
+重复时只保留最后一个。
+
+issue 实测（20 个文件变更）：
+
+```
+Gate M: Mutation Testing
+  Changed files: 20
+✅ Gate M: PASS
+```
+
+而报告只覆盖 **1 个文件**。
+
+### 缺陷 2：`--config` 不是 stryker 的选项
+
+实测其 help：
+
+```
+Usage: stryker <command> [options] [configFile]
+  Optional location to a JSON or JavaScript config file as the last argument.
+```
+
+配置是**最后一个位置参数**。传 `--config` 得到 `error: unknown option '--config'`。
+
+### 缺陷 3：`parseInt` 失败产生 NaN 超时
+
+```ts
+if (next) options.timeoutMs = parseInt(next, 10);
+```
+
+`parseInt('abc')` 是 `NaN`，而 NaN 超时让定时器立即触发——**一个笔误把变异测试
+变成瞬时 SKIP，读起来像"没什么要做"**。现在非正数被拒绝并说明，默认值保留。
+
+### 一条被废弃的测试
+
+既有测试断言的正是缺陷本身：
+
+```ts
+'--config', join(tmpDir, 'stryker.prepush.conf.json'),
+'--mutate', 'src/a.ts',
+'--mutate', 'src/b.tsx',
+```
+
+已改为正确形态，并在注释里记录了两个 flag 各自为什么错。
+
+### 验证
+
+19 passed；新增 2 条 AC 断言 `--mutate` 只出现一次、值是逗号分隔的全集，
+以及配置文件位于 argv 末尾。
 
 **#949：嵌套命令不再继承调用方仓库的 git 上下文——这一类会毁掉用户仓库。**
 

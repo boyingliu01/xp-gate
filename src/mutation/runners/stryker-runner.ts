@@ -39,15 +39,44 @@ export class StrykerRunner implements MutationRunner {
     const args = [
       'stryker',
       'run',
-      ...(configPath ? ['--config', configPath] : []),
-      ...options.files.flatMap(f => ['--mutate', f]),
+      ...this.mutateArgs(options),
+      // Stryker takes the config file as the LAST POSITIONAL argument; `--config`
+      // is not an option it accepts (`error: unknown option '--config'`, #948).
+      ...(configPath ? [configPath] : []),
     ];
+
 
     return runMutationCommand('npx', args, {
       timeoutMs: options.timeoutMs,
       cwd: options.cwd,
       shell: true,
     }, () => this.parseReport(options.cwd));
+  }
+
+  /**
+   * The arguments that select which files to mutate.
+   *
+   * Two defects lived in the previous one-liner (#948), and both made Gate M
+   * report a pass over work it had not done:
+   *
+   *   `options.files.flatMap(f => ['--mutate', f])` produced
+   *   `--mutate f1 --mutate f2 --mutate f3`. Stryker's `--mutate` takes ONE
+   *   comma-separated value, so a repeated flag keeps only the last one: measured
+   *   on a 20-file change set, the run reported PASS while the report covered a
+   *   single file.
+   *
+   *   `--config <path>` is not an option stryker run accepts — it exits with
+   *   `error: unknown option '--config'`. Its help states the config file is the
+   *   LAST POSITIONAL argument, which is where it now goes.
+   *
+   * @param options the run's inputs
+   * @returns argv entries after `stryker run`
+   */
+  private mutateArgs(options: RunMutationOptions): string[] {
+    // One flag, comma-joined. An empty change set must not produce `--mutate ''`,
+    // which stryker reads as a pattern matching nothing.
+    const files = options.files.filter(Boolean)
+    return files.length > 0 ? ['--mutate', files.join(',')] : []
   }
 
   private resolveConfig(cwd: string): string | null {

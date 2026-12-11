@@ -9516,3 +9516,20 @@ specification:
         - id: AC-949-04
           criteria: 子进程的 git 删分支命令无法触及父仓库
           test_type: integration
+
+    # ============================================================
+    # REQ-948: Gate M 的参数必须真的让所有文件被 mutate
+    # ============================================================
+    - id: REQ-948
+      description: --mutate 必须是单个逗号分隔值，配置文件必须是最后一个位置参数，超时值必须校验（issue #948）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-948-01
+          criteria: 多文件生成单个 --mutate 逗号分隔值，不是一个文件一个 flag
+          test_type: unit
+        - id: AC-948-02
+          criteria: 配置文件作为最后一个位置参数传入，绝不使用 --config
+          test_type: unit
+        - id: AC-948-03
+          criteria: 非正数的 --timeout 被忽略并说明，而不是产生 NaN 超时
+          test_type: unit

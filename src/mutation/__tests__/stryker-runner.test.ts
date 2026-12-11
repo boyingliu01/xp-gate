@@ -167,13 +167,18 @@ describe('StrykerRunner', () => {
       fireClose!(0);
       const result = await promise;
 
+      // #948 REVERSED THIS. It used to assert `--config <path>` followed by one
+      // `--mutate` per file -- both wrong, and both fatal in different ways:
+      //
+      //   `--config` is not an option stryker accepts (the config file is its last
+      //   POSITIONAL argument), and a repeated `--mutate` keeps only the last
+      //   value, so a 20-file change set mutated one file and reported PASS.
       expect(spawn).toHaveBeenCalledWith(
         'npx',
         [
           'stryker', 'run',
-          '--config', join(tmpDir, 'stryker.prepush.conf.json'),
-          '--mutate', 'src/a.ts',
-          '--mutate', 'src/b.tsx',
+          '--mutate', 'src/a.ts,src/b.tsx',
+          join(tmpDir, 'stryker.prepush.conf.json'),
         ],
         // stdin is explicitly ignored: a mutation tool that decides to prompt
         // would otherwise block until the gate times out.
@@ -519,6 +524,60 @@ describe('StrykerRunner', () => {
 
       expect(result.report!.mutationScore).toBe(81.5);
       expect(result.report!.nrOfMutants).toBe(200);
+    })
+  })
+
+  describe('#948 --mutate takes ONE comma-joined value', () => {
+    /**
+     * A Stryker 9 report covering every file the run mutated.
+     *
+     * @param files the files the report should cover
+     */
+    function reportCovering(files: string[]) {
+      const mutants = Array.from({ length: files.length * 2 }, (_, i) => ({ id: String(i), status: 'Killed' }))
+      const byFile: Record<string, unknown> = {}
+      for (const f of files) byFile[f] = { language: 'typescript', source: '', mutants }
+      return { schemaVersion: '1.0', files: byFile }
+    }
+
+    it('AC-948-01: several files become one flag, not one flag per file', async () => {
+      // Measured on a 20-file change set: `--mutate f1 --mutate f2 ...` keeps only
+      // the LAST value, the report covered one file, and Gate M reported PASS over
+      // 19 files it never mutated.
+      const { child: mockChild, fireClose } = makeChildDouble()
+      vi.mocked(spawn).mockReturnValue(mockChild)
+      const files = ['src/a.ts', 'src/b.tsx', 'src/c.ts']
+      writeFileSync(join(tmpDir, '.stryker-report.json'), JSON.stringify(reportCovering(files)))
+
+      const runner = new StrykerRunner()
+      const promise = runner.run({ files, timeoutMs: 60000, cwd: tmpDir })
+      await untilClose()
+      fireClose!(0)
+      await promise
+
+      const argv = vi.mocked(spawn).mock.calls.at(-1)![1] as string[]
+      expect(argv.filter((a) => a === '--mutate').length).toBe(1)
+      const value = argv[argv.indexOf('--mutate') + 1]
+      expect(value.split(',')).toEqual(files)
+    })
+
+    it('AC-948-02: the config file is the LAST positional, never --config', async () => {
+      // `--config` is not an option stryker accepts; its help states the config file
+      // is the last positional argument.
+      const { child: mockChild, fireClose } = makeChildDouble()
+      vi.mocked(spawn).mockReturnValue(mockChild)
+      writeFileSync(join(tmpDir, 'stryker.prepush.conf.json'), '{}')
+      writeFileSync(join(tmpDir, '.stryker-report.json'), JSON.stringify(reportCovering(['src/a.ts'])))
+
+      const runner = new StrykerRunner()
+      const promise = runner.run({ files: ['src/a.ts'], timeoutMs: 60000, cwd: tmpDir })
+      await untilClose()
+      fireClose!(0)
+      await promise
+
+      const argv = vi.mocked(spawn).mock.calls.at(-1)![1] as string[]
+      expect(argv).not.toContain('--config')
+      expect(argv.at(-1)).toBe(join(tmpDir, 'stryker.prepush.conf.json'))
     })
   })
 });

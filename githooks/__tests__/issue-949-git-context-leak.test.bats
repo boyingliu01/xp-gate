@@ -59,7 +59,7 @@ teardown() {
   git config core.hooksPath /dev/null 2>/dev/null || true
   git config user.email t@t 2>/dev/null
   git config user.name t 2>/dev/null
-  git commit -q --allow-empty -m one 2>/dev/null
+  git commit -q --no-verify --allow-empty -m one 2>/dev/null
   git branch victim 2>/dev/null
 
   # Control: WITHOUT the wrapper, the parent's branch is reachable from the child.

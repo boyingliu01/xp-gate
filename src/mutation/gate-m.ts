@@ -73,9 +73,27 @@ function parseCriticalPaths(options: GateMOptions, args: string[], i: number): v
   if (next) options.criticalPathsPath = next;
 }
 
+/**
+ * `--timeout <ms>`, rejecting values that are not a positive number.
+ *
+ * `parseInt('abc')` is NaN, and a NaN timeout makes the runner's timer fire
+ * immediately -- so a typo turned mutation testing into an instant SKIP that read
+ * as "nothing to do" (#948). The default stands rather than being replaced by a
+ * value that cannot work.
+ *
+ * @param options mutated in place
+ * @param args the raw argv
+ * @param i index of the flag; the value is at i+1
+ */
 function parseTimeout(options: GateMOptions, args: string[], i: number): void {
   const next = args[++i];
-  if (next) options.timeoutMs = parseInt(next, 10);
+  if (!next) return;
+  const parsed = Number.parseInt(next, 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    console.error(`[gate-m] ignoring --timeout ${next}: not a positive number of milliseconds`);
+    return;
+  }
+  options.timeoutMs = parsed;
 }
 
 // ── File filtering: excludes tests, declarations, adapters ──
