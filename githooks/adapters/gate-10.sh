@@ -164,6 +164,36 @@ gate10_download() {
   return 0
 }
 
+# Convert a path to the form the semgrep BINARY can open.
+#
+# On MSYS/Git-Bash for Windows every shell path is POSIX ("/c/Users/x/...") while
+# `semgrep` is a native Windows executable. Handing it a POSIX path makes it look
+# for a literal "\c\Users\x\..." and fail:
+#
+#   WARNING: unable to find a config; path `\c\Users\...\p_csharp.yml` does not exist
+#   invalid configuration file found (2 configs were invalid)
+#   → semgrep exit=7, scan errors=3, findings=0 — nothing to judge
+#   → Gate 10 SKIPPED ("nothing to judge")
+#
+# Measured consequence on a real .NET 8 repo: Gate 10 could never grade C# — it
+# skipped on EVERY commit, so SAST was verified nowhere while the chain looked
+# healthy. The same file with a `cygpath -w` path scanned cleanly (errors: 0).
+#
+# This mirrors hooks/pre-push, which already converts with cygpath before handing
+# a script path to a native python. Where cygpath is absent (plain POSIX) the path
+# is already native and is returned untouched.
+gate10_native_path() {
+  if command -v cygpath >/dev/null 2>&1; then
+    # -m normalises a MIXED input too: cygpath -w "C:\x/y" yields "C:\x\y".
+    # Converting only the directory produced "C:\...\semgrep-rules/p_csharp.yml"
+    # -- forward slash kept, which semgrep still rejected (errors: 1). Convert the
+    # COMPLETE path, never its parts.
+    cygpath -m "$1" 2>/dev/null || printf '%s' "$1"
+  else
+    printf '%s' "$1"
+  fi
+}
+
 # Resolve a registry name to a local file when possible.
 #
 # Prints the path to use for --config. Falls back to the registry name itself
@@ -174,6 +204,10 @@ gate10_resolve_ruleset() {
   # Registry names contain '/', so flatten them: p/security-audit ->
   # p__security-audit.yml. A flat name keeps the cache portable and greppable.
   file="$dir/$(printf '%s' "$ruleset" | tr '/' '_').yml"
+  # Convert ONCE, after the final path is assembled. The four `printf '%s' "$file"`
+  # sites below then all yield a path semgrep can open; converting at each of them
+  # would be four chances to forget one, which is how this defect survived.
+  file=$(gate10_native_path "$file")
   ttl="${XP_GATE_SEMGREP_RULES_TTL_H:-168}"
 
   if [ -f "$file" ]; then

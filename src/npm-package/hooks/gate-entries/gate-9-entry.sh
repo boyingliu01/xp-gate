@@ -189,6 +189,67 @@ run_java_build_integrity() {
   return 2
 }
 
+# C# / .NET PATH.
+#
+# Gate 9 had exactly two arms -- TypeScript (gate-10.ts) and Java (run_java_
+# build_integrity) -- so a staged .cs file fell to the final `else` and printed
+# "Not a TypeScript project - skipping build integrity check". Measured on a real
+# .NET 8 solution (20 source files, 2293 lines): every commit SKIPPED Gate 9, so
+# "does this C# still compile" was verified nowhere while the chain reported
+# healthy -- the same fail-open shape #917/#918 closed elsewhere.
+#
+# `dotnet build` is the .NET equivalent of `mvn -DskipTests compile`: it compiles
+# without running tests. Warn-as-error is NOT forced here; that is Gate 13's job
+# (it already runs `dotnet build` with the project's declared strictness tier).
+# Duplicating the flag set would let the two disagree about what "clean" means.
+run_dotnet_build_integrity() {
+  local timeout_s build_bin proj
+  # A solution file is the project's own idea of "the build"; fall back to a
+  # single project file only when there is no solution.
+  if command -v dotnet >/dev/null 2>&1; then
+    build_bin="dotnet"
+  else
+    echo "     ⚠️  C# changes staged but no dotnet SDK found on PATH"
+    echo "     ⏭️  SKIPPED - Build integrity C# (no dotnet SDK)"
+    return 3
+  fi
+
+  proj=""
+  if compgen -G "*.sln" >/dev/null 2>&1; then
+    proj=$(compgen -G "*.sln" | head -1)
+  else
+    proj=$(find . -maxdepth 3 \( -name '*.sln' -o -name '*.csproj' \) \
+      -not -path './.git/*' -not -path '*/obj/*' -not -path '*/bin/*' 2>/dev/null \
+      | sort | head -1)
+  fi
+  if [ -z "$proj" ]; then
+    echo "     ⚠️  C# changes staged but no .sln/.csproj found"
+    echo "     ⏭️  SKIPPED - Build integrity C# (no project file)"
+    return 3
+  fi
+
+  timeout_s=$(resolve_build_integrity_timeout)
+  local bi_out
+  if command -v timeout >/dev/null 2>&1; then
+    bi_out=$(timeout "$timeout_s" "$build_bin" build "$proj" --nologo -v minimal 2>&1)
+  else
+    bi_out=$("$build_bin" build "$proj" --nologo -v minimal 2>&1)
+  fi
+  local rc=$?
+  printf '%s\n' "$bi_out" | tail -20
+  if [ "$rc" -eq 0 ]; then
+    echo "     ✅ C# build integrity verified (dotnet build --nologo)."
+    return 0
+  fi
+  if [ "$rc" -eq 124 ]; then
+    echo "     ⏱️  dotnet build timed out after ${timeout_s}s."
+    echo "     ⏭️  SKIPPED - Build integrity C# (timeout)"
+    return 3
+  fi
+  echo "     ❌ C# build failed (exit $rc)"
+  return 2
+}
+
 2>&1 echo ""
 2>&1 echo "→ Gate 9: Build integrity... "
 GATE_9_START=$(gate_start_ms)
@@ -199,6 +260,7 @@ GATE_9_START=$(gate_start_ms)
 # never appeared as PASS, contradicting S5's own motivation.
 GATE_9_TS_STATUS="SKIP"
 GATE_9_JAVA_STATUS="SKIP"
+GATE_9_CS_STATUS="SKIP"
 GATE_9_STATUS="SKIP"
 # Languages present in this change set that the gate cannot check. Empty means
 # "everything in the change set was either verified or not applicable"; a value
@@ -349,6 +411,30 @@ if echo "$CHANGED_FILES" | grep -q '\.java$'; then
   fi
 fi
 
+# C# dispatch: runs when .cs files are staged, regardless of the other halves.
+# Mirrors the Java arm's structure so the two read the same way.
+if echo "$CHANGED_FILES" | grep -qE '\.(cs|csx)$'; then
+  DOTNET_BI_EXIT=0
+  run_dotnet_build_integrity || DOTNET_BI_EXIT=$?
+  case "$DOTNET_BI_EXIT" in
+    0)
+      GATE_9_CS_STATUS="PASS"
+      ;;
+    2)
+      GATE_9_CS_STATUS="BLOCK"
+      echo ""
+      echo "❌ BLOCKED - Gate 9: C# build integrity check failed"
+      echo "Fix the compile errors before committing."
+      # No early return: falling through lets GATE_9_CS_STATUS=BLOCK reach the
+      # aggregation below, which produces the non-zero gate return.
+      ;;
+    *)
+      GATE_9_CS_STATUS="SKIP"
+      echo "     ⏭️  SKIPPED - Build integrity C# (see reason above)"
+      ;;
+  esac
+fi
+
 # Aggregate the two halves (#507 Delphi round-1 B-MAJOR-4): PASS when every
 # half that RAN passed (TS PASS + Java SKIP, or vice versa, both count),
 # SKIP only when NOTHING ran, BLOCK on any failure (normally unreachable --
@@ -400,7 +486,7 @@ fi
 if [ "${DOCS_ONLY_COMMIT:-false}" != "true" ]; then
   for _g9_lang in $PROJECT_LANGS; do
     case "$_g9_lang" in
-      typescript|java) continue ;;   # these have real halves above
+      typescript|java|csharp) continue ;;   # these have real halves above
     esac
     # Only when the change set actually touches that language.
     case "$_g9_lang" in
@@ -431,10 +517,12 @@ if [ "${DOCS_ONLY_COMMIT:-false}" != "true" ]; then
 fi
 
 GATE_9_STATUS="SKIP"
-if [ "$GATE_9_TS_STATUS" = "PASS" ] || [ "$GATE_9_JAVA_STATUS" = "PASS" ]; then
+if [ "$GATE_9_TS_STATUS" = "PASS" ] || [ "$GATE_9_JAVA_STATUS" = "PASS" ] \
+   || [ "$GATE_9_CS_STATUS" = "PASS" ]; then
   GATE_9_STATUS="PASS"
 fi
-if [ "$GATE_9_TS_STATUS" = "BLOCK" ] || [ "$GATE_9_JAVA_STATUS" = "BLOCK" ]; then
+if [ "$GATE_9_TS_STATUS" = "BLOCK" ] || [ "$GATE_9_JAVA_STATUS" = "BLOCK" ] \
+   || [ "$GATE_9_CS_STATUS" = "BLOCK" ]; then
   GATE_9_STATUS="BLOCK"
 fi
 # A SKIP must carry a reason. Measured 2026-11-23: all 19 gate-9 SKIP records in
