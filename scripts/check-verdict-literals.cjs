@@ -33,6 +33,7 @@
  *   node scripts/check-verdict-literals.cjs --verify  # exit 1 when any remain
  */
 const { execFileSync } = require('node:child_process');
+const { enumerateTracked } = require('../src/npm-package/lib/enumerate-tracked.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -115,11 +116,9 @@ function scanFile(ts, file) {
 
 /** Source files to scan: canonical TS/JS, never the byte-identical mirrors. */
 function sourceFiles() {
-  // #937: same 1 MiB default as every other `git ls-files` call here. An overflow
-  // would throw and the caller would report a clean tree it never read.
-  return execFileSync('git', ['ls-files'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-    .split('\n')
-    .filter(Boolean)
+  // #937: one enumerator owns the buffer, the timeout and the NUL separator.
+  // Relative paths, as the filters below expect; the script is run from the root.
+  return (enumerateTracked(process.cwd()) ?? [])
     .filter((f) => /\.(ts|tsx|js|mjs|cjs)$/.test(f))
     .filter((f) => !f.startsWith('src/npm-package/'))
     .filter((f) => !/\.test\.|\.spec\.|__tests__/.test(f))

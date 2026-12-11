@@ -35,6 +35,7 @@
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { enumerateTracked } = require('../src/npm-package/lib/enumerate-tracked.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -111,8 +112,10 @@ function readdirOrEmpty(dir) {
  * @returns {string[]} repo-relative paths
  */
 function changedFiles(all) {
-  const args = all ? ['ls-files'] : ['diff', '--cached', '--name-only', '--diff-filter=ACM'];
-  const res = run('git', args);
+  // #937: the tracked-tree half goes through the shared enumerator; only the
+  // staged-diff half is specific to this script.
+  if (all) return enumerateTracked(ROOT);
+  const res = run('git', ['diff', '--cached', '--name-only', '--diff-filter=ACM']);
   if (!res.ok) return null;
   return res.out.split('\n').map((l) => l.trim()).filter(Boolean);
 }

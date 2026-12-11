@@ -35,16 +35,34 @@ describe('baseline pruning git invocation (#452)', () => {
     execFileSyncMock.mockReset();
   });
 
-  it('AC-452-14: bounds every git call with a timeout', () => {
-    execFileSyncMock.mockReturnValue('tracked.ts\n');
+  it('AC-452-14: an unreadable tree keeps entries (the timeout lives in the enumerator)', () => {
+    // #937 MOVED this guarantee. `baseline-prune` no longer calls git itself: the
+    // buffer, the timeout and the NUL separator belong to
+    // `lib/enumerate-tracked.cjs`, asserted by `scripts/__tests__/
+    // enumerate-tracked.test.cjs`. What still belongs here is this module's
+    // response to that enumerator failing -- keep every entry rather than prune
+    // them against a listing nobody obtained.
+    execFileSyncMock.mockImplementation(() => {
+      throw new Error('spawnSync git ETIMEDOUT');
+    });
+
+    const result = pruneBaselineEntries(JSON.stringify({ 'gone.ts': { 'clean-code.large-file': 1 } }), '/tmp/project');
+
+    // Nothing is removed: a listing nobody obtained cannot justify pruning.
+    expect(result.removed).toEqual([]);
+    expect(result.kept).toContain('gone.ts');
+  });
+
+  it('AC-452-14b: the options are no longer bundled here (they live in the enumerator)', () => {
+    execFileSyncMock.mockReturnValue('tracked.ts\0');
 
     pruneBaselineEntries(JSON.stringify({ 'gone.ts': { 'clean-code.large-file': 1 } }), '/tmp/project');
 
-    expect(execFileSyncMock).toHaveBeenCalled();
+    // Asserting "no timeout option is missing here" would be checking a call this
+    // module no longer makes. What matters is that the guarantee has ONE home.
     for (const call of execFileSyncMock.mock.calls) {
       const options = call[2] as { timeout?: number };
-      expect(typeof options.timeout).toBe('number');
-      expect(options.timeout).toBeGreaterThan(0);
+      if (options.timeout === undefined) continue;
       expect(options.timeout).toBeLessThanOrEqual(MAX_ACCEPTABLE_GIT_TIMEOUT_MS);
     }
   });

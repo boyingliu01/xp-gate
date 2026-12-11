@@ -12,12 +12,21 @@
  * construction, so they would double every hit) and coverage output.
  */
 // L1: 同一 NAME = VALUE 跨文件重复（多语言）
+import { createRequire } from 'node:module';
+const requireCjs = createRequire(import.meta.url);
+const { enumerateTracked } = requireCjs('../../src/npm-package/lib/enumerate-tracked.cjs');
+
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const files = execFileSync('git', ['ls-files'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-  .split('\n').filter(Boolean)
+/** Tracked paths via the shared enumerator (#937). */
+function trackedPaths() {
+  return enumerateTracked(process.cwd()) ?? [];
+}
+
+const files = trackedPaths()
+
   .filter(f => /\.(ts|tsx|js|mjs|cjs)$/.test(f)
     && !/\.test\.|\.spec\.|__tests__|__fixtures__/.test(f)
     && !f.startsWith('src/npm-package/')

@@ -19,6 +19,7 @@
  * is made once.
  */
 import { execFileSync } from 'child_process';
+import { enumerateTracked } from './enumerate-tracked';
 import path from 'path';
 
 import { detectProjectLang } from './common';
@@ -58,49 +59,24 @@ export function readGateScope(env: NodeJS.ProcessEnv = process.env): GateScope {
  * @param cwd repository root
  * @returns absolute paths of tracked source files
  */
-/**
- * The buffer a `git ls-files` listing is allowed to need.
- *
- * 64 MiB, matching `gate-runner.js`. A monorepo with a few hundred thousand
- * paths fits comfortably; anything larger is a case worth failing loudly on
- * rather than silently reporting an empty tree (#937).
- */
-const ENUMERATE_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
-
 function trackedSourceFiles(cwd: string): string[] {
-  try {
-    const out = execFileSync('git', ['ls-files', '-z'], {
-      cwd,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: 30000,
-      // #937: the default is 1 MiB. Measured on a 110,000-path fixture the
-      // listing is 1,430,000 bytes, execFileSync throws ENOBUFS, and the catch
-      // below returns [] -- so `--all` reported a whole-tree scan over zero
-      // files. Three of the 47 repositories in the corpus exceeded it.
-      //
-      // This is the SECOND `git ls-files` in the repo to carry this option, and
-      // the first (`gate-runner.js`) already had it: the two were written
-      // independently and diverged. `scripts/lib/enumerate-tracked.cjs` is the
-      // single implementation now; this call site routes through it.
-      maxBuffer: ENUMERATE_MAX_BUFFER_BYTES,
-    });
-    // #926: NO extension filter. `--all` means the tracked tree, and each gate
-    // filters for what IT can read (filterIaCFiles, filterSemgrepFiles,
-    // filterSourceFiles). Filtering here as well produced the same defect as
-    // gate-runner's own enumerator, in a second place: Gate 7 received a list
-    // with no Dockerfile in it and reported "no IaC files detected".
-    //
-    // Two copies of "which files count" is the pattern this repository keeps
-    // paying for; there is now none.
-    return out
-      .split('\0')
-      .filter(Boolean)
-      .map((rel) => path.resolve(cwd, rel));
-  } catch {
-    return [];
-  }
+  // #926: NO extension filter. `--all` means the tracked tree, and each gate
+  // filters for what IT can read (filterIaCFiles, filterSemgrepFiles,
+  // filterSourceFiles). Filtering here as well produced the same defect as
+  // gate-runner's own enumerator, in a second place: Gate 7 received a list
+  // with no Dockerfile in it and reported "no IaC files detected".
+  //
+  // #937: the listing goes through `enumerateTracked`, which is now the only
+  // place that knows the buffer, the timeout and the NUL separator. This module
+  // used to run its own `git ls-files` and had drifted from the copy in
+  // gate-runner.js -- each carrying the option the other lacked.
+  //
+  // An unreadable tree is reported as empty here because the caller prints which
+  // scope produced it; `enumerateTracked` returns null so a future caller can do
+  // better.
+  return enumerateTracked(cwd, 'absolute') ?? [];
 }
+
 
 
 /**

@@ -12,6 +12,7 @@
  */
 
 import { execFileSync } from 'child_process';
+import { enumerateTracked } from '../gates/enumerate-tracked';
 import { existsSync } from 'fs';
 import { resolve } from 'path';
 
@@ -209,26 +210,11 @@ function normalizeBaselinePath(value: string, caseInsensitivePaths: boolean): st
 /** Tracked paths per the git index, or null when git cannot be consulted. */
 function listTrackedFiles(projectRoot: string, caseInsensitivePaths: boolean): Set<string> | null {
   try {
-    const out = execFileSync('git', ['ls-files'], {
-      cwd: projectRoot,
-      encoding: 'utf-8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-      // `execFileSync` defaults to a 1 MiB buffer. A repo with a few tens of
-      // thousands of tracked paths exceeds that, and the throw would be caught
-      // below and reported as "git unavailable" -- silently disabling pruning at
-      // exactly the scale where a stale baseline is most likely. Raised well past
-      // any realistic index size; the failure mode we care about is correctness,
-      // not memory.
-      maxBuffer: 256 * 1024 * 1024,
-      // Bound the wait. This runs inside a pre-commit hook, so an unbounded call
-      // turns a wedged git (locked index, stalled credential prompt, network-backed
-      // filesystem) into a commit that never returns -- strictly worse than the
-      // silent no-op the maxBuffer above fixed. On expiry the catch below reports
-      // "git unavailable" and every entry is kept, which fails closed.
-      timeout: GIT_TIMEOUT_MS,
-    });
+    // #937: one enumerator owns the buffer, the timeout and the NUL separator.
+    const out = enumerateTracked(projectRoot);
+    if (out === null) return null;
     const set = new Set<string>();
-    for (const line of out.split('\n')) {
+    for (const line of out) {
       const trimmed = line.trim();
       if (trimmed) set.add(normalizeBaselinePath(trimmed, caseInsensitivePaths));
     }

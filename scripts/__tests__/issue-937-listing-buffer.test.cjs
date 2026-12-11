@@ -34,7 +34,11 @@ function sourceFiles() {
     .split('\n')
     .filter(Boolean)
     .filter((f) => /\.(ts|cjs|mjs|js)$/.test(f))
-    .filter((f) => !f.startsWith('src/npm-package/'))
+    // The mirror is excluded because it duplicates the canonical tree -- with one
+    // exception: `lib/enumerate-tracked.cjs` IS canonical. It lives under the
+    // package because `gate-runner.js` ships inside it, so it must be tracked and
+    // must not be filtered out of this scan.
+    .filter((f) => !f.startsWith('src/npm-package/') || f === 'src/npm-package/lib/enumerate-tracked.cjs')
     .filter((f) => !/\.test\.|\.spec\.|__tests__/.test(f));
 }
 
@@ -70,9 +74,15 @@ function listingCallSites() {
 }
 
 describe('#937 git ls-files call sites raise their output buffer', () => {
-  it('AC-937-04: the scan finds the call sites (anti-vacuity)', () => {
-    // Without this, a broken matcher makes AC-937-05 pass while checking nothing.
-    expect(listingCallSites().length).toBeGreaterThanOrEqual(4);
+  it('AC-937-04: the enumeration has been consolidated to ONE implementation', () => {
+    // The guard used to assert >= 4 call sites, because there were six and five
+    // were wrong. That is now the WRONG assertion: `lib/enumerate-tracked.cjs` is
+    // the single place that runs `git ls-files`, and every former caller delegates
+    // to it. Zero would also be wrong -- it would mean the matcher stopped
+    // matching, and AC-937-05 would then pass while checking nothing.
+    const sites = listingCallSites();
+    expect(sites.length).toBe(1);
+    expect(sites[0].file).toBe('src/npm-package/lib/enumerate-tracked.cjs');
   })
 
   it('AC-937-05: every one of them sets maxBuffer, directly or in its wrapper', () => {

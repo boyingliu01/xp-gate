@@ -12,12 +12,11 @@
  * Requires the TypeScript compiler, resolved from this repo's node_modules.
  */
 // L2: AST 结构相同、仅标识符不同 的函数对
-const { execFileSync } = require('node:child_process');
+const { enumerateTracked } = require('../../src/npm-package/lib/enumerate-tracked.cjs');
 const fs = require('node:fs');
 const ts = require('typescript');
 
-const files = execFileSync('git', ['ls-files'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-  .split('\n').filter(Boolean)
+const files = (enumerateTracked(process.cwd()) ?? [])
   .filter(f => /\.(ts|tsx|js|mjs|cjs)$/.test(f)
     && !/\.test\.|\.spec\.|__tests__|__fixtures__/.test(f)
     && !f.startsWith('src/npm-package/')

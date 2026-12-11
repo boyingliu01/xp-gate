@@ -34,6 +34,7 @@
 'use strict';
 
 const { execFileSync } = require('node:child_process');
+const { enumerateTracked } = require('../src/npm-package/lib/enumerate-tracked.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -53,15 +54,9 @@ const SHELL_GLOBS = [
 function shellFiles() {
   let tracked = [];
   try {
-    tracked = execFileSync('git', ['ls-files', '*.sh', '*.bash'], {
-      cwd: ROOT,
-      encoding: 'utf-8',
-      // #937: the 1 MiB default turns a large repo into a silent `tracked = []`
-      // two lines below, which then reports an empty shell inventory.
-      maxBuffer: 64 * 1024 * 1024,
-    })
-      .split('\n')
-      .filter(Boolean);
+    // #937: one enumerator owns the buffer, the timeout and the NUL separator.
+    // The shell pathspecs are the only thing specific to this caller.
+    tracked = enumerateTracked(ROOT, 'relative', ['*.sh', '*.bash']) ?? [];
   } catch {
     tracked = [];
   }

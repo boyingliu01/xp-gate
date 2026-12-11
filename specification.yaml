@@ -9429,6 +9429,24 @@ specification:
         - id: AC-937-05
           criteria: 每个调用点都设置了 maxBuffer（直接或经其封装）
           test_type: unit
+        - id: AC-937-06
+          criteria: 共享枚举器设置了有界 timeout 与大缓冲
+          test_type: unit
+        - id: AC-937-07
+          criteria: 共享枚举器使用 NUL 分隔形式（-z）
+          test_type: unit
+        - id: AC-937-08
+          criteria: 读不到仓库时返回 null 而非空列表
+          test_type: unit
+        - id: AC-937-09
+          criteria: 真实仓库能列出全树，相对与绝对形式皆可，pathspec 可收窄
+          test_type: integration
+        - id: AC-937-10
+          criteria: 文件名含换行的路径仍是一整条
+          test_type: integration
+        - id: AC-937-11
+          criteria: 全仓 ls-files 调用已收敛到唯一实现
+          test_type: unit
 
     # ============================================================
     # REQ-938: 含空格的路径是一个路径，不是两个

@@ -2,6 +2,7 @@
 // handlers; splitting it is a refactor of its own, not a prerequisite for every
 // unrelated change to this file (#923).
 const { execSync, execFileSync, spawnSync } = require('node:child_process');
+const { enumerateTracked } = require('./enumerate-tracked.cjs');
 
 /**
  * jscpd can emit a large report: the previous inline limit was 64 MB, and it was
@@ -52,24 +53,18 @@ const SOURCE_FILE_EXTENSIONS = [
  * @returns {string} newline-separated repo-relative paths, empty on any failure
  */
 function resolveAllModeChangedFiles(cwd = process.cwd()) {
-  try {
-    // #926: every tracked file; see the function doc above.
-    const out = execFileSync('git', ['ls-files'], {
-      cwd,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-      // A monorepo can hold tens of thousands of files; the default 1 MB buffer
-      // truncates the list silently, which would reintroduce exactly the
-      // "smaller population, still reports clean" defect this change fixes.
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    return out.split('\n').filter(Boolean).join('\n');
-  } catch {
-    // Not a git repo, or git missing: an empty list is honest, and the caller's
-    // message distinguishes "empty diff" from "empty tree".
-    return '';
-  }
+  // #937: the listing comes from `lib/enumerate-tracked.cjs`, the only place that
+  // knows the buffer, the timeout and the NUL separator. This function used to run
+  // its own `git ls-files` and had drifted from its twin in gate-scope.ts -- each
+  // carrying exactly the option the other lacked.
+  //
+  // An unreadable tree returns '' because the caller's message distinguishes
+  // "empty diff" from "empty tree"; `enumerateTracked` returns null so a future
+  // caller can tell them apart.
+  const paths = enumerateTracked(cwd);
+  return paths === null ? '' : paths.join('\n');
 }
+
 
 /**
  * Explain an empty CHANGED_FILES honestly, given which scope produced it.

@@ -1,6 +1,65 @@
 # Changelog
 
-## [0.41.124.0] - 2026-12-11
+## [0.41.125.0] - 2026-12-11
+
+**第二步（治本）：`git ls-files` 从 6 处实现收敛为 1 处。**
+
+#937 的修复让 6 处调用都设上了 `maxBuffer`，但那只是让下一次遗漏会被发现——
+**枚举式检测仍是"事后抓"**。这一版把重复本身消除：调用方已经无处可抄。
+
+### 收敛前
+
+| 调用点 | maxBuffer | timeout | 分隔符 |
+|---|---|---|---|
+| `gate-scope.ts` | ❌ | ✅ | `-z` |
+| `gate-runner.js` | ✅ | ❌ | `\n` |
+| `baseline-prune.ts` | ✅ | ❌ | `\n` |
+| `ccn-find-sources.cjs` | ✅ | ❌ | `\n` |
+| `gen-lint-baseline.cjs` | ❌ | ❌ | `\n` |
+| `check-verdict-literals.cjs` | ❌ | ❌ | `\n` |
+| `preflight.cjs` | ❌ | ✅ | `\n` |
+
+**三种分隔符写法、三种缓冲大小、两种超时策略。** `gate-scope.ts` 与
+`gate-runner.js` **互为镜像地各缺一项**——两份独立实现，各自补了一半。
+
+### 收敛后
+
+`src/npm-package/lib/enumerate-tracked.cjs` —— 唯一的实现，决定：
+- `maxBuffer: 64 MiB`
+- `timeout: 30s`
+- `-z`（NUL 分隔）
+
+**`-z` 不是可选项**：只有它能处理文件名含换行的情况。三处独立的
+`split('\n')` 各自会把这样的文件拆成两条，其中一条并不存在——这不是谁的选择，
+是三个实现各自到达的结果。
+
+**返回 `null` 而非 `[]`**：空列表是"这个仓库没有跟踪文件"（一个事实），
+读不到则不是。把两者合并正是 #937 把全树扫描报成零文件的方式。
+
+### 两处强制保留的接口
+
+| 文件 | 原因 |
+|---|---|
+| `src/gates/enumerate-tracked.ts` | TS 门禁是 ESM，只做**类型签名**，委托给 CJS 实现 |
+| 路径解析尝试两种拼写 | 源码树在 `src/gates/` 旁有 `src/npm-package/lib/`，发布镜像里是 `gates/` 旁有 `lib/`——实测硬编码任一都会让另一处 `Cannot find module` |
+
+### 守卫也跟着升级
+
+`issue-937-listing-buffer.test.cjs` 原本断言"≥4 个调用点都设了 maxBuffer"。
+现在是**"恰好 1 处"**：
+
+```
+expect(sites.length).toBe(1);
+expect(sites[0].file).toBe('src/npm-package/lib/enumerate-tracked.cjs');
+```
+
+0 处同样失败——那意味着匹配器失效，守卫在空转。
+
+### 验证
+
+- 全量 **5036 passed, 0 failed**
+- 含换行文件名的路径仍是一整条（AC-937-10，真实仓库验证）
+- 分析脚本重跑：L1 从 14 组降到 9 组，L2 保持 33 组
 
 **修复 #937 与 #938——两个在 47 仓库全量扫描中暴露的 P0。**
 

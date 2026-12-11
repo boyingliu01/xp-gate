@@ -8,6 +8,7 @@
  */
 
 const fs = require('fs');
+const { enumerateTracked } = require('../src/npm-package/lib/enumerate-tracked.cjs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
@@ -56,20 +57,13 @@ const SKIP_DIRS = new Set([
  * and on a platform where the two differ in separator a raw comparison silently matches
  * nothing -- which would report an empty production tree.
  */
-function listedPaths(listing) {
-  return listing.split(/\r?\n/).filter(Boolean).map((p) => path.normalize(p));
-}
-
 function trackedFiles(root) {
-  try {
-    const listing = execFileSync('git', ['ls-files'], {
-      cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
-    });
-    return new Set(listedPaths(listing));
-  } catch {
-    // Outside a git repo: fall back to walking everything.
-    return null;
-  }
+  // #937: one enumerator owns the buffer, the timeout and the NUL separator.
+  // null means "could not ask git", which the caller answers by walking
+  // everything -- the conservative direction.
+  const listing = enumerateTracked(root);
+  if (listing === null) return null;
+  return new Set(listing.filter(Boolean).map((p) => path.normalize(p)));
 }
 
 /** Whether this relative path belongs in the report. */
