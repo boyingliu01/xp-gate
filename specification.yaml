@@ -9464,3 +9464,35 @@ specification:
         - id: AC-938-03
           criteria: 多路径内联列表仍被切分（反向判据）
           test_type: unit
+
+    # ============================================================
+    # REQ-901: 同一配置键的两种拼写可被发现，语义重复不可
+    # ============================================================
+    - id: REQ-901
+      description: 配置键的拼写漂移（大小写/连字符/下划线）可被机械发现；语义相同但命名无关的键不可，此边界必须被测试固定（issue #901）
+      priority: high
+      acceptance_criteria:
+        - id: AC-901-01
+          criteria: 同一键的 camelCase 与 kebab-case 被归为一组
+          test_type: unit
+        - id: AC-901-02
+          criteria: issue 自身的 dbtype/explain.dialect 对不被找到（边界，必须固定）
+          test_type: unit
+        - id: AC-901-03
+          criteria: 单一种拼写不构成冲突（反向判据）
+          test_type: unit
+        - id: AC-901-04
+          criteria: 点号保留，嵌套键不与其前缀误配（反向判据）
+          test_type: unit
+        - id: AC-901-05
+          criteria: 下划线与连字符视为同一键
+          test_type: unit
+        - id: AC-901-06
+          criteria: 诊断脚本对拼写漂移点名两侧路径
+          test_type: integration
+        - id: AC-901-07
+          criteria: 诊断脚本不报告语义相同但命名无关的键
+          test_type: integration
+        - id: AC-901-08
+          criteria: 无读取点时报告「0 个键」，与「什么都没扫」可区分（反空转）
+          test_type: integration
