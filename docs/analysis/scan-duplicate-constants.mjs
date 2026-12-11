@@ -16,7 +16,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const files = execFileSync('git', ['ls-files'], { encoding: 'utf8' })
+const files = execFileSync('git', ['ls-files'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
   .split('\n').filter(Boolean)
   .filter(f => /\.(ts|tsx|js|mjs|cjs)$/.test(f)
     && !/\.test\.|\.spec\.|__tests__|__fixtures__/.test(f)

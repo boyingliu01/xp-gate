@@ -56,6 +56,9 @@ function shellFiles() {
     tracked = execFileSync('git', ['ls-files', '*.sh', '*.bash'], {
       cwd: ROOT,
       encoding: 'utf-8',
+      // #937: the 1 MiB default turns a large repo into a silent `tracked = []`
+      // two lines below, which then reports an empty shell inventory.
+      maxBuffer: 64 * 1024 * 1024,
     })
       .split('\n')
       .filter(Boolean);

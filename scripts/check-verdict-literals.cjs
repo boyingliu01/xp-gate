@@ -115,7 +115,9 @@ function scanFile(ts, file) {
 
 /** Source files to scan: canonical TS/JS, never the byte-identical mirrors. */
 function sourceFiles() {
-  return execFileSync('git', ['ls-files'], { encoding: 'utf8' })
+  // #937: same 1 MiB default as every other `git ls-files` call here. An overflow
+  // would throw and the caller would report a clean tree it never read.
+  return execFileSync('git', ['ls-files'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
     .split('\n')
     .filter(Boolean)
     .filter((f) => /\.(ts|tsx|js|mjs|cjs)$/.test(f))

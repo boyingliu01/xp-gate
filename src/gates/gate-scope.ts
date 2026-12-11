@@ -58,6 +58,15 @@ export function readGateScope(env: NodeJS.ProcessEnv = process.env): GateScope {
  * @param cwd repository root
  * @returns absolute paths of tracked source files
  */
+/**
+ * The buffer a `git ls-files` listing is allowed to need.
+ *
+ * 64 MiB, matching `gate-runner.js`. A monorepo with a few hundred thousand
+ * paths fits comfortably; anything larger is a case worth failing loudly on
+ * rather than silently reporting an empty tree (#937).
+ */
+const ENUMERATE_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
+
 function trackedSourceFiles(cwd: string): string[] {
   try {
     const out = execFileSync('git', ['ls-files', '-z'], {
@@ -65,6 +74,16 @@ function trackedSourceFiles(cwd: string): string[] {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 30000,
+      // #937: the default is 1 MiB. Measured on a 110,000-path fixture the
+      // listing is 1,430,000 bytes, execFileSync throws ENOBUFS, and the catch
+      // below returns [] -- so `--all` reported a whole-tree scan over zero
+      // files. Three of the 47 repositories in the corpus exceeded it.
+      //
+      // This is the SECOND `git ls-files` in the repo to carry this option, and
+      // the first (`gate-runner.js`) already had it: the two were written
+      // independently and diverged. `scripts/lib/enumerate-tracked.cjs` is the
+      // single implementation now; this call site routes through it.
+      maxBuffer: ENUMERATE_MAX_BUFFER_BYTES,
     });
     // #926: NO extension filter. `--all` means the tracked tree, and each gate
     // filters for what IT can read (filterIaCFiles, filterSemgrepFiles,

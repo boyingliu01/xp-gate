@@ -9406,3 +9406,43 @@ specification:
         - id: AC-925-03
           criteria: 配置确实被读取（反向判据，防止空文件空转）
           test_type: integration
+
+    # ============================================================
+    # REQ-937: 大仓库的文件清单不得被读成空仓库
+    # ============================================================
+    - id: REQ-937
+      description: git ls-files 的输出缓冲必须足够大，超出时不得被 catch 成空列表；全仓每一处 ls-files 调用都要设 maxBuffer（issue #937）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-937-01
+          criteria: 夹具的清单确实超过 1 MiB 默认缓冲（反空转）
+          test_type: unit
+        - id: AC-937-02
+          criteria: 默认缓冲在该清单上确实抛 ENOBUFS
+          test_type: unit
+        - id: AC-937-03
+          criteria: --all 作用域枚举出整棵树，而不是空列表
+          test_type: unit
+        - id: AC-937-04
+          criteria: 扫描器找到全部 ls-files 调用点（反空转）
+          test_type: unit
+        - id: AC-937-05
+          criteria: 每个调用点都设置了 maxBuffer（直接或经其封装）
+          test_type: unit
+
+    # ============================================================
+    # REQ-938: 含空格的路径是一个路径，不是两个
+    # ============================================================
+    - id: REQ-938
+      description: --files 的列表切分不得把含空格的路径切碎；@list 按行、行内再按空白回落（issue #938）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-938-01
+          criteria: 单个含空格的路径被视为一个路径
+          test_type: unit
+        - id: AC-938-02
+          criteria: "@list 形式按行切分，行内空格属于路径本身"
+          test_type: unit
+        - id: AC-938-03
+          criteria: 多路径内联列表仍被切分（反向判据）
+          test_type: unit

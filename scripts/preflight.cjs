@@ -67,6 +67,11 @@ function run(cmd, args) {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: 600000,
+      // #937: `git ls-files` on a large repo exceeds the 1 MiB default, the call
+      // fails, and `changedFiles` returns null -- which this script reports as
+      // "could not determine the change set" for a repository that is perfectly
+      // readable. Same buffer the gate enumerators use.
+      maxBuffer: 64 * 1024 * 1024,
       env: { ...process.env, NO_COLOR: '1' },
     });
   } catch (err) {
