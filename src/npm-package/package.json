@@ -91,6 +91,7 @@
   "license": "MIT",
   "devDependencies": {
     "js-yaml": "^5.2.2",
+    "smol-toml": "^1.9.1",
     "zod": "^4.4.3"
   }
 }

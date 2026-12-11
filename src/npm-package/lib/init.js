@@ -46,7 +46,9 @@ const { askYesNo, detectAndReportLanguages } = require('./init-languages.js');
 const { injectKarpathyPrinciples } = require('./init-md-injection.js');
 const { installLocal, setupGlobal } = require('./init-install.js');
 
-const MODULE_RUNTIME_DEPS = { 'js-yaml': '^5.2.2', 'zod': '^4.4.3' };
+// The list lives in its own module so the guard test can read it without init.js
+// exporting an internal for test access (#951).
+const { MODULE_RUNTIME_DEPS } = require('./module-runtime-deps.js');
 
 function installModuleRuntimeDeps(configDir) {
   const { execSync } = require('child_process');
