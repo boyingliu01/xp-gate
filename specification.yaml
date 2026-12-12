@@ -9573,3 +9573,20 @@ specification:
         - id: AC-939-03
           criteria: PE 消费方转换、ELF 消费方不转换——判据是二进制魔数而非主机名
           test_type: integration
+
+    # ============================================================
+    # REQ-947: 检测器必须能在消费项目中找到
+    # ============================================================
+    - id: REQ-947
+      description: Gate UI 的检测器路径必须相对钩子安装位置解析，而不是硬编码项目相对路径；找不到时必须明说（issue #947）
+      priority: high
+      acceptance_criteria:
+        - id: AC-947-01
+          criteria: 不再以裸的项目相对路径调用检测器
+          test_type: integration
+        - id: AC-947-02
+          criteria: 优先在钩子旁边解析，保留项目内路径作为回退，并支持环境变量覆盖
+          test_type: integration
+        - id: AC-947-03
+          criteria: 找不到检测器时明确告知，而不是静默降级（反向判据）
+          test_type: integration

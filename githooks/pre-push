@@ -1559,7 +1559,28 @@ else
     # silently took the "No UI changes detected — skipping" branch. A push whose
     # only change was src/ui/streamlit_app.py was therefore told there was
     # nothing to review — the failure Gate UI exists to prevent, inverted.
-    UI_DETECTION=$(echo "$PUSHED_FILES" | npx -y tsx src/npm-package/lib/ui-detector.ts --push-mode --from-stdin 2>/dev/null)
+    # #947: the detector path used to be PROJECT-relative
+    # (`src/npm-package/lib/ui-detector.ts`). That resolves inside xp-gate's own
+    # checkout and nowhere else, so the detector could not be found in any consumer
+    # project -- Gate UI then fell back to the path heuristic for everyone, which is
+    # the conservative substitute meant for a detector that cannot run at all.
+    #
+    # Resolved beside the hook first (which is how every other gate finds its own
+    # modules), then in the project, so this repository still runs its working copy
+    # rather than a stale installed one. XP_GATE_UI_DETECTOR overrides both.
+    _ui_detector=""
+    for _cand in \
+      "${XP_GATE_UI_DETECTOR:-}" \
+      "$_PRE_PUSH_GATE_DIR/lib/ui-detector.ts" \
+      "$_PRE_PUSH_GATE_DIR/hooks/lib/ui-detector.ts" \
+      "src/npm-package/lib/ui-detector.ts"; do
+      [ -n "$_cand" ] || continue
+      if [ -f "$_cand" ]; then _ui_detector="$_cand"; break; fi
+    done
+    if [ -z "$_ui_detector" ]; then
+      echo "⚠️  Gate UI: detector not found (looked beside the hook and in the project) — path heuristic only."
+    fi
+    UI_DETECTION=$(echo "$PUSHED_FILES" | npx -y tsx ${_ui_detector:-/nonexistent/ui-detector.ts} --push-mode --from-stdin 2>/dev/null)
     UI_DETECT_EXIT=$?
 
     # #893: the detector signals its VERDICT through the exit code --
@@ -1595,7 +1616,7 @@ else
         echo "$UI_PATH_HITS" | sed 's/^/     /'
         echo ""
         echo "   The gate cannot claim there is nothing to review when it never got an answer."
-        echo "   Fix: install the detector (npx -y tsx must be able to load src/npm-package/lib/ui-detector.ts),"
+        echo "   Fix: install the detector (npx -y tsx must be able to load lib/ui-detector.ts beside the hook),"
         echo "   or run the review explicitly: xp-gate ui-review"
         echo "   To accept the risk for this push: XP_GATE_SKIP_UI_GATES=1 XP_GATE_BYPASS_REASON=\"<why>\""
         echo ""

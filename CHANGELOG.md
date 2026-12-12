@@ -1,6 +1,40 @@
 # Changelog
 
-## [0.41.130.0] - 2026-12-12
+## [0.41.131.0] - 2026-12-12
+
+**#947：Gate UI 的检测器在所有消费项目里都找不到。**
+
+### 缺陷
+
+```bash
+npx -y tsx src/npm-package/lib/ui-detector.ts --push-mode --from-stdin
+```
+
+`src/npm-package/lib/ui-detector.ts` 是**项目相对路径**——只在 xp-gate 自己的检出里成立。
+任何消费项目里它都不存在，于是检测器跑不起来，Gate UI 对**所有用户**退化成路径启发式。
+
+而那个回退是**为"检测器跑不起来"准备的保守替代**（#893），于是"跑不起来"与
+"这不是 UI 冲刺"再次变得无法区分——正是 #893 要消除的形态。
+
+### 修法
+
+按**钩子自身位置**解析（与其它门禁找自己模块的方式一致），项目路径保留为最后回退，
+使本仓库仍运行工作副本而非陈旧的安装副本：
+
+| 优先级 | 路径 |
+|---|---|
+| 1 | `$XP_GATE_UI_DETECTOR`（显式覆盖） |
+| 2 | 钩子旁的 `lib/ui-detector.ts` |
+| 3 | 钩子旁的 `hooks/lib/ui-detector.ts` |
+| 4 | 项目内 `src/npm-package/lib/ui-detector.ts` |
+
+找不到时打印 `⚠️ Gate UI: detector not found ... — path heuristic only.`
+——**降级必须可见**，这是 AC-947-03 固定的。
+
+### 已验证
+
+`lib/ui-detector.ts` 确在发布包的 `files` 白名单内（`lib/*.ts`），所以"钩子旁"在
+消费项目里确实存在。
 
 **#939：Gate 10 在 Windows/MSYS 上不再对所有语言恒 SKIP。**
 
