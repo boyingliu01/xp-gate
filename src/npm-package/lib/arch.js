@@ -512,6 +512,30 @@ function runBuiltinScan(projectRoot, resolved) {
     console.error('❌ ERROR - archlint exited 1 but no high/critical finding was parsed; treating as blocking (fail-closed)');
     return 1;
   }
+  // #590 withheld the grade when archlint could not read the dominant language, and
+  // printed the reason -- but then fell through to the ✅ below and returned 0. So a
+  // project archlint analysed NONE of still got a line that reads "no high/critical
+  // findings" and a zero exit, which is a PASS in every caller.
+  //
+  // Measured on a real .NET 8 repo (VoiceBridge, 54 .cs files): archlint analysed
+  // 0 of 54, `Grade withheld: ... did not cover csharp` printed directly above
+  // `✅ arch: no high/critical architecture findings`. `xp-gate check gate-6` exited
+  // 0, so the --all summary counted architecture as measured-and-clean. Two
+  // contradictory claims in the same two lines, and the reassuring one won.
+  //
+  // GATE_NOT_RUN is the codebase's own answer for this (#657/#778/#908): a dimension
+  // nobody measured must never be scored as measured. check.js maps the sentinel to
+  // SKIP, gate-runner passes it through, and the 🎯 reason below keeps the journal
+  // from showing a bare "skipped".
+  if (verdict.coverageGap) {
+    // Lazy, so this module does not gain a top-level cycle with gate-runner (which
+    // requires arch.js from its registry entry). Same technique gate-runner uses
+    // on this file.
+    const { GATE_NOT_RUN } = require('./gate-runner.js');
+    console.log('⏭️  SKIPPED - archlint did not analyse the project\'s dominant language, so architecture is NOT measured.');
+    console.log(`   ${verdict.coverageGap}`);
+    return GATE_NOT_RUN;
+  }
   console.log(`✅ arch: no high/critical architecture findings (zero-tolerance mode; ${verdict.total} finding(s) reported)`);
   return 0;
 }
