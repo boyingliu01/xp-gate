@@ -380,7 +380,11 @@ const COMMANDS = {
   },
   'arch': {
     description: 'Run architecture validation (Gate 6 standalone; built-in rules, baseline ratchet when .architecture-baseline.json exists)',
-    run: subargs => arch(subargs).then(code => process.exit(code)),
+    // #618 applies here too: `arch` returns GATE_NOT_RUN when archlint could analyse
+    // none of the dominant language (#590 withheld the grade). Handing that string to
+    // process.exit() coerces it to 0 -- the vacuous pass this change removes -- so map
+    // it to 2, exactly like the numbered and named gates below.
+    run: subargs => arch(subargs).then(code => process.exit(code === gateRunner.GATE_NOT_RUN ? 2 : code)),
     usage: 'xp-gate arch [--use-config <path>]  (default: pinned local @archlinter/cli built-in rules; --use-config is the opt-in legacy config path)'
   },
   'check-alignment': {

@@ -301,3 +301,54 @@ describe('#857 PBT must see .mjs/.cjs test files', () => {
     expect(joined).not.toMatch(/PBT files:\s+0 \(0%\)/);
   });
 });
+
+/**
+ * A `.NET` test suite is `FooTests.cs`, not `Foo.test.cs` — no dot, and the
+ * convention is the suffix on the class file name. The extension list only held
+ * JS/TS shapes, so the scan skipped every xunit file and the report said:
+ *
+ *     Test files:    0
+ *     Frameworks:    none detected
+ *     ℹ️  No test files found.
+ *
+ * about a repository with 32 xunit files and 251 tests (measured on VoiceBridge,
+ * .NET 8). The PBT verdict was describing the scanner's whitelist, not the code.
+ */
+describe('REQ-337: .NET test conventions are scanned too', () => {
+  it('finds FooTests.cs and reports FsCheck as the framework', () => {
+    mockExistsSync.mockReturnValue(true);
+    // The shared helper maps its second argument onto `<root>/src/__tests__`; what
+    // this case pins is the SUFFIX recognition, not the directory convention.
+    mockReaddirForLayout(
+      [{ name: '__tests__', isDirectory: () => true }],
+      [{ name: 'FooTests.cs', isDirectory: () => false }],
+    );
+    mockReadFileSync.mockReturnValue(`
+      using FsCheck;
+      using FsCheck.Xunit;
+
+      public class FooTests
+      {
+          [Property]
+          public bool Reverse_twice(int[] arr) => arr.Reverse().Reverse().SequenceEqual(arr);
+      }
+    `);
+
+    const report = detectPBT('/fake/project');
+    expect(report.testFiles.length).toBe(1);
+    expect(report.frameworks).toContain('FsCheck');
+    expect(report.pbtTestFiles.length).toBe(1);
+  });
+
+  it('does not mistake Contest.cs for a test file', () => {
+    mockExistsSync.mockReturnValue(true);
+    mockReaddirForLayout(
+      [{ name: 'Contest.cs', isDirectory: () => false }],
+      [],
+    );
+    mockReadFileSync.mockReturnValue('public class Contest { }');
+
+    const report = detectPBT('/fake/project');
+    expect(report.testFiles.length).toBe(0);
+  });
+});

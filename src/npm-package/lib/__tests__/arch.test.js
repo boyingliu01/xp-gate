@@ -428,3 +428,45 @@ describe('arch — opt-in config path (--use-config)', () => {
     expect(run.status).toBe(1);
   });
 });
+
+/**
+ * The grade is withheld when archlint reads none of the project's dominant
+ * language (#590) — but withholding the grade and then printing a ✅ with exit 0
+ * made the two lines contradict each other, and the reassuring one was what the
+ * caller acted on.
+ *
+ * Measured on a real .NET 8 repository (VoiceBridge, 54 `.cs` files, archlint has
+ * no C# detector): `xp-gate check --gates 6` printed
+ *
+ *     [xp-gate arch] Grade withheld: archlint analysed 0 of 54 source file(s) ...
+ *     ✅ arch: no high/critical architecture findings (zero-tolerance mode; 0 finding(s) reported)
+ *
+ * and the `--all` tally counted architecture as passed. A language-with-no-detector
+ * repository therefore looked like a measured, clean architecture.
+ */
+describe('arch — a scan that read none of the project must not report a PASS', () => {
+  it('reports SKIPPED and no ✅ when every source file is C#', () => {
+    fs.writeFileSync(
+      path.join(sandbox, '.archlint.yaml'),
+      ['rules:', '  code-clone:', '    severity: high', ''].join(String.fromCharCode(10)),
+    );
+    fs.rmSync(path.join(sandbox, 'src'), { recursive: true, force: true });
+    fs.mkdirSync(path.join(sandbox, 'src'), { recursive: true });
+    for (const name of ['Program', 'SyncEngine', 'TrayIconApp']) {
+      fs.writeFileSync(
+        path.join(sandbox, 'src', `${name}.cs`),
+        `// src/${name}.cs\nnamespace Probe;\npublic class ${name} { }\n`,
+      );
+    }
+
+    const run = runArchInChild(sandbox, []);
+    const out = run.stdout;
+
+    // The vacuous pass is the defect: these two together must never co-occur.
+    expect(out).not.toContain('✅ arch: no high/critical');
+    expect(out).toContain('⏭️  SKIPPED');
+    expect(out).toContain('Grade withheld');
+    // The reason has to name what was not measured, not just that something was.
+    expect(out).toContain('csharp');
+  }, 60000);
+});
