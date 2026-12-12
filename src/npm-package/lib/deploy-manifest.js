@@ -132,6 +132,7 @@ const MODULE_FILES = Object.freeze([
   'lib/diff-coverage.sh',
   'lib/docs-only.sh',
   'lib/git-context.sh',
+  'lib/project-lang.sh',
   'lib/file-classifier.sh',
   'lib/require-lib.sh',
   'lib/gate-12-blob-scan.awk',

@@ -1,6 +1,54 @@
 # Changelog
 
-## [0.41.128.0] - 2026-12-11
+## [0.41.129.0] - 2026-12-12
+
+**#944：跨门禁的 helper 不再住在某一个门禁里。**
+
+### 根因不是"单独运行"
+
+issue 标题说"单独运行时命令不存在"，实测根因更广：
+
+`has_project_lang` 定义在 `gate-0-entry.sh` 的**某个位置**，而 gate 0 有多个提前返回
+（doc-only、空变更集、只改 VERSION）。**只要 gate 0 提前返回，后面的 Gate 5/6 就拿到 127。**
+
+实测（本仓库）：只改 docs 与 VERSION 的提交产生
+
+```
+gate-5-entry.sh: line 2223: has_project_lang: command not found
+```
+
+而它守着的 `if` 读成 false，于是**新增文件覆盖率检查从未运行，也没有任何提示**。
+这与本仓反复出现的形态一致：没检查，但读起来像检查过了。
+
+### 修法
+
+`githooks/lib/project-lang.sh` —— 唯一定义处：
+
+```bash
+has_project_lang() {
+  local _wanted="${1:-}"
+  local _lang
+  for _lang in ${PROJECT_LANGS:-}; do
+    if [ "$_lang" = "$_wanted" ]; then return 0; fi
+  done
+  return 1
+}
+```
+
+`PROJECT_LANGS` 用 `${VAR:-}` 展开：`set -u` 下裸变量会直接中止。
+
+三处加载：
+| 位置 | 原因 |
+|---|---|
+| `gate-driver.sh`（在加载任何片段之前） | 全链一次性可用 |
+| `gate-5-entry.sh` / `gate-6-entry.sh`（各自带守卫） | 单独 `xp-gate check 5` 也不依赖 driver |
+
+### 验证
+
+5 条 AC，其中 AC-944-01 断言**没有任何门禁片段重复定义它**——两份定义是同一个
+顺序 bug 换名字回来。
+
+端到端复现：doc-only 提交在修复后不再出现 127。
 
 **#948：Gate M 的三个参数缺陷——第一个让它永远报假 PASS。**
 

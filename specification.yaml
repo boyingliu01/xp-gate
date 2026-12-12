@@ -9533,3 +9533,26 @@ specification:
         - id: AC-948-03
           criteria: 非正数的 --timeout 被忽略并说明，而不是产生 NaN 超时
           test_type: unit
+
+    # ============================================================
+    # REQ-944: 跨门禁依赖的 helper 不能住在某一个门禁里
+    # ============================================================
+    - id: REQ-944
+      description: has_project_lang 必须定义在共享库并被所有使用者加载，不得依赖 gate-0 是否走到定义处（issue #944）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-944-01
+          criteria: helper 只在共享库中定义一次，没有任何门禁片段重复定义
+          test_type: integration
+        - id: AC-944-02
+          criteria: 依据 PROJECT_LANGS 正确回答命中与否
+          test_type: integration
+        - id: AC-944-03
+          criteria: PROJECT_LANGS 未设置时回答否，且不因 set -u 报未绑定变量
+          test_type: integration
+        - id: AC-944-04
+          criteria: 两个使用它的片段各自加载该库（单独运行也不依赖 driver）
+          test_type: integration
+        - id: AC-944-05
+          criteria: driver 在加载任何门禁片段之前加载该库
+          test_type: integration

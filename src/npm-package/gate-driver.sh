@@ -60,6 +60,21 @@ XP_GATE_ORDER="0 11 12 12b 12c 13 9 1 2 3 8 10 7 5 6 4"
 # this hook supports, so the multi-language cases stayed green.
 XP_GATE_SUBDIR_GATES="${XP_GATE_SUBDIR_GATES:-0 11 12 12b 12c 13 9 1 2 3 8 10 7 5}"
 
+# Language-set helpers, loaded once for the whole chain (#944).
+#
+# `has_project_lang` used to live inside gate-0's body, which gate 0 only reaches
+# on a full run. A doc-only or version-only commit returns before that point, so
+# gate 5 and gate 6 called a function that did not exist yet: 127, and the `if` it
+# guards read false. A helper other gates depend on cannot live in a gate.
+#
+# Loaded here rather than in each entry so "defined" does not depend on
+# XP_GATE_ORDER or on whether the entry that defines it ran.
+# shellcheck source=githooks/lib/project-lang.sh
+if [ -f "${_XP_DRIVER_DIR:-$(dirname "${BASH_SOURCE[0]}")}/lib/project-lang.sh" ]; then
+  # shellcheck disable=SC1091
+  . "${_XP_DRIVER_DIR:-$(dirname "${BASH_SOURCE[0]}")}/lib/project-lang.sh"
+fi
+
 # Source every gate body once, before the chain runs. Sourcing defines the
 # gate_NN_run functions; it does not execute them.
 _xp_gate_load_entries() {

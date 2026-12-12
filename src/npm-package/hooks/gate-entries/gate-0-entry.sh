@@ -1100,14 +1100,9 @@ CHANGEDFILELIST
   fi
 fi  # close language override if/else
 
-# Helper: check if a language is in PROJECT_LANGS
-# shellcheck disable=SC2329  # Called from gate-5-entry.sh and gate-6-entry.sh.
-has_project_lang() {
-  for lang in $PROJECT_LANGS; do
-    if [ "$lang" = "$1" ]; then return 0; fi
-  done
-  return 1
-}
+# `has_project_lang` lives in lib/project-lang.sh (#944): this file defines it only
+# on a full run, and a doc-only or version-only commit returns before reaching the
+# definition, leaving gate-5/gate-6 with a 127 and a silently-false `if`.
 # Switch to subdirectory if detected (for single-language subdirectory projects).
 # Multi-language projects stay at root — each adapter handles its own path.
 #

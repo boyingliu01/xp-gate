@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
 
+# #944: has_project_lang lives in lib/project-lang.sh. Loaded here as well as
+# in the driver so a standalone entry run does not depend on whichever gate
+# happened to define it first.
+_xp_pl="${BASH_SOURCE[0]%/*}/../lib/project-lang.sh"
+if [ -f "$_xp_pl" ]; then . "$_xp_pl"; fi
+unset _xp_pl
+
 # --- shellcheck suppressions for this file, see the note below ---
 # shellcheck disable=SC2001,SC2034,SC2086,SC2126,SC2140
 

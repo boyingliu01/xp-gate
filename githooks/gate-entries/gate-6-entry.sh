@@ -1,4 +1,11 @@
 #!/usr/bin/env bash
+
+# #944: has_project_lang lives in lib/project-lang.sh. Loaded here as well as
+# in the driver so a standalone entry run does not depend on whichever gate
+# happened to define it first.
+_xp_pl="${BASH_SOURCE[0]%/*}/../lib/project-lang.sh"
+if [ -f "$_xp_pl" ]; then . "$_xp_pl"; fi
+unset _xp_pl
 # ============================================================================
 # gate-6 entry — extracted from pre-commit by scripts/extract-gates.cjs
 #
