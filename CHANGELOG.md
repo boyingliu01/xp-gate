@@ -1,6 +1,41 @@
 # Changelog
 
-## [0.41.129.0] - 2026-12-12
+## [0.41.130.0] - 2026-12-12
+
+**#939：Gate 10 在 Windows/MSYS 上不再对所有语言恒 SKIP。**
+
+### 缺陷
+
+`semgrep` 在 Git-Bash/MSYS 下是**原生 Windows 程序**。它把开头的 `/` 解析成
+`<当前盘符>:\`，于是 POSIX 规则集路径变成：
+
+```
+unable to find a config; path `\c\Users\...` does not exist
+invalid configuration file found (2 configs were invalid)
+```
+
+两个 `--config` 全部加载失败 → semgrep exit=7 → 门禁只能说"nothing to judge"，
+**每一次提交、每一种语言都是 `SKIPPED - SAST (semgrep runtime error)`**。
+
+### 修法：复用已有的判据，不用 `uname` 猜
+
+`lib/native-path.sh` 已经解决了同一个问题（#581/#582）：它读**消费方二进制的魔数**
+（`7f454c46` = ELF，`4d5a` = MZ）来决定是否转换。
+
+> 这是唯一能把"这台主机是 WSL"与"这个消费方是 Windows 程序"区分开的证据。
+
+Gate 10 新增 `gate10_native_ruleset_path()`，把 `--config` 的值经它转换。
+**两处**调用都改了——只改一处会让走第二条路径的语言重现同一缺陷。
+
+### 反向判据
+
+- 转换器不可用时**原样返回**，绝不返回空参数（空 `--config` 是另一种失败，会掩盖真实原因）
+- ELF 消费方**不转换**（对 Linux posix 路径做 Windows 化正是 #582 的 bug）
+
+### 验证
+
+3 条 AC；AC-939-01 同时断言"没有原始 POSIX 路径直传"，防止将来有人加第三处
+`--config` 时漏掉转换。
 
 **#944：跨门禁的 helper 不再住在某一个门禁里。**
 

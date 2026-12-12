@@ -9556,3 +9556,20 @@ specification:
         - id: AC-944-05
           criteria: driver 在加载任何门禁片段之前加载该库
           test_type: integration
+
+    # ============================================================
+    # REQ-939: 传给原生 semgrep 的路径必须是它能打开的形态
+    # ============================================================
+    - id: REQ-939
+      description: Gate 10 的 --config 路径必须按消费方二进制的形态转换，否则 Windows/MSYS 上两个规则集都加载失败、所有语言恒 SKIP（issue #939）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-939-01
+          criteria: 两处 --config 都经转换函数，没有原始 POSIX 路径直传
+          test_type: integration
+        - id: AC-939-02
+          criteria: 转换器不可用时原样返回，绝不返回空参数（反向判据）
+          test_type: integration
+        - id: AC-939-03
+          criteria: PE 消费方转换、ELF 消费方不转换——判据是二进制魔数而非主机名
+          test_type: integration

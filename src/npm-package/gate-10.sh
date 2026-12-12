@@ -168,6 +168,41 @@ gate10_download() {
 #
 # Prints the path to use for --config. Falls back to the registry name itself
 # when no usable cache exists, which keeps semgrep's own diagnostics intact.
+# #939: `gate10_resolve_ruleset` returns POSIX paths, but `semgrep` is a NATIVE
+# Windows binary under Git-Bash/MSYS: it resolves a leading `/` to `<current
+# drive>:\`, so `/c/Users/...` becomes `\c\Users\...` and semgrep reports
+#
+#     WARNING: unable to find a config; path `\c\Users\...` does not exist
+#     invalid configuration file found (2 configs were invalid)
+#
+# then exits 7, and Gate 10 can only say "nothing to judge" -- on every commit, for
+# every language. `lib/native-path.sh` already decides this by reading the
+# binary's magic bytes (ELF vs MZ), which is the only evidence that separates
+# "this host is WSL" from "this consumer is a Windows binary".
+_xp_g10_dir="${BASH_SOURCE[0]%/*}"
+if [ -f "$_xp_g10_dir/../lib/native-path.sh" ]; then
+  # shellcheck source=githooks/lib/native-path.sh
+  . "$_xp_g10_dir/../lib/native-path.sh"
+fi
+unset _xp_g10_dir
+
+# Convert a ruleset path for the semgrep binary this host actually runs.
+#
+# A no-op on Linux and on a Linux semgrep under WSL; on MSYS/Windows it produces
+# the `C:/...` form the executable can open. Returns the input unchanged when the
+# helper is unavailable, so a missing library degrades to today's behaviour rather
+# than to an empty argument.
+gate10_native_ruleset_path() {
+  local _p="$1"
+  if declare -F to_native_path >/dev/null 2>&1; then
+    # NATIVE_PATH_CONSUMER is read by the helper to decide whether conversion is
+    # needed at all; the binary's own header is the evidence it uses.
+    NATIVE_PATH_CONSUMER="${SEMGREP_CMD:-semgrep}" to_native_path "$_p"
+    return 0
+  fi
+  printf '%s' "$_p"
+}
+
 gate10_resolve_ruleset() {
   local ruleset="$1" dir file ttl now age_days
   dir=$(gate10_rules_cache_dir)
@@ -415,10 +450,10 @@ EOF
     # Resolved through the cache above: a local FILE when one is available, else
     # the registry name so semgrep fails on its own terms. Measured effect on the
     # unreachable-registry case is 109 s -> 5.8 s.
-    SEMGREP_RULES=(--config="$(gate10_resolve_ruleset "p/security-audit")")
+    SEMGREP_RULES=(--config="$(gate10_native_ruleset_path "$(gate10_resolve_ruleset "p/security-audit")")")
     if printf '%s
 ' "$SEMGREP_FILES" | grep -qE ".cs$"; then
-      SEMGREP_RULES+=(--config="$(gate10_resolve_ruleset "p/csharp")")
+      SEMGREP_RULES+=(--config="$(gate10_native_ruleset_path "$(gate10_resolve_ruleset "p/csharp")")")
     fi
     SEMGREP_TIMEOUT_S="${XP_GATE_SEMGREP_TIMEOUT:-180}"
     SEMGREP_TIMED_OUT=false
