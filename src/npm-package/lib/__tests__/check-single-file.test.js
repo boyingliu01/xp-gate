@@ -16,6 +16,13 @@
  *         两个修复都要求"文件路径能跑通"，而不是"错误信息更好看"。所以断言打在
  *         真实的 passed 计数与退出码上。
  * @covers AC-653-04, AC-653-05
+ *
+ * #954: AC-653-05 是全仓库最容易翻红的断言之一——它量时间，而时间会被
+ *       三件事污染：机器负载、`Date.now()` 的非单调性、以及失败采样被当成
+ *       基线。前两件用比值缓解过（见下文），第三件和负基线没处理，实测在
+ *       全量覆盖率运行下 2/2 失败（`2138ms / -868ms = -2.5x`），Gate T 因此
+ *       阻断任何人的 push。现在改用 `performance.now()`、只采信成功样本、
+ *       并在比值之前显式要求两个时长为正。
  */
 'use strict';
 
@@ -26,8 +33,22 @@ const fs = require('node:fs');
 const CLI = path.join(__dirname, '..', '..', 'bin', 'xp-gate.js');
 const REPO = path.join(__dirname, '..', '..', '..', '..');
 
+/**
+ * Monotonic milliseconds, for every duration this file measures.
+ *
+ * `Date.now()` is NOT monotonic. An NTP step while the full suite runs made a
+ * delta here negative (measured: -868ms), and `Math.min` then selected that
+ * negative value as the FASTEST baseline, so the ratio went negative and the
+ * assertion below -- which only accepts digits -- failed on a machine whose
+ * `--version` was never slow. `performance.now()` counts from process start and
+ * cannot go backwards, which is the property this measurement actually needs.
+ */
+function nowMs() {
+  return performance.now();
+}
+
 function runCheck(relPath) {
-  const started = Date.now();
+  const started = nowMs();
   let stdout = '';
   let status = 0;
   try {
@@ -40,7 +61,7 @@ function runCheck(relPath) {
     stdout = `${err.stdout || ''}${err.stderr || ''}`;
     status = err.status || 1;
   }
-  return { stdout, status, elapsed: Date.now() - started };
+  return { stdout, status, elapsed: Math.round(nowMs() - started) };
 }
 
 /**
@@ -50,23 +71,64 @@ function runCheck(relPath) {
  *
  * 取三次的最小值：最小值受负载尖峰影响最小，比平均值稳定得多。
  */
-function measure(args) {
+/** Run the CLI once and discard its output; throws when it fails. */
+function defaultRunner(args) {
+  execFileSync(process.execPath, [CLI, ...args], {
+    cwd: REPO,
+    encoding: 'utf8',
+    timeout: 120000,
+    stdio: 'pipe',
+  });
+}
+
+/**
+ * Fastest of three runs, in whole milliseconds.
+ *
+ * A sample competes for the minimum only when it COMPLETED and its duration is
+ * positive. Both conditions were missing before #954: the `Math.min` sat outside
+ * the try/catch, so a crashed run's duration competed anyway, and `Date.now()`
+ * could step backwards and hand in a negative one.
+ *
+ * `runner` and `clock` are injectable so the two discard rules can be tested
+ * without crashing a real process or waiting for a clock step (see the #954
+ * cases below). Production callers pass neither.
+ *
+ * @param {string[]} args CLI arguments
+ * @param {{runner?: (argv: string[]) => void, clock?: () => number}} [deps]
+ * @returns {number} rounded milliseconds
+ */
+function measure(args, { runner = defaultRunner, clock = nowMs } = {}) {
   let best = Infinity;
   for (let i = 0; i < 3; i += 1) {
-    const started = Date.now();
+    const started = clock();
+    let ok = false;
     try {
-      execFileSync(process.execPath, [CLI, ...args], {
-        cwd: REPO,
-        encoding: 'utf8',
-        timeout: 120000,
-        stdio: 'pipe',
-      });
+      runner(args);
+      ok = true;
     } catch {
       // --version 不该失败；真失败时这一次不计入，别把错误吞成 0ms。
     }
-    best = Math.min(best, Date.now() - started);
+    const duration = clock() - started;
+    // `>= 0` rather than `> 0`: a coarse clock may legitimately report a
+    // sub-tick run, and discarding that sample would be discarding a real
+    // measurement. Negative is still refused -- with a monotonic clock it cannot
+    // happen, but the seam accepts any clock and a backwards step measures
+    // nothing.
+    if (ok && duration >= 0) best = Math.min(best, duration);
   }
-  return best;
+  if (!Number.isFinite(best) || best <= 0) {
+    // Fail as "could not measure", never as "the feature is slow". A zero
+    // baseline is refused here rather than returned, because `elapsed / 0` is
+    // Infinity, which would FAIL the `< 12x` assertion with a message that reads
+    // like the feature got slow; and returning Infinity from an earlier draft
+    // would have PASSED it, which is worse.
+    throw new Error(
+      `could not measure the CLI baseline for \`${args.join(' ')}\`: no run produced a usable duration`
+    );
+  }
+  // Round once, after the minimum: rounding each sample first would let a true
+  // 10.4ms beat a true 10.6ms on the rounding, not on the speed.
+  return Math.round(best);
 }
 
 describe('check --gates 单文件自检 (#653)', () => {
@@ -105,10 +167,56 @@ describe('check --gates 单文件自检 (#653)', () => {
     const { elapsed } = runCheck('src/npm-package/lib/doctor-brief.js');
     const ratio = elapsed / baseline;
 
+    // Named before the ratio is judged: a non-positive duration is a broken
+    // measurement, and reporting it as "the check is slow" sends the reader to
+    // the wrong file.
+    expect(baseline, 'CLI baseline duration must be positive').toBeGreaterThan(0);
+    expect(elapsed, 'check duration must be positive').toBeGreaterThan(0);
+
     expect(ratio).toBeLessThan(12);
     // 翻红时把三个数字一起打出来，能立刻分辨是「基线被拖慢」还是「check 真变慢」。
     expect(
       `${elapsed}ms / ${baseline}ms = ${ratio.toFixed(1)}x`,
     ).toMatch(/^\d+ms \/ \d+ms = [\d.]+x$/);
+  });
+
+  it('#954: a failed sample never becomes the baseline', () => {
+    // The pre-fix helper minimised a crashed run's duration, so the fastest
+    // failure looked like the cheapest possible Node start.
+    let call = 0;
+    const clock = () => {
+      call += 1;
+      // Sample 1 fails after 5ms (the value that used to win, wrongly).
+      // Samples 2 and 3 succeed: 40ms then 20ms.
+      return [0, 5, 10, 50, 60, 80][call - 1];
+    };
+    let run = 0;
+    const runner = () => {
+      run += 1;
+      if (run === 1) throw new Error('simulated crash');
+    };
+
+    expect(measure(['--version'], { runner, clock })).toBe(20);
+  });
+
+  it('#954: a zero baseline is refused instead of divided by', () => {
+    // A clock that never advances yields a baseline of 0. `elapsed / 0` is
+    // Infinity: loud, but it reads as "the feature is slow" when the truth is
+    // "nothing was measured". The pre-fix helper returned Infinity here, which
+    // made the ratio 0 and PASSED the `< 12x` assertion outright.
+    const clock = () => 0;
+
+    expect(() => measure(['--version'], { runner: () => {}, clock })).toThrow(/could not measure/);
+  });
+
+  it('#954: throws rather than reporting an unmeasurable baseline', () => {
+    // Returning Infinity here would make the ratio 0 and silently pass the
+    // `< 12x` assertion — the false-green this guard exists to prevent.
+    const clock = () => 0;
+    const runner = () => {
+      throw new Error('simulated crash');
+    };
+
+    expect(() => measure(['--version'], { runner, clock })).toThrow(/could not measure/);
   });
 });
