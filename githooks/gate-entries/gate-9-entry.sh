@@ -300,8 +300,66 @@ elif [ -f "package.json" ] && [ -f "tsconfig.json" ]; then
     echo "     ⏭️  SKIPPED - Build integrity (gate-10.ts not available)"
   fi
 else
-  echo "     ℹ️  Not a TypeScript project - skipping build integrity check"
-  echo "     ⏭️  SKIPPED - Build integrity (not a TypeScript project)"
+  # #940: this message said "Not a TypeScript project", which is the wrong fact.
+  # The script is found in every install; what is absent is a build-integrity half
+  # for THIS language. Measured on a .NET project: the reader is told the project
+  # is not TypeScript, which says nothing about whether its build was checked --
+  # and it was not.
+  echo "     ℹ️  Build integrity has no half for this project's language - skipping"
+  echo "     ⏭️  SKIPPED - Build integrity (no build-integrity half for this language)"
+fi
+
+# C#/.NET dispatch (#940): runs when .cs files are staged, regardless of whether
+# the TypeScript half ran. Same shape as the Java half below: a real build when the
+# toolchain is present, and a SKIP that NAMES ITSELF when it is not.
+#
+# A .NET build is the closest analogue of `tsc`: it resolves project references,
+# package restore and compile errors together, so a broken build is exactly what
+# Gate 9 exists to catch. Without it a C# project's build was never verified and
+# the gate recorded SKIP over it.
+if printf '%s\n' "${CHANGED_FILES:-}" | grep -q '\.cs$'; then
+  G9_CS_PROJECT=""
+  for _g9_cs in *.sln *.csproj; do
+    [ -f "$_g9_cs" ] && { G9_CS_PROJECT="$_g9_cs"; break; }
+  done
+  if [ -z "$G9_CS_PROJECT" ]; then
+    # find is the fallback for the usual layout where the solution sits one level
+    # down from the repository root.
+    G9_CS_PROJECT=$(find . -maxdepth 3 \( -name '*.sln' -o -name '*.csproj' \) \
+      -not -path './.git/*' 2>/dev/null | head -1)
+  fi
+  if [ -z "$G9_CS_PROJECT" ]; then
+    echo "     ℹ️  No .sln/.csproj found — nothing to build"
+    echo "     ⏭️  SKIPPED - Build integrity (no C# project file)"
+    GATE_9_UNVERIFIED="${GATE_9_UNVERIFIED:+${GATE_9_UNVERIFIED}, }csharp:no_project_file"
+  elif ! command -v dotnet >/dev/null 2>&1; then
+    # The tool is absent. Say so, and do NOT let it read as a pass: this is the
+    # same rule the rest of the gate follows for a missing checker.
+    echo "     ℹ️  dotnet not installed — the C# build was NOT verified"
+    echo "     Install: https://dotnet.microsoft.com/download"
+    echo "     ⏭️  SKIPPED - Build integrity (dotnet not installed)"
+    GATE_9_UNVERIFIED="${GATE_9_UNVERIFIED:+${GATE_9_UNVERIFIED}, }csharp:dotnet_missing"
+  else
+    GATE_9_CS_OUTPUT=$(mktemp)
+    G9_CS_EXIT=0
+    ( cd "$(dirname "$G9_CS_PROJECT")" && timeout 180 dotnet build --nologo -v quiet ) \
+      > "$GATE_9_CS_OUTPUT" 2>&1 || G9_CS_EXIT=$?
+    if [ "$G9_CS_EXIT" -eq 0 ]; then
+      echo "     ✅ C# build succeeded ($(basename "$G9_CS_PROJECT"))"
+    elif [ "$G9_CS_EXIT" -eq 124 ]; then
+      echo "     ⏱️  dotnet build timed out (180s) — no verdict, not a pass"
+      echo "     ⏭️  SKIPPED - Build integrity (dotnet build timed out)"
+      GATE_9_UNVERIFIED="${GATE_9_UNVERIFIED:+${GATE_9_UNVERIFIED}, }csharp:build_timeout"
+    else
+      tail -30 "$GATE_9_CS_OUTPUT" | sed 's/^/     /'
+      echo ""
+      echo "❌ BLOCKED - Gate 9: C# build failed"
+      echo "Fix the compilation errors above before committing."
+      GATE_9_CS_STATUS="BLOCK"
+    fi
+    rm -f "$GATE_9_CS_OUTPUT"
+  fi
+  unset _g9_cs G9_CS_PROJECT
 fi
 
 # Java dispatch (#507 S5): runs when .java files are staged, regardless of
@@ -434,7 +492,7 @@ GATE_9_STATUS="SKIP"
 if [ "$GATE_9_TS_STATUS" = "PASS" ] || [ "$GATE_9_JAVA_STATUS" = "PASS" ]; then
   GATE_9_STATUS="PASS"
 fi
-if [ "$GATE_9_TS_STATUS" = "BLOCK" ] || [ "$GATE_9_JAVA_STATUS" = "BLOCK" ]; then
+if [ "$GATE_9_TS_STATUS" = "BLOCK" ] || [ "$GATE_9_JAVA_STATUS" = "BLOCK" ] || [ "${GATE_9_CS_STATUS:-}" = "BLOCK" ]; then
   GATE_9_STATUS="BLOCK"
 fi
 # A SKIP must carry a reason. Measured 2026-11-23: all 19 gate-9 SKIP records in

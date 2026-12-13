@@ -9670,3 +9670,26 @@ specification:
         - id: AC-942-03
           criteria: 该键不再产生「未知键」警告
           test_type: integration
+
+    # ============================================================
+    # REQ-940: Gate 9 必须有 C#/.NET 分支
+    # ============================================================
+    - id: REQ-940
+      description: 暂存 .cs 时必须走 C#/.NET 构建完整性分支；dotnet 缺失要说「未验证」，构建失败阻断、超时不阻断（issue #940）
+      priority: high
+      acceptance_criteria:
+        - id: AC-940-01
+          criteria: SKIP 文案不再声称项目「不是 TypeScript」
+          test_type: integration
+        - id: AC-940-02
+          criteria: .cs 变更分派到 C# 分支并探测 .sln/.csproj
+          test_type: integration
+        - id: AC-940-03
+          criteria: dotnet 缺失时报「未验证」并记录原因（反向判据）
+          test_type: integration
+        - id: AC-940-04
+          criteria: 构建失败阻断，超时不阻断
+          test_type: integration
+        - id: AC-940-05
+          criteria: C# 的 BLOCK 进入门禁聚合状态
+          test_type: integration

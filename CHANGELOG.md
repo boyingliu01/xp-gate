@@ -1,6 +1,48 @@
 # Changelog
 
-## [0.41.135.0] - 2026-12-12
+## [0.41.136.0] - 2026-12-12
+
+**#940：Gate 9 有 C#/.NET 分支了。**
+
+### 两行里有两个缺陷
+
+暂存 `.cs` 时输出：
+
+```
+ℹ️  Not a TypeScript project - skipping build integrity check
+⏭️  SKIPPED - Build integrity (not a TypeScript project)
+```
+
+1. **文案说的是错的事实**——项目不是"不是 TypeScript"，它是 C# 项目，
+   而**构建完整性没有 C# 的那一半**
+2. **根本没尝试构建**，所以一个坏掉的 .NET 构建通过了 Gate 9
+
+### 修法
+
+新增 C# 分派，形状与 Java 那一半一致：
+
+| 探测 | 行为 |
+|---|---|
+| 无 `.sln`/`.csproj` | SKIP + `csharp:no_project_file` |
+| 有项目但**无 dotnet** | SKIP + 「**构建未被验证**」+ 安装链接 + `csharp:dotnet_missing` |
+| dotnet 构建成功 | PASS |
+| 构建失败 | **BLOCK** |
+| 超时（180s） | SKIP + `csharp:build_timeout`——**不阻断** |
+
+超时不阻断的理由与本仓一贯一致：把超时当失败是让时钟去指责代码，
+把它当通过则是这个仓库反复在消除的缺陷。
+
+### 一个必须声明的覆盖缺口
+
+**`dotnet` 在本机与 CI 都未安装**，所以"真正执行构建"的那条路径**没有被测试覆盖**。
+本 issue 的 5 条 AC 只能固定可以验证的部分：
+
+- 文案不再是错的
+- 项目文件探测生效
+- 缺工具时 fail-closed（说"未验证"，不是"通过"）
+- BLOCK 能进入聚合状态
+
+我没有声称构建路径已验证。等环境里有 dotnet 时，那一条需要单独补一次实测。
 
 **#942：`excludePaths` 真的生效了。**
 
