@@ -46,7 +46,17 @@ const { askYesNo, detectAndReportLanguages } = require('./init-languages.js');
 const { injectKarpathyPrinciples } = require('./init-md-injection.js');
 const { installLocal, setupGlobal } = require('./init-install.js');
 
-const MODULE_RUNTIME_DEPS = { 'js-yaml': '^5.2.2', 'zod': '^4.4.3' };
+// #951: `smol-toml` was missing while `mutmut-runner.ts` imports it at MODULE
+// SCOPE, so Gate M crashed on load -- ERR_MODULE_NOT_FOUND -- and pre-push maps
+// that exit to "PUSH BLOCKED". Every Stryker-configured TypeScript project was
+// blocked from pushing by a dependency manifest that had drifted from the code it
+// describes. The comment above said "keep in sync" and nothing checked that it was.
+// `module-runtime-deps.test.cjs` now derives the set from the imports.
+const MODULE_RUNTIME_DEPS = {
+  'js-yaml': '^5.2.2',
+  'smol-toml': '^1.9.1',
+  zod: '^4.4.3',
+};
 
 function installModuleRuntimeDeps(configDir) {
   const { execSync } = require('child_process');

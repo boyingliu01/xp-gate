@@ -1,6 +1,60 @@
 # Changelog
 
-## [0.41.136.0] - 2026-12-12
+## [0.41.137.0] - 2026-12-13
+
+**#951：Gate M 不再因缺失运行时依赖而崩溃——清单改由导入推导。**
+
+### 缺陷
+
+`mutmut-runner.ts` 在**模块作用域**导入 `smol-toml`：
+
+```ts
+import { parse as parseToml } from 'smol-toml';
+```
+
+而决定哪些依赖会被装进 `<CONFIG_DIR>/node_modules` 的是
+`lib/init.js` 的 `MODULE_RUNTIME_DEPS`，里面只有 `js-yaml` 与 `zod`。
+
+于是 Gate M **加载即崩溃**：
+
+```
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module 'smol-toml'
+```
+
+pre-push 把这个 exit 1 映射成 `❌ GATE M FAILED - PUSH BLOCKED`——**不是跳过，是硬阻断**。
+任何配置了 Stryker 的 TypeScript 项目都无法推送。
+
+### 根因不是少了一行
+
+常量上方的注释写着 *"Keep in sync with each module's imports"*。
+**注释无法约束自己。** 清单与代码是两份独立维护的事实，漂移只是时间问题——
+#937 的 `git ls-files` 六处实现是同一形态。
+
+### 修法：把清单从导入推导出来
+
+`scripts/__tests__/module-runtime-deps.test.cjs`：
+
+1. 扫**规范源**（`src/mutation` 等）里所有 `from 'x'` 与 `require('x')`
+2. 过滤 Node 内建与测试专用包
+3. 断言每个包都在 `MODULE_RUNTIME_DEPS` 里
+
+三个实现细节都是被测出来的，不是推理出来的：
+
+| 坑 | 后果 |
+|---|---|
+| 用 `src/npm-package/<dir>` 扫描 | 那是 gitignore 的**生成镜像**，`git ls-files` 返回空——测试"通过"但读了零个文件 |
+| 不剥离注释 | 注释里的散文 `recovered from '...'` 被当成依赖 |
+| 不校验包名形状 | 同上，无意义字符串混进结果 |
+
+### 反向验证
+
+移除 `smol-toml` → 2 条测试变红，并精确点出：
+
+```
+smol-toml (imported by src/mutation/runners/mutmut-runner.ts)
+```
+
+正是 issue 里的那个文件。
 
 **#940：Gate 9 有 C#/.NET 分支了。**
 

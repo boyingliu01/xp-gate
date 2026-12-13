@@ -9693,3 +9693,20 @@ specification:
         - id: AC-940-05
           criteria: C# 的 BLOCK 进入门禁聚合状态
           test_type: integration
+
+    # ============================================================
+    # REQ-951: 模块运行时依赖清单必须与模块的真实导入一致
+    # ============================================================
+    - id: REQ-951
+      description: MODULE_RUNTIME_DEPS 必须覆盖所有被交付模块导入的第三方包，并由测试从导入推导而非靠注释维持（issue #951）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-951-01
+          criteria: 每个被导入的包都已声明（含反空转：导入集非空）
+          test_type: unit
+        - id: AC-951-02
+          criteria: smol-toml 已声明，且版本与仓库实际测试的一致
+          test_type: unit
+        - id: AC-951-03
+          criteria: 检测器能发现已知依赖（反空转）
+          test_type: unit
