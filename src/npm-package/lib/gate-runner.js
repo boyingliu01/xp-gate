@@ -327,7 +327,42 @@ function buildPreamble(allMode, fileSourceLines) {
  * gate killed for being slow must be reported as "did not report a verdict", never
  * silently counted as a pass.
  */
-const TS_GATE_TIMEOUT_MS = 120000;
+const TS_GATE_TIMEOUT_MS = resolveTsGateTimeoutMs();
+
+/**
+ * The wall-clock budget a TypeScript gate gets, in milliseconds.
+ *
+ * #952: this was a bare 120000 with no override, and once #937 let the gates see
+ * the REAL tree instead of an empty list they began to exceed it. Measured across
+ * 46 repositories: 15 timed out -- Gate 10 on 12 of them, Gate 3 on 5 -- and on one
+ * repository Gate 10 alone took 98 s of a 120 s budget. The same command under the
+ * three-way concurrency used for batch audits timed out where it had succeeded
+ * when idle, so the verdict depended on how busy the machine was.
+ *
+ * Default raised to five minutes, which is 3x the slowest measurement in that
+ * issue, and overridable:
+ *
+ *   XP_GATE_TS_TIMEOUT_MS=600000 xp-gate check . --all
+ *
+ * A value that is not a positive number is ignored rather than honoured: a NaN
+ * budget makes the timer fire immediately, which would turn every gate into an
+ * instant timeout while looking like it was configured.
+ *
+ * @returns the timeout in milliseconds
+ */
+function resolveTsGateTimeoutMs() {
+  const DEFAULT_MS = 300000;
+  const raw = process.env.XP_GATE_TS_TIMEOUT_MS;
+  if (!raw) return DEFAULT_MS;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    process.stderr.write(
+      `[gate-runner] ignoring XP_GATE_TS_TIMEOUT_MS=${raw}: not a positive number of milliseconds; using ${DEFAULT_MS}\n`,
+    );
+    return DEFAULT_MS;
+  }
+  return parsed;
+}
 
 /**
  * #618: sentinel for "this gate ran nothing at all" -- no TypeScript module and
@@ -338,6 +373,17 @@ const TS_GATE_TIMEOUT_MS = 120000;
  * elsewhere -- a dimension nobody measured, scored as if measured.
  */
 const GATE_NOT_RUN = 'NOT_RUN';
+
+/**
+ * Exit code meaning "ran, but reached no verdict" (#928).
+ *
+ * Defined here as well as in `check.js` because `check.js` requires this module;
+ * importing it back would be a cycle. The two values are asserted equal by
+ * `gate-not-checked-exit-parity.test.cjs`, so the duplication cannot drift -- the
+ * number is a contract between the runner and the tally, not an implementation
+ * detail of either.
+ */
+const GATE_NOT_CHECKED_EXIT = 4;
 
 /**
  * Run a TypeScript gate module via npx tsx.
@@ -626,6 +672,20 @@ function runTsGate(gateModule, targetPath, opts = {}) {
       env: buildTsGateEnv(opts, process.env),
     });
     if (result.error) {
+      // #952: a TIMEOUT is not a failure. Calling it one claims a verdict that was
+      // never reached -- and the reader has no way to tell "your code broke this
+      // gate" from "the clock ran out". GATE_NOT_CHECKED_EXIT is the same code
+      // `check` already buckets separately, so the tally says "not checked" instead
+      // of counting an unmade judgement as a made one.
+      const timedOut = result.error.code === 'ETIMEDOUT';
+      if (timedOut) {
+        console.error(
+          `Gate ${gateModule}: TIMED OUT after ${TS_GATE_TIMEOUT_MS}ms (${viaNpx ? 'npx fallback' : 'local cli'}).`
+            + ' No verdict was reached — this is NOT a failure and NOT a pass.',
+        );
+        console.error('  Raise the budget for a large tree: XP_GATE_TS_TIMEOUT_MS=600000');
+        return GATE_NOT_CHECKED_EXIT;
+      }
       console.error(`Gate ${gateModule}: failed to run tsx (${viaNpx ? 'npx fallback' : 'local cli'}): ${result.error.message}`);
       return 1;
     }

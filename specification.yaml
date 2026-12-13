@@ -9710,3 +9710,26 @@ specification:
         - id: AC-951-03
           criteria: 检测器能发现已知依赖（反空转）
           test_type: unit
+
+    # ============================================================
+    # REQ-952: TS 门禁超时必须可配置，且超时不是失败
+    # ============================================================
+    - id: REQ-952
+      description: TS 门禁超时可由 XP_GATE_TS_TIMEOUT_MS 覆盖、默认值足够大；超时返回 NOT_CHECKED 而非 failed（issue #952）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-952-01
+          criteria: 超时预算可通过环境变量覆盖，硬编码常量已移除
+          test_type: unit
+        - id: AC-952-02
+          criteria: 超时报告「未达成判定」并返回 NOT_CHECKED 码
+          test_type: unit
+        - id: AC-952-03
+          criteria: runner 与 check 的 NOT_CHECKED 码一致
+          test_type: unit
+        - id: AC-952-04
+          criteria: 默认预算至少为最慢实测值的 3 倍
+          test_type: unit
+        - id: AC-952-05
+          criteria: 非法值被忽略而非采纳（反空转）
+          test_type: unit
