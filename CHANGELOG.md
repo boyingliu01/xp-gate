@@ -1,6 +1,42 @@
 # Changelog
 
-## [0.41.131.0] - 2026-12-12
+## [0.41.132.0] - 2026-12-12
+
+**#946：`solid.dip` 的 exclude 现在能匹配带包名的类名。**
+
+### 缺陷
+
+```ts
+excludedClasses().includes(className)   // 精确相等
+```
+
+配置了 **113 个类名**，仍报 **133 条**。原因是适配器报告的名字带了包：
+Java/C#/Kotlin 报 `com.acme.audit.SqlDialect`，而配置写的是 `SqlDialect`。
+**一个都匹配不上**——而 exclude 列表不会被回读，所以配置看起来是生效的。
+
+### 修法：两个方向都接受
+
+```ts
+function isExcludedClass(className) {
+  const excluded = excludedClasses()
+  if (excluded.includes(className)) return true        // 完整名直接命中
+  const simple = simpleClassName(className)
+  return simple !== className && excluded.includes(simple)
+}
+```
+
+| 配置写法 | 报告为 `com.acme.SqlDialect` | 报告为 `SqlDialect` |
+|---|---|---|
+| `SqlDialect` | ✅ 排除 | ✅ 排除 |
+| `com.acme.SqlDialect` | ✅ 排除 | ❌ **不排除** |
+
+最后一格是**有意的**：限定名存在的意义就是区分同名类，所以它只在完整名相符时生效。
+AC-946-05 固定这个不对称。
+
+### 验证
+
+6 条 AC，其中 3 条反向判据；两个方向都用真实 `setActiveConfig` 端到端验证
+（规则按调用读取配置，不是模块加载时，见 #457）。
 
 **#947：Gate UI 的检测器在所有消费项目里都找不到。**
 

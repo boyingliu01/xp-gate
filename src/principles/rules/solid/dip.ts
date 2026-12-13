@@ -53,9 +53,52 @@ const ERROR_TYPE_SUFFIXES = ['Error', 'Exception', 'Fault'];
 /** Suffixes that mark a class as an ASSEMBLER rather than a collaborator. */
 const ASSEMBLER_SUFFIXES = ['Factory', 'Builder'];
 
+/**
+ * The part of a possibly package-qualified class name that a config would use.
+ *
+ * Adapters report what the AST holds. For Java, C# and Kotlin that is often the
+ * fully qualified name (`com.acme.audit.SqlDialect`); for TypeScript it is the
+ * bare identifier. A configuration file is written by a human and names the class,
+ * not its package.
+ *
+ * Returns the input unchanged when it has no dots.
+ *
+ * @param name the class name as the adapter reported it
+ * @returns the last dot-separated segment
+ */
+export function simpleClassName(name: string): string {
+  const cut = name.lastIndexOf('.')
+  return cut === -1 ? name : name.slice(cut + 1)
+}
+
+/**
+ * Whether the configured exclude list names this class.
+ *
+ * #946: the comparison was `excludedClasses().includes(className)` -- exact
+ * equality against the raw name. A project that excluded 113 classes still saw
+ * 133 findings because its adapters report `com.acme.SqlDialect` while the config
+ * names `SqlDialect`; nothing matched, and the noise the list was written to
+ * remove stayed.
+ *
+ * Both spellings are accepted in both directions: the config may name the simple
+ * class (the common case, and the only option that survives a package rename) or
+ * the qualified one (for two classes sharing a simple name).
+ *
+ * @param className the name as reported by the adapter
+ * @returns true when the class is excluded
+ */
+export function isExcludedClass(className: string): boolean {
+  const excluded = excludedClasses()
+  if (excluded.length === 0) return false
+  if (excluded.includes(className)) return true
+  const simple = simpleClassName(className)
+  // Only worth a second lookup when the reported name was qualified.
+  return simple !== className && excluded.includes(simple)
+}
+
 const shouldSkipInstantiation = (className: string, code: string): boolean => {
   const reasons = [
-    excludedClasses().includes(className),
+    isExcludedClass(className),
     ASSEMBLER_SUFFIXES.some((suffix) => className.endsWith(suffix)),
     isErrorType(className, code),
   ];

@@ -9590,3 +9590,29 @@ specification:
         - id: AC-947-03
           criteria: 找不到检测器时明确告知，而不是静默降级（反向判据）
           test_type: integration
+
+    # ============================================================
+    # REQ-946: exclude 列表必须匹配带包名的类名
+    # ============================================================
+    - id: REQ-946
+      description: solid.dip 的 exclude 必须同时接受简单类名与包限定类名，否则 Java/C#/Kotlin 适配器报告的限定名永远匹配不上（issue #946）
+      priority: high
+      acceptance_criteria:
+        - id: AC-946-01
+          criteria: 限定名归约为简单类名
+          test_type: unit
+        - id: AC-946-02
+          criteria: 无限定的类名保持不变（反向判据）
+          test_type: unit
+        - id: AC-946-03
+          criteria: 多层限定名仍归约为类名
+          test_type: unit
+        - id: AC-946-04
+          criteria: 配置写简单名可排除限定名报告（issue 的确切不对称）
+          test_type: integration
+        - id: AC-946-05
+          criteria: 配置写限定名不排除简单名报告，但排除同名限定报告
+          test_type: integration
+        - id: AC-946-06
+          criteria: 无关类名仍被报告（反向判据）
+          test_type: integration
