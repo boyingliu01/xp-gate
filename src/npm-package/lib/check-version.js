@@ -88,7 +88,20 @@ function readCache() {
   }
 }
 
-function writeCache(latest, publishedAt) {
+/**
+ * Persist the newest known version.
+ *
+ * @param {string} latest version string from the registry
+ * @param {string} publishedAt ISO timestamp, or '' when unknown
+ * @param {string|null} [target] cache file to write; defaults to the one the
+ *   CURRENT environment points at. Callers that write back from an async
+ *   continuation pass the path captured when they started, because the
+ *   environment can point somewhere else by the time the promise resolves --
+ *   measured as a real cross-test leak in #964, where a write-back from one test
+ *   landed in the next test's cache and turned a seeded "old remote version" into
+ *   the published one.
+ */
+function writeCache(latest, publishedAt, target) {
   // Validate version before writing — prevent corrupted/non-semver values
   // from persisting in version-cache.json (e.g. undefined, empty string, placeholders).
   // Uses 3-digit semver: MAJOR.MINOR.PATCH with optional pre-release tag.
@@ -98,7 +111,7 @@ function writeCache(latest, publishedAt) {
     return;
   }
 
-  const cp = cachePath();
+  const cp = target === undefined ? cachePath() : target;
   if (!cp) return;
   ensureDir(path.dirname(cp));
   const data = JSON.stringify({ ts: Date.now(), version: latest, publishedAt });
@@ -196,13 +209,22 @@ function getRemoteVersion(pkgName) {
           // This is done via getVersionTime() which is an async helper.
           // We resolve({latest, ''}) first and update the cache later
           // with the publishedAt from getVersionTime().
+          // Written synchronously inside this response handler: the destination
+          // is resolved on the same tick the request completed, so no caller can
+          // change the environment between resolution and write. Only the ASYNC
+          // enrichment below needed an explicit target (#964).
           let publishedAt = '';
           writeCache(latest, publishedAt);
           resolve({ latest, publishedAt });
-          // Fire-and-forget: fetch publishedAt asynchronously to update cache
+          // Fire-and-forget: fetch publishedAt asynchronously to update cache.
+          // The destination is captured HERE, not inside the callback: a
+          // write-back belongs to the request that started it, and resolving the
+          // path later lets an unrelated change of environment redirect the write
+          // into somebody else's cache (#964).
+          const enrichTarget = cachePath();
           getVersionTime(name, latest).then(time => {
             if (time) {
-              writeCache(latest, time);
+              writeCache(latest, time, enrichTarget);
             }
           }).catch(() => {});
         } catch {

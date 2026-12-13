@@ -2,6 +2,13 @@
  * @test REQ-2 xp-gate doctor
  * @intent Verify doctor correctly diagnoses installation health, handles --fix, and detects partial uninstall
  * @covers AC-05, AC-08, AC-10
+ *
+ * #964: the version cases used to share state through a fire-and-forget cache
+ * write-back that resolved its destination from `process.env` AFTER the test that
+ * started it had finished, so AC-004-02's seeded "old remote version" was
+ * replaced by the real published one and the case failed whenever npm was ahead
+ * of the repo -- a push blocker for everyone, unrelated to any change. Both
+ * cases now serve the registry offline and drain pending writes before teardown.
  */
 const fs = require('fs');
 const path = require('path');
@@ -32,7 +39,10 @@ describe('doctor', () => {
   let originalExecSync;
   let originalExec;
   let originalSpawnSync;
+  let originalHttpsGet;
   let logSpy;
+  // How many registry requests the stubbed https.get served in the current test.
+  let registryCalls;
 
   beforeAll(() => {
     // Snapshot + suppress: Test fixtures don't install real CLI tools.
@@ -73,6 +83,7 @@ describe('doctor', () => {
     tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), `xpgate-dr-${DESCRIBE_ID}-`));
     tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), `xpgate-dr-proj-${DESCRIBE_ID}-`));
     process.env.HOME = tmpHome;
+    registryCalls = 0;
     // #451: the hook-drift check reads the canonical githooks/ of *this* repo
     // when no override is given. In a fixture whose whole point is "a healthy
     // installation", that would compare the real checkout against synthetic
@@ -140,7 +151,25 @@ describe('doctor', () => {
     cp.spawnSync = () => ({ error: null, status: 0, stdout: 'v24.0.0\n', stderr: '' });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    // Restore the real https.get first, then let any pending write-back from this
+    // test drain while its cache dir is still the active one. Without the drain,
+    // a promise created here can land in the NEXT test's cache dir -- the exact
+    // cross-test leak #964 was opened for.
+    if (originalHttpsGet) {
+      require('node:https').get = originalHttpsGet;
+    }
+    // Several macrotasks, not one: the pending chain is `.then()` on an I/O
+    // callback, so a single tick is not a boundary.
+    //
+    // This is HYGIENE, NOT CORRECTNESS (#964): the write-back now captures its
+    // destination when the request starts, so it can no longer be redirected into
+    // the next test's cache. What remains is keeping tmpHome from being recreated
+    // after it is removed. If this loop were deleted, the tests would still be
+    // correct -- do not let a future reader believe otherwise.
+    for (let i = 0; i < 3; i += 1) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
     process.env.HOME = originalHome;
     process.env.XP_GATE_CACHE_DIR = originalXpGateCacheDir;
     if (originalRepoRoot === undefined) delete process.env.XP_GATE_REPO_ROOT;
@@ -359,6 +388,57 @@ describe('doctor', () => {
   // doctor() calls checkUpgrade() which hits npm registry; seed cache to skip.
   // Set XP_GATE_CACHE_DIR so check-version.js resolves to the temp dir,
   // avoiding dependency on os.homedir() cross-platform behavior.
+  /**
+   * Serve a canned npm registry response, so no test in this file touches the
+   * network.
+   *
+   * Why this exists (#964): AC-004-01 DELETES the version cache and lets doctor
+   * query registry.npmjs.org. That fetch ends with a fire-and-forget
+   * `getVersionTime(...).then(() => writeCache(...))`, and `writeCache` resolves
+   * its destination through `process.env.XP_GATE_CACHE_DIR` AT RESOLUTION TIME.
+   * The next test sets its own cache dir and seeds it with an old remote version;
+   * the still-pending write-back then lands in THAT directory and replaces the
+   * seed with the real published version. Measured: the seeded `0.1.0` became
+   * `0.41.136`. AC-004-02 then saw "remote is newer" and printed an upgrade
+   * prompt, failing on a machine where nothing about doctor had changed -- and
+   * passing again as soon as the repo version caught up with npm. The assertion
+   * was reading the registry, not the code.
+   *
+   * With `https.get` stubbed, both cases are hermetic: the "outdated" case gets a
+   * version that is always newer, the "up to date" case a version that is always
+   * older, and neither depends on what has been published today.
+   *
+   * The fake mirrors the contract `check-version.js` actually uses:
+   * `https.get(url, { timeout }, cb)` (and the two-argument form), a response
+   * exposing `statusCode` plus `data`/`end` events, and a request exposing
+   * `on('error'|'timeout')` and `destroy()`. A fake that omitted those would make
+   * a real regression in that contract invisible.
+   *
+   * @param {string} latest version the fake registry reports as newest
+   * @param {string} [publishedAt] ISO timestamp for that version
+   */
+  function mockRegistry(latest, publishedAt = '') {
+    const https = require('node:https');
+    const { EventEmitter } = require('node:events');
+    const { Readable } = require('node:stream');
+    if (!originalHttpsGet) originalHttpsGet = https.get;
+
+    https.get = (url, options, callback) => {
+      registryCalls += 1;
+      const done = typeof options === 'function' ? options : callback;
+      const req = new EventEmitter();
+      req.destroy = () => {};
+      const res = new Readable({ read() {} });
+      res.statusCode = 200;
+      process.nextTick(() => {
+        done(res);
+        res.push(JSON.stringify({ latest, time: { [latest]: publishedAt } }));
+        res.push(null);
+      });
+      return req;
+    };
+  }
+
   function seedVersionCache() {
     process.env.XP_GATE_CACHE_DIR = path.join(tmpHome, '.xp-gate');
     const cacheDir = process.env.XP_GATE_CACHE_DIR;
@@ -881,7 +961,10 @@ describe('doctor', () => {
     setupLocalInstall();
     ensureTuiRegistered();
     mockExecSuccess();
-    // Point cache dir to tmpHome and remove cache so checkUpgrade hits the npm registry
+    // Serve a version that is always newer than whatever is installed, so the
+    // case does not depend on what npm published today -- and never on a live
+    // request (see mockRegistry).
+    mockRegistry('99.0.0', new Date(Date.now() - 86400000).toISOString());
     process.env.XP_GATE_CACHE_DIR = path.join(tmpHome, '.xp-gate');
     const cacheFile = path.join(process.env.XP_GATE_CACHE_DIR, 'version-cache.json');
     if (fs.existsSync(cacheFile)) fs.unlinkSync(cacheFile);
@@ -893,6 +976,9 @@ describe('doctor', () => {
     const result = await doctor([]);
 
     expect(result).toBe(0);
+    // The case is only meaningful if doctor actually asked the registry; a cache
+    // hit would make it assert yesterday's answer.
+    expect(registryCalls).toBeGreaterThan(0);
     // Doctor should output upgrade message when outdated
     const output = logSpy.mock.calls.map(c => c[0] || '').join('\n');
     expect(output).toMatch(/newer version|upgrade|v\d+\.\d+\.\d+/);
@@ -902,16 +988,26 @@ describe('doctor', () => {
     setupLocalInstall();
     ensureTuiRegistered();
     mockExecSuccess();
-    // Point cache dir to tmpHome and write a cache with an old remote version
-    // so compareVersions(local='0.12.9.0', remote='0.1.0') → outdated=false
+    // The registry reports exactly the installed version: equality is the
+    // boundary this case is named for, and where a `>=`-vs-`>` slip would hide.
+    // An older remote would only prove "local ahead", a different question.
+    //
+    // The remote is mocked in its REAL shape, not copied from the local string:
+    // npm dist-tags carry three segments while this repo builds four
+    // (`0.41.139.0`), so production compares a 4-segment local against a
+    // 3-segment remote and relies on compareVersions padding the shorter one.
+    // Handing the test a 4-segment remote would skip that padding and pass even
+    // if it broke.
+    const { getLocalVersion, compareVersions } = require('../check-version.js');
+    const localVersion = getLocalVersion();
+    expect(localVersion, 'the fixture needs a readable local version').toBeTruthy();
+    const remoteVersion = localVersion.split('.').slice(0, 3).join('.');
+    expect(
+      compareVersions(localVersion, remoteVersion),
+      'the mocked remote must compare EQUAL to the local build, or this case is not the boundary'
+    ).toBe(0);
+    mockRegistry(remoteVersion);
     process.env.XP_GATE_CACHE_DIR = path.join(tmpHome, '.xp-gate');
-    const cacheFile = path.join(process.env.XP_GATE_CACHE_DIR, 'version-cache.json');
-    fs.mkdirSync(process.env.XP_GATE_CACHE_DIR, { recursive: true });
-    fs.writeFileSync(cacheFile, JSON.stringify({
-      ts: Date.now(),
-      version: '0.1.0',
-      publishedAt: ''
-    }));
 
     delete require.cache[require.resolve('../doctor')];
     delete require.cache[require.resolve('../check-version.js')];
@@ -920,6 +1016,7 @@ describe('doctor', () => {
     const result = await doctor([]);
 
     expect(result).toBe(0);
+    expect(registryCalls).toBeGreaterThan(0);
     const output = logSpy.mock.calls.map(c => c[0] || '').join('\n');
     // Should NOT contain upgrade-related messages
     expect(output).not.toMatch(/newer version|upgrade/i);
