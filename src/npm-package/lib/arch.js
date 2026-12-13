@@ -512,6 +512,31 @@ function runBuiltinScan(projectRoot, resolved) {
     console.error('❌ ERROR - archlint exited 1 but no high/critical finding was parsed; treating as blocking (fail-closed)');
     return 1;
   }
+  // #945: "archlint found nothing" and "archlint could not look" are different
+  // claims, and this line used to make only the first one.
+  //
+  // Measured in the issue on a Java project: archlint has no Java detector, so it
+  // analysed 3 of 357 files. `printScanSummary` said "Grade withheld: ... did not
+  // cover java", and the very next line said
+  //
+  //     ✅ arch: no high/critical architecture findings ...
+  //
+  // A user who pre-checks with `xp-gate arch` sees the green and commits; the hook
+  // then BLOCKs on a layer violation. The CLI was more permissive than the gate it
+  // previews, which is the wrong direction for a pre-check.
+  //
+  // 4 is GATE_NOT_CHECKED_EXIT (see lib/check.js): a distinct code, so a caller can
+  // tell "not measured" from "measured and clean" without parsing prose.
+  if (verdict.coverageGap) {
+    console.log(
+      `⏭️  NOT CHECKED - arch: architecture was NOT measured for this project's language. `
+        + `${verdict.total} finding(s) reported over the files archlint could analyse; `
+        + 'that is not evidence of a clean architecture.',
+    );
+    console.log('   This is the same verdict the pre-commit hook reaches for languages archlint');
+    console.log('   has no detector for. Do not read it as a pass.');
+    return 4;
+  }
   console.log(`✅ arch: no high/critical architecture findings (zero-tolerance mode; ${verdict.total} finding(s) reported)`);
   return 0;
 }

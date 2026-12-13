@@ -9616,3 +9616,20 @@ specification:
         - id: AC-946-06
           criteria: 无关类名仍被报告（反向判据）
           test_type: integration
+
+    # ============================================================
+    # REQ-945: CLI 预检不得比它所预览的门禁更宽松
+    # ============================================================
+    - id: REQ-945
+      description: archlint 覆盖不到项目主导语言时，xp-gate arch 必须报 NOT CHECKED（退出码 4），而不是「未发现高危」（issue #945）
+      priority: high
+      acceptance_criteria:
+        - id: AC-945-01
+          criteria: 语言未被覆盖时退出码为 4 且明说 NOT CHECKED
+          test_type: integration
+        - id: AC-945-02
+          criteria: 语言被覆盖且干净时仍退出 0 且报 pass（反向判据）
+          test_type: integration
+        - id: AC-945-03
+          criteria: 文案明确禁止把它读成通过
+          test_type: integration

@@ -1,6 +1,48 @@
 # Changelog
 
-## [0.41.132.0] - 2026-12-12
+## [0.41.133.0] - 2026-12-12
+
+**#945：`xp-gate arch` 不再把「没测」呈现为「没发现高危」。**
+
+### 缺陷
+
+Java 项目上 archlint 没有检测器，只分析了 357 个文件中的 3 个，输出却是：
+
+```
+[xp-gate arch] Grade withheld: ... did not cover java.
+✅ arch: no high/critical architecture findings (zero-tolerance mode; 0 finding(s))
+```
+
+**第一行说评级被扣留，第二行说通过。**
+
+用户用 `xp-gate arch` 预检看到绿灯、提交，然后被 hook 拦下——**CLI 比它预览的门禁更宽松**，
+方向是反的。一个比它所预览的检查更松的预检，比没有预检更糟。
+
+### 修法：复用已有的 NOT_CHECKED 码
+
+`lib/check.js` 已有 `GATE_NOT_CHECKED_EXIT = 4`（#928 引入）。`arch` 现在在
+`verdict.coverageGap` 为真时返回它：
+
+```
+⏭️  NOT CHECKED - arch: architecture was NOT measured for this project's language.
+   0 finding(s) reported over the files archlint could analyse; that is not evidence
+   of a clean architecture.
+   Do not read it as a pass.
+```
+
+用退出码而不是只改文案：调用方无需解析散文就能区分「未测量」与「测量且干净」。
+
+### 实测两态
+
+| 项目 | 覆盖情况 | 退出码 |
+|---|---|---|
+| Java（archlint 无检测器） | 0/1 文件 | **4** |
+| TypeScript | 覆盖 | **0** |
+
+### 验证
+
+3 条 AC，含反向判据（覆盖到的语言仍须 exit 0 且打印 pass）——
+否则修法会把每次运行都变成"未检查"，那是另一种等量的误导。
 
 **#946：`solid.dip` 的 exclude 现在能匹配带包名的类名。**
 
