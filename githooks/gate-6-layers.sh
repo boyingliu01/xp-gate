@@ -268,6 +268,16 @@ printf '%s\n' "$LAYER_TSV" > "$LAYER_TSV_FILE"
 # Side channel for the scan's own bookkeeping (files seen / files classified).
 # Defaults to 0/0 so a scan that dies before writing it reads as "classified
 # nothing", which lands on the WARN path rather than a silent pass.
+# #943: Java `import a.b.C;` names a PACKAGE, not a path. The scanner's resolver
+# only handles relative specifiers, so every Java import fell through and the gate
+# reported "0 violations" over a tree whose config forbids the edge -- measured in
+# the issue on a real cross-layer import that the hook also missed.
+#
+# The package->file map is built from the same file list the scan already walks, so
+# it cannot disagree with what is being scanned.
+LAYER_JAVA_INDEX="${TMPDIR:-/tmp}/xp-layer-java.$$"
+: > "$LAYER_JAVA_INDEX"
+
 LAYER_STATS_FILE="${TMPDIR:-/tmp}/xp-layer-stats.$$"
 : > "$LAYER_STATS_FILE"
 LAYER_CLASSIFIED_FILES=0
@@ -280,8 +290,49 @@ LAYER_CLASSIFIED=0
 # shellcheck disable=SC2086  # $FILE_LIST MUST be word-split: awk builds FILENAME
 # from ARGV, and one quoted argument would be treated as a single filename, which
 # leaves every file unclassified (see the comment on FILENAME above).
-FINDINGS=$(XP_LAYER_TSV="$LAYER_TSV_FILE" XP_LAYER_STATS="$LAYER_STATS_FILE" awk '
+# Path -> dotted package name for every .java file in the scan set.
+#
+# `com/acme/x/A.java` becomes `com.acme.x.A`, which is exactly what an import
+# statement names. Built with a shell loop rather than in awk so it is available
+# in BEGIN, before the scan has seen any file.
+for _jf in $FILE_LIST; do
+  case "$_jf" in
+    *.java)
+      _jd="${_jf%.java}"
+      # Two keys per file, because an import statement names the package and the
+      # package starts at the SOURCE ROOT, not at the repository root:
+      #
+      #   src/main/java/com/acme/rules/WhaleRules.java
+      #     -> com.acme.rules.WhaleRules    (after the `java` segment -- what an
+      #                                      import actually says)
+      #     -> src.main.java.com.acme...    (the whole path, kept as a fallback
+      #                                      for layouts with no `java` segment)
+      #
+      # Keying on the full path alone matched nothing: measured, every import in
+      # the fixture missed because the key carried `src.main.java.` in front.
+      _jrel=""
+      case "$_jf" in
+        */java/*) _jrel="${_jf#*/java/}" ;;
+        java/*)   _jrel="${_jf#java/}" ;;
+      esac
+      if [ -n "$_jrel" ]; then
+        printf '%s\t%s\n' "$(printf '%s' "${_jrel%.java}" | tr '/' '.')" "$_jf" >> "$LAYER_JAVA_INDEX"
+      fi
+      printf '%s\t%s\n' "$(printf '%s' "$_jd" | tr '/' '.' | sed 's/^\.//')" "$_jf" >> "$LAYER_JAVA_INDEX"
+      ;;
+  esac
+done
+unset _jf _jd _jrel
+
+FINDINGS=$(XP_LAYER_TSV="$LAYER_TSV_FILE" XP_LAYER_STATS="$LAYER_STATS_FILE" XP_LAYER_JAVA="$LAYER_JAVA_INDEX" awk '
   BEGIN {
+    # #943: dotted package name -> repo-relative .java path, built by the caller.
+    while ((getline jrow < ENVIRON["XP_LAYER_JAVA"]) > 0) {
+      if (jrow == "") continue
+      split(jrow, jf, "\t")
+      if (jf[1] != "" && jf[2] != "") javamap[jf[1]] = jf[2]
+    }
+    close(ENVIRON["XP_LAYER_JAVA"])
     n = 0
     while ((getline row < ENVIRON["XP_LAYER_TSV"]) > 0) {
       if (row == "") continue
@@ -462,9 +513,40 @@ FINDINGS=$(XP_LAYER_TSV="$LAYER_TSV_FILE" XP_LAYER_STATS="$LAYER_STATS_FILE" awk
     # the generated mirror -- so the checker reported a clean tree while the very
     # edge its own config forbids existed on disk. A scanner that reads one of the
     # two import syntaxes is a scanner that can pass without looking.
-    while (match(rest, /from[ \t]+"[^"]+"|from[ \t]+\047[^\047]+\047|require\([ \t]*"[^"]+"[ \t]*\)|require\([ \t]*\047[^\047]+\047[ \t]*\)/)) {
+    # Three specifier forms now. `import a.b.C;` (and `import static a.b.C.x;`)
+    # was the missing one: the gate listed .java files but could not read a Java
+    # import, so a forbidden cross-layer edge was reported as "0 violations" by a
+    # gate that had classified 128 files (#943).
+    while (match(rest, /import[ \t]+(static[ \t]+)?[A-Za-z_][A-Za-z0-9_.]*[ \t]*;|from[ \t]+"[^"]+"|from[ \t]+\047[^\047]+\047|require\([ \t]*"[^"]+"[ \t]*\)|require\([ \t]*\047[^\047]+\047[ \t]*\)/)) {
       spec = substr(rest, RSTART, RLENGTH)
       rest = substr(rest, RSTART + RLENGTH)
+      if (spec ~ /^import[ \t]/) {
+        sub(/^import[ \t]+(static[ \t]+)?/, "", spec)
+        sub(/[ \t]*;$/, "", spec)
+        # A package name, not a path: resolve through the index built from the
+        # scan set. A name that is not in the index is an external library, which
+        # this gate cannot judge -- skip it rather than inventing a path.
+        #
+        # `import static a.b.C.member;` names a MEMBER, not a class, so the last
+        # segment has to be dropped until a class is found. Bounded by the segment
+        # count so a malformed name cannot loop.
+        _probe = spec
+        while (!(_probe in javamap) && index(_probe, ".") > 0) {
+          sub(/[.][A-Za-z0-9_$]+$/, "", _probe)
+        }
+        if (!(_probe in javamap)) continue
+        tgt = javamap[_probe]
+        # fall through to the shared verdict below
+        dst = layer_of_target(tgt)
+        if (dst == 0 || dst == src) continue
+        if (forbidden_hit(src, tgt, lname[dst])) {
+          printf "%s\t%s\t%s\t%s\tforbidden\n", file, lname[src], lname[dst], tgt
+          continue
+        }
+        if (allowed_ok(src, tgt, lname[dst])) continue
+        printf "%s\t%s\t%s\t%s\tnot-allowed\n", file, lname[src], lname[dst], tgt
+        continue
+      }
       if (spec ~ /^from/) {
         sub(/^from[ \t]+["\047]/, "", spec)
         sub(/["\047]$/, "", spec)

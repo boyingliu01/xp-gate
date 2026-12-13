@@ -9633,3 +9633,23 @@ specification:
         - id: AC-945-03
           criteria: 文案明确禁止把它读成通过
           test_type: integration
+
+    # ============================================================
+    # REQ-943: Gate 6 必须真的读 Java 的 import
+    # ============================================================
+    - id: REQ-943
+      description: gate-6-layers 必须解析 Java 的 import（含 import static），把包名映射到扫描集内的文件；外部包不得被臆造成路径（issue #943）
+      priority: high
+      acceptance_criteria:
+        - id: AC-943-01
+          criteria: 禁止的 Java 越层 import 被报告
+          test_type: integration
+        - id: AC-943-02
+          criteria: 允许的 Java import 保持干净（反向判据）
+          test_type: integration
+        - id: AC-943-03
+          criteria: 外部包不被臆造成路径（反向判据）
+          test_type: integration
+        - id: AC-943-04
+          criteria: import static 形式同样被解析
+          test_type: integration

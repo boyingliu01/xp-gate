@@ -1,6 +1,48 @@
 # Changelog
 
-## [0.41.133.0] - 2026-12-12
+## [0.41.134.0] - 2026-12-12
+
+**#943：Gate 6 现在真的读 Java 的 import。**
+
+### 缺陷
+
+扫描器只认两种语法：ES 的 `from "x"` 与 CJS 的 `require("x")`。
+Java 的 `import a.b.C;` 两者都不匹配，而 `resolve()` 只处理相对路径，
+于是**每一条 Java import 都直接落空**。
+
+issue 实测：门禁报告 `12 layers, 128 file(s) classified, 0 violations`，
+而树里躺着一条 `[sql -> rules]` 的真实越层 import——**配置明确禁止的边**。
+hook 也没抓到。
+
+> 一个分类了 128 个文件、却不检查它们任何一条 import 的门禁，
+> 报告的是它自己的文件清单，不是代码。
+
+### 修法：包名 → 文件的两级索引
+
+Java 的 import 写的是**包名**，不是路径。索引从扫描集本身构建，因此不会与
+被扫描的内容脱节。每个 `.java` 文件建**两个**键：
+
+| 键 | 来源 | 用途 |
+|---|---|---|
+| `com.acme.rules.WhaleRules` | `…/java/` 之后的部分 | **import 语句实际写的就是这个** |
+| `src.main.java.com.acme.rules.WhaleRules` | 完整路径 | `java` 段缺失时兜底 |
+
+实测教训：只建完整路径键时，夹具里**每一条 import 都落空**，因为键带着
+`src.main.java.` 前缀。
+
+### 三条边界
+
+| 情形 | 行为 | 原因 |
+|---|---|---|
+| `import static a.b.C.member;` | 逐级去掉末段直到命中类 | 它命名的是**成员**，不是类 |
+| `import java.util.List;` | 跳过 | 不在索引里 = 外部库，本门禁无从判断 |
+| 允许的 import | 保持干净 | 修法不得把每条 Java import 都判成违规 |
+
+### 验证
+
+4 条 AC，含两条反向判据。`githooks/gate-6-layers.sh` 与
+`githooks/adapters/gate-6-layers.sh` 是逐字节副本（REQ-720），两处同步后
+parity 测试通过。
 
 **#945：`xp-gate arch` 不再把「没测」呈现为「没发现高危」。**
 
