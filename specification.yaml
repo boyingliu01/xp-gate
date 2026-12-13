@@ -9653,3 +9653,20 @@ specification:
         - id: AC-943-04
           criteria: import static 形式同样被解析
           test_type: integration
+
+    # ============================================================
+    # REQ-942: excludePaths 必须真的生效，且不得过度排除
+    # ============================================================
+    - id: REQ-942
+      description: .principlesrc 的 excludePaths 按路径段边界排除文件，且不再被 #922 报为未知键（issue #942）
+      priority: high
+      acceptance_criteria:
+        - id: AC-942-01
+          criteria: 被排除路径下的文件不再被分析
+          test_type: integration
+        - id: AC-942-02
+          criteria: 仅以前缀相同的兄弟目录不被误排（反向判据）
+          test_type: integration
+        - id: AC-942-03
+          criteria: 该键不再产生「未知键」警告
+          test_type: integration

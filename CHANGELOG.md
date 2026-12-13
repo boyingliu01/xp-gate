@@ -1,6 +1,42 @@
 # Changelog
 
-## [0.41.134.0] - 2026-12-12
+## [0.41.135.0] - 2026-12-12
+
+**#942：`excludePaths` 真的生效了。**
+
+### 缺陷
+
+这个键写在**本仓库自己的注释里**，却没有任何规则读它。项目写了它，什么也不会发生——
+而在 #922 之前，连"什么也没发生"都不会说。
+
+基于值的 `exclude` 无法表达"忽略这个文件"，而生成代码与夹具正是需要这个。
+
+### 修法
+
+| 位置 | 改动 |
+|---|---|
+| `RuleConfig` | 新增 `excludePaths?: string[]` |
+| `ARRAY_KEYS` | 登记它，于是 #922 不再报未知键 |
+| `runRuleOnFile` | 在 `filesChecked++` **之前**检查，理由与 `enabled` 相同：被要求跳过的文件不能计入覆盖率 |
+
+### 按路径段边界匹配
+
+```ts
+normalised === prefix || normalised.startsWith(`${prefix}/`)
+```
+
+**不用裸 `startsWith`**：那会让 `src/generated` 连 `src/generated-legacy` 一起吞掉。
+路径清单很少被审计"它意外覆盖了什么"，所以这条边界由 AC-942-02 固定。
+
+### 验证
+
+3 条 AC，含一条反向判据。实测（3 个文件的夹具）：
+
+```
+src/generated/a.ts        被排除      ✓
+src/generated-legacy/b.ts 未被误排    ✓
+src/c.ts                  正常报告    ✓
+```
 
 **#943：Gate 6 现在真的读 Java 的 import。**
 

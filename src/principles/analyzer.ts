@@ -219,6 +219,34 @@ function applySeverityOverrides(
   }
 }
 
+/**
+ * Whether `.principlesrc` excludes this file from a rule by path (#942).
+ *
+ * Prefix matching on SEGMENT boundaries: an entry `src/generated` covers
+ * `src/generated/foo.ts` but not `src/generated-legacy/foo.ts`. Comparing raw
+ * string prefixes would silently over-exclude the second, which is the failure
+ * mode a path list is least likely to be checked for.
+ *
+ * @param ruleId the rule being applied
+ * @param file repo-relative path of the file under analysis
+ * @returns true when the rule must skip this file
+ */
+function isPathExcludedForRule(ruleId: string, file: string): boolean {
+  // Same split-and-cast as `isRuleEnabled` below: `rules` is a fixed-shape object
+  // and a rule id arrives as a string.
+  const separator = ruleId.indexOf('.')
+  if (separator <= 0) return false
+  const rules = getActiveConfig().rules as Record<string, Record<string, { excludePaths?: unknown }>>
+  const paths = rules[ruleId.slice(0, separator)]?.[ruleId.slice(separator + 1)]?.excludePaths
+  if (!Array.isArray(paths) || paths.length === 0) return false
+  const normalised = file.replace(/\\/g, '/').replace(/^\.\//, '')
+  return paths.some((entry) => {
+    if (typeof entry !== 'string' || entry === '') return false
+    const prefix = entry.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/$/, '')
+    return normalised === prefix || normalised.startsWith(`${prefix}/`)
+  })
+}
+
 function runRuleOnFile(ctx: RunRuleContext): void {
   const { file, rule, adapter, violations, fileResult, ruleResult, errors } = ctx;
   // Honour `enabled: false` from `.principlesrc`. Nothing read this flag before
@@ -227,6 +255,10 @@ function runRuleOnFile(ctx: RunRuleContext): void {
   // Checked BEFORE `filesChecked++`: a rule that never ran must not report that it
   // examined a file, or the per-rule stats claim coverage the rule did not perform.
   if (!isRuleEnabled(rule.id)) return;
+  // #942: `excludePaths` is checked at the same point and for the same reason as
+  // `enabled` -- BEFORE `filesChecked++`, so a file this rule was told not to
+  // analyse is not counted as coverage it performed.
+  if (isPathExcludedForRule(rule.id, file)) return;
   ruleResult.filesChecked++;
   try {
     const ruleViolations = rule.check(file, adapter);

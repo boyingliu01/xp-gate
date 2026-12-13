@@ -6,6 +6,16 @@ export interface RuleConfig {
   enabled: boolean;
   threshold?: number;
   exclude?: (string | number)[];
+  /**
+   * Repo-relative path prefixes this rule must not analyse (#942).
+   *
+   * The path-based counterpart of `exclude`: guarded sources, fixtures and
+   * generated trees are excluded by WHERE they live, which a value list cannot
+   * express. A file is excluded when its path equals an entry or starts with
+   * `entry + '/'`, so `src/generated` does not accidentally cover
+   * `src/generated-legacy`.
+   */
+  excludePaths?: string[];
   severity?: string;
   methodThreshold?: number;
 }
@@ -90,7 +100,11 @@ const NUMERIC_KEYS = ['threshold', 'methodThreshold'] as const;
 const GIT_TIMEOUT_MS = 15_000;
 
 /** Config keys that must remain arrays. */
-const ARRAY_KEYS = ['exclude'] as const;
+// #942: `excludePaths` is the path-based counterpart of `exclude`. Value-based
+// exclusion cannot express "ignore this file", which is what a project needs for
+// generated sources and fixtures; the key was described in this file's own
+// comments while no rule read it, so a project that wrote it got nothing.
+const ARRAY_KEYS = ['exclude', 'excludePaths'] as const;
 
 /**
  * `severity` is not a free-form string: `summary.errorCount` and Gate 4's report

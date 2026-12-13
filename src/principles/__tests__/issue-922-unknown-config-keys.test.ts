@@ -4,7 +4,7 @@
  *         defaults, so a key that no rule defines is carried along and never
  *         read. Nothing says so.
  *
- *         Measured on 0.41.91 (issue #922): a project wrote `excludePaths` --
+ *         Measured on 0.41.91 (issue #922): a project wrote `totallyUnknownKey` --
  *         the spelling suggested by a comment in `analyzer.ts` -- ran
  *         `xp-gate principles src`, got `✓ No violations found`, and reported
  *         "Gate 4 is clean". Forty-eight violations were real. Removing the
@@ -60,16 +60,16 @@ async function warningsFor(body: unknown): Promise<string[]> {
 describe('#922 an unreadable config key is reported', () => {
   it('AC-922-01: a rule-level key no rule defines is named in a warning', async () => {
     const warnings = await warningsFor({
-      rules: { 'clean-code': { 'magic-numbers': { excludePaths: ['a.ts'] } } },
+      rules: { 'clean-code': { 'magic-numbers': { totallyUnknownKey: ['a.ts'] } } },
     });
 
-    expect(warnings.join('\n')).toMatch(/excludePaths/);
+    expect(warnings.join('\n')).toMatch(/totallyUnknownKey/);
   });
 
   it('AC-922-02: the warning says the key was NOT applied', async () => {
     // "Unknown key" alone leaves the reader wondering whether it worked anyway.
     const warnings = await warningsFor({
-      rules: { 'clean-code': { 'magic-numbers': { excludePaths: ['a.ts'] } } },
+      rules: { 'clean-code': { 'magic-numbers': { totallyUnknownKey: ['a.ts'] } } },
     });
 
     expect(warnings.join('\n')).toMatch(/not (applied|honoured|used|recognised|recognized)/i);
