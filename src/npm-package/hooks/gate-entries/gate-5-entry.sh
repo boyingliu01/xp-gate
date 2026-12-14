@@ -969,6 +969,10 @@ else
             else
               echo "✅ PASSED - Full test suite passed (coverage judged at push, #907)."
               TESTS_RAN_ANY=true
+              # #961: same hole as the no-related-tests branch below -- a full run
+              # without instrumentation produces no report, and the coverage verdict
+              # must not read that absence as the #570 off-switch.
+              COVERAGE_UNINSTRUMENTED=true
             fi
           elif [ "$CHANGED_TEST_FILE_COUNT" -gt 0 ] 2>/dev/null; then
             # Run only changed test files. No coverage instrumentation: it doubles both time
@@ -1048,6 +1052,15 @@ else
               else
                 echo "✅ PASSED - Full test suite passed (coverage judged at push, #907)."
                 TESTS_RAN_ANY=true
+                # #961: the suite ran WITHOUT instrumentation, so no report was
+                # produced and none was expected. Without this marker the coverage
+                # verdict below saw "tests ran, no report" -- the exact pair #570
+                # treats as the delete-the-report off-switch -- and blocked every
+                # commit whose changed source had no related test file. The sibling
+                # branches (changed tests / related tests) escaped on
+                # PARTIAL_TEST_RUN; this one set nothing, which is why the
+                # reproduction was "one source file, no matching test".
+                COVERAGE_UNINSTRUMENTED=true
               fi
             fi
           else
@@ -1640,6 +1653,10 @@ else
         if [ -f "coverage/coverage-summary.json" ] && ! _gate5_coverage_usable; then
           echo "ℹ️  Coverage report on disk predates this run — ignored as stale."
           echo "    Run 'npx vitest run --coverage' to measure this tree."
+          # #961: remember WHICH reason this arm was entered for, so the verdict below
+          # can name it. A stale file and an absent file both land here, and the old
+          # shared "not found" text described the first as the second.
+          STALE_COVERAGE_REPORT=true
         fi
         # #570: the report file is absent, so nothing was measured. Warning and
         # continuing made "delete coverage/coverage-summary.json" an effective way
@@ -1672,8 +1689,28 @@ else
         # test section concluded there was nothing to run.
         if [ "${TESTS_SKIPPED:-false}" = "true" ]; then
           echo "ℹ️  No tests were selected, so no coverage report was expected — skipping the coverage floor."
+        elif [ "${COVERAGE_UNINSTRUMENTED:-false}" = "true" ]; then
+          # #961: the suite RAN, it just ran without instrumentation, and that is this
+          # repository's deliberate commit-stage policy (#907) -- not a missing
+          # measurement. Saying "subset test run" here (what the PARTIAL_TEST_RUN arm
+          # below still says for genuinely partial runs) described a full suite as a
+          # subset, and saying "not found" sent operators looking for a file that was
+          # never going to exist. The floor is enforced at push, against a full
+          # instrumented run, which is where a percentage is worth comparing.
+          echo "ℹ️  Tests ran without coverage instrumentation (#907) — no report was expected at commit."
+          echo "    The ${COVERAGE_THRESHOLD:-80}% floor is enforced at push, against a full instrumented run."
         elif [ "${PARTIAL_TEST_RUN:-false}" = "true" ]; then
           echo "⚠️  coverage/coverage-summary.json not found (subset test run) — not blocking."
+        elif [ "${STALE_COVERAGE_REPORT:-false}" = "true" ]; then
+          # #961: the file is on disk and was plainly visible, so "not found" sent the
+          # reader to create something that already existed. Out of date and absent are
+          # different diagnoses needing different actions: re-measure this tree, versus
+          # produce a measurement at all. #570 still blocks -- #601 makes a STAGED report
+          # evidence, and a report this commit did not produce describes another tree.
+          echo "❌ BLOCKED - coverage report is OUT OF DATE (it predates this run), not missing."
+          echo "   The ${COVERAGE_THRESHOLD:-80}% floor cannot be checked against a measurement of"
+          echo "   a different tree. Re-measure this one: npx vitest run --coverage"
+          return 1
         else
           echo "❌ BLOCKED - coverage/coverage-summary.json not found."
           echo "   No coverage could be measured, so the ${COVERAGE_THRESHOLD:-80}% floor could not be"

@@ -9793,3 +9793,23 @@ specification:
         - id: AC-962-04
           criteria: 零发现零错误仍为 PASS 且无噪声；覆盖率不可测量时仍 fail-closed（反向判据）
           test_type: unit
+
+    # ============================================================
+    # REQ-961: 无覆盖插桩的测试运行不得被要求提供覆盖率报告
+    # ============================================================
+    - id: REQ-961
+      description: 提交阶段无插桩运行（#907 既定策略）必须在覆盖率判决中被如实识别为「未产出报告是预期的」，且 stale 与缺失必须分别措辞（issue #961）
+      priority: high
+      acceptance_criteria:
+        - id: AC-961-01
+          criteria: 标记为无插桩的运行不因缺少覆盖率报告而阻断，并说明下限在 push 阶段执行
+          test_type: integration
+        - id: AC-961-02
+          criteria: 未标记的同类状态仍然 BLOCKED（反向判据，#570 不得被放宽）
+          test_type: integration
+        - id: AC-961-03
+          criteria: 报告存在但早于本次运行时报「已过期」，不得报「不存在」
+          test_type: integration
+        - id: AC-961-04
+          criteria: 两个无插桩的全量分支都设置该标记（反向判据，只修一处仍会阻断）
+          test_type: integration
