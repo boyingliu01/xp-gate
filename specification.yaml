@@ -9773,3 +9773,23 @@ specification:
         - id: AC-967-04
           criteria: 未截断时文案保持原样，不出现「可能少报」的噪声（反向判据）
           test_type: unit
+
+    # ============================================================
+    # REQ-962: 规则级错误不得否决整次 SAST 扫描，文件级错误必须如实披露
+    # ============================================================
+    - id: REQ-962
+      description: semgrep 的 errors 必须按类型区分（Timeout 为规则级、PartialParsing 为文件级）；解析失败比例须报出并可配阈值；已获得的发现不得丢弃（issue #962）
+      priority: high
+      acceptance_criteria:
+        - id: AC-962-01
+          criteria: 所有文件都解析失败时仍为 SKIP，不得 PASS；未识别的错误类型按文件级处理（反向判据）
+          test_type: unit
+        - id: AC-962-02
+          criteria: 解析失败比例超过阈值时不得 PASS，但已获得的发现仍须展示，并点名失败文件
+          test_type: unit
+        - id: AC-962-03
+          criteria: 只有规则级超时时仍给出基于已扫结果的判定，并在文案里说明有规则超时（反向判据）
+          test_type: unit
+        - id: AC-962-04
+          criteria: 零发现零错误仍为 PASS 且无噪声；覆盖率不可测量时仍 fail-closed（反向判据）
+          test_type: unit

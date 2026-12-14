@@ -196,7 +196,8 @@ function renderSemgrepBlock(
   warnings: number,
   findingLines: string[],
   startMs: number,
-  messages: string[]
+  messages: string[],
+  notes: string[] = [],
 ): GateOutput {
   messages.push('');
   messages.push('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
@@ -208,6 +209,9 @@ function renderSemgrepBlock(
   messages.push('  ❌ BLOCKED — blocking-severity vulnerability found');
   messages.push('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
   messages.push(...findingLines);
+  // #962: the coverage caveat travels WITH the verdict. A blocking finding and an
+  // unread file are both true, and the reader needs both to know what is left.
+  messages.push(...notes);
   messages.push(`  Run 'semgrep scan --config=${SEMGREP_RULESET}' to review all findings.`);
   recordAudit('gate-9', 'sast-security', 'FAIL', blocking, startMs);
   return { status: 'FAIL', messages, exitCode: 1 };
@@ -242,10 +246,18 @@ function skipSemgrep(
  * any counting, because a scan that errored on everything has no findings to count
  * and would otherwise read as a clean run (#475, #518 R2).
  */
-/** A semgrep JSON document, with the two arrays this gate reads. */
+/** One entry of semgrep's `errors` array. Only these fields affect the verdict. */
+interface SemgrepScanError {
+  type?: string;
+  message?: string;
+  path?: string;
+}
+
+/** A semgrep JSON document, with the fields this gate reads. */
 interface SemgrepDocument {
   results?: SemgrepFinding[];
-  errors?: Array<{ message?: string }>;
+  errors?: SemgrepScanError[];
+  paths?: { scanned?: string[] };
 }
 
 /**
@@ -263,21 +275,106 @@ function parseSemgrepJson(jsonOutput: string): SemgrepDocument | null {
 }
 
 /**
- * Whether this output carries a verdict at all.
+ * Error types that mean ONE RULE gave up on a file while the others still read it.
  *
- * No findings is only trustworthy when the scan itself succeeded: `exit 0 + results:
- * [] + errors: [{...}]` means semgrep scanned nothing, and that combination used to
- * fall through to PASS (#475, #518 R2).
+ * Only `Timeout` is listed, and the list stays an allow-list on purpose: every other
+ * type -- `PartialParsing`, a syntax error, or a name semgrep adds in a future
+ * release -- means the FILE was not read, and must keep disqualifying the verdict.
+ * A deny-list would silently downgrade the next unknown type to harmless (#962).
  */
-function hasVerdict(results: SemgrepFinding[], scanErrors: unknown[], exitCode: number): boolean {
-  // SCAN ERRORS INVALIDATE THE VERDICT EVEN WITH FINDINGS PRESENT. A partial run reports
-  // the files it managed to scan, so `results.length > 0` only proves that SOME of the
-  // repository was examined -- and the files it failed on are exactly the ones nobody has
-  // looked at. Passing on that is a fail-open that hides unscanned code behind a real
-  // finding (measured by review FC-02).
-  if (scanErrors.length > 0) return false;
-  if (results.length > 0) return true;
-  return exitCode === 0;
+const RULE_LEVEL_ERROR_TYPES: RegExp[] = [/^timeout$/i];
+
+/** Percent of scanned files allowed to fail parsing before the verdict is withheld. */
+const DEFAULT_MAX_PARSE_FAILURE_PERCENT = 5;
+
+/**
+ * How much of the requested tree the scan actually read, and how well.
+ *
+ * `measurable` is separate from the counts because "0 of 0 files failed" and "no idea
+ * how many files were scanned" both render as a failure ratio of zero, and only one of
+ * them is good news.
+ */
+export interface ScanCoverage {
+  scannedCount: number;
+  failedFiles: string[];
+  ruleTimeouts: number;
+  measurable: boolean;
+}
+
+/**
+ * Split semgrep's errors into "a file was not read" and "a rule skipped one file".
+ *
+ * Distinct paths only: one unreadable file that trips five rules is one unread file, and
+ * counting it five times would inflate the failure ratio (#962 measured 30 errors for a
+ * handful of real parse failures).
+ *
+ * @param errors the document's `errors` array
+ * @param scannedCount size of `paths.scanned`, or 0 when semgrep did not report it
+ * @returns the coverage evidence the verdict is allowed to rest on
+ */
+export function classifyScanErrors(errors: SemgrepScanError[], scannedCount: number): ScanCoverage {
+  const failed = new Set<string>();
+  let ruleTimeouts = 0;
+  for (const error of errors) {
+    const type = String(error.type ?? '');
+    if (RULE_LEVEL_ERROR_TYPES.some((pattern) => pattern.test(type))) {
+      ruleTimeouts++;
+      continue;
+    }
+    failed.add(String(error.path ?? 'unknown'));
+  }
+  return {
+    scannedCount,
+    failedFiles: [...failed],
+    ruleTimeouts,
+    measurable: scannedCount > 0,
+  };
+}
+
+/** How far the scan's coverage lets the verdict go. */
+type CoverageState =
+  | { kind: 'whole' }
+  | { kind: 'unmeasurable' }
+  | { kind: 'partial'; ratio: number; overThreshold: boolean };
+
+/** The coverage threshold, in percent, overridable per project. */
+function maxParseFailurePercent(): number {
+  const raw = Number.parseFloat(process.env.XP_GATE_SAST_MAX_PARSE_FAILURE ?? '');
+  return Number.isFinite(raw) && raw >= 0 ? raw : DEFAULT_MAX_PARSE_FAILURE_PERCENT;
+}
+
+/**
+ * Classify the coverage into the three states the verdict distinguishes.
+ *
+ * `unmeasurable` is deliberately its own state rather than "ratio 0": a scan that does
+ * not say how many files it read cannot be credited with reading all of them.
+ *
+ * @param coverage evidence from {@link classifyScanErrors}
+ * @returns what the verdict is allowed to assume
+ */
+function coverageState(coverage: ScanCoverage): CoverageState {
+  if (coverage.failedFiles.length === 0) return { kind: 'whole' };
+  if (!coverage.measurable) return { kind: 'unmeasurable' };
+  const ratio = coverage.failedFiles.length / coverage.scannedCount;
+  return { kind: 'partial', ratio, overThreshold: ratio * 100 > maxParseFailurePercent() };
+}
+
+/**
+ * The lines that disclose partial coverage, or nothing when the scan was whole.
+ *
+ * Naming the files matters as much as the percentage: "some file failed to parse" sends
+ * the reader hunting, while the path is what they need to fix (#962).
+ */
+function coverageNotes(coverage: ScanCoverage, ratio: number): string[] {
+  return [
+    `     ⚠️  ${coverage.failedFiles.length} of ${coverage.scannedCount} scanned file(s) failed to parse (${Math.round(ratio * 100)}%)`,
+    ...coverage.failedFiles.slice(0, MAX_DETAIL_FINDINGS).map((file) => `        ${file}`),
+  ];
+}
+
+/** The disclosure for rule-level timeouts, which leave the rest of the scan intact. */
+function timeoutNotes(count: number): string[] {
+  return [`     ⚠️  ${count} rule timeout(s): the other rules completed on every file`];
 }
 
 /** The context a SKIP needs: the tool's exit code, its stderr, and where to record it. */
@@ -289,30 +386,43 @@ interface SkipContext {
 }
 
 /**
- * The SKIP for output that cannot be judged, or null when it can.
+ * The SKIP for a scan that produced nothing a verdict can rest on.
  *
- * Both checks run BEFORE any counting: a scan that errored on everything has no findings
- * to count, and would otherwise read as a clean run (#475, #518 R2). Fail-closed means
- * "cannot judge" is never spelled PASS.
+ * Reached from three places, all of which mean "cannot judge" and none of which may
+ * ever be spelled PASS (#475, #518 R2): the tool failed outright, file-level failures
+ * came with no way to measure their share, or nothing was found in a scan already known
+ * to have skipped files.
  */
-function unjudgeable(
-  data: SemgrepDocument | null,
+function nothingToJudge(
+  errorCount: number,
+  findingCount: number,
   ctx: SkipContext,
-): GateOutput | null {
-  if (!data) {
-    return skipSemgrep('semgrep output unparseable',
-      'semgrep output unparseable or verdict fields missing — cannot determine verdict',
-      ctx.stderr, ctx.exitCode, ctx.startMs, ctx.messages);
-  }
-  const results = data.results || [];
-  const scanErrors = data.errors || [];
-  if (hasVerdict(results, scanErrors, ctx.exitCode)) return null;
+): GateOutput {
   return skipSemgrep('semgrep runtime error',
-    `semgrep exit=${ctx.exitCode}, scan errors=${scanErrors.length}, findings=${results.length} — nothing to judge`,
+    `semgrep exit=${ctx.exitCode}, scan errors=${errorCount}, findings=${findingCount} — nothing to judge`,
     ctx.stderr, ctx.exitCode, ctx.startMs, ctx.messages);
 }
 
-function parseSemgrepResults(
+/**
+ * Parse semgrep's JSON and decide the verdict.
+ *
+ * #962: coverage is decided BEFORE counting, in three steps, because collapsing it into
+ * one predicate per file is what made a single timed-out rule discard an entire scan:
+ *
+ *  1. Nothing found AND the tool failed, or the failure share is unmeasurable -> SKIP.
+ *  2. Nothing found and files are known to be unread -> SKIP. A partial scan produces
+ *     the same "no findings" as a clean one, so it cannot be read as clean.
+ *  3. Findings exist -> they are shown. Blocking findings still block; a parse-failure
+ *     share over the threshold caps the verdict at WARN instead of PASS.
+ *
+ * @param jsonOutput semgrep's stdout
+ * @param exitCode the tool's exit code (not the verdict -- see runGate9)
+ * @param stderr the tool's stderr, shown only when nothing can be judged
+ * @param startMs start of the gate run, for the audit line
+ * @param messages output buffer
+ * @returns the gate's verdict
+ */
+export function parseSemgrepResults(
   jsonOutput: string,
   exitCode: number,
   stderr: string,
@@ -320,22 +430,64 @@ function parseSemgrepResults(
   messages: string[]
 ): GateOutput {
   const parsed = parseSemgrepJson(jsonOutput);
-  const preSkip = unjudgeable(parsed, { exitCode, stderr, startMs, messages });
-  if (preSkip) return preSkip;
-  // `unjudgeable` returning null IS the proof that `parsed` was a document; the cast
-  // states what the guard established.
-  const data = parsed as SemgrepDocument;
+  if (!parsed) {
+    return skipSemgrep('semgrep output unparseable',
+      'semgrep output unparseable or verdict fields missing — cannot determine verdict',
+      stderr, exitCode, startMs, messages);
+  }
 
-  const results: SemgrepFinding[] = data.results || [];
+  const results = parsed.results ?? [];
+  const errors = parsed.errors ?? [];
+  const coverage = classifyScanErrors(errors, parsed.paths?.scanned?.length ?? 0);
+  const state = coverageState(coverage);
+  const ctx: SkipContext = { exitCode, stderr, startMs, messages };
 
+  if (results.length === 0 && exitCode !== 0) return nothingToJudge(errors.length, 0, ctx);
+  if (state.kind === 'unmeasurable') return nothingToJudge(errors.length, results.length, ctx);
+  if (state.kind === 'partial' && state.overThreshold && results.length === 0) {
+    return nothingToJudge(errors.length, 0, ctx);
+  }
+
+  const notes = [
+    ...(coverage.ruleTimeouts > 0 ? timeoutNotes(coverage.ruleTimeouts) : []),
+    ...(state.kind === 'partial' ? coverageNotes(coverage, state.ratio) : []),
+  ];
   const { blocking, warnings } = countBySeverity(results);
   const findingLines = findingDetailLines(results);
 
   if (blocking > 0) {
-    return renderSemgrepBlock(blocking, warnings, findingLines, startMs, messages);
+    return renderSemgrepBlock(blocking, warnings, findingLines, startMs, messages, notes);
   }
+  if (state.kind === 'partial' && state.overThreshold) {
+    return renderSemgrepCoverageWarn(warnings, findingLines, notes, startMs, messages);
+  }
+  return renderSemgrepPass(warnings, findingLines, startMs, messages, notes);
+}
 
-  return renderSemgrepPass(warnings, findingLines, startMs, messages);
+/**
+ * The verdict when findings were obtained but parse coverage is below the floor.
+ *
+ * WARN rather than SKIP because the findings are real and were paid for: discarding 84
+ * findings over a ratio is the defect #962 is about. Not PASS either -- the files past
+ * the parse failures were never scanned, so this is "what was read looks like this".
+ */
+function renderSemgrepCoverageWarn(
+  warnings: number,
+  findingLines: string[],
+  notes: string[],
+  startMs: number,
+  messages: string[],
+): GateOutput {
+  messages.push('');
+  messages.push('     ⚠️  WARN - parse coverage below the floor; SAST verdict withheld');
+  messages.push(...notes);
+  if (warnings > 0) {
+    messages.push(`     ⚠️  ${warnings} non-blocking findings (warnings only)`);
+    messages.push(...findingLines);
+  }
+  messages.push(`     Raise the floor deliberately with XP_GATE_SAST_MAX_PARSE_FAILURE=<percent> (now ${maxParseFailurePercent()}%).`);
+  recordAudit('gate-9', 'sast-security', 'WARN', warnings, startMs);
+  return { status: 'WARN', messages, exitCode: 0 };
 }
 
 /**
@@ -349,6 +501,7 @@ function renderSemgrepPass(
   findingLines: string[],
   startMs: number,
   messages: string[],
+  notes: string[] = [],
 ): GateOutput {
   messages.push('');
   messages.push('     ✅ PASSED - No blocking vulnerabilities');
@@ -356,6 +509,10 @@ function renderSemgrepPass(
     messages.push(`     ⚠️  ${warnings} non-blocking findings (warnings only)`);
     messages.push(...findingLines);
   }
+  // #962: rule-level timeouts and a tolerable parse-failure share are disclosed here
+  // too. A pass that hides a known gap is the same defect as a pass on unscanned code,
+  // one step less severe.
+  messages.push(...notes);
   recordAudit('gate-9', 'sast-security', 'PASS', 0, startMs);
   return { status: 'PASS', messages, exitCode: 0 };
 }
