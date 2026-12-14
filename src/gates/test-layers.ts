@@ -146,26 +146,159 @@ function classifyTestLayer(filePath: string): TestLayer {
 }
 
 /**
- * Find the expected test file for a source file.
- * Convention: src/foo/bar.ts → src/__tests__/bar.test.ts or src/foo/bar.test.ts
+ * One language family's test-naming convention — and therefore whether the pairing
+ * layer can speak about that language at all (#956).
+ *
+ * This table is the SINGLE source for "which extensions can be paired". It used to be
+ * two lists: SCANNED_EXTENSIONS for what to count, and a hand-written allow-list inside
+ * `isPairingOutOfScope` for what to pair. They drifted exactly once, on `cs` — scanned
+ * since #859, absent from the allow-list — and 20 real C# sources were reported as
+ * "Not pair-able (shell/other)" while the same file already contained a working
+ * `*Tests?.cs` test convention.
+ *
+ * A language now either has a convention here or is reported as unpairable BY NAME
+ * (see NO_PAIRING_CONVENTION), never silently filed under "shell/other".
  */
-function findExpectedTest(sourcePath: string, allFiles: string[]): string | null {
-  const basename = path.basename(sourcePath, '.ts');
-  const dir = path.dirname(sourcePath);
+interface PairingConvention {
+  readonly label: string;
+  readonly extensions: readonly string[];
+  /** Tests that sit beside the source and differ only in name (TS/JS today). */
+  readonly siblingPaths?: (sourcePath: string, stem: string) => string[];
+  /**
+   * Tests that move elsewhere and add a suffix — the .NET/Java/Go/Python shape.
+   * Literal basenames rather than regexes, so the lookup is a map hit rather than a
+   * scan over every test file in the tree.
+   */
+  readonly testBasenames?: (stem: string) => string[];
+}
 
-  // Check adjacent test file: src/foo/bar.ts → src/foo/bar.test.ts
-  const adjacentTest = path.join(dir, `${basename}.test.ts`);
-  if (allFiles.includes(adjacentTest)) return adjacentTest;
+const PAIRING_CONVENTIONS: readonly PairingConvention[] = [
+  {
+    label: 'TypeScript/JavaScript',
+    extensions: ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'],
+    siblingPaths: (sourcePath, stem) => {
+      const dir = path.dirname(sourcePath);
+      const parent = path.dirname(dir);
+      return [
+        path.join(dir, `${stem}.test.ts`),
+        path.join(dir, `${stem}.spec.ts`),
+        path.join(dir, '__tests__', `${stem}.test.ts`),
+        path.join(parent, '__tests__', `${stem}.test.ts`),
+      ];
+    },
+  },
+  {
+    label: '.NET',
+    extensions: ['.cs'],
+    // Cross-directory and renamed: src/Foo/Bar.cs -> tests/X.Tests/BarTests.cs.
+    // The previous sibling rule could never pair a .cs file — it built
+    // `<name>.cs.test.ts`-shaped paths — which is why adding `cs` to the old
+    // allow-list alone produced a measured 0/20 (#956).
+    testBasenames: (stem) => [`${stem}Test`, `${stem}Tests`, `${stem}Spec`],
+  },
+  {
+    label: 'Python',
+    extensions: ['.py'],
+    testBasenames: (stem) => [`test_${stem}`, `${stem}_test`],
+  },
+  {
+    label: 'Go',
+    extensions: ['.go'],
+    testBasenames: (stem) => [`${stem}_test`],
+  },
+  {
+    label: 'Java/Kotlin/Scala',
+    extensions: ['.java', '.kt', '.kts', '.scala'],
+    testBasenames: (stem) => [`${stem}Test`, `${stem}Tests`, `${stem}IT`, `${stem}Spec`],
+  },
+  {
+    label: 'Ruby',
+    extensions: ['.rb'],
+    testBasenames: (stem) => [`${stem}_spec`],
+  },
+];
 
-  // Check __tests__ directory: src/foo/bar.ts → src/foo/__tests__/bar.test.ts
-  const testsDirTest = path.join(dir, '__tests__', `${basename}.test.ts`);
-  if (allFiles.includes(testsDirTest)) return testsDirTest;
+/**
+ * Extensions the scan reads but the pairing layer deliberately does not describe,
+ * each with the reason it cannot be paired.
+ *
+ * Kept as an explicit, reasoned list rather than as the residue of a filter: a language
+ * that is scanned and silently unpaired is exactly the drift #956 is about, and the
+ * guard test asserts this table plus PAIRING_CONVENTIONS covers SCANNED_EXTENSIONS
+ * exactly — so a new extension cannot be added to one and forgotten in the other.
+ */
+const NO_PAIRING_CONVENTION: Readonly<Record<string, string>> = {
+  '.sh': 'enforced by the BATS suite next to it, not by a sibling module test (#642)',
+  '.bats': 'a BATS file IS the test',
+};
 
-  // Check parent __tests__: src/foo/bar.ts → src/__tests__/bar.test.ts
-  const parentDir = path.dirname(dir);
-  const parentTestsTest = path.join(parentDir, '__tests__', `${basename}.test.ts`);
-  if (allFiles.includes(parentTestsTest)) return parentTestsTest;
+/** The convention that describes this path's language, or null when none does. */
+function conventionFor(filePath: string): PairingConvention | null {
+  const ext = path.extname(filePath).toLowerCase();
+  return PAIRING_CONVENTIONS.find((c) => c.extensions.includes(ext)) ?? null;
+}
 
+/**
+ * Extensions that are scanned but have no pairing convention, with their reasons.
+ *
+ * Exported for the guard test: the invariant is that this set plus every convention's
+ * extensions equals SCANNED_EXTENSIONS.
+ */
+export function unpairableExtensions(): Record<string, string> {
+  return { ...NO_PAIRING_CONVENTION };
+}
+
+/** Every extension a language convention describes. */
+export function pairableExtensions(): string[] {
+  return PAIRING_CONVENTIONS.flatMap((c) => [...c.extensions]);
+}
+
+/** The lookups pairing needs, built once per analysis. */
+interface PairingIndex {
+  /** Every scanned path, src-prefixed exactly as `computePairing` resolves sources. */
+  paths: Set<string>;
+  /** Lower-cased test basename without extension -> paths carrying it. */
+  testBasenames: Map<string, string[]>;
+}
+
+/** Build the index from the scanned paths. */
+function buildPairingIndex(allFiles: string[]): PairingIndex {
+  const paths = new Set(allFiles.map((f) => path.join('src', f)));
+  const testBasenames = new Map<string, string[]>();
+  for (const file of allFiles) {
+    const key = path.basename(file, path.extname(file)).toLowerCase();
+    const bucket = testBasenames.get(key);
+    if (bucket) bucket.push(file);
+    else testBasenames.set(key, [file]);
+  }
+  return { paths, testBasenames };
+}
+
+/**
+ * The test file that covers `sourcePath`, or null when none was found.
+ *
+ * Sibling conventions win first because they are path-exact; the basename conventions
+ * follow, because .NET and Java move the test into another project directory where no
+ * relative path relationship survives.
+ *
+ * @param sourcePath src-prefixed source path
+ * @param convention the language's convention
+ * @param index prebuilt lookups
+ * @returns the matching test path, or null
+ */
+function findExpectedTest(
+  sourcePath: string,
+  convention: PairingConvention,
+  index: PairingIndex,
+): string | null {
+  const stem = path.basename(sourcePath, path.extname(sourcePath));
+  for (const candidate of convention.siblingPaths?.(sourcePath, stem) ?? []) {
+    if (index.paths.has(candidate)) return candidate;
+  }
+  for (const name of convention.testBasenames?.(stem) ?? []) {
+    const match = index.testBasenames.get(name.toLowerCase());
+    if (match && match.length > 0) return match[0];
+  }
   return null;
 }
 
@@ -267,6 +400,16 @@ function isScannableSource(name: string): boolean {
   return SCANNED_EXTENSIONS.some((ext) => name.endsWith(ext));
 }
 
+/**
+ * Every extension the scan reads. Exported for the anti-drift guard (#956): the
+ * invariant is that each of these is described either by a PAIRING_CONVENTIONS entry
+ * or by NO_PAIRING_CONVENTION, so a new extension cannot be scanned-but-unpairable by
+ * accident.
+ */
+export function scannedExtensions(): string[] {
+  return [...SCANNED_EXTENSIONS];
+}
+
 // ── Main Analysis ──
 
 /** How many unpaired sources are listed individually before summarising. */
@@ -315,8 +458,14 @@ function appendPairingLines(messages: string[], counts: LayerCounts, totalNeedin
 
   // Out-of-scope sources get their own line: folding them into the unpaired list
   // would ask the reader to write a module test for a shell script (#642).
+  //
+  // #956: named by EXTENSION, never as "shell/other". The old label filed 20 C#
+  // source files under "shell", which was a factual error in the report and read as
+  // "C# needs no tests" — the opposite of the truth for a .NET project with 32 xunit
+  // suites.
   if (counts.outOfScopeSources.length > 0) {
-    messages.push(`    Not pair-able (shell/other): ${counts.outOfScopeSources.length}`);
+    const exts = unpairableExtensionsIn(counts.outOfScopeSources).join(', ');
+    messages.push(`    Not pair-able (no pairing convention for ${exts}): ${counts.outOfScopeSources.length}`);
   }
 }
 
@@ -364,15 +513,18 @@ function buildLayerMessages(counts: LayerCounts, totalNeedingTests: number): str
 }
 
 /**
- * Layer 1 pairing: split sources into paired and unpaired against the sibling
- * test that should cover each one. Works on src-relative paths because
- * findExpectedTest resolves a source path against that root.
+ * Layer 1 pairing: split sources into paired and unpaired against the test that should
+ * cover each one, using the convention that describes its language.
+ *
+ * #956: this used to ask `findExpectedTest`, which hardcoded the TypeScript sibling
+ * shape for every language — so a `.cs` source was checked against `<name>.cs.test.ts`,
+ * a path no .NET project has ever produced.
  */
 function computePairing(
   sourceFiles: string[],
   allFiles: string[],
 ): { unpairedSources: string[]; outOfScopeSources: string[]; pairedCount: number } {
-  const allSourceRelative = allFiles.map(f => path.join('src', f));
+  const index = buildPairingIndex(allFiles);
   const unpairedSources: string[] = [];
   const outOfScopeSources: string[] = [];
   let pairedCount = 0;
@@ -382,11 +534,12 @@ function computePairing(
     // A source the convention does not describe is not "unpaired" -- nobody was
     // ever asked to pair it. Reporting it as unpaired would send the reader to
     // write a module test for a shell script (#642).
-    if (isPairingOutOfScope(source)) {
+    const convention = conventionFor(source);
+    if (!convention) {
       outOfScopeSources.push(source);
       continue;
     }
-    if (findExpectedTest(path.join('src', source), allSourceRelative)) {
+    if (findExpectedTest(path.join('src', source), convention, index)) {
       pairedCount++;
     } else {
       unpairedSources.push(source);
@@ -453,14 +606,24 @@ export function discoverShellSuites(cwd?: string): string[] {
 }
 
 /**
- * Files the `.test.ts` pairing convention does not apply to (#642).
+ * Whether the pairing convention is silent about this file (#642, #956).
  *
- * Shell scripts are exercised by BATS suites, not by a neighbouring module
- * test. Listing them separately keeps the pair rate about the language whose
- * convention it actually describes.
+ * Derived from PAIRING_CONVENTIONS rather than from a second hand-written list: a
+ * language is "pair-able" exactly when a convention describes it, which is the whole
+ * point of having one table.
  */
 function isPairingOutOfScope(filePath: string): boolean {
-  return /\.(sh|bash|bats)$/.test(filePath) || !/\.(ts|tsx|js|jsx|mjs|cjs|py|go|java|kt)$/.test(filePath);
+  return conventionFor(filePath) === null;
+}
+
+/** The extensions among `sources` that no convention describes, for the report line. */
+function unpairableExtensionsIn(sources: string[]): string[] {
+  const seen = new Set<string>();
+  for (const source of sources) {
+    const ext = path.extname(source).toLowerCase();
+    if (ext) seen.add(ext);
+  }
+  return [...seen].sort();
 }
 
 /** The summary block; shell suites are added to the test total (#642). */

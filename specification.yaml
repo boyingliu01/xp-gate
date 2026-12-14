@@ -9813,3 +9813,23 @@ specification:
         - id: AC-961-04
           criteria: 两个无插桩的全量分支都设置该标记（反向判据，只修一处仍会阻断）
           test_type: integration
+
+    # ============================================================
+    # REQ-956: 能被扫描到的语言必须也能被配对判定描述
+    # ============================================================
+    - id: REQ-956
+      description: 配对约定必须按语言族定义并由单一来源派生；C# 需要真正的跨目录约定；不可配对的语言必须按扩展名如实说明（issue #956）
+      priority: high
+      acceptance_criteria:
+        - id: AC-956-01
+          criteria: .NET 源码与跨目录的 BarTests.cs / BarTest.cs / BarSpec.cs 正确配对
+          test_type: unit
+        - id: AC-956-02
+          criteria: 不可配对的语言按扩展名点名，不得出现「shell/other」这种事实错误的标签
+          test_type: unit
+        - id: AC-956-03
+          criteria: 每个被扫描的扩展名要么可配对、要么在带理由的清单里（反向判据，防止再次漂移）
+          test_type: unit
+        - id: AC-956-04
+          criteria: 无对应测试的 .cs 仍计为未配对，不得变成豁免（反向判据）
+          test_type: unit
