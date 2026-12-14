@@ -9873,3 +9873,24 @@ specification:
         - id: AC-968-04
           criteria: 小仓库仍单次调用，不引入额外进程开销（反向判据）
           test_type: unit
+
+    # ============================================================
+    # REQ-969: 升级后安装面必须可检查，且漂移必须被报告
+    # ============================================================
+    - id: REQ-969
+      description: 模块运行时依赖的检测必须对照 MODULE_RUNTIME_DEPS 而非安装自己的 package.json；doctor 报告缺失并给出补救命令；upgrade --apply 后重装（issue #969）
+      priority: high
+      acceptance_criteria:
+        - id: AC-969-01
+          criteria: 清单有而磁盘没有的依赖被按名报出
+          test_type: unit
+        - id: AC-969-02
+          criteria: 一致的安装不报任何缺失（反向判据，防噪声）
+          test_type: unit
+        - id: AC-969-03
+          criteria: 清单与磁盘同时缺失（旧版安装）也能被发现
+          test_type: unit
+        - id: AC-969-04
+          criteria: 报告附带补救命令，而不只是抱怨
+          test_type: unit
+

@@ -194,6 +194,21 @@ describe('doctor', () => {
     return path.join(tmpHome, '.config', 'xp-gate', 'hooks');
   }
 
+  /**
+   * Create the `node_modules` entries a healthy install has (#969).
+   *
+   * Derived from the shipped manifest rather than hardcoded, so adding a dependency to
+   * MODULE_RUNTIME_DEPS does not silently make every health case fail.
+   */
+  function seedModuleRuntimeDeps() {
+    const configDir = path.join(tmpHome, '.config', 'xp-gate');
+    for (const name of Object.keys(require('../init').moduleRuntimeDeps())) {
+      const dir = path.join(configDir, 'node_modules', name);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name, version: '1.0.0' }));
+    }
+  }
+
   function globalAdaptersDir() {
     return path.join(tmpHome, '.config', 'xp-gate', 'adapters');
   }
@@ -299,6 +314,10 @@ describe('doctor', () => {
     createXpGateAdapterScripts(projectGithooksDir());
 
     fs.mkdirSync(path.dirname(configFile()), { recursive: true });
+    // #969: a healthy install also has its module runtime deps. Without them the new
+    // "Module runtime deps" check correctly reports drift, and every "all checks passed"
+    // case would be asserting a healthiness the fixture never provided.
+    seedModuleRuntimeDeps();
     fs.writeFileSync(
       configFile(),
       JSON.stringify({
@@ -309,6 +328,8 @@ describe('doctor', () => {
   }
 
   function setupGlobalInstall() {
+    // #969: see setupLocalInstall -- a healthy global install has its module deps too.
+    seedModuleRuntimeDeps();
     createXpGatePreCommit(globalHooksDir());
     createXpGatePrePush(globalHooksDir());
     createXpGatePostMerge(globalHooksDir());

@@ -1,4 +1,6 @@
+const fs = require('fs');
 const { execSync, spawn } = require('child_process');
+const { GLOBAL_CONFIG_DIR } = require('./doctor-constants.js');
 const { checkUpgrade, formatUpgradeMsg, clearCache, getLocalVersion, getPackageName } = require('./check-version.js');
 
 const OPENCODE_PLUGIN = '@boyingliu01/opencode-plugin';
@@ -92,6 +94,25 @@ async function handleApplyMode(result, pkgName) {
     });
     clearCache();
     console.log(`\u2713 Upgraded to v${result.remote}`);
+
+    // #969: the new version may ship a LARGER dependency manifest, and
+    // `installModuleRuntimeDeps` only ever ran during `init`. Without this, an upgrade
+    // that adds a package leaves `node_modules` short and the next gate that imports it
+    // dies on ERR_MODULE_NOT_FOUND -- which pre-push reports as PUSH BLOCKED, pointing
+    // at the code rather than at the install.
+    try {
+      const { installModuleRuntimeDeps, moduleDepsReport } = require('./init.js');
+      const configDir = GLOBAL_CONFIG_DIR();
+      if (fs.existsSync(configDir)) {
+        installModuleRuntimeDeps(configDir);
+        const report = moduleDepsReport(configDir);
+        if (!report.ok) console.warn(`  \u26a0\ufe0f  ${report.message}`);
+      }
+    } catch (err) {
+      // Never fail the upgrade over this: the upgrade itself succeeded, and `doctor`
+      // reports the drift on its next run.
+      console.warn(`  \u26a0\ufe0f  could not refresh module runtime deps (${err.message})`);
+    }
 
     // Also check for and update the local OpenCode plugin if installed.
     await upgradeOpenCodePlugin();

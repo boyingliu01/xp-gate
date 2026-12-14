@@ -26,6 +26,7 @@ const {
   CONFIG_FILE,
   GLOBAL_HOOKS_DIR,
   GLOBAL_ADAPTERS_DIR,
+  GLOBAL_CONFIG_DIR,
   PKG_DIR,
   DELPHI_ROLES,
   MIN_DISTINCT_MODELS,
@@ -1250,6 +1251,42 @@ function compareExecutedModules(repoHooks, dirs, checks, executedFor) {
   return issues;
 }
 
+/**
+ * Is the install surface consistent? (#969)
+ *
+ * The modules in `<CONFIG_DIR>/modules` import packages that only exist if
+ * `installModuleRuntimeDeps` ran for the CURRENT manifest. It runs during `init` and
+ * nowhere else, so a version that adds a dependency leaves every existing install one
+ * package short -- and the first symptom is a gate dying on ERR_MODULE_NOT_FOUND, which
+ * pre-push turns into PUSH BLOCKED. Measured: a 0.41.117-era install at 0.41.139 had
+ * argparse/js-yaml/zod while the manifest also listed smol-toml.
+ *
+ * This is the half `upgrade --apply` cannot cover: `npm i -g` (the usual way people
+ * upgrade) never executes this repository's code, so nothing gets a chance to reinstall.
+ *
+ * @returns {{checks: Array<object>, issues: number}}
+ */
+function diagnoseModuleDeps() {
+  const checks = [];
+  const configDir = GLOBAL_CONFIG_DIR();
+  // No install to judge: a repository-local checkout has no CONFIG_DIR of its own, and
+  // reporting "missing deps" for it would be a claim about an install that does not exist.
+  if (!fs.existsSync(configDir)) return { checks, issues: 0 };
+  let report;
+  try {
+    report = require('./init.js').moduleDepsReport(configDir);
+  } catch (err) {
+    checks.push({ name: 'Module runtime deps', status: 'SKIP', detail: `could not evaluate: ${err.message}` });
+    return { checks, issues: 0 };
+  }
+  checks.push({
+    name: 'Module runtime deps',
+    status: report.ok ? 'PASS' : 'WARN',
+    detail: report.message,
+  });
+  return { checks, issues: report.ok ? 0 : 1 };
+}
+
 function diagnoseModuleDrift(ctx = {}) {
   const checks = [];
   let issues = 0;
@@ -2288,9 +2325,11 @@ async function runDiagnosticGroups(checks, config, opts) {
     checks.push(...drift.checks);
     const moduleDrift = diagnoseModuleDrift();
     checks.push(...moduleDrift.checks);
+    const moduleDeps = diagnoseModuleDeps();
+    checks.push(...moduleDeps.checks);
     const ledger = diagnoseAuditLedger();
     checks.push(...ledger.checks);
-    return drift.issues + moduleDrift.issues + ledger.issues;
+    return drift.issues + moduleDrift.issues + moduleDeps.issues + ledger.issues;
   });
 
   const results = await Promise.allSettled([
@@ -4349,6 +4388,7 @@ module.exports = {
   classifyHooksDir,
   syncGlobalHooksFromRepo,
   diagnoseModuleDrift,
+  diagnoseModuleDeps,
   moduleDriftDetail,
   tokenDelta,
   diagnoseAuditLedger,

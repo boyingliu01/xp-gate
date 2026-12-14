@@ -17,6 +17,8 @@ const HOME_DIR = () => sharedPaths.HOME_DIR;
 const CONFIG_FILE = () => sharedPaths.CONFIG_FILE;
 const GLOBAL_HOOKS_DIR = () => sharedPaths.GLOBAL_HOOKS_DIR;
 const GLOBAL_ADAPTERS_DIR = () => sharedPaths.GLOBAL_ADAPTERS_DIR;
+/** Where the installed modules and their runtime deps live (#969). */
+const GLOBAL_CONFIG_DIR = () => sharedPaths.CONFIG_DIR;
 
 /**
  * The npm package root: `<pkg>/src/npm-package/lib` -> `<pkg>/src/npm-package`.
@@ -37,6 +39,7 @@ module.exports = {
   CONFIG_FILE,
   GLOBAL_HOOKS_DIR,
   GLOBAL_ADAPTERS_DIR,
+  GLOBAL_CONFIG_DIR,
   PKG_DIR,
   DELPHI_ROLES,
   MIN_DISTINCT_MODELS,

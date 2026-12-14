@@ -58,6 +58,64 @@ const MODULE_RUNTIME_DEPS = {
   zod: '^4.4.3',
 };
 
+/**
+ * The runtime dependency manifest, as code sees it.
+ *
+ * Exported so the DRIFT CHECK below and its tests read the same table the installer
+ * writes, instead of restating it (#951's lesson applied one step further out).
+ *
+ * @returns {Record<string, string>} package name -> semver range
+ */
+function moduleRuntimeDeps() {
+  return { ...MODULE_RUNTIME_DEPS };
+}
+
+/**
+ * Runtime dependencies that are NOT present in an installed CONFIG_DIR.
+ *
+ * #969: comparing `node_modules` against the install's own `package.json` is not enough.
+ * An install made by an older version carries the OLD manifest, so both sides agree and
+ * the check reports "fine" while the new code imports a package neither knows about --
+ * which is exactly the reported case (a 0.41.117-era install at 0.41.139). The
+ * comparison therefore runs against MODULE_RUNTIME_DEPS, the table the shipped modules
+ * actually import, and a dependency missing from BOTH is reported like any other.
+ *
+ * @param {string} configDir installed CONFIG_DIR
+ * @returns {string[]} missing package names, sorted
+ */
+function missingModuleRuntimeDeps(configDir) {
+  const missing = [];
+  for (const name of Object.keys(MODULE_RUNTIME_DEPS)) {
+    // A directory is enough: `npm install` creates it, and a package that exists but is
+    // broken fails loudly at import time rather than silently here.
+    if (!fs.existsSync(path.join(configDir, 'node_modules', name))) missing.push(name);
+  }
+  return missing.sort();
+}
+
+/**
+ * The doctor-shaped report for the install surface.
+ *
+ * `message` carries the REMEDY, not only the complaint: these findings arrive when
+ * somebody's pushes are already blocked, and a finding that has to be researched first
+ * is a finding that turns into a support ticket.
+ *
+ * @param {string} configDir installed CONFIG_DIR
+ * @returns {{ok: boolean, missing: string[], message: string}}
+ */
+function moduleDepsReport(configDir) {
+  const missing = missingModuleRuntimeDeps(configDir);
+  if (missing.length === 0) {
+    return { ok: true, missing, message: `module runtime deps present in ${configDir}` };
+  }
+  return {
+    ok: false,
+    missing,
+    message: `module runtime deps missing from ${configDir}/node_modules: ${missing.join(', ')}`
+      + ' — run `xp-gate doctor --fix` or re-run `xp-gate init` to reinstall them',
+  };
+}
+
 function installModuleRuntimeDeps(configDir) {
   const { execSync } = require('child_process');
   const pkgPath = path.join(configDir, 'package.json');
@@ -369,6 +427,7 @@ function installHelpers() {
   return {
     copyRecursive,
     installModuleRuntimeDeps,
+    moduleDepsReport,
     ensureConfigDir,
     updateConfig,
     ensureArchConfig,
@@ -822,6 +881,9 @@ module.exports = {
   init,
   promptBootstrap,
   installModuleRuntimeDeps,
+  moduleRuntimeDeps,
+  missingModuleRuntimeDeps,
+  moduleDepsReport,
   deployQoderDelphiAgents,
   configureQoderDelphiAgents,
   readQoderModelId,
