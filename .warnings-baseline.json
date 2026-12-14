@@ -567,10 +567,6 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/lib/arch.js": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/lib/audit-log.ts": {
     "totalWarnings": 3,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
