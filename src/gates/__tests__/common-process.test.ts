@@ -39,7 +39,9 @@ describe('common-process primitives', () => {
   it('runTool normalizes missing stdout/stderr and non-zero exit', () => {
     spawnMock.mockReturnValue({ status: 3, stdout: null, stderr: undefined, signal: null, error: undefined });
     const r = runTool('x', ['a']);
-    expect(r).toEqual({ stdout: '', stderr: '', exitCode: 3, timedOut: false });
+    // #953 added `truncated`: a run whose output exceeded the buffer must be
+    // distinguishable from one that produced nothing, so the shape gained a field.
+    expect(r).toEqual({ stdout: '', stderr: '', exitCode: 3, timedOut: false, truncated: false });
   });
 
   it('runTool reports SIGTERM as timedOut', () => {

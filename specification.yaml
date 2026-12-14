@@ -9733,3 +9733,23 @@ specification:
         - id: AC-952-05
           criteria: 非法值被忽略而非采纳（反空转）
           test_type: unit
+
+    # ============================================================
+    # REQ-953: 工具输出被截断不得呈现为「工具没有产出」
+    # ============================================================
+    - id: REQ-953
+      description: runTool 的输出缓冲必须足够大且可配置；ENOBUFS 必须作为「被截断」上报，与「无产出」和「超时」区分（issue #953）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-953-01
+          criteria: ENOBUFS 被标记为截断，而不是空结果
+          test_type: unit
+        - id: AC-953-02
+          criteria: 超时与截断是两个不同的事实（反向判据）
+          test_type: unit
+        - id: AC-953-03
+          criteria: 截断时归因于缓冲并给出调大方法，且绝不计为 PASS
+          test_type: unit
+        - id: AC-953-04
+          criteria: 未截断的空解析保留原文案（反向判据）
+          test_type: unit

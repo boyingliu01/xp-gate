@@ -133,19 +133,31 @@ function lizardVerdict(
   cwd: string,
 ): { status: 'PASS' | 'FAIL' | 'WARN'; messages: string[]; warnings: number; exitCode: number } {
   const viaNpx = tool.via === 'npx';
-  const rawOutput = runLizardCsv(
+  const { output: rawOutput, truncated } = runLizardCsv(
     viaNpx ? 'npx' : (tool.path as string),
     viaNpx ? ['-y', 'lizard'] : [],
     files,
     cwd,
   );
-  return buildComplexityVerdict(countCcnWarnings(rawOutput), rawOutput);
+  return buildComplexityVerdict(countCcnWarnings(rawOutput), rawOutput, truncated);
 }
 
-/** Run lizard in CSV mode and return its raw output (stdout + stderr). */
-function runLizardCsv(cmd: string, baseArgs: string[], files: string[], cwd: string | undefined): string {
+/**
+ * Run lizard in CSV mode and return its raw output plus whether it was cut short.
+ *
+ * #953: the truncation flag has to travel with the output. Without it a run whose
+ * 53 MB of CSV was clipped to 10 MB reaches the verdict as an empty parse, and the
+ * gate reports "lizard produced no parsable results" -- blaming the tool for a
+ * statement this repository made about its own buffer.
+ */
+function runLizardCsv(
+  cmd: string,
+  baseArgs: string[],
+  files: string[],
+  cwd: string | undefined
+): { output: string; truncated: boolean } {
   const result = runTool(cmd, [...baseArgs, '--csv', '-C', String(CCN_THRESHOLD), ...files], { cwd });
-  return result.stdout + result.stderr;
+  return { output: result.stdout + result.stderr, truncated: result.truncated };
 }
 
 /**
@@ -159,9 +171,24 @@ function runLizardCsv(cmd: string, baseArgs: string[], files: string[], cwd: str
  */
 export function buildComplexityVerdict(
   counts: { warnings: number; analysed: boolean },
-  rawOutput: string
+  rawOutput: string,
+  truncated = false
 ): { status: 'PASS' | 'FAIL' | 'WARN'; messages: string[]; exitCode: number; warnings: number } {
   if (!counts.analysed) {
+    // #953: name the real cause when we know it. "No parsable results" is true of
+    // the buffer we kept and false of the tool, and the difference decides whether
+    // the reader investigates their code or their configuration.
+    if (truncated) {
+      return {
+        status: 'WARN',
+        messages: [
+          '⚠️  WARN - lizard output exceeded the buffer and was truncated; complexity NOT verified',
+          '   Raise the budget for a tree this size: XP_GATE_MAX_OUTPUT_BYTES=268435456',
+        ],
+        exitCode: 0,
+        warnings: 0,
+      };
+    }
     return {
       status: 'WARN',
       messages: ['⚠️  WARN - lizard produced no parsable results; complexity not verified'],

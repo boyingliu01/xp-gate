@@ -19,6 +19,13 @@ export interface ToolResult {
   stderr: string;
   exitCode: number;
   timedOut: boolean;
+  /**
+   * Output exceeded the buffer and was cut (#953).
+   *
+   * A caller must treat this as "not checked", never as "the tool reported
+   * nothing": the undisplayed tail may hold every finding.
+   */
+  truncated: boolean;
 }
 
 export interface PowerShellInfo {
@@ -140,8 +147,39 @@ function probeCustomPath(tool: string): ToolAvailability | null {
 /** The default budget a child process gets before it is killed. */
 const DEFAULT_TOOL_TIMEOUT_MS = 120_000;
 
-/** The largest output a child may produce before it is truncated. */
-const MAX_OUTPUT_BYTES = 10 * 1024 * 1024;
+/**
+ * The largest output a child may produce before it is truncated.
+ *
+ * #953: this was a flat 10 MiB shared by every `runTool` call. Once #937/#926 let
+ * `--all` pass the REAL tree, Gate 3 handed whole repositories to lizard, whose CSV
+ * is proportional to file count: measured on a 11,749-file repository, 240,551 lines
+ * / 53 MB. `execFileSync` raised ENOBUFS, stdout was cut at exactly 10,491,516
+ * bytes, and the gate reported "lizard produced no parsable results" — a statement
+ * about the tool, when the truth was a statement about this constant.
+ *
+ * It is the same shape as #937 one layer down: that one bounded the INPUT (the file
+ * listing), this one bounded the OUTPUT.
+ *
+ * 64 MiB clears the measured worst case with headroom, and
+ * `XP_GATE_MAX_OUTPUT_BYTES` exists for repositories past it. An unusable value is
+ * ignored rather than honoured: a non-numeric budget becomes NaN, and a NaN
+ * maxBuffer makes every spawn fail immediately.
+ */
+function resolveMaxOutputBytes(): number {
+  const DEFAULT_BYTES = 64 * 1024 * 1024;
+  const raw = process.env.XP_GATE_MAX_OUTPUT_BYTES;
+  if (!raw) return DEFAULT_BYTES;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    process.stderr.write(
+      `[common-process] ignoring XP_GATE_MAX_OUTPUT_BYTES=${raw}: not a positive number of bytes; using ${DEFAULT_BYTES}\n`,
+    );
+    return DEFAULT_BYTES;
+  }
+  return parsed;
+}
+
+const MAX_OUTPUT_BYTES = resolveMaxOutputBytes();
 
 /** A spawn's options, with the defaults a gate needs on every call. */
 function spawnOptions(opts: RunToolOptions = {}) {
@@ -176,12 +214,16 @@ function needsShell(explicit: boolean | undefined): boolean {
  * through `error` on some platforms and through `signal` on others.
  */
 function toToolResult(result: SpawnSyncReturns<string>): ToolResult {
+  const code = (result.error as NodeJS.ErrnoException | undefined)?.code;
   return {
     stdout: result.stdout || '',
     stderr: result.stderr || '',
     exitCode: result.status ?? -1,
-    timedOut: result.signal === 'SIGTERM'
-      || (result.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT',
+    timedOut: result.signal === 'SIGTERM' || code === 'ETIMEDOUT',
+    // #953: ENOBUFS means the tool SAID MORE than we were willing to read. Without
+    // this flag a truncated run is indistinguishable from a tool that found nothing,
+    // and the gate reports the second while the cause is the first.
+    truncated: code === 'ENOBUFS',
   };
 }
 
@@ -203,7 +245,7 @@ export function runTool(
   } catch (err) {
     // spawnSync throws on ENOENT-class failures; report them as a failed run
     // with the message on stderr instead of crashing every caller.
-    return { stdout: '', stderr: err instanceof Error ? err.message : String(err), exitCode: -1, timedOut: false };
+    return { stdout: '', stderr: err instanceof Error ? err.message : String(err), exitCode: -1, timedOut: false, truncated: false };
   }
 }
 
