@@ -20,7 +20,7 @@
  *         `lizard_batches`) and the TS gate never followed.
  * @covers AC-967-01, AC-967-02, AC-967-03, AC-967-04
  */
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 const spawnMock = vi.fn();
 
@@ -46,6 +46,12 @@ const MANY_FILES = Array.from({ length: 40 }, (_, i) => `src/very/long/path/modu
 describe('#967 a truncated run must not report a precise count', () => {
   beforeEach(() => {
     spawnMock.mockReset();
+    delete process.env.XP_GATE_LIZARD_ARGV_BUDGET;
+  })
+
+  afterEach(() => {
+    // Leaving the budget set makes a LATER suite's "one invocation" assertion measure this
+    // test's leftover instead of the default (#968 caught exactly that).
     delete process.env.XP_GATE_LIZARD_ARGV_BUDGET;
   })
 

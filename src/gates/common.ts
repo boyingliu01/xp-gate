@@ -200,7 +200,7 @@ export function runPowerShellTool(
   opts?: { cwd?: string; timeoutMs?: number }
 ): ToolResult {
   if (!psInfo.available) {
-    return { stdout: '', stderr: 'PowerShell not available', exitCode: -1, timedOut: false, truncated: false };
+    return { stdout: '', stderr: 'PowerShell not available', exitCode: -1, timedOut: false, truncated: false, argvTooLong: false };
   }
   return runTool(psInfo.exe, ['-NoProfile', '-NonInteractive', '-Command', command], {
     cwd: opts?.cwd,

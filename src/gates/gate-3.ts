@@ -7,6 +7,7 @@ import {
   GateInput, GateOutput, isToolAvailable, runTool, recordAudit,
   filterSourceFiles, detectPowerShell, isPowerShellProject, runPowerShellTool,
 } from './common';
+import { spawnSync } from 'node:child_process';
 import { readGateScope, runGateCli, type GateScope } from './gate-scope';
 
 const CCN_THRESHOLD = 5;
@@ -133,17 +134,36 @@ function lizardVerdict(
   cwd: string,
 ): { status: 'PASS' | 'FAIL' | 'WARN'; messages: string[]; warnings: number; exitCode: number } {
   const viaNpx = tool.via === 'npx';
-  const { output: rawOutput, truncated } = runLizardCsv(
+  const { output: rawOutput, truncated, argvTooLong, oversizedPath } = runLizardCsv(
     viaNpx ? 'npx' : (tool.path as string),
     viaNpx ? ['-y', 'lizard'] : [],
     files,
     cwd,
   );
-  return buildComplexityVerdict(countCcnWarnings(rawOutput), rawOutput, truncated);
+  return buildComplexityVerdict(countCcnWarnings(rawOutput), rawOutput, truncated, {
+    ...(argvTooLong ? { argvBytes: argvByteCount(files), argMax: platformArgMax() } : {}),
+    ...(oversizedPath ? { oversizedPath } : {}),
+  });
 }
 
-/** Default per-invocation argv budget, in characters. Matches `githooks/gate-3.sh`. */
+/**
+ * Fallback per-invocation argv budget, in characters, when the platform limit is
+ * unknown. Matches `githooks/gate-3.sh`.
+ */
 const DEFAULT_LIZARD_ARGV_BUDGET = 8000;
+
+/** Linux's default per-process argument+environment ceiling. */
+const ASSUMED_ARG_MAX = 2097152;
+
+/**
+ * Fraction of the platform ceiling one invocation may use.
+ *
+ * Not the whole of it: the limit covers argv AND the environment, and `execFileSync`
+ * passes the full parent env. Half leaves room for both without measuring them, which
+ * is the conservative direction — a batch that is too small costs one extra process,
+ * a batch that is too large costs the entire measurement (#968).
+ */
+const ARGV_BUDGET_FRACTION = 0.5;
 
 /**
  * Split paths into batches whose combined argv length stays within `budget`.
@@ -181,10 +201,38 @@ export function planLizardBatches(files: string[], budget: number): string[][] {
   return batches;
 }
 
-/** The argv budget for one lizard invocation, overridable so a probe can force a split. */
+/**
+ * The platform's argument ceiling, in bytes.
+ *
+ * Read from the OS rather than hardcoded: Linux allows `getconf ARG_MAX` (2 MiB on most
+ * systems, but not all) and macOS allows ~1 MiB. Guessing high is how a run reaches
+ * E2BIG; guessing low only costs a few extra processes.
+ *
+ * @returns the ceiling, or the assumed Linux default when it cannot be read
+ */
+function platformArgMax(): number {
+  try {
+    const out = spawnSync('getconf', ['ARG_MAX'], { encoding: 'utf8', timeout: 5000 });
+    const value = Number.parseInt(String(out.stdout ?? '').trim(), 10);
+    if (Number.isFinite(value) && value > 0) return value;
+  } catch {
+    // No `getconf` (Windows, minimal images): fall through to the assumption below.
+  }
+  return ASSUMED_ARG_MAX;
+}
+
+/**
+ * The argv budget for one lizard invocation, in characters.
+ *
+ * Derived from the platform ceiling by default (#968) and overridable so a probe can
+ * force a split. The previous fixed value of 8000 was safe but pathologically small for
+ * a 11k-file repository (~259 processes); the ceiling-relative budget keeps the batch
+ * count proportional to the tree while staying far from E2BIG.
+ */
 function lizardArgvBudget(): number {
   const fromEnv = Number.parseInt(process.env.XP_GATE_LIZARD_ARGV_BUDGET ?? '', 10);
-  return Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : DEFAULT_LIZARD_ARGV_BUDGET;
+  if (Number.isFinite(fromEnv) && fromEnv > 0) return fromEnv;
+  return Math.floor(platformArgMax() * ARGV_BUDGET_FRACTION);
 }
 
 /**
@@ -200,17 +248,30 @@ function lizardArgvBudget(): number {
  * small enough to read whole; a partial parse that still yields rows defeated the
  * #953 check, which only looked at the case where nothing parsed. The count is now
  * a sum over batches instead of a prefix of one oversized answer.
+ *
+ * #968: each batch also reports whether the kernel REFUSED to start lizard (E2BIG).
+ * Without that, a batch that never ran contributes an empty string, and the verdict
+ * reads the whole run as "the tool found nothing" -- measured as a 1-second exit-0
+ * `WARN - lizard produced no parsable results` on an 11,364-file repository.
  */
 export function runLizardCsv(
   cmd: string,
   baseArgs: string[],
   files: string[],
   cwd: string | undefined
-): { output: string; truncated: boolean } {
+): { output: string; truncated: boolean; argvTooLong: boolean; oversizedPath?: string } {
   const chunks: string[] = [];
   let truncated = false;
+  let argvTooLong = false;
+  let oversizedPath: string | undefined;
   for (const batch of planLizardBatches(files, lizardArgvBudget())) {
     const result = runTool(cmd, [...baseArgs, '--csv', '-C', String(CCN_THRESHOLD), ...batch], { cwd });
+    if (result.argvTooLong) {
+      // A path longer than the whole budget gets a batch of its own, so the batch
+      // holding exactly one path is the culprit and can be named.
+      argvTooLong = true;
+      if (!oversizedPath && batch.length === 1) oversizedPath = batch[0];
+    }
     const chunk = result.stdout + result.stderr;
     // Terminate every batch so two CSVs cannot fuse into one line. Without this a
     // batch whose output lacks a trailing newline joins its last row to the next
@@ -219,7 +280,43 @@ export function runLizardCsv(
     if (chunk) chunks.push(chunk.endsWith('\n') ? chunk : `${chunk}\n`);
     truncated = truncated || result.truncated;
   }
-  return { output: chunks.join(''), truncated };
+  return { output: chunks.join(''), truncated, argvTooLong, oversizedPath };
+}
+
+/**
+ * The verdict when the kernel refused to start lizard because argv was too long (#968).
+ *
+ * This is the one failure on this path that no output handling can rescue: there is no
+ * output. Measured on `ids-product` (11,364 absolute paths, 2,065,355 bytes against a
+ * 2,097,152 ceiling), the run returned in 1 second, exit 0, with
+ *
+ *     WARN - lizard produced no parsable results; complexity not verified
+ *
+ * which describes the tool and not the process that never existed. The numbers belong in
+ * the message for the same reason they do in the coverage gap: "2065355 of 2097152" is
+ * something an operator can act on, "argv too long" is a phrase they have to go and
+ * interpret.
+ *
+ * @param argv what the run knew about its own argument list
+ * @returns WARN — never PASS, and never the "no parsable results" wording
+ */
+function argvTooLongVerdict(argv: ArgvEvidence): {
+  status: 'WARN';
+  messages: string[];
+  exitCode: number;
+  warnings: number;
+} {
+  const messages = ['⚠️  WARN - lizard could not be STARTED: the argument list exceeded the OS limit; complexity NOT verified'];
+  if (argv.argvBytes !== undefined) {
+    const limit = argv.argMax ?? ASSUMED_ARG_MAX;
+    messages.push(`   argv this run would pass: ${argv.argvBytes.toLocaleString('en-US')} bytes; limit: ${limit.toLocaleString('en-US')} bytes`);
+  }
+  if (argv.oversizedPath) {
+    messages.push(`   One path alone exceeds the budget: ${argv.oversizedPath} (${argv.oversizedPath.length.toLocaleString('en-US')} bytes)`);
+  }
+  messages.push('   Nothing was scanned, so this is not a clean result. Narrow this run with');
+  messages.push('   XP_GATE_LIZARD_ARGV_BUDGET=<smaller chars>, or commit in smaller batches.');
+  return { status: 'WARN', messages, exitCode: 0, warnings: 0 };
 }
 
 /**
@@ -284,11 +381,33 @@ function truncatedVerdict(
  * `!analysed`. Nested, it only ever described a total loss of output, and a
  * partial answer was graded as if it were whole.
  */
+/**
+ * What the run knows about its own argv when the kernel refused to start the tool.
+ *
+ * Separate from `counts`/`truncated` because it describes a failure BEFORE the tool
+ * produced anything: there is no output to parse, and no amount of output handling
+ * can rescue it (#968).
+ */
+export interface ArgvEvidence {
+  argvBytes?: number;
+  argMax?: number;
+  oversizedPath?: string;
+}
+
+/** Total bytes a path list contributes to argv, counting one separator each. */
+function argvByteCount(files: string[]): number {
+  return files.reduce((total, file) => total + file.length + 1, 0);
+}
+
 export function buildComplexityVerdict(
   counts: { warnings: number; analysed: boolean },
   rawOutput: string,
-  truncated = false
+  truncated = false,
+  argv: ArgvEvidence = {}
 ): { status: 'PASS' | 'FAIL' | 'WARN'; messages: string[]; exitCode: number; warnings: number } {
+  if (argv.oversizedPath || argv.argvBytes !== undefined) {
+    return argvTooLongVerdict(argv);
+  }
   if (truncated) {
     if (!counts.analysed) {
       // #953: name the real cause when we know it. "No parsable results" is true of

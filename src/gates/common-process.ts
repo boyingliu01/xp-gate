@@ -26,6 +26,15 @@ export interface ToolResult {
    * nothing": the undisplayed tail may hold every finding.
    */
   truncated: boolean;
+  /**
+   * The process could not be STARTED because argv exceeded the kernel's limit (#968).
+   *
+   * Distinct from every other failure on purpose. E2BIG means lizard never ran, so
+   * there is no output to parse and nothing was checked -- but without this flag the
+   * empty output reads as "the tool found nothing", which is what made a 1-second
+   * exit-0 run look like a clean tree (#953's lesson one layer further down).
+   */
+  argvTooLong: boolean;
 }
 
 export interface PowerShellInfo {
@@ -224,6 +233,9 @@ function toToolResult(result: SpawnSyncReturns<string>): ToolResult {
     // this flag a truncated run is indistinguishable from a tool that found nothing,
     // and the gate reports the second while the cause is the first.
     truncated: code === 'ENOBUFS',
+    // #968: the kernel refused to exec. Reported as its own fact so the verdict can
+    // name argv and the measured size instead of blaming the tool.
+    argvTooLong: code === 'E2BIG',
   };
 }
 
@@ -245,7 +257,13 @@ export function runTool(
   } catch (err) {
     // spawnSync throws on ENOENT-class failures; report them as a failed run
     // with the message on stderr instead of crashing every caller.
-    return { stdout: '', stderr: err instanceof Error ? err.message : String(err), exitCode: -1, timedOut: false, truncated: false };
+    // #968: spawnSync can THROW an E2BIG too (it does not always return `error`), so
+    // the catch arm must classify it the same way rather than reporting a bare failure.
+    const thrownCode = (err as NodeJS.ErrnoException | undefined)?.code;
+    return {
+      stdout: '', stderr: err instanceof Error ? err.message : String(err), exitCode: -1,
+      timedOut: false, truncated: false, argvTooLong: thrownCode === 'E2BIG',
+    };
   }
 }
 

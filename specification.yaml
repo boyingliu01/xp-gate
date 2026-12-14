@@ -9853,3 +9853,23 @@ specification:
         - id: AC-958-04
           criteria: csproj 名称本身含 Architecture 也被识别（与钩子侧口径一致）
           test_type: unit
+
+    # ============================================================
+    # REQ-968: argv 超过内核上限时不得报成「工具没有产出」
+    # ============================================================
+    - id: REQ-968
+      description: Gate 3 必须按平台 ARG_MAX 的字节预算分批；E2BIG 必须作为独立事实上报（实测字节与上限），不得落入「无解析结果」（issue #968）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-968-01
+          criteria: 多批运行时计数等于全量运行的结果（11,364 文件仓库不因 argv 丢数）
+          test_type: unit
+        - id: AC-968-02
+          criteria: 分批边界按字节而非文件数生效，每批不超过 ARG_MAX 的一半
+          test_type: unit
+        - id: AC-968-03
+          criteria: E2BIG 时文案说明 argv 超限并给出实测字节与上限；单个超大路径被点名
+          test_type: unit
+        - id: AC-968-04
+          criteria: 小仓库仍单次调用，不引入额外进程开销（反向判据）
+          test_type: unit

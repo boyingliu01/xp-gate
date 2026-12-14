@@ -89,6 +89,10 @@ describe('gate-3.ts', () => {
   });
 
   it('PASSes when all functions within complexity threshold', () => {
+    // #968: the budget now comes from `getconf ARG_MAX`, which is one more spawnSync
+    // before lizard. Unqueued, the mock's queue handed the probe response to lizard and
+    // this case measured a parser, not the gate.
+    mockSpawnSync.mockReturnValueOnce({ status: 0, stdout: '2097152\n', stderr: '', pid: 1, output: ['', '2097152\n', ''], signal: null } as any);
     // lizard found
     mockSpawnSync.mockReturnValueOnce({
       status: 0, stdout: '/usr/bin/lizard\n', stderr: '', pid: 1, output: ['', '/usr/bin/lizard\n', ''], signal: null,
@@ -113,6 +117,8 @@ describe('gate-3.ts', () => {
   });
 
   it('FAILs when functions exceed complexity threshold', () => {
+    // #968: the platform ceiling probe comes first; see the case above.
+    mockSpawnSync.mockReturnValueOnce({ status: 0, stdout: '2097152\n', stderr: '', pid: 1, output: ['', '2097152\n', ''], signal: null } as any);
     // lizard found
     mockSpawnSync.mockReturnValueOnce({
       status: 0, stdout: '/usr/bin/lizard\n', stderr: '', pid: 1, output: ['', '/usr/bin/lizard\n', ''], signal: null,

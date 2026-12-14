@@ -41,7 +41,9 @@ describe('common-process primitives', () => {
     const r = runTool('x', ['a']);
     // #953 added `truncated`: a run whose output exceeded the buffer must be
     // distinguishable from one that produced nothing, so the shape gained a field.
-    expect(r).toEqual({ stdout: '', stderr: '', exitCode: 3, timedOut: false, truncated: false });
+    // #968 added `argvTooLong` for the same reason, one layer down: a process the
+    // kernel refused to start is not a process that found nothing.
+    expect(r).toEqual({ stdout: '', stderr: '', exitCode: 3, timedOut: false, truncated: false, argvTooLong: false });
   });
 
   it('runTool reports SIGTERM as timedOut', () => {
