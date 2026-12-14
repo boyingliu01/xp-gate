@@ -145,7 +145,44 @@ function probeCustomPath(tool: string): ToolAvailability | null {
  * Uses spawnSync (not execSync) to avoid shell injection.
  */
 /** The default budget a child process gets before it is killed. */
-const DEFAULT_TOOL_TIMEOUT_MS = 120_000;
+/**
+ * Wall-clock budget for one external tool invocation.
+ *
+ * #952: `XP_GATE_TOOL_TIMEOUT_MS` overrides it, for the same reason
+ * `XP_GATE_TS_TIMEOUT_MS` exists one layer up: `--all` hands a gate the whole tracked
+ * tree, so the work a tool is asked to do is a property of the repository, not a
+ * constant. Measured on `vscode` (11,749 source files): `lizard -C 5 --csv` needs
+ * ~130s on an idle machine, so the flat 120s killed it and Gate 3 reported nothing.
+ *
+ * The outer TS gate budget (#952, `gate-runner.js`) cannot stand in for this one: by
+ * the time the outer budget matters, the tool has already been killed and its output
+ * lost. Both are needed.
+ *
+ * An unusable value keeps the default: a typo must not remove the bound, because an
+ * unbounded tool call is a hang rather than a slow one.
+ */
+const DEFAULT_TOOL_TIMEOUT_MS = resolveToolTimeoutMs();
+
+/**
+ * Resolve the tool budget: `XP_GATE_TOOL_TIMEOUT_MS`, else 120s.
+ *
+ * An unusable value is reported on stderr before falling back. Silence was the first
+ * shape of this function, and it is the wrong one: a typo would look honoured while the
+ * gate ran with a budget the operator did not choose -- the same "the setting is there,
+ * the behaviour is not" trap this repository keeps paying for.
+ */
+export function resolveToolTimeoutMs(): number {
+  const DEFAULT_MS = 120_000;
+  const raw = process.env.XP_GATE_TOOL_TIMEOUT_MS;
+  const parsed = raw === undefined || raw === '' ? NaN : Number(raw);
+  if (Number.isFinite(parsed) && parsed > 0) return Math.floor(parsed);
+  if (raw !== undefined && raw !== '') {
+    process.stderr.write(
+      `[gates] ignoring XP_GATE_TOOL_TIMEOUT_MS=${raw}: not a positive number of milliseconds; using ${DEFAULT_MS}\n`,
+    );
+  }
+  return DEFAULT_MS;
+}
 
 /**
  * The largest output a child may produce before it is truncated.

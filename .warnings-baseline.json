@@ -978,5 +978,9 @@
   "src/principles/rules/__tests__/solid/lsp.test.ts": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
+  },
+  "src/gates/__tests__/issue-967-lizard-batching.test.ts": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-14T01:04:51.418Z"
   }
 }

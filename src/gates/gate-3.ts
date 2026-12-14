@@ -132,6 +132,23 @@ function lizardVerdict(
   files: string[],
   cwd: string,
 ): { status: 'PASS' | 'FAIL' | 'WARN'; messages: string[]; warnings: number; exitCode: number } {
+  return measureAndJudge(tool, files, cwd);
+}
+
+/**
+ * Measure, then judge.
+ *
+ * #967: a partially measured run must not produce an EXACT-looking number, and batching
+ * makes that case more likely rather than less: most batches succeed while one file is
+ * unmeasurable, so `analysed` is true and `warnings` is a floor, not a total. That mixed
+ * case is why the truncation check cannot live only inside `buildComplexityVerdict`'s
+ * "nothing parsed" branch -- here it is consulted unconditionally.
+ */
+function measureAndJudge(
+  tool: { via?: string; path?: string },
+  files: string[],
+  cwd: string,
+): { status: 'PASS' | 'FAIL' | 'WARN'; messages: string[]; warnings: number; exitCode: number } {
   const viaNpx = tool.via === 'npx';
   const { output: rawOutput, truncated } = runLizardCsv(
     viaNpx ? 'npx' : (tool.path as string),
@@ -139,7 +156,23 @@ function lizardVerdict(
     files,
     cwd,
   );
-  return buildComplexityVerdict(countCcnWarnings(rawOutput), rawOutput, truncated);
+  const counts = countCcnWarnings(rawOutput);
+  if (truncated) return partialVerdict(counts.warnings);
+  return buildComplexityVerdict(counts, rawOutput, false);
+}
+
+/** The verdict for "part of the tree could not be measured": a floor, never a total. */
+function partialVerdict(warnings: number): { status: 'WARN'; messages: string[]; warnings: number; exitCode: number } {
+  return {
+    status: 'WARN',
+    messages: [
+      '⚠️  WARN - complexity NOT verified: part of the tree could not be measured',
+      `   Measured at least ${warnings} function(s) above CCN ${CCN_THRESHOLD}; the real count is higher.`,
+      '   Re-run with a smaller tree or a larger XP_GATE_MAX_OUTPUT_BYTES.',
+    ],
+    exitCode: 0,
+    warnings,
+  };
 }
 
 /**
@@ -150,14 +183,128 @@ function lizardVerdict(
  * gate reports "lizard produced no parsable results" -- blaming the tool for a
  * statement this repository made about its own buffer.
  */
+/** Files per lizard invocation (#953/#967). Keeps one call's CSV far inside the buffer. */
+const LIZARD_BATCH_FILES = 500;
+
+/**
+ * Maximum split depth for a batch that still overflows.
+ *
+ * ceil(log2(500)) = 9, which is the depth at which halving reaches a single file; the cap
+ * is that number plus one so a boundary case cannot be cut short, and no further: the
+ * retries are sequential halves of ONE batch, so the cost is at most 2 x batch size calls
+ * (1000 for a batch that is entirely unmeasurable), not the 2^depth fan-out that a
+ * branching-retry reading suggests. There is no concurrency and therefore no herd.
+ */
+const LIZARD_MAX_SPLIT_DEPTH = 10;
+
+/**
+ * Hard cap on lizard invocations for one gate run.
+ *
+ * Halving is sequential and bounded by the batch size, but "bounded" is not "cheap": a
+ * batch in which every file overflows costs 2 x 500 calls. This cap makes the gate's
+ * worst-case latency a number rather than a function of the repository, and the verdict
+ * says the run was cut short instead of quietly finishing.
+ */
+const LIZARD_MAX_INVOCATIONS = 400;
+
+/**
+ * Run lizard in CSV mode over the whole list, in batches.
+ *
+ * #967: one invocation over an 11k-file tree emits more than the 64MB buffer when the
+ * paths are absolute (each CSV row repeats the path twice), and a truncated run that
+ * still parses SOME rows was reported as an exact count -- 14,113 instead of 17,643 on
+ * `vscode`, with nothing in the output saying it was partial. Batching removes the
+ * truncation instead of raising the ceiling past it: each call measures ~2MB.
+ *
+ * `gate-3.sh` has batched since it was written (`lizard_batches`); the TS side never
+ * did, which is the same shell/TS drift that produced #909, #926 and #953.
+ *
+ * A batch that still overflows is split in half and retried, because output size tracks
+ * the number of FUNCTIONS per file, which no path-based chunking can predict. A single
+ * file that cannot fit is reported as truncated, never silently dropped.
+ */
 function runLizardCsv(
   cmd: string,
   baseArgs: string[],
   files: string[],
   cwd: string | undefined
 ): { output: string; truncated: boolean } {
-  const result = runTool(cmd, [...baseArgs, '--csv', '-C', String(CCN_THRESHOLD), ...files], { cwd });
-  return { output: result.stdout + result.stderr, truncated: result.truncated };
+  return measureAllBatches(cmd, baseArgs, files, cwd);
+}
+
+/** CSV accumulates here so a batch that is split can append in order. */
+interface LizardAccumulator {
+  parts: string[];
+  truncated: boolean;
+  /** Invocations spent so far, so the run's worst case is a number. */
+  calls: number;
+}
+
+/**
+ * Measure the whole file list in batches and concatenate the CSV.
+ *
+ * #967: one invocation over an 11k-file tree exceeds the buffer when the paths are
+ * absolute (each CSV row repeats the path twice), and a truncated run that still parsed
+ * SOME rows was reported as an exact count -- 14,113 instead of 17,643 on `vscode`, with
+ * nothing in the output saying it was partial. Batching removes the truncation instead of
+ * raising the ceiling past it: each call measures ~2MB.
+ *
+ * `gate-3.sh` has batched since it was written (`lizard_batches`); the TS side never did,
+ * which is the same shell/TS drift that produced #909, #926 and #953.
+ */
+function measureAllBatches(
+  cmd: string,
+  baseArgs: string[],
+  files: string[],
+  cwd: string | undefined
+): { output: string; truncated: boolean } {
+  const acc: LizardAccumulator = { parts: [], truncated: false, calls: 0 };
+  for (let i = 0; i < files.length; i += LIZARD_BATCH_FILES) {
+    if (acc.calls >= LIZARD_MAX_INVOCATIONS) {
+      acc.truncated = true;
+      break;
+    }
+    measureBatch(acc, cmd, baseArgs, files.slice(i, i + LIZARD_BATCH_FILES), cwd, 0);
+  }
+  return { output: acc.parts.join('\n'), truncated: acc.truncated };
+}
+
+/**
+ * Measure one batch, splitting it when the buffer still cuts it.
+ *
+ * Output size tracks the number of FUNCTIONS per file, which no path-based chunking can
+ * predict (one minified bundle holds thousands), so the split is driven by the truncation
+ * itself. The floor is a single file; `LIZARD_MAX_SPLIT_DEPTH` keeps that bound a
+ * contract even if `LIZARD_BATCH_FILES` is ever raised.
+ */
+function measureBatch(
+  acc: LizardAccumulator,
+  cmd: string,
+  baseArgs: string[],
+  batch: string[],
+  cwd: string | undefined,
+  depth: number
+): void {
+  if (batch.length === 0) return;
+  acc.calls += 1;
+  const result = runTool(cmd, [...baseArgs, '--csv', '-C', String(CCN_THRESHOLD), ...batch], { cwd });
+  if (result.truncated) {
+    // The partial output of the truncated call is DISCARDED, not appended: this call saw
+    // a prefix of the batch, and the halves re-measure the same files. Appending both
+    // would count the prefix twice.
+    if (batch.length === 1 || depth >= LIZARD_MAX_SPLIT_DEPTH) {
+      acc.truncated = true;
+      return;
+    }
+    const mid = Math.ceil(batch.length / 2);
+    measureBatch(acc, cmd, baseArgs, batch.slice(0, mid), cwd, depth + 1);
+    measureBatch(acc, cmd, baseArgs, batch.slice(mid), cwd, depth + 1);
+    return;
+  }
+  // Trim the trailing newline so joining cannot merge the last row of one batch with the
+  // first row of the next: an empty separator silently drops one function per boundary
+  // (measured: 1200 files over 3 batches counted as 1198).
+  acc.parts.push((result.stdout + result.stderr).replace(/\n+$/, ''));
 }
 
 /**
