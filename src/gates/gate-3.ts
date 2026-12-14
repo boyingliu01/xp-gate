@@ -142,22 +142,133 @@ function lizardVerdict(
   return buildComplexityVerdict(countCcnWarnings(rawOutput), rawOutput, truncated);
 }
 
+/** Default per-invocation argv budget, in characters. Matches `githooks/gate-3.sh`. */
+const DEFAULT_LIZARD_ARGV_BUDGET = 8000;
+
 /**
- * Run lizard in CSV mode and return its raw output plus whether it was cut short.
+ * Split paths into batches whose combined argv length stays within `budget`.
+ *
+ * Two reasons, both load-bearing, and both already load-bearing in the shell
+ * gate's `lizard_batches` -- this is the same rule, not a second opinion:
+ *
+ *  - Windows caps one command line at 32,767 characters.
+ *  - The OUTPUT grows with the input: each CSV row carries its path twice, and
+ *    the TS gate passes absolute paths, so a tree large enough produces more
+ *    CSV than the buffer holds (#967). Batching keeps every single run small
+ *    enough that the buffer is never the thing that decides the answer.
+ *
+ * A path longer than the budget still gets a batch of its own: dropping it would
+ * silently skip a file, which is the failure this function exists to avoid.
+ *
+ * @param files tracked source paths, in scan order
+ * @param budget maximum combined characters of paths per invocation
+ * @returns batches, in input order, covering every file exactly once
+ */
+export function planLizardBatches(files: string[], budget: number): string[][] {
+  const batches: string[][] = [];
+  let batch: string[] = [];
+  let size = 0;
+  for (const file of files) {
+    if (batch.length > 0 && size + file.length + 1 > budget) {
+      batches.push(batch);
+      batch = [];
+      size = 0;
+    }
+    batch.push(file);
+    size += file.length + 1;
+  }
+  if (batch.length > 0) batches.push(batch);
+  return batches;
+}
+
+/** The argv budget for one lizard invocation, overridable so a probe can force a split. */
+function lizardArgvBudget(): number {
+  const fromEnv = Number.parseInt(process.env.XP_GATE_LIZARD_ARGV_BUDGET ?? '', 10);
+  return Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : DEFAULT_LIZARD_ARGV_BUDGET;
+}
+
+/**
+ * Run lizard in CSV mode over every file and return the concatenated output plus
+ * whether ANY batch was cut short.
  *
  * #953: the truncation flag has to travel with the output. Without it a run whose
  * 53 MB of CSV was clipped to 10 MB reaches the verdict as an empty parse, and the
  * gate reports "lizard produced no parsable results" -- blaming the tool for a
  * statement this repository made about its own buffer.
+ *
+ * #967: batched rather than one argv. Clipping is survivable only if the output is
+ * small enough to read whole; a partial parse that still yields rows defeated the
+ * #953 check, which only looked at the case where nothing parsed. The count is now
+ * a sum over batches instead of a prefix of one oversized answer.
  */
-function runLizardCsv(
+export function runLizardCsv(
   cmd: string,
   baseArgs: string[],
   files: string[],
   cwd: string | undefined
 ): { output: string; truncated: boolean } {
-  const result = runTool(cmd, [...baseArgs, '--csv', '-C', String(CCN_THRESHOLD), ...files], { cwd });
-  return { output: result.stdout + result.stderr, truncated: result.truncated };
+  const chunks: string[] = [];
+  let truncated = false;
+  for (const batch of planLizardBatches(files, lizardArgvBudget())) {
+    const result = runTool(cmd, [...baseArgs, '--csv', '-C', String(CCN_THRESHOLD), ...batch], { cwd });
+    const chunk = result.stdout + result.stderr;
+    // Terminate every batch so two CSVs cannot fuse into one line. Without this a
+    // batch whose output lacks a trailing newline joins its last row to the next
+    // batch's first one, and the merged row parses as a single function -- the
+    // count silently loses a violation at every boundary (#967).
+    if (chunk) chunks.push(chunk.endsWith('\n') ? chunk : `${chunk}\n`);
+    truncated = truncated || result.truncated;
+  }
+  return { output: chunks.join(''), truncated };
+}
+
+/**
+ * The verdict when lizard's output was clipped but STILL parsed into rows (#967).
+ *
+ * #953 handled the clip that left nothing to parse. This handles the clip that
+ * left some rows, where `analysed` is true and the unqualified "N functions" line
+ * therefore reads as a complete answer. Measured on vscode: 14,113 reported
+ * against 17,643 real -- 20% short, with nothing in the output saying so. A count
+ * that is too low and looks exact is worse than "not verified", and it is exactly
+ * the shape #953 was meant to end.
+ *
+ * Violations that WERE seen still block: they are real findings. Only the count
+ * changes, from a total to a floor.
+ *
+ * @param counts what the partial parse yielded
+ * @param rawOutput the CSV that was read, so the reader can see the evidence
+ * @returns FAIL as a lower bound, or WARN when the partial parse saw nothing
+ */
+function truncatedVerdict(
+  counts: { warnings: number },
+  rawOutput: string,
+): { status: 'FAIL' | 'WARN'; messages: string[]; exitCode: number; warnings: number } {
+  if (counts.warnings > 0) {
+    return {
+      status: 'FAIL',
+      messages: [
+        rawOutput,
+        '',
+        `❌ BLOCKED - at least ${counts.warnings} functions with CCN > ${CCN_THRESHOLD} found.`,
+        '   The count is a LOWER BOUND: lizard output was truncated, so functions past the cut',
+        '   were never examined. Raise the budget to see the real total:',
+        '   XP_GATE_MAX_OUTPUT_BYTES=268435456',
+        `Refactor high-complexity functions to keep below ${CCN_THRESHOLD} complexity.`,
+      ],
+      exitCode: 1,
+      warnings: counts.warnings,
+    };
+  }
+  return {
+    status: 'WARN',
+    messages: [
+      '⚠️  WARN - lizard output was truncated; complexity only partly verified',
+      '   No violations in the part that was read, but functions past the cut were never examined.',
+      '   Raise the budget to verify the rest: XP_GATE_MAX_OUTPUT_BYTES=268435456',
+    ],
+    exitCode: 0,
+    warnings: 0,
+  };
 }
 
 /**
@@ -168,17 +279,21 @@ function runLizardCsv(
  * lizard. Notably `!analysed` must NOT fall through to PASS: a lizard that
  * produced no parsable row would otherwise report success on zero analysed
  * functions -- the same silent-success failure as #674.
+ *
+ * #967: `truncated` is checked BEFORE the violation branches, not nested inside
+ * `!analysed`. Nested, it only ever described a total loss of output, and a
+ * partial answer was graded as if it were whole.
  */
 export function buildComplexityVerdict(
   counts: { warnings: number; analysed: boolean },
   rawOutput: string,
   truncated = false
 ): { status: 'PASS' | 'FAIL' | 'WARN'; messages: string[]; exitCode: number; warnings: number } {
-  if (!counts.analysed) {
-    // #953: name the real cause when we know it. "No parsable results" is true of
-    // the buffer we kept and false of the tool, and the difference decides whether
-    // the reader investigates their code or their configuration.
-    if (truncated) {
+  if (truncated) {
+    if (!counts.analysed) {
+      // #953: name the real cause when we know it. "No parsable results" is true of
+      // the buffer we kept and false of the tool, and the difference decides whether
+      // the reader investigates their code or their configuration.
       return {
         status: 'WARN',
         messages: [
@@ -189,6 +304,9 @@ export function buildComplexityVerdict(
         warnings: 0,
       };
     }
+    return truncatedVerdict(counts, rawOutput);
+  }
+  if (!counts.analysed) {
     return {
       status: 'WARN',
       messages: ['⚠️  WARN - lizard produced no parsable results; complexity not verified'],

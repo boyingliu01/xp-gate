@@ -165,6 +165,17 @@ visibility at once and produced a false product-defect diagnosis that survived
 several rounds. When a probe and reality differ, you are measuring the
 difference, not the product.
 
+**Do not `git stash` in a shared checkout (#925).** More than one agent session
+edits this directory at the same time. `git stash` does not stash "your" work —
+it stashes everything in the working tree, including another session's
+uncommitted files, and the restore then conflicts (`UU` on
+`.warnings-baseline.json`, `delphi-external-review.cjs`) or drops their WIP.
+Snapshot with `cp -a` to `/tmp` instead, and restore only the paths you touched.
+The same concurrency produced a `.git/config` rewritten to `bare = true`, which
+makes every gate fail for reasons unrelated to code; `scripts/__tests__/repo-config-sanity.test.cjs`
+now fails first with "the checkout is not a checkout" so that state cannot be
+mistaken for a defect.
+
 ## CONVENTIONS
 
 - **No `--no-verify`, ever.** Process violation per
