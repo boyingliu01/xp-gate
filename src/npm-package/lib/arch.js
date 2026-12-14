@@ -1,6 +1,6 @@
 'use strict';
 
-const { spawnSync } = require('child_process');
+const { spawnSync, execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
@@ -279,6 +279,146 @@ function runArchlint(resolved, args, { cwd, capture = false } = {}) {
 const MIN_ANALYSIS_COVERAGE = 0.25;
 
 /**
+ * The opt-in C# architecture config, in either accepted location, or null.
+ *
+ * The same two paths the pre-commit C# arm looks for (#717), so a project that
+ * configured architecture for the hook is not told by the CLI that it configured none.
+ *
+ * @param {string} projectRoot repository root
+ * @returns {string|null} root-relative config path
+ */
+function archCsharpConfigPath(projectRoot) {
+  for (const rel of ['arch-csharp.yaml', path.join('.xp-gate', 'arch-csharp.yaml')]) {
+    if (fs.existsSync(path.join(projectRoot, rel))) return rel;
+  }
+  return null;
+}
+
+/** Whether a .csproj's name or contents say "architecture suite". */
+function mentionsArchitecture(fileName, contents) {
+  // The same three markers the hook scans for (#717), widened to the project NAME
+  // because `MyProject.Architecture.Tests.csproj` may declare no package at all when
+  // it only references the test project.
+  return /architecture|archunit|netarchtest/i.test(`${fileName}\n${contents}`);
+}
+
+/**
+ * Tracked .csproj files that carry an architecture suite.
+ *
+ * Enumerated through `git ls-files` rather than a directory walk so the answer matches
+ * what the hook sees in the same checkout: a `bin/`-generated or untracked project must
+ * not make a project look architecture-tested.
+ *
+ * @param {string} projectRoot repository root
+ * @returns {string[]} root-relative paths
+ */
+function architectureCsprojFiles(projectRoot) {
+  let tracked;
+  try {
+    tracked = execFileSync('git', ['ls-files', '*.csproj'], {
+      cwd: projectRoot,
+      encoding: 'utf8',
+      timeout: 10000,
+      maxBuffer: 8 * 1024 * 1024,
+    });
+  } catch {
+    // Not a git checkout, or git is unavailable: no evidence either way. Reporting
+    // "no architecture suite" from a failed enumeration would be a claim about the
+    // project derived from a failure of the tool, so callers see the empty list and
+    // the hint stays neutral.
+    return [];
+  }
+  return tracked
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .filter((rel) => {
+      let contents = '';
+      try {
+        contents = fs.readFileSync(path.join(projectRoot, rel), 'utf8');
+      } catch {
+        // An unreadable .csproj still counts if its NAME says architecture.
+        contents = '';
+      }
+      return mentionsArchitecture(path.basename(rel), contents);
+    });
+}
+
+/**
+ * What can be said about C# architecture for THIS project, from the project itself.
+ *
+ * #958: `xp-gate arch` reported "Architecture was NOT measured for the languages
+ * archlint has no detector for" on a .NET project, which is true about archlint and
+ * false about the product. The C# arm added in #717 runs real `dotnet test`
+ * architecture suites (NetArchTest / ArchUnitNET / a plain xUnit layering test) when
+ * the project opts in with `arch-csharp.yaml` -- the only C# detector xp-gate has.
+ * Telling a .NET user that architecture is unmeasurable for them, in the same breath as
+ * withholding the grade, sends them away from a capability they already have.
+ *
+ * Everything here is derived from files on disk. No language name list is consulted:
+ * a list can only ever cover what someone remembered (#794), and the question this
+ * answers is about the project's own configuration.
+ *
+ * @param {string} projectRoot repository root
+ * @returns {{applies: boolean, hasArchitectureTestProject: boolean, configPath: string|null, hint: string|null}}
+ */
+function dotnetArchitectureState(projectRoot) {
+  const hasArchitectureTestProject = architectureCsprojFiles(projectRoot).length > 0;
+  const configPath = archCsharpConfigPath(projectRoot);
+  // "Applies" means the project has .NET build files at all. Detected from the same
+  // tracking source, so a TypeScript repository with an unrelated .cs under src/ does
+  // not receive .NET advice.
+  const applies = hasArchitectureTestProject || trackedCsprojExists(projectRoot);
+  if (!applies) return { applies: false, hasArchitectureTestProject: false, configPath, hint: null };
+
+  return {
+    applies: true,
+    hasArchitectureTestProject,
+    configPath,
+    hint: dotnetArchitectureHint({ hasArchitectureTestProject, configPath }),
+  };
+}
+
+/** Whether any tracked .csproj exists, cheaply. */
+function trackedCsprojExists(projectRoot) {
+  try {
+    const out = execFileSync('git', ['ls-files', '*.csproj', '--', ':!*Tests*'], {
+      cwd: projectRoot,
+      encoding: 'utf8',
+      timeout: 10000,
+      maxBuffer: 8 * 1024 * 1024,
+    });
+    return out.trim().length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The one-line advice for a .NET project, or null when there is nothing to add.
+ *
+ * @param {{hasArchitectureTestProject: boolean, configPath: string|null}} state
+ * @returns {string}
+ */
+function dotnetArchitectureHint(state) {
+  const hasSuite = state.hasArchitectureTestProject;
+  if (hasSuite && state.configPath) {
+    return `   C# architecture IS measurable here: ${state.configPath} with an architecture test project. `
+      + 'The pre-commit Gate 6 C# arm runs it with `dotnet test`; the CLI does not.';
+  }
+  if (hasSuite) {
+    return '   C# architecture IS measurable here: an architecture test project exists. Enable it for'
+      + ' Gate 6 by adding arch-csharp.yaml (the same opt-in the hook looks for).';
+  }
+  if (state.configPath) {
+    return `   C# architecture is configured (${state.configPath}), but no architecture test project`
+      + ' (.csproj mentioning architecture/ArchUnitNET/NetArchTest) was found.';
+  }
+  return '   C# architecture has no archlint detector, but it is measurable for .NET: add an architecture'
+    + ' test project (NetArchTest/ArchUnitNET) plus arch-csharp.yaml, and the Gate 6 C# arm will run it.';
+}
+
+/**
  * Source-file census for the project, used to judge whether a scan covered it.
  *
  * Walks the tree once, skipping the usual vendored directories. Cheap enough to run
@@ -502,11 +642,26 @@ function runBuiltinScan(projectRoot, resolved) {
     return 1;
   }
   printScanSummary(verdict);
+  return zeroToleranceVerdict(verdict, scan.status, projectRoot);
+}
+
+/**
+ * The verdict once a zero-tolerance scan parsed cleanly.
+ *
+ * Extracted from `runBuiltinScan` so each claim below is one branch instead of one
+ * stanza, and so the C# note (#958) has a home that is not buried under the scan.
+ *
+ * @param {object} verdict parse result from `verdictFromScanJson`
+ * @param {number} scanStatus archlint's own exit status
+ * @param {string} projectRoot repository root, for the C# capability probe
+ * @returns {number} exit code
+ */
+function zeroToleranceVerdict(verdict, scanStatus, projectRoot) {
   if (verdict.blocking > 0) {
     console.error(`❌ BLOCKED - ${verdict.blocking} high/critical architecture finding(s) (zero-tolerance mode)`);
     return 1;
   }
-  if (scan.status === 1) {
+  if (scanStatus === 1) {
     // archlint signalled failure but the parsed report shows no high/critical
     // finding — never silently pass on a verdict we cannot reproduce.
     console.error('❌ ERROR - archlint exited 1 but no high/critical finding was parsed; treating as blocking (fail-closed)');
@@ -535,10 +690,25 @@ function runBuiltinScan(projectRoot, resolved) {
     );
     console.log('   This is the same verdict the pre-commit hook reaches for languages archlint');
     console.log('   has no detector for. Do not read it as a pass.');
+    printDotnetCapabilityNote(projectRoot);
     return 4;
   }
   console.log(`✅ arch: no high/critical architecture findings (zero-tolerance mode; ${verdict.total} finding(s) reported)`);
   return 0;
+}
+
+/**
+ * The C# capability note for a .NET project (#958), or nothing at all.
+ *
+ * Only printed for projects that have .NET build files: a TypeScript repository must
+ * not be told to add a `arch-csharp.yaml`. Silence for every other project keeps the
+ * note worth reading.
+ *
+ * @param {string} projectRoot repository root
+ */
+function printDotnetCapabilityNote(projectRoot) {
+  const state = dotnetArchitectureState(projectRoot);
+  if (state.applies && state.hint) console.log(state.hint);
 }
 
 /**
@@ -549,6 +719,15 @@ function runBuiltinScan(projectRoot, resolved) {
  */
 function runWithConfig(configPath, projectRoot, resolved) {
   console.warn(`[xp-gate arch] NOTE: opt-in config path — passing ${configPath} to archlint --config.`);
+  // #958: `arch-csharp.yaml` is xp-gate's own opt-in for the Gate 6 C# arm (#717), not
+  // an archlint schema. archlint validates its own config, so pointing it at this file
+  // fails for a reason the user cannot act on — say which file this is and where it is
+  // actually read, instead of letting archlint report a schema error about it.
+  if (/^arch-csharp\.ya?ml$/.test(path.basename(configPath))) {
+    console.warn('  That file configures the pre-commit Gate 6 C# arm (dotnet test architecture suites),');
+    console.warn('  not archlint — archlint has no C# detector and will reject its schema.');
+    console.warn('  It is read automatically from arch-csharp.yaml or .xp-gate/arch-csharp.yaml.');
+  }
   console.warn('  archlint validates its own config schema; pre-0.16 files (e.g. an architecture.yaml');
   console.warn('  with a `rules:` block) are rejected by archlint itself. The default built-in-rules');
   console.warn('  path needs no config at all.');
@@ -557,60 +736,86 @@ function runWithConfig(configPath, projectRoot, resolved) {
   return scan.status;
 }
 
-function arch(args) {
+/**
+ * The explicit `--use-config` / `--config` path from argv, or a controlled exit.
+ *
+ * Returns `{ config }` when parsing succeeded (`config` may be null when neither flag
+ * was given), or `{ exit }` when the invocation itself was wrong.
+ *
+ * @param {string[]} args CLI arguments
+ * @returns {{config?: string|null, exit?: number}}
+ */
+function parseArchArgs(args) {
   const useConfigIdx = args.indexOf('--use-config');
   const legacyIdx = args.indexOf('--config');
   if (useConfigIdx >= 0 && legacyIdx >= 0) {
     console.error('[xp-gate arch] ERROR: pass either --use-config or --config, not both');
-    return Promise.resolve(1);
+    return { exit: 1 };
   }
   if (legacyIdx >= 0) {
     console.warn('[xp-gate arch] NOTE: --config is deprecated; use --use-config (same behavior, clearer intent)');
   }
   const configIdx = useConfigIdx >= 0 ? useConfigIdx : legacyIdx;
-  const config = configIdx >= 0 ? args[configIdx + 1] : null;
-  if (configIdx >= 0 && (!config || config.startsWith('--'))) {
+  if (configIdx < 0) return { config: null };
+  const config = args[configIdx + 1];
+  if (!config || config.startsWith('--')) {
     console.error(`[xp-gate arch] ERROR: ${useConfigIdx >= 0 ? '--use-config' : '--config'} requires a file path`);
-    return Promise.resolve(1);
+    return { exit: 1 };
   }
+  return { config };
+}
+
+/**
+ * The architecture config must exist unless the caller passed one explicitly, or the
+ * project opted out with `.architecture-skip`.
+ *
+ * Architecture config is REQUIRED, exactly as gate-6-entry.sh says: without an
+ * explicit constraint file there is nothing to validate against, and a scan that
+ * scores 1.3/10 "Critical" while reporting "no high/critical findings" is the worst
+ * kind of green -- a number nobody can act on, printed next to a checkmark.
+ *
+ * Measured before this check existed, on a repo holding only package.json and two
+ * .ts files:
+ *
+ *   git commit      -> ❌ ARCHITECTURE CONFIG MISSING - COMMIT BLOCKED
+ *   xp-gate check 6  -> ✅ arch: no high/critical architecture findings, exit 0
+ *
+ * `check 6` is the command a user runs to PRE-FLIGHT the gate, so being more forgiving
+ * than the gate it previews is precisely backwards.
+ *
+ * @param {string} projectRoot repository root
+ * @returns {number|null} an exit code when the invocation must stop, null to continue
+ */
+function checkArchitectureConfigPresent(projectRoot) {
+  const CONFIG_NAMES = ['.archlint.yaml', 'architecture.yaml', '.architecturerc'];
+  if (CONFIG_NAMES.some((name) => fs.existsSync(path.join(projectRoot, name)))) return null;
+  // The hook's escape valve, honoured here too so the two agree.
+  if (fs.existsSync(path.join(projectRoot, '.architecture-skip'))) {
+    console.warn('[xp-gate arch] ⚠️  Architecture config missing but .architecture-skip present — skipping.');
+    return 0;
+  }
+  console.error('');
+  console.error('[xp-gate arch] ❌ ARCHITECTURE CONFIG MISSING');
+  console.error(`[xp-gate arch]    Required: one of ${CONFIG_NAMES.join(' / ')} in ${projectRoot}`);
+  console.error('[xp-gate arch]    Without it there are no declared constraints to validate against.');
+  console.error('[xp-gate arch]    Create one with: npx archlint init --no-interactive');
+  console.error('[xp-gate arch]    Or accept that it is not checked: create .architecture-skip');
+  return 1;
+}
+
+function arch(args) {
+  const parsed = parseArchArgs(args);
+  if (parsed.exit !== undefined) return Promise.resolve(parsed.exit);
+  const config = parsed.config ?? null;
 
   const projectRoot = findProjectRoot(process.cwd());
 
-  // Architecture config is REQUIRED, exactly as gate-6-entry.sh says: without an
-  // explicit constraint file there is nothing to validate against, and a scan
-  // that scores 1.3/10 "Critical" while reporting "no high/critical findings" is
-  // the worst kind of green -- a number nobody can act on, printed next to a
-  // checkmark.
-  //
-  // Measured before this check existed, on a repo holding only package.json and
-  // two .ts files:
-  //
-  //   git commit      -> ❌ ARCHITECTURE CONFIG MISSING - COMMIT BLOCKED
-  //   xp-gate check 6  -> ✅ arch: no high/critical architecture findings, exit 0
-  //
-  // `check 6` is the command a user runs to PRE-FLIGHT the gate, so being more
-  // forgiving than the gate it previews is precisely backwards.
-  //
   // Only when no explicit --use-config/--config was given: an explicit path is
   // already validated below, and second-guessing it here would block a
   // deliberate one-off scan.
   if (!config) {
-    const CONFIG_NAMES = ['.archlint.yaml', 'architecture.yaml', '.architecturerc'];
-    const hasConfig = CONFIG_NAMES.some((name) => fs.existsSync(path.join(projectRoot, name)));
-    if (!hasConfig) {
-      // The hook's escape valve, honoured here too so the two agree.
-      if (fs.existsSync(path.join(projectRoot, '.architecture-skip'))) {
-        console.warn('[xp-gate arch] ⚠️  Architecture config missing but .architecture-skip present — skipping.');
-        return Promise.resolve(0);
-      }
-      console.error('');
-      console.error('[xp-gate arch] ❌ ARCHITECTURE CONFIG MISSING');
-      console.error(`[xp-gate arch]    Required: one of ${CONFIG_NAMES.join(' / ')} in ${projectRoot}`);
-      console.error('[xp-gate arch]    Without it there are no declared constraints to validate against.');
-      console.error('[xp-gate arch]    Create one with: npx archlint init --no-interactive');
-      console.error('[xp-gate arch]    Or accept that it is not checked: create .architecture-skip');
-      return Promise.resolve(1);
-    }
+    const blocked = checkArchitectureConfigPresent(projectRoot);
+    if (blocked !== null) return Promise.resolve(blocked);
   }
 
   const resolved = resolveArchlint(projectRoot);
@@ -647,6 +852,8 @@ module.exports = {
     runBaselineRatchet,
     runBuiltinScan,
     runWithConfig,
+    dotnetArchitectureState,
+    archCsharpConfigPath,
     printScanSummary,
     BLOCKING_SEVERITIES,
     BASELINE_FILE,

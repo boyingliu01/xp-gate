@@ -9833,3 +9833,23 @@ specification:
         - id: AC-956-04
           criteria: 无对应测试的 .cs 仍计为未配对，不得变成豁免（反向判据）
           test_type: unit
+
+    # ============================================================
+    # REQ-958: 扣留架构评分时必须说明该项目「能不能测」C#，而不是断言语言不可测
+    # ============================================================
+    - id: REQ-958
+      description: archlint 未覆盖 C# 时，CLI 必须从项目本身（跟踪的 *.csproj 与 arch-csharp.yaml）推导可测性并给出可执行提示；arch-csharp.yaml 不得被当作 archlint schema 传递（issue #958）
+      priority: high
+      acceptance_criteria:
+        - id: AC-958-01
+          criteria: 架构测试项目被识别；没有测试项目时如实说明并给出建立方法
+          test_type: unit
+        - id: AC-958-02
+          criteria: arch-csharp.yaml 的两个位置都被识别；把它传给 archlint 时说明它属于 Gate 6 C# 分支
+          test_type: unit
+        - id: AC-958-03
+          criteria: 非 .NET 项目不出现 .NET 提示（反向判据，避免噪声）
+          test_type: unit
+        - id: AC-958-04
+          criteria: csproj 名称本身含 Architecture 也被识别（与钩子侧口径一致）
+          test_type: unit
