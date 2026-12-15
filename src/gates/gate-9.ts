@@ -442,11 +442,8 @@ export function parseSemgrepResults(
   const state = coverageState(coverage);
   const ctx: SkipContext = { exitCode, stderr, startMs, messages };
 
-  if (results.length === 0 && exitCode !== 0) return nothingToJudge(errors.length, 0, ctx);
-  if (state.kind === 'unmeasurable') return nothingToJudge(errors.length, results.length, ctx);
-  if (state.kind === 'partial' && state.overThreshold && results.length === 0) {
-    return nothingToJudge(errors.length, 0, ctx);
-  }
+  const unjudgeable = unjudgeableSkip(results, errors.length, state, exitCode, ctx);
+  if (unjudgeable) return unjudgeable;
 
   const notes = [
     ...(coverage.ruleTimeouts > 0 ? timeoutNotes(coverage.ruleTimeouts) : []),
@@ -462,6 +459,35 @@ export function parseSemgrepResults(
     return renderSemgrepCoverageWarn(warnings, findingLines, notes, startMs, messages);
   }
   return renderSemgrepPass(warnings, findingLines, startMs, messages, notes);
+}
+
+/**
+ * Why this scan produced nothing a verdict can rest on, or null when it produced one.
+ *
+ * Split out of `parseSemgrepResults` to keep that function's branching to the verdict
+ * itself: three consecutive early-outs inline pushed it past the complexity ratchet,
+ * and each of them answers the same question ("is there anything to judge?"), so they
+ * read better as one answer than as three escapes.
+ *
+ * @param results findings parsed from the run
+ * @param errorCount entries in semgrep's `errors` array
+ * @param state how far the scan's coverage lets the verdict go
+ * @param exitCode the tool's exit code
+ * @returns the SKIP verdict, or null when the run can be judged
+ */
+function unjudgeableSkip(
+  results: SemgrepFinding[],
+  errorCount: number,
+  state: CoverageState,
+  exitCode: number,
+  ctx: SkipContext,
+): GateOutput | null {
+  if (results.length === 0 && exitCode !== 0) return nothingToJudge(errorCount, 0, ctx);
+  if (state.kind === 'unmeasurable') return nothingToJudge(errorCount, results.length, ctx);
+  if (state.kind === 'partial' && state.overThreshold && results.length === 0) {
+    return nothingToJudge(errorCount, 0, ctx);
+  }
+  return null;
 }
 
 /**
