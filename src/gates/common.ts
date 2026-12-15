@@ -265,8 +265,22 @@ const PS_DSC_PATTERN = /\.configuration\.ps1$|\.mof$/;
  * @param files repository-relative paths
  * @returns the subset lizard should analyse
  */
+/**
+ * Whether lizard should grade this path: right extension AND project-owned.
+ *
+ * The two halves are separate facts -- "can lizard parse it" and "did we write it" --
+ * and keeping them as one predicate stops `filterSourceFiles` from growing a branch
+ * every time another reason to skip a file appears.
+ *
+ * @param filePath repository-relative path
+ * @returns true when the file belongs in lizard's population
+ */
+function isGradableSource(filePath: string): boolean {
+  return LIZARD_EXTENSIONS.test(filePath) && isProjectFile(filePath);
+}
+
 export function filterSourceFiles(files: string[]): string[] {
-  return files.filter(f => LIZARD_EXTENSIONS.test(f) && isProjectFile(f));
+  return files.filter(isGradableSource);
 }
 
 export function filterSemgrepFiles(files: string[]): string[] {

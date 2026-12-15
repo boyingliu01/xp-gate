@@ -262,16 +262,31 @@ interface PairingIndex {
   testBasenames: Map<string, string[]>;
 }
 
+/**
+ * Group paths by their lower-cased basename without extension.
+ *
+ * Lower-cased because .NET and Java name the test file after the type it covers, and a
+ * case mismatch is not a different test. Split out of `buildPairingIndex` so that
+ * function stays a two-line assembly instead of carrying the bucketing loop too.
+ *
+ * @param allFiles scanned paths
+ * @returns basename -> paths carrying it
+ */
+function groupByTestBasename(allFiles: string[]): Map<string, string[]> {
+  const grouped = new Map<string, string[]>();
+  for (const file of allFiles) {
+    const key = path.basename(file, path.extname(file)).toLowerCase();
+    const bucket = grouped.get(key);
+    if (bucket) bucket.push(file);
+    else grouped.set(key, [file]);
+  }
+  return grouped;
+}
+
 /** Build the index from the scanned paths. */
 function buildPairingIndex(allFiles: string[]): PairingIndex {
   const paths = new Set(allFiles.map((f) => path.join('src', f)));
-  const testBasenames = new Map<string, string[]>();
-  for (const file of allFiles) {
-    const key = path.basename(file, path.extname(file)).toLowerCase();
-    const bucket = testBasenames.get(key);
-    if (bucket) bucket.push(file);
-    else testBasenames.set(key, [file]);
-  }
+  const testBasenames = groupByTestBasename(allFiles);
   return { paths, testBasenames };
 }
 
