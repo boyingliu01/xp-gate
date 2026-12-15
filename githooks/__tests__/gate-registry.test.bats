@@ -67,10 +67,16 @@ setup() {
 }
 
 @test "every gate script file the registry names actually exists" {
+  # AC-GATEID-002-02 accepts an impl under githooks/ OR githooks/lib/; the JS
+  # cross-surface test has always checked both. This case checked only the first,
+  # so T -- whose deciding file is githooks/lib/stage-split.sh -- read as missing
+  # here while the contract test called it present. Two readers of one registry
+  # must agree about where an impl may live.
   local impl missing=""
   while IFS= read -r impl; do
     [ -n "$impl" ] || continue
-    [ -f "$REPO_ROOT/githooks/$impl" ] || missing="$missing $impl"
+    [ -f "$REPO_ROOT/githooks/$impl" ] || [ -f "$REPO_ROOT/githooks/lib/$impl" ] \
+      || missing="$missing $impl"
   done < <(gate_all_impls)
   [ -z "$missing" ] || {
     echo "gate script(s) named in the registry but absent on disk:$missing"

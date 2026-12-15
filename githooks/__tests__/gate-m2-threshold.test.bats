@@ -68,6 +68,13 @@ MOCK
   # same pattern as the line above, so each is asserted.
   cp "$SOURCE_GITHOOKS/lib/gate-status.sh" .git/hooks/lib/gate-status.sh
   cp "$SOURCE_GITHOOKS/lib/stage-split.sh" .git/hooks/lib/stage-split.sh
+  # stage-split.sh runs the suite through `xp_gate_without_git_context` (#949), a
+  # helper that lives in lib/git-context.sh and is sourced lazily when absent.
+  # Without the copy the lazily-sourced function is undefined, `npm run test:coverage`
+  # returns 127, and Gate T reports "full suite failed" for a suite that measured
+  # 100%. Measured: all 9 cases red with the helper missing, 100% coverage restored
+  # by this one copy.
+  cp "$SOURCE_GITHOOKS/lib/git-context.sh" .git/hooks/lib/git-context.sh
   # adapter-common.sh is sourced by pre-push at Gate M
   cp "$SOURCE_GITHOOKS/adapter-common.sh" .git/hooks/adapter-common.sh 2>/dev/null || true
   cp "$SOURCE_GITHOOKS/hook-module-resolution.sh" .git/hooks/hook-module-resolution.sh 2>/dev/null || true

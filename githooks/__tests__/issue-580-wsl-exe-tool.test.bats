@@ -212,7 +212,12 @@ in_lib() {
   "
   [ "$status" -eq 0 ]
   [[ "$output" == *"RESOLVED="* ]] || { echo "node must resolve, got: $output"; return 1; }
-  [[ "$output" == *"RAN=v24.19.0"* ]] || { echo "the resolved path must be executable, got: $output"; return 1; }
+  # The claim is "the resolved path actually RUNS" -- not "it is a particular
+  # Node version". Hard-coding v24.19.0 failed on any machine with a different
+  # Node (measured: v24.22.3 here), which says nothing about resolve_tool_path.
+  # Assert the shape of a version banner instead.
+  [[ "$output" =~ RAN=v[0-9]+\.[0-9]+\.[0-9]+ ]] \
+    || { echo "the resolved path must be executable, got: $output"; return 1; }
 }
 
 # ---------------------------------------------------------------------------

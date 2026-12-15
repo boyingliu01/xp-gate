@@ -78,7 +78,17 @@ git config user.name meta-gate
 # 2026-12-09 14:00, 83 commits ungated). Nothing below commits, so nothing needs
 # to skip a hook chain.
 git add -A
-git -c user.email=meta-gate@example.com -c user.name=meta-gate commit -qm "fixture baseline" >/dev/null
+# The baseline commit must not run the host gate chain: this fixture supplies no
+# architecture config, so Gate 6 would block it and the setup would fail before
+# the behaviour under test is reached (measured: "ARCHITECTURE CONFIG MISSING -
+# COMMIT BLOCKED", with any machine that has xp-gate hooks installed).
+#
+# `-c core.hooksPath=/dev/null` scopes the override to THIS one command, which is
+# the point the comment above makes: the hazard was the unscoped `git config`
+# form persisting a setting into whatever repository the CWD was in. A per-command
+# `-c` cannot leave anything behind.
+git -c user.email=meta-gate@example.com -c user.name=meta-gate \
+    -c core.hooksPath=/dev/null commit -qm "fixture baseline" >/dev/null
 
 # The change under test: a TEST FILE ONLY. That is what sets PARTIAL_TEST_RUN --
 # Gate 5 runs just the touched tests, and coverage therefore describes a subset.
