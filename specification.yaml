@@ -10084,3 +10084,20 @@ specification:
           criteria: 既有的测试文件过滤仍识别 mjs（反向判据）
           test_type: integration
 
+    # ============================================================
+    # REQ-974: legacy Java 臂必须区分「发现违规」与「工具失败」，并支持逃生阀
+    # ============================================================
+    - id: REQ-974
+      description: PMD 退出码 4（发现违规）不得被当成工具失败；XP_GATE_WC_JAVA_LINT 逃生阀必须对 legacy 臂生效（issue #974）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-974-01
+          criteria: run_legacy_analysis 读取 XP_GATE_WC_JAVA_LINT（逃生阀可达）
+          test_type: integration
+        - id: AC-974-02
+          criteria: rc=4 被识别为「有发现」，127/2 仍为工具失败；两个臂实际调用该判定
+          test_type: integration
+        - id: AC-974-03
+          criteria: 工具缺失路径仍存在（反向判据，不得变成永不失败）
+          test_type: integration
+

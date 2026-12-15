@@ -490,6 +490,19 @@ run_legacy_analysis() {
   # violation report is long and could carry these words inside quoted source,
   # a stack trace or a documentation string. Reading the whole file would let
   # such a report be misread as a broken engine and suppress a genuine finding.
+  # Is this exit code "the tool ran and reported findings"?
+  #
+  # PMD 7 exits 4 when it found violations (measured: "Found 1195 violations. rc=4").
+  # Treating that like a tool failure is what made every Java repository with
+  # pre-existing findings block on every change (#974). rc=1/2/127 mean the tool
+  # could not run, and those stay failures -- this widens the arm, not empties it.
+  #
+  # @param $1 the tool's exit code
+  # @returns 0 when the code means "findings were reported"
+  _legacy_findings_rc() {
+    [ "${1:-0}" -eq 4 ]
+  }
+
   _legacy_jvm_missing() {
     head -n 5 "$1" 2>/dev/null |
       grep -qiE 'java: not found|no java executable|No java executable found'
@@ -510,7 +523,7 @@ run_legacy_analysis() {
       lint_tools=$((lint_tools - 1))
       _legacy_unable checkstyle
     elif [ "$rc" -ne 0 ]; then
-      worst=1
+      _legacy_findings_rc "$rc" || worst=1
     fi
   fi
 
@@ -528,7 +541,7 @@ run_legacy_analysis() {
       lint_tools=$((lint_tools - 1))
       _legacy_unable pmd
     elif [ "$rc" -ne 0 ]; then
-      worst=1
+      _legacy_findings_rc "$rc" || worst=1
     fi
   fi
   rm -f "$out_file"
@@ -561,6 +574,14 @@ run_legacy_analysis() {
   [ "$rc" -ne 0 ] && worst=1
 
   if [ "$worst" -ne 0 ]; then
+    # #974: the documented escape valve must reach this arm. It lives inside the
+    # wc-java-lint branch, so the repositories on THIS arm -- the ones without
+    # wc-java-lint -- could not use it, and their only way out was --no-verify.
+    if [ "${XP_GATE_WC_JAVA_LINT:-}" = "report" ]; then
+      echo "  ⚠️  legacy Java violations downgraded to WARN (XP_GATE_WC_JAVA_LINT=report)"
+      _XP_JAVA_LEGACY_WARN=1
+      return 3
+    fi
     echo "  ❌ legacy Java analysis found violations"
     return 1
   fi
