@@ -10109,4 +10109,10 @@ specification:
         - id: AC-974-06
           criteria: 无排除配置的仓库照常运行（配置缺失不是错误）
           test_type: integration
+        - id: AC-974-07
+          criteria: Gate 6 消费 DOCS_ONLY_COMMIT 短路（与 Gate 2 同）
+          test_type: integration
+        - id: AC-974-08
+          criteria: 短路记录为 SKIP 而非静默通过（反向判据）
+          test_type: integration
 
