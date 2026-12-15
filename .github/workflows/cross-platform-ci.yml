@@ -216,7 +216,7 @@ jobs:
         run: |
           (cd plugins/dsh && npm install --no-audit --no-fund && npm run build)
 
-      - name: Verify tarball size < 2MB
+      - name: Verify tarball size < 5MB
         working-directory: src/npm-package
         run: |
           # npm 9/10 emit `pack --json` as a single OBJECT; npm 11 emits an ARRAY.
@@ -231,11 +231,17 @@ jobs:
             exit 1
           fi
           echo "Tarball size: $SIZE bytes"
-          if [ "$SIZE" -ge 2097152 ]; then
-            echo "FAIL: tarball >= 2MB ($SIZE bytes)"
+          # 5 MiB, not 2: see the rationale in npm-publish.yml. Briefly, 0.41.140
+          # shipped at 2,096,068 bytes against a 2,097,152-byte ceiling, so the budget
+          # was already spent and any routine edit to a bundled file tripped it. This
+          # guard is duplicated here, so it has to move with that one -- two guards for
+          # one fact must not disagree about the fact.
+          LIMIT=5242880
+          if [ "$SIZE" -ge "$LIMIT" ]; then
+            echo "FAIL: tarball >= $LIMIT bytes ($SIZE bytes). Check for node_modules or build output."
             exit 1
           fi
-          echo "PASS: tarball < 2MB ($SIZE bytes)"
+          echo "PASS: tarball under 5 MiB ($SIZE bytes, headroom $((LIMIT - SIZE)))"
         shell: bash
 
   # AC-WIN-005: Windows Git Bash hook syntax check (+ detect_os_env validation)
