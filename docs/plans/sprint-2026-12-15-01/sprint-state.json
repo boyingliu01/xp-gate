@@ -1,0 +1,57 @@
+{
+  "_schema_version": 1,
+  "evidence_schema_version": 2,
+  "id": "sprint-20261215-89",
+  "task_description": "三场景门禁模型（S1 scopes 声明 → S2 上下文抽取 → S3 CLI 全量接线）+ #970：check --all 真正全量执行",
+  "phase": 5,
+  "status": "in_progress",
+  "started_at": "2026-12-15T01:36:55.032Z",
+  "phase_history": [
+    {
+      "phase": 1,
+      "name": "PREP",
+      "status": "completed",
+      "started_at": "2026-12-15T01:36:55.032Z",
+      "completed_at": "2026-12-15T01:37:16.615Z",
+      "duration_seconds": 22
+    },
+    {
+      "phase": 2,
+      "phase_name": "DESIGN",
+      "status": "completed",
+      "started_at": "2026-12-15T01:45:27.908Z",
+      "completed_at": "2026-12-15T02:16:00.332Z",
+      "duration_seconds": 1832
+    },
+    {
+      "phase": 3,
+      "phase_name": "BUILD",
+      "status": "completed",
+      "started_at": "2026-12-15T02:15:49.619Z",
+      "completed_at": "2026-12-15T02:16:05.106Z",
+      "duration_seconds": 15
+    },
+    {
+      "phase": 4,
+      "phase_name": "VERIFY",
+      "status": "completed",
+      "started_at": "2026-12-15T02:16:05.947Z",
+      "completed_at": "2026-12-15T02:17:06.140Z",
+      "duration_seconds": 60
+    },
+    {
+      "phase": 5,
+      "phase_name": "SHIP",
+      "status": "completed",
+      "started_at": "2026-12-15T04:06:12.004Z",
+      "completed_at": "2026-12-15T04:06:12.005Z",
+      "duration_seconds": 0
+    }
+  ],
+  "isolation": {
+    "worktree_path": "/home/bull/xp-gate/.worktrees/sprint-20261215-gate-scope",
+    "branch": "sprint/2026-12-15-01"
+  },
+  "outputs": {},
+  "metrics": {}
+}
