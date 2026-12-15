@@ -243,13 +243,20 @@ LAYER_COUNT=$(printf '%s\n' "$LAYER_TSV" | grep -c . || true)
 #
 # Fallback to find for non-git fixtures (the BATS suite uses bare temp dirs).
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  # #972: the list must name every language the scanner can read. A language whose
+  # files are absent here is not "skipped" -- it is indistinguishable from a language
+  # with nothing to check, and the verdict says `layers_checked`. Measured on a pure
+  # Python repository: 1 of 28 files classified, reported as "verified".
   FILE_LIST=$(git ls-files --cached --others --exclude-standard -- \
-      '*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' '*.cjs' '*.java' 2>/dev/null \
+      '*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' '*.cjs' '*.java' \
+      '*.py' '*.go' '*.cs' '*.kt' '*.kts' '*.rb' '*.php' '*.scala' 2>/dev/null \
     | grep -v '^\.layer-fixture' || true)
 else
   FILE_LIST=$(find "$LAYER_SCAN_ROOT" -type f \
     \( -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.jsx' \
-       -o -name '*.mjs' -o -name '*.cjs' -o -name '*.java' \) \
+       -o -name '*.mjs' -o -name '*.cjs' -o -name '*.java' \
+       -o -name '*.py' -o -name '*.go' -o -name '*.cs' -o -name '*.kt' \
+       -o -name '*.kts' -o -name '*.rb' -o -name '*.php' -o -name '*.scala' \) \
     -not -path '*/node_modules/*' -not -path '*/.git/*' \
     -not -path '*/dist/*' -not -path '*/coverage/*' \
     -not -path '*/.stryker-tmp/*' -not -path '*/.layer-fixture*' 2>/dev/null | sed 's|^\./||')
@@ -324,7 +331,35 @@ for _jf in $FILE_LIST; do
 done
 unset _jf _jd _jrel
 
-FINDINGS=$(XP_LAYER_TSV="$LAYER_TSV_FILE" XP_LAYER_STATS="$LAYER_STATS_FILE" XP_LAYER_JAVA="$LAYER_JAVA_INDEX" awk '
+# #972: Python imports name a MODULE, not a path, and both spellings exist:
+#     import application.app
+#     from application.app import thing
+# Dotted module -> repo-relative .py path, with the two shapes a project can take:
+#   - package-rooted:  application/app.py        (module "application.app")
+#   - src-layout:      src/application/app.py    (module "application.app")
+# Both keys are recorded and either may win, because the config names a LAYER by
+# path pattern and cannot say which layout the project uses.
+LAYER_PY_INDEX="${TMPDIR:-/tmp}/xp-layer-py.$$"
+: > "$LAYER_PY_INDEX"
+while IFS= read -r _pf; do
+  [ -n "$_pf" ] || continue
+  case "$_pf" in
+    *.py)
+      _prel="${_pf%.py}"
+      # __init__.py describes the package DIRECTORY, not a module of its own.
+      key=$(printf '%s' "$_prel" | sed -E 's#/__init__$##' | tr '/' '.')
+      printf '%s\t%s\n' "$key" "$_pf" >> "$LAYER_PY_INDEX"
+      printf '%s\t%s\n' "$_prel" "$_pf" >> "$LAYER_PY_INDEX"
+      case "$_prel" in
+        src/*) printf '%s\t%s\n' "${_prel#src/}" "$_pf" >> "$LAYER_PY_INDEX" ;;
+      esac
+      ;;
+  esac
+done <<PYLIST
+$FILE_LIST
+PYLIST
+
+FINDINGS=$(XP_LAYER_TSV="$LAYER_TSV_FILE" XP_LAYER_STATS="$LAYER_STATS_FILE" XP_LAYER_JAVA="$LAYER_JAVA_INDEX" XP_LAYER_PY="$LAYER_PY_INDEX" awk '
   BEGIN {
     # #943: dotted package name -> repo-relative .java path, built by the caller.
     while ((getline jrow < ENVIRON["XP_LAYER_JAVA"]) > 0) {
@@ -333,6 +368,15 @@ FINDINGS=$(XP_LAYER_TSV="$LAYER_TSV_FILE" XP_LAYER_STATS="$LAYER_STATS_FILE" XP_
       if (jf[1] != "" && jf[2] != "") javamap[jf[1]] = jf[2]
     }
     close(ENVIRON["XP_LAYER_JAVA"])
+    # #972: dotted PYTHON module -> repo-relative .py path. Same idea as the Java
+    # map, different vocabulary: a Python `import a.b` names a module, and the
+    # caller recorded both the package-rooted and src-layout spellings.
+    while ((getline prow < ENVIRON["XP_LAYER_PY"]) > 0) {
+      if (prow == "") continue
+      split(prow, pf, "\t")
+      if (pf[1] != "" && pf[2] != "") pymap[pf[1]] = pf[2]
+    }
+    close(ENVIRON["XP_LAYER_PY"])
     n = 0
     while ((getline row < ENVIRON["XP_LAYER_TSV"]) > 0) {
       if (row == "") continue
@@ -517,9 +561,53 @@ FINDINGS=$(XP_LAYER_TSV="$LAYER_TSV_FILE" XP_LAYER_STATS="$LAYER_STATS_FILE" XP_
     # was the missing one: the gate listed .java files but could not read a Java
     # import, so a forbidden cross-layer edge was reported as "0 violations" by a
     # gate that had classified 128 files (#943).
-    while (match(rest, /import[ \t]+(static[ \t]+)?[A-Za-z_][A-Za-z0-9_.]*[ \t]*;|from[ \t]+"[^"]+"|from[ \t]+\047[^\047]+\047|require\([ \t]*"[^"]+"[ \t]*\)|require\([ \t]*\047[^\047]+\047[ \t]*\)/)) {
+    # #972: Python adds two more spellings, and neither ends with a semicolon:
+    #     import a.b            from a.b import c
+    # The Java branch below requires `;`, so a Python line matched the generic
+    # `import` arm and then failed to resolve -- which is why a Python tree could
+    # be enumerated and still classify nothing.
+    while (match(rest, /import[ \t]+(static[ \t]+)?[A-Za-z_][A-Za-z0-9_.]*[ \t]*;|import[ \t]+[A-Za-z_][A-Za-z0-9_.]*(,?[ \t]+[A-Za-z_][A-Za-z0-9_.]*)*[ \t]*$|from[ \t]+[A-Za-z_][A-Za-z0-9_.]*[ \t]+import|from[ \t]+"[^"]+"|from[ \t]+\047[^\047]+\047|require\([ \t]*"[^"]+"[ \t]*\)|require\([ \t]*\047[^\047]+\047[ \t]*\)/)) {
       spec = substr(rest, RSTART, RLENGTH)
       rest = substr(rest, RSTART + RLENGTH)
+      # Python: `from a.b import c` -- keep the module, drop the imported names.
+      if (spec ~ /^from[ \t]+[A-Za-z_][A-Za-z0-9_.]*[ \t]+import/) {
+        _pm = spec
+        sub(/^from[ \t]+/, "", _pm)
+        sub(/[ \t]+import.*$/, "", _pm)
+        if (src == 0 || _pm == "") continue
+        _pt = (_pm in pymap) ? pymap[_pm] : ""
+        if (_pt == "") continue
+        _pd = layer_of_target(_pt)
+        if (_pd == 0 || _pd == src) continue
+        if (forbidden_hit(src, _pt, lname[_pd])) {
+          printf "%s\t%s\t%s\t%s\tforbidden\n", file, lname[src], lname[_pd], _pt
+          continue
+        }
+        if (allowed_ok(src, _pt, lname[_pd])) continue
+        printf "%s\t%s\t%s\t%s\tnot-allowed\n", file, lname[src], lname[_pd], _pt
+        continue
+      }
+      # Python: `import a.b` (optionally several, comma separated).
+      if (spec ~ /^import[ \t]/ && spec !~ /;[ \t]*$/) {
+        _ps = spec
+        sub(/^import[ \t]+/, "", _ps)
+        _pn = split(_ps, _pp, /,[ \t]*/)
+        for (_pi = 1; _pi <= _pn; _pi++) {
+          _pm = _pp[_pi]
+          gsub(/[ \t]+$/, "", _pm)
+          if (src == 0 || _pm == "") continue
+          _pt = (_pm in pymap) ? pymap[_pm] : ""
+          if (_pt == "") continue
+          _pd = layer_of_target(_pt)
+          if (_pd == 0 || _pd == src) continue
+          if (forbidden_hit(src, _pt, lname[_pd])) {
+            printf "%s\t%s\t%s\t%s\tforbidden\n", file, lname[src], lname[_pd], _pt
+          } else if (!allowed_ok(src, _pt, lname[_pd])) {
+            printf "%s\t%s\t%s\t%s\tnot-allowed\n", file, lname[src], lname[_pd], _pt
+          }
+        }
+        continue
+      }
       if (spec ~ /^import[ \t]/) {
         sub(/^import[ \t]+(static[ \t]+)?/, "", spec)
         sub(/[ \t]*;$/, "", spec)
@@ -589,6 +677,10 @@ rm -f "$LAYER_TSV_FILE"
 if [ -s "$LAYER_SCAN_ERR" ]; then
   _layers_say "   ⚠️  the scanner wrote to stderr — findings may be incomplete:"
   sed 's/^/      /' "$LAYER_SCAN_ERR" | head -3
+
+$FILE_LIST
+PYLIST
+
 fi
 
 if [ -s "$LAYER_STATS_FILE" ]; then

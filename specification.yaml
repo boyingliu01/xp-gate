@@ -10044,3 +10044,23 @@ specification:
           criteria: 无 adapter 的语言仍回退到覆盖率产物（#907 AC-907-10 保持成立）
           test_type: integration
 
+    # ============================================================
+    # REQ-972: 层检查器必须覆盖它能读的语言，并如实报告未覆盖的语言
+    # ============================================================
+    - id: REQ-972
+      description: Gate 6 的文件枚举必须包含 Python/Go/C#/Kotlin/Ruby/PHP/Scala，并解析 Python 的 import 与 from-import；未覆盖的语言不得报 layers_checked（issue #972）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-972-01
+          criteria: Python 源文件进入分层分类（纯 Python 仓库分类数等于源文件数）
+          test_type: integration
+        - id: AC-972-02
+          criteria: 跨层 Python import 被检出并阻断
+          test_type: integration
+        - id: AC-972-03
+          criteria: 汇总计数包含所有被扫描语言，不得只算原 TS/JS/Java 子集
+          test_type: integration
+        - id: AC-972-04
+          criteria: 纯 JS/TS 仓库行为不变（反向判据）
+          test_type: integration
+
