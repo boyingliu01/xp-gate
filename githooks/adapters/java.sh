@@ -499,6 +499,43 @@ run_legacy_analysis() {
   #
   # @param $1 the tool's exit code
   # @returns 0 when the code means "findings were reported"
+  # The repository's declared PMD exclusions, as `--exclude=` arguments.
+  #
+  # #974: a repository that already wrote `.wc-java-lint.yaml` with
+  # `check.exclude: [**/target/**, **/jmh_generated/**]` had those exclusions read by
+  # nothing on this arm -- the file appeared zero times in this adapter. Measured on
+  # one such repository: 1195 violations, 339 of them from
+  # `bench/target/generated-sources/.../jmh_generated/`, which an annotation processor
+  # writes and nobody can edit.
+  #
+  # `--exclude` takes globs, `--exclude-file-list` takes exact paths only (measured:
+  # a glob in the file left the count unchanged). Globs are what a config declares, so
+  # this passes `--exclude=` and lets pmd expand them.
+  #
+  # Prints one `--exclude=<pattern>` per line and nothing when there is no config or
+  # no exclusion list: a repository that never wrote one must keep working.
+  _legacy_pmd_exclude_args() {
+    local cfg=".wc-java-lint.yaml" pat
+    [ -f "$cfg" ] || return 0
+    # Parse `check:` -> `exclude:` entries. Deliberately narrow: this reads the one
+    # key the contract defines rather than pulling in a YAML parser for one list.
+    pat=$(awk '
+      /^check:/        { in_check=1; next }
+      /^[a-z]/         { in_check=0; in_exclude=0 }
+      in_check && /^[ \t]+exclude:/ { in_exclude=1; next }
+      in_exclude && /^[ \t]+-[ \t]+/ {
+        gsub(/^[ \t]+-[ \t]+/, ""); gsub(/["\047]/, ""); gsub(/^\s+|\s+$/, "")
+        if ($0 != "") print
+        next
+      }
+      in_exclude && /^[ \t]+[a-z]/ { in_exclude=0 }
+    ' "$cfg" 2>/dev/null || true)
+    [ -n "$pat" ] || return 0
+    printf '%s\n' "$pat" | while IFS= read -r _p; do
+      [ -n "$_p" ] && printf -- '--exclude=%s\n' "$_p"
+    done
+  }
+
   _legacy_findings_rc() {
     [ "${1:-0}" -eq 4 ]
   }
@@ -531,7 +568,11 @@ run_legacy_analysis() {
   if command -v pmd &>/dev/null; then
     lint_tools=$((lint_tools + 1))
     rc=0
-    pmd check -d . -R category/java/errorprone.xml >"$out_file" 2>&1 || rc=$?
+    # #974: pass the repository's own exclusions through to the engine. Scanning the
+    # whole tree (`-d .`) includes build output -- generated sources cannot be edited,
+    # and counting them as the project's violations makes the arm useless.
+    _pmd_excl=$(_legacy_pmd_exclude_args)
+    pmd check -d . -R category/java/errorprone.xml $_pmd_excl >"$out_file" 2>&1 || rc=$?
     # Show the findings the way the checkstyle arm does: a blocked commit must
     # say what it found, not only that it found something.
     sed -n '1,20p' "$out_file"

@@ -10100,4 +10100,13 @@ specification:
         - id: AC-974-03
           criteria: 工具缺失路径仍存在（反向判据，不得变成永不失败）
           test_type: integration
+        - id: AC-974-04
+          criteria: legacy 臂读取仓库 .wc-java-lint.yaml 的排除配置
+          test_type: integration
+        - id: AC-974-05
+          criteria: PMD 调用传入排除参数（反向判据：扫描仍进行）
+          test_type: integration
+        - id: AC-974-06
+          criteria: 无排除配置的仓库照常运行（配置缺失不是错误）
+          test_type: integration
 
