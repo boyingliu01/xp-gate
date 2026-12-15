@@ -85,6 +85,7 @@ DEPLOY_MODULE_FILES=(
   'lib/docs-only.sh'
   'lib/git-context.sh'
   'lib/gate-context.sh'
+  'lib/gate-entry-runner.sh'
   'lib/project-lang.sh'
   'lib/file-classifier.sh'
   'lib/require-lib.sh'
