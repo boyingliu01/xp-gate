@@ -254,6 +254,47 @@ function lizardArgvBudget(): number {
  * reads the whole run as "the tool found nothing" -- measured as a 1-second exit-0
  * `WARN - lizard produced no parsable results` on an 11,364-file repository.
  */
+/**
+ * What one lizard invocation contributed to the run.
+ *
+ * `chunk` is already newline-terminated: two batches concatenated without a separator
+ * would fuse the last row of one into the first row of the next, and the merged row
+ * parses as a single function -- the count silently loses a violation at every boundary
+ * (#967).
+ */
+interface BatchResult {
+  chunk: string;
+  truncated: boolean;
+  argvTooLong: boolean;
+  oversizedPath?: string;
+}
+
+/**
+ * Run one batch and describe its contribution.
+ *
+ * Split out of `runLizardCsv` so the loop body is a single call and the accumulation
+ * lives with the batch it describes. Five separate accumulators inline pushed the
+ * caller past the complexity ratchet; each of them is a fact about THIS batch.
+ *
+ * @param cmd the lizard binary or `npx`
+ * @param baseArgs flags that precede `--csv`
+ * @param batch the paths for this invocation
+ * @param cwd working directory
+ * @returns what the batch produced, including why it produced nothing
+ */
+function runLizardBatch(cmd: string, baseArgs: string[], batch: string[], cwd: string | undefined): BatchResult {
+  const result = runTool(cmd, [...baseArgs, '--csv', '-C', String(CCN_THRESHOLD), ...batch], { cwd });
+  const raw = result.stdout + result.stderr;
+  return {
+    chunk: raw && !raw.endsWith('\n') ? `${raw}\n` : raw,
+    truncated: result.truncated,
+    argvTooLong: result.argvTooLong,
+    // A path longer than the whole budget gets a batch of its own, so a one-path batch
+    // that hit E2BIG names its own culprit.
+    ...(result.argvTooLong && batch.length === 1 ? { oversizedPath: batch[0] } : {}),
+  };
+}
+
 export function runLizardCsv(
   cmd: string,
   baseArgs: string[],
@@ -265,20 +306,11 @@ export function runLizardCsv(
   let argvTooLong = false;
   let oversizedPath: string | undefined;
   for (const batch of planLizardBatches(files, lizardArgvBudget())) {
-    const result = runTool(cmd, [...baseArgs, '--csv', '-C', String(CCN_THRESHOLD), ...batch], { cwd });
-    if (result.argvTooLong) {
-      // A path longer than the whole budget gets a batch of its own, so the batch
-      // holding exactly one path is the culprit and can be named.
-      argvTooLong = true;
-      if (!oversizedPath && batch.length === 1) oversizedPath = batch[0];
-    }
-    const chunk = result.stdout + result.stderr;
-    // Terminate every batch so two CSVs cannot fuse into one line. Without this a
-    // batch whose output lacks a trailing newline joins its last row to the next
-    // batch's first one, and the merged row parses as a single function -- the
-    // count silently loses a violation at every boundary (#967).
-    if (chunk) chunks.push(chunk.endsWith('\n') ? chunk : `${chunk}\n`);
-    truncated = truncated || result.truncated;
+    const r = runLizardBatch(cmd, baseArgs, batch, cwd);
+    if (r.chunk) chunks.push(r.chunk);
+    truncated = truncated || r.truncated;
+    argvTooLong = argvTooLong || r.argvTooLong;
+    if (!oversizedPath && r.oversizedPath) oversizedPath = r.oversizedPath;
   }
   return { output: chunks.join(''), truncated, argvTooLong, oversizedPath };
 }
