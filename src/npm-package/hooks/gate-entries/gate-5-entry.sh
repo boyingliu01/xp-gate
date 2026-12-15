@@ -665,7 +665,8 @@ else
       # Check common test file patterns (language-specific)
       TEST_FOUND=false
       case "$ext" in
-        ts|tsx|js|jsx)
+        # #973: an .mjs source pairs with .mjs tests, like any other ESM module.
+        ts|tsx|js|jsx|mjs|cjs|mts|cts)
           patterns=(
             "${base}.test.${ext}"
             "${base}.spec.${ext}"
@@ -927,7 +928,13 @@ else
           CHANGED_TEST_FILE_COUNT=$(echo "$SELECTED_TEST_FILES" | grep -c '.' || true)
           
           # Also get changed source files (non-test) for related-test lookup
-          CHANGED_SRC_FILES=$(printf '%s\n' "${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM)}" | filter_project_paths | grep -E '\.(ts|tsx|js|jsx)$' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '__tests__' | grep -v '\.d\.ts$' | grep -v '__snapshots__' || true)
+          # #973: `.mjs`/`.cjs`/`.mts`/`.cts` are source too. Without them an ESM
+          # project (all-.mjs) had CHANGED_SRC_COUNT == 0 on every commit and took
+          # the "no test or source files changed" branch -- Gate 5 was
+          # indistinguishable from one that is not installed. Measured on a
+          # repository whose 25 sources are all .mjs: eleven commits that DID change
+          # source are recorded as no_code_files_changed.
+          CHANGED_SRC_FILES=$(printf '%s\n' "${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM)}" | filter_project_paths | grep -E '\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '__tests__' | grep -v '\.d\.ts$' | grep -v '__snapshots__' || true)
           # Nested plugin sub-projects are excluded from the root suite; their
           # sources must not drive root-vitest related-test lookup either (it
           # would resolve to plugin-local paths vitest cannot collect).

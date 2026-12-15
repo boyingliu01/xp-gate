@@ -10064,3 +10064,23 @@ specification:
           criteria: 纯 JS/TS 仓库行为不变（反向判据）
           test_type: integration
 
+    # ============================================================
+    # REQ-973: ESM/CJS 项目 (.mjs/.cjs/.mts/.cts) 不得被当作「无源码变更」
+    # ============================================================
+    - id: REQ-973
+      description: Gate 1/2/5/10 的源码与 lint 过滤必须包含 .mjs/.cjs/.mts/.cts；Gate 1 必须探测 eslint.config.mjs/.cjs（issue #973）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-973-01
+          criteria: Gate 5 的源码过滤识别 mjs/cjs/mts/cts
+          test_type: integration
+        - id: AC-973-02
+          criteria: 变更的 .mjs 源码被计为源码变更（不被当作 no_code_files_changed）
+          test_type: integration
+        - id: AC-973-03
+          criteria: Gate 1 能探测到 eslint.config.mjs
+          test_type: integration
+        - id: AC-973-04
+          criteria: 既有的测试文件过滤仍识别 mjs（反向判据）
+          test_type: integration
+

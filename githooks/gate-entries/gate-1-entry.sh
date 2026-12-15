@@ -83,7 +83,7 @@ if ! gate_enabled 1; then
   echo "⏭️  SKIPPED - Gate 1: Code quality (not selected by XP_GATE_ONLY_GATE)"
   GATE_1_STATUS="SKIP"
   GATE_1_DETAIL="not_selected"
-elif ! any_changed_files_match "\.(ts|tsx|js|jsx|py|go|java|kt|cpp|c|swift|m|mm|dart|sh|ps1|psm1|cs|csx|fs|vb|rs|php|rb|lua|pl)$" "\.ya?ml$" "\.json$" "Dockerfile" "\.tf$"; then
+elif ! any_changed_files_match "\.(ts|tsx|js|jsx|mjs|cjs|mts|cts|py|go|java|kt|cpp|c|swift|m|mm|dart|sh|ps1|psm1|cs|csx|fs|vb|rs|php|rb|lua|pl)$" "\.ya?ml$" "\.json$" "Dockerfile" "\.tf$"; then
   # #798: this branch did NOT run a lint check, so it must not report PASSED.
   # "No code files changed" is a SKIP: the same wording Gate 3 already uses
   # ("⏭️  SKIPPED - Complexity: no changed source files in this run"). Reporting
@@ -122,14 +122,18 @@ else
   for _ts_dir in "." "${PROJECT_SUBDIR:-}"; do
     [ -z "$_ts_dir" ] && continue
     if [ -f "$_ts_dir/tsconfig.json" ] || [ -f "$_ts_dir/biome.json" ] || [ -f "$_ts_dir/biome.jsonc" ] \
-       || [ -f "$_ts_dir/eslint.config.js" ] || [ -f "$_ts_dir/.eslintrc.json" ] \
+       || [ -f "$_ts_dir/eslint.config.js" ] || [ -f "$_ts_dir/eslint.config.mjs" ] \
+       || [ -f "$_ts_dir/eslint.config.cjs" ] || [ -f "$_ts_dir/.eslintrc.json" ] \
        || [ -f "$_ts_dir/.eslintrc.js" ] || [ -f "$_ts_dir/.eslintrc.cjs" ]; then
       TS_PROJECT_DIR="$_ts_dir"
       break
     fi
   done
   if [ -z "$TS_PROJECT_DIR" ]; then
-    _TSCONFIG_CAND=$(find . -maxdepth 2 \( -name tsconfig.json -o -name biome.json -o -name biome.jsonc -o -name eslint.config.js -o -name .eslintrc.json -o -name .eslintrc.js -o -name .eslintrc.cjs \) -not -path './.git/*' -not -path './node_modules/*' 2>/dev/null | head -1)
+    # #973: ESLint 9 ships flat config as .mjs for every ESM project, so a probe
+    # that only looks for eslint.config.js reports "no eslint configuration found"
+    # while the config sits in the repository root.
+    _TSCONFIG_CAND=$(find . -maxdepth 2 \( -name tsconfig.json -o -name biome.json -o -name biome.jsonc -o -name eslint.config.js -o -name eslint.config.mjs -o -name eslint.config.cjs -o -name .eslintrc.json -o -name .eslintrc.js -o -name .eslintrc.cjs \) -not -path './.git/*' -not -path './node_modules/*' 2>/dev/null | head -1)
     if [ -n "$_TSCONFIG_CAND" ]; then
       TS_PROJECT_DIR=$(dirname "$_TSCONFIG_CAND")
     fi
@@ -161,7 +165,9 @@ else
     if [ -f "$TS_PROJECT_DIR/.eslintrc.json" ] || [ -f "$TS_PROJECT_DIR/.eslintrc.js" ] || [ -f "$TS_PROJECT_DIR/.eslintrc.cjs" ] || [ -f "$TS_PROJECT_DIR/eslint.config.js" ]; then
       echo "Running ESLint linting..."
       # Filter to only TS/JS files - ESLint config ignores non-matching files
-      ESLINT_FILES=$(echo "$CHANGED_FILES" | grep -E '\.(ts|tsx|js|jsx)$' || true)
+      # #973: .mjs/.cjs are linted by ESLint too; without them an ESM project's
+      # changed files were filtered to nothing and eslint was never invoked.
+      ESLINT_FILES=$(echo "$CHANGED_FILES" | grep -E '\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$' || true)
       if [ -n "$ESLINT_FILES" ]; then
         # File paths from git are repo-root relative, so they are correct from
         # the root. Legacy .eslintrc.* configs are discovered by walking up from
@@ -372,7 +378,7 @@ else
     # so the ignore set Gate 2 already uses decides what counts as ours — one
     # notion of build output across the gates, overridable through the same
     # XP_GATE_JSCPD_DEFAULT_IGNORE switch.
-    TS_DEBUG_FILES=$(echo "$CHANGED_FILES" | grep -E '\.(ts|tsx|js|jsx)$' | {
+    TS_DEBUG_FILES=$(echo "$CHANGED_FILES" | grep -E '\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$' | {
       while IFS= read -r _df; do
         [ -n "$_df" ] || continue
         if ! jscpd_is_build_output "$_df"; then
