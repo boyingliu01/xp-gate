@@ -11,6 +11,7 @@ import {
 } from './common';
 import fs from 'fs';
 import path from 'path';
+import { buildOutputDirs } from './project-files';
 
 // ── Types ──
 
@@ -52,10 +53,18 @@ const PYTHON_MARKER_FILES = [
   '.python-version',
 ];
 
-/** Directories never worth walking when looking for a `.py` file. */
+/**
+ * Directories never worth walking when looking for a `.py` file.
+ *
+ * Build output and dependency trees come from the shared definition (#960), so this
+ * gate cannot grade a different population from the rest. The extras below are
+ * Python-and-VCS specific and do not belong in a list every language shares: virtual
+ * environments are installed dependencies in spirit, and `.git` is not a build product
+ * at all.
+ */
 const SIGNAL_SKIP_DIRS = new Set([
-  'node_modules', '.git', '.venv', 'venv', '__pycache__',
-  '.stryker-tmp', 'dist', 'build', '.tox', '.mypy_cache', '.pytest_cache',
+  ...buildOutputDirs(),
+  '.git', '.venv', 'venv', '.stryker-tmp',
 ]);
 
 const SIGNAL_MAX_DEPTH = 4;

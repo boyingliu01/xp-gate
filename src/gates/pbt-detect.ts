@@ -4,6 +4,7 @@
  */
 import fs from 'fs';
 import path from 'path';
+import { buildOutputDirs } from './project-files';
 
 // ── Types ──
 
@@ -40,8 +41,14 @@ const PBT_API_PATTERNS = [
 
 // ── Scanner ──
 
-/** Directories that never hold test sources worth scanning. */
-const SKIPPED_DIRS = new Set(['node_modules', '.git', 'dist']);
+/**
+ * Directories that never hold test sources worth scanning.
+ *
+ * Build output and dependency trees come from the shared definition (#960). This list
+ * used to name only node_modules/.git/dist, so a repository with a `build/` or
+ * `target/` tree had those scanned as if they were project test sources.
+ */
+const SKIPPED_DIRS = new Set([...buildOutputDirs(), '.git']);
 
 /**
  * Test-file suffixes recognised by the PBT scanner.

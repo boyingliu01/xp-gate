@@ -24,6 +24,7 @@ export interface GateOutput {
 // ── Process & tool primitives (split to common-process.ts for module size) ──
 
 import { runTool, type PowerShellInfo, type ToolResult } from './common-process';
+import { isProjectFile } from './project-files';
 
 export {
   type ToolAvailability,
@@ -253,8 +254,19 @@ const IAC_PATTERN = /\.(tf|yaml|yml)$|Dockerfile/;
 /** PowerShell DSC file patterns. */
 const PS_DSC_PATTERN = /\.configuration\.ps1$|\.mof$/;
 
+/**
+ * The source files lizard should grade: right extension AND project-owned (#960).
+ *
+ * The extension test alone graded every tracked file with a source extension, which on
+ * a repository that commits its dependencies meant 16,163 reported violations of which
+ * 22 belonged to the project. The ownership half is `isProjectFile`, imported rather
+ * than re-implemented -- see that module for the five definitions this replaced.
+ *
+ * @param files repository-relative paths
+ * @returns the subset lizard should analyse
+ */
 export function filterSourceFiles(files: string[]): string[] {
-  return files.filter(f => LIZARD_EXTENSIONS.test(f));
+  return files.filter(f => LIZARD_EXTENSIONS.test(f) && isProjectFile(f));
 }
 
 export function filterSemgrepFiles(files: string[]): string[] {

@@ -10004,3 +10004,26 @@ specification:
           criteria: 缺少依赖库时明确失败，而非静默降级（反向判据）
           test_type: integration
 
+    # ============================================================
+    # REQ-960: 「哪些文件算项目代码」只有一处定义
+    # ============================================================
+    - id: REQ-960
+      description: 依赖树与构建产物目录的排除规则由 src/gates/project-files.ts 单一定义，与 githooks/lib/jscpd-run.sh 保持一致；各门禁只能追加自己的例外，不得重述（issue #960）
+      priority: high
+      acceptance_criteria:
+        - id: AC-960-01
+          criteria: 依赖与构建产物目录下的路径不是项目文件
+          test_type: unit
+        - id: AC-960-02
+          criteria: 名字相似的项目目录仍被识别为项目文件（反向判据）
+          test_type: unit
+        - id: AC-960-03
+          criteria: TS 侧规则与 shell 侧 JSCPD_BUILD_OUTPUT_PATTERNS 的集合完全一致
+          test_type: unit
+        - id: AC-960-04
+          criteria: 被排除的规模被如实返回而非静默丢弃
+          test_type: unit
+        - id: AC-960-05
+          criteria: 无门禁重新自建排除清单（反向判据，防第五次分叉）
+          test_type: unit
+

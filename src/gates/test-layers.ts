@@ -6,6 +6,7 @@
  */
 import fs from 'fs';
 import path from 'path';
+import { buildOutputDirs } from './project-files';
 
 // ── Types ──
 
@@ -318,15 +319,10 @@ function findExpectedTest(
  * so a real source directory called e.g. `coverage-rules/` stays scanned.
  */
 const SKIPPED_DIRECTORIES = new Set([
-  'node_modules',
+  ...buildOutputDirs(),
+  // `.git` is version control, not build output: it belongs per-gate, not in a list
+  // every language shares.
   '.git',
-  'dist',
-  'coverage',
-  '__pycache__',
-  '.next',
-  '.turbo',
-  'build',
-  'out',
 ]);
 
 /**
