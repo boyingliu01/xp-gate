@@ -12,6 +12,11 @@ setup() {
   # #798: MIRROR_PATH_FILTER is still defined and consumed in Gate 0's body,
   # while the MIRROR_EXCLUDE consumer lives in Gate 6's. Both moved out of
   # pre-commit, so each assertion reads the entry that holds its subject.
+  # #970 S2: the list CONSTRUCTION moved into lib/gate-context.sh while the early
+  # exit that keys on it stayed in Gate 0. The block under test is therefore the
+  # concatenation of two files, and each assertion reads whichever one holds its
+  # subject instead of assuming a single host.
+  GATE_CONTEXT_LIB="$REPO_ROOT/githooks/lib/gate-context.sh"
   PRE_COMMIT_COPY="$REPO_ROOT/githooks/gate-entries/gate-0-entry.sh"
   GATE_6_ENTRY="$REPO_ROOT/githooks/gate-entries/gate-6-entry.sh"
   # /tmp (POSIX-style): a Windows drive-letter mktemp path trips the sandboxed
@@ -50,11 +55,17 @@ teardown() {
 # form silently truncated the block before the early exit, so AC-510-02/03 were
 # asserting against a fragment that could not contain what they test.
 changed_lists_block() {
+  # Construction: from the filter's definition through the docs-only verdict.
   awk '
     /^MIRROR_PATH_FILTER=/ { capturing = 1 }
+    capturing && /^}$/ { exit }
     capturing { print }
-    capturing && /No files changed\. Skipping gates\./ { seen_skip = 1 }
-    capturing && seen_skip && /^fi$/ { exit }
+  ' "$GATE_CONTEXT_LIB"
+  # Early exit: it stayed in Gate 0 because it returns from the gate.
+  awk '
+    /if \[ -z "\$RAW_CHANGED_FILES" \]/ { capturing = 1 }
+    capturing { print }
+    capturing && /^fi$/ { exit }
   ' "$PRE_COMMIT_COPY"
 }
 
@@ -81,7 +92,7 @@ run_changed_lists() {
 }
 
 @test "AC-510-01: the mirror prefix is defined exactly once in pre-commit" {
-  count=$(grep -c '^MIRROR_PATH_FILTER=' "$PRE_COMMIT_COPY")
+  count=$(grep -c '^MIRROR_PATH_FILTER=' "$GATE_CONTEXT_LIB")
   [ "$count" -eq 1 ]
 }
 
@@ -92,7 +103,7 @@ run_changed_lists() {
     return 1
   fi
   # ...and both consumers must reference the hoisted variable.
-  grep -q 'grep -v "$MIRROR_PATH_FILTER"' "$PRE_COMMIT_COPY"
+  grep -q 'grep -v "$MIRROR_PATH_FILTER"' "$GATE_CONTEXT_LIB"
   grep -q 'MIRROR_EXCLUDE="$MIRROR_PATH_FILTER"' "$GATE_6_ENTRY"
 }
 

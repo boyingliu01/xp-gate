@@ -46,9 +46,17 @@ build_context() {
   "
 }
 
+# `--no-verify` still runs the INSTALLED hook's bookkeeping when this repository has no
+# `core.hooksPath` override, and that hook writes `.xp-gate/bypass-audit.jsonl` into the
+# working tree. A blanket `git add -A` afterwards would stage that file and every
+# assertion about the change set would see it. Stage the fixture's own paths.
 stage_commit() {
   git add -A
   git commit -q --no-verify -m fixture
+  # The installed hook writes its bypass ledger into THIS repository. Remove it so
+  # the change set under test contains only the fixture's own files.
+  git rm -q --cached -r --ignore-unmatch .xp-gate >/dev/null 2>&1 || true
+  rm -rf .xp-gate
 }
 
 @test "AC-970-S2-01: the library builds the context without Gate 0 running" {

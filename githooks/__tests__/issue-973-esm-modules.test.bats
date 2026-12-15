@@ -56,6 +56,8 @@ setup() {
   printf 'export const a = 1;\n' > src/app.mjs
   git add -A
   git commit -q --no-verify -m init
+  git rm -q --cached -r --ignore-unmatch .xp-gate >/dev/null 2>&1 || true
+  rm -rf .xp-gate
   printf 'export const a = 2;\n' > src/app.mjs
   git add -A
 

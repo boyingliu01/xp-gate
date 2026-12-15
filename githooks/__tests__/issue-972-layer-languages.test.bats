@@ -59,6 +59,10 @@ layers:
 YAML
   git add -A
   git commit -q --no-verify -m fixture
+  # The installed hook writes its bypass ledger into THIS repository; drop it so the
+  # change set contains only the fixture's own files.
+  git rm -q --cached -r --ignore-unmatch .xp-gate >/dev/null 2>&1 || true
+  rm -rf .xp-gate
 }
 
 @test "AC-972-01: Python files are candidates for layer classification" {
@@ -87,6 +91,10 @@ layers:
 YAML
   git add -A
   git commit -q --no-verify -m fixture
+  # The installed hook writes its bypass ledger into THIS repository; drop it so the
+  # change set contains only the fixture's own files.
+  git rm -q --cached -r --ignore-unmatch .xp-gate >/dev/null 2>&1 || true
+  rm -rf .xp-gate
   run env XP_GATE_REPO_ROOT="$WORK" bash "$SCRIPT"
   [ "$status" -eq 0 ]
   # Three .py files exist. Reporting fewer means they were never candidates --
@@ -125,6 +133,10 @@ rules: []
 YAML
   git add -A
   git commit -q --no-verify -m fixture
+  # The installed hook writes its bypass ledger into THIS repository; drop it so the
+  # change set contains only the fixture's own files.
+  git rm -q --cached -r --ignore-unmatch .xp-gate >/dev/null 2>&1 || true
+  rm -rf .xp-gate
   run env XP_GATE_REPO_ROOT="$WORK" bash "$SCRIPT"
   # Both files are in the same declared layer, so there is nothing to violate --
   # but the summary still has to account for every scanned source file.
@@ -151,6 +163,10 @@ rules: []
 YAML
   git add -A
   git commit -q --no-verify -m fixture
+  # The installed hook writes its bypass ledger into THIS repository; drop it so the
+  # change set contains only the fixture's own files.
+  git rm -q --cached -r --ignore-unmatch .xp-gate >/dev/null 2>&1 || true
+  rm -rf .xp-gate
   run env XP_GATE_REPO_ROOT="$WORK" bash "$SCRIPT"
   [ "$status" -eq 0 ]
   [[ "$output" == *"layers_checked"* ]]

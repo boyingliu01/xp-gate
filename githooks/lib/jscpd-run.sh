@@ -160,12 +160,19 @@ jscpd_is_default_ignored() {
 # caller edit this one.
 filter_project_paths() {
   local _fp
-  while IFS= read -r _fp || [ -n "$_fp" ]; do
-    [ -n "$_fp" ] || continue
-    if ! jscpd_is_build_output "$_fp"; then
-      printf '%s\n' "$_fp"
-    fi
-  done
+  # The caller may close the pipe early (`| filter_project_paths | head -1`), and a
+  # printf into a closed pipe reports "write error: Broken pipe" on stderr. That is
+  # not a failure of this filter -- the consumer simply stopped reading -- but bats'
+  # `run` merges stderr into the output, so a normal early-close read as a broken
+  # helper. Suppress just that write error; every other diagnostic still lands.
+  {
+    while IFS= read -r _fp || [ -n "$_fp" ]; do
+      [ -n "$_fp" ] || continue
+      if ! jscpd_is_build_output "$_fp"; then
+        printf '%s\n' "$_fp"
+      fi
+    done
+  } 2>/dev/null
   return 0
 }
 

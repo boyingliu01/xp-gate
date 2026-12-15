@@ -28,7 +28,12 @@
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   LIB="$REPO_ROOT/githooks/lib/jscpd-run.sh"
-  HOOK="$REPO_ROOT/githooks/gate-entries/gate-0-entry.sh"
+  # #970 S2: the change-set construction moved out of Gate 0 into a library, so the
+  # filter's home is gate-context.sh. The GUARD is unchanged -- the filter must still
+  # be applied where the list is BUILT, not merely be available somewhere -- so this
+  # points at whichever file owns that construction now, and Gate 0 must still call it.
+  HOOK="$REPO_ROOT/githooks/lib/gate-context.sh"
+  GATE0="$REPO_ROOT/githooks/gate-entries/gate-0-entry.sh"
 }
 
 teardown() {
@@ -207,6 +212,10 @@ dist/c.js')"
 }
 
 @test "AC-649-05b: the three exemptions must NOT acquire the filter" {
+  # These assertions are about Gate 0's own lines -- the RAW assignment and the
+  # early exit that keys on it -- which stayed in the gate when #970 S2 moved the
+  # list CONSTRUCTION into gate-context.sh.
+  HOOK="$GATE0"
   # The mirror image of AC-649-05. Filtering is the right default everywhere
   # else, which makes "just add the helper here too" a very natural-looking
   # edit -- and on these three it is wrong:
