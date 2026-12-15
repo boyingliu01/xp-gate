@@ -29,9 +29,16 @@ const { GATE_REGISTRY } = gateRunner;
 /** Original registry contents, restored after every test. */
 let ORIGINAL_REGISTRY;
 
-// Gate ids the CLI's `check --all` path should never treat as "passed" without
-// saying so. The five real preCommitOnly ids from the shipped registry.
-const PRECOMMIT_ONLY = ['0', '1', '5', '10', '11'];
+// Gate ids whose `preCommitOnly` entry has NO runnable body.
+//
+// #970 S3 changed what a preCommitOnly gate means for `--all`: it is no longer
+// "unreachable, so print SKIPPED", it is "try the gate body, and report SKIPPED
+// when there is none". So the ids below must be ones that genuinely have no
+// githooks/gate-entries/gate-<id>-entry.sh, or the stub would RUN and the case
+// would measure the new path instead of the skip accounting it exists for.
+//
+// These are the numbers 90-94: not registered anywhere, and no entry file.
+const PRECOMMIT_ONLY = ['90', '91', '92', '93', '94'];
 
 /**
  * Swap every key in GATE_REGISTRY for the supplied object's keys.
@@ -140,8 +147,8 @@ describe('check --all skip accounting', () => {
     // Anti-vacuity: the tally must not have been made honest by making it
     // never fail. One failing gate among skips and passes fails the run.
     cleanup = installGates([
-      { id: '0', preCommitOnly: true },
-      { id: '1', preCommitOnly: true },
+      { id: '90', preCommitOnly: true },
+      { id: '91', preCommitOnly: true },
       { id: '2', code: 0 },
       { id: '3', code: 1 },
     ]);

@@ -1478,6 +1478,58 @@ function getAllGates() {
  * with nothing to analyse) already coerce the sentinel explicitly; making the
  * coercion visible at each call site is the point, not an inconvenience.
  */
+/**
+ * Run a gate whose body lives in `githooks/gate-entries/gate-<id>-entry.sh`.
+ *
+ * Nine gates were unreachable from the CLI: `0 1 5 9 11 12 12b 12c 13`. Each was
+ * registered `preCommitOnly` with the reason "needs the changed-file set, which
+ * exists only during git commit" -- and that is still true of the HOOK path,
+ * where `runGate` refuses them by design.
+ *
+ * #970 S2 removed the obstacle: the change set is built by lib/gate-context.sh,
+ * which any process can call. What was missing is this caller -- nothing outside
+ * the hook could reach a gate body at all.
+ *
+ * The body is sourced and invoked by githooks/lib/gate-entry-runner.sh, which
+ * also supplies the five preamble helpers the hook defines (gate_start_ms,
+ * gate_enabled, gate_selection_active, record_gate_audit,
+ * any_changed_files_match). Its exit code IS the verdict.
+ *
+ * @param {string} gateId gate number or key (e.g. '1', '12b')
+ * @param {string} targetPath project directory
+ * @returns {number} 0 on pass, non-zero on failure, GATE_NOT_RUN when no body exists
+ */
+function runBashGate(gateId, targetPath) {
+  const cwd = targetPath ? path.resolve(targetPath) : process.cwd();
+  const runner = firstExisting([
+    path.join(cwd, 'githooks', 'lib', 'gate-entry-runner.sh'),
+    path.join(__dirname, '..', 'hooks', 'lib', 'gate-entry-runner.sh'),
+    path.join(os.homedir(), '.config', 'xp-gate', 'hooks', 'lib', 'gate-entry-runner.sh'),
+  ]);
+  if (!runner) {
+    console.log(`⏭️  Gate ${gateId} did not run: gate-entry-runner.sh not found`);
+    return GATE_NOT_RUN;
+  }
+  const bashCommand = resolveBashForGates();
+  if (!bashCommand) {
+    console.log('⚠️  This gate requires bash to run shell scripts.');
+    return GATE_NOT_RUN;
+  }
+  const ret = spawnSync(
+    bashCommand,
+    ['--noprofile', '--norc', '-c',
+      '. "$1"; xp_gate_run_gate_entry "$2" "$3"', 'xp-gate', runner, String(gateId), cwd],
+    { stdio: 'inherit', cwd }
+  );
+  if (ret.status === null) return GATE_NOT_RUN;
+  // The runner returns 2 when the gate has no body. That is "did not run", not
+  // "failed": the caller's tally must count it as a skip, the same way a gate
+  // with no TS module and no bash fallback is counted. Returning 2 would file a
+  // gate that never existed as a FAILED gate.
+  if (ret.status === 2) return GATE_NOT_RUN;
+  return ret.status;
+}
+
 function reportPreCommitOnly(gateId, gate) {
   console.log(`━━━ Gate ${gateId}: ${gate.name} ━━━`);
   console.log(`⏭️  SKIPPED - ${gate.reason}`);
@@ -1542,7 +1594,8 @@ async function invokeGateHandler(gateId, gate, targetPath, opts) {
   }
 }
 
-module.exports = { writeAllModeFileList, removeFileList, buildFileSourceLines, firstExisting, resolveBashForGates,
+module.exports = {
+  runBashGate, writeAllModeFileList, removeFileList, buildFileSourceLines, firstExisting, resolveBashForGates,
   findConsumerGateVariant, GATE_REGISTRY, GATE_NOT_RUN, classifyJscpdRun, runJscpd, resolveGateImplementation, getGateInfo, getAllGates, runGate, resolveAlias, getAliases, runGateAdapter, findTsGateEntry, resolveGateScript, resolveTsxInvocation, findTsxCli, findJscpdEntry, buildJscpdArgs, JSCPD_THRESHOLD, buildGlobalPrefixes, SOURCE_FILE_EXTENSIONS, resolveAllModeChangedFiles, describeEmptyChangedFiles, describeChangedFilesScope,
   // AC-670-03 asserts the --all preamble END-TO-END: that an all-mode run hands
   // the security gates a non-empty file population sourced from the list file and

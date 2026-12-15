@@ -300,18 +300,26 @@ function tallyGateCodes(codes, preSkipped = 0) {
  * @returns {Promise<number>} 0 when nothing failed, 1 otherwise
  */
 async function checkAllGates(target) {
-  const { getAllGates } = require('./gate-runner.js');
+  const { getAllGates, runBashGate, GATE_NOT_RUN } = require('./gate-runner.js');
   const allGates = getAllGates();
   const invokableGates = allGates.filter(g => !g.preCommitOnly);
-  const skippedGates = allGates.filter(g => g.preCommitOnly);
+  const preCommitOnly = allGates.filter(g => g.preCommitOnly);
 
-  for (const gate of skippedGates) {
+  // #970 S3: a `preCommitOnly` gate is UNREACHABLE by `xp-gate check <id>` — that
+  // stays true, and `runGate` still refuses it. `--all` is a different question:
+  // its whole purpose is "run everything that can be run", and #970 S2 put the
+  // change set in a library any process can call. So --all reaches these bodies
+  // through runBashGate instead of listing them as skipped.
+  //
+  // A gate whose body cannot be found still reports GATE_NOT_RUN, which the tally
+  // counts as a skip rather than a pass — the same rule as everywhere else.
+  const codes = [];
+  for (const gate of preCommitOnly) {
     console.log(`━━━ Gate ${gate.id}: ${gate.name} ━━━`);
-    console.log(`⏭️  SKIPPED (not invokable from the CLI) - ${gate.reason || 'runs during commit'}`);
+    codes.push(runBashGate(gate.id, target));
     console.log('');
   }
 
-  const codes = [];
   for (const gate of invokableGates) {
     // #589: `--all` means the whole tree. Passing the scope keeps the gates that
     // read CHANGED_FILES from scanning an empty diff and reporting SKIP — which
@@ -323,15 +331,16 @@ async function checkAllGates(target) {
   // #618: a gate that ran nothing (no TS module, no bash fallback) returns the
   // GATE_NOT_RUN sentinel. Counting it as passed put three gates that analysed
   // nothing inside "8 passed"; it is a skip, and the summary must say so.
-  const tally = tallyGateCodes(codes, skippedGates.length);
+  const tally = tallyGateCodes(codes, 0);
 
   console.log(`[xp-gate check --all] ${formatGateTally(tally)}`);
   if (tally.skipped > 0) {
-    // Name them: a bare count hides WHICH work did not happen, and the point of
-    // the fix is that the summary can no longer imply they ran.
+    // Name them: a bare count hides WHICH work did not happen. Since #970 S3 the
+    // pre-commit-only gates DO attempt a run here, so a skip now means the body
+    // could not be found or the gate declined to judge — not "runs during commit".
     console.log(
-      `[xp-gate check --all] not run from the CLI: ${skippedGates.map(g => g.id).join(', ')} ` +
-        '(pre-commit only; `git commit` runs them)'
+      `[xp-gate check --all] did not run: ${tally.skipped} gate(s) ` +
+        '(no gate body, or the gate declined to judge — see the lines above)'
     );
   }
   return tally.failed === 0 ? 0 : 1;
