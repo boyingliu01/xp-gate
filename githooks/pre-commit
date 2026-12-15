@@ -813,6 +813,9 @@ source_gate_lib "${AUDIT_SCRIPT_DIR}/lib/diff-coverage.sh"
 
 # Issue #477: Gate 2's jscpd config probe and outcome classification, same reason.
 source_gate_lib "${AUDIT_SCRIPT_DIR}/lib/jscpd-run.sh"
+# #970 S2: the change set / language set builder. Sourced AFTER its two
+# dependencies (docs-only.sh at 795, jscpd-run.sh above) because it calls into both.
+source_gate_lib "${AUDIT_SCRIPT_DIR}/lib/gate-context.sh"
 
 # Issue #476: Gate 11's sprint-gate.sh resolution chain and decision translation.
 source_gate_lib "${AUDIT_SCRIPT_DIR}/lib/sprint-gate-report.sh"

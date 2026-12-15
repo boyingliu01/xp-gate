@@ -9984,3 +9984,23 @@ specification:
           criteria: per-tree 调用点仍列出每个变更文件及其范围（空列表会让 diff 覆盖率虚假 100%）
           test_type: integration
 
+    # ============================================================
+    # REQ-970-S2: 链上下文由可调用的库建立，而非 Gate 0 内联
+    # ============================================================
+    - id: REQ-970-S2
+      description: CHANGED_FILES / RAW_CHANGED_FILES / DOCS_ONLY_COMMIT 由 lib/gate-context.sh 的 xp_gate_build_context 建立；Gate 0 改为调用；变量名与语义逐字不变（issue #970 S2）
+      priority: high
+      acceptance_criteria:
+        - id: AC-970-S2-01
+          criteria: 不经 Gate 0、在独立进程中即可建立上下文
+          test_type: integration
+        - id: AC-970-S2-02
+          criteria: build output 从 CHANGED_FILES 排除但保留在 RAW（golden 快照）
+          test_type: integration
+        - id: AC-970-S2-03
+          criteria: 纯文档变更集报告 DOCS=true（golden 快照）
+          test_type: integration
+        - id: AC-970-S2-04
+          criteria: 缺少依赖库时明确失败，而非静默降级（反向判据）
+          test_type: integration
+
