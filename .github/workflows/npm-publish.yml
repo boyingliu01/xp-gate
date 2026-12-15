@@ -194,10 +194,12 @@ jobs:
           echo "Version $NPM_VERSION is available on npm for @boyingliu01/dsh-plugin-xp-gate"
 
       - name: Build + bundle skills (prepack)
+        if: steps.check_dsh.outputs.skip != 'true'
         working-directory: plugins/dsh
         run: npm run build && node scripts/prepack.cjs
 
       - name: Verify tarball size
+        if: steps.check_dsh.outputs.skip != 'true'
         working-directory: plugins/dsh
         run: |
           SIZE=$(npm pack --dry-run --json 2>/dev/null | jq 'if type == "array" then .[0].size else .size end')
