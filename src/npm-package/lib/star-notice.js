@@ -72,6 +72,11 @@ function shouldShowNotice({ isTTY, env = {}, config = {}, now = Date.now() } = {
   if (env.NO_UPDATE_NOTIFIER) return false;
   if (env.XP_GATE_NO_NOTICE) return false;
 
+  // A state file that exists but cannot be parsed is NOT "never shown". Reading it
+  // as empty is what re-showed the notice under load after a truncated write. The
+  // module promises restraint, so an unreadable record counts as recently shown.
+  if (config.corrupt) return false;
+
   const notice = config.starNotice;
   if (!notice || typeof notice !== 'object') return true;
 
@@ -110,11 +115,25 @@ function configFileFor() {
  * @returns {object}
  */
 function readConfig(configFile = configFileFor()) {
+  let raw;
   try {
-    const parsed = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+    raw = fs.readFileSync(configFile, 'utf8');
+  } catch {
+    // No file: a first-ever run, and genuinely "nothing recorded".
+    return {};
+  }
+  try {
+    const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? parsed : {};
   } catch {
-    return {};
+    // The file EXISTS but cannot be parsed. Reporting this as `{}` would tell the
+    // caller "nothing was ever recorded", which is how a truncated write turned
+    // into a second notice. `corrupt` keeps the two apart; callers that do not
+    // read it still get an object, so this stays backward compatible.
+    //
+    // The notice treats a corrupt file as "shown recently" -- silence is the
+    // promise the module makes to the user, and re-showing is the louder failure.
+    return { corrupt: true };
   }
 }
 
@@ -126,11 +145,24 @@ function readConfig(configFile = configFileFor()) {
  * @returns {boolean} whether the write succeeded
  */
 function writeConfig(configFile, config) {
+  // Written to a sibling temp file and RENAMED into place. `writeFileSync` on the
+  // target truncates first, so a concurrent reader can open a zero-length or
+  // half-written file; `readConfig` then parses nothing and answers "no state",
+  // which re-shows the notice exactly once under load. A rename is atomic: the
+  // reader sees either the previous file or the new one.
+  const tmp = `${configFile}.${process.pid}.tmp`;
   try {
     fs.mkdirSync(require('path').dirname(configFile), { recursive: true });
-    fs.writeFileSync(configFile, `${JSON.stringify(config, null, 2)}\n`);
+    fs.writeFileSync(tmp, `${JSON.stringify(config, null, 2)}\n`);
+    fs.renameSync(tmp, configFile);
     return true;
   } catch {
+    // A failed write must not leave the temp file behind for the next reader.
+    try {
+      fs.rmSync(tmp, { force: true });
+    } catch {
+      // Nothing further to do: the caller already treats this as "not persisted".
+    }
     return false;
   }
 }
@@ -326,7 +358,13 @@ function cli(args = []) {
   return 0;
 }
 
+// Test seam for the write/read pair. `_test` rather than spreading them into the
+// public surface: they are implementation of "where is the state kept", not
+// something a caller should reach for.
+const _test = { readConfig, writeConfig };
+
 module.exports = {
+  _test,
   REPO_URL,
   NOTICE_TEXT,
   DAY_MS,

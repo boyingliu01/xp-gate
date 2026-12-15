@@ -201,13 +201,23 @@ describe('REQ-871 star notice is opt-in by context, never a nag', () => {
       });
     });
 
-    it('treats a corrupt config as empty rather than throwing', () => {
+    it('does not throw on a corrupt config, and does not read it as "never shown"', () => {
       fs.mkdirSync(path.dirname(configFile), { recursive: true });
       fs.writeFileSync(configFile, '{not json', 'utf8');
 
+      // The contract this case was written for: never throw at the user.
       expect(() => readConfig(configFile)).not.toThrow();
-      expect(readConfig(configFile)).toEqual({});
+      // ...but "could not parse" and "nothing recorded" are different facts, and
+      // reporting the first as the second is what re-showed the notice under load
+      // after a truncated write (see issue-871-config-atomic). The parser result
+      // now carries `corrupt`; callers that ignore it still get an object.
+      expect(readConfig(configFile).corrupt).toBe(true);
       expect(() => maybeShowStarNotice({ configFile, isTTY: true, env: {}, now: NOW, log: () => {} })).not.toThrow();
+      // And the notice stays silent: restraint is the promise, re-showing is the
+      // louder failure.
+      const lines = [];
+      maybeShowStarNotice({ configFile, isTTY: true, env: {}, now: NOW, log: (m) => lines.push(m) });
+      expect(lines.join('\n')).not.toContain('a star helps others find it');
     });
 
     it('preserves unrelated config keys when recording', () => {
