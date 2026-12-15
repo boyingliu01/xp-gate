@@ -308,9 +308,49 @@ function findExpectedTest(
   index: PairingIndex,
 ): string | null {
   const stem = path.basename(sourcePath, path.extname(sourcePath));
+  // Sibling paths win: they are path-exact, while a basename convention searches the
+  // whole tree. The two lookups are separate questions and read better apart.
+  return bySiblingPath(sourcePath, stem, convention, index)
+    ?? byTestBasename(stem, convention, index);
+}
+
+/**
+ * The sibling test file, when the language's convention places one beside the source.
+ *
+ * @param sourcePath src-prefixed source path
+ * @param stem filename without extension
+ * @param convention the language's convention
+ * @param index prebuilt lookups
+ * @returns the matching path, or null
+ */
+function bySiblingPath(
+  sourcePath: string,
+  stem: string,
+  convention: PairingConvention,
+  index: PairingIndex,
+): string | null {
   for (const candidate of convention.siblingPaths?.(sourcePath, stem) ?? []) {
     if (index.paths.has(candidate)) return candidate;
   }
+  return null;
+}
+
+/**
+ * The renamed test file, when the convention moves it into another directory.
+ *
+ * The lookup is case-insensitive because .NET and Java name a test after the type it
+ * covers, and a case mismatch is not a different test.
+ *
+ * @param stem filename without extension
+ * @param convention the language's convention
+ * @param index prebuilt lookups
+ * @returns the matching path, or null
+ */
+function byTestBasename(
+  stem: string,
+  convention: PairingConvention,
+  index: PairingIndex,
+): string | null {
   for (const name of convention.testBasenames?.(stem) ?? []) {
     const match = index.testBasenames.get(name.toLowerCase());
     if (match && match.length > 0) return match[0];

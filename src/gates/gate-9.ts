@@ -445,10 +445,32 @@ export function parseSemgrepResults(
   const unjudgeable = unjudgeableSkip(results, errors.length, state, exitCode, ctx);
   if (unjudgeable) return unjudgeable;
 
-  const notes = [
-    ...(coverage.ruleTimeouts > 0 ? timeoutNotes(coverage.ruleTimeouts) : []),
-    ...(state.kind === 'partial' ? coverageNotes(coverage, state.ratio) : []),
-  ];
+  return judgeableVerdict(results, coverage, state, startMs, messages);
+}
+
+/**
+ * The verdict for a scan that produced something to judge.
+ *
+ * Three outcomes and they are ordered: a blocking finding always blocks; otherwise a
+ * parse-failure share over the floor caps the verdict at WARN; otherwise it passes
+ * with the coverage caveats attached. Split from `parseSemgrepResults` so that function
+ * ends at "is there anything to judge?" and this one answers "then what?".
+ *
+ * @param results findings parsed from the run
+ * @param coverage how much of the tree the scan read
+ * @param state how far that coverage lets the verdict go
+ * @param startMs start of the gate run
+ * @param messages output buffer
+ * @returns the gate's verdict
+ */
+function judgeableVerdict(
+  results: SemgrepFinding[],
+  coverage: ScanCoverage,
+  state: CoverageState,
+  startMs: number,
+  messages: string[],
+): GateOutput {
+  const notes = coverageCaveats(coverage, state);
   const { blocking, warnings } = countBySeverity(results);
   const findingLines = findingDetailLines(results);
 
@@ -459,6 +481,22 @@ export function parseSemgrepResults(
     return renderSemgrepCoverageWarn(warnings, findingLines, notes, startMs, messages);
   }
   return renderSemgrepPass(warnings, findingLines, startMs, messages, notes);
+}
+
+/**
+ * The disclosure lines this scan owes the reader, in the order they matter.
+ *
+ * Rule-level timeouts come first because they cost the scan nothing, while a
+ * parse-failure share is the reason the verdict may be downgraded.
+ *
+ * @param coverage how much of the tree the scan read
+ * @param state how far that coverage lets the verdict go
+ * @returns the lines to append to whichever verdict is reached
+ */
+function coverageCaveats(coverage: ScanCoverage, state: CoverageState): string[] {
+  const timeouts = coverage.ruleTimeouts > 0 ? timeoutNotes(coverage.ruleTimeouts) : [];
+  const partial = state.kind === 'partial' ? coverageNotes(coverage, state.ratio) : [];
+  return [...timeouts, ...partial];
 }
 
 /**

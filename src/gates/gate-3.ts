@@ -301,18 +301,34 @@ export function runLizardCsv(
   files: string[],
   cwd: string | undefined
 ): { output: string; truncated: boolean; argvTooLong: boolean; oversizedPath?: string } {
-  const chunks: string[] = [];
-  let truncated = false;
-  let argvTooLong = false;
-  let oversizedPath: string | undefined;
-  for (const batch of planLizardBatches(files, lizardArgvBudget())) {
-    const r = runLizardBatch(cmd, baseArgs, batch, cwd);
-    if (r.chunk) chunks.push(r.chunk);
-    truncated = truncated || r.truncated;
-    argvTooLong = argvTooLong || r.argvTooLong;
-    if (!oversizedPath && r.oversizedPath) oversizedPath = r.oversizedPath;
-  }
-  return { output: chunks.join(''), truncated, argvTooLong, oversizedPath };
+  return planLizardBatches(files, lizardArgvBudget())
+    .map((batch) => runLizardBatch(cmd, baseArgs, batch, cwd))
+    .reduce(accumulateBatches, { output: '', truncated: false, argvTooLong: false });
+}
+
+/** What the accumulated run knows so far. */
+type RunTotals = { output: string; truncated: boolean; argvTooLong: boolean; oversizedPath?: string };
+
+/**
+ * Fold one batch's result into the running totals.
+ *
+ * A named reducer rather than four assignments in a loop body: each of those is a
+ * rule about combining batches ("any batch truncated means the run was truncated",
+ * "the first named oversized path wins"), and those rules are the interesting part.
+ *
+ * @param totals what the previous batches contributed
+ * @param batch what this batch contributed
+ * @returns the combined totals
+ */
+function accumulateBatches(totals: RunTotals, batch: BatchResult): RunTotals {
+  return {
+    output: totals.output + batch.chunk,
+    truncated: totals.truncated || batch.truncated,
+    argvTooLong: totals.argvTooLong || batch.argvTooLong,
+    ...(totals.oversizedPath ?? batch.oversizedPath
+      ? { oversizedPath: totals.oversizedPath ?? batch.oversizedPath }
+      : {}),
+  };
 }
 
 /**

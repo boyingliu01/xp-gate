@@ -53,31 +53,36 @@ function splitFileList(value: string): string[] {
  */
 export function parseFileArgument(value: string): string[] {
   const trimmed = value.trim();
-  if (trimmed.startsWith('@')) {
-    // #938: the list file is written one path PER LINE (lib/principles.js joins
-    // with '\n'), so newline is its separator. Splitting it on any whitespace cut
-    // `src copy/a.py` into `src` and `copy/a.py`; the first is a directory, the
-    // analyser refuses directories, and the whole gate exited 2 -- leaving every
-    // other file in the same run unchecked.
-    // Per line, and within a line only if the whole line is not itself a path.
-    //
-    // Both separators must keep working: lib/principles.js writes '\n' today, and
-    // a list file with several paths on one line was handled before this change
-    // (#821's test pinned it). What was missing is that a LINE is not
-    // unconditionally a list -- `src copy/a.py` is one path, and splitting it
-    // handed the analyser a directory and aborted the gate (#938).
-    return readFileList(trimmed.slice(1))
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .flatMap((line) => (fs.existsSync(line) ? [line] : line.split(/\s+/).filter(Boolean)));
-  }
-  // The inline form is a space-separated list, but a single path that contains
-  // spaces is not a list (#938). Splitting it produced `src copy` -- a real
-  // directory, which the analyser refuses, which aborted the whole gate with
-  // exit 2 and left every other file in the run unchecked.
+  if (trimmed.startsWith('@')) return splitListContents(readFileList(trimmed.slice(1)));
+  return splitListContents(trimmed);
+}
+
+/**
+ * Split list text into paths, one path per line or per whitespace run.
+ *
+ * Both separators must keep working: lib/principles.js writes one path per line
+ * ('\n'), and a list with several paths on one line was handled before (#821 pinned
+ * it). What must NOT happen is splitting a single path that CONTAINS a space --
+ * `src copy/a.py` became `src` and `copy/a.py`, the first is a directory, the analyser
+ * refuses directories, and the whole gate exited 2 leaving every other file unchecked
+ * (#938).
+ *
+ * The existence test is what tells the two apart, and it applies to the inline form
+ * for the same reason it applies to a line of the list file. Shared here so neither
+ * caller can be fixed without the other.
+ *
+ * @param text the raw list text
+ * @returns the paths it names
+ */
+function splitListContents(text: string): string[] {
+  const trimmed = text.trim();
+  if (trimmed === '') return [];
   if (fs.existsSync(trimmed)) return [trimmed];
-  return trimmed.split(/\s+/).filter(Boolean);
+  return trimmed
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .flatMap((line) => (fs.existsSync(line) ? [line] : line.split(/\s+/).filter(Boolean)));
 }
 
 /**
