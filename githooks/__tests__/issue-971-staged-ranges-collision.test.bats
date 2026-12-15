@@ -35,7 +35,7 @@ setup() {
   # sits on a line that is NOT touched.
   printf 'def test_x():\n    """sample."""\n    snippet = "try { x } catch (Exception e) { }"\n    assert snippet\n' > tests/test_a.py
   git add -A
-  git commit -qm init
+  git commit -q --no-verify -m init
   sed -i 's/sample./sample (edited)./' tests/test_a.py
   git add -A
 }
