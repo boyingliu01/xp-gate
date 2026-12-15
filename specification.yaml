@@ -9894,3 +9894,43 @@ specification:
           criteria: 报告附带补救命令，而不只是抱怨
           test_type: unit
 
+    # ============================================================
+    # REQ-S0: 运行中的门禁必须能被 registry 命名（#970 前置）
+    # ============================================================
+    - id: REQ-S0
+      description: 任何实际运行的或 CLI 可调用的门禁都必须在 gate-registry.sh 有身份行；pre-push 驱动集不得因注册而改变（issue #970 前置缺陷）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-S0-01
+          criteria: pre-push 实际驱动但两张表都缺的 MP / T 已登记
+          test_type: integration
+        - id: AC-S0-02
+          criteria: 只在 gate-runner.js 存在的 python-health / test-layers / pbt 已登记
+          test_type: integration
+        - id: AC-S0-03
+          criteria: registry ⊇ gate-runner.js 暴露的全部 id（反向判据）
+          test_type: integration
+        - id: AC-S0-04
+          criteria: registry ⊇ pre-push 实际驱动的全部 id（结构化谓词，反向判据）
+          test_type: integration
+        - id: AC-S0-05
+          criteria: 每行 hook 取值属于封闭集合 pre-commit|pre-push|cli（反向判据）
+          test_type: integration
+        - id: AC-S0-06
+          criteria: registry ⊇ (pre-push 驱动集 ∪ CLI 暴露集)（反向判据）
+          test_type: integration
+        - id: AC-S0-07
+          criteria: 注册前后 pre-push 驱动集与基线夹具一致，注册不得改变执行（反向判据）
+          test_type: integration
+        - id: AC-S0-08
+          criteria: DELPHI 不被解析为门禁——它是 Gate MW 的状态变量（反向判据）
+          test_type: integration
+        - id: AC-S0-09
+          criteria: 三个 CLI 门禁 capability 为 runnable 且无 reason
+          test_type: integration
+        - id: AC-S0-10
+          criteria: MP / T capability 为 push-only（无可执行子命令）
+          test_type: integration
+        - id: AC-S0-11
+          criteria: gate-registry.sh 三副本字节一致（反向判据）
+          test_type: integration

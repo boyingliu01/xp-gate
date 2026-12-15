@@ -98,6 +98,28 @@ GATE_REGISTRY_ROWS=(
   "ui-sprint|UI|inline|YES|pre-push"
   "code-walkthrough|MW|inline|YES|pre-push"
   "prepush-sprint|S|sprint-gate.sh|YES|pre-push"
+  # S0 (#970 follow-up). Measured before these rows existed: `pre-push` drives seven
+  # gates and TWO of them -- MP and T -- had no row here or in gate-runner.js, so
+  # `gate-capability` could not name them. T is the full regression suite plus the
+  # coverage floor: it decides whether a push may proceed.
+  #
+  # MP and T take the pre-push branch of deriveCapability (pre-push has no
+  # `xp-gate` subcommand), which is why they read `push-only` with a reason.
+  #
+  # `MP` is `inline` for the same reason its pre-commit twin `mirror-parity|12b` is:
+  # the deciding work is a script under `scripts/` (check-hook-mirror.sh), and the
+  # `impl` column only resolves paths under `githooks/` or `githooks/lib/`
+  # (AC-GATEID-002-02). T's deciding file IS under `githooks/lib/` -- stage-split.sh
+  # holds the suite+coverage reading -- so it names the file.
+  "mirror-parity-hook|MP|inline|YES|pre-push"
+  "full-regression|T|stage-split.sh|YES|pre-push"
+  # The three CLI-only gates lived exclusively in gate-runner.js's GATE_REGISTRY, so
+  # the hook-side registry -- the one `gate-capability`, `gate-identity` and the
+  # three-copy consistency check read -- did not know they existed. `cli` is their own
+  # hook value: they run from a subcommand, never from a hook.
+  "python-health|python-health|inline|NO|cli"
+  "test-layers|test-layers|inline|NO|cli"
+  "pbt|pbt|inline|NO|cli"
 )
 
 # Report-key overrides for rows whose historical artifact key is not derivable

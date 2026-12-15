@@ -73,6 +73,27 @@ const ALL_CAPABILITIES = Object.freeze(Object.values(CAPABILITY));
 function deriveCapability(rows, runnerRegistry) {
   return rows.map((row) => {
     const isPreCommit = row.hook === 'pre-commit';
+    const isCliOnly = row.hook === 'cli';
+
+    // CLI-only gates (#S0): they have an `xp-gate` subcommand and no hook at all.
+    //
+    // Given their OWN branch rather than falling through `!isPreCommit`. That branch's
+    // comment and its capabilities describe PUSH semantics ("runs on git push; no
+    // xp-gate subcommand"), so a CLI gate riding on it would be labelled with a reason
+    // that is the opposite of the truth. The registry gained three such rows
+    // (python-health, test-layers, pbt), which until now existed only in
+    // gate-runner.js and could not be named by anything that reads the registry.
+    if (isCliOnly) {
+      const hasSubcommand = Boolean(runnerRegistry && runnerRegistry[String(row.number)]);
+      return {
+        gate: row.number,
+        slug: row.name,
+        hook: row.hook,
+        impl: row.impl,
+        capability: hasSubcommand ? CAPABILITY.RUNNABLE : CAPABILITY.UNREACHABLE,
+        reason: hasSubcommand ? null : 'declared as cli-only with no CLI runner registered',
+      };
+    }
 
     // Pre-push gates are NOT "hook-only". They run outside a hook like any gate
     // -- `git push` invokes them -- they simply have no `xp-gate` subcommand. The

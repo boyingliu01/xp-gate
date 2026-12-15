@@ -1,0 +1,6 @@
+{
+  "_comment": "Recorded BEFORE S0 landed. AC-S0-07 compares the live pre-push driven set against this, so an accidental change to WHICH gates run on push is caught. Registering a gate must not move this list -- the registry's job is identity bookkeeping only (#769). Update this file ONLY together with an intentional change to the drive set.",
+  "driven": ["M", "ML", "MP", "MW", "S", "T", "UI"],
+  "recorded_at": "2026-12-15",
+  "recorded_from": "githooks/pre-push, predicate: {'id': '<X>', 'name': ...}"
+}

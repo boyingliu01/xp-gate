@@ -29,7 +29,19 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const REGISTRY_FILENAME = 'gate-registry.sh';
-const HOOKS_OF_RECORD = new Set(['pre-commit', 'pre-push']);
+/**
+ * The hook values a registry row may declare.
+ *
+ * `cli` was added for the three gates that are reachable ONLY through an `xp-gate`
+ * subcommand (python-health, test-layers, pbt). They had no registry row at all
+ * before #S0, so the closed set never had to describe them; before that they existed
+ * only in gate-runner.js's GATE_REGISTRY, which the hook-side tools cannot read.
+ *
+ * The set is closed ON PURPOSE -- a typo'd hook value must fail loudly rather than
+ * produce a row no consumer handles -- so a new value has to be added here, together
+ * with the consumer that understands it (`deriveCapability` in gate-capability.js).
+ */
+const HOOKS_OF_RECORD = new Set(['pre-commit', 'pre-push', 'cli']);
 
 /**
  * Report key overrides for rows whose historical artifact key is not derivable
