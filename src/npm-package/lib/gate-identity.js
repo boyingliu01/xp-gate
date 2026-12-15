@@ -242,6 +242,109 @@ function parseRegistry(text) {
 }
 
 /**
+ * The scenario-scope values a gate may declare, one per scenario.
+ *
+ *   diff  scans the change set
+ *   all   scans the whole tree
+ *   n/a   the scenario has no input this gate can use (it inspects a STAGED diff)
+ *   none  the gate does not run at all in this scenario
+ *
+ * `n/a` and `none` are different answers, which is why both exist: a gate that cannot
+ * apply in a full run (file hygiene needs a staged diff) still RUNS and says so, while
+ * a pre-push gate simply does not participate in a commit. Collapsing them would put
+ * "ran and had nothing to use" and "did not run" in one bucket -- the distinction the
+ * verdict vocabulary exists to keep.
+ */
+const SCOPES_OF_RECORD = new Set(['diff', 'all', 'n/a', 'none']);
+
+/** The scenarios every gate must answer for. */
+const SCENARIOS_OF_RECORD = ['commit', 'push', 'full'];
+
+/**
+ * Parse the `GATE_SCOPES` side block.
+ *
+ * ## Why a side block and not a sixth column
+ *
+ * Measured: `parseRegistry` rejects any row that is not 4 or 5 fields, and the registry
+ * header states the 5-field shape is deliberate -- "the `hook` field is LAST so a
+ * 4-field reader (any consumer installed from an older package) keeps working".
+ * Appending a column would break every installed reader. A side block carries the same
+ * information in the same file without touching the row shape, exactly as
+ * `GATE_REPORT_KEY_OVERRIDES` already does.
+ *
+ * ## Why a missing declaration is an error, not a default
+ *
+ * A guessed scope is indistinguishable from a measured one, and the guess would be
+ * wrong in the flattering direction -- "we scanned everything" where nothing was
+ * scanned. Fail-closed, and the message names the gate so it is fixable.
+ *
+ * @param {string} text registry file contents
+ * @returns {Map<string, {commit: string, push: string, full: string}>} gate id -> scopes
+ */
+function parseGateScopes(text) {
+  const lines = text.split('\n');
+  const start = lines.findIndex((line) => /^(?:export\s+)?GATE_SCOPES=\($/.test(line.trim()));
+  if (start === -1) {
+    throw new Error('gate-identity: GATE_SCOPES block not found; every scenario scope must be declared');
+  }
+
+  const declared = new Map();
+  let closed = false;
+  for (let i = start + 1; i < lines.length; i += 1) {
+    const line = lines[i].trim();
+    if (line === ')') {
+      closed = true;
+      break;
+    }
+    if (line === '' || line.startsWith('#')) continue;
+    const match = line.match(/^"([^"]*)"$/);
+    if (!match) throw new Error(`gate-identity: unparseable GATE_SCOPES row at line ${i + 1}: ${line}`);
+    const fields = match[1].split('|');
+    if (fields.length !== 4) {
+      throw new Error(
+        `gate-identity: GATE_SCOPES row must be "id|commit|push|full", got ${fields.length} field(s): ${line}`,
+      );
+    }
+    const [id, ...values] = fields;
+    for (const value of values) {
+      if (!SCOPES_OF_RECORD.has(value)) {
+        throw new Error(`gate-identity: unknown scope "${value}" for ${id}; allowed: ${[...SCOPES_OF_RECORD].join('|')}`);
+      }
+    }
+    const [commit, push, full] = values;
+    declared.set(id, { commit, push, full });
+  }
+  if (!closed) throw new Error('gate-identity: GATE_SCOPES block is never closed with `)`');
+  return declared;
+}
+
+/**
+ * Every registry row must declare its three scopes, and nothing else may be declared.
+ *
+ * Kept separate from `parseGateScopes` so the parser stays a parser: this is the
+ * cross-check between two blocks of one file, and it is the check that makes the table
+ * trustworthy rather than merely present.
+ *
+ * @param {string} text registry file contents
+ * @returns {Map<string, {commit: string, push: string, full: string}>}
+ */
+function loadGateScopes(text) {
+  const declared = parseGateScopes(text);
+  const rows = parseRegistry(text);
+  const rowIds = new Set(rows.map((r) => r.number));
+
+  const missing = rows.filter((r) => !declared.has(r.number)).map((r) => r.number);
+  if (missing.length > 0) {
+    throw new Error(`gate-identity: registry rows with no scope declaration: ${missing.join(', ')}`);
+  }
+  const orphans = [...declared.keys()].filter((id) => !rowIds.has(id));
+  if (orphans.length > 0) {
+    throw new Error(`gate-identity: GATE_SCOPES names gates not in the registry: ${orphans.join(', ')}`);
+  }
+  return declared;
+}
+
+/**
  * Parse `GATE_REPORT_KEY_OVERRIDES` if the registry declares it.
  * Absent means "the default derivation covers everything", which today is
  * almost true: exactly one row deviates.
@@ -355,6 +458,10 @@ module.exports = {
   loadRegistry,
   parseRegistry,
   parseReportKeyOverrides,
+  parseGateScopes,
+  loadGateScopes,
+  SCOPES_OF_RECORD,
+  SCENARIOS_OF_RECORD,
   reportKey,
   deriveGateTable,
   checkCrossSurface,

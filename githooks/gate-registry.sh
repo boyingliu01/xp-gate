@@ -131,6 +131,90 @@ GATE_REGISTRY_ROWS=(
 # src/npm-package/lib/gate-identity.js, which parses this block directly. Some
 # shells do not inherit unexported array variables across a `source`, so it is
 # exported rather than left dangling (which also keeps shellcheck honest).
+# ============================================================================
+# Scenario scopes — how much each gate scans in each of the three scenarios.
+#
+#   commit   `git commit` (pre-commit)
+#   push     `git push` (pre-push)
+#   full     `xp-gate check --all` (whole-tree review, code-award style)
+#
+# Values, one per scenario:
+#   diff   scans the change set
+#   all    scans the whole tree
+#   n/a    the scenario has no input this gate can use (it inspects a STAGED diff)
+#   none   the gate does not run at all in this scenario
+#
+# `n/a` and `none` are different answers and both are needed: a pre-commit gate that
+# receives no staged diff still RUNS and reports "not applicable", while a pre-push gate
+# does not participate in a commit at all. Collapsing them is the "not checked looks
+# like passed" failure this repository keeps removing.
+#
+# WHY A SIDE BLOCK AND NOT A SIXTH COLUMN ON THE ROWS ABOVE
+#   `parseRegistry` accepts exactly 4 or 5 fields, and the row format is deliberate:
+#   "the `hook` field is LAST so a 4-field reader (any consumer installed from an older
+#   package) keeps working". A sixth column breaks every installed reader. This block
+#   carries the same information in the same file without touching the row shape -- the
+#   pattern `GATE_REPORT_KEY_OVERRIDES` already established.
+#
+# NOTHING READS THIS YET. It is data about current behaviour, pinned against the code
+# by scripts/__tests__/issue-970-s1-gate-scopes.test.cjs (AC-S1-06/AC-S1-07). Wiring a
+# gate to consult it is the next slice, and that slice must update AC-S1-07 with it.
+# ============================================================================
+export GATE_SCOPES=(
+  # version-consistency
+  "0|diff|diff|all"
+  # code-quality
+  "1|diff|diff|all"
+  # duplicate-code
+  "2|diff|diff|all"
+  # complexity
+  "3|diff|diff|all"
+  # principles
+  "4|diff|diff|all"
+  # tests-coverage
+  "5|diff|diff|all"
+  # architecture
+  "6|diff|diff|all"
+  # iac-security
+  "7|diff|diff|all"
+  # secret-scanning
+  "8|diff|diff|all"
+  # build-integrity
+  "9|diff|diff|all"
+  # sast
+  "10|diff|diff|all"
+  # sprint-flow
+  "11|diff|none|none"
+  # file-hygiene
+  "12|diff|diff|n/a"
+  # mirror-parity
+  "12b|diff|diff|n/a"
+  # probe-discipline
+  "12c|diff|diff|n/a"
+  # compiler-strictness
+  "13|diff|diff|all"
+  # mutation
+  "M|none|diff|none"
+  # mock-layering
+  "ML|none|diff|none"
+  # ui-sprint
+  "UI|none|diff|none"
+  # code-walkthrough
+  "MW|none|diff|none"
+  # prepush-sprint
+  "S|none|diff|none"
+  # mirror-parity-hook
+  "MP|none|diff|none"
+  # full-regression
+  "T|none|all|none"
+  # python-health
+  "python-health|none|none|all"
+  # test-layers
+  "test-layers|none|none|all"
+  # pbt
+  "pbt|none|none|all"
+)
+
 export GATE_REPORT_KEY_OVERRIDES=(
   "code-quality|gate1_static_analysis"
 )
