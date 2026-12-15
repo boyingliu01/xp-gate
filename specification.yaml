@@ -10115,4 +10115,7 @@ specification:
         - id: AC-974-08
           criteria: 短路记录为 SKIP 而非静默通过（反向判据）
           test_type: integration
+        - id: AC-974-09
+          criteria: checkstyle 不再硬编码绝对路径 /google_checks.xml
+          test_type: integration
 

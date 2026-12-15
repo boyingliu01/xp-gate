@@ -514,6 +514,33 @@ run_legacy_analysis() {
   #
   # Prints one `--exclude=<pattern>` per line and nothing when there is no config or
   # no exclusion list: a repository that never wrote one must keep working.
+  # The checkstyle config to use, resolved without assuming an absolute path.
+  #
+  # #974: `-c /google_checks.xml` resolved under Git Bash to
+  # `C:/Program Files/Git/google_checks.xml` and returned 127, so the arm reported the
+  # toolchain as broken when it was fine. A leading `/` on that platform is the MSYS
+  # root, not the filesystem root.
+  #
+  # Order: an explicit env override, the repository's own checkstyle config, then the
+  # Google rules shipped beside checkstyle. Prints the argument to `-c`, or nothing when
+  # none of them exists (the caller then reports it rather than failing silently).
+  _legacy_checkstyle_config() {
+    local c
+    for c in "${XP_GATE_CHECKSTYLE_CONFIG:-}" \
+             ".checkstyle.xml" "config/checkstyle/checkstyle.xml" \
+             "checkstyle.xml"; do
+      [ -n "$c" ] && [ -f "$c" ] && { printf '%s' "$c"; return 0; }
+    done
+    # No project config: look for the rules distributed WITH checkstyle rather than
+    # hard-coding a root-relative path.
+    local dir
+    dir=$(dirname "$(command -v checkstyle 2>/dev/null)" 2>/dev/null || true)
+    for c in "$dir/google_checks.xml" "$dir/../etc/google_checks.xml"; do
+      [ -n "$c" ] && [ -f "$c" ] && { printf '%s' "$c"; return 0; }
+    done
+    return 1
+  }
+
   _legacy_pmd_exclude_args() {
     local cfg=".wc-java-lint.yaml" pat
     [ -f "$cfg" ] || return 0
@@ -549,7 +576,16 @@ run_legacy_analysis() {
   if command -v checkstyle &>/dev/null; then
     lint_tools=$((lint_tools + 1))
     rc=0
-    checkstyle -c /google_checks.xml . >"$out_file" 2>&1 || rc=$?
+    # #974: an absolute `/google_checks.xml` resolves to the MSYS root under Git Bash.
+    _cs_config=$(_legacy_checkstyle_config 2>/dev/null || true)
+    if [ -n "$_cs_config" ]; then
+      checkstyle -c "$_cs_config" . >"$out_file" 2>&1 || rc=$?
+    else
+      # No config anywhere: say so instead of invoking the tool with a path that
+      # cannot resolve and reporting a broken toolchain.
+      echo "  ⚠️  checkstyle: no checkstyle config found (.checkstyle.xml or XP_GATE_CHECKSTYLE_CONFIG)" >"$out_file"
+      rc=127
+    fi
     sed -n '1,20p' "$out_file"
     # The wrapper scripts print a diagnostic and exit non-zero when their JVM
     # cannot start, so the text match is what separates "engine is broken" from
