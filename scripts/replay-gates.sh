@@ -139,13 +139,6 @@ prepare_tree() {
   # node_modules is required by several gates; symlinked, not copied.
   ln -s "$REPO_ROOT/node_modules" "$repo/node_modules" 2>/dev/null
 
-  # The mirrors, generated from THIS commit's canonical tree. A failure here is
-  # not fatal to the replay: Gate 12b and npm's drift-check will say so
-  # themselves, which is a verdict worth having. It must not be reported as an
-  # export failure -- that word means "the tree never materialised".
-  if [ -f "$repo/src/npm-package/scripts/sync-package-content.js" ]; then
-    ( cd "$repo" && node src/npm-package/scripts/sync-package-content.js --fix >/dev/null 2>&1 ) || true
-  fi
   return 0
 }
 
@@ -242,11 +235,26 @@ replay_one() {
   # The 20 test files that call `git rev-parse` / `git log` build their own
   # throwaway repositories; they do not read this checkout's HEAD.
 
-  # Build outputs the gates and their tests need, added after the staged change
-  # is fixed and committed so they cannot contaminate the diff.
-  if [ -d "$REPO_ROOT/plugins/dsh/lib" ]; then
-    mkdir -p "$repo/plugins/dsh/lib"
-    cp -a "$REPO_ROOT/plugins/dsh/lib/." "$repo/plugins/dsh/lib/" 2>/dev/null
+  # Build outputs the gates and their tests need. They are restored AFTER the
+  # staged change is fixed, so they cannot contaminate the diff -- but BEFORE
+  # the mirrors are generated, because sync-package-content refuses to run
+  # without src/npm-package/plugins/dsh/lib/index.js (its own
+  # assertDshBundleEntry exits 1) and a failed sync leaves Gate 12b reporting
+  # "no mirror" for every staged canonical file. Measured 2026-12-16: that is
+  # what produced a dozen Gate-12b BLOCKED verdicts for commits whose mirrors
+  # are in fact in sync.
+  for dsh_artefact in plugins/dsh/lib src/npm-package/plugins/dsh/lib; do
+    if [ -d "$REPO_ROOT/$dsh_artefact" ]; then
+      mkdir -p "$repo/$dsh_artefact"
+      cp -a "$REPO_ROOT/$dsh_artefact/." "$repo/$dsh_artefact/" 2>/dev/null
+    fi
+  done
+
+  # The mirrors, generated from THIS commit's canonical tree. A failure here is
+  # not fatal to the replay: Gate 12b will say so itself, which is a verdict
+  # worth having.
+  if [ -f "$repo/src/npm-package/scripts/sync-package-content.js" ]; then
+    ( cd "$repo" && node src/npm-package/scripts/sync-package-content.js --fix >/dev/null 2>&1 ) || true
   fi
 
   ( cd "$repo" && timeout "$GATE_TIMEOUT" bash githooks/pre-commit > "$SCRATCH/out.txt" 2>&1 )
