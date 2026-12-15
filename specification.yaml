@@ -9934,3 +9934,35 @@ specification:
         - id: AC-S0-11
           criteria: gate-registry.sh 三副本字节一致（反向判据）
           test_type: integration
+
+    # ============================================================
+    # REQ-970-S1: 三场景作用域作为声明数据存在于 registry
+    # ============================================================
+    - id: REQ-970-S1
+      description: 每个门禁在 commit/push/full 三个场景下的扫描范围必须作为数据声明于 registry 侧块 GATE_SCOPES；S1 阶段无任何门禁读取它（issue #970 S1）
+      priority: high
+      acceptance_criteria:
+        - id: AC-S1-01
+          criteria: registry 声明 GATE_SCOPES 侧块，位置在 GATE_REGISTRY_ROWS 之后且已闭合
+          test_type: integration
+        - id: AC-S1-02
+          criteria: 侧块不破坏行契约——26 行精确不变，且 4 字段旧行仍解析为 hook=pre-commit（反向判据）
+          test_type: integration
+        - id: AC-S1-03
+          criteria: 每个 registry 行都声明了 commit/push/full 三个非空作用域
+          test_type: integration
+        - id: AC-S1-04
+          criteria: 每个作用域取值属于闭集 {diff, all, n/a, none}（反向判据）
+          test_type: integration
+        - id: AC-S1-05
+          criteria: 缺声明或声明不全时加载报错，不静默取默认（单一确定行为）
+          test_type: integration
+        - id: AC-S1-06
+          criteria: 声明值与代码当前实际行为一致（17 条期望值钉住 T/M/MP/5/12/12b/12c/CLI 门禁）
+          test_type: integration
+        - id: AC-S1-07
+          criteria: 尚无任何门禁读取作用域表——S1 不改变执行行为（反向判据）
+          test_type: integration
+        - id: AC-S1-08
+          criteria: 作用域表无孤儿键，每个声明都对应一个 registry 行（反向判据）
+          test_type: integration
