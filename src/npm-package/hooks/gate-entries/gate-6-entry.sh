@@ -137,8 +137,20 @@ GATE_6_START=$(gate_start_ms)
 # shellcheck disable=SC2153  # PROJECT_LANG is set by gate-0-entry.sh and reaches
 # this file through the driver; shellcheck analyses one file at a time, so the
 # note is a false positive. The variable is required.
-if [ "$PROJECT_LANG" = "documentation-only" ]; then
-  echo "     ✅ Skipped (documentation project)."
+# #974: a docs-only COMMIT must short-circuit here too, not only a docs-only
+# PROJECT. Gate 2 already did this; Gate 6 did not, so a commit touching four .md
+# files in a project whose package.json carries tsx/esbuild still reached the
+# archlint branch -- which reported "archlint not installed" and RETURNED 1, stopping
+# the chain there and leaving every gate after it unreached.
+#
+# DOCS_ONLY_COMMIT is computed once by Gate 0 from the change set (REQ-F2), which is
+# exactly the "is there anything here to check?" question that must be answered
+# before "is the tool installed?".
+if [ "$PROJECT_LANG" = "documentation-only" ] || [ "$DOCS_ONLY_COMMIT" = true ]; then
+  echo "     ✅ Skipped (documentation-only ${DOCS_ONLY_COMMIT:+commit})."
+  GATE_6_STATUS="SKIP"
+  GATE_6_DETAIL="docs_only_change"
+  record_gate_audit "gate-6" "architecture-boy-scout" "$GATE_6_STATUS" "0" "$(gate_start_ms)" "$GATE_6_DETAIL"
 
 elif { has_project_lang "powershell" 2>/dev/null || [ "$PROJECT_LANG" = "powershell" ]; } \
      && ! has_project_lang "typescript" 2>/dev/null \
