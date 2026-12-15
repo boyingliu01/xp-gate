@@ -72,7 +72,13 @@
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SCRATCH="${XP_GATE_REPLAY_SCRATCH:-${TMPDIR:-/tmp}/xp-gate-replay}"
+# A PER-PROCESS scratch root. Two replays running at once share the directory
+# name otherwise, and each one's `rm -rf $SCRATCH/cur` deletes the other's
+# checkout mid-run -- measured 2026-12-16: a background full run and a foreground
+# single-commit re-run overlapped, and the single one reported "staging failed"
+# for a commit that stages perfectly well. A PID suffix makes that impossible.
+BASE_SCRATCH="${XP_GATE_REPLAY_SCRATCH:-${TMPDIR:-/tmp}/xp-gate-replay}"
+SCRATCH="$BASE_SCRATCH/$$"
 GATE_TIMEOUT="${XP_GATE_REPLAY_TIMEOUT:-900}"
 
 log() { printf '%s\n' "$*" >&2; }
