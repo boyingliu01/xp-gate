@@ -119,11 +119,19 @@ describe('REQ-CI-BATS-01: "ran nothing" is a failure, not a pass', () => {
   });
 
   it('exits non-zero when a shard is assigned no suites', () => {
-    // 400 shards over 246 suites: most shards must be starved. A green exit
-    // there would mean a matrix shard silently verified nothing.
+    // A starved shard must fail rather than report a green "ran nothing".
+    //
+    // The divisor is DERIVED, not hardcoded. This case used to name 400/400, which
+    // was one suite past the end when the repository had 400 suites -- adding a
+    // single .bats file made that shard land on the last suite instead, and the
+    // case failed while the behaviour it guards was still correct. A test whose
+    // fixture depends on how many files exist is measuring the file count.
+    const { listSuites } = require(DRIVER);
+    const suiteCount = listSuites().length;
+    const starved = `${suiteCount + 1}/${suiteCount + 1}`;
     let status = 0;
     try {
-      execFileSync('node', [DRIVER, '--shard', '400/400', '--print-only'], {
+      execFileSync('node', [DRIVER, '--shard', starved, '--print-only'], {
         cwd: ROOT,
         stdio: 'pipe',
       });
