@@ -54,13 +54,27 @@ function parseArgs(args: string[]): GateMOptions {
 
 function parseChangedFiles(options: GateMOptions, args: string[], i: number): void {
   const next = args[++i];
-  if (next) {
-    options.changedFiles = next
-      .replace(/\n/g, ',')
-      .split(',')
-      .map(f => f.trim())
-      .filter(Boolean);
-  }
+  if (!next) return;
+  options.changedFiles = splitFileList(next);
+}
+
+/**
+ * Split a `--changed-files` value into paths.
+ *
+ * Both separators are accepted because the caller may be a shell pipeline (newlines
+ * from `git diff --name-only`) or a literal argument list (commas). Blank entries are
+ * dropped: an empty string here would reach the runner as a "file" that matches
+ * nothing, which reads as a file with no mutants rather than as a malformed input.
+ *
+ * @param value the raw flag value
+ * @returns the paths it names
+ */
+function splitFileList(value: string): string[] {
+  return value
+    .replace(/\n/g, ',')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
 }
 
 function parseBaseline(options: GateMOptions, args: string[], i: number): void {

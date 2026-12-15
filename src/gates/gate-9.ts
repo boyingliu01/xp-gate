@@ -436,16 +436,38 @@ export function parseSemgrepResults(
       stderr, exitCode, startMs, messages);
   }
 
+  const scan = readScanFacts(parsed);
+  const ctx: SkipContext = { exitCode, stderr, startMs, messages };
+
+  const unjudgeable = unjudgeableSkip(scan.results, scan.errorCount, scan.state, exitCode, ctx);
+  if (unjudgeable) return unjudgeable;
+
+  return judgeableVerdict(scan.results, scan.coverage, scan.state, startMs, messages);
+}
+
+/** What a parsed semgrep document says about its own scan. */
+interface ScanFacts {
+  results: SemgrepFinding[];
+  errorCount: number;
+  coverage: ScanCoverage;
+  state: CoverageState;
+}
+
+/**
+ * Read the three facts the verdict needs out of one semgrep document.
+ *
+ * Grouped because they are derived in sequence from the same payload -- findings, the
+ * errors to classify, and the coverage those errors imply. Reading them together is
+ * what keeps `parseSemgrepResults` to "cannot parse" / "cannot judge" / "judge".
+ *
+ * @param parsed semgrep's JSON, already known to be a document
+ * @returns the findings, the error count, and the coverage they imply
+ */
+function readScanFacts(parsed: SemgrepDocument): ScanFacts {
   const results = parsed.results ?? [];
   const errors = parsed.errors ?? [];
   const coverage = classifyScanErrors(errors, parsed.paths?.scanned?.length ?? 0);
-  const state = coverageState(coverage);
-  const ctx: SkipContext = { exitCode, stderr, startMs, messages };
-
-  const unjudgeable = unjudgeableSkip(results, errors.length, state, exitCode, ctx);
-  if (unjudgeable) return unjudgeable;
-
-  return judgeableVerdict(results, coverage, state, startMs, messages);
+  return { results, errorCount: errors.length, coverage, state: coverageState(coverage) };
 }
 
 /**

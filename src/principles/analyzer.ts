@@ -261,22 +261,56 @@ function runRuleOnFile(ctx: RunRuleContext): void {
   if (isPathExcludedForRule(rule.id, file)) return;
   ruleResult.filesChecked++;
   try {
-    const ruleViolations = rule.check(file, adapter);
-    if (ruleViolations.length > 0) {
-      applySeverityOverrides(rule.id, file, ruleViolations);
-      violations.push(...ruleViolations);
-      fileResult.violations.push(...ruleViolations);
-      fileResult.ruleIds.push(rule.id);
-      ruleResult.violationCount += ruleViolations.length;
-    }
+    collectRuleViolations(rule, file, adapter, ctx);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    // A file that cannot be READ failed for every rule that touched it, so the
-    // same message would arrive once per rule. Dedupe to one entry per file: the
-    // caller acts on "this file was not examined", not on how many rules noticed.
-    const entry = `Rule ${rule.id} failed on ${file}: ${msg}`;
-    if (!errors.includes(entry)) errors.push(entry);
+    recordRuleFailure(err, rule.id, file, errors);
   }
+}
+
+/**
+ * Run one rule and record whatever it found against the file and the rule.
+ *
+ * Split from `runRuleOnFile` so that function is the two guards plus "run it, or
+ * record that it could not run": the bookkeeping below is a separate concern from the
+ * decision to run at all, and reading them together made both harder to check.
+ *
+ * @param rule the rule to apply
+ * @param file file being analysed
+ * @param adapter language adapter for that file
+ * @param ctx the run's shared accumulators
+ */
+function collectRuleViolations(
+  rule: Rule,
+  file: string,
+  adapter: Adapter,
+  ctx: RunRuleContext,
+): void {
+  const { violations, fileResult, ruleResult } = ctx;
+  const ruleViolations = rule.check(file, adapter);
+  if (ruleViolations.length === 0) return;
+  applySeverityOverrides(rule.id, file, ruleViolations);
+  violations.push(...ruleViolations);
+  fileResult.violations.push(...ruleViolations);
+  fileResult.ruleIds.push(rule.id);
+  ruleResult.violationCount += ruleViolations.length;
+}
+
+/**
+ * Record that a rule could not examine a file.
+ *
+ * A file that cannot be READ fails for every rule that touched it, so the same message
+ * would arrive once per rule. Deduped to one entry per file: the caller acts on "this
+ * file was not examined", not on how many rules noticed.
+ *
+ * @param err what the rule threw
+ * @param ruleId the rule that threw
+ * @param file the file it was reading
+ * @param errors the run's error accumulator
+ */
+function recordRuleFailure(err: unknown, ruleId: string, file: string, errors: string[]): void {
+  const msg = err instanceof Error ? err.message : String(err);
+  const entry = `Rule ${ruleId} failed on ${file}: ${msg}`;
+  if (!errors.includes(entry)) errors.push(entry);
 }
 
 /**
