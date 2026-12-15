@@ -257,6 +257,21 @@ replay_one() {
     ( cd "$repo" && node src/npm-package/scripts/sync-package-content.js --fix >/dev/null 2>&1 ) || true
   fi
 
+  # The lint baseline is a gitignore'd LOCAL STATE file: it records the lint
+  # debt that already exists, so a gate blocks only on NEW findings. It is not
+  # in any commit, so the archive cannot carry it, and Gate 1 then takes the
+  # "no baseline" branch where EVERY warning is a new one -- blocking every
+  # commit that touches a shell file. Measured 2026-12-16: 15 of the first 37
+  # replays came back BLOCKED with "SHELLCHECK ERRORS detected" for that reason
+  # alone.
+  #
+  # It is generated from THIS commit's own tree, which is the only value that
+  # means anything for it: today's baseline would count TODAY's debt against a
+  # commit that predates it.
+  if [ -f "$repo/scripts/gen-lint-baseline.cjs" ]; then
+    ( cd "$repo" && node scripts/gen-lint-baseline.cjs >/dev/null 2>&1 ) || true
+  fi
+
   ( cd "$repo" && timeout "$GATE_TIMEOUT" bash githooks/pre-commit > "$SCRATCH/out.txt" 2>&1 )
   local rc=$?
 
