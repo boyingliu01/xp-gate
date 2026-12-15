@@ -146,7 +146,7 @@ GATE_6_START=$(gate_start_ms)
 # DOCS_ONLY_COMMIT is computed once by Gate 0 from the change set (REQ-F2), which is
 # exactly the "is there anything here to check?" question that must be answered
 # before "is the tool installed?".
-if [ "$PROJECT_LANG" = "documentation-only" ] || [ "$DOCS_ONLY_COMMIT" = true ]; then
+if [ "$PROJECT_LANG" = "documentation-only" ] || [ "${DOCS_ONLY_COMMIT:-false}" = true ]; then
   echo "     ✅ Skipped (documentation-only ${DOCS_ONLY_COMMIT:+commit})."
   GATE_6_STATUS="SKIP"
   GATE_6_DETAIL="docs_only_change"
