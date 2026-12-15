@@ -10027,3 +10027,20 @@ specification:
           criteria: 无门禁重新自建排除清单（反向判据，防第五次分叉）
           test_type: unit
 
+    # ============================================================
+    # REQ-957: push 阶段必须真的运行非 JS 项目的测试套件
+    # ============================================================
+    - id: REQ-957
+      description: Gate T 在无 JS runner 时必须调用语言 adapter 的 run_coverage，而非记录成功；套件失败必须阻断 push；无 adapter 时仍可读覆盖率产物（issue #957）
+      priority: high
+      acceptance_criteria:
+        - id: AC-957-01
+          criteria: 套件执行器真的调用了 adapter 的 run_coverage（观察调用而非定义存在）
+          test_type: integration
+        - id: AC-957-02
+          criteria: adapter 套件失败时不得视为已测量（反向判据）
+          test_type: integration
+        - id: AC-957-03
+          criteria: 无 adapter 的语言仍回退到覆盖率产物（#907 AC-907-10 保持成立）
+          test_type: integration
+

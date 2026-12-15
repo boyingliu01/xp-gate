@@ -143,14 +143,37 @@ xp_gate_run_full_suite_with_coverage() {
     _out=$(cd "$_root" && xp_gate_without_git_context ./node_modules/.bin/vitest run --coverage 2>&1)
     _rc=$?
   else
-    # No JavaScript runner. A PHP / Python / Go / C# project reaches this branch,
-    # and returning 1 here is what made AC7 JavaScript-only: it reported "cannot
-    # measure" for a suite that HAD run, because the adapter route below never got
-    # a chance. Fall through and read the artefact the project's own toolchain
-    # wrote. If there is none either, the helper still returns empty, and the
+    # No JavaScript runner. A PHP / Python / Go / C# project reaches this branch.
+    #
+    # #957: this used to be `_out='' ; _rc=0` -- a recorded SUCCESS without running
+    # anything -- and the helper then read a coverage artefact. Measured on a .NET 8
+    # project with 251 xunit tests: a push with no artefact blocked on "coverage could
+    # not be measured", and a push after running `dotnet test` by hand passed. The two
+    # differed only in whether a file existed; whether the suite passed was never asked.
+    #
+    # The adapters have owned `run_coverage` for 17 languages all along. Call it.
+    #
+    # Two requirements meet here and both must hold:
+    #
+    #   #957  the SUITE has to run, or "the tests passed" is a claim nobody checked
+    #   #907   a project whose toolkit writes an artefact still has to be READABLE
+    #         (AC-907-10: a PHP repo that only produces cobertura.xml)
+    #
+    # So: run the adapter when one exists, and fall through to the artefact reader
+    # either way. A failed suite still fails; a language with no adapter is kept as
+    # "not run by us" so the artefact reader can still answer -- and if it cannot, the
     # caller fails closed exactly as before.
-    _out=''
-    _rc=0
+    _adapter_lang=$(xp_gate_detect_adapter_lang "$_root") || _adapter_lang=""
+    if [ -n "$_adapter_lang" ]; then
+      _out=$(xp_gate_run_adapter_suite "$_root" 2>&1)
+      _rc=$?
+      # A suite that RAN and FAILED is a failure -- pushing it would be the #957 defect
+      # with the sign flipped.
+      [ "$_rc" -eq 0 ] || { printf '%s\n' ""; return 1; }
+    else
+      _out=''
+      _rc=0
+    fi
   fi
   [ "$_rc" -eq 0 ] || { printf '%s\n' ""; return 1; }
 
@@ -210,6 +233,79 @@ xp_gate_run_full_suite_with_coverage() {
     END { if (found) print value }
   '
   return 0
+}
+
+# Which language adapter, if any, owns this project's suite.
+#
+# Reads the config `init` / `detect-languages` writes, then falls back to the
+# extensions of tracked files. Deliberately NOT `PROJECT_LANGS`: that is set by Gate 0
+# during pre-commit, and pre-push has no Gate 0 -- which is exactly why this helper
+# existed in a JS-only form for so long.
+#
+# Prints the adapter name, or nothing when no adapter applies.
+#
+# @param $1 project root
+xp_gate_detect_adapter_lang() {
+  local _root="${1:-.}" _langs="" _ext
+  if [ -f "$_root/.xp-gate-config.json" ] && command -v node >/dev/null 2>&1; then
+    _langs=$(node -e "
+      try {
+        const c = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'));
+        console.log(Object.keys(c.languages || {}).join(' '));
+      } catch (e) { console.log(''); }
+    " "$_root/.xp-gate-config.json" 2>/dev/null || echo "")
+  fi
+  if [ -z "$_langs" ]; then
+    # Extension probe. Reads tracked files only, so a vendored tree cannot pick the
+    # language for a repository that has no config yet.
+    _ext=$(cd "$_root" && git ls-files 2>/dev/null | sed -E 's/.*\.([A-Za-z0-9]+)$/\1/' | sort -u || true)
+    case " $(printf '%s' "$_ext" | tr '\n' ' ') " in
+      *" cs "*) _langs="csharp" ;;
+      *" go "*) _langs="go" ;;
+      *" py "*) _langs="python" ;;
+      *" java "*) _langs="java" ;;
+      *" kt "*) _langs="kotlin" ;;
+      *" php "*) _langs="php" ;;
+      *" rs "*) _langs="rust" ;;
+      *" swift "*) _langs="swift" ;;
+      *" cpp "*) _langs="cpp" ;;
+      *" rb "*) _langs="ruby" ;;
+      *) _langs="" ;;
+    esac
+  fi
+  local _candidate
+  for _candidate in $_langs; do
+    if [ -f "$(dirname "${BASH_SOURCE[0]}")/../adapters/${_candidate}.sh" ]; then
+      printf '%s' "$_candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Run this project's suite through its language adapter.
+#
+# Returns 0 when the adapter ran a suite that PASSED, non-zero otherwise. A language
+# with no adapter returns 1: nobody ran the suite, and "nobody ran it" must not be
+# recorded as a passing run (#957).
+#
+# @param $1 project root
+xp_gate_run_adapter_suite() {
+  local _root="${1:-.}" _lang _adapter
+  _lang=$(xp_gate_detect_adapter_lang "$_root") || return 1
+  [ -n "$_lang" ] || return 1
+  _adapter="$(dirname "${BASH_SOURCE[0]}")/../adapters/${_lang}.sh"
+  [ -f "$_adapter" ] || return 1
+  (
+    # #949: the adapter's suite may run `git init` in a fixture; it must act on that
+    # fixture, never on the repository that invoked the hook.
+    cd "$_root" || exit 1
+    if declare -F xp_gate_without_git_context >/dev/null 2>&1; then
+      xp_gate_without_git_context bash -c "source '$_adapter' 2>/dev/null; declare -F run_coverage >/dev/null && run_coverage" 2>&1
+    else
+      bash -c "source '$_adapter' 2>/dev/null; declare -F run_coverage >/dev/null && run_coverage" 2>&1
+    fi
+  )
 }
 
 # Read the coverage percentage from whatever artefact this project's toolchain
