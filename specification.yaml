@@ -9966,3 +9966,21 @@ specification:
         - id: AC-S1-08
           criteria: 作用域表无孤儿键，每个声明都对应一个 registry 行（反向判据）
           test_type: integration
+
+    # ============================================================
+    # REQ-971: 同一 shell 内的库不得定义同名但契约不同的函数
+    # ============================================================
+    - id: REQ-971
+      description: assertion-quality.sh 与 diff-coverage.sh 的同名 staged_added_line_ranges 必须拆名，双契约并存且各自调用点拿到正确格式（issue #971）
+      priority: critical
+      acceptance_criteria:
+        - id: AC-971-01
+          criteria: 同时 source 两个库后，per-file 与 per-tree 两种能力都可用（反向判据）
+          test_type: integration
+        - id: AC-971-02
+          criteria: per-file 调用点在 diff-coverage 之后 source 仍返回 start-end 格式
+          test_type: integration
+        - id: AC-971-03
+          criteria: per-tree 调用点仍列出每个变更文件及其范围（空列表会让 diff 覆盖率虚假 100%）
+          test_type: integration
+

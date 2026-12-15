@@ -1599,7 +1599,10 @@ else
             DIFF_COV_RANGES=$(mktemp 2>/dev/null || echo "${TMPDIR:-/tmp}/diffcov-$$")
             DIFF_COV_LINE_T=$(diff_coverage_threshold diff_coverage_lines 90)
             DIFF_COV_BRANCH_T=$(diff_coverage_threshold diff_coverage_branches 85)
-            staged_added_line_ranges > "$DIFF_COV_RANGES" 2>/dev/null || true
+            # Per-tree contract: `<path> <start> <end>` for every changed file. The
+            # per-file `staged_added_line_ranges` is a different function in a
+            # different library -- see #971 for what happened when they shared a name.
+            diff_coverage_added_ranges > "$DIFF_COV_RANGES" 2>/dev/null || true
             if [ -s "$DIFF_COV_RANGES" ]; then
               DIFF_COV_OUT=$(compute_diff_coverage coverage/coverage-final.json \
                 "$DIFF_COV_RANGES" "$DIFF_COV_LINE_T" "$DIFF_COV_BRANCH_T" 2>&1)

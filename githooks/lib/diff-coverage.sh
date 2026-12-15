@@ -167,8 +167,14 @@ compute_diff_coverage() {
 # config-only diff yields no rows, which makes the caller's "nothing executable
 # changed" branch reachable instead of comparing 0/0.
 #
-# $1 = optional output file (defaults to stdout).
-staged_added_line_ranges() {
+# NOT named `staged_added_line_ranges`. `assertion-quality.sh` already defines a
+# function by that name for a DIFFERENT contract -- "start-end" for one named file --
+# and pre-commit sources assertion-quality.sh first, so whichever came second silently
+# replaced the other. Measured (#971): the Gate 5d caller split this function's
+# `<path> <start> <end>` answer on `-`, called every line of the file newly added, and
+# blocked any test file that merely CONTAINS `catch (Exception e) { }` in a docstring.
+# Two contracts need two names.
+diff_coverage_added_ranges() {
   # Prints `<path> <start> <end>` to STDOUT; the caller redirects. Deliberately not
   # "print to $1": awk's `> file` redirect is not portable across the awk builds on
   # this project's target platforms (the Windows Git Bash awk silently wrote
