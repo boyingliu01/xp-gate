@@ -36,7 +36,6 @@ setup() {
   git init -q .
   git config user.email t@t.t
   git config user.name t
-  git config core.hooksPath /dev/null
   printf '[allowlist]\n' > .gitleaks.toml
   printf 'clean\n' > notes.txt
   git add -A

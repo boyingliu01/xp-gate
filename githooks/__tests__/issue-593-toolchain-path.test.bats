@@ -48,7 +48,6 @@ setup() {
   mkdir -p "$WORK"
   cd "$WORK" || return 1
   git init -q -b feature/tools .
-  git config core.hooksPath /dev/null
 
   # A fake Windows-shaped filesystem. Nothing here is on the real PATH.
   APPDATA="$WORK/appdata"

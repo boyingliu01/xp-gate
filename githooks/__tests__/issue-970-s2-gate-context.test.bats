@@ -26,7 +26,6 @@ setup() {
   git init -q -b feat/x .
   git config user.email test@example.com
   git config user.name Test
-  git config core.hooksPath /dev/null
 }
 
 teardown() {

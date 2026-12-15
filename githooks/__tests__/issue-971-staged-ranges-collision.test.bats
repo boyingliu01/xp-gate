@@ -29,7 +29,6 @@ setup() {
   git init -q -b feat/x .
   git config user.email test@example.com
   git config user.name Test
-  git config core.hooksPath /dev/null
   mkdir -p tests
   # The issue's fixture: a docstring line is edited, and a raw `catch {}` literal
   # sits on a line that is NOT touched.

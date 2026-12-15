@@ -39,7 +39,6 @@ setup() {
   git init -q
   git config user.email t@example.com
   git config user.name Test
-  git config core.hooksPath /dev/null
   STUBDIR="$BATS_TEST_TMPDIR/stub"
   mkdir -p "$STUBDIR"
 }

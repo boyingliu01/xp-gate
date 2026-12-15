@@ -368,6 +368,15 @@ describe('doctor', () => {
         }
         return globalHooksDir() + '\n';
       }
+      // `--local --get` with no repository-level entry exits 1 with no output.
+      // The blanket `return ''` below cannot express that, and an empty string
+      // is a DIFFERENT answer -- a present `core.hooksPath = `, which means "no
+      // hooks" and is reported as a FAIL. Measured against git 2.56.
+      if (cmd.includes('git config --local --get core.hooksPath')) {
+        const err = new Error('Command failed: git config --local --get core.hooksPath');
+        err.status = 1;
+        throw err;
+      }
       if (cmd === 'node --version') {
         return 'v20.0.0\n';
       }
@@ -385,6 +394,11 @@ describe('doctor', () => {
       if (typeof opts === 'function') { callback = opts; opts = {}; }
       if (cmd === 'git rev-parse --git-dir') {
         callback(null, path.join(tmpProject, '.git') + '\n', '');
+      } else if (cmd.includes('git config --local --get core.hooksPath')) {
+        // No repository-level entry: real git exits 1. See the sync mock above.
+        const cmdErr = new Error('Command failed: git config --local --get core.hooksPath');
+        cmdErr.status = 1;
+        callback(cmdErr, '', '');
       } else if (cmd.includes('git config --global core.hooksPath')) {
         callback(null, cmd.includes('--unset') ? '' : globalHooksDir() + '\n', '');
       } else if (cmd === 'node --version') {

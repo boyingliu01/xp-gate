@@ -37,7 +37,6 @@ setup() {
   git init -q
   git config user.email t@example.com
   git config user.name Test
-  git config core.hooksPath /dev/null
   # Force the escaping ON. older git ignores an invalid boolean here and falls
   # back to its default, so the premise must be verified rather than assumed --
   # a `true` that silently did not take would make the case below skip and the

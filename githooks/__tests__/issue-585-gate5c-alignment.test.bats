@@ -36,7 +36,6 @@ setup() {
   git init -q -b feature/gate5c .
   git config user.email t@t.t
   git config user.name t
-  git config core.hooksPath /dev/null
 }
 
 # Drive the extracted Gate 5c contract directly. CHANGED_FILES is the same variable

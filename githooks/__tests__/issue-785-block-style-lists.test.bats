@@ -38,7 +38,6 @@ setup() {
   git init -q
   git config user.email t@example.com
   git config user.name Test
-  git config core.hooksPath /dev/null
   echo 'export const a = 1;' > src/shared/a.ts
   printf "import { a } from '../shared/a';\nexport const c = a;\n" > src/domain/b.ts
   git add -A

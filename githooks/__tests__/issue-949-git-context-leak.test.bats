@@ -56,7 +56,6 @@ teardown() {
 
   cd "$parent" || return 1
   git init -q . 2>/dev/null
-  git config core.hooksPath /dev/null 2>/dev/null || true
   git config user.email t@t 2>/dev/null
   git config user.name t 2>/dev/null
   git commit -q --no-verify --allow-empty -m one 2>/dev/null

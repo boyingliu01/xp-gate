@@ -25,7 +25,14 @@ git -c init.defaultBranch=meta-fixture init -q
 git checkout -q -b fixture-branch 2>/dev/null || git checkout -q -b fixture-branch
 git config user.email meta-gate@example.com
 git config user.name meta-gate
-git config core.hooksPath /dev/null
+# Deliberately NO `git config core.hooksPath /dev/null` here. This fixture makes
+# no commit of its own -- the gates run against $TARGET by the meta-gate runner --
+# so the line was never needed, and it carried a real hazard: the unscoped
+# `git config` form writes into whatever repository the CWD happens to be in.
+# On 2026-12-15 a write of exactly that shape landed in ./git/config of this
+# repository and disabled its gates for six days (measured: last full chain
+# 2026-12-09 14:00, 83 commits ungated). Nothing below commits, so nothing needs
+# to skip a hook chain.
 mkdir -p .xp-gate/modules
 [ -d "$REPO/src/principles" ] && ln -sfn "$REPO/src/principles" .xp-gate/modules/principles
 # The defect file is GENERATED here, not committed. A committed fixture carries a

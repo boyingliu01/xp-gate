@@ -36,7 +36,6 @@ setup() {
   mkdir -p "$WORK"
   cd "$WORK" || return 1
   git init -q -b feature/wsl .
-  git config core.hooksPath /dev/null
 
   # A Windows-shaped toolchain mount: only .exe files, exactly as the reporter
   # saw at /mnt/c/Program Files/nodejs.

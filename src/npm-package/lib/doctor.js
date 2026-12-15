@@ -599,7 +599,135 @@ async function checkGlobalHooks(checks) {
   } else {
     checks.push({ name: 'Git core.hooksPath', status: 'PASS', detail: GLOBAL_HOOKS_DIR() });
   }
+  issues += checkRepoLevelHooksOverride(checks);
   return issues;
+}
+
+/**
+ * Is this repository's own hook chain actually the one that runs?
+ *
+ * A correct GLOBAL `core.hooksPath` proves nothing: git resolves
+ * `.git/config` BEFORE `~/.gitconfig`, so one line in a repository silently
+ * wins over the installation. Measured 2026-12-15 in this very repository --
+ * `.git/config` carried `core.hooksPath = /dev/null` and every gate had been
+ * inert since 2026-12-09, while `doctor` reported
+ *
+ *     ✓ Git core.hooksPath: /home/bull/.config/xp-gate/hooks
+ *
+ * and exited 1 only for unrelated hook-drift findings. That is the #636 shape
+ * again: the value that decides the behaviour and the check that reads it were
+ * allowed to disagree, and nothing was positioned to notice.
+ *
+ * The cause was our own fixtures: `git config core.hooksPath /dev/null` (no
+ * --local/--global) writes into whatever repository the CWD is in. A fixture
+ * materialised one directory too high therefore disabled the gates of the
+ * repository it was testing. `--local` is therefore the ONLY scope that can
+ * express "this repository overrides the installation", and it is the only one
+ * this check asks about.
+ *
+ * Verdict semantics: any local override is reported, because git honours it in
+ * every installed mode. It is FAIL (not WARN) when the override is a disable
+ * token or when it diverges from where the hooks actually live -- those are
+ * cases where commits demonstrably run with no gate.
+ */
+function checkRepoLevelHooksOverride(checks) {
+  const local = readLocalHooksPath();
+  if (local === null) {
+    // `null` covers "not a git repository" as well as "no local override"; the
+    // Git repository check already reports the former, and inventing a second
+    // failure for it would double-count the same fact.
+    checks.push({ name: 'Repo-level core.hooksPath override', status: 'PASS', detail: 'none (global install governs)' });
+    return 0;
+  }
+
+  const target = normalizeDisableToken(local);
+  const isDisable = DISABLE_HOOKS_PATHS.has(target);
+  const matchesInstall = pathsEquivalent(local, GLOBAL_HOOKS_DIR());
+
+  if (isDisable) {
+    checks.push({
+      name: 'Repo-level core.hooksPath override',
+      status: 'FAIL',
+      detail: `.git/config sets core.hooksPath=${local} -- GATES ARE INERT IN THIS REPOSITORY. `
+        + 'Remove it with `git config --local --unset core.hooksPath`, then re-run the chain.',
+    });
+    return 1;
+  }
+  if (!matchesInstall) {
+    checks.push({
+      name: 'Repo-level core.hooksPath override',
+      status: 'FAIL',
+      detail: `.git/config overrides the global install: ${local} (expected ${GLOBAL_HOOKS_DIR()}, or unset)`,
+    });
+    return 1;
+  }
+  // Harmless-but-redundant: it points at the right place. Reported so a future
+  // reader can tell "explicitly pinned" from "inherited", not failed for it.
+  checks.push({
+    name: 'Repo-level core.hooksPath override',
+    status: 'PASS',
+    detail: `${local} (redundant but correct)`,
+  });
+  return 0;
+}
+
+/**
+ * Paths that mean "no hooks". `/dev/null` and Windows' `NUL` are the two that
+ * are actually used in the wild (this repository's own fixtures used the
+ * former); the empty string is what `git -c core.hooksPath=` means.
+ */
+const DISABLE_HOOKS_PATHS = new Set(['/dev/null', 'nul', '', '.']);
+
+function normalizeDisableToken(value) {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  return process.platform === 'win32' ? trimmed.toLowerCase() : trimmed;
+}
+
+/**
+ * Read core.hooksPath from `.git/config` ONLY, with an explicit scope.
+ *
+ * Deliberately NOT `git config --get core.hooksPath`: without a scope that
+ * command returns the merged, already-resolved value, so it cannot distinguish
+ * "the global install governs" from "this repository overrode it" -- the exact
+ * ambiguity that let the 2026-12-15 outage run unnoticed for six days.
+ *
+ * @returns {string|null} the local value, or null when there is no local entry
+ *   (including when the CWD is not a repository at all).
+ */
+function readLocalHooksPath() {
+  let stdout;
+  try {
+    // Resolved at call time, not from the module-level destructuring: a module
+    // that captured `execSync` at load cannot be exercised against a different
+    // answer without spawning a real repository, and the value this returns is
+    // the one thing that decides whether the gates run.
+    const { execSync: run } = require('child_process');
+    stdout = run('git config --local --get core.hooksPath', {
+      encoding: 'utf8',
+      timeout: EXEC_TIMEOUT_MS,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+  } catch (err) {
+    const status = err && typeof err.status === 'number' ? err.status : null;
+    if (status === 1) {
+      // EXIT CODE 1 IS THE ONLY "no local entry" ANSWER. Measured against git
+      // 2.56: no entry -> exit 1 with empty stdout; an EMPTY VALUE
+      // (`core.hooksPath = `) -> exit 0 with empty stdout. Deciding on the text
+      // instead of the status conflates the two, and the empty value means "no
+      // hooks" -- treating it as absent would let it inherit the global install
+      // and pass while nothing runs.
+      return null;
+    }
+    // An exit that is not 1 (EBUSY, timeout, not a repository) is not an answer.
+    // It must not read as "clean" (#525).
+    noteSandboxAttribution(err);
+    return null;
+  }
+  if (stdout === undefined || stdout === null) return null;
+  // Presence is established by the exit status above, so an empty string here is
+  // a present-but-empty entry and is returned as such on purpose.
+  return String(stdout).replace(/\r?\n$/, '');
 }
 
 /**
@@ -4384,6 +4512,7 @@ module.exports = {
   readTuiJson,
   formatDoctorJson,
   diagnoseHookDrift,
+  checkRepoLevelHooksOverride,
   mergeTimedOutDiagnosis,
   classifyHooksDir,
   syncGlobalHooksFromRepo,

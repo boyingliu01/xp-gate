@@ -38,7 +38,6 @@ setup() {
   git init -q
   git config user.email t@example.com
   git config user.name Test
-  git config core.hooksPath /dev/null
   echo 'export const r = 1;' > src/router.js
   printf "import { r } from './router';\nexport const b = r;\n" > src/bridge.js
   git add -A

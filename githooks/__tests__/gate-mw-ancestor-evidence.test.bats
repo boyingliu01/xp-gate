@@ -54,7 +54,6 @@ seat_models() {
 # The fixture now owns the HOME it is graded against, so the seats are whatever
 # this file says they are -- on any machine.
 
-
 setup() {
   export TEST_DIR="$(mktemp -d)"
   # Isolated HOME: the validator's seat lookup must not see this machine's config.
@@ -92,7 +91,6 @@ CFG
   git init -q -b work .
   # A throwaway repository: the machine's GLOBAL hooks must not run here, or the
   # fixture commits are gated by the project's own pre-commit chain.
-  git config core.hooksPath /dev/null
   git config user.email t@example.com
   git config user.name t
   printf 'a\n' > a.txt && git add a.txt && git commit -qm one --no-verify

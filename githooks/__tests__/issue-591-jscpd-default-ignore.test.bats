@@ -39,7 +39,6 @@ setup() {
   mkdir -p "$WORK"
   cd "$WORK" || return 1
   git init -q -b feature/gate2 .
-  git config core.hooksPath /dev/null
   PROJECT_ROOT="$WORK"
 }
 

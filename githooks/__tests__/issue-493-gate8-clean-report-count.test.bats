@@ -55,7 +55,6 @@ count_with_shipped_expression() {
   mkdir -p "$work"
   cd "$work" || return 1
   git init -q .
-  git config core.hooksPath /dev/null
   git config user.email t@t.t
   git config user.name t
   git commit --no-verify -q --allow-empty -m init

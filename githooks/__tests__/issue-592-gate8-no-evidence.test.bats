@@ -34,7 +34,11 @@ setup() {
   WORKDIR="$BATS_TEST_TMPDIR/work"
   mkdir -p "$WORKDIR"
   # A repo-shaped dir so gate-8.sh's .gitleaks.toml check has somewhere to look.
-  ( cd "$WORKDIR" && git init -q . && git config core.hooksPath /dev/null \
+  # No `git config core.hooksPath /dev/null`: this fixture stages but never
+  # commits, so there is no hook chain to skip, and the unscoped form of that
+  # write lands in whatever repository the CWD is in -- on 2026-12-15 a write of
+  # exactly this shape disabled this repository's own gates for six days.
+  ( cd "$WORKDIR" && git init -q . \
     && git config user.email t@t.t && git config user.name t \
     && printf 'const x = 1\n' > ok.ts && git add ok.ts )
 }

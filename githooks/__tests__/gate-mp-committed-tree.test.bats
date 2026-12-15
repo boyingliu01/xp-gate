@@ -86,7 +86,6 @@ setup() {
     git init -q .
     git config user.email t@t
     git config user.name t
-    git config core.hooksPath /dev/null
     mkdir -p canonical mirror
     printf 'old\n' > canonical/gate.sh
     printf 'old\n' > mirror/gate.sh
@@ -128,7 +127,6 @@ setup() {
     git init -q .
     git config user.email t@t
     git config user.name t
-    git config core.hooksPath /dev/null
     mkdir -p githooks src/npm-package
     printf 'old\n' > githooks/gate-7.sh
     printf 'old\n' > src/npm-package/gate-7.sh
@@ -165,7 +163,6 @@ setup() {
     git init -q .
     git config user.email t@t
     git config user.name t
-    git config core.hooksPath /dev/null
     mkdir -p githooks src/npm-package
     printf 'old\n' > githooks/gate-7.sh
     printf 'old\n' > src/npm-package/gate-7.sh

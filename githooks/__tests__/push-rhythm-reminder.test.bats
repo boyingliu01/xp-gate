@@ -19,7 +19,6 @@ setup() {
   cd "$TEST_DIR" || exit 1
   git init -q -b feature .
   # A throwaway repository: the machine's global hooks must not run here.
-  git config core.hooksPath /dev/null
   git config user.email t@example.com
   git config user.name t
   git init -q --bare "$TEST_DIR/remote.git"

@@ -33,7 +33,6 @@ setup() {
   git init -q -b feature/x .
   git config user.email test@example.com
   git config user.name Test
-  git config core.hooksPath /dev/null
 }
 
 teardown() {
