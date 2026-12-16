@@ -91,6 +91,9 @@ EOF
   run bash -uc 'source "$1"; xp_gate_build_context' _ "$HOOKS_DIR/lib/gate-context.sh"
   [ "$status" -ne 0 ]
   [[ "$output" == *"requires jscpd-run.sh"* ]]
+  run bash -uc 'source "$1"; jscpd_is_build_output() { return 1; }; xp_gate_build_context' _ "$HOOKS_DIR/lib/gate-context.sh"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"requires docs-only.sh"* ]]
 }
 
 @test "#535 all libs shipped under hooks/lib still source cleanly" {
