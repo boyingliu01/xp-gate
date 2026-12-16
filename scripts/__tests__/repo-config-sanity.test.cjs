@@ -33,6 +33,11 @@ function git(...args) {
 }
 
 describe('#925 the shared checkout is still a checkout', () => {
+  // A linked worktree stores `.git` as a pointer file, not a directory. Ask git for
+  // the config path instead of assuming a single-worktree layout; that keeps the
+  // invariant under test the same while allowing isolated CI/test worktrees.
+  const configPath = path.resolve(REPO_ROOT, git('rev-parse', '--git-path', 'config'));
+
   it('AC-925-01: `git rev-parse --show-toplevel` names this directory', () => {
     // The single command every gate uses to find the repository root. When
     // `bare = true` leaks into the config it prints nothing and exits non-zero,
@@ -51,14 +56,14 @@ describe('#925 the shared checkout is still a checkout', () => {
   })
 
   it('AC-925-02: the config does not claim to be bare', () => {
-    const config = fs.readFileSync(path.join(REPO_ROOT, '.git', 'config'), 'utf8');
+    const config = fs.readFileSync(configPath, 'utf8');
     expect(config).not.toMatch(/^\s*bare\s*=\s*true\s*$/m);
   })
 
   it('AC-925-03: the check is not vacuous — the config file was actually read', () => {
     // Reverse judgement: an unreadable or empty config would satisfy AC-925-02
     // while proving nothing about the repository.
-    const config = fs.readFileSync(path.join(REPO_ROOT, '.git', 'config'), 'utf8');
+    const config = fs.readFileSync(configPath, 'utf8');
     expect(config.length).toBeGreaterThan(20);
     expect(config).toMatch(/\[core\]/);
   })
