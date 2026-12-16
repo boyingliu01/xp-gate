@@ -79,16 +79,21 @@ _xp_audit_json_escape() {
 # shape the hook writes, so `xp-gate audit` sees runs from either caller.
 record_gate_audit() {
   local gate_id="$1" gate_name="$2" passed="$3" issues_found="$4" start_ms="$5" detail="${6:-}"
-  local end_ms duration_ms audit_root commit_hash timestamp escaped_gate_id escaped_gate_name escaped_detail safe_issues
-  end_ms=$(now_ms 2>/dev/null || printf '%s' "$start_ms")
-  case "$start_ms" in
-    ''|*[!0-9]*) start_ms=0 ;;
+  local end_ms duration_ms audit_root commit_hash timestamp escaped_gate_id escaped_gate_name escaped_detail escaped_duration_reason safe_issues duration_json duration_reason
+  end_ms=$(now_ms 2>/dev/null || true)
+  duration_reason=""
+  case "$start_ms:$end_ms" in
+    *[!0-9:]*|:*|*:) duration_json=null; duration_reason="start_or_end_ms_unavailable" ;;
+    *)
+      duration_ms=$(( end_ms - start_ms ))
+      if [ "$duration_ms" -lt 0 ]; then
+        duration_json=null
+        duration_reason="negative_duration"
+      else
+        duration_json="$duration_ms"
+      fi
+      ;;
   esac
-  case "$end_ms" in
-    ''|*[!0-9]*) end_ms="$start_ms" ;;
-  esac
-  duration_ms=$(( end_ms - start_ms ))
-  [ "$duration_ms" -ge 0 ] || duration_ms=0
   audit_root="${PROJECT_ROOT:-$PWD}"
   commit_hash=$(git -C "$audit_root" rev-parse --verify 'HEAD^{commit}' 2>/dev/null) || {
     echo "⚠️  CLI gate verdict was computed but not recorded: no commit HEAD in $audit_root." >&2
@@ -119,10 +124,11 @@ record_gate_audit() {
   escaped_gate_name=$(_xp_audit_json_escape "$gate_name")
   escaped_detail=$(_xp_audit_json_escape "$detail")
   case "$issues_found" in ''|*[!0-9]*) safe_issues=0 ;; *) safe_issues="$issues_found" ;; esac
-  printf '{"gate_id":"%s","gate_name":"%s","passed":%s,"issues_found":%s,"duration_ms":%s,"detail":"%s","source":"cli","timestamp":"%s","commit_hash":"%s"}\n' \
+  escaped_duration_reason=$(_xp_audit_json_escape "$duration_reason")
+  printf '{"gate_id":"%s","gate_name":"%s","passed":%s,"issues_found":%s,"duration_ms":%s,"duration_reason":"%s","detail":"%s","source":"cli","timestamp":"%s","commit_hash":"%s"}\n' \
     "$escaped_gate_id" "$escaped_gate_name" \
     "$( [ "$passed" = "PASS" ] && printf 'true' || printf 'false' )" \
-    "$safe_issues" "$duration_ms" "$escaped_detail" "$timestamp" "$commit_hash" \
+    "$safe_issues" "$duration_json" "$escaped_duration_reason" "$escaped_detail" "$timestamp" "$commit_hash" \
     >> "$audit_root/.xp-gate/audit.jsonl" 2>/dev/null || {
       echo "⚠️  CLI gate verdict was computed but audit record could not be appended in $audit_root." >&2
     }
