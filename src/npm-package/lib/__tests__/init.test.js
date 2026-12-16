@@ -11,6 +11,7 @@ describe('init', () => {
   let tmpHome;
   let tmpProject;
   let originalHome;
+  let originalCwd;
   let logSpy;
   let warnSpy;
   let errorSpy;
@@ -21,6 +22,18 @@ describe('init', () => {
     tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-init-'));
     tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-proj-'));
     process.env.HOME = tmpHome;
+    // HOME alone does not isolate this: `getXpGateDir()` is
+    // `path.join(process.cwd(), '.xp-gate')`, and init() reaches
+    // `createBaseline()`, which writes there. Standing in the repository meant
+    // the suite replaced the real `.xp-gate/lint-baseline.json` -- 101 findings
+    // across 33 files -- with `{}`, after which every commit touching a shell
+    // file blocks on 101 pre-existing warnings, and no failure names this test.
+    //
+    // `process.cwd` is stubbed rather than `process.chdir`ed: vitest runs files
+    // in worker threads, where chdir throws "not supported in workers". The
+    // stub is the idiom already used by baseline-completeness.test.js.
+    originalCwd = process.cwd;
+    process.cwd = () => tmpProject;
     vi.resetModules();
     // Evict EVERY cached module under lib/, not just the three names below.
     // baseline.js / language-tools.js / bootstrap.js capture
@@ -62,6 +75,7 @@ describe('init', () => {
   });
 
   afterEach(() => {
+    if (originalCwd) process.cwd = originalCwd;
     process.env.HOME = originalHome;
     fs.rmSync(tmpHome, { recursive: true, force: true });
     fs.rmSync(tmpProject, { recursive: true, force: true });
