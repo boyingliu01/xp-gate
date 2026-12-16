@@ -68,7 +68,7 @@ _xp_audit_json_escape() {
     elif [ "$code" -eq 92 ]; then
       printf '%b' '\x5c\x5c'
     elif [ "$code" -lt 32 ]; then
-      printf '%b' '\x5c\u%04x' "$code"
+      printf '%s%04x' '\u' "$code"
     else
       printf '%s' "$char"
     fi

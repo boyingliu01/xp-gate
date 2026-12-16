@@ -65,6 +65,7 @@ it('escapes JSON fields and tolerates a malformed start time', () => {
     expect(entry.gate_id).toBe('gate"1');
     expect(entry.gate_name).toBe('quality\\gate');
     expect(entry.detail).toContain('quote" slash\\');
+    expect(entry.detail).toContain('line\\nnext');
     expect(entry.duration_ms).toBeNull();
     expect(entry.duration_reason).toBe('start_or_end_ms_unavailable');
     expect(entry.issues_found).toBe(0);
