@@ -11021,3 +11021,20 @@ specification:
         - id: AC-987-02
           criteria: 根目录文件以 . 为 target（反向判据）
           test_type: unit
+
+    # ============================================================
+    # REQ-976: PBT 检测必须看见 .NET 测试文件与 FsCheck（#976）
+    # ============================================================
+    - id: REQ-976
+      description: pbt-detect 的 TEST_SUFFIXES / 框架识别只覆盖 JS/TS，导致 .NET 8 仓库 32 个 xunit 文件被漏掉、报告称无测试文件（issue #976）
+      priority: medium
+      acceptance_criteria:
+        - id: AC-976-01
+          criteria: FooTests.cs 被识别为测试文件且报告 FsCheck 框架
+          test_type: unit
+        - id: AC-976-02
+          criteria: Contest.cs 不被误判为测试文件（反向判据）
+          test_type: unit
+        - id: AC-976-03
+          criteria: NUnit 的 [Property] 属性不被误判为 PBT（反向判据）
+          test_type: unit
