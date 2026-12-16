@@ -975,8 +975,16 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/gates/gate-3.ts": {
+  "scripts/__tests__/issue-970-s1-gate-scopes.test.cjs": {
     "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-16T01:14:37.655Z"
+    "lastAnalyzed": "2026-12-16T01:42:05.044Z"
+  },
+  "src/npm-package/lib/check.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-16T01:45:59.969Z"
+  },
+  "src/npm-package/lib/gate-runner.js": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-16T01:45:59.970Z"
   }
 }

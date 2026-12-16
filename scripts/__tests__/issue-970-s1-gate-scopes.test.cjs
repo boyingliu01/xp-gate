@@ -35,8 +35,20 @@ const it = typeof globalThis.it === 'function' ? globalThis.it : nodeTest;
 const REPO_ROOT = path.join(__dirname, '..', '..');
 const IDENTITY = path.join(REPO_ROOT, 'src', 'npm-package', 'lib', 'gate-identity.js');
 
+/**
+ * How many rows `githooks/gate-registry.sh` declares.
+ *
+ * Named because the number is a FACT ABOUT THE REGISTRY, not a choice this test
+ * makes: 26 gates are registered, and a case that counts them has to say which
+ * count it expects. A bare 26 reads as an arbitrary literal.
+ */
+const REGISTRY_ROW_COUNT = 26;
+
 /** The closed set of scenario-scope values. A gate declares one per scenario. */
-const SCOPES = ['diff', 'all', 'n/a', 'none'];
+// `all *` joined the set in S4: whole tree, but only when the caller asked with
+// --allow-exec. Five gates execute the project's own code, and "read every file" is
+// a smaller commitment than "run this repository's test suite".
+const SCOPES = ['diff', 'all', 'all *', 'n/a', 'none'];
 
 /** Load the module fresh so a missing export surfaces here, not in a consumer. */
 function identity() {
@@ -85,7 +97,9 @@ it('AC-S1-02: the side block does not disturb the row contract, and a 4-field re
   //      default (`hook = 'pre-commit'`). Without (b) this test would prove only that
   //      TODAY's file parses, not that the shape stayed backward compatible.
   const rows = registryRows();
-  if (rows.length !== 26) throw new Error(`expected 26 registry rows, parsed ${rows.length}`);
+  if (rows.length !== REGISTRY_ROW_COUNT) {
+    throw new Error(`expected ${REGISTRY_ROW_COUNT} registry rows, parsed ${rows.length}`);
+  }
   const bad = rows.filter((r) => typeof r.hook !== 'string' || r.hook === '');
   if (bad.length > 0) throw new Error(`rows lost their hook field: ${bad.map((r) => r.number).join(', ')}`);
 
@@ -229,7 +243,17 @@ it('AC-S1-07: nothing READS the scope table yet (S1 changes no behaviour)', () =
   ];
   const skip = new Set(['node_modules', '.git', '__tests__']);
   const walk = (dir) => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      // A directory that cannot be read is not a finding about consumption: the
+      // guard's question is "does anything read the scope table", and an
+      // unreadable subtree says nothing either way. Skipping it keeps a
+      // permission problem from being reported as a consumer.
+      return;
+    }
+    for (const entry of entries) {
       if (skip.has(entry.name)) continue;
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {

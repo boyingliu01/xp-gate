@@ -918,7 +918,39 @@ function resolveAlias(maybeAlias) {
   // Direct numeric ID lookup
   if (GATE_REGISTRY[key]) return key;
   // Alias lookup
-  return ALIAS_MAP[key] || null;
+  if (ALIAS_MAP[key]) return ALIAS_MAP[key];
+  // #970 S6: the registry's own semantic name. `tests-coverage` is what the
+  // summary prints and what a reader will type; resolving it makes the printed
+  // name usable as input, so `check 5` and `check tests-coverage` agree.
+  //
+  // Read from the registry rather than restating the names in ALIAS_MAP: a second
+  // list is a second answer, and the registry is what `gate-capability` and the
+  // hook side already treat as authoritative.
+  const byName = semanticNameIndex();
+  return byName[key] || null;
+}
+
+/**
+ * Lower-cased registry name -> gate id, built once and cached.
+ *
+ * @returns {Record<string, string>}
+ */
+let SEMANTIC_NAME_INDEX;
+function semanticNameIndex() {
+  if (SEMANTIC_NAME_INDEX) return SEMANTIC_NAME_INDEX;
+  const index = {};
+  try {
+    const { parseRegistry, loadRegistry } = require('./gate-identity.js');
+    for (const row of parseRegistry(loadRegistry().text)) {
+      // The CLI registry keys gates by number; skip hook-only rows whose number is
+      // not something `check` can run.
+      if (GATE_REGISTRY[String(row.number)]) index[row.name.toLowerCase()] = String(row.number);
+    }
+  } catch {
+    // No registry available (partial install): fall back to aliases only.
+  }
+  SEMANTIC_NAME_INDEX = index;
+  return index;
 }
 
 /**

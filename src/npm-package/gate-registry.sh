@@ -145,11 +145,15 @@ export GATE_SCOPES=(
   "2|diff|diff|all"
   "3|diff|diff|all"
   "4|diff|diff|all"
-  "5|diff|diff|all"
+# Five gates EXECUTE the project's own code in the full scenario: the test suite
+# (5), the build (9), and the three toolchain probes. Running them can install
+# dependencies, touch the network and take minutes, so the table records `all *` --
+# whole tree, but only when the caller asked with --allow-exec (#970 S4).
+  "5|diff|diff|all *"
   "6|diff|diff|all"
   "7|diff|diff|all"
   "8|diff|diff|all"
-  "9|diff|diff|all"
+  "9|diff|diff|all *"
   "10|diff|diff|all"
   "11|diff|none|none"
   "12|diff|diff|n/a"
@@ -163,9 +167,9 @@ export GATE_SCOPES=(
   "S|none|diff|none"
   "MP|none|diff|none"
   "T|none|all|none"
-  "python-health|none|none|all"
-  "test-layers|none|none|all"
-  "pbt|none|none|all"
+  "python-health|none|none|all *"
+  "test-layers|none|none|all *"
+  "pbt|none|none|all *"
 )
 
 export GATE_REPORT_KEY_OVERRIDES=(

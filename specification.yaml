@@ -10119,3 +10119,48 @@ specification:
           criteria: checkstyle 不再硬编码绝对路径 /google_checks.xml
           test_type: integration
 
+    # ============================================================
+    # REQ-970-S4: --all 区分「读全树」与「执行项目代码」
+    # ============================================================
+    - id: REQ-970-S4
+      description: 执行型门禁（5/9/python-health/test-layers/pbt）的 full 作用域为 `all *`，须 --allow-exec 才运行；汇总行区分 executed/not-applicable/skipped（issue #970 S4）
+      priority: high
+      acceptance_criteria:
+        - id: AC-970-04
+          criteria: 无 --allow-exec 时 5/9/python-health/test-layers/pbt 不执行（反向判据）
+          test_type: integration
+        - id: AC-970-05
+          criteria: 带 --allow-exec 时这些门禁确实执行
+          test_type: integration
+        - id: AC-970-06
+          criteria: 汇总行区分 not-applicable 与 skipped 并给出各自 id
+          test_type: integration
+
+    # ============================================================
+    # REQ-970-S6: 语义名可作 CLI 输入
+    # ============================================================
+    - id: REQ-970-S6
+      description: registry 的语义名（tests-coverage 等）可被 check 解析，与编号等价（issue #970 S6）
+      priority: medium
+      acceptance_criteria:
+        - id: AC-名-01
+          criteria: check --all 汇总行不出现裸编号
+          test_type: integration
+        - id: AC-名-02
+          criteria: check 5 与 check tests-coverage 输出等价（反向判据）
+          test_type: integration
+
+    # ============================================================
+    # REQ-970-S5: 缺配置时提示且不写文件
+    # ============================================================
+    - id: REQ-970-S5
+      description: Gate 6 缺架构配置时给出可执行命令且不写文件；配置存在时不提示（issue #970 S5）
+      priority: medium
+      acceptance_criteria:
+        - id: AC-970-09
+          criteria: 缺配置时提示含创建命令，且文件系统未被写入
+          test_type: integration
+        - id: AC-970-10
+          criteria: 配置存在时不提示（反向判据）
+          test_type: integration
+

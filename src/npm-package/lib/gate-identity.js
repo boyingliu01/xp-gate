@@ -255,7 +255,11 @@ function parseRegistry(text) {
  * "ran and had nothing to use" and "did not run" in one bucket -- the distinction the
  * verdict vocabulary exists to keep.
  */
-const SCOPES_OF_RECORD = new Set(['diff', 'all', 'n/a', 'none']);
+// `all *` is the one compound value: scan the whole tree, but only when the caller
+// asked for execution. Reading a repository and running its test suite are different
+// commitments (the second can install dependencies and touch the network), so the
+// table has to be able to say "yes, all files -- but not unless you mean it".
+const SCOPES_OF_RECORD = new Set(['diff', 'all', 'all *', 'n/a', 'none']);
 
 /** The scenarios every gate must answer for. */
 const SCENARIOS_OF_RECORD = ['commit', 'push', 'full'];

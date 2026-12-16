@@ -30,6 +30,10 @@ const BOOLEAN_FLAGS = {
   '--list': 'list',
   '--changed': 'changed',
   '--brief': 'brief',
+  // #970 S4: five gates EXECUTE the project's code (test suite, build, toolchain
+  // probes). `--all` scans the whole tree; running a repository's suite is a larger
+  // commitment, so it needs this explicit opt-in.
+  '--allow-exec': 'allowExec',
 };
 
 /**
@@ -44,7 +48,7 @@ const BOOLEAN_FLAGS = {
  *   brief: boolean, positionals: string[], pathArg: string|null, gateNumber: string|null}}
  */
 function parseCheckArgs(args) {
-  const flags = { all: false, list: false, gateIds: null, changed: false, brief: false };
+  const flags = { all: false, list: false, gateIds: null, changed: false, brief: false, allowExec: false };
   const posArgs = [];
   let i = 0;
   while (i < args.length) {
@@ -100,7 +104,7 @@ async function check(args) {
   if (opts.gateNumber && !opts.all && !opts.gateIds) {
     return normalizeGateExit(await runGate(opts.gateNumber, opts.pathArg));
   }
-  if (opts.all) return checkAllGates(opts.pathArg);
+  if (opts.all) return checkAllGates(opts.pathArg, { allowExec: opts.allowExec });
   if (opts.gateIds && opts.gateIds.length > 0) return runGatesByIds(opts.gateIds, opts.pathArg);
 
   if (!opts.pathArg) {
@@ -201,6 +205,10 @@ function formatGateTally(tally) {
   // complete run.
   if (tally.notChecked > 0) parts.push(`${tally.notChecked} not-checked`);
   if (tally.skipped > 0) parts.push(`${tally.skipped} skipped`);
+  // #970 S4: "this scenario cannot express it" is not the same fact as "it was
+  // skipped", and telling a reader to run it differently is the wrong remedy for a
+  // gate that needs a staged diff a full-tree scan does not have.
+  if (tally.notApplicable > 0) parts.push(`${tally.notApplicable} not-applicable`);
   parts.push(`${tally.total} total`);
   // #778: seven of seventeen surfaces are structurally absent from the CLI path, and a line
   // reading `9 passed / 1 failed / 7 skipped / 17 total` still reads as a verdict. A skill
@@ -299,48 +307,76 @@ function tallyGateCodes(codes, preSkipped = 0) {
  * @param {string} target - path to check
  * @returns {Promise<number>} 0 when nothing failed, 1 otherwise
  */
-async function checkAllGates(target) {
+async function checkAllGates(target, opts = {}) {
   const { getAllGates, runBashGate, GATE_NOT_RUN } = require('./gate-runner.js');
+  const { loadGateScopes, loadRegistry } = require('./gate-identity.js');
+
   const allGates = getAllGates();
-  const invokableGates = allGates.filter(g => !g.preCommitOnly);
-  const preCommitOnly = allGates.filter(g => g.preCommitOnly);
+  // #970 S4: the scenario table decides participation. A gate whose `full` scope is
+  // `none` does not run in this scenario at all; `n/a` means the scenario lacks the
+  // semantic input it needs (12/12b/12c read the staged diff); `all *` needs the
+  // caller to have asked for execution.
+  let scopes = new Map();
+  try {
+    scopes = loadGateScopes(loadRegistry().text);
+  } catch {
+    // No table (an older install): fall back to running everything, which is the
+    // pre-S4 behaviour rather than a silent narrowing.
+    scopes = new Map();
+  }
 
-  // #970 S3: a `preCommitOnly` gate is UNREACHABLE by `xp-gate check <id>` — that
-  // stays true, and `runGate` still refuses it. `--all` is a different question:
-  // its whole purpose is "run everything that can be run", and #970 S2 put the
-  // change set in a library any process can call. So --all reaches these bodies
-  // through runBashGate instead of listing them as skipped.
-  //
-  // A gate whose body cannot be found still reports GATE_NOT_RUN, which the tally
-  // counts as a skip rather than a pass — the same rule as everywhere else.
+  const executed = [];
+  const notApplicable = [];
+  const skipped = [];
+
+  for (const gate of allGates) {
+    const entry = scopes.get(String(gate.id));
+    const full = entry ? entry.full : 'all';
+    if (full === 'none') { skipped.push({ gate, why: 'does not run in the full scenario' }); continue; }
+    if (full === 'n/a') {
+      notApplicable.push({ gate, why: 'the full scenario has no staged diff for it to read' });
+      continue;
+    }
+    if (full === 'all *' && !opts.allowExec) {
+      skipped.push({ gate, why: 'executes project code; requires --allow-exec' });
+      continue;
+    }
+    executed.push(gate);
+  }
+
   const codes = [];
-  for (const gate of preCommitOnly) {
-    console.log(`━━━ Gate ${gate.id}: ${gate.name} ━━━`);
-    codes.push(runBashGate(gate.id, target));
+  for (const gate of executed) {
+    // runGate prints its own header; runBashGate does not, because the gate body
+    // prints its own name. Printing one here duplicated the line for TS gates.
+    if (gate.preCommitOnly) console.log(`━━━ Gate ${gate.id}: ${gate.name} ━━━`);
+    // A `preCommitOnly` gate has no standalone CLI handler; its body lives in the
+    // entry file and #970 S3 made that reachable. Everything else goes through
+    // runGate as before.
+    const code = gate.preCommitOnly
+      ? runBashGate(gate.id, target)
+      : await runGate(gate.id, target, { scope: 'all' });
+    codes.push(code);
     console.log('');
   }
 
-  for (const gate of invokableGates) {
-    // #589: `--all` means the whole tree. Passing the scope keeps the gates that
-    // read CHANGED_FILES from scanning an empty diff and reporting SKIP — which
-    // read like a pass while checking LESS than an ordinary commit.
-    codes.push(await runGate(gate.id, target, { scope: 'all' }));
-    console.log('');
-  }
-
-  // #618: a gate that ran nothing (no TS module, no bash fallback) returns the
-  // GATE_NOT_RUN sentinel. Counting it as passed put three gates that analysed
-  // nothing inside "8 passed"; it is a skip, and the summary must say so.
+  // #618: a gate that ran nothing returns GATE_NOT_RUN. Counting it as passed put
+  // gates that analysed nothing inside "8 passed"; it is a skip, not a pass.
   const tally = tallyGateCodes(codes, 0);
+  const tallyWithNA = { ...tally, notApplicable: notApplicable.length };
 
-  console.log(`[xp-gate check --all] ${formatGateTally(tally)}`);
-  if (tally.skipped > 0) {
-    // Name them: a bare count hides WHICH work did not happen. Since #970 S3 the
-    // pre-commit-only gates DO attempt a run here, so a skip now means the body
-    // could not be found or the gate declined to judge — not "runs during commit".
+  console.log(`[xp-gate check --all] ${formatGateTally(tallyWithNA)}`);
+  if (notApplicable.length > 0) {
+    // A distinct count, not folded into skipped: "this scenario cannot express it"
+    // and "it was skipped" send the reader to different remedies.
     console.log(
-      `[xp-gate check --all] did not run: ${tally.skipped} gate(s) ` +
-        '(no gate body, or the gate declined to judge — see the lines above)'
+      `[xp-gate check --all] not applicable here: ${notApplicable.map(n => `${n.gate.id}`).join(', ')} ` +
+        '(no staged diff in the full scenario)'
+    );
+  }
+  if (tally.skipped > 0) {
+    console.log(
+      `[xp-gate check --all] did not run: ${skipped.map(x => `${x.gate.id}`).join(', ') || tally.skipped} ` +
+        '(see the reasons above)'
     );
   }
   return tally.failed === 0 ? 0 : 1;
