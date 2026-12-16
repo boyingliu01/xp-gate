@@ -163,6 +163,34 @@ src/principles/__tests__/issue-901-config-key-collision.test.ts  ← 它的测�
 
 ---
 
+## 四·补、CI 从来没有兜住这些提交
+
+我在事故记录里曾推断"CI 兜底了这些提交"。实测后该推断错误：
+
+| 事实 | 数据 |
+|---|---|
+| Quality Gates 最近 60 次 | **全部失败**，窗口内零成功 |
+| 最早可见失败 | 2026-12-11 |
+| 是否早于本次改动 | 是（`218bd0a2`, 12-15 12:52 已失败） |
+
+因此 §1 的措辞要按字面理解：**那 6 天里没有任何一层在检查**。
+
+CI 长期红的主因（与本事故无关的既有缺陷）：
+
+```
+src/npm-package/principles/baseline-prune.ts(15,34): error TS2307:
+  Cannot find module '../gates/enumerate-tracked'
+```
+
+镜像与它 import 的目录都是 `.gitignore` 产物，干净 checkout 里都不存在。
+2026-12-14 的日志里同一条错误在第 15 行，本次改动删掉了它上面一行 import
+后变成第 14 行 —— 行号位移可证同一错误，非本次引入。
+
+**建议**：`src/npm-package/principles/` 的镜像不应 import 另一个 gitignore 目录，
+或者 CI 在 typecheck 之前必须先跑 sync。这需要单独一个改动 + 用例。
+
+---
+
 ## 五、方法本身的 6 个缺陷（都已修）
 
 这一点值得单独记：**重放器第一版给出的结论全是错的**，误报率约 40%。每修一个假结果，才暴露出下一个缺陷：
