@@ -1613,12 +1613,27 @@ function runBashGate(gateId, targetPath) {
     console.log('⚠️  This gate requires bash to run shell scripts.');
     return GATE_NOT_RUN;
   }
+  // AC-970-18: the context is built ONCE for the whole `--all` run, not once per
+  // gate. runBashGate is called in a loop, so it cannot build it itself without
+  // repeating the walk N times -- and two builds can see two different trees, which
+  // would let gates in one run judge different file sets.
+  //
+  // The first call prepares and exports; every later call inherits XP_GATE_CONTEXT_READY
+  // through the environment and the runner short-circuits.
+  const contextReady = process.env.XP_GATE_CONTEXT_READY === '1';
   const ret = spawnSync(
     bashCommand,
     ['--noprofile', '--norc', '-c',
-      '. "$1"; xp_gate_run_gate_entry "$2" "$3"', 'xp-gate', runner, String(gateId), cwd],
-    { stdio: 'inherit', cwd }
+      '. "$1"; xp_gate_context_prepare "$3" >/dev/null 2>&1; xp_gate_run_gate_entry "$2" "$3"',
+      'xp-gate', runner, String(gateId), cwd],
+    {
+      stdio: 'inherit',
+      cwd,
+      env: { ...process.env, ...(contextReady ? { XP_GATE_CONTEXT_READY: '1' } : {}) },
+    }
   );
+  // Remember that a context now exists, so the remaining gates reuse it.
+  if (ret.status === 0) process.env.XP_GATE_CONTEXT_READY = '1';
   if (ret.status === null) return GATE_NOT_RUN;
   // The runner returns 2 when the gate has no body. That is "did not run", not
   // "failed": the caller's tally must count it as a skip, the same way a gate

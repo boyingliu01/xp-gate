@@ -10261,7 +10261,8 @@ specification:
           test_type: integration
 
 
-    # ============================================================
+    # =====================================================
+
     # 检查 / 门禁设置 / 总控 三层模型（2026-12-16 需求确认）
     # ============================================================
     - id: REQ-CHECK-GATE-MODEL
@@ -10773,3 +10774,40 @@ specification:
             pre-push 看 hook=pre-push 行，排除 hook=cli），仅列出不在本次计划 gate
             集合中的 gate；不依赖 GATE_SCOPES 侧块。
           test_type: unit
+
+    # ============================================================
+    # REQ-970-18/07: 上下文每次运行只建立一次，且只有 bash 实现
+    # ============================================================
+    - id: REQ-970-S3-CTX
+      description: xp_gate_build_context 每次 check --all 只调用一次，与门禁数无关；上下文由 bash 单实现、CLI 调用而非重写（issue #970 AC-970-18/07）
+      priority: high
+      acceptance_criteria:
+        - id: AC-970-18
+          criteria: 每门禁函数内不重建上下文；准备函数幂等，第二次起短路
+          test_type: integration
+        - id: AC-970-07
+          criteria: CLI 侧不重新实现变更集枚举（结构性，非断言相等）
+          test_type: unit
+
+    # ============================================================
+    # REQ-975: 没有规则能读的语言不得被报成 PASS（结论层区分「未测量」）
+    # ============================================================
+    - id: REQ-975
+      description: Gate 4 对「有 adapter 但无可用规则」的语言（如 PHP）全部未分析时必须报未测量（gate SKIP / CLI 退出码非 0），不得报 PASS；summary 记录 unanalysedFiles；混合场景仍 PASS 并写明未分析语言（issue #975）
+      priority: high
+      acceptance_criteria:
+        - id: AC-975-01
+          criteria: summary 记录未分析文件数 unanalysedFiles（PHP 单文件 = 1）
+          test_type: integration
+        - id: AC-975-02
+          criteria: 全部文件未被规则读取时 CLI 不以通过退出（非 0）
+          test_type: integration
+        - id: AC-975-03
+          criteria: gate-4 对全未分析场景记录 SKIP，不打印 PASSED
+          test_type: integration
+        - id: AC-975-04
+          criteria: 混合（部分分析）仍 PASS 并列出未分析语言（反向判据）
+          test_type: integration
+        - id: AC-975-05
+          criteria: 全部分析且干净仍 PASS（反向判据）
+          test_type: integration

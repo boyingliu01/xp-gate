@@ -28,7 +28,8 @@ function summaryOf(
   infoCount: number,
   filesChecked: number,
   rulesRun: number,
-  unanalysedLanguages: string[] = []
+  unanalysedLanguages: string[] = [],
+  unanalysedFiles: number = 0
 ): AnalysisResult['summary'] {
   return {
     totalViolations,
@@ -38,6 +39,7 @@ function summaryOf(
     filesChecked,
     rulesRun,
     unanalysedLanguages,
+    unanalysedFiles,
   };
 }
 

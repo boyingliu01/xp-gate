@@ -106,7 +106,54 @@ xp_gate_load_entry() {
   declare -F "gate_${_id}_run" >/dev/null 2>&1
 }
 
+# Build the gate context once, and remember that it was built.
+#
+# AC-970-18: the design requires exactly ONE xp_gate_build_context call per run, and
+# that the count not grow with the number of gates. Two reasons, both real:
+#
+#   1. cost -- the builder walks the index, filters build output and detects
+#      languages; running that once per gate repeats identical work N times;
+#   2. consistency -- two calls can observe two different trees. Gates in one run
+#      would then judge different file sets, and the summary would describe neither.
+#
+# The rule is NOT "one bash process": every gate still runs in its own subprocess.
+# The context is exported into the environment so a child inherits it instead of
+# rebuilding it.
+#
+# @param $1 project root
+xp_gate_context_prepare() {
+  local _root="${1:-.}"
+  if [ "${XP_GATE_CONTEXT_READY:-}" = "1" ]; then return 0; fi
+  cd "$_root" || return 1
+  # The builder needs the libraries it calls into. Load them here rather than
+  # relying on a caller having done it: a prepare that silently skipped the build
+  # would leave every gate judging an empty change set, which reads as a clean tree.
+  if ! declare -F xp_gate_build_context >/dev/null 2>&1; then
+    local _dir
+    _dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    local _lib
+    for _lib in now-ms git-context docs-only jscpd-run gate-context; do
+      [ -f "$_dir/lib/$_lib.sh" ] && source "$_dir/lib/$_lib.sh" 2>/dev/null
+    done
+  fi
+  declare -F xp_gate_build_context >/dev/null 2>&1 || return 1
+  xp_gate_build_context >/dev/null 2>&1 || return 1
+  XP_GATE_CONTEXT_READY=1
+  export XP_GATE_CONTEXT_READY
+  export CHANGED_FILES RAW_CHANGED_FILES DOCS_ONLY_COMMIT PROJECT_LANGS
+  return 0
+}
+
+# True when this process already holds a context it can hand to a gate body.
+xp_gate_context_is_ready() {
+  [ "${XP_GATE_CONTEXT_READY:-}" = "1" ]
+}
+
 # Run one gate body and propagate its verdict.
+#
+# The context is NOT built here — the caller prepared it (see
+# xp_gate_context_prepare). A body invoked without one still works, because the
+# context is rebuilt exactly once in that case rather than per invocation.
 #
 # @param $1 gate id
 # @param $2 project root
@@ -115,7 +162,9 @@ xp_gate_run_gate_entry() {
   local _id="$1" _root="${2:-.}"
   cd "$_root" || return 2
   xp_gate_load_entry "$_root" "$_id" || return 2
-  # Build the context the body expects, exactly as Gate 0 would.
-  xp_gate_build_context >/dev/null 2>&1 || true
+  # Fallback for the single-gate path: a caller that prepared nothing still gets a
+  # context. In the `--all` path the flag is already set, so this is a no-op and the
+  # builder runs once for the whole run.
+  xp_gate_context_prepare "$_root" >/dev/null 2>&1 || true
   "gate_${_id}_run"
 }

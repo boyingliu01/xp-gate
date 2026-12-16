@@ -201,7 +201,85 @@ else
         fi
         rm -f "$PRINCIPLES_STDERR"
 
-        if [ "$PRINCIPLES_EXIT" -ge 2 ]; then
+        # #975: read the report BEFORE deciding by exit code. A checker that ran
+        # and could read no file exits 2 (index.ts exitStatusFor) -- that is not a
+        # crash. `filesChecked` and `unanalysedFiles` are both facts in summary;
+        # equal counts mean NOTHING was measured, which is a different verdict from
+        # "examined and clean". A PHP-only project used to hit PASS, so the gate was
+        # green on code it never read.
+        _P4_SUMMARY=$(tr -d "\n" < "$PRINCIPLES_JSON" 2>/dev/null \
+          | tr -s " " | sed -n 's/.*"summary"[[:space:]]*:[[:space:]]*{\([^}]*\)}.*/\1/p')
+        P4_FILES_CHECKED=$(printf '%s' "$_P4_SUMMARY" \
+          | sed -n 's/.*"filesChecked"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p')
+        P4_UNANALYSED_FILES=$(printf '%s' "$_P4_SUMMARY" \
+          | sed -n 's/.*"unanalysedFiles"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p')
+        unset _P4_SUMMARY
+        P4_ONLY_UNANALYSED=false
+        if [ -n "$P4_FILES_CHECKED" ] && [ "$P4_FILES_CHECKED" -gt 0 ] \
+           && [ -n "$P4_UNANALYSED_FILES" ] \
+           && [ "$P4_UNANALYSED_FILES" = "$P4_FILES_CHECKED" ]; then
+          P4_ONLY_UNANALYSED=true
+        fi
+
+        # Check severity levels. The reporter emits JSON.stringify(out, null, 2),
+        # i.e. `"severity": "warning"` WITH a space; tolerate any whitespace so a
+        # future minified format cannot silently zero these counts again (#444).
+        ERROR_COUNT=$(grep -cE '"severity"[[:space:]]*:[[:space:]]*"error"' "$PRINCIPLES_JSON" 2>/dev/null || true)
+        ERROR_COUNT=${ERROR_COUNT:-0}
+        WARNING_COUNT=$(grep -cE '"severity"[[:space:]]*:[[:space:]]*"warning"' "$PRINCIPLES_JSON" 2>/dev/null || true)
+        WARNING_COUNT=${WARNING_COUNT:-0}
+
+        # Languages the checker COULD NOT read. The reporter has always printed
+        # this to the console ("⚠️ NOT ANALYSED: python — an adapter exists but no
+        # clean-code rule can read it"), and the JSON has always carried it in
+        # summary.unanalysedLanguages. The gate read neither, so a commit whose
+        # only changed file was a .py went out as
+        #
+        #     {"name":"Clean Code + SOLID","status":"PASS","reason":"","warnings":0}
+        #
+        # MEASURED 2026-11-22 on a probe repo holding one .py file: the commit
+        # console showed NOT ANALYSED, the report recorded PASS with an empty
+        # reason, and nothing in the journal distinguished that from a commit
+        # whose TypeScript was genuinely reviewed.
+        #
+        # This is the family's exact shape -- "not checked" recorded as "passed"
+        # -- one level down from the verdict: the verdict is honest on the console
+        # and dishonest in the record a later reader actually consults.
+        #
+        # The status stays PASS for a MIXED run: some files WERE analysed, and
+        # demoting a real review to SKIP because a sibling file's language has no
+        # rules would trade one wrong record for another. But when NO file was
+        # analysable (#975) nothing was measured, and the verdict below is SKIP
+        # rather than PASS. What must survive either way is the REASON.
+        # The reporter pretty-prints with `JSON.stringify(out, null, 2)`, so the
+        # array arrives SPLIT ACROSS LINES:
+        #
+        #     "unanalysedLanguages": [
+        #       "python"
+        #     ]
+        #
+        # A single-line `sed` range silently matches nothing and the bug would
+        # look fixed while recording nothing -- the exact failure this change
+        # exists to remove. Flatten first, then extract; both steps are needed.
+        _PJ_FLAT=$(tr -d "
+" < "$PRINCIPLES_JSON" 2>/dev/null | tr -s " ")
+        UNANALYSED_LANGS=$(printf '%s' "$_PJ_FLAT" \
+          | sed -n 's/.*"unanalysedLanguages"[[:space:]]*:[[:space:]]*\[\([^]]*\)\].*/\1/p' \
+          | tr -d '"' | tr ',' ' ' | tr -s ' ' | sed 's/^ *//; s/ *$//')
+        unset _PJ_FLAT
+
+        if [ "$P4_ONLY_UNANALYSED" = "true" ] && [ "$ERROR_COUNT" -eq 0 ]; then
+          # #975: every file in this run was unanalysable. Something was counted
+          # and nothing was measured; SKIP is the honest verdict, never PASSED.
+          echo "⚠️  Not analysed: ${UNANALYSED_LANGS:-unknown} — an adapter exists but no clean-code rule reads it."
+          echo "     NOT MEASURED: no file in this run could be read by any clean-code rule."
+          echo "⏭️  SKIPPED - Principles check (no clean-code rule could read ${UNANALYSED_LANGS:-unknown})"
+          GATE_4_STATUS="SKIP"
+          # Consumed by the sourcing parent, not here (see #548).
+          # shellcheck disable=SC2034
+          GATE_4_REASON="unanalysed_only:${UNANALYSED_LANGS// /,}"
+          rm -f "$PRINCIPLES_JSON"
+        elif [ "$PRINCIPLES_EXIT" -ge 2 ]; then
           # #661: exit>=2 means the checker did not RUN (crash, module not found,
           # bad invocation). This used to record SKIP, and pre-commit treats SKIP
           # as non-blocking, so a tool failure was absorbed into the green light --
@@ -227,51 +305,6 @@ else
           GATE_4_REASON="checker_execution_error"
           rm -f "$PRINCIPLES_JSON"
         else
-          # Check severity levels. The reporter emits JSON.stringify(out, null, 2),
-          # i.e. `"severity": "warning"` WITH a space; tolerate any whitespace so a
-          # future minified format cannot silently zero these counts again (#444).
-          ERROR_COUNT=$(grep -cE '"severity"[[:space:]]*:[[:space:]]*"error"' "$PRINCIPLES_JSON" 2>/dev/null || true)
-          ERROR_COUNT=${ERROR_COUNT:-0}
-          WARNING_COUNT=$(grep -cE '"severity"[[:space:]]*:[[:space:]]*"warning"' "$PRINCIPLES_JSON" 2>/dev/null || true)
-          WARNING_COUNT=${WARNING_COUNT:-0}
-
-          # Languages the checker COULD NOT read. The reporter has always printed
-          # this to the console ("⚠️ NOT ANALYSED: python — an adapter exists but no
-          # clean-code rule can read it"), and the JSON has always carried it in
-          # summary.unanalysedLanguages. The gate read neither, so a commit whose
-          # only changed file was a .py went out as
-          #
-          #     {"name":"Clean Code + SOLID","status":"PASS","reason":"","warnings":0}
-          #
-          # MEASURED 2026-11-22 on a probe repo holding one .py file: the commit
-          # console showed NOT ANALYSED, the report recorded PASS with an empty
-          # reason, and nothing in the journal distinguished that from a commit
-          # whose TypeScript was genuinely reviewed.
-          #
-          # This is the family's exact shape -- "not checked" recorded as "passed"
-          # -- one level down from the verdict: the verdict is honest on the console
-          # and dishonest in the record a later reader actually consults.
-          #
-          # The status stays PASS rather than SKIP: some files WERE analysed, and
-          # demoting a real review to SKIP because a sibling file's language has no
-          # rules would trade one wrong record for another. What must survive is the
-          # REASON, which is what this assignment adds.
-          # The reporter pretty-prints with `JSON.stringify(out, null, 2)`, so the
-          # array arrives SPLIT ACROSS LINES:
-          #
-          #     "unanalysedLanguages": [
-          #       "python"
-          #     ]
-          #
-          # A single-line `sed` range silently matches nothing and the bug would
-          # look fixed while recording nothing -- the exact failure this change
-          # exists to remove. Flatten first, then extract; both steps are needed.
-          _PJ_FLAT=$(tr -d "
-" < "$PRINCIPLES_JSON" 2>/dev/null | tr -s " ")
-          UNANALYSED_LANGS=$(printf '%s' "$_PJ_FLAT" \
-            | sed -n 's/.*"unanalysedLanguages"[[:space:]]*:[[:space:]]*\[\([^]]*\)\].*/\1/p' \
-            | tr -d '"' | tr ',' ' ' | tr -s ' ' | sed 's/^ *//; s/ *$//')
-          unset _PJ_FLAT
           if [ -n "$UNANALYSED_LANGS" ]; then
             echo "⚠️  Not analysed: ${UNANALYSED_LANGS} — an adapter exists but no clean-code rule reads it."
             echo "     Those files were NOT checked; this PASS covers only the rest."
@@ -279,7 +312,7 @@ else
           fi
 
           rm -f "$PRINCIPLES_JSON"
-          
+
           if [ "$ERROR_COUNT" -gt 0 ]; then
             echo ""
             echo "❌ BLOCKED - $ERROR_COUNT principle ERROR(S) found"
@@ -292,7 +325,7 @@ else
             GATE_4_STATUS="FAIL"
             exit 1
           fi
-          
+
           echo "✅ PASSED - Principles checker (no errors found)."
           GATE_4_STATUS="PASS"
           if [ "$WARNING_COUNT" -gt 0 ]; then
