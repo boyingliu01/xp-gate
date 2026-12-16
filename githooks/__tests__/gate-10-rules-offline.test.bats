@@ -81,7 +81,7 @@ setup() {
   local work="$BATS_TEST_TMPDIR/rules"
   mkdir -p "$work/cache"
   printf 'rules:\n- id: test.rule\n  pattern: $X\n  message: m\n  severity: ERROR\n  languages: [js]\n' \
-    > "$work/cache/security-audit.yml"
+    > "$work/cache/p_security-audit.yml"
 
   cat > "$work/drive.sh" <<'DRIVER'
 set -u
@@ -116,7 +116,7 @@ DRIVER
   #
   # This asserts the call site: the --config arguments must come from the
   # resolver, not from a literal registry name.
-  grep -qE 'SEMGREP_RULES=\(--config="\$\(gate10_resolve_ruleset' "$SCRIPT" || {
+  grep -qE 'SEMGREP_RULES=\(--config="\$\(gate10_native_ruleset_path "\$\(gate10_resolve_ruleset' "$SCRIPT" || {
     echo "the scan still uses a literal registry name; the cache is dead code:"
     grep -n 'SEMGREP_RULES=' "$SCRIPT" | head -2
     return 1

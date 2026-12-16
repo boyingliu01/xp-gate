@@ -149,7 +149,7 @@ run_isolated_pre_commit() {
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
          http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.test</groupId>
@@ -159,10 +159,10 @@ run_isolated_pre_commit() {
 EOF
 
   git add .
-  
+
   # Run pre-commit and check it detects Java (will fail due to missing mvn, but should show Java detection)
   run ./pre-commit
-  
+
   # Should detect Java project or show mvn/maven requirement
   [[ "$output" == *"java"* ]] || [[ "$output" == *"Java"* ]] || [[ "$output" == *"mvn"* ]] || [[ "$output" == *"Maven"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
 }
@@ -183,10 +183,10 @@ repositories {
 EOF
 
   git add .
-  
+
   # Run pre-commit
   run ./pre-commit
-  
+
   # Should detect Java project or show gradle requirement
   [[ "$output" == *"java"* ]] || [[ "$output" == *"Java"* ]] || [[ "$output" == *"gradle"* ]] || [[ "$output" == *"Gradle"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
 }
@@ -207,10 +207,10 @@ repositories {
 EOF
 
   git add .
-  
+
   # Run pre-commit
   run ./pre-commit
-  
+
   # Should detect Java project or show gradle requirement
   [[ "$output" == *"java"* ]] || [[ "$output" == *"Java"* ]] || [[ "$output" == *"gradle"* ]] || [[ "$output" == *"Gradle"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
 }
@@ -367,13 +367,13 @@ STUB
   if ! command -v mvn &> /dev/null; then
     skip "Maven not installed"
   fi
-  
+
   # Create a Maven project with tests
   cat > pom.xml << 'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
          http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.test</groupId>
@@ -394,10 +394,10 @@ EOF
   touch src/test/java/com/test/DummyTest.java
 
   git add .
-  
+
   # Run pre-commit - should attempt to run tests
   run ./pre-commit
-  
+
   # Should mention test execution or require Maven
   [[ "$output" == *"test"* ]] || [[ "$output" == *"Test"* ]] || [[ "$output" == *"mvn"* ]] || [[ "$output" == *"Maven"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
 }
@@ -430,10 +430,10 @@ EOF
   touch src/test/java/com/test/DummyTest.java
 
   git add .
-  
+
   # Run pre-commit - should attempt to run tests
   run ./pre-commit
-  
+
   # Should mention test execution or require Gradle
   [[ "$output" == *"test"* ]] || [[ "$output" == *"Test"* ]] || [[ "$output" == *"gradle"* ]] || [[ "$output" == *"Gradle"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
 }
@@ -447,7 +447,7 @@ EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
          http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.test</groupId>
@@ -457,10 +457,10 @@ EOF
 EOF
 
   git add .
-  
+
   # Run pre-commit
   run ./pre-commit
-  
+
   # Should detect Java and process it (may fail on missing tools, but should process)
   [[ "$output" == *"java"* ]] || [[ "$output" == *"Java"* ]] || [[ "$output" == *"mvn"* ]] || [[ "$output" == *"Maven"* ]] || [[ "$output" == *"Gate"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
 }
@@ -485,10 +485,10 @@ repositories {
 EOF
 
   git add .
-  
+
   # Run pre-commit
   run ./pre-commit
-  
+
   # Should detect Java project or show gradle requirement
   [[ "$output" == *"java"* ]] || [[ "$output" == *"Java"* ]] || [[ "$output" == *"gradle"* ]] || [[ "$output" == *"Gradle"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
 }
@@ -502,7 +502,7 @@ EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
          http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.test</groupId>
@@ -518,10 +518,10 @@ plugins {
 EOF
 
   git add .
-  
+
   # Run pre-commit - should detect as Java (Maven or Gradle both work)
   run ./pre-commit
-  
+
   # Should detect Java project (Maven should take precedence or both should work)
   [[ "$output" == *"java"* ]] || [[ "$output" == *"Java"* ]] || [[ "$output" == *"mvn"* ]] || [[ "$output" == *"Maven"* ]] || [[ "$output" == *"gradle"* ]] || [[ "$output" == *"Gradle"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
 }
@@ -534,12 +534,12 @@ EOF
   if command -v mvn &> /dev/null; then
     skip "Maven is installed, cannot test missing tool scenario"
   fi
-  
+
   cat > pom.xml << 'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
          http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
     <groupId>com.test</groupId>
@@ -550,10 +550,10 @@ EOF
   add_java_source
 
   git add .
-  
+
   # Run pre-commit
   run ./pre-commit
-  
+
   # Should fail with environment error
   [ "$status" -ne 0 ]
   [[ "$output" == *"ENVIRONMENT ERROR"* ]] || [[ "$output" == *"mvn"* ]] || [[ "$output" == *"Maven"* ]]
@@ -641,6 +641,11 @@ plugins {
 }
 EOF
   add_java_source
+  # The legacy resolver requires an explicit/project config. The finding under test
+  # is the stub's rc=1, not config discovery, so provide a fixture config rather than
+  # relying on a host-global Checkstyle installation or default path.
+  printf '<module name="Checker"/>\n' > .checkstyle.xml
+  export XP_GATE_CHECKSTYLE_CONFIG="$TEST_DIR/.checkstyle.xml"
 
   # Only checkstyle's verdict is under test; the run below defines the primary
   # engine as not installed so the legacy chain is the one being exercised.
@@ -694,18 +699,22 @@ EOF
   if command -v ./gradlew &> /dev/null || command -v gradle &> /dev/null; then
     skip "Gradle is installed, cannot test missing tool scenario"
   fi
-  
+
   cat > build.gradle << 'EOF'
 plugins {
     id 'java'
 }
 EOF
+  # Gate 13 also sees the Gradle marker. Give its javac path an actual source so
+  # this test reaches the adapter's "Gradle missing" verdict instead of failing
+  # earlier with javac's unrelated "no source files" error.
+  add_java_source
 
   git add .
-  
+
   # Run pre-commit
   run ./pre-commit
-  
+
   # Should fail with environment error
   [ "$status" -ne 0 ]
   [[ "$output" == *"ENVIRONMENT ERROR"* ]] || [[ "$output" == *"gradle"* ]] || [[ "$output" == *"Gradle"* ]]

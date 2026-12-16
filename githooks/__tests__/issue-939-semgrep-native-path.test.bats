@@ -52,12 +52,22 @@ setup() {
   # Windows semgrep under WSL still needs Windows paths, and a Linux semgrep under
   # MSYS would not. Asserting the decision rather than the resulting spelling
   # keeps this independent of which converter the host provides.
+  # Supply a deterministic converter: Linux CI has neither wslpath nor cygpath.
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  cat > "$BATS_TEST_TMPDIR/bin/cygpath" <<'SH'
+#!/usr/bin/env bash
+printf 'converted:%s' "$2"
+SH
+  chmod +x "$BATS_TEST_TMPDIR/bin/cygpath"
+  # `run` receives this PATH only for this test; keep the override out of the
+  # test shell so no sibling can inherit it.
+  local converter_path="$BATS_TEST_TMPDIR/bin:$PATH"
   local pe="$BATS_TEST_TMPDIR/semgrep.exe"
   local elf="$BATS_TEST_TMPDIR/semgrep-elf"
   printf 'MZ\x90\x00' > "$pe"; chmod +x "$pe"
   printf '\x7fELF\x02\x01' > "$elf"; chmod +x "$elf"
 
-  run bash -c '
+  run env PATH="$converter_path" bash -c '
     set -u
     source "'"$REPO_ROOT"'/githooks/lib/native-path.sh"
     NATIVE_PATH_CONSUMER="'"$pe"'" to_native_path "/c/Users/x/rules.yml"
@@ -66,7 +76,7 @@ setup() {
   # Converted: the POSIX form must not survive verbatim.
   [ "$output" != "/c/Users/x/rules.yml" ]
 
-  run bash -c '
+  run env PATH="$converter_path" bash -c '
     set -u
     source "'"$REPO_ROOT"'/githooks/lib/native-path.sh"
     NATIVE_PATH_CONSUMER="'"$elf"'" to_native_path "/c/Users/x/rules.yml"

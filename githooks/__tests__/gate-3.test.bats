@@ -494,6 +494,13 @@ JSON
   # that was behaving correctly. Copied wholesale so the next split
   # module ships with the fixture instead of failing here.
   cp "$BATS_TEST_DIRNAME/../../scripts/"ccn-*.cjs "$work/scripts/"
+  # ccn-find-sources.cjs delegates git listing to the shared enumerator. This
+  # throwaway repo has no src/npm-package/lib tree of its own, so copy that
+  # runtime dependency alongside the ccn modules or the fixture fails before
+  # exercising the population filter.
+  mkdir -p "$work/src/npm-package/lib"
+  cp "$BATS_TEST_DIRNAME/../../src/npm-package/lib/enumerate-tracked.cjs" \
+    "$work/src/npm-package/lib/enumerate-tracked.cjs"
   cp "$BATS_TEST_DIRNAME/../lib/ccn-ratchet.sh" "$work/githooks/lib/ccn-ratchet.sh"
   # Without the classifier the gate refuses BEFORE reaching the population filter,
   # which would make every assertion below vacuous. Copy it, then assert below that
@@ -560,6 +567,10 @@ JSON
   # at "Cannot find module './ccn-strip-noncode.cjs'", which surfaced
   # as "refusing to grade" for a gate behaving correctly.
   cp "$BATS_TEST_DIRNAME/../../scripts/"ccn-*.cjs "$work/scripts/"
+  # The source finder imports the shared tracked-file enumerator outside scripts/.
+  mkdir -p "$work/src/npm-package/lib"
+  cp "$BATS_TEST_DIRNAME/../../src/npm-package/lib/enumerate-tracked.cjs" \
+    "$work/src/npm-package/lib/"
   cp "$BATS_TEST_DIRNAME/../lib/ccn-ratchet.sh" "$work/githooks/lib/ccn-ratchet.sh"
   # Without the classifier the gate refuses BEFORE reaching the population filter,
   # which would make every assertion below vacuous. Copy it, then assert below that
