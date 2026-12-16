@@ -61,15 +61,17 @@ gate_enabled() {
 # shape the hook writes, so `xp-gate audit` sees runs from either caller.
 record_gate_audit() {
   local gate_id="$1" gate_name="$2" passed="$3" issues_found="$4" start_ms="$5" detail="${6:-}"
-  local end_ms duration_ms
+  local end_ms duration_ms commit_hash timestamp
   end_ms=$(now_ms 2>/dev/null || printf '%s' "$start_ms")
   duration_ms=$(( end_ms - start_ms ))
   [ "$duration_ms" -ge 0 ] || duration_ms=0
+  commit_hash=$(git rev-parse HEAD 2>/dev/null || true)
+  timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || true)
   mkdir -p .xp-gate 2>/dev/null || true
-  printf '{"gate_id":"%s","gate_name":"%s","passed":%s,"issues_found":%s,"duration_ms":%s,"detail":"%s","source":"cli"}\n' \
+  printf '{"gate_id":"%s","gate_name":"%s","passed":%s,"issues_found":%s,"duration_ms":%s,"detail":"%s","source":"cli","timestamp":"%s","commit_hash":"%s"}\n' \
     "$gate_id" "$gate_name" \
     "$( [ "$passed" = "PASS" ] && printf 'true' || printf 'false' )" \
-    "$issues_found" "$duration_ms" "$detail" \
+    "$issues_found" "$duration_ms" "$detail" "$timestamp" "$commit_hash" \
     >> .xp-gate/audit.jsonl 2>/dev/null || true
 }
 
