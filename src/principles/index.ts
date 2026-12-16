@@ -219,12 +219,41 @@ function usageMessage(): void {
  * non-zero exit as "checker execution failed" and downgrades itself to SKIPPED,
  * silently disabling the gate.
  */
-function exitStatusFor(result: { errors: string[]; summary: { errorCount: number } }): number {
+/** The summary fields the verdict depends on. */
+interface VerdictInputs {
+  errorCount: number;
+  filesChecked?: number;
+  unanalysedFiles?: number;
+}
+
+/**
+ * No file in the run could be read by any rule.
+ *
+ * #975: "every file was unanalysable" and "examined and clean" are different
+ * statements. `filesChecked` counts both analysed and unanalysed files, so the
+ * unanalysed count is what tells them apart -- without it a PHP-only project got
+ * a clean verdict while the console said NOT ANALYSED.
+ */
+function nothingWasAnalysed(summary: VerdictInputs): boolean {
+  const { filesChecked = 0, unanalysedFiles = 0 } = summary;
+  return filesChecked > 0 && unanalysedFiles === filesChecked;
+}
+
+/** The verdict for a run that completed without read errors, as an exit code. */
+function verdictWithoutErrors(summary: VerdictInputs): number {
+  if (nothingWasAnalysed(summary)) return 2;
+  return summary.errorCount > 0 ? 1 : 0;
+}
+
+function exitStatusFor(result: {
+  errors: string[];
+  summary: VerdictInputs;
+}): number {
   if (result.errors.length > 0) {
     reportIncomplete(result.errors);
     return 2;
   }
-  return result.summary.errorCount > 0 ? 1 : 0;
+  return verdictWithoutErrors(result.summary);
 }
 
 /**

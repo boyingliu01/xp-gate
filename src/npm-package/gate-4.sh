@@ -201,7 +201,27 @@ else
         fi
         rm -f "$PRINCIPLES_STDERR"
 
-        if [ "$PRINCIPLES_EXIT" -ge 2 ]; then
+        # #975: read the report BEFORE deciding by exit code. A checker that ran
+        # and could read no file exits 2 (index.ts exitStatusFor) -- that is not a
+        # crash. `filesChecked` and `unanalysedFiles` are both facts in summary;
+        # equal counts mean NOTHING was measured, which is a different verdict from
+        # "examined and clean". A PHP-only project used to hit PASS, so the gate was
+        # green on code it never read.
+        _PJ_SUMMARY=$(tr -d "\n" < "$PRINCIPLES_JSON" 2>/dev/null \
+          | tr -s " " | sed -n 's/.*"summary"[[:space:]]*:[[:space:]]*{\([^}]*\)}.*/\1/p')
+        P4_FILES_CHECKED=$(printf '%s' "$_PJ_SUMMARY" \
+          | sed -n 's/.*"filesChecked"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p')
+        P4_UNANALYSED_FILES=$(printf '%s' "$_PJ_SUMMARY" \
+          | sed -n 's/.*"unanalysedFiles"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p')
+        unset _PJ_SUMMARY
+        P4_ONLY_UNANALYSED=false
+        if [ -n "$P4_FILES_CHECKED" ] && [ "$P4_FILES_CHECKED" -gt 0 ] \
+           && [ -n "$P4_UNANALYSED_FILES" ] \
+           && [ "$P4_UNANALYSED_FILES" = "$P4_FILES_CHECKED" ]; then
+          P4_ONLY_UNANALYSED=true
+        fi
+
+        if [ "$PRINCIPLES_EXIT" -ge 2 ] && [ "$P4_ONLY_UNANALYSED" != "true" ]; then
           # #661: exit>=2 means the checker did not RUN (crash, module not found,
           # bad invocation). This used to record SKIP, and pre-commit treats SKIP
           # as non-blocking, so a tool failure was absorbed into the green light --
@@ -274,8 +294,13 @@ else
           unset _PJ_FLAT
           if [ -n "$UNANALYSED_LANGS" ]; then
             echo "⚠️  Not analysed: ${UNANALYSED_LANGS} — an adapter exists but no clean-code rule reads it."
-            echo "     Those files were NOT checked; this PASS covers only the rest."
-            GATE_4_REASON="unanalysed:${UNANALYSED_LANGS// /,}"
+            if [ "$P4_ONLY_UNANALYSED" = "true" ]; then
+              echo "     NOT MEASURED: no file in this run could be read by any clean-code rule."
+              GATE_4_REASON="unanalysed_only:${UNANALYSED_LANGS// /,}"
+            else
+              echo "     Those files were NOT checked; this PASS covers only the rest."
+              GATE_4_REASON="unanalysed:${UNANALYSED_LANGS// /,}"
+            fi
           fi
 
           rm -f "$PRINCIPLES_JSON"
@@ -293,10 +318,15 @@ else
             exit 1
           fi
           
-          echo "✅ PASSED - Principles checker (no errors found)."
-          GATE_4_STATUS="PASS"
-          if [ "$WARNING_COUNT" -gt 0 ]; then
-            echo "ℹ️  $WARNING_COUNT warnings found (will be handled by Boy Scout Rule)."
+          if [ "$P4_ONLY_UNANALYSED" = "true" ]; then
+            echo "⏭️  SKIPPED - Principles check (NOT MEASURED: no clean-code rule could read ${UNANALYSED_LANGS})"
+            GATE_4_STATUS="SKIP"
+          else
+            echo "✅ PASSED - Principles checker (no errors found)."
+            GATE_4_STATUS="PASS"
+            if [ "$WARNING_COUNT" -gt 0 ]; then
+              echo "ℹ️  $WARNING_COUNT warnings found (will be handled by Boy Scout Rule)."
+            fi
           fi
         fi
       else

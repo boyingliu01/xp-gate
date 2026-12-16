@@ -10274,3 +10274,26 @@ specification:
           criteria: CLI 侧不重新实现变更集枚举（结构性，非断言相等）
           test_type: unit
 
+    # ============================================================
+    # REQ-975: 没有规则能读的语言不得被报成 PASS（结论层区分「未测量」）
+    # ============================================================
+    - id: REQ-975
+      description: Gate 4 对「有 adapter 但无可用规则」的语言（如 PHP）全部未分析时必须报未测量（gate SKIP / CLI 退出码非 0），不得报 PASS；summary 记录 unanalysedFiles；混合场景仍 PASS 并写明未分析语言（issue #975）
+      priority: high
+      acceptance_criteria:
+        - id: AC-975-01
+          criteria: summary 记录未分析文件数 unanalysedFiles（PHP 单文件 = 1）
+          test_type: integration
+        - id: AC-975-02
+          criteria: 全部文件未被规则读取时 CLI 不以通过退出（非 0）
+          test_type: integration
+        - id: AC-975-03
+          criteria: gate-4 对全未分析场景记录 SKIP，不打印 PASSED
+          test_type: integration
+        - id: AC-975-04
+          criteria: 混合（部分分析）仍 PASS 并列出未分析语言（反向判据）
+          test_type: integration
+        - id: AC-975-05
+          criteria: 全部分析且干净仍 PASS（反向判据）
+          test_type: integration
+

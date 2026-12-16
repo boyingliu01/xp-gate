@@ -51,6 +51,19 @@ export interface AnalysisSummary {
    * claims exactly what it did.
    */
   unanalysedLanguages: string[];
+  /**
+   * How many files in the run were NOT read by any rule (#975).
+   *
+   * `unanalysedLanguages` names the languages; this counts the files, which is
+   * what the verdict layer needs to tell "some files were analysed, so a PASS
+   * that covers the rest is true" from "NO file was analysed, so nothing was
+   * measured". `filesChecked` counts both kinds -- an unanalysed file is counted
+   * as "checked" -- so without this the two cases are indistinguishable and a
+   * PHP-only run reported PASS.
+   *
+   * Equal to filesChecked means nothing was measured at all.
+   */
+  unanalysedFiles: number;
 }
 
 export interface AnalysisResult {
@@ -133,10 +146,17 @@ function resolveAdapter(
  * cyclomatic complexity. The gate's output then says which languages were not
  * checked instead of printing "✓ No violations found" over them.
  */
-function recordUnanalysed(adapter: Adapter, into: string[]): void {
+function recordUnanalysed(adapter: Adapter, into: UnanalysedTally): void {
   if (adapter.declaresRuleCoverage) return;
+  into.files += 1;
   const lang = adapter.detectLanguage();
-  if (!into.includes(lang)) into.push(lang);
+  if (!into.languages.includes(lang)) into.languages.push(lang);
+}
+
+/** What the unanalysed bookkeeping collects: the language set and the file count. */
+interface UnanalysedTally {
+  languages: string[];
+  files: number;
 }
 
 /**
@@ -175,6 +195,7 @@ function computeSummary(
   fileResults: Record<string, FileResult>,
   rulesToRun: Rule[],
   unanalysedLanguages: string[],
+  unanalysedFiles: number,
 ): AnalysisSummary {
   let errorCount = 0;
   let warningCount = 0;
@@ -192,6 +213,7 @@ function computeSummary(
     filesChecked: Object.keys(fileResults).length,
     rulesRun: rulesToRun.length,
     unanalysedLanguages,
+    unanalysedFiles,
   };
 }
 
@@ -403,19 +425,19 @@ export async function analyze(
 
   // Languages an adapter merely makes DETECTABLE: counted in filesChecked, read by
   // no rule. See recordUnanalysed for why this is collected separately.
-  const unanalysedLanguages: string[] = [];
+  const unanalysed: UnanalysedTally = { languages: [], files: 0 };
 
   for (const file of files) {
     const adapter = resolveAdapterReporting(file, adapterOrFactory, errors);
     if (!adapter) continue;
 
-    recordUnanalysed(adapter, unanalysedLanguages);
+    recordUnanalysed(adapter, unanalysed);
     const fileResult: FileResult = { violations: [], ruleIds: [] };
     fileResults[file] = fileResult;
     runRulesOnFile({ file, adapter, rules: rulesToRun, violations, fileResult, ruleResults, errors });
   }
 
-  const summary = computeSummary(violations, fileResults, rulesToRun, unanalysedLanguages);
+  const summary = computeSummary(violations, fileResults, rulesToRun, unanalysed.languages, unanalysed.files);
 
   return {
     violations,
