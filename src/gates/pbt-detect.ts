@@ -25,6 +25,21 @@ const PBT_IMPORT_PATTERNS = [
   { name: 'jsverify', patterns: [/from\s+['"]jsverify['"]/, /require\(['"]jsverify['"]\)/] },
   { name: 'jest-property', patterns: [/expect\(\)\.property/, /jest-property/] },
   { name: 'ava-fast-check', patterns: [/ava.*fast-check/, /test\.property/] },
+  // FsCheck is the .NET property-based testing framework (#976). The namespace
+  // import and the `[Property]` attribute are the two ways a C# file declares it;
+  // `Prop.ForAll` and `QuickCheckThrowOnFailure` are the call-site spellings used
+  // when the attribute is not.
+  {
+    name: 'FsCheck',
+    patterns: [
+      /using\s+FsCheck\b/,
+      /\[Property\b/,
+      /\[PropertyAttribute\b/,
+      /\bProp\.ForAll\s*[<(]/,
+      /\.QuickCheckThrowOnFailure\s*\(/,
+    ],
+  },
+  { name: 'hedgehog', patterns: [/using\s+Hedgehog\b/, /Hedgehog\.\w+/] },
 ];
 
 /** PBT API usage patterns (even without explicit import). */
@@ -37,6 +52,10 @@ const PBT_API_PATTERNS = [
   /jsc\.property\(/,
   /\.forAll\(/,
   /property\(.*arb/,
+  // .NET (FsCheck) spellings, same role as the `fc.*` entries above (#976).
+  /\[Property\b/,
+  /\bProp\.ForAll\s*[<(]/,
+  /\.QuickCheckThrowOnFailure\s*\(/,
 ];
 
 // ── Scanner ──
@@ -68,6 +87,21 @@ const TEST_SUFFIXES = [
   '.spec.mjs', '.spec.cjs', '.spec.mts', '.spec.cts',
   '.test.ts', '.test.js', '.test.tsx', '.test.jsx',
   '.spec.ts', '.spec.js', '.spec.tsx', '.spec.jsx',
+  // .NET conventions (#976): the suffix is the FILE NAME ending, with no dot
+  // separator — `FooTests.cs`, not `Foo.test.cs`. Measured on a real .NET 8 repo
+  // (VoiceBridge, 32 xunit files / 251 tests) before this existed:
+  //
+  //     Test files:    0
+  //     Frameworks:    none detected
+  //     ℹ️  No test files found.
+  //
+  // so the report described the whitelist, not the repository. Same defect class
+  // as #857 (which added the .mjs/.cjs variants to this very constant).
+  //
+  // Capitalised on purpose: a lowercase `test.cs` would match `Contest.cs`.
+  'Tests.cs', 'Test.cs', 'Spec.cs',
+  'Tests.fs', 'Test.fs', 'Spec.fs',
+  'Tests.vb', 'Test.vb', 'Spec.vb',
 ];
 
 /**
