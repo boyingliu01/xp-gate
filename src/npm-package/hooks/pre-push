@@ -490,7 +490,7 @@ fi
 # #518 defects). Push is the moment code leaves the machine, so the parity
 # guard runs here (fail-closed) and in CI's mirror-parity job. Read-only:
 # compares bytes and git index modes; heals nothing.
-GATE_MP_STATUS="SKIP"
+_pp_gate_selected MP && GATE_MP_STATUS="SKIP"
 # #798: duration is audited in MILLISECONDS end-to-end (#521 AC-2; the #524
 # lesson: never mix a seconds timestamp into a ms budget).
 #
@@ -672,7 +672,7 @@ fi
 # Validates sprint state consistency before push
 # Uses sprint-gate.sh for standalone validation logic
 # ============================================================================
-GATE_S_STATUS="PASS"
+_pp_gate_selected S && GATE_S_STATUS="PASS"
 PROJECT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || PROJECT_ROOT=""
 PROJECT_ROOT=$(printf '%s' "$PROJECT_ROOT" | tr -d '
 '); [ -n "$PROJECT_ROOT" ] || PROJECT_ROOT="."
@@ -1472,7 +1472,7 @@ fi
 # ============================================================================
 # Same reason as Gate UI: the registry declares this an inline arm, so the hook
 # must set a status or the two disagree about whether it ran.
-GATE_ML_STATUS="PASS"
+_pp_gate_selected ML && GATE_ML_STATUS="PASS"
 run_gate_m3() {
   local changed_files="$1"
   # shellcheck disable=SC2034  # read from the caller via positional arg; kept for parity
@@ -1555,7 +1555,7 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 # a status variable for it. Without one the registry and the code disagree about
 # whether the gate ran at all -- and "not checked" then looks like "absent from
 # the registry" rather than a gate that deliberately did nothing.
-GATE_UI_STATUS="PASS"
+_pp_gate_selected UI && GATE_UI_STATUS="PASS"
 
 if _pp_gate_selected UI; then
 if [[ "$XP_GATE_SKIP_UI_GATES" == "1" ]]; then
@@ -1634,7 +1634,7 @@ else
     if [ -z "$_ui_detector" ]; then
       echo "⚠️  Gate UI: detector not found (looked beside the hook and in the project) — path heuristic only."
     fi
-    UI_DETECTION=$(echo "$PUSHED_FILES" | npx -y tsx ${_ui_detector:-/nonexistent/ui-detector.ts} --push-mode --from-stdin 2>/dev/null)
+    UI_DETECTION=$(echo "$PUSHED_FILES" | npx -y tsx "${_ui_detector:-/nonexistent/ui-detector.ts}" --push-mode --from-stdin 2>/dev/null)
     UI_DETECT_EXIT=$?
 
     # #893: the detector signals its VERDICT through the exit code --
@@ -1767,7 +1767,7 @@ unset _t_lib _t_path
 
 
 if _pp_gate_selected T; then
-GATE_T_STATUS="SKIP"
+_pp_gate_selected T && GATE_T_STATUS="SKIP"
 GATE_T_DETAIL=''
 FULL_SUITE_SKIP="false"
 FULL_SUITE_WHY=''

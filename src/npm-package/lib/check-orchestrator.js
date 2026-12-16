@@ -227,13 +227,24 @@ function synthesized(check, mode, status, detail, durationMs) {
  */
 function sharedEnvFor(node, runDir) {
   const keyFile = (depKey) => path.join(runDir, `${String(depKey).replace(/[^A-Za-z0-9._-]/g, '_')}.json`);
+  // Derived from the declared dependency graph, NOT from a hardcoded check
+  // name: the consumer reads the result of every dependency it declares.
+  // `tsc` keeps the XP_GATE_TSC_RESULT name the shell gates already read; any
+  // other dependency (tests -> coverage, ...) gets its own env variable plus a
+  // generic XP_GATE_SHARED_RESULTS map for future consumers.
+  const deps = Array.isArray(node.dependsOn) ? node.dependsOn.filter((d) => typeof d === 'string') : [];
+  const envMap = {};
+  for (const dep of deps) envMap[dep] = keyFile(dep);
   if (node.check === 'tsc') {
-    return { sharedResultEnv: { name: 'XP_GATE_TSC_RESULT', file: keyFile(node.key || `${node.check}/${node.mode}`) } };
+    const own = node.key || `${node.check}/${node.mode}`;
+    return { sharedResultEnv: { name: 'XP_GATE_TSC_RESULT', file: keyFile(own), map: envMap, self: own } };
   }
-  const deps = Array.isArray(node.dependsOn) ? node.dependsOn : [];
-  const tscDep = deps.find((dep) => typeof dep === 'string' && dep.startsWith('tsc/'));
+  const tscDep = deps.find((dep) => dep.startsWith('tsc/'));
   if (tscDep) {
-    return { sharedResultEnv: { name: 'XP_GATE_TSC_RESULT', file: keyFile(tscDep) } };
+    return { sharedResultEnv: { name: 'XP_GATE_TSC_RESULT', file: keyFile(tscDep), map: envMap } };
+  }
+  if (deps.length > 0) {
+    return { sharedResultEnv: { name: null, file: null, map: envMap } };
   }
   return {};
 }

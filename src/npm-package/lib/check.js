@@ -30,8 +30,29 @@ function gateRunnerLib() {
  * coverage half, mutation is gate M).
  */
 const CHECK_TO_GATE = {
+  // Tool-level checks mapped to the gate that implements them. The explicit
+  // table is the contract: resolveScenarioGate falls back to it, not to the
+  // registry's semantic-name index (which depends on registry rows and their
+  // aliases — review FC-01 found those mismatched).
+  'version-consistency': '0',
+  'code-quality': '1',
+  'duplicate-code': '2',
+  'complexity': '3',
+  'principles': '4',
+  'tests-coverage': '5',
+  'architecture': '6',
+  'iac-security': '7',
+  'secret-scanning': '8',
+  'build-integrity': '9',
+  'sast': '10',
+  'sprint-flow': '11',
+  'file-hygiene': '12',
+  'mirror-parity': '12b',
+  'probe-discipline': '12c',
+  'compiler-strictness': '13',
   eslint: '1',
   tsc: '1',
+  tests: '5',
   coverage: '5',
   mutation: 'M',
   'code-walkthrough': 'MW',
@@ -45,10 +66,13 @@ function resolveScenarioGate(gateRunner, checkId) {
   const gates = gateRunner.getAllGates();
   const direct = gates.find((g) => String(g.id) === String(checkId));
   if (direct) return direct;
+  const mapped = CHECK_TO_GATE[checkId];
+  if (mapped) {
+    const byId = gates.find((g) => String(g.id) === String(mapped));
+    if (byId) return byId;
+  }
   const alias = gateRunner.resolveAlias(checkId);
   if (alias) return gates.find((g) => String(g.id) === String(alias)) || null;
-  const mapped = CHECK_TO_GATE[checkId];
-  if (mapped) return gates.find((g) => String(g.id) === String(mapped)) || null;
   return null;
 }
 
@@ -78,8 +102,20 @@ async function runScenario(scenario, target) {
       if (!gate) {
         return { check: checkId, mode, status: 'error', errors: 0, warnings: 0, findings: [], duration_ms: 0, detail: `no gate for check ${checkId}` };
       }
-      const previous = sharedResultEnv ? process.env[sharedResultEnv.name] : undefined;
-      if (sharedResultEnv) process.env[sharedResultEnv.name] = sharedResultEnv.file;
+      const previous = sharedResultEnv && sharedResultEnv.name ? process.env[sharedResultEnv.name] : undefined;
+      if (sharedResultEnv && sharedResultEnv.name) process.env[sharedResultEnv.name] = sharedResultEnv.file;
+      // Generic shared-result map for every declared dependency (not only tsc).
+      const previousSharedMap = process.env.XP_GATE_SHARED_RESULTS;
+      if (sharedResultEnv && sharedResultEnv.map && Object.keys(sharedResultEnv.map).length > 0) {
+        process.env.XP_GATE_SHARED_RESULTS = JSON.stringify(sharedResultEnv.map);
+      } else {
+        delete process.env.XP_GATE_SHARED_RESULTS;
+      }
+      // Scenario mode must reach hook-context gate bodies too: GATE_SCOPE is the
+      // documented env of the bash gates (buildPreamble sets it), so export it
+      // for incremental/full calls instead of dropping the mode (FIX FC-05).
+      const previousGateScope = process.env.GATE_SCOPE;
+      process.env.GATE_SCOPE = mode === 'full' ? 'all' : 'diff';
       // Tool-level selector: gate-1 packs eslint + tsc; a scenario entry names
       // one of them, so the gate runs only that sub-check for this call.
       const previousSelector = process.env.XP_GATE_GATE1_CHECK;
@@ -128,6 +164,10 @@ async function runScenario(scenario, target) {
         else process.env.XP_GATE_GATE5_CHECK = previousG5Selector;
         if (previousFindings === undefined) delete process.env.XP_GATE_FINDINGS_FILE;
         else process.env.XP_GATE_FINDINGS_FILE = previousFindings;
+        if (previousSharedMap === undefined) delete process.env.XP_GATE_SHARED_RESULTS;
+        else process.env.XP_GATE_SHARED_RESULTS = previousSharedMap;
+        if (previousGateScope === undefined) delete process.env.GATE_SCOPE;
+        else process.env.GATE_SCOPE = previousGateScope;
         try { fs.unlinkSync(findingsFile); } catch { /* absent is fine */ }
         if (sharedResultEnv) {
           if (previous === undefined) delete process.env[sharedResultEnv.name];
@@ -540,14 +580,21 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
   }
 
   // Gate-backed check catalogue for the orchestrator: one check per executing
-  // gate, with full-only mode resolution done by the caller's gate scope filter.
+  // gate. A gate that implements a shared tool-level check under the scenario
+  // vocabulary (gate 1 = eslint + tsc, gate 5 = tests/coverage, M = mutation)
+  // is listed under that check id so the shared-result env (XP_GATE_TSC_RESULT)
+  // applies to --all too: otherwise --all would key tsc by gate id "1"/"9"/"13"
+  // and every consumer would compile again (FIX FC-07).
+  const SHARED_CHECK_FOR_GATE = { '1': 'tsc', 'M': 'mutation' };
   const catalog = {};
+  const checkIdForGate = (gateId) => SHARED_CHECK_FOR_GATE[String(gateId)] || String(gateId);
   for (const gate of executed) {
-    catalog[String(gate.id)] = { modes: ['incremental', 'full'] };
+    catalog[checkIdForGate(gate.id)] = { modes: ['incremental', 'full'] };
   }
 
   const runner = async ({ check: checkId, mode, sharedResultEnv }) => {
-    const gate = allGates.find((g) => String(g.id) === String(checkId));
+    const gate = allGates.find((g) => String(g.id) === String(checkId))
+      || allGates.find((g) => checkIdForGate(g.id) === String(checkId));
     if (!gate) {
       throw new Error(`gate-backed check ${checkId} disappeared from the registry`);
     }

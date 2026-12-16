@@ -1296,6 +1296,11 @@ else
   if [ "${TESTS_SKIPPED:-false}" = "true" ] && [ "${TESTS_RAN_ANY:-false}" != "true" ] \
      && [ "$GATE_5_COVERAGE_EVIDENCE" != "true" ]; then
     echo "ℹ️  Test run was skipped — skipping coverage check."
+  elif [ "${_G5_SELECT:-}" = "tests" ]; then
+    # tests-only arm (three-layer scenario model): pre-commit increments tests
+    # without judging coverage; the coverage check runs as its own check later
+    # (pre-push, full mode). FIX FC-06.
+    echo "ℹ️  gate-5 selector=tests — coverage arm skipped (separate tool-level check)."
   else
   echo "Running coverage check..."
 
