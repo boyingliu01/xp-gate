@@ -77,3 +77,21 @@ describe('gate numbering matches the hook (#677)', () => {
     expect(GATE_REGISTRY['13'].reason).toBeTruthy();
   });
 });
+
+/**
+ * @test REQ-CHECK-INVOCATION-SPLIT
+ * @intent S6: the mixed preCommitOnly flag is split into hasHandler /
+ *         needsHookContext; scenario callers ask those facts instead.
+ * @covers AC-CHECKINVOCATIONSPLIT-01 AC-CHECKINVOCATIONSPLIT-02
+ */
+describe('S6 describeGateInvocation (split the mixed preCommitOnly flag)', () => {
+  it('reports hook-context gates as no-handler and direct-handler gates separately', () => {
+    const { describeGateInvocation } = require('../gate-runner');
+    const hookOnly = describeGateInvocation('1');
+    expect(hookOnly).toMatchObject({ hasHandler: false, needsHookContext: true, prePushOnly: false });
+    const direct = describeGateInvocation('2');
+    expect(direct).toMatchObject({ hasHandler: true, needsHookContext: false, prePushOnly: false });
+    expect(describeGateInvocation('M')).toMatchObject({ prePushOnly: true, hasHandler: false });
+    expect(describeGateInvocation('nope')).toBeNull();
+  });
+});

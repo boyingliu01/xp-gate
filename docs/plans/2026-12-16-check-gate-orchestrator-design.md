@@ -1,0 +1,241 @@
+> **本设计（v1）已被 v2 取代**：见 `docs/plans/2026-12-16-check-gate-orchestrator-design-v2.md`（回应 delphi 第 1 轮 15 条意见）。
+
+# 检查 / 门禁设置 / 总控 —— 门禁模型重构设计
+
+> 日期：2026-12-16 ｜ Sprint：`sprint-20261216-88` ｜ 分支：`sprint/2026-12-16-01`
+> 状态：**待用户确认**
+> 取代：`2026-12-16-gate-mode-variant-refactor-design.md`（旧 v5 假设“每个门禁三档变体”，在用户更正需求后作废）
+
+---
+
+## 1. 需求（用户最终确认版）
+
+1. **检查类型（工具级）**：每个检查类型都区分两种模式
+   - **增量检查（incremental）**：只检查变更影响范围，追求尽快反馈；
+   - **全量检查（full）**：全面完整，不要漏项。
+   - 检查类型是工具级的（eslint / tsc / jscpd / 测试 / 覆盖率 / 变异 / 密钥 / 架构…），一个门禁可组合多个检查。
+2. **检查与门禁设置分离**：
+   - 检查只产出结果（告警/错误的明细与计数）；
+   - 门禁设置负责判定（阈值、阻断/告警、基线、童子军规则等），**可配置、方便调整**。
+3. **总控（编排）**：决定什么场景跑哪些检查、各自什么模式、套什么门禁逻辑。
+   - `xp-gate check --all`：所有检查类型的**全量检查**，**不套门禁控制**（完整列出结果、不阻断、退出码 0）。
+   - `pre-commit`：触发一部分能快速返回的检查（增量为主），遵循**童子军规则**：变动文件上的告警数不得高于基线（必须下降或持平）。
+   - `pre-push`：触发另一部分检查，增量与全量混合（如自动化测试在 pre-commit 只跑增量、不查覆盖率；在 pre-push 跑全量并取得完整覆盖率；变异测试只在 pre-push 触发、且只做增量）。
+   - 场景分配结合实际运行效率设计，并写进同一份配置，之后可随时调整。
+4. **配置载体**：仓库内跟踪的配置文件（如 `.xp-gate/checks.json`），全局默认 + 仓库覆盖；改配置不需要改门禁代码。
+5. **保留的底层能力**：审计 schema 不变量、同一次运行内检查结果复用（同一检查只真正执行一次）、单一解析来源。
+6. **要解决的问题**：反复发生的“检查结果不准确、不可信、漏检”，以及重复实现与重复执行。
+
+---
+
+## 2. 现状问题（实测证据）
+
+- 21 个门禁把“检查 + 判定 + 调度”混在各自的 shell/TS 脚本里，无法独立调整；场景（commit/push/full）只能靠 `GATE_SCOPES` 的广度格（diff/all/n/a/none），表达不了“同一检查在不同场景用增量还是全量”。
+- 同一次 pre-commit 里全量 `tsc --noEmit` 跑 **3 遍**：
+  - gate-13 的适配器声明检查；
+  - gate-9 的 `src/build-integrity/gate-10.ts:23`；
+  - gate-1 的 `run_typescript_typecheck`。
+  审计中位：gate-1 8.3s、gate-13 4.1s、gate-9 2.0s，占含 TS 提交门禁总时 63%。
+- `GATE_SCOPES` 在 shell 侧零消费者，`preCommitOnly` 仍是 commit 场景的实际判据——两份事实。
+- 审计 schema 允许“执行了却记成 SKIP”：gate-6 在 505/505 次 commit 记录为 SKIP，但中位 2.8s（archlint + boy-scout 真的运行了）。
+- 同一检查多处实现（typecheck 在 gate-1 lib / gate-9 gate-10.ts / gate-13 适配器；门禁清单在 registry 与 gate-runner.js 各有一份）。
+- 无全局“变体/模式”概念：6 份历史设计文档里 `变体/variant` 零命中；`diff/all/n/a/none` 只描述广度。
+
+---
+
+## 3. 目标架构：三层解耦
+
+### 3.1 检查层（Check）
+
+- 一个**检查类型**是一个可独立运行的单元，id 如 `eslint`、`tsc`、`jscpd`、`tests`、`coverage`、`mutation`、`secret-scanning`、`architecture`、`principles`、`complexity`、`build-integrity`、`compiler-strictness`、`file-hygiene`、`mirror-parity`、`probe-discipline`、`version-consistency`、`sprint-flow`、`code-walkthrough`、`mock-layering`、`ui-sprint`、`prepush-sprint` 等（具体id以检查目录为准）。
+- 每个检查声明并实现两种模式：`incremental` 与 `full`。缺失某个模式的检查在配置引用该模式时必须**报错**（fail-closed），不得静默回退或跳过。
+  - `incremental`：基于变更集（changed files / 受影响测试 / 增量编译缓存），目标是快反馈；
+  - 正确性优先：对需要全图才能判断的检查（如 tsc 类型检查），增量模式允许仍使用全项目图 + 增量编译缓存（`tsc --incremental`），而不是只编译变更文件（会漏跨文件错误）；
+  - `full`：全项目全量检查。
+- 检查**只返回结果对象**，不做“通过/阻断”的门禁判定：
+
+```json
+{
+  "check": "tsc",
+  "mode": "incremental",
+  "status": "clean | findings | tool_missing | error | not_applicable",
+  "errors": 0,
+  "warnings": 0,
+  "findings": [
+    { "file": "src/a.ts", "line": 3, "severity": "error", "rule": "TS2322", "message": "..." }
+  ],
+  "duration_ms": 1234,
+  "detail": "human readable summary"
+}
+```
+
+- `status` 语义：只有 `clean` 表示“检查已执行且无问题”；`tool_missing` / `error` 表示未评估，**绝不当通过**；`not_applicable` 表示本次无适用输入。
+- 结果文件写入本次运行的临时目录（见 §5），供总控汇总与复用。
+
+### 3.2 门禁设置层（Gate policy）
+
+消费检查结果、产出判定；规则全部可配置（默认值内置在包里，仓库配置覆盖）：
+
+| 字段 | 含义 |
+|---|---|
+| `blocking` | `block` / `warn` / `report`：发现问题时阻断、仅告警、仅报告 |
+| `boyScout` | 是否启用童子军规则：比较变动文件告警与基线（见下） |
+| `baseline` | 基线文件路径（如 `.xp-gate/lint-baseline.json`） |
+| `thresholds` | 阈值（如覆盖率下限、复杂度上限、重复率上限），由具体门禁定义 |
+
+童子军规则（pre-commit 默认）：
+- 取检查结果中落在**变动文件**上的 warning 数，与基线中对应文件计数比较；
+- 若大于基线 → 按 `blocking` 判定（默认阻断，需修复到不高于基线）；
+- 若不大于基线（下降或持平）→ 通过；
+- **无基线文件时按基线 0 计**：变动文件出现任何 warning 即视为高于基线（不得静默当作通过；需要放行时在配置中显式声明 baseline 或关闭 boyScout，且跳过要记原因）。
+
+门禁设置不包含“跑什么检查、用什么模式”——那是总控的职责。
+
+### 3.3 总控层（Orchestrator）
+
+**唯一执行入口**（hooks 与 CLI 共用同一实现；不新增第二条路径）：
+
+- 读取并合并配置（内置默认 < 全局 `~/.config/xp-gate/checks.json` < 仓库 `.xp-gate/checks.json`）；
+- 按场景生成执行计划：
+  - `pre-commit` / `pre-push`：从配置 `scenarios.<name>` 读取 `{check, mode, gate}` 列表；
+  - `all`（`xp-gate check --all`）：固定为**所有已注册检查 × full 模式**，**不套门禁设置**（`gate: null`），退出码 0，完整列出所有结果；
+- 建立本次运行上下文：变更集（incremental 用）、全量范围（full 用），传给检查；
+- 本次运行内对 `(check, mode)` 去重：同一对只实际执行一次，结果供多个门禁/消费者复用；
+- 对套用了门禁设置的结果应用 §3.2 判定；写审计与报告；返回退出码（`all` 恒 0；pre-commit/pre-push 有阻断性失败时非 0）；
+- 审计不变量（保留）：执行了必须写入判定/结果；未执行必须写原因；未执行绝不计 PASS。
+
+---
+
+## 4. 配置文件 `.xp-gate/checks.json`
+
+仓库跟踪；Git 合并顺序：内置默认 → 全局 → 仓库（浅合并/深合并按字段定义，数组默认整体覆盖）。非法配置（未知 check、未实现的 mode、未知 policy 字段/枚举、缺必填字段）在加载/计划期**报错并 fail-closed**，不执行任何检查。
+
+```json
+{
+  "version": 1,
+  "checks": {
+    "eslint":   { "incremental": { "enabled": true }, "full": { "enabled": true } },
+    "tsc":      { "incremental": { "enabled": true }, "full": { "enabled": true } },
+    "tests":    { "incremental": { "enabled": true }, "full": { "enabled": true } },
+    "coverage": { "full": { "enabled": true } },
+    "mutation": { "incremental": { "enabled": true } }
+  },
+  "gates": {
+    "code-quality": {
+      "checks": ["eslint", "tsc"],
+      "policy": { "blocking": "block", "boyScout": true, "baseline": ".xp-gate/lint-baseline.json" }
+    },
+    "tests-coverage": {
+      "checks": ["tests", "coverage"],
+      "policy": { "blocking": "block", "thresholds": { "coverage": { "min": 80 } } }
+    },
+    "mutation": {
+      "checks": ["mutation"],
+      "policy": { "blocking": "block" }
+    }
+  },
+  "scenarios": {
+    "pre-commit": [
+      { "check": "eslint", "mode": "incremental", "gate": "code-quality" },
+      { "check": "tsc",    "mode": "incremental", "gate": "code-quality" },
+      { "check": "tests",  "mode": "incremental", "gate": "tests-coverage" }
+    ],
+    "pre-push": [
+      { "check": "tsc",      "mode": "full", "gate": "code-quality" },
+      { "check": "tests",    "mode": "full", "gate": "tests-coverage" },
+      { "check": "coverage", "mode": "full", "gate": "tests-coverage" },
+      { "check": "mutation", "mode": "incremental", "gate": "mutation" }
+    ]
+  }
+}
+```
+
+- `checks`：检查清单与各模式开关/参数（可选项，未列出则用内置默认）；`gates`：门禁设置；`scenarios`：场景组合。
+- 检查清单里的 id 必须存在于检查目录，否则加载报错。
+- `check --all` 不需要配置场景；它由总控固定定义（所有检查全量、无门禁）。
+
+---
+
+## 5. 运行上下文与结果复用
+
+- 总控在一次运行开始时生成运行目录（如 `$TMPDIR/xp-gate-run-<run-id>/`，含 run 边界标记），检查结果按 `(check, mode)` 落盘。
+- 同一 run 内重复引用同一 `(check, mode)`（例如两个门禁组合了 `tsc`）只执行一次，后续读取结果；**跨 run 不复用**（新运行必重算，避免陈旧结果）。
+- 检查结果指纹由总控/检查提供（至少含 check、mode、变更集或全量范围、相关配置/工具版本）；读取失败、损坏或不符时**重跑**，绝不把旧结果当新结果。
+- 变更集/全量范围由总控统一计算（保留既有 `gate-context` 语义），检查不自行猜测。
+
+---
+
+## 6. 默认场景分配（初版，按实测效率设计，写入默认配置）
+
+参考：本仓库 `trigger=commit` 审计中位（改造前）：gate-1 8.3s / gate-13 4.1s / gate-6 2.8s / gate-9 2.0s / gate-2 1.3s / gate-5 0.47s / gate-8 0.42s / gate-3 0.33s / gate-12 0.06s / gate-11 0.02s / gate-0 0.015s / gate-7 0.01s。下表的默认分配以“pre-commit 快反馈、pre-push 完整”为原则，用户可随时在 `.xp-gate/checks.json` 调整。
+
+| 检查 | pre-commit 默认 | pre-push 默认 | 依据 |
+|---|---|---|---|
+| version-consistency | incremental | — | 极快（~15ms） |
+| sprint-flow | incremental | — | 极快（~16ms） |
+| file-hygiene | incremental | — | 快（~56ms） |
+| mirror-parity | incremental | — | 快；变更集检查 |
+| probe-discipline | incremental | — | 快 |
+| secret-scanning | incremental | — | 快且重要（~416ms） |
+| eslint / 基础语法告警 | incremental + 童子军 | —（不重复） | 用户明确：基础语法告警只需 pre-commit |
+| tsc / typecheck | incremental | full | pre-commit 快反馈，pre-push 完整 |
+| tests（自动化测试） | incremental（无覆盖率） | full | 用户明确：commit 增量不查覆盖率；push 全量并取完整覆盖率 |
+| coverage | — | full | 覆盖率在 pre-push 随全量测试取得 |
+| mutation | —（不触发） | incremental | 用户明确：耗时，只 pre-push 且只增量 |
+| duplicate-code | incremental | full | 中位 ~1.3s，可增量；push 做完整 |
+| complexity | incremental | full | 中位 ~0.33s |
+| principles | — | full | 全量 |
+| architecture | — | full | 中位 ~2.8s，放 push |
+| sast / iac-security | — | full | 安全全量检查放 push；secret 仍在 commit |
+| build-integrity | — | full | 中位 ~2.0s，含 tsc，放 push |
+| compiler-strictness | — | full | 中位 ~4.1s（声明检查），放 push |
+| code-walkthrough / mock-layering / ui-sprint / prepush-sprint / mirror-parity-hook | — | 现状完整语义 | 保持 push-only |
+| `check --all` | 所有检查 × full，无门禁控制，退出码 0 | | 用户明确 |
+
+> 注：表中“检查”与现有门禁的对应在迁移切片中逐个拆分（例如 gate-1 = eslint + tsc；gate-5/T = tests + coverage）；具体默认值在 BUILD 阶段用实测调优后落入默认配置。
+
+---
+
+## 7. 与现有代码的迁移与兼容（切片）
+
+保留既有 CLI 命令、门禁 id/名称、审计与报告兼容；新层逐步接管，不移除既有测试契约直到替代项通过。
+
+| 切片 | 内容 | 中间态安全 |
+|---|---|---|
+| **S0** | 审计 schema 不变量 + gate-6 “跑了却记 SKIP”复位（复现 → 红 → 绿） | 独立修复，不改调度 |
+| **S1** | 配置层：`.xp-gate/checks.json` schema、加载/合并/校验（Node 单一解析源）、默认配置、错误样例测试 | 无人消费 |
+| **S2** | 检查契约与检查目录：结果 JSON schema、模式注册；提供兼容适配把现有检查包装为 `incremental/full`（行为初值等于现状的 diff/all） | 无人消费 |
+| **S3** | 总控 + `xp-gate check --all` 路径：所有检查 full、无门禁、退出码 0、完整报告 | 新行为仅限 `--all`，需有回归测试 |
+| **S4** | 总控接入 hooks：pre-commit/pre-push 按配置场景运行检查、应用门禁（含童子军规则、阈值）与审计不变量；保留兼容开关 | ⚠️ 场景集合会变化，用执行集 golden + 迁移测试钉住 |
+| **S5** | 检查迁移与去重：拆分 gate-1（lint/typecheck）、合并 gate-13/gate-9/gate-1 的 tsc 为单检查单次执行；tests/coverage/mutation；随后 security/architecture/principles 等；移除重复实现 | 分检查迁移，每个都有“运行一次/结果一致”测试 |
+| **S6** | 退场旧机制：`GATE_SCOPES` 场景表与 `preCommitOnly` 迁移到配置派生；文档与默认配置更新 | 有“无消费者残留”与配置驱动测试 |
+
+---
+
+## 8. 验收判据（测试即契约；先红后绿）
+
+| 判据 | 可失败测试描述 |
+|---|---|
+| AC-1 配置合并与校验 | 全局配置 + 仓库配置合并结果正确；未知 check / 未实现的 mode / 非法 policy 字段 → 进程非 0 且不执行任何检查；缺失 mode 声明不静默当通过 |
+| AC-2 `check --all` 不套门禁 | 注入有 findings 的检查：完整列出结果、汇总/审计 marked report-only、**退出码 0**；且只以 full 模式运行（不调 incremental） |
+| AC-3 场景组合 | pre-commit 只运行配置列出的检查与模式；未列出检查的标记文件不存在；pre-push 运行自己的列表；不重合（例如基础语法告警不在 pre-push） |
+| AC-4 增量/全量范围 | 同一检查 incremental 收到的输入是变更集/受影响范围；full 收到全量；针对正确性敏感的检查（tsc）增量仍覆盖全图（或其增量缓存），不退化为“只编译变更文件” |
+| AC-5 同 run 去重 | 两个门禁引用同一 `(check, mode)` → 检查只被执行一次（计数）；跨 run 会重算（第二次 run 计数 == 1） |
+| AC-6 门禁设置 | `blocking=warn` 不阻断；`blocking=block` 阻断；阈值可覆盖生效；童子军规则：变动文件告警高于基线阻断，等于/低于基线通过 |
+| AC-7 审计不变量 | 执行过 ⇒ 有 verdict；未执行 ⇒ 有原因；无 PASS 且 executed=false 的记录；修掉 gate-6 的 ran-but-SKIP 回归 |
+| AC-8 结果可信 | 工具缺失/错误一律 `tool_missing/error`，不得作为 `clean`；不被记为通过 |
+| AC-9 hook 接入 | pre-commit/pre-push 返回码由配置场景与门禁设置决定；不阻断时不返回非 0；阻断时返回非 0 |
+| AC-10 消除重复 tsc | 含 TS 变更的 pre-commit 夹具里 `tsc` 真实 spawn 计数 == 1（通过 PATH/node_modules 垫片计数验证） |
+
+---
+
+## 9. 风险
+
+| 风险 | 缓解 |
+|---|---|
+| 大规模迁移破坏既有 hook/CLI 契约 | 切片迁移 + 兼容开关 + 全套既有测试；新路径先只用于 `--all` |
+| 配置错误导致“什么都没跑” | 严格校验 fail-closed；未知/缺失 mode 报错；审计强制 executed/未执行原因 |
+| 增量检查漏检跨文件影响 | 检查负责正确的增量语义（tsc 用全图增量编译缓存）；测试覆盖跨文件影响案例 |
+| 共享结果陈旧/结果不符 | 仅 run 内复用；指纹 + 读取校验失败重跑；新 run 必重算 |
+| 场景默认分配不合适 | 默认值放配置，随时可调；BUILD 阶段实测后调整 |
+| 两份门禁清单/两份解析源 | 总控与配置单一实现；S6 退场 `GATE_SCOPES`/`preCommitOnly`，加“无残留消费者”测试 |

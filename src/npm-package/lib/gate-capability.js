@@ -102,7 +102,11 @@ function deriveCapability(rows, runnerRegistry) {
     // module exists to remove: a closed enum whose `--json` output is wrong on six
     // of twenty entries is worse than no enum, because a machine reads it.
     if (!isPreCommit) {
-      const hasSubcommand = Boolean(runnerRegistry && runnerRegistry[String(row.number)]);
+      const runnerGate = runnerRegistry ? runnerRegistry[String(row.number)] : null;
+      // `prePushOnly` descriptors register a push gate in the runner so the
+      // scenario layer can resolve/execute it, but it still has no standalone
+      // `xp-gate` subcommand — keep reporting push-only (never runnable).
+      const hasSubcommand = Boolean(runnerGate && !runnerGate.prePushOnly);
       return {
         gate: row.number,
         slug: row.name,

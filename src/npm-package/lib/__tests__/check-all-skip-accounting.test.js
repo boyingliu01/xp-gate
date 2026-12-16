@@ -143,9 +143,11 @@ describe('check --all skip accounting', () => {
     expect(out).toMatch(/5 skipped/);
   });
 
-  test('AC-568-03: a real failure still fails the run and is counted apart from skips', async () => {
+  test('AC-568-03: a real failure is counted apart from skips; --all is report-only and exits 0', async () => {
     // Anti-vacuity: the tally must not have been made honest by making it
-    // never fail. One failing gate among skips and passes fails the run.
+    // never report failure. `check --all` is the full diagnostic with no gate
+    // control (confirmed requirement), so it reports the failed count and
+    // exits 0; gating decisions belong to pre-commit/pre-push.
     cleanup = installGates([
       { id: '90', preCommitOnly: true },
       { id: '91', preCommitOnly: true },
@@ -156,7 +158,7 @@ describe('check --all skip accounting', () => {
     const code = await checkAllGates('.');
 
     const out = printed();
-    expect(code, 'a failing gate must still exit non-zero').toBe(1);
+    expect(code, 'check --all reports without gating').toBe(0);
     expect(out).toMatch(/1 passed/);
     expect(out).toMatch(/1 failed/);
     expect(out).toMatch(/2 skipped/);

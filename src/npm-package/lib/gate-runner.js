@@ -895,6 +895,50 @@ const GATE_REGISTRY = {
       return runTsGate('pbt-detect', targetPath, opts);
     },
   },
+  // Pre-push gate descriptors (three-layer model / scenario runner).
+  //
+  // They have no standalone CLI subcommand: their bodies live in githooks/pre-push.
+  // Registering them here means a scenario entry (e.g. `mutation`) resolves through
+  // the normal runner path instead of becoming `no gate for check ...`. The
+  // scenario runner invokes the pre-push hook with XP_GATE_PREPUSH_GATE=<id> so the
+  // hook runs only that gate; `prePushOnly: true` marks them so the capability
+  // report keeps reporting them as push-only.
+  'M': {
+    name: 'Mutation Testing',
+    description: 'Incremental mutation testing on pre-push',
+    aliases: ['mutation', 'mutate', 'M'],
+    prePushOnly: true,
+  },
+  'ML': {
+    name: 'Mock Layering',
+    description: 'Mock layering strategy checks on pre-push',
+    aliases: ['mock-layering', 'ML'],
+    prePushOnly: true,
+  },
+  'UI': {
+    name: 'UI Sprint',
+    description: 'UI sprint detection and result validation on pre-push',
+    aliases: ['ui-sprint', 'UI'],
+    prePushOnly: true,
+  },
+  'MW': {
+    name: 'Code Walkthrough',
+    description: 'Code walkthrough result validation on pre-push',
+    aliases: ['code-walkthrough', 'MW'],
+    prePushOnly: true,
+  },
+  'S': {
+    name: 'Prepush Sprint',
+    description: 'Sprint flow enforcement on pre-push',
+    aliases: ['prepush-sprint', 'S'],
+    prePushOnly: true,
+  },
+  'MP': {
+    name: 'Gate-Script Mirror Parity',
+    description: 'Gate-script mirror parity check on pre-push',
+    aliases: ['mirror-parity-hook', 'MP'],
+    prePushOnly: true,
+  },
 };
 
 // Reverse-lookup: alias → gate ID (built once at module load)
@@ -1485,6 +1529,27 @@ function getGateInfo(gateId) {
   return GATE_REGISTRY[String(gateId)] || null;
 }
 
+/**
+ * Split the mixed `preCommitOnly` flag into the two facts it conflates (S6):
+ *   - `hasHandler`: a direct CLI handler exists (`run` function) — the gate can
+ *     be invoked standalone by `runGate`;
+ *   - `needsHookContext`: no direct handler (the `preCommitOnly` flag) — its
+ *     body lives in the hook entries and must run via `runBashGate`.
+ * Scenario/CLI callers should ask those two questions instead of reading the
+ * flag, so hook membership (registry `hook` column) and invocation mode are not
+ * conflated.
+ */
+function describeGateInvocation(gateId) {
+  const info = GATE_REGISTRY[String(gateId)];
+  if (!info) return null;
+  return {
+    id: String(gateId),
+    hasHandler: typeof info.run === 'function',
+    needsHookContext: Boolean(info.preCommitOnly),
+    prePushOnly: Boolean(info.prePushOnly),
+  };
+}
+
 function getAllGates() {
   return Object.entries(GATE_REGISTRY).map(([id, info]) => ({
     id,
@@ -1492,6 +1557,7 @@ function getAllGates() {
     description: info.description,
     aliases: Array.isArray(info.aliases) ? info.aliases : [],
     preCommitOnly: info.preCommitOnly || false,
+    prePushOnly: info.prePushOnly || false,
     reason: info.reason || null,
   }));
 }
@@ -1578,7 +1644,8 @@ async function runGate(gateId, targetPath, opts = {}) {
     return 1;
   }
 
-  if (gate.preCommitOnly) {
+  const inv = describeGateInvocation(gateId);
+  if (inv && inv.needsHookContext) {
     return reportPreCommitOnly(gateId, gate);
   }
 
@@ -1627,7 +1694,7 @@ async function invokeGateHandler(gateId, gate, targetPath, opts) {
 }
 
 module.exports = {
-  runBashGate, writeAllModeFileList, removeFileList, buildFileSourceLines, firstExisting, resolveBashForGates,
+  describeGateInvocation, runBashGate, writeAllModeFileList, removeFileList, buildFileSourceLines, firstExisting, resolveBashForGates,
   findConsumerGateVariant, GATE_REGISTRY, GATE_NOT_RUN, classifyJscpdRun, runJscpd, resolveGateImplementation, getGateInfo, getAllGates, runGate, resolveAlias, getAliases, runGateAdapter, findTsGateEntry, resolveGateScript, resolveTsxInvocation, findTsxCli, findJscpdEntry, buildJscpdArgs, JSCPD_THRESHOLD, buildGlobalPrefixes, SOURCE_FILE_EXTENSIONS, resolveAllModeChangedFiles, describeEmptyChangedFiles, describeChangedFilesScope,
   // AC-670-03 asserts the --all preamble END-TO-END: that an all-mode run hands
   // the security gates a non-empty file population sourced from the list file and

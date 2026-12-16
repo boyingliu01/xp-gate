@@ -1371,7 +1371,31 @@ XP_GATE_CHAIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 }
 
 _xp_gate_load_entries "$XP_GATE_CHAIN_DIR/gate-entries" || exit 1
-_xp_gate_run_chain
+
+# ── Scenario mode (three-layer model) ───────────────────────────────────────
+# `XP_GATE_SCENARIO_HOOK=1` routes the commit through the configured scenario
+# (`.xp-gate/checks.json`, default pre-commit plan) via the shared orchestrator
+# (`xp-gate check --scenario pre-commit`). Default is OFF (legacy chain) until
+# the scenario path is verified against the full hook regression suite; the
+# switch is the same command a caller can run by hand.
+_wp_run_scenario=0
+if [ "${XP_GATE_SCENARIO_HOOK:-0}" = "1" ]; then
+  _wp_cli="${PROJECT_ROOT:-$(pwd)}/src/npm-package/bin/xp-gate.js"
+  if [ -f "$_wp_cli" ] && command -v node >/dev/null 2>&1; then
+    _wp_run_scenario=1
+  else
+    echo "❌ BLOCKED - XP_GATE_SCENARIO_HOOK=1 but the orchestrator CLI is unavailable ($_wp_cli)." >&2
+    exit 1
+  fi
+fi
+
+if [ "$_wp_run_scenario" = "1" ]; then
+  if ! node "$_wp_cli" check --scenario pre-commit "$PROJECT_ROOT"; then
+    exit 1
+  fi
+else
+  _xp_gate_run_chain
+fi
 
 
 # Post-commit bypass marker: write a sentinel file in .git/ directory

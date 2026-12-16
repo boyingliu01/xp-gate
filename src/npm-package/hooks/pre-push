@@ -319,6 +319,36 @@ _pre_push_report_on_exit() {
 }
 trap '_pre_push_report_on_exit' EXIT
 
+# ── Single-gate scenario selection (three-layer model) ─────────────────────
+# The scenario runner (`xp-gate check --scenario pre-push`) drives push-only
+# gates one at a time: it invokes this hook with XP_GATE_PREPUSH_GATE=<gate id>
+# (M/ML/UI/MW/S/MP/T). Setting that variable makes the hook skip every other
+# gate block and run only the selected one, so the orchestrator owns the
+# schedule (which gate, which mode) while the hook body stays the single
+# implementation. Unset (normal `git push`) preserves the legacy full run.
+# A gate block that is not selected is skipped with its status variable left at
+# SKIP plus a reason — never silently reported as PASS.
+_PP_SCENARIO_GATE="${XP_GATE_PREPUSH_GATE:-}"
+_pp_gate_selected() {
+  [ -z "$_PP_SCENARIO_GATE" ] && return 0
+  [ "$1" = "$_PP_SCENARIO_GATE" ] && return 0
+  [ "$1" = "MD" ] && [ "$_PP_SCENARIO_GATE" = "ML" ] && return 0
+  return 1
+}
+
+# Fill in the report/status variables for gates this invocation skipped because
+# a different single gate was selected. Keeps the report honest for the rest of
+# the hook (every gate block still sees its status variable defined).
+if [ -n "$_PP_SCENARIO_GATE" ]; then
+  _pp_gate_selected M  || GATE_M_STATUS="SKIP"
+  _pp_gate_selected ML || { GATE_ML_STATUS="SKIP"; GATE_ML_SKIP_REASON="not_selected"; }
+  _pp_gate_selected UI || GATE_UI_STATUS="SKIP"
+  _pp_gate_selected MW || { GATE_DELPHI_STATUS="SKIP"; GATE_DELPHI_SKIP_REASON="not_selected"; }
+  _pp_gate_selected S  || { GATE_S_STATUS="SKIP"; GATE_S_SKIP_REASON="not_selected"; }
+  _pp_gate_selected MP || { GATE_MP_STATUS="SKIP"; GATE_MP_SKIP_REASON="not_selected"; }
+  _pp_gate_selected T  || GATE_T_STATUS="SKIP"
+fi
+
 # Get files being pushed in this push operation
 # pre-push receives stdin with ref information
 PUSHED_FILES=""
@@ -555,6 +585,7 @@ EOF
   return 0
 }
 
+if _pp_gate_selected MP; then
 if [ -f "$MP_ROOT/scripts/check-hook-mirror.sh" ]; then
   if (cd "$MP_ROOT" && bash scripts/check-hook-mirror.sh); then
     if ! MP_STAGED_DRIFT="$(_mp_staged_drift)"; then
@@ -600,6 +631,7 @@ else
   GATE_MP_SKIP_REASON="mirror_script_not_found"
   GATES_SKIPPED="${GATES_SKIPPED:-}Gate MP (mirror parity: script not found)|"
   MP_DURATION_MS=0
+fi
 fi
 echo ""
 
@@ -667,6 +699,7 @@ for _sprint_gate_dir in "$PROJECT_ROOT/githooks" "$(dirname "$0")" \
   fi
 done
 
+if _pp_gate_selected S; then
 if [ -n "$SPRINT_GATE_SCRIPT" ]; then
   if ! bash "$SPRINT_GATE_SCRIPT" --pre-push; then
     GATE_S_STATUS="BLOCK"
@@ -677,6 +710,7 @@ else
   echo "⏭️  SKIPPED - Gate MS: Sprint Flow (sprint-gate.sh not found; searched: $PROJECT_ROOT/githooks, $(dirname "$0"), $HOME/.config/xp-gate/hooks, $HOME/.config/xp-gate/adapters)"
   GATE_S_STATUS="SKIP"
   GATE_S_SKIP_REASON="sprint_gate_script_not_found"
+fi
 fi
 echo ""
 
@@ -756,6 +790,7 @@ echo ""
 # ============================================================================
 # GATE M: MUTATION TESTING
 # ============================================================================
+if _pp_gate_selected M; then
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo "   GATE M: MUTATION TESTING"
@@ -992,7 +1027,9 @@ else
     fi
   fi
 fi
+fi
 
+if _pp_gate_selected M; then
 # ============================================================================
 # GATE M (Python): Incremental Mutation Testing via mutmut
 # Runs after TypeScript Gate M; uses the same gate-m.ts orchestrator with
@@ -1075,6 +1112,9 @@ else
   fi
 fi
 
+fi
+
+if _pp_gate_selected M; then
 # ============================================================================
 # GATE M (Go): Incremental Mutation Testing via gomutants
 # Uses the same gate-m.ts orchestrator with GoMutantsRunner.
@@ -1147,6 +1187,9 @@ else
   fi
 fi
 
+fi
+
+if _pp_gate_selected M; then
 # ============================================================================
 # GATE M (Java): Incremental Mutation Testing via PITest
 # Uses the same gate-m.ts orchestrator with PitestRunner.
@@ -1219,6 +1262,9 @@ else
   fi
 fi
 
+fi
+
+if _pp_gate_selected M; then
 # ============================================================================
 # GATE M (Kotlin): Incremental Mutation Testing via PITest
 # Uses the same gate-m.ts orchestrator with PitestRunner for Kotlin files.
@@ -1291,6 +1337,9 @@ else
   fi
 fi
 
+fi
+
+if _pp_gate_selected M; then
 # ============================================================================
 # GATE MD: MOCK DENSITY CHECK (BLOCK at 30%, configurable via .mockpolicyrc)
 # Phase 1: WARNING mode (collect false positive data before enabling BLOCK)
@@ -1414,6 +1463,8 @@ else
   # fi
 fi
 
+fi
+
 # ============================================================================
 # Gate ML: Mock Layering Strategy
 # Validates mock policies based on test layer and dependency scope
@@ -1488,7 +1539,9 @@ run_gate_m3() {
   fi
 }
 
+if _pp_gate_selected ML; then
 run_gate_m3 "$TS_FILES" "$PROJECT_ROOT"
+fi
 
 # ============================================================================
 # GATE UI: UI SPRINT DETECTION & RESULT VALIDATION
@@ -1504,6 +1557,7 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 # the registry" rather than a gate that deliberately did nothing.
 GATE_UI_STATUS="PASS"
 
+if _pp_gate_selected UI; then
 if [[ "$XP_GATE_SKIP_UI_GATES" == "1" ]]; then
   # #578: this guard used `${#XP_GATE_BYPASS_REASON// /}`, which stacks "length"
   # and "substitution" — bash rejects it with `bad substitution` for the whole
@@ -1672,6 +1726,7 @@ else
       echo "ℹ️  No UI changes detected — skipping UI Gate"
     fi
   fi
+fi
 
 # ============================================================================
 # GATE T: FULL REGRESSION + COVERAGE FLOOR (#907)
@@ -1710,6 +1765,8 @@ for _t_lib in gate-status stage-split; do
 done
 unset _t_lib _t_path
 
+
+if _pp_gate_selected T; then
 GATE_T_STATUS="SKIP"
 GATE_T_DETAIL=''
 FULL_SUITE_SKIP="false"
@@ -1766,6 +1823,7 @@ else
     exit 1
   fi
 fi
+fi
 
 # ============================================================================
 # GATE MW: VALIDATE CODE WALKTHROUGH RESULT FILE
@@ -1788,6 +1846,7 @@ GATE_DELPHI_SKIP_REASON="not_run"
 # re-review identical code — and it made every release commit unpushable, since
 # the release commit itself changes nothing anyone reviewed. githooks/AGENTS.md
 # documented this skip; the code did not implement it (drift fixed here).
+if _pp_gate_selected MW; then
 if [ "$CURRENT_BRANCH" = "main" ] || [ "$CURRENT_BRANCH" = "master" ]; then
   MW_SKIPPED=1
   # Consumed by the journal heredoc (sourced/inherited boundary).
@@ -1890,6 +1949,7 @@ fi
 GATE_DELPHI_STATUS="PASS"
 # shellcheck disable=SC2034
 GATE_DELPHI_SKIP_REASON=""
+fi
 fi
 
 # ============================================================================

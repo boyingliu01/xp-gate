@@ -84,9 +84,16 @@ xp_gate_load_entry() {
   local _dir
   _dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+  # The full pre-commit hook sources these libs before any gate body runs, so a
+  # standalone entry invocation (scenario runner / CLI) must preload the SAME
+  # set or a gate fails with "command not found" and gets recorded as a skip
+  # with a misleading reason. Keep this list in step with pre-commit's
+  # source_gate_lib block.
   for _lib in now-ms audit-sanitize test-failure git-context docs-only jscpd-run \
               gate-status project-lang toolchain-path native-path gate-context \
-              file-classifier stage-split require-lib; do
+              file-classifier stage-split require-lib sprint-gate-report \
+              gate-5c-alignment assertion-quality diff-coverage coverage-total \
+              python-incremental-typecheck python-test-selection; do
     [ -f "$_dir/lib/$_lib.sh" ] && source "$_dir/lib/$_lib.sh" 2>/dev/null
   done
   # adapter-common.sh defines helpers the bodies call (any_changed_files_match).

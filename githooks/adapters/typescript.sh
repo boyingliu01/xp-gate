@@ -97,6 +97,29 @@ compiler_check_command() {
   return 0
 }
 
+# What the declared checker above READS, as an ERE over changed-file paths.
+#
+# Gate 13 uses this to skip the compile when the change set cannot have affected
+# it -- the arm had no such question before, so it ran a whole-project
+# `tsc --noEmit` on shell-only and docs-only commits inside a TypeScript project.
+# Measured on this repository, Gate 13 is the most expensive gate in the audit
+# journal and most of that is compiles over change sets with no TypeScript in them.
+#
+# `compiler_check_command` already refuses to run without a tsconfig.json, which is
+# the same "is there anything to check" idea applied to the PROJECT. This is the
+# change-set half of it, and the reason both exist is that they answer different
+# questions.
+#
+# The pattern deliberately includes the config files. tsconfig.json decides
+# `paths`, `include` and `strict`; package.json decides type resolution through
+# `types`/`exports`. Either can break compilation of sources that did NOT change,
+# so omitting them would make this declaration a false-negative generator rather
+# than an optimisation. The trailing delimiter class matches end-of-line, space,
+# comma and semicolon because the gate is driven with all four spellings.
+compiler_check_inputs() {
+  printf '%s' '\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|vue)($|[[:space:],;])|(^|[/[:space:]])tsconfig[^/[:space:]]*\.json($|[[:space:],;])|(^|[/[:space:]])package\.json($|[[:space:],;])'
+}
+
 run_static_analysis() {
   # The type-check decision is shared with pre-commit's Gate 1 (#436): a project's
   # own checker (typecheck script, or GATE_TS_TYPECHECK_CMD) is used when declared,

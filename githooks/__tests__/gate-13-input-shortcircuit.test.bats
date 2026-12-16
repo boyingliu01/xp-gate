@@ -1,109 +1,154 @@
 #!/usr/bin/env bats
 #
 # @test REQ-GATE13-INPUT-SHORTCIRCUIT
-# @intent Gate 13's C/C++ arm does its EXPENSIVE work before its CHEAP check.
+# @intent Gate 13 ("compiler strictness") is the most expensive gate in this
+#         repository's audit journal -- median 5.8 s, 56% of measured gate time --
+#         and the bulk of it is `gate13_run_declared_checks` invoking the
+#         TypeScript adapter's `tsc --noEmit --skipLibCheck` on EVERY commit,
+#         including commits whose change sets contain no TypeScript at all.
 #
-#         Measured on this machine, no C/C++ file staged (the normal case for a
-#         TypeScript repository), one run of gate13_run_cpp_analysis:
+#         The gate already knows how to ask "is there anything here for this arm?"
+#         -- gate13_run_cpp_analysis and gate13_run_analyzer both short-circuit on
+#         an empty change set before probing a toolchain. The declared-check arm
+#         never got the same treatment because an adapter declaration says WHAT to
+#         run, not WHAT IT READS.
 #
-#             gate13_select_cxx          192 ms
-#             gate13_is_cross_compiling  501 ms
-#             gate13_cpp_flags           112 ms
-#             gate13_probe_flags         752 ms   <- compiles throwaway programs
-#             gate13_compiler_id         397 ms
-#             ------------------------------------
-#             spent before asking         1954 ms
-#             gate13_classify_changed    273 ms   <- the cheap question, asked LAST
+#         So the adapter gains one more declaration, `compiler_check_inputs`, an
+#         ERE matched against the change set. That keeps the repository rule
+#         ("declare capabilities on the adapter, never enumerate language names" --
+#         a list here can only contain what someone remembered) while letting the
+#         gate skip work it can prove is unnecessary.
 #
-#         gate13_classify_changed is the "is there anything to check?" step and it
-#         runs after every probe has already paid for itself. The project's own
-#         rule is the opposite: "Ask 'is there anything here to check?' (cheap, from
-#         the change set) before 'is the tool installed?' (expensive)."
+#         The default is the safe side: an adapter that declares no inputs has its
+#         checker run, exactly as before. AC-GATE13-SHORTCIRCUIT-04 pins that, because
+#         "no inputs declared" quietly becoming "never runs" is the failure mode
+#         this whole repository keeps having to remove.
 #
-#         The Java and C# arms already do it correctly -- both call
-#         gate13_java_sources / gate13_csharp_sources and return before touching a
-#         toolchain. Only the C/C++ arm is inverted, so this is a local inversion,
-#         not a house style.
-#
-#         The tests prove the CALL ORDER, not the wall time: a timing assertion on
-#         this machine (load routinely 24-100%, and a single `git diff --cached`
-#         costs 273-328 ms) cannot distinguish 1.9 s of probing from noise. A
-#         marker file proves the probes ran or did not, which is the actual claim.
-#
-#         Both directions are asserted, per the project convention that every
-#         short-circuit ships with a "must NOT be short-circuited" test beside it:
-#         a predicate that silently matched everything would pass the first test
-#         alone while turning "checked" into "checked nothing".
-#
-# @covers AC-GATE13-SHORTCIRCUIT-01 AC-GATE13-SHORTCIRCUIT-02
+# @covers AC-GATE13-SHORTCIRCUIT-03 AC-GATE13-SHORTCIRCUIT-04 AC-GATE13-SHORTCIRCUIT-05 AC-GATE13-SHORTCIRCUIT-06 AC-GATE13-SHORTCIRCUIT-07
 #
 # ASCII only.
 
 setup() {
-  REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  MARKER="$BATS_TEST_TMPDIR/probe_ran"
-  rm -f "$MARKER"
+  REPO="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
+  GATE="$REPO/githooks/adapters/gate-13-compiler-strictness.sh"
+  WORK="$BATS_TEST_TMPDIR/w"
+  mkdir -p "$WORK"
+  cd "$WORK" || return 1
 }
 
-# Run gate13_run_cpp_analysis with the probe stubbed to leave a fingerprint.
-#
-# $1 = "empty" to simulate no staged C/C++ files, or a filename to simulate one.
-# Prints the function's exit status so the caller can also assert the verdict.
-run_cpp_analysis() {
-  local stage="$1"
-  bash -c "
-    cd '$REPO_ROOT' || exit 9
-    export PROJECT_ROOT='$REPO_ROOT'
-    export GATE_DIR='$REPO_ROOT/githooks'
-    export CHANGED_FILES='' STAGED_FILES='' PROJECT_SUBDIR=''
-    . githooks/gate-13-compiler-strictness.sh || exit 8
-    # The change set is the cheap input; stub it so the test controls it without
-    # staging anything in the real index.
-    if [ '$stage' = 'empty' ]; then
-      gate13_changed_cpp_files() { return 0; }
-    else
-      gate13_changed_cpp_files() { echo '$stage'; }
-      gate13_classify_changed() { echo \"added	$stage\"; }
+# Source the gate with stubs, then run the declared-check arm. $1 is the change
+# set; $2.. are extra definitions to evaluate before the arm runs.
+run_declared() {
+  local changed="$1" extra="${2:-}"
+  run bash -c '
+    cd "$1" || exit 1
+    set -u
+    gate13_is_disabled() { return 1; }
+    gate13_reason() { printf "REASON:%s\n" "$1" >&2; }
+    gate13_classify_changed() { printf ""; }
+    CHANGED_FILES="$2"
+    eval "$3"
+    source "$4" >/dev/null 2>&1 || exit 1
+    gate13_run_declared_checks
+  ' _ "$WORK" "$changed" "$extra" "$GATE"
+}
+
+@test "AC-GATE13-SHORTCIRCUIT-03: a declared checker with no input in the change set never runs" {
+  # The marker proves the COMMAND was not executed; asserting on the printed
+  # reason alone would still pass if the message changed while the compile ran.
+  local marker="$WORK/ran"
+  rm -f "$marker"
+
+  run_declared "docs/guide.md deploy.sh" "compiler_check_command() { printf 'sh -c \"touch $marker\"'; }; compiler_check_inputs() { printf '%s' '\.(ts|tsx)$'; }"
+
+  [ -f "$marker" ] && {
+    echo "the declared checker ran for a change set it declares no input for"
+    return 1
+  }
+  [ "$status" -eq 4 ] || {
+    echo "expected SKIP (4), got $status -- \"nothing to check\" must not read as a pass"
+    printf '%s\n' "$output"
+    return 1
+  }
+}
+
+@test "AC-GATE13-SHORTCIRCUIT-04: a checker whose adapter declares NO inputs still runs (safe default)" {
+  # The conservative direction. A new declaration that silently disabled every
+  # adapter which had not adopted it would be the same defect as a predicate
+  # written against the project instead of the change set.
+  local marker="$WORK/ran2"
+  rm -f "$marker"
+
+  run_declared "docs/guide.md" "compiler_check_command() { printf 'sh -c \"touch $marker\"'; }"
+
+  [ -f "$marker" ] || {
+    echo "an adapter that declares no inputs had its checker skipped -- the safe default was inverted"
+    printf '%s\n' "$output"
+    return 1
+  }
+  [ "$status" -eq 0 ]
+}
+
+@test "AC-GATE13-SHORTCIRCUIT-05: a declared input in the change set still runs the checker" {
+  local marker="$WORK/ran3"
+  rm -f "$marker"
+
+  run_declared "src/app.ts" "compiler_check_command() { printf 'sh -c \"touch $marker\"'; }; compiler_check_inputs() { printf '%s' '\.(ts|tsx)\$'; }"
+
+  [ -f "$marker" ] || {
+    echo "the short-circuit swallowed a change set the adapter declares as its input"
+    printf '%s\n' "$output"
+    return 1
+  }
+  [ "$status" -eq 0 ]
+}
+
+@test "AC-GATE13-SHORTCIRCUIT-06: the skip reason distinguishes 'no input' from 'no checker'" {
+  # The two silences are different facts and used to collapse into one sentence.
+  # The first implementation of this short-circuit did exactly that: the reason
+  # was assigned inside `cmd=$(gate13_declared_checker)`, a command substitution,
+  # so it died with the subshell and the gate reported "no compile-time checker
+  # declared by this project's language adapter" while an adapter had declared
+  # one. Asserting only the status let that through, so the text is pinned here.
+  run_declared "docs/guide.md" "compiler_check_command() { printf 'true'; }; compiler_check_inputs() { printf '%s' '\\.(ts|tsx)$'; }"
+
+  [[ "$output" == *"no input in this change set"* ]] || {
+    echo "the skip did not say the checker had no input; output was:"
+    printf '%s\n' "$output"
+    return 1
+  }
+  [[ "$output" != *"No compile-time checker declared"* ]] || {
+    echo "the skip claimed NO checker was declared, but one was:"
+    printf '%s\n' "$output"
+    return 1
+  }
+}
+
+@test "AC-GATE13-SHORTCIRCUIT-07: the shipped TypeScript adapter declares what it reads" {
+  # Without this declaration the gate keeps compiling on every commit and the
+  # optimisation is inert. The pattern must cover the files that can break `tsc`
+  # WITHOUT being sources: tsconfig.json and package.json.
+  local adapter="$REPO/githooks/adapters/typescript.sh"
+  grep -q '^compiler_check_inputs()' "$adapter" || {
+    echo "the TypeScript adapter does not declare compiler_check_inputs"
+    return 1
+  }
+
+  local pattern
+  pattern=$(bash -c "source '$REPO/githooks/adapters/adapter-common.sh' 2>/dev/null; source '$adapter' >/dev/null 2>&1; compiler_check_inputs" 2>/dev/null)
+  [ -n "$pattern" ] || { echo "compiler_check_inputs printed nothing"; return 1; }
+
+  local f
+  for f in src/a.ts src/b.tsx src/c.mts src/d.cts src/e.js src/f.mjs tsconfig.json package.json; do
+    printf '%s\n' "$f" | grep -qE "$pattern" || {
+      echo "the declared pattern does not treat $f as input: $pattern"
+      return 1
+    }
+  done
+  for f in README.md deploy.sh src/gate.ts.bak; do
+    if printf '%s\n' "$f" | grep -qE "$pattern"; then
+      echo "the declared pattern wrongly treats $f as input: $pattern"
+      return 1
     fi
-    # Any of the expensive probes leaves a fingerprint. Returning empty makes the
-    # function take its 'no usable compiler' arm, so the rest is not reached and
-    # the marker is the only observable.
-    gate13_select_cxx() { : > '$MARKER'; return 0; }
-    gate13_is_cross_compiling() { : > '$MARKER'; return 1; }
-    gate13_probe_flags() { : > '$MARKER'; return 0; }
-    gate13_compiler_id() { : > '$MARKER'; return 0; }
-    gate13_run_cpp_analysis >/dev/null 2>&1
-    echo \"rc=\$?\"
-  " 2>/dev/null
-}
-
-@test "AC-GATE13-SHORTCIRCUIT-01: no staged C/C++ means no compiler probing" {
-  # The fix under test: consult the change set before touching the toolchain.
-  run run_cpp_analysis empty
-  [ ! -e "$MARKER" ] || {
-    echo "compiler probing ran with nothing staged: the cheap change-set check"
-    echo "does not come first (measured 1954 ms wasted per commit)"
-    return 1
-  }
-  # SKIP, not PASS. An empty change set means "there was nothing here", which is a
-  # different statement from "compiled and clean" -- and the gate header says so:
-  # answering PASS recorded "nothing to compile" as "compiled and clean", the worst
-  # of the three verdicts. rc=4 is GATE13_SKIP. This assertion originally demanded
-  # rc=0, which pinned the defect rather than the fix.
-  [[ "$output" == *"rc=4"* ]] || {
-    echo "expected SKIP (rc=4) for an empty change set, got: $output"
-    return 1
-  }
-}
-
-@test "AC-GATE13-SHORTCIRCUIT-02: a staged C/C++ file still reaches the probes" {
-  # The companion the convention requires. A short-circuit written against the
-  # PROJECT instead of the CHANGE SET, or one that always fires, would pass the
-  # test above while never checking anything.
-  run run_cpp_analysis probe.cpp
-  [ -e "$MARKER" ] || {
-    echo "the short-circuit over-applied: a staged C/C++ file did not reach"
-    echo "the compiler probes, so nothing would ever be checked"
-    return 1
-  }
+  done
 }

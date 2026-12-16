@@ -244,11 +244,27 @@ GATE_5_START=$(gate_start_ms)
 # assign at all.
 GATE_5_STATUS=""
 
+# Three-layer scenario selector: the scenario table lists `tests` and
+# `coverage` as two tool-level checks, both implemented by gate-5. The
+# orchestrator sets XP_GATE_GATE5_CHECK=tests|coverage so this invocation runs
+# only the requested arm. Unset keeps the full legacy gate-5 behaviour.
+_G5_SELECT="${XP_GATE_GATE5_CHECK:-}"
+if [ "$_G5_SELECT" = "coverage" ]; then
+  # coverage-only: reuse the test run the orchestrator already executed for the
+  # `tests` check in this run (its report is on disk); do not run the suite again.
+  echo "   ℹ️  Gate 5 selector=coverage — tests arm already executed in this run; measuring coverage only."
+fi
+
 if ! gate_enabled 5; then
   echo "⏭️  SKIPPED - Gate 5: Tests & coverage (not selected by XP_GATE_ONLY_GATE)"
   GATE_5_STATUS="SKIP"
   xp_gate_detail_append GATE_5_DETAIL "not_selected"
 
+elif [ "$_G5_SELECT" = "coverage" ]; then
+  # Coverage-only arm: the test run was a separate check executed earlier in
+  # this scenario, so measure coverage from the report it left on disk without
+  # re-running the suite.
+  COVERAGE_ONLY_ARM=1
 elif [ "$PROJECT_LANG" = "documentation-only" ] || [ "$DOCS_ONLY_COMMIT" = true ]; then
   echo "⏭️  SKIPPED - Tests & coverage (documentation-only commit — no code changed to test)."
   GATE_5_STATUS="SKIP"
@@ -863,7 +879,9 @@ else
   # which is why the C# arm looked like it worked while Gate 5 stood down.
   CODE_EXTENSIONS="\.(ts|tsx|js|jsx|mjs|cjs|py|go|java|kt|kts|cs|csx|cpp|cc|cxx|c|h|hpp|swift|m|mm|dart|php|phtml|rs|sh|ps1)$"
   CHANGED_CODE_FILES=$(echo "$CHANGED_FILES" | grep -E "$CODE_EXTENSIONS" || true)
-  if [ -z "$CHANGED_CODE_FILES" ]; then
+  if [ "${COVERAGE_ONLY_ARM:-0}" = "1" ]; then
+    : # coverage-only arm: the `tests` check ran earlier in this scenario; skip the test arm
+  elif [ -z "$CHANGED_CODE_FILES" ]; then
     # #554: this branch DID stand down deliberately, but "PASS" is a claim that
     # a check ran and found nothing. Nothing ran here: no test executed, no
     # coverage number exists. Recording PASS inflated the pass rate and made an

@@ -1,6 +1,8 @@
 'use strict';
 
-const path = require('path');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { principles } = require('./principles.js');
 const { arch } = require('./arch.js');
 const { getGateInfo, runGate, resolveAlias, getAliases, GATE_NOT_RUN } = require('./gate-runner.js');
@@ -11,6 +13,159 @@ const { getGateInfo, runGate, resolveAlias, getAliases, GATE_NOT_RUN } = require
  */
 function resolveGateToken(token) {
   return resolveAlias(token);
+}
+
+/** Lazy access to gate-runner's helpers (avoid a load-cycle between the two modules). */
+function gateRunnerLib() {
+  return require('./gate-runner.js');
+}
+
+/**
+ * Map a scenario check id to the legacy gate id that implements it.
+ * Check ids are tool-level (`eslint`, `tsc`, `coverage`); legacy gate ids are
+ * numbered/aliases (`1`, `9`, `5`, `M`, ...). Resolution goes through the
+ * existing alias resolver first, then the small table for tool-level checks
+ * that are nested inside a composite gate (eslint lives in gate 1, tsc is the
+ * shared TypeScript check that gate-1/9/13 consume, coverage is gate 5's
+ * coverage half, mutation is gate M).
+ */
+const CHECK_TO_GATE = {
+  eslint: '1',
+  tsc: '1',
+  coverage: '5',
+  mutation: 'M',
+  'code-walkthrough': 'MW',
+  'mock-layering': 'ML',
+  'ui-sprint': 'UI',
+  'prepush-sprint': 'S',
+  'mirror-parity-hook': 'MP',
+};
+
+function resolveScenarioGate(gateRunner, checkId) {
+  const gates = gateRunner.getAllGates();
+  const direct = gates.find((g) => String(g.id) === String(checkId));
+  if (direct) return direct;
+  const alias = gateRunner.resolveAlias(checkId);
+  if (alias) return gates.find((g) => String(g.id) === String(alias)) || null;
+  const mapped = CHECK_TO_GATE[checkId];
+  if (mapped) return gates.find((g) => String(g.id) === String(mapped)) || null;
+  return null;
+}
+
+async function runScenario(scenario, target) {
+  const { runCheckScenario } = require('./check-scenario.js');
+  const { runGateAsCheck } = require('./check-runner.js');
+  const gateRunner = require('./gate-runner.js');
+  const pathArg = target || process.cwd();
+  // Boy Scout policy needs the changed-file set. Stage diff first; fall back to
+  // worktree-vs-HEAD so a local `check --scenario` outside a commit still works.
+  const changedFiles = (() => {
+    const { spawnSync } = require('node:child_process');
+    const staged = spawnSync('git', ['diff', '--cached', '--name-only', '--diff-filter=ACM'], { cwd: pathArg, encoding: 'utf8' });
+    let names = staged.status === 0 ? staged.stdout.split('\n').filter(Boolean) : [];
+    if (names.length === 0) {
+      const work = spawnSync('git', ['diff', 'HEAD', '--name-only', '--diff-filter=ACM'], { cwd: pathArg, encoding: 'utf8' });
+      if (work.status === 0) names = work.stdout.split('\n').filter(Boolean);
+    }
+    return names;
+  })();
+  const result = await runCheckScenario({
+    scenario,
+    repoRoot: pathArg,
+    changedFiles,
+    runner: async ({ check: checkId, mode, sharedResultEnv }) => {
+      const gate = resolveScenarioGate(gateRunner, checkId);
+      if (!gate) {
+        return { check: checkId, mode, status: 'error', errors: 0, warnings: 0, findings: [], duration_ms: 0, detail: `no gate for check ${checkId}` };
+      }
+      const previous = sharedResultEnv ? process.env[sharedResultEnv.name] : undefined;
+      if (sharedResultEnv) process.env[sharedResultEnv.name] = sharedResultEnv.file;
+      // Tool-level selector: gate-1 packs eslint + tsc; a scenario entry names
+      // one of them, so the gate runs only that sub-check for this call.
+      const previousSelector = process.env.XP_GATE_GATE1_CHECK;
+      if (checkId === 'eslint' || checkId === 'tsc') process.env.XP_GATE_GATE1_CHECK = checkId;
+      else delete process.env.XP_GATE_GATE1_CHECK;
+      // gate-5 packs tests + coverage; a scenario entry names one of them.
+      const previousG5Selector = process.env.XP_GATE_GATE5_CHECK;
+      if (checkId === 'tests' || checkId === 'coverage') process.env.XP_GATE_GATE5_CHECK = checkId;
+      else delete process.env.XP_GATE_GATE5_CHECK;
+      // Gate may export real file-level findings to this file (e.g. eslint JSON);
+      // the adapter reads it so Boy Scout compares real changed-file warnings.
+      const findingsFile = path.join(os.tmpdir(), `xp-gate-findings-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
+      const previousFindings = process.env.XP_GATE_FINDINGS_FILE;
+      process.env.XP_GATE_FINDINGS_FILE = findingsFile;
+      try {
+        return await runGateAsCheck({
+          check: checkId,
+          mode,
+          target: pathArg,
+          findingsFile,
+          run: (t, opts) => {
+            if (gate.prePushOnly) {
+              // Push-only gates have no standalone subcommand; their body is the
+              // pre-push hook, which runs one selected gate when
+              // XP_GATE_PREPUSH_GATE is set (three-layer model scenario runner).
+              const { spawnSync } = require('node:child_process');
+              const hook = path.join(pathArg, 'githooks', 'pre-push');
+              const ret = spawnSync('bash', [hook], {
+                cwd: pathArg,
+                stdio: 'inherit',
+                env: { ...process.env, XP_GATE_PREPUSH_GATE: String(gate.id) },
+                input: '',
+              });
+              return ret.status === null ? 2 : ret.status;
+            }
+            const inv = gateRunner.describeGateInvocation(gate.id);
+            return inv && inv.needsHookContext
+              ? gateRunner.runBashGate(gate.id, t)
+              : gateRunner.runGate(gate.id, t, opts || {});
+          },
+        });
+      } finally {
+        if (previousSelector === undefined) delete process.env.XP_GATE_GATE1_CHECK;
+        else process.env.XP_GATE_GATE1_CHECK = previousSelector;
+        if (previousG5Selector === undefined) delete process.env.XP_GATE_GATE5_CHECK;
+        else process.env.XP_GATE_GATE5_CHECK = previousG5Selector;
+        if (previousFindings === undefined) delete process.env.XP_GATE_FINDINGS_FILE;
+        else process.env.XP_GATE_FINDINGS_FILE = previousFindings;
+        try { fs.unlinkSync(findingsFile); } catch { /* absent is fine */ }
+        if (sharedResultEnv) {
+          if (previous === undefined) delete process.env[sharedResultEnv.name];
+          else process.env[sharedResultEnv.name] = previous;
+        }
+      }
+    },
+  });
+  // Audit contract (AC-7): an unexecuted gate must have a reason. Name every
+  // pre-commit gate whose check is not part of this scenario so "did not run"
+  // is explicit and never mistaken for a pass.
+  try {
+    const { loadRegistry, parseRegistry } = require('./gate-identity.js');
+    // Derive "gates belonging to this scenario" from the registry's hook column:
+    // pre-commit scenario covers hook=pre-commit rows, pre-push covers hook=pre-push.
+    // Avoids the GATE_SCOPES side block here (S6: scope table → config-derived).
+    const rows = parseRegistry(loadRegistry().text);
+    const scenarioHook = scenario === 'pre-push' ? 'pre-push' : 'pre-commit';
+    const plannedGates = new Set();
+    for (const key of Object.keys(result.results || {})) {
+      const checkId = key.split('/')[0];
+      const g = resolveScenarioGate(gateRunner, checkId);
+      if (g) plannedGates.add(String(g.id));
+    }
+    const missing = [];
+    for (const row of rows) {
+      if (row.hook !== scenarioHook) continue;
+      if (row.hook === 'cli') continue;
+      if (plannedGates.has(String(row.number))) continue;
+      missing.push(String(row.number));
+    }
+    if (missing.length > 0) {
+      console.log(`[xp-gate check --scenario ${scenario}] not-in-scenario (not run, not a pass): ${missing.join(', ')}`);
+    }
+  } catch {
+    /* gate identity unavailable: the scenario run itself already decided */
+  }
+  return result.exitCode;
 }
 
 /** Split a comma-separated `--gates` value into trimmed, non-empty tokens. */
@@ -36,6 +191,10 @@ const BOOLEAN_FLAGS = {
   '--allow-exec': 'allowExec',
 };
 
+const VALUE_FLAGS = {
+  '--scenario': 'scenario',
+};
+
 /**
  * Parse `xp-gate check` arguments.
  *
@@ -48,7 +207,7 @@ const BOOLEAN_FLAGS = {
  *   brief: boolean, positionals: string[], pathArg: string|null, gateNumber: string|null}}
  */
 function parseCheckArgs(args) {
-  const flags = { all: false, list: false, gateIds: null, changed: false, brief: false, allowExec: false };
+  const flags = { all: false, list: false, gateIds: null, changed: false, brief: false, allowExec: false, scenario: null };
   const posArgs = [];
   let i = 0;
   while (i < args.length) {
@@ -56,6 +215,12 @@ function parseCheckArgs(args) {
     const boolField = BOOLEAN_FLAGS[arg];
     if (boolField) {
       flags[boolField] = true;
+      i += 1;
+    } else if (VALUE_FLAGS[arg] && i + 1 < args.length) {
+      flags[VALUE_FLAGS[arg]] = args[i + 1];
+      i += 2;
+    } else if (arg.startsWith('--scenario=')) {
+      flags.scenario = arg.slice('--scenario='.length);
       i += 1;
     } else if (arg === '--gates' && i + 1 < args.length) {
       flags.gateIds = splitGateIds(args[i + 1]);
@@ -96,6 +261,20 @@ async function check(args) {
 
   if (opts.list) return listGates();
   if (opts.changed) return runChangedBrief();
+  if (opts.scenario) {
+    try {
+      return await runScenario(opts.scenario, opts.pathArg);
+    } catch (error) {
+      // Scenario load/policy errors (missing baseline, invalid config, unknown
+      // scenario) are fail-closed verdicts, not crashes: report the reason and
+      // return a non-zero exit code so a hook caller blocks on them.
+      if (error && ['CheckPlanError', 'GatePolicyError', 'CheckConfigError', 'CheckCatalogError'].includes(error.name)) {
+        console.error(`[xp-gate check --scenario ${opts.scenario}] ${error.message}`);
+        return 1;
+      }
+      throw error;
+    }
+  }
   // #657: runGate() can return the GATE_NOT_RUN sentinel (a string) when a gate
   // has no module/fallback. Returning it straight to the caller let it reach
   // process.exit(), which throws ERR_INVALID_ARG_TYPE and dumps a stack trace.
@@ -112,7 +291,8 @@ async function check(args) {
     console.error('');
     console.error('Options:');
     console.error('  --gates <ids>    Run specific gates (comma-separated IDs or aliases, e.g. "version,4,secrets")');
-    console.error('  --all             Run all invokable gates');
+    console.error('  --all             Run all invokable gates (full checks, report-only, exit 0)');
+    console.error('  --scenario <name> Run a configured scenario (pre-commit | pre-push) through the gate-policy layer');
     console.error('  --changed --brief Fast: run only the gates the current diff can trip, one-screen summary');
     console.error('  --list            List all available gates');
     console.error('');
@@ -308,20 +488,35 @@ function tallyGateCodes(codes, preSkipped = 0) {
  * @returns {Promise<number>} 0 when nothing failed, 1 otherwise
  */
 async function checkAllGates(target, opts = {}) {
-  const { getAllGates, runBashGate, GATE_NOT_RUN } = require('./gate-runner.js');
+  // Three-layer model (confirmed requirement): `check --all` runs every
+  // registered gate as a check in FULL mode through the single orchestrator
+  // service, applies no gate policy, and exits 0 — it reports completely and
+  // does not block. The legacy loop that returned 1 on any failure (plus its
+  // --allow-exec skips) was the old model.
+  return checkAllGatesViaOrchestrator(target, opts);
+}
+
+/**
+ * Report-only entry point that routes through the shared scenario service.
+ *
+ * The plan is `all` = every check in the gate-backed catalogue x `full` mode;
+ * the orchestrator dedupes by `(check, mode)`, so a shared check (e.g. `tsc`)
+ * runs once per run. Gate scopes decide which gates participate in the `full`
+ * scenario (`none`, `n/a`, `all *` without `--allow-exec`); the orchestrator
+ * applies no gate policy, so the exit code is always 0 and the output lists
+ * every check's outcome.
+ */
+async function checkAllGatesViaOrchestrator(target, opts = {}) {
+  const { getAllGates, runBashGate, runGate, GATE_NOT_RUN } = require('./gate-runner.js');
   const { loadGateScopes, loadRegistry } = require('./gate-identity.js');
+  const { runCheckScenario } = require('./check-scenario.js');
+  const { validateCheckResult } = require('./check-catalog.js');
 
   const allGates = getAllGates();
-  // #970 S4: the scenario table decides participation. A gate whose `full` scope is
-  // `none` does not run in this scenario at all; `n/a` means the scenario lacks the
-  // semantic input it needs (12/12b/12c read the staged diff); `all *` needs the
-  // caller to have asked for execution.
   let scopes = new Map();
   try {
     scopes = loadGateScopes(loadRegistry().text);
   } catch {
-    // No table (an older install): fall back to running everything, which is the
-    // pre-S4 behaviour rather than a silent narrowing.
     scopes = new Map();
   }
 
@@ -344,30 +539,68 @@ async function checkAllGates(target, opts = {}) {
     executed.push(gate);
   }
 
-  const codes = [];
+  // Gate-backed check catalogue for the orchestrator: one check per executing
+  // gate, with full-only mode resolution done by the caller's gate scope filter.
+  const catalog = {};
   for (const gate of executed) {
-    // runGate prints its own header; runBashGate does not, because the gate body
-    // prints its own name. Printing one here duplicated the line for TS gates.
-    if (gate.preCommitOnly) console.log(`━━━ Gate ${gate.id}: ${gate.name} ━━━`);
-    // A `preCommitOnly` gate has no standalone CLI handler; its body lives in the
-    // entry file and #970 S3 made that reachable. Everything else goes through
-    // runGate as before.
-    const code = gate.preCommitOnly
-      ? runBashGate(gate.id, target)
-      : await runGate(gate.id, target, { scope: 'all' });
-    codes.push(code);
-    console.log('');
+    catalog[String(gate.id)] = { modes: ['incremental', 'full'] };
   }
 
-  // #618: a gate that ran nothing returns GATE_NOT_RUN. Counting it as passed put
-  // gates that analysed nothing inside "8 passed"; it is a skip, not a pass.
+  const runner = async ({ check: checkId, mode, sharedResultEnv }) => {
+    const gate = allGates.find((g) => String(g.id) === String(checkId));
+    if (!gate) {
+      throw new Error(`gate-backed check ${checkId} disappeared from the registry`);
+    }
+    const gateInv = gateRunnerLib().describeGateInvocation(gate.id);
+    if (gateInv && gateInv.needsHookContext) console.log(`━━━ Gate ${gate.id}: ${gate.name} ━━━`);
+    const previous = sharedResultEnv ? process.env[sharedResultEnv.name] : undefined;
+    if (sharedResultEnv) process.env[sharedResultEnv.name] = sharedResultEnv.file;
+    const t0 = Date.now();
+    let code;
+    try {
+      const inv = gateRunnerLib().describeGateInvocation(gate.id);
+      code = inv && inv.needsHookContext
+        ? runBashGate(gate.id, target)
+        : await runGate(gate.id, target, { scope: mode === 'full' ? 'all' : 'diff' });
+    } finally {
+      if (sharedResultEnv) {
+        if (previous === undefined) delete process.env[sharedResultEnv.name];
+        else process.env[sharedResultEnv.name] = previous;
+      }
+    }
+    const duration = Date.now() - t0;
+    let result;
+    if (code === GATE_NOT_RUN) {
+      result = { check: String(gate.id), mode, status: 'not_applicable', errors: 0, warnings: 0, findings: [], duration_ms: duration, detail: 'gate returned NOT_RUN' };
+    } else if (code === 0) {
+      result = { check: String(gate.id), mode, status: 'clean', errors: 0, warnings: 0, findings: [], duration_ms: duration, detail: 'gate passed' };
+    } else if (code === 3) {
+      result = { check: String(gate.id), mode, status: 'findings', errors: 0, warnings: 1, findings: [{ file: `.xp-gate/result/${gate.id}`, severity: 'warning', message: 'gate reported WARN (exit 3)' }], duration_ms: duration, detail: 'gate warned' };
+    } else if (code === 1) {
+      result = { check: String(gate.id), mode, status: 'findings', errors: 1, warnings: 0, findings: [{ file: `.xp-gate/result/${gate.id}`, severity: 'error', message: 'gate reported failure (exit 1)' }], duration_ms: duration, detail: 'gate failed' };
+    } else {
+      result = { check: String(gate.id), mode, status: 'error', errors: 0, warnings: 0, findings: [], duration_ms: duration, detail: `gate exited with code ${code}` };
+    }
+    validateCheckResult(result);
+    return result;
+  };
+
+  const execution = await runCheckScenario({ scenario: 'all', catalog, runner });
+
+  const codes = [];
+  for (const gate of executed) {
+    const result = execution.results[`${gate.id}/full`];
+    if (!result) continue;
+    if (result.status === 'clean') codes.push(0);
+    else if (result.status === 'not_applicable') codes.push(GATE_NOT_RUN);
+    else if (result.status === 'findings') codes.push(result.errors > 0 ? 1 : 3);
+    else codes.push(2);
+  }
   const tally = tallyGateCodes(codes, 0);
   const tallyWithNA = { ...tally, notApplicable: notApplicable.length };
 
   console.log(`[xp-gate check --all] ${formatGateTally(tallyWithNA)}`);
   if (notApplicable.length > 0) {
-    // A distinct count, not folded into skipped: "this scenario cannot express it"
-    // and "it was skipped" send the reader to different remedies.
     console.log(
       `[xp-gate check --all] not applicable here: ${notApplicable.map(n => `${n.gate.id}`).join(', ')} ` +
         '(no staged diff in the full scenario)'
@@ -379,7 +612,8 @@ async function checkAllGates(target, opts = {}) {
         '(see the reasons above)'
     );
   }
-  return tally.failed === 0 ? 0 : 1;
+  // Report-only: no gate policy, exit 0 regardless of findings.
+  return 0;
 }
 
 async function runGatesByIds(gateIds, target) {
@@ -560,7 +794,8 @@ function listGates() {
     const id = gate.id.padEnd(4);
     const name = gate.name.slice(0, 28).padEnd(28);
     const aliases = (gate.aliases || []).join(', ').slice(0, 28).padEnd(28);
-    const cli = gate.preCommitOnly ? 'commit' : 'check';
+    const inv = require('./gate-runner.js').describeGateInvocation(gate.id);
+    const cli = inv && inv.needsHookContext ? 'commit' : (inv && inv.prePushOnly ? 'push' : 'check');
     const desc = gate.description.slice(0, 40).padEnd(40);
     console.log(`│ ${id} │ ${name} │ ${aliases} │ ${cli.padEnd(8)} │ ${desc} │`);
   }
@@ -569,6 +804,7 @@ function listGates() {
   console.log('Legend:');
   console.log('  check   — invokable via xp-gate check <gate-id-or-alias>');
   console.log('  commit  — only runs during git commit (pre-commit hook)');
+  console.log('  push    — runs during git push (pre-push hook; via check --scenario pre-push)');
   console.log('');
   console.log('Examples:');
   console.log('  xp-gate check . --gates version,principles,secrets');
@@ -582,7 +818,7 @@ function listGates() {
 // BOTH halves: the branch added the low-level helpers, main added `celebrateCleanRun`.
 // Either export list alone breaks the other side's callers.
 module.exports = {
-  resolveGateToken, parseCheckArgs, gitChangedNames, readChangedFiles,
+  resolveGateToken, resolveScenarioGate, parseCheckArgs, gitChangedNames, readChangedFiles,
   check, checkAllGates, formatGateTally, runChangedBrief, fileExtension,
   printBriefSummary, normalizeGateExit, celebrateCleanRun,
   tallyGateCodes, verdictLabel,

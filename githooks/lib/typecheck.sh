@@ -79,15 +79,42 @@ _tsc_command() {
   npx tsc "$@"
 }
 
+# True when the project's resolved tsconfig already puts a test file in the
+# program, so the #293 extra pass has nothing left to add.
+#
+# This used to be `_tsc_command --noEmit --skipLibCheck --listFiles | grep ...`,
+# which is a FULL second compile of the project — measured 4.07 / 4.87 / 8.93 s
+# across three samples on a 688-file project — spent only to learn a fact about
+# the config file. `--showConfig` prints the resolved `files` list from the config
+# alone: 0.09 / 0.15 / 0.09 s in the same three samples, same answer.
+#
+# ONLY the `files` array may be searched. `--showConfig` echoes `include` AND
+# `exclude` as well, and `exclude` is where the standard
+# `"exclude": ["src/**/__tests__/**"]` lives — so a grep over the whole document
+# finds the word `__tests__` in the very config that EXCLUDES test files, answers
+# "already covered", and silently skips the #293 pass. Measured 2026-12-16: that
+# is exactly how gate-1-tsc-test-files' two adapter cases went red, and it is the
+# probe-false-positive failure this repository keeps cataloguing — the check
+# "passed" while inspecting the opposite of what it claimed.
+#
+# The awk range stops at the array's closing bracket, so an empty `"files": []`
+# (one line) yields no paths and the extra pass still runs. That is the safe
+# direction: a config tsc cannot describe keeps the check, it does not skip it.
+_tsconfig_covers_test_files() {
+  _tsc_command --noEmit --skipLibCheck --showConfig 2>/dev/null \
+    | awk '/^[[:space:]]*"files"[[:space:]]*:/ { inside = 1 }
+           inside { print }
+           inside && /\]/ { exit }' \
+    | grep -qE '__tests__/|\.test\.ts|\.spec\.ts'
+}
+
 # The #293 extra pass: projects commonly exclude test files from tsconfig.json, so
 # their type errors accumulate silently. Only meaningful for the tsc fallback —
 # a project checker covers the files its own config declares.
 run_test_file_pass() {
-  local has_tests_in_tsc=false
-  if _tsc_command --noEmit --skipLibCheck --listFiles 2>/dev/null | grep -qE '__tests__/|\.test\.ts|\.spec\.ts'; then
-    has_tests_in_tsc=true
+  if _tsconfig_covers_test_files; then
+    return 0
   fi
-  [ "$has_tests_in_tsc" = false ] || return 0
 
   local test_pass_exit=0
   if [ -f "tsconfig.tests.json" ]; then
@@ -165,7 +192,45 @@ run_test_file_pass() {
   return 0
 }
 
+# Shared-check reuse contract (three-layer model).
+#
+# When the orchestrator runs gate-1 for a scenario, the `tsc` check may already
+# have executed this run (declared via `consumes`). The orchestrator hands the
+# result path through `XP_GATE_TSC_RESULT`. When that file exists and has a
+# valid status the typecheck result is read instead of spawning tsc again, so
+# one run compiles at most once.
+#
+# Only `clean` and `findings` are usable results; `error`/`tool_missing` keep
+# the fail-closed exit contract (2). A missing/invalid file falls back to a
+# real typecheck, never to a pass.
+_xp_gate_tsc_shared_result() {
+  [ -n "${XP_GATE_TSC_RESULT:-}" ] && [ -f "$XP_GATE_TSC_RESULT" ] || return 1
+  local status
+  status=$(node -e '
+    try {
+      const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+      process.stdout.write(String(r && r.status || ""));
+    } catch { process.stdout.write(""); }
+  ' "$XP_GATE_TSC_RESULT" 2>/dev/null) || return 1
+  case "$status" in
+    clean)  return 0 ;;
+    findings) return 1 ;;
+    *)      return 2 ;;
+  esac
+}
+
 run_typescript_typecheck() {
+  if [ -n "${XP_GATE_TSC_RESULT:-}" ] && [ -f "$XP_GATE_TSC_RESULT" ]; then
+    if _xp_gate_tsc_shared_result; then
+      echo "✅ PASSED - TypeScript typecheck (shared run result)."
+      return 0
+    elif [ $? -eq 1 ]; then
+      echo "❌ BLOCKED - TYPE ERRORS detected (shared run result)."
+      return 1
+    else
+      echo "ℹ️  SKIP - shared TypeScript typecheck result was not usable; rerunning."
+    fi
+  fi
   if ! command -v npx >/dev/null 2>&1; then
     echo "ℹ️  SKIP - npx not available (no TypeScript checker)"
     return 2

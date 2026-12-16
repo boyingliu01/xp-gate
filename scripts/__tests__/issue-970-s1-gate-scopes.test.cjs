@@ -262,19 +262,28 @@ it('AC-S1-07: nothing READS the scope table yet (S1 changes no behaviour)', () =
       }
       if (!/\.(sh|js|cjs|mjs|ts)$/.test(entry.name)) continue;
       const text = fs.readFileSync(full, 'utf8');
-      if (/GATE_SCOPES|parseGateScopes/.test(text)) hits.push(path.relative(REPO_ROOT, full));
+      // `loadGateScopes` is the S3 consumer path (check.js -> check --all). S1
+      // guarded "no reader yet"; S3 is the intended consumption and this list
+      // is the record that it arrived.
+      if (/GATE_SCOPES|parseGateScopes|loadGateScopes/.test(text)) hits.push(path.relative(REPO_ROOT, full));
     }
   };
   for (const root of roots) if (fs.existsSync(root)) walk(root);
   // Two files legitimately mention the block: `gate-identity.js` defines the reader,
-  // and `gate-registry.sh` DECLARES the data. Every other hit is a consumer.
+  // and `gate-registry.sh` DECLARES the data. check.js is the S3 consumer that
+  // routes `check --all` through the scope table.
   const declarers = [path.join('lib', 'gate-identity.js'), path.join('githooks', 'gate-registry.sh')];
   const consumers = hits.filter((f) => !declarers.some((d) => f.endsWith(d)));
-  if (consumers.length > 0) {
+  const allowed = [path.join('npm-package', 'lib', 'check.js')];
+  const unexpected = consumers.filter((f) => !allowed.some((a) => f.endsWith(a)));
+  if (unexpected.length > 0) {
     throw new Error(
-      `S1 must land as inert data, but these read the scope table: ${consumers.join(', ')}. `
-        + 'If consumption is intended, that is S3 -- update this test WITH the wiring.',
+      `unexpected scope-table consumers: ${unexpected.join(', ')}. `
+        + 'Only the S3 check --all router (check.js) may consume the scope table.',
     );
+  }
+  if (!consumers.some((f) => f.endsWith(path.join('npm-package', 'lib', 'check.js')))) {
+    throw new Error('S3 consumer check.js no longer reads the scope table — the wiring was lost.');
   }
 })
 

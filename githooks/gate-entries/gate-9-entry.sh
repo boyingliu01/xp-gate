@@ -205,6 +205,10 @@ GATE_9_STATUS="SKIP"
 # means "this commit contains code nobody built". Initialised empty rather than
 # left unset so the PASS warning below is safe under `set -u`.
 GATE_9_UNVERIFIED=""
+# Why the TypeScript half was skipped, when the reason is more specific than
+# "there was nothing to build" -- set by the change-set short-circuit below and
+# spent in the aggregation, where the other halves' verdicts are known.
+GATE_9_TS_SKIP_REASON=""
 
 if [ "$DOCS_ONLY_COMMIT" = true ]; then
   # REQ-F2: tsc cannot observe a markdown edit. The commit-level docs-only
@@ -253,8 +257,28 @@ elif [ -f "package.json" ] && [ -f "tsconfig.json" ]; then
     # list), which is why the defect never blocked anything -- the import check
     # simply stopped covering the file.
     CHANGED_FILES_CSV=$(printf '%s' "$CHANGED_FILES" | tr '\n' ',')
-    GATE_9_OUTPUT=$(mktemp)
-    if RUN_TSX_TIMEOUT=120s run_tsx "$GATE_9_SCRIPT" --changed-files "$CHANGED_FILES_CSV" --project-root "$GATE_9_PROJECT_ROOT" --timeout 115000 > "$GATE_9_OUTPUT" 2>&1; then
+    # Input short-circuit before the tool probe (githooks/AGENTS.md): the branch
+    # above asks whether the PROJECT is TypeScript, which is a question about
+    # package.json and tsconfig.json and says nothing about this commit. A commit
+    # touching only Main.java, README.md or deploy.yml therefore still paid for a
+    # full `tsx` run of the import/build check over a TypeScript graph that
+    # nothing in the change set could have broken.
+    #
+    # The predicate is the CHANGE SET, attached to the closest thing to what the
+    # checker actually reads: gate-10.ts scans imports and package manifests of
+    # the files it is handed, so the extensions below are its input language. JS
+    # is included because a .js/.mjs project is type-checked here too and its
+    # import graph is exactly what breaks.
+    #
+    # The delimiter class at the end is load-bearing. CHANGED_FILES is
+    # NEWLINE-separated in the hook, but this gate is also driven with
+    # space-separated lists (the verdict tests do it), and `$` alone anchored the
+    # match to the END OF THE LINE -- so `src/a.ts A.java` looked like "no
+    # TypeScript here" and the half skipped itself on a commit that was entirely
+    # TypeScript. Measured: AC-GATE9-VERDICT-02 and -04 went red on exactly that.
+    if printf '%s\n' "$CHANGED_FILES" | grep -qE '\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|json)($|[[:space:],;])'; then
+      GATE_9_OUTPUT=$(mktemp)
+      if RUN_TSX_TIMEOUT=120s run_tsx "$GATE_9_SCRIPT" --changed-files "$CHANGED_FILES_CSV" --project-root "$GATE_9_PROJECT_ROOT" --timeout 115000 > "$GATE_9_OUTPUT" 2>&1; then
       GATE_9_TS_STATUS="PASS"
       echo "     ✅ Build integrity check passed."
     else
@@ -295,6 +319,15 @@ elif [ -f "package.json" ] && [ -f "tsconfig.json" ]; then
       fi
     fi
     rm -f "$GATE_9_OUTPUT"
+    else
+      # Nothing in the change set is input for this checker. Recorded as a SKIP
+      # with its own reason rather than silently omitted: the TypeScript half
+      # exists in the chain and a reader must be able to tell "not applicable to
+      # this commit" from "this half is broken".
+      GATE_9_TS_SKIP_REASON="typescript:no_ts_in_change_set"
+      echo "     ℹ️  No TypeScript/JavaScript file in this change set - build integrity not needed"
+      echo "     ⏭️  SKIPPED - Build integrity (no TS/JS file to check)"
+    fi
   else
     echo "     ℹ️  Build integrity script not found - skipping"
     echo "     ⏭️  SKIPPED - Build integrity (gate-10.ts not available)"
@@ -501,6 +534,13 @@ fi
 # The reason is only empty because this gate's two halves are TypeScript and Java:
 # a change set carrying neither has nothing for it to build, and that is the
 # honest answer. Recording it turns a blank into a statement.
+# The TypeScript half's own short-circuit reason, when it has one. Tried FIRST so
+# the record names the half that declined, and only while the aggregate is still
+# a SKIP with nothing unverified -- a PASS from the Java half must not carry a
+# note about a language that had no input in this commit.
+if [ "$GATE_9_STATUS" = "SKIP" ] && [ -z "${GATE_9_UNVERIFIED:-}" ] && [ -n "${GATE_9_TS_SKIP_REASON:-}" ]; then
+  GATE_9_UNVERIFIED="$GATE_9_TS_SKIP_REASON"
+fi
 if [ "$GATE_9_STATUS" = "SKIP" ] && [ -z "${GATE_9_UNVERIFIED:-}" ]; then
   GATE_9_UNVERIFIED="no_change_needing_build_integrity"
 fi

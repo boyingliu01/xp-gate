@@ -1197,6 +1197,113 @@ gate13_adapter_path() {
   return 1
 }
 
+# What a declared checker READS, as an ERE matched against the change set.
+#
+# `compiler_check_command` says what to run; it never said what the command
+# consumes, so the gate could not tell whether this commit contained any of it.
+# The result was that Gate 13 ran a whole-project `tsc --noEmit --skipLibCheck`
+# on every commit, including commits whose change sets were shell, JSON and
+# markdown -- and Gate 13 is the most expensive gate in this repository's audit
+# journal. Contrast the C/C++ arm, which has always short-circuited on "no staged
+# sources" before probing a toolchain.
+#
+# Empty output is the SAFE answer, not the cheap one: the caller then runs the
+# checker, exactly as before this declaration existed. An adapter that has not
+# adopted the declaration therefore keeps its coverage.
+gate13_declared_inputs() {
+  local path="${1:-}"
+  if declare -f compiler_check_inputs >/dev/null 2>&1; then
+    compiler_check_inputs 2>/dev/null || true
+    return 0
+  fi
+  [ -n "$path" ] && [ -f "$path" ] || return 0
+  (
+    # shellcheck source=/dev/null
+    . "$path" >/dev/null 2>&1 || exit 0
+    if declare -f compiler_check_inputs >/dev/null 2>&1; then
+      compiler_check_inputs 2>/dev/null || true
+    fi
+  )
+}
+
+# True when the change set contains something the given pattern describes.
+#
+# Two deliberate "must run anyway" answers: no pattern (nothing declared) and an
+# empty change set (nothing to test against -- which is how the capability tests
+# drive this function). Both fall back to running, never to skipping.
+gate13_change_set_matches() {
+  local pattern="${1:-}"
+  [ -n "$pattern" ] || return 0
+  [ -n "${CHANGED_FILES:-}" ] || return 0
+  printf '%s\n' "$CHANGED_FILES" | grep -qE "$pattern"
+}
+
+# Decide which declared checker to run for THIS change set.
+#
+# "First declared", exactly as before -- deliberately NOT "first applicable".
+# Walking past a checker that has no input to the next language would double the
+# work on a mixed project: the Java adapter declares a whole-tree `javac`, and
+# Gate 13 already has a dedicated Java arm that compiles the same sources. Adding
+# a second compile there would be the duplicate-analysis trap this repository has
+# already paid for once, in exchange for coverage the walk does not actually add.
+#
+# Results go into TWO GLOBALS rather than stdout, and that is load-bearing:
+#
+#     GATE13_DECLARED_CMD            the command to run, empty when none applies
+#     GATE13_DECLARED_SKIP_REASON    why it was skipped, empty when it was not
+#
+# The caller used to write `cmd=$(gate13_declared_checker)`, a command
+# substitution -- which is a SUBSHELL. Any variable the helper set died with it,
+# so "a checker exists but this change set has none of its input" silently
+# degraded to "no checker declared", and the gate recorded the wrong reason for
+# skipping. Measured 2026-12-16 end to end: the shell-only run printed the
+# no-checker-declared line while the adapter DID declare one.
+#
+# Returns 0 when a checker was chosen, 1 when this change set has nothing for the
+# declared one, 2 when no adapter declares a checker at all.
+gate13_resolve_declared_checker() {
+  local lang path cmd inputs
+  GATE13_DECLARED_CMD=""
+  GATE13_DECLARED_SKIP_REASON=""
+
+  # Already sourced by the caller (a test, or a future driver sharing one scope):
+  # the cheap path, and it keeps this usable without a repository.
+  if declare -f compiler_check_command >/dev/null 2>&1; then
+    cmd=$(compiler_check_command 2>/dev/null || true)
+    [ -n "$cmd" ] || return 2
+    if ! gate13_change_set_matches "$(gate13_declared_inputs "")"; then
+      GATE13_DECLARED_SKIP_REASON="declared compile-time checker has no input in this change set"
+      return 1
+    fi
+    GATE13_DECLARED_CMD="$cmd"
+    return 0
+  fi
+
+  for lang in ${PROJECT_LANGS:-}; do
+    path=$(gate13_adapter_path "$lang") || continue
+    [ -n "$path" ] && [ -f "$path" ] || continue
+    # Subshell per adapter: sourcing one defines run_lint and friends, and the
+    # last sourced would silently overwrite the previous ones. Only the COMMAND
+    # is extracted here; the decision below happens in this shell.
+    cmd=$(
+      # shellcheck source=/dev/null
+      . "$path" >/dev/null 2>&1 || exit 0
+      if declare -f compiler_check_command >/dev/null 2>&1; then
+        compiler_check_command 2>/dev/null || true
+      fi
+    )
+    [ -n "$cmd" ] || continue
+    inputs=$(gate13_declared_inputs "$path")
+    if ! gate13_change_set_matches "$inputs"; then
+      GATE13_DECLARED_SKIP_REASON="declared compile-time checker has no input in this change set"
+      return 1
+    fi
+    GATE13_DECLARED_CMD="$cmd"
+    return 0
+  done
+  return 2
+}
+
 # Run the declared checker for whichever language adapter defines one.
 #
 # Returns GATE13_PASS when the checker ran and reported no error, GATE13_BLOCK when
@@ -1205,8 +1312,19 @@ gate13_adapter_path() {
 gate13_run_declared_checks() {
   local cmd out rc
 
-  cmd=$(gate13_declared_checker) || cmd=""
+  gate13_resolve_declared_checker
+  local _g13_chk_rc=$?
+  cmd="$GATE13_DECLARED_CMD"
   if [ -z "$cmd" ]; then
+    if [ "$_g13_chk_rc" -eq 1 ] && [ -n "${GATE13_DECLARED_SKIP_REASON:-}" ]; then
+      # A checker exists but this change set contains none of its input. That is
+      # "nothing to check", not "no checker": conflating the two is how a gate
+      # ends up claiming coverage it does not have -- and the opposite way, how a
+      # real short-circuit gets mistaken for a broken adapter.
+      gate13_reason "Gate 13: ${GATE13_DECLARED_SKIP_REASON}"
+      echo "     i  No changed file that a declared compile-time checker reads -- nothing to compile."
+      return "$GATE13_SKIP"
+    fi
     # No adapter claimed a compile-time checker. Say so plainly rather than
     # inventing a tool: this is the arm that used to report PASS on languages it
     # never looked at.
@@ -1216,6 +1334,30 @@ gate13_run_declared_checks() {
   fi
 
   echo "     -> declared compile-time checker: ${cmd}"
+
+  # Shared-check reuse (three-layer model): when the orchestrator already ran
+  # the `tsc` check in this run, its result file is handed over via
+  # XP_GATE_TSC_RESULT; consume it instead of spawning tsc a second time.
+  # Non-clean/non-findings or unreadable results fall through to a real run.
+  if [ -n "${XP_GATE_TSC_RESULT:-}" ] && [ -f "$XP_GATE_TSC_RESULT" ]; then
+    local _g13_shared_status=""
+    _g13_shared_status=$(node -e '
+      try {
+        const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+        process.stdout.write(String(r && r.status || ""));
+      } catch { process.stdout.write(""); }
+    ' "$XP_GATE_TSC_RESULT" 2>/dev/null) || _g13_shared_status=""
+    case "$_g13_shared_status" in
+      clean)
+        echo "     OK Declared compile-time check passed (${cmd}) [shared run result]"
+        return "$GATE13_PASS"
+        ;;
+      findings)
+        echo "     X Declared compile-time check FAILED (${cmd}) [shared run result]"
+        return "$GATE13_BLOCK"
+        ;;
+    esac
+  fi
 
   # `eval` on a string is normally a smell. It is what the adapter contract asks
   # for -- a command with arguments, chosen by the adapter -- and the alternative

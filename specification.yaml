@@ -961,6 +961,102 @@ specification:
             言前一向的话，一个恒为真或写错对象的短路会通过测试却把"检查过"变成"什么都
             没检查"
           test_type: integration
+        - id: AC-GATE13-SHORTCIRCUIT-03
+          criteria: 适配器声明的检查器在变更集里找不到它声明的输入时不得执行——用标记文件
+            证明命令未被运行，且判定结果为 SKIP 而非 PASS
+          test_type: integration
+        - id: AC-GATE13-SHORTCIRCUIT-04
+          criteria: 适配器没有声明输入时检查器仍须运行（保守默认）；声明了输入且变更集命中
+            时同样仍须运行——两个"不得被短路"方向
+          test_type: integration
+        - id: AC-GATE13-SHORTCIRCUIT-05
+          criteria: 结果与原因用全局变量而不是 stdout 传给调用方——命令替换是子 shell，会
+            吞掉 helper 设置的变量，实测导致"有检查器但本次无输入"被报成"没有检查器"；
+            跳过原因必须在输出里可与"未声明检查器"区分
+          test_type: integration
+        - id: AC-GATE13-SHORTCIRCUIT-06
+          criteria: 跳过原因必须区分"有检查器但本次无输入"与"未声明检查器"——首个实现把
+            原因写在命令替换里，变量随子 shell 消失，门禁因此报出后者
+          test_type: integration
+        - id: AC-GATE13-SHORTCIRCUIT-07
+          criteria: 内置 TypeScript 适配器声明 compiler_check_inputs，覆盖 tsconfig*.json
+            与 package.json（配置能破坏未改源码的编译，漏掉即为假阴性），且不误吞 .bak
+            之类同前缀文件
+          test_type: integration
+
+    - id: REQ-GATE1-INPUT-SHORTCIRCUIT
+      description: 'Gate 1 的 TypeScript 分支只在"项目是不是 TypeScript"上做判断（看
+        tsconfig.json / biome.json 是否存在），从不看本次提交的变更集。于是本仓库这种
+        "TypeScript 项目、变更集多为 shell 与 markdown"的日常提交，每次都要为
+        run_typescript_typecheck 付一次全量 tsc 编译。审计日志实测（568 个有 git 元数据
+        的提交中 99 个变更集与 TypeScript 无关，占 17%）：gate-1 在这 99 次上中位
+        8.8 秒。按仓库自己的规则"先问有没有要检查的（廉价，来自变更集），再问工具在
+        不在（昂贵）"，改为按变更集短路后实测该分支 0.04 秒。谓词必须包含
+        tsconfig*.json 与 package.json：它们不是源码，却能通过 paths / include /
+        types / exports 让未改动的源码编译失败，漏掉它们不是优化而是假阴性'
+      priority: high
+      acceptance_criteria:
+        - id: AC-GATE1-SHORT-01
+          criteria: 变更集不含任何 TS/JS 文件时不得调用类型检查——用标记文件证明
+            run_typescript_typecheck 未被调用，并在 GATE_1_DETAIL 记录跳过原因
+          test_type: integration
+        - id: AC-GATE1-SHORT-02
+          criteria: 变更集含 .ts/.tsx/.mjs/.cts 时必须仍然调用类型检查——配套的
+            "不得被短路"测试
+          test_type: integration
+        - id: AC-GATE1-SHORT-03
+          criteria: tsconfig*.json 或 package.json 单独变更时必须仍然调用类型检查——
+            配置可破坏未改源码的编译，漏掉即为假阴性
+          test_type: integration
+
+    - id: REQ-GATE9-INPUT-SHORTCIRCUIT
+      description: 'Gate 9 的 TypeScript 半部同样按"项目"而非"变更集"分支：只要工程有
+        package.json + tsconfig.json，就 spawn 一次 build-integrity 检查器。只改
+        .java / .md / .yml 的提交因此为一张本次提交动不到的 import 图买单。修复同时
+        修掉一个谓词陷阱：CHANGED_FILES 在 hook 里是换行分隔，但该门禁也会被以空格分隔
+        的列表驱动，"$" 锚定把 "src/a.ts A.java" 读成"这里没有 TypeScript"，于是两个
+        既有用例（AC-GATE9-VERDICT-02/04）变红'
+      priority: high
+      acceptance_criteria:
+        - id: AC-GATE9-SHORT-01
+          criteria: 变更集不含 TS/JS/JSON 时不得 spawn build-integrity 检查器——用标记
+            文件证明未被执行，而不是只断言输出文案
+          test_type: integration
+        - id: AC-GATE9-SHORT-02
+          criteria: 含 .ts 的变更集必须仍然运行检查器，且检查器失败时仍记录 BLOCK——
+            两个"不得被短路"方向缺一不可
+          test_type: integration
+        - id: AC-GATE9-SHORT-03
+          criteria: 因无输入而跳过时，审计 detail 必须指明是 TypeScript 半部因变更集
+            无输入而跳过（typescript:no_ts_in_change_set），不得与"全线无事可做"
+            共用同一句，也不得在 Java/C# 半部给出 PASS 时冒领
+          test_type: integration
+        - id: AC-GATE9-SHORT-04
+          criteria: 空格分隔与换行分隔两种 CHANGED_FILES 拼写都必须被正确识别——分隔符
+            类别是谓词的一部分，不是格式细节
+          test_type: integration
+
+    - id: REQ-TYPECHECK-TESTFILE-PROBE
+      description: '#293 的测试文件补充编译前，代码要先回答"tsconfig.json 是否已经把
+        测试文件纳入编译"。它用 `tsc --listFiles` 做了一次全量编译来回答一个关于配置的
+        问题：688 个文件的项目上三次采样 4.07 / 4.87 / 8.93 秒。`tsc --showConfig`
+        从配置本身给出同一个答案，同样三次采样 0.09 / 0.15 / 0.09 秒。第一次实现是错的：
+        它 grep 了整个 --showConfig 文档，而该文档同时回显 include 与 exclude，于是
+        "exclude": ["src/**/__tests__/**"] 这句话里的 __tests__ 让探针回答"已覆盖"，
+        静默跳过了 #293 补充编译——探针假阳性的老家族。修复只允许搜 files 数组'
+      priority: high
+      acceptance_criteria:
+        - id: AC-TYPECHECK-PROBE-01
+          criteria: 覆盖判定只使用 --showConfig，且全程不出现 --listFiles
+          test_type: integration
+        - id: AC-TYPECHECK-PROBE-02
+          criteria: 只搜 files 数组——exclude 里出现 __tests__ 时仍须执行补充编译
+            （本优化第一次上线的真实缺陷）
+          test_type: integration
+        - id: AC-TYPECHECK-PROBE-03
+          criteria: 补充编译仍按 tsconfig.tests.json / 生成配置两条既有路径执行，且
+            tsc 拒绝生成的配置时返回 2（跳过）而非 1（发现错误）
+          test_type: integration
 
     - id: REQ-431
       description: sprint-gate.test.bats 的 pre-commit resolution 用例与#476后的
@@ -10164,3 +10260,516 @@ specification:
           criteria: 配置存在时不提示（反向判据）
           test_type: integration
 
+
+    # ============================================================
+    # 检查 / 门禁设置 / 总控 三层模型（2026-12-16 需求确认）
+    # ============================================================
+    - id: REQ-CHECK-GATE-MODEL
+      description: >
+        质量门禁的三层模型：检查类型（工具级）各有增量/全量两种模式；检查与
+        门禁设置分离且门禁设置可配置；总控按场景（check --all / pre-commit /
+        pre-push）组合检查、模式与门禁逻辑。仓库内跟踪 .xp-gate/checks.json，
+        内置默认 + 全局 + 仓库覆盖。检查只返回结果；门禁策略负责阻断/告警、
+        阈值、基线、童子军规则。场景缺少检查或配置非法时 fail-closed，绝不
+        静默零检查通过。
+      priority: high
+      acceptance_criteria:
+        - id: AC-CHECKMODEL-CONFIG-01
+          criteria: >
+            loadCheckConfig 按 内置默认 < 全局 < 仓库 合并：对象深合并、数组整体
+            替换；配置文件缺失用默认；文件存在但非法 JSON/非对象 → CheckConfigError。
+          test_type: unit
+        - id: AC-CHECKMODEL-CONFIG-02
+          criteria: >
+            配置结构校验：未知顶层键、错误 version、未知/保留场景名（all）、
+            缺失或空 pre-commit/pre-push、场景项未知字段/缺失必填、门禁策略未知
+            字段或非法 blocking、非布尔 boyScout、checks 节未知 check 或未知字段 →
+            加载报错。
+          test_type: unit
+        - id: AC-CHECKMODEL-CONFIG-03
+          criteria: >
+            场景引用校验：未知 check、检查未实现的 mode、未知/null gate、阈值
+            key 在该场景下未绑定到该 gate、同一 (check,mode) 绑定到不同 gate → 报错；
+            同一 (check,mode) 同 gate 允许（复用结果）；阈值为该 gate 在该场景
+            绑定的 check 时通过。
+          test_type: unit
+        - id: AC-CHECKMODEL-CONFIG-04
+          criteria: >
+            内置默认配置与默认检查模式表校验通过；每个 check 同时实现 incremental 与
+            full；默认 pre-commit 包含快速检查（eslint/tsc/tests 增量无 coverage、
+            不含 mutation）；pre-push 含 tsc/tests/coverage 全量、mutation 仅增量、
+            不含 eslint；所有场景 entry 的 gate 存在；code-quality 默认开启 boyScout。
+          test_type: unit
+
+    - id: REQ-CHECK-CATALOG
+      description: >
+        检查目录与结果契约（检查 / 门禁设置 / 总控三层模型的 S2）：每个已注册
+        检查必须同时声明并实现 incremental 与 full；`consumes` 声明检查间共享
+        工具结果的依赖（按 (check,mode) 展开，支持 same、options；环检测与
+        options 冲突在加载期报错）；检查结果对象必须自洽（errors/warnings 与
+        findings 计数一致，clean 不能带 findings，tool_missing/error 绝不当
+        clean，status 用固定闭集）。
+      priority: high
+      acceptance_criteria:
+        - id: AC-CHECKCATALOG-01
+          criteria: >
+            默认检查目录覆盖默认配置两个场景全部检查；每个检查声明 incremental 与
+            full 两模式；catalogue 自校验通过；build-integrity/compiler-strictness
+            声明 consumes tsc（same），coverage 声明 consumes tests（same, options
+            coverage:true）；默认配置用该目录校验通过。
+          test_type: unit
+        - id: AC-CHECKCATALOG-02
+          criteria: >
+            缺少任一模式的检查、未知 mode、catalogue 条目未知字段、consumes 未知
+            目标检查或不支持的模式、consumes 依赖环（直接 A↔B 或自环）、同一被
+            消费 (check,mode) 的不同 canonical options（键顺序归一后相同的 options
+            不算冲突）→ CheckCatalogError。
+          test_type: unit
+        - id: AC-CHECKCATALOG-03
+          criteria: >
+            validateCheckResult 接受 clean/findings/tool_missing/error/not_applicable
+            的合法结果；拒绝未知 status、未知顶层字段、缺失必填字段、errors/warnings
+            与 findings 计数不一致、clean 带 findings、findings 状态无 findings、未知
+            severity、非法 line/column、负 duration、期望 check/mode 不匹配 →
+            CheckResultError。
+          test_type: unit
+
+    - id: REQ-CHECK-ORCHESTRATOR
+      description: >
+        总控（检查 / 门禁设置 / 总控三层模型的 S3）：从配置与检查目录生成场景
+        执行计划——除 `check --all` 外，场景计划只包含配置条目与其传递的
+        `consumes` 依赖；依赖按 (check,mode) 去重并排在消费者之前；依赖结果
+        传给消费者；一次运行内同一 (check, mode) 只执行一次，跨运行不复用。
+        执行前校验结果契约；非法结果或 runner 异常变成 error 结果且消费者不
+        执行；依赖状态 error/tool_missing 阻止消费者（记为 error），
+        not_applicable 阻止消费者（记为 not_applicable），findings 是已完成
+        结果、消费者照常执行。
+      priority: high
+      acceptance_criteria:
+        - id: AC-CHECKORCH-01
+          criteria: >
+            `--all` 计划包含检查目录全部检查 × full、gate 为 null、依赖排在消费者
+            之前；pre-commit/pre-push 计划只含场景条目及传递 consumes 依赖（依赖
+            节点 gate 为 null，场景已命名的依赖保留其 gate 且不重复）；配置与
+            消费 options 兼容时合并、冲突时报 CheckPlanError；未知场景或缺配置
+            的 hook 场景为计划错误。
+          test_type: unit
+        - id: AC-CHECKORCH-02
+          criteria: >
+            executeCheckPlan 对每个 (check,mode) 只调用 runner 一次，依赖结果传入
+            消费者 dependencies，结果 JSON 写入运行目录；runner 返回非法结果或
+            抛出异常时记为 error（detail 含原因/异常），下游消费者不执行并记为
+            error，invocations 反映实际调用次数。
+          test_type: unit
+        - id: AC-CHECKORCH-03
+          criteria: >
+            依赖状态 error / tool_missing → 消费者不执行且结果为 error；依赖
+            not_applicable → 消费者不执行且结果为 not_applicable；依赖 findings
+            → 消费者照常执行；新的运行会重新执行每个检查（跨 run 不复用，计数
+            再次为 1）。
+          test_type: unit
+        - id: AC-CHECKORCH-04
+          criteria: >
+            tsc 检查与其消费者（build-integrity / compiler-strictness 等，经
+            dependsOn 引用 tsc/<mode>）都收到相同的 XP_GATE_TSC_RESULT 结果文件
+            路径；非消费者不接收该环境变量（sharedResultEnv 为空）。
+          test_type: unit
+        - id: AC-CHECKORCH-05
+          criteria: >
+            增量回退契约：runner 结果 detail 以 `fallback=full` 前缀标记同一次
+            执行内回退到全量；isFallbackToFull 识别该前缀，普通 detail/null 不误判
+            （绝不静默缩小范围或静默通过）。
+          test_type: unit
+
+    - id: REQ-CHECK-GATE-POLICY
+      description: >
+        门禁策略/判定层（检查 / 门禁设置 / 总控三层模型的 S3b）：检查只产出结果，
+        门禁策略消费结果并产出 verdict。`check --all` 不套门禁（gating=false，
+        exitCode 0，即使有 findings 或 error）；pre-commit/pre-push 按 gate 的
+        policy 判定：blocking=block/warn/report 将失败映射为 FAIL/WARN/REPORT，
+        tool_missing/error 为失败，not_applicable 为 SKIP；Boy Scout 只比较
+        changedFiles 上的 warning，新 baseline schema 按 check 对比，legacy
+        flat baseline 按 gate 聚合；阈值读取结果的可选 metrics（min/max/metric，
+        默认 metric=value）；缺失 changedFiles/baseline/metric 或非法阈值配置
+        是 GatePolicyError，绝不当作通过。
+      priority: high
+      acceptance_criteria:
+        - id: AC-CHECKPOLICY-01
+          criteria: >
+            check --all 不套策略（gating=false、exitCode=0、无 failures）；blocking
+            block/warn/report 产生 FAIL/WARN/REPORT 与 exitCode 1/0/0；errors、
+            tool_missing、error 状态产生失败；not_applicable 产生 SKIP 且 exit 0；
+            缺失结果、未知场景、pre-push 缺 config 报 GatePolicyError。
+          test_type: unit
+        - id: AC-CHECKPOLICY-02
+          criteria: >
+            loadBaselineFile 接受新 schema（per-check）与 legacy flat schema，缺失/
+            非法 JSON/非法计数/错误 version 报 GatePolicyError；新 schema 按 check
+            对比 changedFiles 上的 warning（不改动文件不计、别的 check 的基线不
+            覆盖）；legacy 按 gate 聚合对比；缺 changedFiles/baseline 快照报错；
+            boyScout=false 时不比较基线。
+          test_type: unit
+        - id: AC-CHECKPOLICY-03
+          criteria: >
+            thresholds 按 check 读取 metrics（默认 value；min/max 边界含等号），
+            低于 min/高于 max/缺 metric/非数值 metric 产生失败（threshold_below_min
+            / threshold_above_max / threshold_metric_missing），blocking=warn 为
+            WARN exit 0；未知阈值字段、非数值 min/max、无 min/max 的阈值配置报
+            GatePolicyError。
+          test_type: unit
+
+    - id: REQ-CHECK-SCENARIO
+      description: >
+        场景执行服务（检查 / 门禁设置 / 总控三层模型的 S3c）：把配置加载、
+        计划构建、计划执行、门禁策略判定串成一个服务 `runCheckScenario`。
+        `all` 无需配置、全部检查 × full、无门禁策略、退出码 0；`pre-commit` /
+        `pre-push` 缺配置时从仓库/全局/默认加载；Boy Scout 基线在运行任何检查
+        之前解析（缺失或非法 → GatePolicyError 并且 runner 不被调用）；缺
+        changedFiles 同样在运行前失败；结果汇总返回 exitCode/gating/gates/failures。
+      priority: high
+      acceptance_criteria:
+        - id: AC-CHECKSCENARIO-01
+          criteria: >
+            `all` 场景不需要配置；计划包含目录全部检查 × full；即使某检查返回
+            findings/errors 也不套门禁（gating=false、exitCode=0、gates={}、
+            failures=[]），每个检查只调用 runner 一次。
+          test_type: unit
+        - id: AC-CHECKSCENARIO-02
+          criteria: >
+            pre-push 使用已提供配置执行计划；blocking 门禁失败映射 exitCode=1；
+            未提供配置时从仓库 .xp-gate/checks.json 覆盖默认加载并只运行该场景
+            条目（runner 调用列表与场景一致）；无 runner 时抛 CheckPlanError。
+          test_type: unit
+        - id: AC-CHECKSCENARIO-03
+          criteria: >
+            Boy Scout 基线从 repoRoot 解析基线路径并在执行前加载：warning 不高于
+            基线通过、高于基线 exitCode=1；基线文件缺失或 changedFiles 缺失在
+            执行前抛 GatePolicyError 且 runner 调用次数为 0。
+          test_type: unit
+
+    - id: REQ-CHECK-ALL-RUNNER
+      description: >
+        `xp-gate check --all` 走总控且为 report-only（已确认需求）：对全部已注册
+        检查执行 full 模式、不套门禁策略、完整列出结果、退出码 0（即使有 findings
+        或 error）。旧实现（失败返回 1、--allow-exec 跳过）属于旧模型。
+      priority: high
+      acceptance_criteria:
+        - id: AC-CHECKALL-01
+          criteria: >
+            某个检查返回 findings/errors 时 check --all 仍退出 0，并仍列出该
+            gate 与其 verdict；输出包含 passed/failed/warned/skipped 计数。
+          test_type: unit
+        - id: AC-CHECKALL-02
+          criteria: >
+            全部清理通过时退出 0 且汇总展示 2 passed；兼容既有的 preCommitOnly
+            skip 会计（skipped 与 passed 分开），旧 AC-568 的计数不被破坏。
+          test_type: unit
+
+    - id: REQ-CHECK-BASELINE
+      description: >
+        基线生命周期（检查 / 门禁设置 / 总控三层模型的 S4 部分）：基线只能由
+        显式命令更新，run 内只读快照；基线记录按 check 与文件分开的 warning
+        计数，供 Boy Scout 逐 check 比较；写盘为同目录临时文件 + rename 原子替换；
+        warning 降为 0 的条目被移除（基线可收紧）。
+      priority: high
+      acceptance_criteria:
+        - id: AC-CHECKBASELINE-01
+          criteria: >
+            buildBaselineFromResults 只统计 severity=warning 的 findings（error 不计），
+            按 check id → 文件 → 数量 输出 {version:1, checks}；缺 check id/非数组
+            findings/无文件 warning → CheckBaselineError。
+          test_type: unit
+        - id: AC-CHECKBASELINE-02
+          criteria: >
+            updateBaselineForCheck 只更新指定 check 的条目；计数为 0 的条目被移除，
+            check 无条目时从 checks 删除；其他 check 条目保持不变；非法 check id/
+            计数 → CheckBaselineError。
+          test_type: unit
+        - id: AC-CHECKBASELINE-03
+          criteria: >
+            writeBaselineFile 以同目录临时文件 + rename 写入，读回结果与传入一致；
+            非法路径或非 {version:1, checks} 基线 → CheckBaselineError。
+          test_type: unit
+        - id: AC-CHECKBASELINE-04
+          criteria: >
+            `xp-gate baseline update <check> <file> --counts-file <json>` 显式写入
+            按 check 的基线（{version:1, checks}）；缺 check id 返回 1。
+            基线只能由这个显式命令更新，run 内只读快照。
+          test_type: unit
+
+    - id: REQ-CHECK-RUNNER-ADAPTER
+      description: >
+        现有 gate 到检查结果契约的兼容适配（S4）：把 gate 入口的退出码
+        映射为结果对象——0→clean（GATE_NOT_RUN→not_applicable）、1→findings
+        （1 error）、3→findings（1 warning）、其余→error；适配器把 gate 的
+        返回值包装成 check 结果，交给总控的 runner 执行，保证 checker 只产生
+        结果而不断言 verdict 之外的东西。
+      priority: high
+      acceptance_criteria:
+        - id: AC-CHECKADAPTER-01
+          criteria: >
+            runGateAsCheck 对 code 0/GATE_NOT_RUN/1/3/其他/异常 分别映射为
+            clean/not_applicable/findings(errors=1)/findings(warnings=1)/
+            error/error 且 detail 写明原因；duration_ms 为数值。
+          test_type: unit
+        - id: AC-CHECKADAPTER-02
+          criteria: >
+            gate 通过 XP_GATE_FINDINGS_FILE 导出真实文件级 findings（eslint JSON → 
+            {file,line,column,severity,rule,message}）时，runGateAsCheck 用它们替换
+            合成的 .xp-gate/result/<check> 占位，errors/warnings 计数与 findings 一致。
+          test_type: unit
+        - id: AC-CHECKADAPTER-03
+          criteria: >
+            增量模式 gate 退出码 2（检查器不可用/无增量缓存）时，runGateAsCheck 在
+            同一次执行内以 full scope 重跑并返回 detail 以 `fallback=full:` 开头的
+            结果；full 模式退出码 2 不再回退，直接 error。
+          test_type: unit
+
+    - id: REQ-CHECK-SCENARIO-HOOKS
+      description: >
+        hook 与 CLI 共用同一场景服务（S4）：`xp-gate check --scenario pre-commit`
+        / `pre-push` 通过 runCheckScenario 加载 `.xp-gate/checks.json` 场景表，
+        pre-commit 只运行快速检查（eslint/tsc 增量 + tests 增量，不含 coverage/
+        mutation）；pre-push 运行 tests/coverage 全量 + mutation 增量，不重复 eslint。
+        结果经门禁策略判定后作为退出码返回。
+      priority: high
+      acceptance_criteria:
+        - id: AC-CHECKSCENARIO-HOOKS-01
+          criteria: >
+            pre-commit 场景只调用配置中的 eslint/incremental、tsc/incremental、
+            tests/incremental，全部 clean 时 exitCode 0。
+          test_type: unit
+        - id: AC-CHECKSCENARIO-HOOKS-02
+          criteria: >
+            pre-push 场景调用 tests/full、coverage/full、mutation/incremental，
+            不调用 mutation/full 或 eslint/incremental，全部 clean 时 exitCode 0。
+          test_type: unit
+        - id: AC-CHECKSCENARIO-HOOKS-03
+          criteria: >
+            `xp-gate check --scenario <pre-commit|pre-push>` 与 `--scenario=`
+            形式被 parseCheckArgs 解析为 scenario 字段，空参数为 null。
+          test_type: unit
+        - id: AC-CHECKSCENARIO-HOOKS-04
+          criteria: >
+            场景 check id 映射到遗留 gate id：eslint→1、tsc→1（共享 TS 检查）、
+            coverage→5、mutation→M；runScenario 经 resolveScenarioGate 解析。
+          test_type: unit
+        - id: AC-CHECKSCENARIO-HOOKS-05
+          criteria: >
+            push-only gate（M/ML/UI/MW/S/MP）在 GATE_REGISTRY 有描述条目，
+            pre-push 场景 check id（mutation/code-walkthrough/...）可解析到对应
+            gate，且 gate-capability 仍报告为 push-only（不误报 runnable）。
+          test_type: unit
+        - id: AC-CHECKSCENARIO-HOOKS-06
+          criteria: >
+            `check --scenario` 遇到 CheckPlanError/GatePolicyError/CheckConfigError/
+            CheckCatalogError 时不抛未捕获异常，打印原因并返回退出码 1（fail-closed）。
+          test_type: unit
+
+    - id: REQ-CHECK-TSC-SHARED
+      description: >
+        同一 run 内 TypeScript 只编译一次（S5 去重的公共契约）：总控执行
+        `tsc` 检查后把结果文件路径通过 `XP_GATE_TSC_RESULT` 交给后续 gate；
+        `run_typescript_typecheck` 优先消费该结果（clean→通过、findings→阻断），
+        缺失/损坏/error 回退真实编译，绝不静默当通过。
+      priority: high
+      acceptance_criteria:
+        - id: AC-CHECK-SHARED-01
+          criteria: >
+            XP_GATE_TSC_RESULT 指向 clean 结果时，run_typescript_typecheck 不
+            spawn 编译器并返回 0，输出 shared run result。
+          test_type: integration
+        - id: AC-CHECK-SHARED-02
+          criteria: >
+            findings 结果返回 1；error 或缺失文件回退真实编译路径（输出 not usable），
+            绝不被当作 clean。
+          test_type: integration
+        - id: AC-CHECK-SHARED-03
+          criteria: >
+            Gate 13 的 declared-check 臂在存在 XP_GATE_TSC_RESULT 时消费共享结果
+            （clean→PASS、findings→BLOCK，输出 [shared run result] 且不运行 checker）；
+            无共享结果时保持真实 checker 路径。
+          test_type: integration
+        - id: AC-CHECK-SHARED-04
+          criteria: >
+            真实 spawn 计数（`node_modules/typescript/bin/tsc` 计数垫片）：在
+            XP_GATE_TSC_RESULT 为 clean 时，gate-1 的 typecheck 与 gate-13 的
+            declared checker 均消费共享结果且 tsc spawn 次数为 0（只消费不编译）；
+            共享结果缺失时走真实编译。
+          test_type: integration
+
+    - id: REQ-CHECK-PREPUSH-SELECTOR
+      description: >
+        场景总控逐门执行 push-only gate（S4b）：pre-push 钩子支持
+        XP_GATE_PREPUSH_GATE=<id> 单选——只运行所选 gate 的块，其余 gate 状态
+        置 SKIP 并写 not_selected 原因，绝不悄悄报 PASS；未设置时保持完整
+        legacy push 链。场景 runner 对 prePushOnly gate 以该环境变量调用
+        pre-push 钩子执行。
+      priority: high
+      acceptance_criteria:
+        - id: AC-CHECK-PREPSELECT-01
+          criteria: >
+            pre-push 钩子包含 XP_GATE_PREPUSH_GATE 选择器，且 MP/S/M/ML/UI/T/MW
+            各 gate 块均由 `if _pp_gate_selected <id>; then` 守护。
+          test_type: integration
+        - id: AC-CHECK-PREPSELECT-02
+          criteria: >
+            钩子语法合法；未设置选择器时 _pp_gate_selected 对所有 gate 返回 0
+            （全跑），设置后仅自身（及 MD 跟随 ML）；未选中的 gate 有 not_selected
+            显式 SKIP 原因。
+          test_type: integration
+
+    - id: REQ-CHECK-ENTRY-PRELOAD
+      description: >
+        场景/CLI 调用 gate-entry-runner.sh 执行 gate body 时，预加载的库集合
+        必须与 pre-commit 钩子 source_gate_lib 的集合一致——否则 gate-11 的
+        resolve_sprint_gate_script、gate-5 的 gate_5c_alignment 等 helper 会
+        "command not found"，gate 被记成误导性的 skip（检查结果不可信）。
+      priority: high
+      acceptance_criteria:
+        - id: AC-CHECKENTRYPRELOAD-01
+          criteria: >
+            pre-commit 以 source_gate_lib 加载的每个 lib 都出现在
+            gate-entry-runner.sh 的预加载列表里；预加载列表非空且包含
+            now-ms / sprint-gate-report / gate-5c-alignment。
+          test_type: integration
+
+    - id: REQ-CHECK-GATE1-SELECT
+      description: >
+        gate-1 同时包含 eslint 与 tsc 两个工具级检查。场景表把它们列为两个条目，
+        总控通过 XP_GATE_GATE1_CHECK=eslint|tsc 让 gate-1 只跑对应子检查（未设置时
+        保持原有完整行为），避免同一次运行里 gate-1 被调用两次却各自执行整门。
+      priority: high
+      acceptance_criteria:
+        - id: AC-CHECKGATE1SELECT-01
+          criteria: >
+            XP_GATE_GATE1_CHECK=tsc 时 gate-1 跳过 ESLint 臂；eslint 时跳过
+            tsc 臂；eslint/incremental 与 tsc/incremental 两个场景条目都解析到
+            gate 1 且 runner 传入对应选择器环境变量。
+          test_type: integration
+
+    - id: REQ-CHECK-GATE5-SELECT
+      description: >
+        gate-5 同时包含 tests 与 coverage 两个工具级检查。场景表把它们列为两个
+        条目，总控通过 XP_GATE_GATE5_CHECK=tests|coverage 让 gate-5 只跑对应子
+        检查；coverage 臂复用 tests 条目已产出的覆盖率报告，不再重跑测试套件。
+      priority: high
+      acceptance_criteria:
+        - id: AC-CHECKGATE5SELECT-01
+          criteria: >
+            XP_GATE_GATE5_CHECK=coverage 时 gate-5 跳过 tests 臂（COVERAGE_ONLY_ARM），
+            直接测覆盖率；场景 runner 在 tests/coverage 检查调用前设置对应
+            XP_GATE_GATE5_CHECK 并在结束时恢复。
+          test_type: integration
+
+    - id: REQ-CHECK-HOOK-SCENARIO
+      description: >
+        pre-commit 钩子提供显式场景开关 XP_GATE_SCENARIO_HOOK=1：经共享总控
+        （xp-gate check --scenario pre-commit）按配置场景表执行；未设置时仍走
+        legacy XP_GATE_ORDER 链（默认 OFF，直到场景路径通过完整钩子回归）。
+        开关打开但总控 CLI 不可用 → fail-closed 报错退出。
+      priority: high
+      acceptance_criteria:
+        - id: AC-CHECKHOOKSCENARIO-01
+          criteria: >
+            pre-commit 钩子包含 XP_GATE_SCENARIO_HOOK 分支，调用
+            `node <root>/src/npm-package/bin/xp-gate.js check --scenario pre-commit`
+            且 CLI 缺失时非 0 退出；默认分支仍调用 _xp_gate_run_chain；
+            钩子 bash -n 语法合法。
+          test_type: integration
+
+    - id: REQ-CHECK-TSC-SINGLE-SPAWN
+      description: >
+        端到端“同一 run 内 tsc 只编译一次”（AC-10）：场景计划中 tsc 的消费者
+        （build-integrity、compiler-strictness）通过 XP_GATE_TSC_RESULT 取得
+        同一结果文件而不是再次 spawn；一次场景运行的 tsc 调用计数为 1。
+      priority: high
+      acceptance_criteria:
+        - id: AC-CHECKTSCSINGLE-01
+          criteria: >
+            pre-push 场景（tsc full + build-integrity + compiler-strictness +
+            tests + coverage）中 tsc 只被调用一次，两个消费者收到与 tsc 相同的
+            sharedResultEnv 文件（tsc_full.json）；pre-commit（tsc incremental）
+            同样只调用一次。
+          test_type: unit
+
+    - id: REQ-CHECK-SCENARIO-DEFAULTS
+      description: >
+        内置默认场景分配即契约（AC-3）：pre-commit 只含快速增量集（不含 mutation/
+        coverage/principles/architecture/sast/iac-security/build-integrity/
+        compiler-strictness）；pre-push 为混合集（tsc/tests/coverage full，
+        mutation incremental，不含 eslint），coverage 依赖 tests(full)，
+        build-integrity/compiler-strictness 依赖 tsc(full)。未列出的检查在
+        该场景计划中没有任何节点。
+      priority: high
+      acceptance_criteria:
+        - id: AC-CHECKSCENARIO-DEFAULTS-01
+          criteria: >
+            DEFAULT_CHECK_CONFIG 的 pre-commit 计划包含 version-consistency/
+            sprint-flow/file-hygiene/mirror-parity/probe-discipline/
+            secret-scanning/eslint/tsc/tests/duplicate-code/complexity（均
+            incremental），且不含 pre-push-only 检查，整个计划全为 incremental。
+          test_type: unit
+        - id: AC-CHECKSCENARIO-DEFAULTS-02
+          criteria: >
+            pre-push 计划含 17 个条目（tsc/tests/coverage full、mutation
+            incremental、duplicate-code/complexity/principles/architecture/
+            sast/iac-security/build-integrity/compiler-strictness/
+            code-walkthrough/mock-layering/ui-sprint/prepush-sprint/
+            mirror-parity-hook full），不含 mutation/full 与 eslint/*；
+            coverage 依赖 tests/full，build-integrity 与 compiler-strictness
+            依赖 tsc/full。
+          test_type: unit
+
+    - id: REQ-CHECK-INVOCATION-SPLIT
+      description: >
+        S6 第一步：把混合语义的 `preCommitOnly` 拆成两个独立事实——
+        `hasHandler`（有独立 CLI handler，可直接 runGate）与 `needsHookContext`
+        （无独立 handler、需 hook 入口 runBashGate）；场景 runner 经
+        describeGateInvocation 查询而不是直接读标志（hook 归属与调用方式不混）。
+      priority: high
+      acceptance_criteria:
+        - id: AC-CHECKINVOCATIONSPLIT-01
+          criteria: >
+            describeGateInvocation('1') 返回 hasHandler=false、needsHookContext=true；
+            '2' 返回 hasHandler=true、needsHookContext=false；'M' 返回 prePushOnly=true、
+            hasHandler=false；未知 id 返回 null；check.js runScenario 经该 helper 选择
+            runBashGate / runGate。
+          test_type: unit
+        - id: AC-CHECKINVOCATIONSPLIT-02
+          criteria: >
+            check.js 的 checkAllGatesViaOrchestrator 与 listGates、gate-runner 的
+            runGate 都经 describeGateInvocation（needsHookContext）选择 hook 入口
+            路径，不再直接读混合语义的 gate.preCommitOnly 标志。
+          test_type: unit
+
+    - id: REQ-CHECK-PLAN-GOLDEN
+      description: >
+        执行集 golden（AC-9 支撑）：默认配置下 pre-commit/pre-push 的场景计划
+        完全确定——每个 (check,mode) 恰好出现一次、绑定声明的 gate，consumes
+        展开依赖以正确顺序出现且只出现一次；任何静默增删检查或翻转模式都会
+        让 golden 变红。
+      priority: high
+      acceptance_criteria:
+        - id: AC-CHECKPLAN-GOLDEN-01
+          criteria: >
+            默认配置的 pre-commit golden 为 11 条（全 incremental）；pre-push
+            golden 为 17 条（tsc/tests/coverage full、mutation incremental、
+            coverage<-tests/full、build-integrity/compiler-strictness<-tsc/full
+            等）；与构建结果完全一致。
+          test_type: unit
+
+    - id: REQ-CHECK-NOT-IN-SCENARIO
+      description: >
+        审计不变量（AC-7）：`check --scenario` 运行结束后，列出有 commit 作用域
+        （scope.commit !== 'none'）但本次场景未运行的 legacy gate，并显式标注
+        `not-in-scenario (not run, not a pass)`——未执行的检查有原因，绝不被当作通过。
+      priority: high
+      acceptance_criteria:
+        - id: AC-CHECKSCENARIO-NOTINSCENARIO-01
+          criteria: >
+            runScenario 输出包含 `not-in-scenario (not run, not a pass): <ids>` 行；
+            列表从 registry 的 hook 列派生（pre-commit 场景看 hook=pre-commit 行，
+            pre-push 看 hook=pre-push 行，排除 hook=cli），仅列出不在本次计划 gate
+            集合中的 gate；不依赖 GATE_SCOPES 侧块。
+          test_type: unit

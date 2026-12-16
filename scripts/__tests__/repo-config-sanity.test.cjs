@@ -51,14 +51,19 @@ describe('#925 the shared checkout is still a checkout', () => {
   })
 
   it('AC-925-02: the config does not claim to be bare', () => {
-    const config = fs.readFileSync(path.join(REPO_ROOT, '.git', 'config'), 'utf8');
+    // Resolve the real git directory: in a linked worktree `.git` is a FILE
+    // naming the gitdir, so a hardcoded `.git/config` read fails ENOTDIR even
+    // though the checkout is healthy.
+    const gitConfig = git('rev-parse', '--git-path', 'config');
+    const config = fs.readFileSync(path.resolve(REPO_ROOT, gitConfig), 'utf8');
     expect(config).not.toMatch(/^\s*bare\s*=\s*true\s*$/m);
   })
 
   it('AC-925-03: the check is not vacuous — the config file was actually read', () => {
     // Reverse judgement: an unreadable or empty config would satisfy AC-925-02
     // while proving nothing about the repository.
-    const config = fs.readFileSync(path.join(REPO_ROOT, '.git', 'config'), 'utf8');
+    const gitConfig = git('rev-parse', '--git-path', 'config');
+    const config = fs.readFileSync(path.resolve(REPO_ROOT, gitConfig), 'utf8');
     expect(config.length).toBeGreaterThan(20);
     expect(config).toMatch(/\[core\]/);
   })

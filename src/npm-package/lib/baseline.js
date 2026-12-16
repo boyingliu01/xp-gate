@@ -825,6 +825,39 @@ async function handleBaseline(subargs) {
     case 'diff':
       return diffBaseline();
 
+    case 'update': {
+      // Explicit per-check baseline update (three-layer model): only an
+      // explicit command writes the Boy Scout baseline; checks and runs only
+      // read a snapshot. Uses the same per-check schema as gate-policy's
+      // loadBaselineFile (new schema) when available.
+      const { updateBaselineForCheck, writeBaselineFile } = require('./check-baseline.js');
+      const checkId = rest[0];
+      const file = rest[1] || getBaselineFile();
+      if (!checkId) {
+        console.error('Usage: xp-gate baseline update <check-id> [baseline-file]');
+        return 1;
+      }
+      let current = {};
+      if (fs.existsSync(file)) {
+        const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (parsed && parsed.version === 1) current = parsed;
+        else console.error(`Existing baseline ${file} is legacy schema; a new per-check baseline will be written (scope: check "${checkId}").`);
+      }
+      // Prefer the check's baseline counts passed as JSON via --counts-file, or
+      // read existing counts for the check and keep them (no scan).
+      let counts = {};
+      const countsIdx = rest.indexOf('--counts-file');
+      if (countsIdx !== -1 && rest[countsIdx + 1]) {
+        counts = JSON.parse(fs.readFileSync(rest[countsIdx + 1], 'utf8'));
+      } else if (current.checks && current.checks[checkId]) {
+        counts = current.checks[checkId];
+      }
+      const next = updateBaselineForCheck(current, checkId, counts);
+      writeBaselineFile(file, next);
+      console.log(`✅ Baseline updated for check "${checkId}" — ${file}`);
+      return 0;
+    }
+
     case 'help':
     case '--help':
     case null:
@@ -835,6 +868,7 @@ Subcommands:
   show      Display current lint baseline summary
   reset     Force re-scan and replace baseline
   diff      Compare current lint state against baseline
+  update    Write a per-check baseline entry from counts (explicit baseline update)
 
 Examples:
   xp-gate baseline create

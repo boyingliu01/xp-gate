@@ -1,0 +1,23 @@
+#!/usr/bin/env bats
+# @test REQ-CHECK-HOOK-SCENARIO
+# @intent The pre-commit hook can route a commit through the configured scenario
+#         (`.xp-gate/checks.json`) via the shared orchestrator instead of the
+#         legacy XP_GATE_ORDER chain. Default is OFF until the scenario path has
+#         full hook regression; setting XP_GATE_SCENARIO_HOOK=1 must either run
+#         the orchestrator CLI or fail closed (never silently fall back).
+# @covers AC-CHECKHOOKSCENARIO-01
+setup() {
+  HOOK="$BATS_TEST_DIRNAME/../pre-commit"
+}
+
+@test "AC-CHECKHOOKSCENARIO-01: the hook has an opt-in scenario switch that fails closed when CLI is missing" {
+  run grep -n 'XP_GATE_SCENARIO_HOOK' "$HOOK"
+  [ "$status" -eq 0 ]
+  run grep -n 'check --scenario pre-commit' "$HOOK"
+  [ "$status" -eq 0 ]
+  run bash -n "$HOOK"
+  [ "$status" -eq 0 ]
+  # Default path still calls the legacy chain (no silent switch).
+  run grep -n '_xp_gate_run_chain' "$HOOK"
+  [ "$status" -eq 0 ]
+}
