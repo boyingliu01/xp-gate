@@ -55,6 +55,22 @@ it('appends the target commit and UTC timestamp, not the caller commit', () => {
   } finally { cleanup(parent); }
 });
 
+it('escapes JSON fields and tolerates a malformed start time', () => {
+  const dir = temp();
+  try {
+    initCommit(dir);
+    const result = spawnSync('bash', ['-c', 'source "$1"; record_gate_audit "gate\\\"1" "quality\\\\gate" PASS nope garbage "quote\\\" slash\\\\ line\\nnext"', '_', runner], { cwd: dir, encoding: 'utf8' });
+    expect(result.status).toBe(0);
+    const entry = JSON.parse(fs.readFileSync(path.join(dir, '.xp-gate/audit.jsonl'), 'utf8'));
+    expect(entry.gate_id).toBe('gate"1');
+    expect(entry.gate_name).toBe('quality\\gate');
+    expect(entry.detail).toContain('quote" slash\\');
+    expect(entry.duration_ms).toBe(0);
+    expect(entry.issues_found).toBe(0);
+  } finally { cleanup(dir); }
+});
+
+
 it('reports an unwritable audit directory without changing the gate verdict', () => {
   const dir = temp();
   try {
