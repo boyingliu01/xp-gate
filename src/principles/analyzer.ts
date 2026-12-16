@@ -66,7 +66,7 @@ export type AdapterFactory = (filePath: string) => Adapter | null;
 
 export function getAdapterForFile(filePath: string): Adapter | null {
   const ext = extname(filePath).toLowerCase();
-  
+
   const adapterMap: Record<string, new (filePath: string) => Adapter> = {
     '.ts': TypeScriptAdapter,
     '.tsx': TypeScriptAdapter,
@@ -106,12 +106,12 @@ export function getAdapterForFile(filePath: string): Adapter | null {
     '.hpp': CppAdapter,
     '.h': CppAdapter,
   };
-  
+
   const AdapterClass = adapterMap[ext];
   if (!AdapterClass) {
     return null;
   }
-  
+
   return new AdapterClass(filePath);
 }
 
@@ -248,7 +248,12 @@ function isPathExcludedForRule(ruleId: string, file: string): boolean {
 }
 
 function runRuleOnFile(ctx: RunRuleContext): void {
-  const { file, rule, adapter, violations, fileResult, ruleResult, errors } = ctx;
+  // `violations` and `fileResult` are destructured further down, at the point the
+  // rule actually runs. Binding them here as well was dead from the start: the
+  // early-outs below (a disabled rule, a file no adapter handles) return before
+  // either is touched, and lint cannot tell a read that never happens from one
+  // that does. Found by a gate replay, not by review.
+  const { file, rule, adapter, ruleResult, errors } = ctx;
   // Honour `enabled: false` from `.principlesrc`. Nothing read this flag before
   // #457, so a project could not turn a rule off.
   //

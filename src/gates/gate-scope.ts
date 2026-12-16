@@ -18,7 +18,6 @@
  * calls `resolveScopeFiles()`, and the choice between "the diff" and "the tree"
  * is made once.
  */
-import { execFileSync } from 'child_process';
 import { enumerateTracked } from './enumerate-tracked';
 import path from 'path';
 

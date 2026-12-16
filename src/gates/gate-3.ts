@@ -146,12 +146,6 @@ function lizardVerdict(
   });
 }
 
-/**
- * Fallback per-invocation argv budget, in characters, when the platform limit is
- * unknown. Matches `githooks/gate-3.sh`.
- */
-const DEFAULT_LIZARD_ARGV_BUDGET = 8000;
-
 /** Linux's default per-process argument+environment ceiling. */
 const ASSUMED_ARG_MAX = 2097152;
 
@@ -164,6 +158,14 @@ const ASSUMED_ARG_MAX = 2097152;
  * a batch that is too large costs the entire measurement (#968).
  */
 const ARGV_BUDGET_FRACTION = 0.5;
+
+// The shell gate still uses a fixed 8000-character budget
+// (`LIZARD_ARGV_BUDGET="${XP_GATE_LIZARD_ARGV_BUDGET:-8000}"` in
+// githooks/gate-3.sh) rather than a fraction of the platform ceiling. The two
+// are deliberately different for now: this side derives the budget so it adapts
+// to a machine whose ARG_MAX is not Linux's default, and the shell side keeps a
+// number that was already in the field. Unifying them is a behaviour change
+// that needs its own measurement, not a drive-by edit.
 
 /**
  * Split paths into batches whose combined argv length stays within `budget`.
@@ -447,40 +449,70 @@ function argvByteCount(files: string[]): number {
   return files.reduce((total, file) => total + file.length + 1, 0);
 }
 
+/**
+ * What Gate 3 reports. Named because three builders now produce it (two extracted
+ * from `buildComplexityVerdict` to keep it within the 50-line limit), and an
+ * inline return type repeated three times is three places to drift apart.
+ */
+export interface ComplexityVerdict {
+  status: 'PASS' | 'FAIL' | 'WARN';
+  messages: string[];
+  exitCode: number;
+  warnings: number;
+}
+
+/**
+ * The buffer we kept was clipped, so no count was obtained.
+ *
+ * Extracted from `buildComplexityVerdict` only to keep that function inside the
+ * 50-line limit the principles gate enforces. The message is the interesting part
+ * and it stays where a reader of the verdict will find it (#953): the truncation
+ * is a limit of OUR buffer, not of the tool, and saying so is what stops the
+ * reader auditing their own configuration for a problem in ours.
+ */
+function notVerifiedByTruncationVerdict(): ComplexityVerdict {
+  return {
+    status: 'WARN',
+    messages: [
+      '⚠️  WARN - lizard output exceeded the buffer and was truncated; complexity NOT verified',
+      '   Raise the budget for a tree this size: XP_GATE_MAX_OUTPUT_BYTES=268435456',
+    ],
+    exitCode: 0,
+    warnings: 0,
+  };
+}
+
+/**
+ * The tool ran and said nothing we could parse. Distinct from the truncation case
+ * above: here the tool's own output was empty or malformed, and no buffer of ours
+ * was involved.
+ */
+function notVerifiedForNoResultsVerdict(): ComplexityVerdict {
+  return {
+    status: 'WARN',
+    messages: ['⚠️  WARN - lizard produced no parsable results; complexity not verified'],
+    exitCode: 0,
+    warnings: 0,
+  };
+}
+
 export function buildComplexityVerdict(
   counts: { warnings: number; analysed: boolean },
   rawOutput: string,
   truncated = false,
   argv: ArgvEvidence = {}
-): { status: 'PASS' | 'FAIL' | 'WARN'; messages: string[]; exitCode: number; warnings: number } {
+): ComplexityVerdict {
   if (argv.oversizedPath || argv.argvBytes !== undefined) {
     return argvTooLongVerdict(argv);
   }
   if (truncated) {
-    if (!counts.analysed) {
-      // #953: name the real cause when we know it. "No parsable results" is true of
-      // the buffer we kept and false of the tool, and the difference decides whether
-      // the reader investigates their code or their configuration.
-      return {
-        status: 'WARN',
-        messages: [
-          '⚠️  WARN - lizard output exceeded the buffer and was truncated; complexity NOT verified',
-          '   Raise the budget for a tree this size: XP_GATE_MAX_OUTPUT_BYTES=268435456',
-        ],
-        exitCode: 0,
-        warnings: 0,
-      };
-    }
+    // #953: name the real cause when we know it. "No parsable results" is true of
+    // the buffer we kept and false of the tool, and the difference decides whether
+    // the reader investigates their code or their configuration.
+    if (!counts.analysed) return notVerifiedByTruncationVerdict();
     return truncatedVerdict(counts, rawOutput);
   }
-  if (!counts.analysed) {
-    return {
-      status: 'WARN',
-      messages: ['⚠️  WARN - lizard produced no parsable results; complexity not verified'],
-      exitCode: 0,
-      warnings: 0,
-    };
-  }
+  if (!counts.analysed) return notVerifiedForNoResultsVerdict();
   if (counts.warnings > 0) {
     return {
       status: 'FAIL',

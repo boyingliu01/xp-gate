@@ -148,6 +148,30 @@ describe('#968 argv larger than the kernel allows is reported as such', () => {
     expect(text).not.toMatch(/no parsable results/);
   })
 
+  it('AC-968-03: an E2BIG raised by the real spawn path reaches the verdict, not just the formatter', () => {
+    // The two cases above assert the MESSAGE for hand-built inputs, which leaves the
+    // wiring between spawn and verdict unexercised: `runLizardCsv` could swallow the
+    // E2BIG and still return a result the formatter turns into a plausible WARN. This
+    // case drives the actual path with a spawn that cannot start, so a regression in
+    // `runLizardBatch`'s E2BIG arm is red rather than silently absorbed.
+    //
+    // spawnE2big() was defined in this file from the start and never called -- dead
+    // code lint caught it, which is how the missing case was found.
+    defaultResponse = spawnE2big();
+
+    const run = runLizardCsv('lizard', [], ['/tmp/a.py'], process.cwd());
+
+    // The spawn path must report the condition AT ALL -- and it is not truncation
+    // (that is #953's separate limit) nor "no parsable results".
+    expect(run.output).toBe('');
+    expect(run.truncated).toBe(false);
+    // A batch of ONE file that still hits E2BIG names that file: batching cannot
+    // subdivide further, so the only useful thing left to say is which path did it.
+    // Asserted rather than assumed -- the first version of this case expected
+    // `undefined` and was wrong about the contract.
+    expect(run.oversizedPath).toBe('/tmp/a.py');
+  })
+
   it('AC-968-03: the batch that hit E2BIG is still identifiable when earlier ones succeeded', () => {
     // A single oversized path must surface as a named file, not as a silent shortfall.
     const huge = `/home/ci/${'x'.repeat(300)}/Huge.java`;

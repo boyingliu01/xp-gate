@@ -11,17 +11,9 @@
  * clean-code.many-exports limit.
  */
 
-import { execFileSync } from 'child_process';
 import { enumerateTracked } from '../gates/enumerate-tracked';
 import { existsSync } from 'fs';
 import { resolve } from 'path';
-
-/**
- * Ceiling on any single git call. Generous enough that a healthy `git ls-files`
- * over a very large index never trips it, short enough that a wedged git degrades
- * to "keep the entry" rather than hanging the hook this runs inside.
- */
-const GIT_TIMEOUT_MS = 30_000;
 
 /** Outcome of a baseline prune: which entries survived, and which were dropped. */
 export interface PruneResult {

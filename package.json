@@ -1,6 +1,6 @@
 {
   "name": "xp-gate",
-  "version": "0.41.141.0",
+  "version": "0.41.142.0",
   "description": "XP-Gate - Quality Gate & AI Review for Every Commit",
   "type": "module",
   "engines": {
