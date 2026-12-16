@@ -961,6 +961,102 @@ specification:
             言前一向的话，一个恒为真或写错对象的短路会通过测试却把"检查过"变成"什么都
             没检查"
           test_type: integration
+        - id: AC-GATE13-SHORTCIRCUIT-03
+          criteria: 适配器声明的检查器在变更集里找不到它声明的输入时不得执行——用标记文件
+            证明命令未被运行，且判定结果为 SKIP 而非 PASS
+          test_type: integration
+        - id: AC-GATE13-SHORTCIRCUIT-04
+          criteria: 适配器没有声明输入时检查器仍须运行（保守默认）；声明了输入且变更集命中
+            时同样仍须运行——两个"不得被短路"方向
+          test_type: integration
+        - id: AC-GATE13-SHORTCIRCUIT-05
+          criteria: 结果与原因用全局变量而不是 stdout 传给调用方——命令替换是子 shell，会
+            吞掉 helper 设置的变量，实测导致"有检查器但本次无输入"被报成"没有检查器"；
+            跳过原因必须在输出里可与"未声明检查器"区分
+          test_type: integration
+        - id: AC-GATE13-SHORTCIRCUIT-06
+          criteria: 跳过原因必须区分"有检查器但本次无输入"与"未声明检查器"——首个实现把
+            原因写在命令替换里，变量随子 shell 消失，门禁因此报出后者
+          test_type: integration
+        - id: AC-GATE13-SHORTCIRCUIT-07
+          criteria: 内置 TypeScript 适配器声明 compiler_check_inputs，覆盖 tsconfig*.json
+            与 package.json（配置能破坏未改源码的编译，漏掉即为假阴性），且不误吞 .bak
+            之类同前缀文件
+          test_type: integration
+
+    - id: REQ-GATE1-INPUT-SHORTCIRCUIT
+      description: 'Gate 1 的 TypeScript 分支只在"项目是不是 TypeScript"上做判断（看
+        tsconfig.json / biome.json 是否存在），从不看本次提交的变更集。于是本仓库这种
+        "TypeScript 项目、变更集多为 shell 与 markdown"的日常提交，每次都要为
+        run_typescript_typecheck 付一次全量 tsc 编译。审计日志实测（568 个有 git 元数据
+        的提交中 99 个变更集与 TypeScript 无关，占 17%）：gate-1 在这 99 次上中位
+        8.8 秒。按仓库自己的规则"先问有没有要检查的（廉价，来自变更集），再问工具在
+        不在（昂贵）"，改为按变更集短路后实测该分支 0.04 秒。谓词必须包含
+        tsconfig*.json 与 package.json：它们不是源码，却能通过 paths / include /
+        types / exports 让未改动的源码编译失败，漏掉它们不是优化而是假阴性'
+      priority: high
+      acceptance_criteria:
+        - id: AC-GATE1-SHORT-01
+          criteria: 变更集不含任何 TS/JS 文件时不得调用类型检查——用标记文件证明
+            run_typescript_typecheck 未被调用，并在 GATE_1_DETAIL 记录跳过原因
+          test_type: integration
+        - id: AC-GATE1-SHORT-02
+          criteria: 变更集含 .ts/.tsx/.mjs/.cts 时必须仍然调用类型检查——配套的
+            "不得被短路"测试
+          test_type: integration
+        - id: AC-GATE1-SHORT-03
+          criteria: tsconfig*.json 或 package.json 单独变更时必须仍然调用类型检查——
+            配置可破坏未改源码的编译，漏掉即为假阴性
+          test_type: integration
+
+    - id: REQ-GATE9-INPUT-SHORTCIRCUIT
+      description: 'Gate 9 的 TypeScript 半部同样按"项目"而非"变更集"分支：只要工程有
+        package.json + tsconfig.json，就 spawn 一次 build-integrity 检查器。只改
+        .java / .md / .yml 的提交因此为一张本次提交动不到的 import 图买单。修复同时
+        修掉一个谓词陷阱：CHANGED_FILES 在 hook 里是换行分隔，但该门禁也会被以空格分隔
+        的列表驱动，"$" 锚定把 "src/a.ts A.java" 读成"这里没有 TypeScript"，于是两个
+        既有用例（AC-GATE9-VERDICT-02/04）变红'
+      priority: high
+      acceptance_criteria:
+        - id: AC-GATE9-SHORT-01
+          criteria: 变更集不含 TS/JS/JSON 时不得 spawn build-integrity 检查器——用标记
+            文件证明未被执行，而不是只断言输出文案
+          test_type: integration
+        - id: AC-GATE9-SHORT-02
+          criteria: 含 .ts 的变更集必须仍然运行检查器，且检查器失败时仍记录 BLOCK——
+            两个"不得被短路"方向缺一不可
+          test_type: integration
+        - id: AC-GATE9-SHORT-03
+          criteria: 因无输入而跳过时，审计 detail 必须指明是 TypeScript 半部因变更集
+            无输入而跳过（typescript:no_ts_in_change_set），不得与"全线无事可做"
+            共用同一句，也不得在 Java/C# 半部给出 PASS 时冒领
+          test_type: integration
+        - id: AC-GATE9-SHORT-04
+          criteria: 空格分隔与换行分隔两种 CHANGED_FILES 拼写都必须被正确识别——分隔符
+            类别是谓词的一部分，不是格式细节
+          test_type: integration
+
+    - id: REQ-TYPECHECK-TESTFILE-PROBE
+      description: '#293 的测试文件补充编译前，代码要先回答"tsconfig.json 是否已经把
+        测试文件纳入编译"。它用 `tsc --listFiles` 做了一次全量编译来回答一个关于配置的
+        问题：688 个文件的项目上三次采样 4.07 / 4.87 / 8.93 秒。`tsc --showConfig`
+        从配置本身给出同一个答案，同样三次采样 0.09 / 0.15 / 0.09 秒。第一次实现是错的：
+        它 grep 了整个 --showConfig 文档，而该文档同时回显 include 与 exclude，于是
+        "exclude": ["src/**/__tests__/**"] 这句话里的 __tests__ 让探针回答"已覆盖"，
+        静默跳过了 #293 补充编译——探针假阳性的老家族。修复只允许搜 files 数组'
+      priority: high
+      acceptance_criteria:
+        - id: AC-TYPECHECK-PROBE-01
+          criteria: 覆盖判定只使用 --showConfig，且全程不出现 --listFiles
+          test_type: integration
+        - id: AC-TYPECHECK-PROBE-02
+          criteria: 只搜 files 数组——exclude 里出现 __tests__ 时仍须执行补充编译
+            （本优化第一次上线的真实缺陷）
+          test_type: integration
+        - id: AC-TYPECHECK-PROBE-03
+          criteria: 补充编译仍按 tsconfig.tests.json / 生成配置两条既有路径执行，且
+            tsc 拒绝生成的配置时返回 2（跳过）而非 1（发现错误）
+          test_type: integration
 
     - id: REQ-431
       description: sprint-gate.test.bats 的 pre-commit resolution 用例与#476后的
@@ -10163,4 +10259,18 @@ specification:
         - id: AC-970-10
           criteria: 配置存在时不提示（反向判据）
           test_type: integration
+
+    # ============================================================
+    # REQ-970-18/07: 上下文每次运行只建立一次，且只有 bash 实现
+    # ============================================================
+    - id: REQ-970-S3-CTX
+      description: xp_gate_build_context 每次 check --all 只调用一次，与门禁数无关；上下文由 bash 单实现、CLI 调用而非重写（issue #970 AC-970-18/07）
+      priority: high
+      acceptance_criteria:
+        - id: AC-970-18
+          criteria: 每门禁函数内不重建上下文；准备函数幂等，第二次起短路
+          test_type: integration
+        - id: AC-970-07
+          criteria: CLI 侧不重新实现变更集枚举（结构性，非断言相等）
+          test_type: unit
 
