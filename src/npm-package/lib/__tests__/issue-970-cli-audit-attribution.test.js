@@ -73,6 +73,20 @@ it('escapes JSON fields and tolerates a malformed start time', () => {
 });
 
 
+it('escapes every ASCII control byte into valid JSON', () => {
+  const dir = temp();
+  try {
+    initCommit(dir);
+    // Shell arguments cannot contain NUL; exercise all representable controls.
+    const controls = Array.from({ length: 31 }, (_, i) => String.fromCharCode(i + 1)).join('');
+    const result = spawnSync('bash', ['-c', 'source "$1"; record_gate_audit gate-1 name PASS 0 100 "$2"', '_', runner, controls], { cwd: dir, encoding: 'utf8' });
+    expect(result.status).toBe(0);
+    const entry = JSON.parse(fs.readFileSync(path.join(dir, '.xp-gate/audit.jsonl'), 'utf8'));
+    expect(entry.detail).toBe(controls);
+  } finally { cleanup(dir); }
+});
+
+
 it('reports an unwritable audit directory without changing the gate verdict', () => {
   const dir = temp();
   try {

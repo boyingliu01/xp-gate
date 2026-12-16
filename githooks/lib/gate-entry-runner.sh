@@ -57,7 +57,9 @@ gate_enabled() {
   esac
 }
 
-# Escape JSON string content without an external runtime dependency.
+# JSON string-content contract: escape quote (U+0022), reverse solidus (U+005C),
+# and every ASCII control byte U+0000–U+001F as JSON `\\u00XX`. Bytes outside
+# that range pass through unchanged as UTF-8. No runtime package dependency.
 _xp_audit_json_escape() {
   local LC_ALL=C text="$1" char i code
   for ((i=0; i<${#text}; i++)); do
