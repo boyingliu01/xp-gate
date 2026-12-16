@@ -22,7 +22,9 @@ function record(cwd, root) {
   for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'PROJECT_ROOT']) delete env[key];
   env.GIT_CEILING_DIRECTORIES = cwd;
   if (root) env.PROJECT_ROOT = root;
-  return spawnSync('bash', ['-c', 'source "$1"; now_ms(){ echo 100; }; record_gate_audit gate-1 code-quality PASS 0 100', '_', runner], { cwd, env, encoding: 'utf8' });
+  const result = spawnSync('bash', ['-c', 'source "$1"; now_ms(){ echo 100; }; record_gate_audit gate-1 code-quality PASS 0 100', '_', runner], { cwd, env, encoding: 'utf8' });
+  if (result.error) throw result.error;
+  return result;
 }
 function cleanup(dir) { fs.rmSync(dir, { recursive: true, force: true }); }
 
