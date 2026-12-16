@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.41.144.0] - 2026-12-16
+
+- #975 后续：修正 Gate 4 的全未分析 SKIP 分支，保持 checker 崩溃仍记录 WARN；避免与既有 AC-670 崩溃判据冲突。
+
+## [0.41.143.0] - 2026-12-16
+
+- #975：PHP 等无规则覆盖的文件全部未分析时，CLI 返回 2，Gate 4 记录 SKIP；混合分析仍 PASS 并保留未覆盖语言说明。
+- #970 AC-970-18：`check --all` 一次性建立共享上下文，避免每个门禁重复扫描文件集。
+- 补充 outage 窗口分析、CI 覆盖范围说明和交接文档。
+
+## [0.41.142.0] - 2026-12-16
+
+- #970 S2–S6：抽出可复用的 Gate 上下文；`check --all` 运行原 commit-only 门禁，`--allow-exec` 显式启用测试/构建类门禁；汇总区分 skipped 与 not-applicable，并支持语义门禁名。
+- #871：star notice 配置改为原子写入；损坏配置不再伪装成“从未显示”。
+- 修复 gate 回放临时目录、npm 镜像同步顺序和 init 测试的 lint-baseline 污染；清理未使用绑定及过期 warning 预算。
+- #974 后续：修复 Gate 6 对未设置 `DOCS_ONLY_COMMIT` 的引用。
+
+## [0.41.141.0] - 2026-12-15
+
+- #970 S0/S1：补登记运行中的门禁，并声明 commit/push/full 场景作用域；#971 修复 Gate 5d 同名函数覆盖导致的假 BLOCK。
+- #960/#957：统一项目文件过滤；Gate T 对非 JavaScript 项目调用语言适配器运行测试。
+- #972/#973/#974：扩展 Gate 6 的语言枚举并解析 Python import；修复 ESM 源文件与 ESLint 配置识别；修复 Java legacy 臂的退出码、排除配置、逃生阀、docs-only 短路及 Checkstyle 配置路径。
+- 调整 CLI tarball 体积预算和发布跳过逻辑；诊断并修复仓库级 `core.hooksPath` 覆盖全局 hook 的问题。
+
 ## [0.41.140.0] - 2026-12-14
 
 **本轮 8 个 issue：3 个 P0 级的「静默错报」+ 2 个门禁判定缺陷 + 3 个能力/一致性缺陷。**

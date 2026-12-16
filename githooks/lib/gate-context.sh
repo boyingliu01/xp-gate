@@ -42,20 +42,20 @@
 # (deep-nesting/long-function) that carry no signal for this codebase. Same
 # scope rationale as the mirror exclusion (#507 Delphi round-2 follow-up).
 
-# Fail loudly when a helper this library needs is missing. Silent absence would make
-# every staged file look like project code (jscpd_is_build_output) or make
-# DOCS_ONLY_COMMIT stay false (detect_docs_only_commit) -- both of which look like a
-# successful run that simply decided nothing was special.
-if ! declare -F jscpd_is_build_output >/dev/null 2>&1; then
-  echo "❌ FATAL: gate-context.sh requires jscpd-run.sh (jscpd_is_build_output is undefined)." >&2
-  return 1 2>/dev/null || exit 1
-fi
-if ! declare -F detect_docs_only_commit >/dev/null 2>&1; then
-  echo "❌ FATAL: gate-context.sh requires docs-only.sh (detect_docs_only_commit is undefined)." >&2
-  return 1 2>/dev/null || exit 1
-fi
-
 xp_gate_build_context() {
+  # Check at CALL time, not source time: a library must be safe to source on its own
+  # (e.g. the source-clean contract and callers that only need its declarations).
+  # A missing helper at the point the context is built is different: silently
+  # continuing would hand downstream scanners an unfiltered file list or say a docs
+  # change was not docs-only. Fail explicitly there rather than degrading to PASS.
+  if ! declare -F jscpd_is_build_output >/dev/null 2>&1; then
+    echo "❌ FATAL: gate-context.sh requires jscpd-run.sh (jscpd_is_build_output is undefined)." >&2
+    return 1
+  fi
+  if ! declare -F detect_docs_only_commit >/dev/null 2>&1; then
+    echo "❌ FATAL: gate-context.sh requires docs-only.sh (detect_docs_only_commit is undefined)." >&2
+    return 1
+  fi
 MIRROR_PATH_FILTER='^src/npm-package/'
 DASHBOARD_PATH_FILTER='^dashboard/'
 RAW_CHANGED_FILES="${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM)}"

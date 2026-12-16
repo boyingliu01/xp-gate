@@ -84,6 +84,15 @@ EOF
   rm -rf "$tmp"
 }
 
+@test "#535 gate-context can be sourced before its dependencies" {
+  run bash -uc 'source "$1"; declare -F xp_gate_build_context' _ "$HOOKS_DIR/lib/gate-context.sh"
+  [ "$status" -eq 0 ]
+  # Loading is harmless, but using the builder without its dependencies must fail.
+  run bash -uc 'source "$1"; xp_gate_build_context' _ "$HOOKS_DIR/lib/gate-context.sh"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"requires jscpd-run.sh"* ]]
+}
+
 @test "#535 all libs shipped under hooks/lib still source cleanly" {
   for lib in "$HOOKS_DIR"/lib/*.sh; do
     run bash -c "set -u; source '$lib'"
