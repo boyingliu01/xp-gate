@@ -600,8 +600,13 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
     }
     const gateInv = gateRunnerLib().describeGateInvocation(gate.id);
     if (gateInv && gateInv.needsHookContext) console.log(`━━━ Gate ${gate.id}: ${gate.name} ━━━`);
-    const previous = sharedResultEnv ? process.env[sharedResultEnv.name] : undefined;
-    if (sharedResultEnv) process.env[sharedResultEnv.name] = sharedResultEnv.file;
+    const envName = sharedResultEnv && sharedResultEnv.name ? sharedResultEnv.name : null;
+    const previous = envName ? process.env[envName] : undefined;
+    if (envName) process.env[envName] = sharedResultEnv.file;
+    const previousSharedMap = process.env.XP_GATE_SHARED_RESULTS;
+    if (sharedResultEnv && sharedResultEnv.map && Object.keys(sharedResultEnv.map).length > 0) {
+      process.env.XP_GATE_SHARED_RESULTS = JSON.stringify(sharedResultEnv.map);
+    }
     const t0 = Date.now();
     let code;
     try {
@@ -610,10 +615,12 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
         ? runBashGate(gate.id, target)
         : await runGate(gate.id, target, { scope: mode === 'full' ? 'all' : 'diff' });
     } finally {
-      if (sharedResultEnv) {
-        if (previous === undefined) delete process.env[sharedResultEnv.name];
-        else process.env[sharedResultEnv.name] = previous;
+      if (envName) {
+        if (previous === undefined) delete process.env[envName];
+        else process.env[envName] = previous;
       }
+      if (previousSharedMap === undefined) delete process.env.XP_GATE_SHARED_RESULTS;
+      else process.env.XP_GATE_SHARED_RESULTS = previousSharedMap;
     }
     const duration = Date.now() - t0;
     let result;

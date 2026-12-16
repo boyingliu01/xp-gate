@@ -1663,6 +1663,11 @@ async function runGate(gateId, targetPath, opts = {}) {
   if (inv && inv.needsHookContext) {
     return reportPreCommitOnly(gateId, gate);
   }
+  if (inv && inv.prePushOnly) {
+    // Push-only gates run through the pre-push hook (scenario runner selects one
+    // with XP_GATE_PREPUSH_GATE); there is no standalone CLI body.
+    return reportPreCommitOnly(gateId, { ...gate, reason: gate.reason || 'runs on git push (pre-push hook); use XP_GATE_PREPUSH_GATE' });
+  }
 
   if (gate.run) {
     console.log(`━━━ Gate ${gateId}: ${gate.name} ━━━`);
