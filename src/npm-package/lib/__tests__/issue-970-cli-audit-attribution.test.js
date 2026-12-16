@@ -1,7 +1,7 @@
 /**
  * @test REQ-970-S3 CLI gate audit attribution
- * @intent A CLI gate must leave a timestamp and real commit attribution so the
- *         audit health check can distinguish a recorded run from an orphan.
+ * @intent CLI audit records identify the target commit; unavailable telemetry
+ *         must not fabricate attribution or change the computed gate verdict.
  * @covers AC-970-S3-04
  */
 const fs = require('node:fs');
@@ -9,67 +9,60 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 
-it('refuses to write an unattributable CLI audit record outside a repository', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-cli-no-repo-'));
-  const runner = path.resolve(__dirname, '../../../../githooks/lib/gate-entry-runner.sh');
+const runner = path.resolve(__dirname, '../../../../githooks/lib/gate-entry-runner.sh');
+const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'xp-cli-audit-'));
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+function initCommit(dir) {
+  git(dir, 'init', '-q');
+  git(dir, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', '-c', 'core.hooksPath=/dev/null', 'commit', '-q', '--allow-empty', '-m', 'fixture');
+  return git(dir, 'rev-parse', 'HEAD');
+}
+function record(cwd, root) {
+  const env = { ...process.env };
+  for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'PROJECT_ROOT']) delete env[key];
+  env.GIT_CEILING_DIRECTORIES = cwd;
+  if (root) env.PROJECT_ROOT = root;
+  return spawnSync('bash', ['-c', 'source "$1"; now_ms(){ echo 100; }; record_gate_audit gate-1 code-quality PASS 0 100', '_', runner], { cwd, env, encoding: 'utf8' });
+}
+function cleanup(dir) { fs.rmSync(dir, { recursive: true, force: true }); }
+
+it('does not invent attribution outside a repository or without HEAD', () => {
+  const dir = temp();
   try {
-    const result = spawnSync('bash', ['-c', 'source "$1"; record_gate_audit gate-1 code-quality PASS 0 1', '_', runner], {
-      cwd: dir, encoding: 'utf8', env: { ...process.env, GIT_CEILING_DIRECTORIES: dir },
-    });
-    expect(result.status).not.toBe(0);
-    expect(fs.existsSync(path.join(dir, '.xp-gate/audit.jsonl'))).toBe(false);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+    for (const emptyRepo of [false, true]) {
+      if (emptyRepo) git(dir, 'init', '-q');
+      const result = record(dir);
+      expect(result.stderr).toContain('no commit HEAD');
+      expect(fs.existsSync(path.join(dir, '.xp-gate/audit.jsonl'))).toBe(false);
+    }
+  } finally { cleanup(dir); }
 });
 
-it('refuses to write when the repository has no HEAD commit', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-cli-empty-repo-'));
-  const runner = path.resolve(__dirname, '../../../../githooks/lib/gate-entry-runner.sh');
+it('appends the target commit and UTC timestamp, not the caller commit', () => {
+  const parent = temp();
   try {
-    execFileSync('git', ['init', '-q'], { cwd: dir });
-    const result = spawnSync('bash', ['-c', 'source "$1"; record_gate_audit gate-1 code-quality PASS 0 1', '_', runner], {
-      cwd: dir, encoding: 'utf8', env: { ...process.env, GIT_CEILING_DIRECTORIES: dir },
-    });
-    expect(result.status).not.toBe(0);
-    expect(fs.existsSync(path.join(dir, '.xp-gate/audit.jsonl'))).toBe(false);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-it('attributes the record to the target repository HEAD, not a parent cwd', () => {
-  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-cli-parent-'));
-  const repo = path.join(parent, 'repo');
-  fs.mkdirSync(repo);
-  const runner = path.resolve(__dirname, '../../../../githooks/lib/gate-entry-runner.sh');
-  try {
-    const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
-    git('init', '-q');
-    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', '-c', 'core.hooksPath=/dev/null', 'commit', '-q', '--allow-empty', '-m', 'target');
-    const targetHead = git('rev-parse', 'HEAD');
-    execFileSync('bash', ['-c', 'source "$1"; cd "$2"; record_gate_audit gate-1 code-quality PASS 0 1', '_', runner, repo], { cwd: parent });
+    initCommit(parent);
+    const repo = path.join(parent, 'child');
+    fs.mkdirSync(repo);
+    const commit = initCommit(repo);
+    const result = record(parent, repo);
+    expect(result.stderr).toBe('');
     const entry = JSON.parse(fs.readFileSync(path.join(repo, '.xp-gate/audit.jsonl'), 'utf8'));
-    expect(entry.commit_hash).toBe(targetHead);
-  } finally {
-    fs.rmSync(parent, { recursive: true, force: true });
-  }
+    expect(entry.commit_hash).toBe(commit);
+    expect(entry.timestamp).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+    expect(entry.source).toBe('cli');
+    expect(fs.existsSync(path.join(parent, '.xp-gate/audit.jsonl'))).toBe(false);
+  } finally { cleanup(parent); }
 });
 
-it('records the current commit and timestamp for a CLI gate', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-cli-audit-'));
-  const runner = path.resolve(__dirname, '../../../../githooks/lib/gate-entry-runner.sh');
+it('reports an unwritable audit directory without changing the gate verdict', () => {
+  const dir = temp();
   try {
-    const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
-    git('init', '-q');
-    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', '-c', 'core.hooksPath=/dev/null', 'commit', '-q', '--allow-empty', '-m', 'fixture');
-    const commit = git('rev-parse', 'HEAD');
-    execFileSync('bash', ['-c', 'source "$1"; record_gate_audit gate-1 code-quality PASS 0 1', '_', runner], { cwd: dir });
-    const entry = JSON.parse(fs.readFileSync(path.join(dir, '.xp-gate/audit.jsonl'), 'utf8'));
-    expect(entry.commit_hash).toBe(commit);
-    expect(entry.timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    expect(entry.source).toBe('cli');
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+    initCommit(dir);
+    fs.writeFileSync(path.join(dir, '.xp-gate'), 'not a directory');
+    const result = record(dir);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain('audit directory could not be created');
+    expect(fs.readFileSync(path.join(dir, '.xp-gate'), 'utf8')).toBe('not a directory');
+  } finally { cleanup(dir); }
 });

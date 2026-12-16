@@ -61,34 +61,44 @@ gate_enabled() {
 # shape the hook writes, so `xp-gate audit` sees runs from either caller.
 record_gate_audit() {
   local gate_id="$1" gate_name="$2" passed="$3" issues_found="$4" start_ms="$5" detail="${6:-}"
-  local end_ms duration_ms commit_hash timestamp
+  local end_ms duration_ms audit_root commit_hash timestamp
   end_ms=$(now_ms 2>/dev/null || printf '%s' "$start_ms")
   duration_ms=$(( end_ms - start_ms ))
   [ "$duration_ms" -ge 0 ] || duration_ms=0
-  commit_hash=$(git rev-parse --verify HEAD 2>/dev/null) || {
-    echo "❌ FATAL: CLI gate audit requires a repository HEAD; refusing to write an unattributable entry." >&2
-    return 1
+  audit_root="${PROJECT_ROOT:-$PWD}"
+  commit_hash=$(git -C "$audit_root" rev-parse --verify 'HEAD^{commit}' 2>/dev/null) || {
+    echo "⚠️  CLI gate verdict was computed but not recorded: no commit HEAD in $audit_root." >&2
+    return 0
   }
   case "$commit_hash" in
     *[!0-9a-fA-F]*|"")
-      echo "❌ FATAL: CLI gate audit received an invalid HEAD hash; refusing to write an unattributable entry." >&2
-      return 1
+      echo "⚠️  CLI gate verdict was computed but not recorded: invalid commit hash from $audit_root." >&2
+      return 0
       ;;
   esac
-  [ "${#commit_hash}" -eq 40 ] || {
-    echo "❌ FATAL: CLI gate audit received a non-40-character HEAD hash; refusing to write an unattributable entry." >&2
-    return 1
-  }
+  case "${#commit_hash}" in
+    40|64) ;;
+    *)
+      echo "⚠️  CLI gate verdict was computed but not recorded: unexpected commit-hash length from $audit_root." >&2
+      return 0
+      ;;
+  esac
   timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null) || {
-    echo "❌ FATAL: CLI gate audit could not obtain a UTC timestamp; refusing to write an unattributable entry." >&2
-    return 1
+    echo "⚠️  CLI gate verdict was computed but not recorded: UTC timestamp unavailable." >&2
+    return 0
   }
-  mkdir -p .xp-gate 2>/dev/null || return 1
+  mkdir -p "$audit_root/.xp-gate" 2>/dev/null || {
+    echo "⚠️  CLI gate verdict was computed but audit directory could not be created in $audit_root." >&2
+    return 0
+  }
   printf '{"gate_id":"%s","gate_name":"%s","passed":%s,"issues_found":%s,"duration_ms":%s,"detail":"%s","source":"cli","timestamp":"%s","commit_hash":"%s"}\n' \
     "$gate_id" "$gate_name" \
     "$( [ "$passed" = "PASS" ] && printf 'true' || printf 'false' )" \
     "$issues_found" "$duration_ms" "$detail" "$timestamp" "$commit_hash" \
-    >> .xp-gate/audit.jsonl 2>/dev/null || true
+    >> "$audit_root/.xp-gate/audit.jsonl" 2>/dev/null || {
+      echo "⚠️  CLI gate verdict was computed but audit record could not be appended in $audit_root." >&2
+    }
+  return 0
 }
 
 # Load everything a gate body is allowed to assume: the shared libraries first,
