@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.41.145.0] - 2026-12-17
+
+- 合并 gate 三层检查模型：`check`、gate policy 与 orchestrator 统一场景决策；修复 `--all` 检查 ID、push-only 过滤与 pre-push selector。
+- 修复 Gate 1/5/9/13 输入短路、共享 TypeScript 结果与门禁编号，保留既有门禁的 SKIP/未检查语义。
+- 归档修复：Gate 10 离线规则夹具、AC-939 路径转换、#535 库加载契约、#847 复杂度夹具、Java legacy 引擎测试与 linked worktree 配置断言。
+
 ## [0.41.144.0] - 2026-12-16
 
 - #975 后续：修正 Gate 4 的全未分析 SKIP 分支，保持 checker 崩溃仍记录 WARN；避免与既有 AC-670 崩溃判据冲突。
