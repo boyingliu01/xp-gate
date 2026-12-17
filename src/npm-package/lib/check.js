@@ -579,6 +579,9 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
   for (const gate of allGates) {
     const entry = scopes.get(String(gate.id));
     const full = entry ? entry.full : 'all';
+    // Push-only gates have no standalone body (pre-push hook only); they cannot
+    // run in the CLI full scenario and must not appear as "not applicable".
+    if (gate.prePushOnly) { skipped.push({ gate, why: 'push-only gate; runs on git push (pre-push hook)' }); continue; }
     if (full === 'none') { skipped.push({ gate, why: 'does not run in the full scenario' }); continue; }
     if (full === 'n/a') {
       notApplicable.push({ gate, why: 'the full scenario has no staged diff for it to read' });
@@ -597,9 +600,18 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
   // is listed under that check id so the shared-result env (XP_GATE_TSC_RESULT)
   // applies to --all too: otherwise --all would key tsc by gate id "1"/"9"/"13"
   // and every consumer would compile again (FIX FC-07).
-  const SHARED_CHECK_FOR_GATE = { '1': 'tsc', 'M': 'mutation' };
+  // ONE id vocabulary for --all: every catalog key is the tool-level check id.
+  // Gates that are not a named check keep their gate id as the check id.
+  const PRIMARY_CHECK_FOR_GATE = {
+    '0': 'version-consistency', '1': 'tsc', '2': 'duplicate-code', '3': 'complexity',
+    '4': 'principles', '5': 'tests', '6': 'architecture', '7': 'iac-security',
+    '8': 'secret-scanning', '9': 'build-integrity', '10': 'sast', '11': 'sprint-flow',
+    '12': 'file-hygiene', '12b': 'mirror-parity', '12c': 'probe-discipline',
+    '13': 'compiler-strictness', 'M': 'mutation', 'ML': 'mock-layering', 'UI': 'ui-sprint',
+    'MW': 'code-walkthrough', 'S': 'prepush-sprint', 'MP': 'mirror-parity-hook',
+  };
   const catalog = {};
-  const checkIdForGate = (gateId) => SHARED_CHECK_FOR_GATE[String(gateId)] || String(gateId);
+  const checkIdForGate = (gateId) => PRIMARY_CHECK_FOR_GATE[String(gateId)] || String(gateId);
   for (const gate of executed) {
     catalog[checkIdForGate(gate.id)] = { modes: ['incremental', 'full'] };
   }

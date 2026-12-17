@@ -1646,8 +1646,13 @@ function runBashGate(gateId, targetPath) {
 function reportPreCommitOnly(gateId, gate) {
   console.log(`━━━ Gate ${gateId}: ${gate.name} ━━━`);
   console.log(`⏭️  SKIPPED - ${gate.reason}`);
-  console.log('   This gate runs automatically during git commit.');
-  console.log('   Run: git commit to trigger all gates.');
+  if (gate.prePushOnly) {
+    console.log('   This gate runs automatically during git push (pre-push hook).');
+    console.log('   Run: git push, or xp-gate check --scenario pre-push to trigger it.');
+  } else {
+    console.log('   This gate runs automatically during git commit.');
+    console.log('   Run: git commit to trigger all gates.');
+  }
   return GATE_NOT_RUN;
 }
 
