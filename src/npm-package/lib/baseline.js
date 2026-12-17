@@ -841,7 +841,10 @@ async function handleBaseline(subargs) {
       if (fs.existsSync(file)) {
         const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
         if (parsed && parsed.version === 1) current = parsed;
-        else console.error(`Existing baseline ${file} is legacy schema; a new per-check baseline will be written (scope: check "${checkId}").`);
+        else {
+          console.error(`Existing baseline ${file} is legacy flat schema; refusing to overwrite it with a per-check baseline (would drop the other files' recorded warnings). Seed a per-check baseline with: xp-gate baseline update <check> <file> --counts-file <json> --force-new`);
+          return 1;
+        }
       }
       // Prefer the check's baseline counts passed as JSON via --counts-file, or
       // read existing counts for the check and keep them (no scan).

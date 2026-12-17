@@ -109,11 +109,16 @@ async function runScenario(scenario, target) {
     scenario,
     repoRoot: pathArg,
     changedFiles,
-    runner: async ({ check: checkId, mode, sharedResultEnv }) => {
+    runner: async ({ check: checkId, mode, sharedResultEnv, options }) => {
       const gate = resolveScenarioGate(gateRunner, checkId);
       if (!gate) {
         return { check: checkId, mode, status: 'error', errors: 0, warnings: 0, findings: [], duration_ms: 0, detail: `no gate for check ${checkId}` };
       }
+      // consumes options (e.g. coverage -> tests {coverage:true}) must reach the
+      // gate body, otherwise the coverage arm has no report to read (review CI-01).
+      const previousCoverageOpt = process.env.XP_GATE_GATE5_COVERAGE;
+      if (checkId === 'tests' && options && options.coverage === true) process.env.XP_GATE_GATE5_COVERAGE = '1';
+      else delete process.env.XP_GATE_GATE5_COVERAGE;
       const previous = sharedResultEnv && sharedResultEnv.name ? process.env[sharedResultEnv.name] : undefined;
       if (sharedResultEnv && sharedResultEnv.name) process.env[sharedResultEnv.name] = sharedResultEnv.file;
       // Generic shared-result map for every declared dependency (not only tsc).
@@ -192,6 +197,8 @@ async function runScenario(scenario, target) {
         else process.env.XP_GATE_SHARED_RESULTS = previousSharedMap;
         if (previousGateScope === undefined) delete process.env.GATE_SCOPE;
         else process.env.GATE_SCOPE = previousGateScope;
+        if (previousCoverageOpt === undefined) delete process.env.XP_GATE_GATE5_COVERAGE;
+        else process.env.XP_GATE_GATE5_COVERAGE = previousCoverageOpt;
         try { fs.unlinkSync(findingsFile); } catch { /* absent is fine */ }
         if (sharedResultEnv) {
           if (previous === undefined) delete process.env[sharedResultEnv.name];
@@ -637,13 +644,36 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
     if (CATALOG_CONSUMES[checkId]) meta.consumes = CATALOG_CONSUMES[checkId];
     catalog[checkId] = meta;
   }
+  // gate-1 implements TWO tool-level checks (eslint + tsc) and gate-5 two
+  // (tests + coverage). In --all each must appear as its own check with the
+  // corresponding selector, or mapping gate 1 to tsc loses the eslint arm
+  // (review CI-01). They run through the same gate body with the selector env.
+  if (executed.some((g) => String(g.id) === '1')) {
+    catalog.eslint = { modes: ['incremental', 'full'] };
+  }
+  if (executed.some((g) => String(g.id) === '5')) {
+    catalog.coverage = { modes: ['incremental', 'full'] };
+    catalog.coverage.consumes = [{ check: 'tests', mode: 'same', options: { coverage: true } }];
+  }
 
-  const runner = async ({ check: checkId, mode, sharedResultEnv }) => {
+  const EXTRA_CHECK_GATE = { eslint: '1', coverage: '5' };
+  const runner = async ({ check: checkId, mode, sharedResultEnv, options }) => {
     const gate = allGates.find((g) => String(g.id) === String(checkId))
-      || allGates.find((g) => checkIdForGate(g.id) === String(checkId));
+      || allGates.find((g) => checkIdForGate(g.id) === String(checkId))
+      || (EXTRA_CHECK_GATE[checkId] ? allGates.find((g) => String(g.id) === EXTRA_CHECK_GATE[checkId]) : undefined);
     if (!gate) {
       throw new Error(`gate-backed check ${checkId} disappeared from the registry`);
     }
+    // selector env so the shared gate body runs only this sub-check
+    const prevG1Sel = process.env.XP_GATE_GATE1_CHECK;
+    if (checkId === 'eslint' || checkId === 'tsc') process.env.XP_GATE_GATE1_CHECK = checkId;
+    else delete process.env.XP_GATE_GATE1_CHECK;
+    const prevG5Sel = process.env.XP_GATE_GATE5_CHECK;
+    if (checkId === 'tests' || checkId === 'coverage') process.env.XP_GATE_GATE5_CHECK = checkId;
+    else delete process.env.XP_GATE_GATE5_CHECK;
+    const prevCov = process.env.XP_GATE_GATE5_COVERAGE;
+    if (checkId === 'tests' && options && options.coverage === true) process.env.XP_GATE_GATE5_COVERAGE = '1';
+    else delete process.env.XP_GATE_GATE5_COVERAGE;
     const gateInv = gateRunnerLib().describeGateInvocation(gate.id);
     if (gateInv && gateInv.needsHookContext) console.log(`━━━ Gate ${gate.id}: ${gate.name} ━━━`);
     const envName = sharedResultEnv && sharedResultEnv.name ? sharedResultEnv.name : null;
@@ -667,6 +697,12 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
       }
       if (previousSharedMap === undefined) delete process.env.XP_GATE_SHARED_RESULTS;
       else process.env.XP_GATE_SHARED_RESULTS = previousSharedMap;
+      if (prevG1Sel === undefined) delete process.env.XP_GATE_GATE1_CHECK;
+      else process.env.XP_GATE_GATE1_CHECK = prevG1Sel;
+      if (prevG5Sel === undefined) delete process.env.XP_GATE_GATE5_CHECK;
+      else process.env.XP_GATE_GATE5_CHECK = prevG5Sel;
+      if (prevCov === undefined) delete process.env.XP_GATE_GATE5_COVERAGE;
+      else process.env.XP_GATE_GATE5_COVERAGE = prevCov;
     }
     const duration = Date.now() - t0;
     // The result's check id MUST be the catalog key the orchestrator planned

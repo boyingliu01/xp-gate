@@ -1339,7 +1339,7 @@ gate13_run_declared_checks() {
   # the `tsc` check in this run, its result file is handed over via
   # XP_GATE_TSC_RESULT; consume it instead of spawning tsc a second time.
   # Non-clean/non-findings or unreadable results fall through to a real run.
-  if [ -n "${XP_GATE_TSC_RESULT:-}" ] && [ -f "$XP_GATE_TSC_RESULT" ]; then
+  if [ -n "${XP_GATE_TSC_RESULT:-}" ] && [ -f "$XP_GATE_TSC_RESULT" ] && [[ "$cmd" == *tsc* ]]; then
     local _g13_shared_status=""
     _g13_shared_status=$(node -e '
       try {
