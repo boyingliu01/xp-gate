@@ -622,10 +622,20 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
     '13': 'compiler-strictness', 'M': 'mutation', 'ML': 'mock-layering', 'UI': 'ui-sprint',
     'MW': 'code-walkthrough', 'S': 'prepush-sprint', 'MP': 'mirror-parity-hook',
   };
+  // consumes edges mirror the scenario catalogue so the orchestrator passes the
+  // shared result (XP_GATE_TSC_RESULT) to the consumers in --all too, compiling
+  // tsc once (review FC-01 / design AC-10 for --all).
+  const CATALOG_CONSUMES = {
+    'build-integrity': [{ check: 'tsc', mode: 'same' }],
+    'compiler-strictness': [{ check: 'tsc', mode: 'same' }],
+  };
   const catalog = {};
   const checkIdForGate = (gateId) => PRIMARY_CHECK_FOR_GATE[String(gateId)] || String(gateId);
   for (const gate of executed) {
-    catalog[checkIdForGate(gate.id)] = { modes: ['incremental', 'full'] };
+    const checkId = checkIdForGate(gate.id);
+    const meta = { modes: ['incremental', 'full'] };
+    if (CATALOG_CONSUMES[checkId]) meta.consumes = CATALOG_CONSUMES[checkId];
+    catalog[checkId] = meta;
   }
 
   const runner = async ({ check: checkId, mode, sharedResultEnv }) => {

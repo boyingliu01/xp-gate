@@ -1339,7 +1339,7 @@ fi
 
 fi
 
-if _pp_gate_selected M; then
+if _pp_gate_selected ML; then
 # ============================================================================
 # GATE MD: MOCK DENSITY CHECK (BLOCK at 30%, configurable via .mockpolicyrc)
 # Phase 1: WARNING mode (collect false positive data before enabling BLOCK)
