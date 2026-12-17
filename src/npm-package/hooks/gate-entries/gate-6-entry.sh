@@ -929,7 +929,7 @@ else
           elif [ -n "${!_var+x}" ]; then
             :
           else
-            git diff --cached --name-only --diff-filter="$_letter" 2>/dev/null
+            git diff --cached --name-only --diff-filter="$_letter" 2>/dev/null | filter_project_paths
           fi
         }
       fi
