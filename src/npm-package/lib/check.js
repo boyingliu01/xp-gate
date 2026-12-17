@@ -127,7 +127,10 @@ async function runScenario(scenario, target) {
     const stagedList = changedFiles.join('\n');
     const tooLong = process.platform === 'win32' && stagedList.length > 32767;
     if (!tooLong && stagedList.length > 0) process.env.XP_STAGED_ACM = stagedList;
-    else delete process.env.XP_STAGED_ACM;
+    else {
+      delete process.env.XP_STAGED_ACM;
+      if (tooLong) console.error('[xp-gate check --scenario pre-push] change list exceeds the Windows 32767-char env limit; gate bodies fall back to the staged index (degraded)');
+    }
   }
   let result;
   try {
