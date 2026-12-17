@@ -57,20 +57,84 @@ gate_enabled() {
   esac
 }
 
+# JSON string-content contract: escape quote (U+0022), reverse solidus (U+005C),
+# and every ASCII control byte U+0000–U+001F as JSON `\\u00XX`. Bytes outside
+# that range pass through unchanged as UTF-8. No runtime package dependency.
+_xp_audit_json_escape() {
+  local LC_ALL=C text="$1" char i code
+  for ((i=0; i<${#text}; i++)); do
+    char="${text:i:1}"
+    code=$(printf '%d' "'$char")
+    if [ "$code" -eq 34 ]; then
+      printf '%b' '\x5c\x22'
+    elif [ "$code" -eq 92 ]; then
+      printf '%b' '\x5c\x5c'
+    elif [ "$code" -lt 32 ]; then
+      printf '%s%04x' '\u' "$code"
+    else
+      printf '%s' "$char"
+    fi
+  done
+}
+
 # Minimal collector for the CLI path: appends one JSON line per gate, the same
 # shape the hook writes, so `xp-gate audit` sees runs from either caller.
 record_gate_audit() {
   local gate_id="$1" gate_name="$2" passed="$3" issues_found="$4" start_ms="$5" detail="${6:-}"
-  local end_ms duration_ms
-  end_ms=$(now_ms 2>/dev/null || printf '%s' "$start_ms")
-  duration_ms=$(( end_ms - start_ms ))
-  [ "$duration_ms" -ge 0 ] || duration_ms=0
-  mkdir -p .xp-gate 2>/dev/null || true
-  printf '{"gate_id":"%s","gate_name":"%s","passed":%s,"issues_found":%s,"duration_ms":%s,"detail":"%s","source":"cli"}\n' \
-    "$gate_id" "$gate_name" \
+  local end_ms duration_ms audit_root commit_hash timestamp escaped_gate_id escaped_gate_name escaped_detail escaped_duration_reason safe_issues duration_json duration_reason
+  end_ms=$(now_ms 2>/dev/null || true)
+  duration_reason=""
+  case "$start_ms:$end_ms" in
+    *[!0-9:]*|:*|*:) duration_json=null; duration_reason="start_or_end_ms_unavailable" ;;
+    *)
+      duration_ms=$(( end_ms - start_ms ))
+      if [ "$duration_ms" -lt 0 ]; then
+        duration_json=null
+        duration_reason="negative_duration"
+      else
+        duration_json="$duration_ms"
+      fi
+      ;;
+  esac
+  audit_root="${PROJECT_ROOT:-$PWD}"
+  commit_hash=$(git -C "$audit_root" rev-parse --verify 'HEAD^{commit}' 2>/dev/null) || {
+    echo "⚠️  CLI gate verdict was computed but not recorded: no commit HEAD in $audit_root." >&2
+    return 0
+  }
+  case "$commit_hash" in
+    *[!0-9a-fA-F]*|"")
+      echo "⚠️  CLI gate verdict was computed but not recorded: invalid commit hash from $audit_root." >&2
+      return 0
+      ;;
+  esac
+  case "${#commit_hash}" in
+    40|64) ;;
+    *)
+      echo "⚠️  CLI gate verdict was computed but not recorded: unexpected commit-hash length from $audit_root." >&2
+      return 0
+      ;;
+  esac
+  timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null) || {
+    echo "⚠️  CLI gate verdict was computed but not recorded: UTC timestamp unavailable." >&2
+    return 0
+  }
+  mkdir -p "$audit_root/.xp-gate" 2>/dev/null || {
+    echo "⚠️  CLI gate verdict was computed but audit directory could not be created in $audit_root." >&2
+    return 0
+  }
+  escaped_gate_id=$(_xp_audit_json_escape "$gate_id")
+  escaped_gate_name=$(_xp_audit_json_escape "$gate_name")
+  escaped_detail=$(_xp_audit_json_escape "$detail")
+  case "$issues_found" in ''|*[!0-9]*) safe_issues=0 ;; *) safe_issues="$issues_found" ;; esac
+  escaped_duration_reason=$(_xp_audit_json_escape "$duration_reason")
+  printf '{"gate_id":"%s","gate_name":"%s","passed":%s,"issues_found":%s,"duration_ms":%s,"duration_reason":"%s","detail":"%s","source":"cli","timestamp":"%s","commit_hash":"%s"}\n' \
+    "$escaped_gate_id" "$escaped_gate_name" \
     "$( [ "$passed" = "PASS" ] && printf 'true' || printf 'false' )" \
-    "$issues_found" "$duration_ms" "$detail" \
-    >> .xp-gate/audit.jsonl 2>/dev/null || true
+    "$safe_issues" "$duration_json" "$escaped_duration_reason" "$escaped_detail" "$timestamp" "$commit_hash" \
+    >> "$audit_root/.xp-gate/audit.jsonl" 2>/dev/null || {
+      echo "⚠️  CLI gate verdict was computed but audit record could not be appended in $audit_root." >&2
+    }
+  return 0
 }
 
 # Load everything a gate body is allowed to assume: the shared libraries first,
