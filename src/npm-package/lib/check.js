@@ -110,11 +110,15 @@ async function runScenario(scenario, target) {
     prePushRangeCache = { spec: null, kind: 'root' };
     return prePushRangeCache;
   };
+  const diffNamesCache = new Map();
   const diffNames = (filter) => {
+    if (diffNamesCache.has(filter)) return diffNamesCache.get(filter);
     const range = prePushRange();
-    return range.kind === 'root'
+    const names = range.kind === 'root'
       ? gitRun(['diff-tree', '--root', '-r', '--name-only', '--no-commit-id', `--diff-filter=${filter}`, 'HEAD'])
       : gitRun(['diff', '--name-only', `--diff-filter=${filter}`, range.spec]);
+    diffNamesCache.set(filter, names);
+    return names;
   };
   const changedFiles = (() => {
     if (scenario === 'pre-push') return diffNames('ACM');
