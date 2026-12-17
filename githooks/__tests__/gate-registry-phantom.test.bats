@@ -185,7 +185,7 @@ inline_gate_implemented() {
       # not a banner. The body of Gate UI carries "whether the gate ran at
       # all", and matching that as a boundary ended the block too early.
       if ($0 ~ /^[[:space:]]*[#]/) next
-      if (up ~ /GATE[ _][A-Z0-9]+[^A-Z0-9_]/ && up !~ ("GATE[ _]" want "([^A-Z0-9_]|$)")) exit
+      if ($0 ~ /^[[:space:]]*echo / && up ~ /GATE[ _][A-Z0-9]+[^A-Z0-9_]/ && up !~ ("GATE[ _]" want "([^A-Z0-9_]|$)")) exit
       if ($0 ~ /^[[:space:]]*(if|elif|for|while|case|exit|return)[[:space:]\[]/) { n++; next }
       if ($0 ~ /^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*=/) { n++; next }
       if ($0 ~ /^[[:space:]]*[a-z][a-z0-9_-]*[[:space:]]+[^#]/) { n++ }
