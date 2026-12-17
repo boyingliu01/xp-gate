@@ -904,6 +904,10 @@ else
     # filter_project_paths also removes dependencies and build output (#649):
     # a staged node_modules/ or dist/ file is not budgetable project code, and
     # entering it in the Boy Scout baseline would budget a path nobody edits.
+    if ! declare -F gate_staged_filtered >/dev/null 2>&1; then
+      _g6_ctx="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd)/githooks/lib/gate-context.sh"
+      [ -f "$_g6_ctx" ] && . "$_g6_ctx" 2>/dev/null
+    fi
     NEW_FILES=$(gate_staged_filtered A | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | grep -Ev "$CORPUS_EXCLUDE" | tr '\n' ' ')
     MODIFIED_FILES=$(gate_staged_filtered M | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | grep -Ev "$CORPUS_EXCLUDE" | tr '\n' ' ')
     

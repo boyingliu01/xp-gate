@@ -204,8 +204,13 @@ _gate5_coverage_usable() {
 # Resolve the ACM change set: a caller-supplied XP_STAGED_ACM wins; otherwise
 # fall back to the staged index.
 gate5_staged_acm() {
+  # Same empty-vs-unset semantics as gate_staged_filtered: a scenario may
+  # deliberately supply an EMPTY list ("nothing changed"); unset falls back
+  # (review CI-02).
   if [ -n "${XP_STAGED_ACM:-}" ]; then
     printf '%s\n' "$XP_STAGED_ACM"
+  elif [ -n "${XP_STAGED_ACM+x}" ]; then
+    :
   else
     git diff --cached --name-only --diff-filter=ACM 2>/dev/null
   fi
@@ -214,7 +219,7 @@ gate5_staged_acm() {
 # Status-filtered list (A/D/M): scenario-supplied values win; otherwise the
 # staged index (review FC-01). The logic lives in the shared gate-context lib.
 gate5_staged_filtered() {
-  gate_staged_filtered "$1" 2>/dev/null
+  gate_staged_filtered "$1"
 }
 
 gate_5_run() {
@@ -486,8 +491,8 @@ else
   # Routed through the same filter as every other staged-file scan (#649):
   # a deleted/added file under node_modules/ or vendor/ is not project code,
   # and treating it as one reports deletions that mean nothing.
-  gate5_staged_filtered D 2>/dev/null | filter_project_paths > "$DELETED_LIST" || true
-  gate5_staged_filtered A 2>/dev/null | filter_project_paths > "$ADDED_LIST" || true
+  gate5_staged_filtered D | filter_project_paths > "$DELETED_LIST" || true
+  gate5_staged_filtered A | filter_project_paths > "$ADDED_LIST" || true
   GATE_5_DELETED_TESTS=$(classify_deleted_tests "$DELETED_LIST" "$ADDED_LIST" || true)
   rm -f "$DELETED_LIST" "$ADDED_LIST"
   if [ -n "$GATE_5_DELETED_TESTS" ]; then
