@@ -118,6 +118,8 @@ fi
 # staged index is used. Shared by gate-5 and gate-6 (review CI-03 / MC-01).
 gate_staged_filtered() {
   local _letter="$1" _var="XP_GATE_STAGED_$1"
+  # The ACM list has its own env name (XP_STAGED_ACM, the #640 cache var).
+  [ "$_letter" = "ACM" ] && _var="XP_STAGED_ACM"
   if [ -n "${!_var:-}" ]; then
     printf '%s\n' "${!_var}"
   elif [ -n "${!_var+x}" ]; then

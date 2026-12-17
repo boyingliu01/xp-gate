@@ -204,13 +204,13 @@ _gate5_coverage_usable() {
 # Resolve the ACM change set: a caller-supplied XP_STAGED_ACM wins; otherwise
 # fall back to the staged index.
 gate5_staged_acm() {
-  # Same empty-vs-unset semantics as gate_staged_filtered: a scenario may
-  # deliberately supply an EMPTY list ("nothing changed"); unset falls back
-  # (review CI-02).
-  if [ -n "${XP_STAGED_ACM:-}" ]; then
-    printf '%s\n' "$XP_STAGED_ACM"
+  # Same empty-vs-unset rule as gate_staged_filtered; delegates to it so the
+  # rule has ONE definition (review MC-05). A scenario may deliberately supply
+  # an EMPTY list ("nothing changed"); unset falls back to the staged ACM list.
+  if declare -F gate_staged_filtered >/dev/null 2>&1; then
+    gate_staged_filtered ACM
   elif [ -n "${XP_STAGED_ACM+x}" ]; then
-    :
+    printf '%s\n' "${XP_STAGED_ACM}"
   else
     git diff --cached --name-only --diff-filter=ACM 2>/dev/null
   fi
