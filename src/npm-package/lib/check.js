@@ -148,7 +148,8 @@ async function runScenario(scenario, target) {
     })();
     for (const letter of ['A', 'D', 'M']) {
       const r = sp('git', ['diff', '--name-only', `--diff-filter=${letter}`, baseRange], { cwd: pathArg, encoding: 'utf8' });
-      const val = r.status === 0 ? r.stdout.split('\n').filter(Boolean).join('\n') : '';
+      const raw = r.status === 0 ? r.stdout.split('\n').filter(Boolean).join('\n') : '';
+      const val = raw.length > 32767 ? '' : raw;
       process.env[`XP_GATE_STAGED_${letter}`] = val;
     }
   }
@@ -224,7 +225,12 @@ async function runScenario(scenario, target) {
               const ret = spawnSync('bash', [hook], {
                 cwd: pathArg,
                 stdio: 'inherit',
-                env: (() => { const e = { ...process.env, XP_GATE_PREPUSH_GATE: String(gate.id) }; delete e.XP_STAGED_ACM; return e; })(),
+                env: (() => {
+                  const e = { ...process.env, XP_GATE_PREPUSH_GATE: String(gate.id) };
+                  delete e.XP_STAGED_ACM;
+                  delete e.XP_GATE_STAGED_A; delete e.XP_GATE_STAGED_D; delete e.XP_GATE_STAGED_M;
+                  return e;
+                })(),
                 input: refLine,
               });
               return ret.status === null ? 2 : ret.status;
