@@ -43,10 +43,6 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
-  "scripts/__tests__/ac-reference-guard.test.cjs": {
-    "totalWarnings": 3,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
   "scripts/__tests__/adapters-gate-mirror-parity.test.cjs": {
     "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"

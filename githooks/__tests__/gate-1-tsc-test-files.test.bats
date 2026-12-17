@@ -311,3 +311,106 @@ EOF
   echo "$output"
   [ "$status" -eq 0 ]
 }
+
+# ============================================================================
+# _tsconfig_covers_test_files must answer for the RIGHT REASON under pipefail.
+#
+# pre-commit sets `set -o pipefail` (hooks/pre-commit). The probe was
+#     tsc --showConfig | awk '... exit ...' | grep -qE '...'
+# `grep -q` exits on the FIRST match and closes the pipe; awk is still writing,
+# takes SIGPIPE, and pipefail reports 141. run_test_file_pass reads any
+# non-zero status as "tests NOT covered", so the redundant temp pass runs,
+# DELETES the project's `exclude`, and compiles generated copies the project
+# deliberately excludes. Measured 2026-12-17 on this repository: every commit
+# touching a TS/JS file was blocked with type errors that existed only in the
+# generated src/npm-package/plugins/dsh/ mirror (which has no node_modules),
+# while the project's own typecheck was green -- a probe failing for a reason
+# unrelated to what it claims, the failure family this repo catalogues.
+#
+# The fixture generates enough files that awk is still writing when grep -q
+# finds its match (the test file sorts first, so the match is early). With a
+# two-file config the race can pass by luck -- which is exactly how a probe
+# like this stays broken.
+# ============================================================================
+
+@test "_tsconfig_covers_test_files answers 0 under pipefail when the config covers tests" {
+  # Covered direction: the tsconfig includes its test files, excludes nothing.
+  cat > tsconfig.json <<'EOF'
+{
+  "compilerOptions": { "strict": true },
+  "include": ["src/**/*"]
+}
+EOF
+  # Fixture mechanics (the header above carries the why): 2000 long-named
+  # files push showConfig past the 64 KiB pipe buffer, so awk BLOCKS
+  # mid-write when grep -q exits on the early match and the blocked write
+  # takes SIGPIPE -- deterministic 141. A small config instead lets awk dump
+  # everything into the buffer and exit 0 before grep closes (measured: 400
+  # short files answered 0 and this test went green for the wrong reason --
+  # the false-pass it exists to prevent).
+  # Everything this case creates lives under $TEST_DIR (setup's mktemp -d,
+  # also this test's cwd); the suite-level teardown() runs `rm -rf "$TEST_DIR"`
+  # after EVERY test, so the 2000 files never outlive this case (walkthrough
+  # R2-C4 asked for that correlation explicitly).
+  mkdir -p src/zzz-generation-directory
+  local i=0
+  while [ "$i" -lt 2000 ]; do
+    printf 'export const value%04d: number = %d;\n' "$i" "$i" \
+      > "src/zzz-generation-directory/module-with-a-long-name-$i.ts"
+    i=$((i + 1))
+  done
+  # Directly in src/ so it sorts BEFORE zzz-generation-directory/: grep -q
+  # must find its match while awk still has hundreds of lines to write, or
+  # the race passes by luck again.
+  cat > src/aaa.test.ts <<'EOF'
+export const ok: number = 1;
+EOF
+
+  # Pin the ordering the determinism rests on (#983 R4-FC-09): the first
+  # *.test.ts entry must sit within the first three entries of showConfig's
+  # files array — only an EARLY match makes grep -q close the pipe while awk
+  # still has hundreds of lines to write (the SIGPIPE this case depends on).
+  # A locale/filesystem sort change that pushes the match late would flip the
+  # deterministic 141 back into the lucky pass documented above, and this
+  # assertion turns that into red instead. (The awk below stops after the
+  # first match — that is THIS probe counting one position, not the production
+  # pipeline under test; #983 R5-MN-03.)
+  local cfg ordinal
+  cfg=$(node "$REPO_NODE_MODULES/typescript/bin/tsc" --showConfig 2>/dev/null)
+  ordinal=$(printf '%s\n' "$cfg" | awk '
+    /^[[:space:]]*"files":/ { inf = 1; next }
+    inf && /\]/ { inf = 0 }
+    inf && /\.test\.ts"/ { n++; print n; found = 1; exit }
+    inf && /^[[:space:]]*"/ { n++ }
+    END { if (!found) print -1 }')
+  echo "first *.test.ts ordinal in files array: $ordinal"
+  [ "$ordinal" -ge 1 ] && [ "$ordinal" -le 3 ]
+
+  run bash -c 'set -o pipefail; source "$1"; _tsconfig_covers_test_files' \
+    _ "$BATS_TEST_DIRNAME/../lib/typecheck.sh"
+  echo "covers(covered) status=$status output=$output"
+  [ "$status" -eq 0 ]
+
+  # Safe direction, same run: a config that EXCLUDES its tests must still
+  # answer non-zero, so the fix cannot "pass" by always returning 0.
+  cat > tsconfig.json <<'EOF'
+{
+  "compilerOptions": { "strict": true },
+  "include": ["src/**/*"],
+  "exclude": ["src/**/__tests__/**", "src/**/*.test.ts"]
+}
+EOF
+  run bash -c 'set -o pipefail; source "$1"; _tsconfig_covers_test_files' \
+    _ "$BATS_TEST_DIRNAME/../lib/typecheck.sh"
+  echo "covers(excluded) status=$status output=$output"
+  [ "$status" -ne 0 ]
+
+  # Safe direction, part 2: a tsc that cannot even read the config must also
+  # answer non-zero (NOT covered -> the extra pass still runs), never 0 by
+  # accident of a captured error string (walkthrough FC-07).
+  echo '{ not valid json' > tsconfig.json
+  run bash -c 'set -o pipefail; source "$1"; _tsconfig_covers_test_files' \
+    _ "$BATS_TEST_DIRNAME/../lib/typecheck.sh"
+  echo "covers(tsc-failure) status=$status output=$output"
+  [ "$status" -ne 0 ]
+}

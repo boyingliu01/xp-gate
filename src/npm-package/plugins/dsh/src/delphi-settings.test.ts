@@ -1,10 +1,10 @@
 /**
- * @test REQ-DSH-017 Delphi seats are configurable from the DSH settings document
+ * @test REQ-DSH-023 Delphi seats are configurable from the DSH settings document
  * @intent Verify the plugin's own `delphi` configuration layer, when present, wins
  *         over `.delphi-config.json` AND is held to the same three-seat invariants —
  *         three distinct models, no unexpanded placeholder — so a settings page
  *         cannot introduce a panel the skill would have rejected.
- * @covers AC-DSH-017-01 AC-DSH-017-02 AC-DSH-017-03
+ * @covers AC-DSH-023-01 AC-DSH-023-02 AC-DSH-023-03
  *
  * Why this exists: the settings page is a new, user-editable surface for the one
  * setting that costs money per run. The invariants were previously enforced only

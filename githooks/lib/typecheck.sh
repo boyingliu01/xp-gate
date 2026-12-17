@@ -100,12 +100,45 @@ _tsc_command() {
 # The awk range stops at the array's closing bracket, so an empty `"files": []`
 # (one line) yields no paths and the extra pass still runs. That is the safe
 # direction: a config tsc cannot describe keeps the check, it does not skip it.
+#
+# Pipefail, measured 2026-12-17: pre-commit runs with `set -o pipefail`, and
+# the original shape ended in `grep -q` — which exits on the FIRST match and
+# closes the pipe while awk is still writing. awk takes SIGPIPE, pipefail
+# reports 141, and run_test_file_pass reads any non-zero as "tests NOT
+# covered". The redundant temp pass then ran, DELETED the project's `exclude`,
+# and compiled generated copies the project deliberately excludes — every
+# commit touching a TS/JS file was blocked with type errors that existed only
+# in the generated `src/npm-package/plugins/dsh/` mirror (no node_modules
+# there), while the project's own typecheck was green. The probe answered for a
+# reason unrelated to what it claims, which is the failure family this
+# repository catalogues; the pipeline below therefore has no early-exit
+# consumer left to break — capture first, let awk consume ALL of it, and put
+# the verdict in awk's END block. Pinned by gate-1-tsc-test-files'
+# "_tsconfig_covers_test_files answers 0 under pipefail" case, whose
+# 2000-file fixture exists to keep the race honest.
 _tsconfig_covers_test_files() {
-  _tsc_command --noEmit --skipLibCheck --showConfig 2>/dev/null \
-    | awk '/^[[:space:]]*"files"[[:space:]]*:/ { inside = 1 }
-           inside { print }
-           inside && /\]/ { exit }' \
-    | grep -qE '__tests__/|\.test\.ts|\.spec\.ts'
+  local shown
+  shown=$(_tsc_command --noEmit --skipLibCheck --showConfig 2>/dev/null) || return 1
+  # The END verdict assumes showConfig's document carries ONE "files" array:
+  # the scan opens at that key and closes at its first `]`, and `found` stays
+  # sticky afterwards. A path containing `]` would close the range early --
+  # that misses a covered test file and falls into the "not covered" branch.
+  # That branch is safe only RELATIVE to a silent PASS: it runs the redundant
+  # extra pass, and before the pipefail fix this was exactly the mis-answer
+  # whose temp config deleted `exclude` and false-blocked on the generated
+  # mirror (see the header; walkthrough R4-FC-10 corrects an earlier comment
+  # that called this merely "safe").
+  #
+  # The pipe itself remains, and its safety rests on awk DRAINING its input
+  # before the END block runs: a future early `exit` in this awk, or a
+  # re-added `grep -q`, would put SIGPIPE/141 back under pipefail. The bats
+  # case in gate-1-tsc-test-files pins today's behaviour; change this pipeline
+  # and that case is the contract you must keep green (walkthrough R2-C3).
+  printf '%s\n' "$shown" | awk '
+    /^[[:space:]]*"files"[[:space:]]*:/ { inside = 1 }
+    inside && /__tests__\/|\.test\.ts|\.spec\.ts/ { found = 1 }
+    inside && /\]/ { inside = 0 }
+    END { exit found ? 0 : 1 }'
 }
 
 # The #293 extra pass: projects commonly exclude test files from tsconfig.json, so

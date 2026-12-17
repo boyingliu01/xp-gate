@@ -19,20 +19,49 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 const yaml = require('js-yaml');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const SPEC = path.join(ROOT, 'specification.yaml');
 const BASELINE = path.join(__dirname, 'ac-reference-baseline.json');
 
-// Test corpus: every directory where AC references are written as code.
+// Test corpus: the whole repository, minus generated and dependency trees.
+//
+// History (#983 walkthrough CI-02 -> R2-C1 -> R3-C3): the corpus started as
+// four hand-picked directories, grew plugins/dsh/src when a brand-new dangling
+// id passed "not scanned" for "aligned", and was then shown (#983 R2-C1,
+// measured: 191 dangling refs across 13 more trees) to have simply RELOCATED
+// the vacuum — src/principles alone had already been caught citing two spec
+// ids with meanings the spec did not declare. A hand-picked list can only
+// contain what someone remembered, so the list is gone: the walk now starts
+// at the repository root and skips only directories that cannot hold review
+// inputs (dependencies, VCS, and generated output). The pre-existing refs
+// this newly exposes are frozen into ac-reference-baseline.json under its
+// _meta.issue, per the guard's shrink-only policy.
+//
+// (This comment deliberately spells no three-part id: the guard scans its own
+// file, and a literal id here would register as observed debt.)
 const TEST_GLOBS = [
-  'scripts/__tests__',
-  'src/npm-package/lib/__tests__',
-  'src/__tests__',
-  'githooks/__tests__',
+  '.',
 ];
 const EXTS = new Set(['.ts', '.js', '.cjs', '.mjs', '.bats']);
+// Trees that cannot hold review inputs: dependencies, VCS/metadata, and
+// generated output (plugins/*/lib is rebuilt by `npm run build`, so freezing
+// refs from it would ghost the baseline on every rebuild).
+const SKIP_DIRS = new Set([
+  'node_modules',
+  '.git',
+  '.xp-gate',
+  '.sprint-history',
+  '.sprint-state',
+  '.agents',
+  '.worktrees',
+  'dist',
+  'coverage',
+  // .perf-measure is NOT skipped: it holds tracked .cjs probe scripts (the
+  // skip-minimality test below fails if a skip ever covers tracked code).
+]);
 // Matches BOTH id shapes the specification actually uses: two-part numeric
 // (AC-483-01, AC-DEPLOY-01) and three-part (AC-DSH-001-01, AC-GATEID-002-04).
 //
@@ -52,16 +81,49 @@ const AC_PATTERN = /\bAC-[A-Za-z0-9]+-\d{2,}(?:-\d{2,})*\b/g;
 
 function walkTests(dir, out) {
   if (!fs.existsSync(dir)) return out;
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch (error) {
+    // A directory that vanished or is unreadable between existsSync and the
+    // listing must fail THIS test loudly — silently skipping a corpus
+    // directory would turn the guard green by not looking (the failure family
+    // the anti-vacuity case below exists to prevent).
+    throw new Error(
+      `cannot list corpus directory ${dir}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  for (const e of entries) {
     const p = path.join(dir, e.name);
-    if (e.isDirectory()) walkTests(p, out);
-    else if (EXTS.has(path.extname(e.name))) out.push(p);
+    if (e.isDirectory()) {
+      if (SKIP_DIRS.has(e.name)) continue;
+      // Generated tsc output ONLY: <plugins>/<name>/lib and its published copy
+      // src/npm-package/plugins/<name>/lib — the DIRECT child of a plugin
+      // package. An earlier rule skipped any `lib` anywhere under a path merely
+      // CONTAINING "plugins", which swallowed tracked source such as
+      // skills/reinstall-xp-gate/scripts/lib (caught by the skip-minimality
+      // test below, #983 R4-MIN-04/FC-06).
+      if (e.name === 'lib' && /^(src\/npm-package\/)?plugins\/[^/]+$/.test(path.relative(ROOT, path.dirname(p)).split(path.sep).join('/'))) continue;
+      walkTests(p, out);
+    } else if (EXTS.has(path.extname(e.name))) {
+      // Generated declarations ride next to generated implementations.
+      if (e.name.endsWith('.d.ts')) continue;
+      out.push(p);
+    }
   }
   return out;
 }
 
-function specAcIds() {
-  const doc = yaml.load(fs.readFileSync(SPEC, 'utf8'));
+function specAcIds(specPath = SPEC) {
+  let raw;
+  try {
+    raw = fs.readFileSync(specPath, 'utf8');
+  } catch (error) {
+    throw new Error(
+      `cannot read the specification at ${specPath}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  const doc = yaml.load(raw);
   const ids = new Set();
   for (const req of doc.specification.requirements || []) {
     for (const ac of req.acceptance_criteria || []) {
@@ -69,6 +131,46 @@ function specAcIds() {
     }
   }
   return ids;
+}
+
+/**
+ * Read one corpus file, naming it on failure (#983 R4-FC-11 pins this path).
+ *
+ * Extracted so the failure message is testable against a deterministic input:
+ * passing a DIRECTORY makes readFileSync fail with EISDIR on the platforms CI
+ * covers (Linux/macOS/Windows; FreeBSD returns contents instead — the pin is
+ * scoped to CI platforms, #983 R5-MN-01), which is exactly the "file vanished
+ * between listing and reading" class this catch exists to report loudly
+ * instead of skipping.
+ */
+function readCorpusFile(file) {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    throw new Error(
+      `cannot read corpus file ${file}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
+/**
+ * The skip rules as a pure path predicate — the SAME rules the walk applies,
+ * restated so the coverage tests below can check them against `git ls-files`
+ * (an oracle that does not share the walk's implementation).
+ */
+function isSkippedPath(rel) {
+  const segments = rel.split('/');
+  if (segments.some((s) => SKIP_DIRS.has(s))) return true;
+  // Mirror of the walk's generated-lib rule: only a lib DIRECTLY under a
+  // plugin package root counts as build output (see the walk comment).
+  return /^(src\/npm-package\/)?plugins\/[^/]+\/lib(\/|$)/.test(rel);
+}
+
+/** Every tracked file, straight from git — the independent oracle (#983 R4-FC-02). */
+function trackedFiles() {
+  return execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' })
+    .split('\n')
+    .filter(Boolean);
 }
 
 describe('AC-483: spec↔test reference integrity (#483)', () => {
@@ -81,7 +183,7 @@ describe('AC-483: spec↔test reference integrity (#483)', () => {
     observed = new Map();
     for (const dir of TEST_GLOBS) {
       for (const file of walkTests(path.join(ROOT, dir), [])) {
-        const text = fs.readFileSync(file, 'utf8');
+        const text = readCorpusFile(file);
         const refs = [...new Set([...text.matchAll(AC_PATTERN)].map((m) => m[0]))]
           .filter((ref) => !specIds.has(ref))
           .sort();
@@ -123,3 +225,82 @@ describe('AC-483: spec↔test reference integrity (#483)', () => {
     expect(ghost).toEqual([]);
   });
 });
+
+// ============================================================================
+// Corpus coverage, freeze metadata, and failure paths (#983 walkthrough R4).
+//
+// FC-01..03: a shrink-only baseline with _meta nobody reads is a story, not a
+// mechanism; a walk whose skips are unchecked can re-acquire the "not scanned
+// reported as aligned" vacuum the root expansion closed; and the three new
+// failure paths must fail loudly rather than skip.
+// ============================================================================
+describe('corpus coverage and freeze metadata (#983 R4)', () => {
+  let specIds;
+  let visited; // Set of repo-relative paths the walk actually opened
+  let baseline;
+
+  beforeAll(() => {
+    specIds = specAcIds();
+    visited = new Set();
+    for (const dir of TEST_GLOBS) {
+      for (const file of walkTests(path.join(ROOT, dir), [])) {
+        visited.add(path.relative(ROOT, file).split(path.sep).join('/'));
+      }
+    }
+    baseline = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
+  });
+
+  it('every tracked code file outside the skips is visited (git ls-files oracle)', () => {
+    // The oracle is git's own index: a newly added top-level tree, a renamed
+    // directory, or a walk bug shows up here even though nobody remembered to
+    // update a list — the failure mode R2-C1/R3-C3 were about (#983 R4-FC-02).
+    const expected = trackedFiles().filter(
+      (f) => EXTS.has(path.extname(f)) && !f.endsWith('.d.ts') && !isSkippedPath(f),
+    );
+    expect(expected.length).toBeGreaterThan(100); // the oracle itself must be substantive
+    const missing = expected.filter((f) => !visited.has(f));
+    expect(missing).toEqual([]);
+  });
+
+  it('no skip covers a tracked CODE file — skips stay generated/untracked only', () => {
+    // If someone tracks source under a skipped name (dist/, coverage/, a
+    // plugins/*/lib copy), the skip silently removes it from the corpus. This
+    // assertion turns that into red instead (#983 R4-FC-03/MC-03). Non-code
+    // tracked files (docs/json under .sprint-history etc.) are not corpus
+    // candidates and are filtered on the same terms as the walk.
+    const violations = trackedFiles().filter(
+      (f) => EXTS.has(path.extname(f)) && !f.endsWith('.d.ts') && isSkippedPath(f),
+    );
+    expect(violations).toEqual([]);
+  });
+
+  it('the freeze metadata is enforceable: owner, tracking issue, FUTURE review_by', () => {
+    const meta = baseline._meta;
+    expect(typeof meta?.owner, '_meta.owner must name who pays the debt down').toBe('string');
+    expect(String(meta.owner).length).toBeGreaterThan(0);
+    expect(String(meta?.issue), '_meta.issue must point at the tracking issue').toMatch(/^#\d+$/);
+    const due = Date.parse(String(meta?.review_by));
+    expect(Number.isNaN(due), `_meta.review_by must be a parseable date, got ${meta?.review_by}`).toBe(false);
+    // The deadline is the mechanism: once it passes, this guard goes red and
+    // forces pay-down or an explicit re-dating — existence of the field alone
+    // is not a mechanism (#983 R4-FC-01).
+    expect(due, `_meta.review_by ${meta?.review_by} has passed — pay down or re-date the freeze (#988)`)
+      .toBeGreaterThan(Date.now());
+  });
+
+  it('failure paths fail loudly, never skip (#983 R4-FC-11)', () => {
+    // Deterministic fault injection: a missing spec file, a corpus ENTRY that
+    // is a file (readdirSync -> ENOTDIR), and a corpus "file" that is a
+    // directory (readFileSync -> EISDIR). Each must throw with the path named,
+    // because a corpus that silently skips what it cannot read is the exact
+    // "not checked reads as checked" failure this guard exists to prevent.
+    expect(() => specAcIds(path.join(ROOT, 'no-such-specification.yaml')))
+      .toThrow(/cannot read the specification at/);
+    expect(() => walkTests(path.join(ROOT, 'package.json'), []))
+      .toThrow(/cannot list corpus directory/);
+    expect(() => readCorpusFile(path.join(ROOT, 'src')))
+      .toThrow(/cannot read corpus file/);
+  });
+});
+
+module.exports = { walkTests, specAcIds, readCorpusFile, isSkippedPath, trackedFiles };
