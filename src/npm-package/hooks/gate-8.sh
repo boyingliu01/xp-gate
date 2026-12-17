@@ -128,8 +128,23 @@ if [ -f ".gitleaks.toml" ]; then
   #
   # This script may also run standalone (archived/copied hook) without the library, so
   # the converter is used when present and the inline branch kept as the fallback.
+  # The converter is loaded from the shared library when the caller has not
+  # sourced it. Without this, this branch is taken on WSL even when `gitleaks`
+  # itself is a Linux ELF, and the native Windows path it receives cannot be
+  # opened (gitleaks 8.30 on WSL; see native-path.sh for the magic-byte rule).
+  if ! declare -F to_native_path >/dev/null 2>&1; then
+    _g8_np_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    for _g8_np in "$_g8_np_dir/../lib/native-path.sh" "$_g8_np_dir/lib/native-path.sh"; do
+      if [ -f "$_g8_np" ]; then
+        # shellcheck source=githooks/lib/native-path.sh
+        . "$_g8_np"
+        break
+      fi
+    done
+    unset _g8_np_dir _g8_np
+  fi
   if declare -F to_native_path >/dev/null 2>&1; then
-    GITLEAKS_CONFIG="--config=$(to_native_path "$(pwd)/.gitleaks.toml")"
+    GITLEAKS_CONFIG="--config=$(NATIVE_PATH_CONSUMER="$(command -v gitleaks || echo gitleaks)" to_native_path "$(pwd)/.gitleaks.toml")"
   elif command -v cygpath >/dev/null 2>&1; then
     GITLEAKS_CONFIG="--config=$(cygpath -w "$(pwd)/.gitleaks.toml")"
   elif command -v wslpath >/dev/null 2>&1; then

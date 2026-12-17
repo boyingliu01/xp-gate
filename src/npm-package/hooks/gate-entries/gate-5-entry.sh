@@ -201,6 +201,41 @@ _gate5_coverage_usable() {
 # Gate body. `return` is used instead of `exit` so the driver decides to
 # stop: see scripts/wrap-gate-entries.cjs for why the two are equivalent
 # here, and why sub-shell exits are deliberately left as `exit`.
+# Resolve the ACM change set: a caller-supplied XP_STAGED_ACM wins; otherwise
+# fall back to the staged index.
+gate5_staged_acm() {
+  # Same empty-vs-unset rule as gate_staged_filtered; delegates to it so the
+  # rule has ONE definition (review MC-05). A scenario may deliberately supply
+  # an EMPTY list ("nothing changed"); unset falls back to the staged ACM list.
+  if declare -F gate_staged_filtered >/dev/null 2>&1; then
+    gate_staged_filtered ACM
+  elif [ -n "${XP_STAGED_ACM+x}" ]; then
+    printf '%s\n' "${XP_STAGED_ACM}"
+  else
+    git diff --cached --name-only --diff-filter=ACM 2>/dev/null
+  fi
+}
+
+# Status-filtered list (A/D/M): scenario-supplied values win; otherwise the
+# staged index (review FC-01). The logic lives in the shared gate-context lib.
+gate5_staged_filtered() {
+  # Delegates to the shared rule; when gate-context.sh was not preloaded
+  # (standalone entry invocation) fall back to the same empty-vs-unset rule
+  # instead of a command-not-found failure (review FC-03).
+  if declare -F gate_staged_filtered >/dev/null 2>&1; then
+    gate_staged_filtered "$1"
+    return
+  fi
+  local _var="XP_GATE_STAGED_$1"
+  if [ -n "${!_var:-}" ]; then
+    printf '%s\n' "${!_var}"
+  elif [ -n "${!_var+x}" ]; then
+    :
+  else
+    git diff --cached --name-only --diff-filter="$1" 2>/dev/null
+  fi
+}
+
 gate_5_run() {
 # Shared verdict rules: strongest verdict wins, details append.
 # Loaded here because gate-5 walks PROJECT_LANGS and used to let the last
@@ -244,11 +279,27 @@ GATE_5_START=$(gate_start_ms)
 # assign at all.
 GATE_5_STATUS=""
 
+# Three-layer scenario selector: the scenario table lists `tests` and
+# `coverage` as two tool-level checks, both implemented by gate-5. The
+# orchestrator sets XP_GATE_GATE5_CHECK=tests|coverage so this invocation runs
+# only the requested arm. Unset keeps the full legacy gate-5 behaviour.
+_G5_SELECT="${XP_GATE_GATE5_CHECK:-}"
+if [ "$_G5_SELECT" = "coverage" ]; then
+  # coverage-only: reuse the test run the orchestrator already executed for the
+  # `tests` check in this run (its report is on disk); do not run the suite again.
+  echo "   ℹ️  Gate 5 selector=coverage — tests arm already executed in this run; measuring coverage only."
+fi
+
 if ! gate_enabled 5; then
   echo "⏭️  SKIPPED - Gate 5: Tests & coverage (not selected by XP_GATE_ONLY_GATE)"
   GATE_5_STATUS="SKIP"
   xp_gate_detail_append GATE_5_DETAIL "not_selected"
 
+elif [ "$_G5_SELECT" = "coverage" ]; then
+  # Coverage-only arm: the test run was a separate check executed earlier in
+  # this scenario, so measure coverage from the report it left on disk without
+  # re-running the suite.
+  COVERAGE_ONLY_ARM=1
 elif [ "$PROJECT_LANG" = "documentation-only" ] || [ "$DOCS_ONLY_COMMIT" = true ]; then
   echo "⏭️  SKIPPED - Tests & coverage (documentation-only commit — no code changed to test)."
   GATE_5_STATUS="SKIP"
@@ -302,7 +353,7 @@ else
   GATE_5_SKIP_COUNT=0
   GATE_5_DELETED_TESTS=""
   if declare -f classify_test_focus >/dev/null 2>&1; then
-    STAGED_TEST_FILES=$(printf '%s\n' "${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null)}" \
+    STAGED_TEST_FILES=$(printf '%s\n' "$(gate5_staged_acm)" \
       | filter_project_paths | grep -E '\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs|py|go|java|kt|cs|scala|ps1)$|(^|/)(test_[^/]*\.py|[^/]*_test\.(py|go))$' || true)
     if [ -n "$STAGED_TEST_FILES" ]; then
       while IFS= read -r _tf; do
@@ -454,8 +505,8 @@ else
   # Routed through the same filter as every other staged-file scan (#649):
   # a deleted/added file under node_modules/ or vendor/ is not project code,
   # and treating it as one reports deletions that mean nothing.
-  git diff --cached --name-only --diff-filter=D 2>/dev/null | filter_project_paths > "$DELETED_LIST" || true
-  git diff --cached --name-only --diff-filter=A 2>/dev/null | filter_project_paths > "$ADDED_LIST" || true
+  gate5_staged_filtered D | filter_project_paths > "$DELETED_LIST" || true
+  gate5_staged_filtered A | filter_project_paths > "$ADDED_LIST" || true
   GATE_5_DELETED_TESTS=$(classify_deleted_tests "$DELETED_LIST" "$ADDED_LIST" || true)
   rm -f "$DELETED_LIST" "$ADDED_LIST"
   if [ -n "$GATE_5_DELETED_TESTS" ]; then
@@ -534,7 +585,7 @@ else
   # carry its own test: the next resync overwrites the directory, so the
   # requirement is structurally unsatisfiable and blocked every commit that
   # added a file to a mirrored module. The canonical source keeps its test.
-  NEW_TS_FILES=$(git diff --cached --name-only --diff-filter=A | filter_project_paths | grep -Ev "$MIRROR_PATH_FILTER" | grep -E '\.(ts|tsx)$' | grep -v '\.d\.ts$' | grep -v '__tests__' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '__snapshots__' | grep -Ev '(^|/)vitest\.config\.' | grep -Ev '(^|/)vite\.config\.' | grep -Ev '(^|/)jest\.config\.' | grep -Ev '(^|/)tsconfig\.' | grep -Ev '(^|/)eslint\.' | grep -Ev '(^|/)prettier\.' | grep -Ev '(^|/)tailwind\.' || true)
+  NEW_TS_FILES=$(gate5_staged_filtered A | filter_project_paths | grep -Ev "$MIRROR_PATH_FILTER" | grep -E '\.(ts|tsx)$' | grep -v '\.d\.ts$' | grep -v '__tests__' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '__snapshots__' | grep -Ev '(^|/)vitest\.config\.' | grep -Ev '(^|/)vite\.config\.' | grep -Ev '(^|/)jest\.config\.' | grep -Ev '(^|/)tsconfig\.' | grep -Ev '(^|/)eslint\.' | grep -Ev '(^|/)prettier\.' | grep -Ev '(^|/)tailwind\.' || true)
 
   # Strip PROJECT_SUBDIR prefix from new-TS-file paths ONLY when the hook
   # actually cd'd into the subdirectory (IN_PROJECT_SUBDIR=1; single-language
@@ -631,8 +682,8 @@ else
   # it a staged vendor/ or target/ module is reported as source needing a test.
   WARNING_SOURCE_FILES=$(
     {
-      git diff --cached --name-only --diff-filter=M | filter_project_paths | grep -E '\.(ts|tsx|py|go|java|kt|kts|cpp|cc|cxx|c|swift|dart|rb|rs)$' | grep -v '__tests__' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '__snapshots__'
-      git diff --cached --name-only --diff-filter=A | filter_project_paths | grep -E '\.(py|go|java|kt|kts|cpp|cc|cxx|c|swift|dart|rb|rs)$' | grep -v '__tests__' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '__snapshots__'
+      gate5_staged_filtered M | filter_project_paths | grep -E '\.(ts|tsx|py|go|java|kt|kts|cpp|cc|cxx|c|swift|dart|rb|rs)$' | grep -v '__tests__' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '__snapshots__'
+      gate5_staged_filtered A | filter_project_paths | grep -E '\.(py|go|java|kt|kts|cpp|cc|cxx|c|swift|dart|rb|rs)$' | grep -v '__tests__' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '__snapshots__'
     } | sort -u || true
   )
 
@@ -758,7 +809,7 @@ else
   # Gate 5b: Mock Density ADVISORY Scan (pure bash — no npx tsx overhead)
   # 30% = ADVISORY, 50% = suggests @mock-justified. Does NOT block commit.
   # ========================================================================
-  CHANGED_TEST_FILES=$(printf '%s\n' "${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM)}" | filter_project_paths | grep -E '\.(test|spec)\.(ts|tsx|js|jsx|cjs|mjs|py|go)$' || true)
+  CHANGED_TEST_FILES=$(printf '%s\n' "$(gate5_staged_acm)" | filter_project_paths | grep -E '\.(test|spec)\.(ts|tsx|js|jsx|cjs|mjs|py|go)$' || true)
 
   # Nested plugin sub-projects (plugins/<name>/) own their own vitest config and
   # are excluded from the root suite (`vitest.config.ts` excludes `plugins/**`,
@@ -863,7 +914,9 @@ else
   # which is why the C# arm looked like it worked while Gate 5 stood down.
   CODE_EXTENSIONS="\.(ts|tsx|js|jsx|mjs|cjs|py|go|java|kt|kts|cs|csx|cpp|cc|cxx|c|h|hpp|swift|m|mm|dart|php|phtml|rs|sh|ps1)$"
   CHANGED_CODE_FILES=$(echo "$CHANGED_FILES" | grep -E "$CODE_EXTENSIONS" || true)
-  if [ -z "$CHANGED_CODE_FILES" ]; then
+  if [ "${COVERAGE_ONLY_ARM:-0}" = "1" ]; then
+    : # coverage-only arm: the `tests` check ran earlier in this scenario; skip the test arm
+  elif [ -z "$CHANGED_CODE_FILES" ]; then
     # #554: this branch DID stand down deliberately, but "PASS" is a claim that
     # a check ran and found nothing. Nothing ran here: no test executed, no
     # coverage number exists. Recording PASS inflated the pass rate and made an
@@ -934,7 +987,7 @@ else
           # indistinguishable from one that is not installed. Measured on a
           # repository whose 25 sources are all .mjs: eleven commits that DID change
           # source are recorded as no_code_files_changed.
-          CHANGED_SRC_FILES=$(printf '%s\n' "${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM)}" | filter_project_paths | grep -E '\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '__tests__' | grep -v '\.d\.ts$' | grep -v '__snapshots__' || true)
+          CHANGED_SRC_FILES=$(printf '%s\n' "$(gate5_staged_acm)" | filter_project_paths | grep -E '\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '__tests__' | grep -v '\.d\.ts$' | grep -v '__snapshots__' || true)
           # Nested plugin sub-projects are excluded from the root suite; their
           # sources must not drive root-vitest related-test lookup either (it
           # would resolve to plugin-local paths vitest cannot collect).
@@ -968,7 +1021,9 @@ else
             # 26.6 s / 474 MB with it. The floor is enforced by pre-push against a
             # FULL run; a subset's coverage total is meaningless anyway (#399), so
             # paying for it here bought a number nobody could use.
-            TESTS_OUTPUT=$(run_without_git_context run_node_bin vitest vitest/vitest.mjs run 2>&1)
+            _g5_cov_flag=""
+            [ "${XP_GATE_GATE5_COVERAGE:-}" = "1" ] && _g5_cov_flag="--coverage"
+            TESTS_OUTPUT=$(run_without_git_context run_node_bin vitest vitest/vitest.mjs run $_g5_cov_flag 2>&1)
             TESTS_EXIT_CODE=$?
             echo "$TESTS_OUTPUT" | head -60
             if [ "$TESTS_EXIT_CODE" -ne 0 ]; then
@@ -1047,7 +1102,9 @@ else
             else
               # No related tests found → full run is safest
               echo "   No related test files found, running full test suite..."
-              TESTS_OUTPUT=$(run_without_git_context run_node_bin vitest vitest/vitest.mjs run 2>&1)
+              _g5_cov_flag2=""
+              [ "${XP_GATE_GATE5_COVERAGE:-}" = "1" ] && _g5_cov_flag2="--coverage"
+              TESTS_OUTPUT=$(run_without_git_context run_node_bin vitest vitest/vitest.mjs run $_g5_cov_flag2 2>&1)
               TESTS_EXIT_CODE=$?
               # `head` closes the pipe and the WRITER takes SIGPIPE, which is why the
               # pipeline can print "write error: Broken pipe" -- harmless in itself, but it
@@ -1278,6 +1335,11 @@ else
   if [ "${TESTS_SKIPPED:-false}" = "true" ] && [ "${TESTS_RAN_ANY:-false}" != "true" ] \
      && [ "$GATE_5_COVERAGE_EVIDENCE" != "true" ]; then
     echo "ℹ️  Test run was skipped — skipping coverage check."
+  elif [ "${_G5_SELECT:-}" = "tests" ]; then
+    # tests-only arm (three-layer scenario model): pre-commit increments tests
+    # without judging coverage; the coverage check runs as its own check later
+    # (pre-push, full mode). FIX FC-06.
+    echo "ℹ️  gate-5 selector=tests — coverage arm skipped (separate tool-level check)."
   else
   echo "Running coverage check..."
 
@@ -1364,16 +1426,16 @@ else
             #     partial so Stage 2 warns instead of falsely blocking.
             #   full -> unchanged behavior: whole suite + real threshold.
             #   skip -> nothing test-relevant changed; no pytest at all.
-            PY_CHANGED_TEST_FILES=$(printf '%s\n' "${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null)}" \
+            PY_CHANGED_TEST_FILES=$(printf '%s\n' "$(gate5_staged_acm)" \
               | filter_project_paths \
               | grep -E '(^|/)test_[^/]*\.py$|_test\.py$' || true)
-            PY_CHANGED_SRC_FILES=$(printf '%s\n' "${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null)}" \
+            PY_CHANGED_SRC_FILES=$(printf '%s\n' "$(gate5_staged_acm)" \
               | filter_project_paths \
               | grep -E '\.py$' | grep -vE '(^|/)test_[^/]*\.py$|_test\.py$' || true)
             # NOT filtered on purpose: this list answers "did a requirements
             # file change", which is a property of the whole commit including
             # paths under a vendor/ tree that filter_project_paths removes.
-            PY_CHANGED_ALL="${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null || true)}"
+            PY_CHANGED_ALL="$(gate5_staged_acm)"
             # `grep -c '.'` prints its own zero AND exits 1 on an empty list
             # (#493), so the count is derived with `|| true` + wc -l instead.
             PY_TEST_COUNT=$(printf '%s\n' "$PY_CHANGED_TEST_FILES" | grep -c '.' || true)
@@ -2275,7 +2337,7 @@ else
   # New files must have ≥80% coverage individually.
   # ============================================================================
   if has_project_lang "typescript" && [ -f "coverage/coverage-summary.json" ]; then
-    NEW_SOURCE_FILES=$(git diff --cached --name-only --diff-filter=A | filter_project_paths | grep -E '\.(ts|tsx)$' | grep -v '__tests__' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '__snapshots__' | grep -v '\.d\.ts$' || true)
+    NEW_SOURCE_FILES=$(gate5_staged_filtered A | filter_project_paths | grep -E '\.(ts|tsx)$' | grep -v '__tests__' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '__snapshots__' | grep -v '\.d\.ts$' || true)
     if [ -n "$NEW_SOURCE_FILES" ]; then
       echo ""
       echo "   └─ Per-file coverage check for new files:"

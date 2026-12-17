@@ -1335,6 +1335,35 @@ gate13_run_declared_checks() {
 
   echo "     -> declared compile-time checker: ${cmd}"
 
+  # Shared-check reuse (three-layer model): when the orchestrator already ran
+  # the `tsc` check in this run, its result file is handed over via
+  # XP_GATE_TSC_RESULT; consume it instead of spawning tsc a second time.
+  # Non-clean/non-findings or unreadable results fall through to a real run.
+  # Only a command that actually invokes the TypeScript compiler may consume the
+  # shared tsc result: match the token, not a substring ("mytsc-wrapper" or
+  # "eslint-tsc" are not the tsc check; review CI-05).
+  local _g13_cmd_is_tsc=0
+  if [[ " $cmd " =~ (^|[[:space:]/\\])tsc([[:space:]]|$) ]]; then _g13_cmd_is_tsc=1; fi
+  if [ "$_g13_cmd_is_tsc" = "1" ] && [ -n "${XP_GATE_TSC_RESULT:-}" ] && [ -f "$XP_GATE_TSC_RESULT" ]; then
+    local _g13_shared_status=""
+    _g13_shared_status=$(node -e '
+      try {
+        const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+        process.stdout.write(String(r && r.status || ""));
+      } catch { process.stdout.write(""); }
+    ' "$XP_GATE_TSC_RESULT" 2>/dev/null) || _g13_shared_status=""
+    case "$_g13_shared_status" in
+      clean)
+        echo "     OK Declared compile-time check passed (${cmd}) [shared run result]"
+        return "$GATE13_PASS"
+        ;;
+      findings)
+        echo "     X Declared compile-time check FAILED (${cmd}) [shared run result]"
+        return "$GATE13_BLOCK"
+        ;;
+    esac
+  fi
+
   # `eval` on a string is normally a smell. It is what the adapter contract asks
   # for -- a command with arguments, chosen by the adapter -- and the alternative
   # (tuple-encoding it through a function call) would force every adapter to
