@@ -745,14 +745,23 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
   const execution = await runCheckScenario({ scenario: 'all', catalog, runner });
 
   const codes = [];
-  for (const gate of executed) {
-    const key = checkIdForGate(gate.id);
+  const missingResults = [];
+  // Every executed gate's PRIMARY check AND the extra sub-checks added above
+  // are counted; a missing result is an explicit error row, never skipped
+  // silently (review CI-02).
+  const countedKeys = executed.map((gate) => checkIdForGate(gate.id));
+  if (executed.some((g) => String(g.id) === '1')) countedKeys.push('eslint');
+  if (executed.some((g) => String(g.id) === '5')) countedKeys.push('coverage');
+  for (const key of countedKeys) {
     const result = execution.results[`${key}/full`];
-    if (!result) continue;
+    if (!result) { missingResults.push(key); codes.push(2); continue; }
     if (result.status === 'clean') codes.push(0);
     else if (result.status === 'not_applicable') codes.push(GATE_NOT_RUN);
     else if (result.status === 'findings') codes.push(result.errors > 0 ? 1 : 3);
     else codes.push(2);
+  }
+  if (missingResults.length > 0) {
+    console.log(`[xp-gate check --all] no result recorded for: ${missingResults.join(', ')} (counted as errors)`);
   }
   const tally = tallyGateCodes(codes, 0);
   const tallyWithNA = { ...tally, notApplicable: notApplicable.length };
