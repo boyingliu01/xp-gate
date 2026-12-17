@@ -120,6 +120,7 @@ async function runScenario(scenario, target) {
   // WRONG set (the pushed commits are), so hand the scenario's own change set
   // through that documented env for every gate body call (review CI-02).
   const previousStagedAcm = process.env.XP_STAGED_ACM;
+  try {
   const prevStagedList = {};
   for (const letter of ['A', 'D', 'M']) prevStagedList[letter] = process.env[`XP_GATE_STAGED_${letter}`];
   if (scenario !== 'pre-push') {
@@ -168,8 +169,7 @@ async function runScenario(scenario, target) {
     }
   }
   let result;
-  try {
-    result = await runCheckScenario({
+  result = await runCheckScenario({
     scenario,
     repoRoot: pathArg,
     changedFiles,
@@ -275,7 +275,7 @@ async function runScenario(scenario, target) {
         }
       }
     },
-    });
+  });
   } finally {
     if (previousStagedAcm === undefined) delete process.env.XP_STAGED_ACM;
     else process.env.XP_STAGED_ACM = previousStagedAcm;
