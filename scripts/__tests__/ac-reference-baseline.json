@@ -805,6 +805,344 @@
       "AC-002-06",
       "AC-002-07",
       "AC-002-08"
+    ],
+    "plugins/dsh/skills/sprint-flow/__tests__/sprint-flow.test.cjs": [
+      "AC-SF-001-01",
+      "AC-SF-001-02",
+      "AC-SF-001-03"
+    ],
+    "plugins/qoder/skills/sprint-flow/__tests__/sprint-flow.test.cjs": [
+      "AC-SF-001-01",
+      "AC-SF-001-02",
+      "AC-SF-001-03"
+    ],
+    "skills/sprint-flow/__tests__/sprint-flow.test.cjs": [
+      "AC-SF-001-01",
+      "AC-SF-001-02",
+      "AC-SF-001-03"
+    ],
+    "src/architecture/__tests__/version-parser.test.ts": [
+      "AC-ARCH-001-02"
+    ],
+    "src/build-integrity/__tests__/gate-10-declared-artifacts.test.ts": [
+      "AC-786-01",
+      "AC-786-02"
+    ],
+    "src/debugger/__tests__/batch-exporter.test.ts": [
+      "AC-004-01",
+      "AC-004-02",
+      "AC-004-03",
+      "AC-004-04",
+      "AC-004-05",
+      "AC-004-06"
+    ],
+    "src/debugger/__tests__/evolution-logger.test.ts": [
+      "AC-001-01"
+    ],
+    "src/debugger/__tests__/span-tracer.test.ts": [
+      "AC-003-01",
+      "AC-003-02",
+      "AC-003-03",
+      "AC-003-04",
+      "AC-003-05",
+      "AC-003-06"
+    ],
+    "src/debugger/__tests__/span-types.test.ts": [
+      "AC-001-01",
+      "AC-001-02",
+      "AC-001-03",
+      "AC-001-04"
+    ],
+    "src/debugger/__tests__/sprint-state-io.test.ts": [
+      "AC-002-01"
+    ],
+    "src/debugger/__tests__/token-delta.test.ts": [
+      "AC-002-01",
+      "AC-002-02",
+      "AC-002-03",
+      "AC-002-04",
+      "AC-002-05"
+    ],
+    "src/debugger/__tests__/types.test.ts": [
+      "AC-005-01",
+      "AC-005-02",
+      "AC-005-03"
+    ],
+    "src/debugger/batch-exporter.ts": [
+      "AC-004-01",
+      "AC-004-02",
+      "AC-004-03",
+      "AC-004-04",
+      "AC-004-05",
+      "AC-004-06"
+    ],
+    "src/debugger/span-tracer.ts": [
+      "AC-003-01",
+      "AC-003-02",
+      "AC-003-03",
+      "AC-003-04",
+      "AC-003-05",
+      "AC-003-06"
+    ],
+    "src/debugger/span-types.ts": [
+      "AC-001-01",
+      "AC-001-02",
+      "AC-001-03",
+      "AC-001-04"
+    ],
+    "src/debugger/sprint-state-io.ts": [
+      "AC-002-01"
+    ],
+    "src/debugger/token-delta.ts": [
+      "AC-002-01",
+      "AC-002-02",
+      "AC-002-03",
+      "AC-002-04",
+      "AC-002-05"
+    ],
+    "src/gates/__tests__/common-process.test.ts": [
+      "AC-GATES-001-01"
+    ],
+    "src/gates/__tests__/common.test.ts": [
+      "AC-732-07",
+      "AC-732-08",
+      "AC-732-09"
+    ],
+    "src/gates/__tests__/gate-7-checkov-first.test.ts": [
+      "AC-650-01",
+      "AC-650-02",
+      "AC-650-03"
+    ],
+    "src/gates/__tests__/pbt-detect.test.ts": [
+      "AC-857-01",
+      "AC-857-02",
+      "AC-857-03"
+    ],
+    "src/mock-policy/__tests__/gate-m3.test.ts": [
+      "AC-327-01"
+    ],
+    "src/mock-policy/__tests__/schema.test.ts": [
+      "AC-327-02"
+    ],
+    "src/mock-policy/__tests__/scope-scanner.test.ts": [
+      "AC-SCOPE-01",
+      "AC-SCOPE-02",
+      "AC-SCOPE-03"
+    ],
+    "src/mutation/__tests__/detect-ai-test.test.ts": [
+      "AC-CALC-01"
+    ],
+    "src/mutation/__tests__/go-mutant-runner.test.ts": [
+      "AC-MUT-005",
+      "AC-MUT-006"
+    ],
+    "src/mutation/__tests__/mutmut-runner.test.ts": [
+      "AC-MUT-007",
+      "AC-MUT-008"
+    ],
+    "src/mutation/__tests__/pitest-runner.test.ts": [
+      "AC-MUT-006",
+      "AC-MUT-007"
+    ],
+    "src/mutation/__tests__/runners-index.test.ts": [
+      "AC-MUT-010",
+      "AC-MUT-011"
+    ],
+    "src/mutation/__tests__/stryker-runner.test.ts": [
+      "AC-MUT-004",
+      "AC-MUT-006"
+    ],
+    "src/npm-package/lib/crap.js": [
+      "AC-858-03"
+    ],
+    "src/npm-package/lib/language-tools.js": [
+      "AC-689-06",
+      "AC-689-07",
+      "AC-689-09"
+    ],
+    "src/npm-package/lib/test-alignment.ts": [
+      "AC-002-02",
+      "AC-TDD-001-01",
+      "AC-TDD-001-14",
+      "AC-X-01",
+      "AC-X-999999999"
+    ],
+    "src/npm-package/lib/update-hooks.js": [
+      "AC-265-01",
+      "AC-265-02",
+      "AC-265-03",
+      "AC-265-04"
+    ],
+    "src/npm-package/plugins/claude-code/skills/sprint-flow/__tests__/sprint-flow.test.cjs": [
+      "AC-SF-001-01",
+      "AC-SF-001-02",
+      "AC-SF-001-03"
+    ],
+    "src/npm-package/plugins/dsh/skills/sprint-flow/__tests__/sprint-flow.test.cjs": [
+      "AC-SF-001-01",
+      "AC-SF-001-02",
+      "AC-SF-001-03"
+    ],
+    "src/npm-package/plugins/opencode/skills/sprint-flow/__tests__/sprint-flow.test.cjs": [
+      "AC-SF-001-01",
+      "AC-SF-001-02",
+      "AC-SF-001-03"
+    ],
+    "src/npm-package/plugins/qoder/skills/sprint-flow/__tests__/sprint-flow.test.cjs": [
+      "AC-SF-001-01",
+      "AC-SF-001-02",
+      "AC-SF-001-03"
+    ],
+    "src/npm-package/principles/config.ts": [
+      "AC-699-08",
+      "AC-699-10",
+      "AC-699-11"
+    ],
+    "src/npm-package/principles/rules/arch/dependency.ts": [
+      "AC-699-08",
+      "AC-699-09",
+      "AC-699-11",
+      "AC-699-12",
+      "AC-699-14"
+    ],
+    "src/npm-package/principles/rules/arch/naming.ts": [
+      "AC-694-05"
+    ],
+    "src/npm-package/scripts/__tests__/check-mattpocock-license.test.js": [
+      "AC-C0-01",
+      "AC-C0-02",
+      "AC-C0-03"
+    ],
+    "src/npm-package/scripts/__tests__/sync-package-content.test.js": [
+      "AC-007-01",
+      "AC-007-02",
+      "AC-007-03",
+      "AC-007-04",
+      "AC-007-05",
+      "AC-329-01",
+      "AC-329-02",
+      "AC-329-03",
+      "AC-335-01",
+      "AC-TDD-005-01",
+      "AC-TDD-005-02",
+      "AC-TDD-005-03",
+      "AC-TDD-005-04"
+    ],
+    "src/principles/__tests__/adapter-metrics.test.ts": [
+      "AC-DSH-018-01"
+    ],
+    "src/principles/__tests__/baseline.test.ts": [
+      "AC-COV-003"
+    ],
+    "src/principles/__tests__/boy-scout-integration.test.ts": [
+      "AC-59-01"
+    ],
+    "src/principles/__tests__/boy-scout-usage.test.ts": [
+      "AC-453-01"
+    ],
+    "src/principles/__tests__/boy-scout.test.ts": [
+      "AC-QG-002",
+      "AC-QG-002-01",
+      "AC-QG-002-02",
+      "AC-QG-002-03",
+      "AC-QG-002-04",
+      "AC-QG-002-05",
+      "AC-QG-002-06",
+      "AC-QG-002-07",
+      "AC-QG-002-08",
+      "AC-QG-002-09",
+      "AC-QG-002-10",
+      "AC-QG-002-11",
+      "AC-QG-005-01",
+      "AC-QG-005-02",
+      "AC-QG-005-03",
+      "AC-QG-005-04"
+    ],
+    "src/principles/__tests__/config-path-severity-overrides.test.ts": [
+      "AC-806-10"
+    ],
+    "src/principles/__tests__/god-class-srp-agreement.test.ts": [
+      "AC-678-01",
+      "AC-678-02"
+    ],
+    "src/principles/__tests__/issue-732-module-variants.test.ts": [
+      "AC-732-07",
+      "AC-732-08",
+      "AC-732-09"
+    ],
+    "src/principles/__tests__/many-exports-reexport.test.ts": [
+      "AC-CCLINT-001-01"
+    ],
+    "src/principles/adapters/__tests__/cpp.test.ts": [
+      "AC-COV-004"
+    ],
+    "src/principles/adapters/__tests__/function-body.test.ts": [
+      "AC-FNB-01",
+      "AC-FNB-02",
+      "AC-FNB-03",
+      "AC-FNB-04"
+    ],
+    "src/principles/adapters/__tests__/java.test.ts": [
+      "AC-507-04-01"
+    ],
+    "src/principles/adapters/__tests__/objectivec.test.ts": [
+      "AC-QG-001-05",
+      "AC-QG-001-06",
+      "AC-QG-001-08"
+    ],
+    "src/principles/adapters/__tests__/typescript-spread-usage.test.ts": [
+      "AC-864-01",
+      "AC-864-02",
+      "AC-864-03",
+      "AC-864-04",
+      "AC-864-05"
+    ],
+    "src/principles/adapters/__tests__/typescript.test.ts": [
+      "AC-678-03"
+    ],
+    "src/principles/config.ts": [
+      "AC-699-08",
+      "AC-699-10",
+      "AC-699-11"
+    ],
+    "src/principles/rules/__tests__/clean-code/many-exports.test.ts": [
+      "AC-174-01",
+      "AC-174-02",
+      "AC-174-03",
+      "AC-174-04"
+    ],
+    "src/principles/rules/__tests__/index.test.ts": [
+      "AC-COV-002"
+    ],
+    "src/principles/rules/__tests__/solid/lsp.test.ts": [
+      "AC-174-05",
+      "AC-174-06",
+      "AC-174-07"
+    ],
+    "src/principles/rules/arch/__tests__/naming.test.ts": [
+      "AC-727-09"
+    ],
+    "src/principles/rules/arch/dependency.ts": [
+      "AC-699-08",
+      "AC-699-09",
+      "AC-699-11",
+      "AC-699-12",
+      "AC-699-14"
+    ],
+    "src/principles/rules/arch/naming.ts": [
+      "AC-694-05"
+    ],
+    "src/rules/__tests__/index.test.ts": [
+      "AC-COV-001"
     ]
+  },
+  "_meta": {
+    "issue": "#988",
+    "policy": "shrink-only: any PR touching a frozen file must reduce that file entries in the same commit (boy-scout model)",
+    "owner": "xp-gate maintainers",
+    "review_by": "2026-12-31",
+    "frozen_at": "2026-12-17",
+    "note": "frozen when the guard corpus expanded to the repository root (#983 walkthrough R3-C3); pay-down = declare the id in specification.yaml or fix the reference",
+    "trigger": "any PR touching a frozen file must shrink that file entries in the same commit (boy-scout model); review_by expiry turns this guard red until pay-down or explicit re-dating"
   }
 }

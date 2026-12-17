@@ -277,6 +277,51 @@ specification:
           test_type: unit
 
     # ============================================================
+    # REQ-DSH-017: boy-scout 入口判据用文件 URL 比较，不用子串撞名（#453）。
+    #
+    # 编号归属（#983 走查 R2-C1/R3-C1 两次复核后的裁定）：017 自 2026-10-02
+    # 起被 src/principles/__tests__/direct-execution.test.ts 引用（#453），
+    # 2026-10-30 起 plugins/dsh 的 delphi-settings 又以另一语义复用 017，
+    # 两侧从未声明、互不知情。按先占先得归 boy-scout（更早）；delphi-settings
+    # 侧迁至 REQ-DSH-023，安装门契约另立 REQ-DSH-022，三方各归其位。
+    # ============================================================
+    - id: REQ-DSH-017
+      description: boy-scout 入口判据必须基于文件 URL（file://）比较而非
+        argv[1] 子串 includes——子串撞名不再误触发（误报方向），CI 下
+        argv[1] 不含文件名的真实调用仍能正确触发（漏报方向，#453）
+      priority: medium
+      acceptance_criteria:
+        - id: AC-DSH-017-01
+          criteria: argv[1] 含 'boy-scout' 子串但并非 boy-scout 入口时判据不
+            触发；argv[1] 不含文件名的真实调用正常触发；比较对象是文件 URL
+            而非裸路径子串
+          test_type: unit
+
+    # ============================================================
+    # REQ-DSH-023: Delphi 席位可从 DSH settings 文档配置，且与 JSON 路径
+    # 同受三席不变量约束（原 REQ-DSH-017 语义，因017按先占先得归 #453 而迁入）。
+    # ============================================================
+    - id: REQ-DSH-023
+      description: Delphi 席位必须能从 DSH settings 文档（插件配置的 delphi 段）
+        配置，且设置层与 .delphi-config.json 同受三席不变量约束——三席齐备、
+        模型两两互异、无未展开占位符——使设置页不能引入技能本身会拒绝的面板
+      priority: high
+      acceptance_criteria:
+        - id: AC-DSH-023-01
+          criteria: 插件自身 delphi 配置层存在时 seatsFromSettings 返回该层并带出
+            baseUrl、apiKey 表达式与三个席位；配置层缺席时返回 undefined，
+            .delphi-config.json 照常生效
+          test_type: unit
+        - id: AC-DSH-023-02
+          criteria: 设置层的三个席位模型两两互异，否则拒绝——与 JSON 路径的
+            三模型互异校验同一强度
+          test_type: unit
+        - id: AC-DSH-023-03
+          criteria: 设置层必须恰好三席、模型非空白、模型 id 不得含未展开占位符、
+            网关不得缺失；apiKey 保留 ${VAR} 表达式交由凭据解析，不落明文
+          test_type: unit
+
+    # ============================================================
     # REQ-DSH-018: 主包本身必须是合法的 DSH bundle。
     #
     # 背景（2026-10-27）：用户重装 xp-gate 后 delphi-review 失效。根因有两层，
@@ -321,6 +366,15 @@ specification:
         - id: AC-DSH-019
           criteria: plugins/dsh/scripts/*.cjs 中的任何脚本都不得写 stdout（console.log）；
             日志一律走 stderr，使 `npm pack --dry-run --json | jq` 能解析出体积
+          test_type: unit
+        # 三段式引用形式：contract.test.ts 按 AC-DSH-019-01 引用同一条契约，
+        # 两种 id 形态都必须在 spec 中存在，否则守卫只能靠冻结悬空来容忍它
+        # （#983 走查 R3-C2 的教训）。
+        - id: AC-DSH-019-01
+          criteria: 同 AC-DSH-019：插件打包脚本零 stdout 输出，`npm pack --json`
+            结果可被 jq 解析（三段式 id 引用时判据相同）。本条与 AC-DSH-019
+            是同一契约的两个 id 形态：编辑其一时必须同步另一条，漂移由
+            spec↔test 走查而非自动守卫发现（已知限制，R4-FC-13）
           test_type: unit
 
     # ============================================================
@@ -787,6 +841,66 @@ specification:
             不回落 ~/.config/opencode
           test_type: unit
 
+    # ============================================================
+    # REQ-DSH-021: deep-nesting 规则度量控制结构嵌套，不是花括号深度（#749）。
+    #
+    # 补录说明（#983 走查 R2 发现）：本编号自 2026-11-05 起被
+    # src/principles 两个 #749 测试引用（@test REQ-DSH-021 /
+    # @covers AC-DSH-021-01），却从未在本文件声明——而 #983 的安装门契约
+    # 一度也用了 021，两个不相干契约再次撞号（第一轮检查漏检的原因是
+    # 验证命令的输出被 head -5 截断，属「探针假阳性」家族）。本条按 #749
+    # 的原始语义补录；安装门契约改用 REQ-DSH-022。
+    # ============================================================
+    - id: REQ-DSH-021
+      description: clean-code.deep-nesting 必须度量「控制结构嵌套」而非「花括号
+        深度」——纯配置对象（嵌套对象字面量）不得与真实 if/try/for 控制流得到
+        同一分数，语义基准取 lizard -ENS 实测值（#749 构念效度修复）
+      priority: high
+      acceptance_criteria:
+        - id: AC-DSH-021-01
+          criteria: 深度嵌套的配置对象 fixture 得分与 lizard -ENS 一致（NS=1，
+            不再因花括号配平虚高到 5）；真实 if > try > for > if 控制流按
+            -ENS 基准计分（NS=4），两条路径的构念与 lizard 基准可区分
+          test_type: unit
+
+    # ============================================================
+    # REQ-DSH-022: DSH 版本声明放行已适配运行时、封死未适配未来线（#983）。
+    #
+    # 背景（2026-12-17）：DSH 0.3.0-rc.3 发布后，插件五个 @deepseek-ai/dsh*
+    # peer 上界 <0.3.0-0 且未声明 engines.dsh，evaluatePluginCompatibility
+    # 判 5 项 unmet，插件在启动时被禁用（gate-check/gate-principles/
+    # gate-arch/delphi-review 与全部 skills 在 0.3 下不可用）。
+    # 编号说明：安装门契约此前先后借用 REQ-DSH-019（prepack stdout，已声明）、
+    # REQ-DSH-017 与 REQ-DSH-021（当时均无人声明，后经四轮走查按先占先得
+    # 分别归还 #453 boy-scout 与 #749 deep-nesting，delphi-settings 侧迁 023），
+    # 属悬空+撞号，本条独立到空闲编号 022。
+    # ============================================================
+    - id: REQ-DSH-022
+      description: 插件的 DSH 版本声明必须放行实测过的运行时并封死未适配的
+        未来线——五个 @deepseek-ai/dsh* peer 上界 <0.4.0-0，同时声明
+        engines.dsh ">=0.2.0-rc.2 <0.4.0-0"（DSH 0.3 起以 engines.dsh 为准、
+        忽略 dsh* peer，两者判定必须一致），使 0.2.x/0.3.x 可用、0.4 线拒绝
+      priority: critical
+      acceptance_criteria:
+        - id: AC-DSH-022-01
+          criteria: 五个 dsh* peer 范围放行实测过的 0.2.0-rc.2 及整条 0.3 线
+            （alpha/rc 预发布与正式版），并放行 0.2.1/0.2.9 这类后续 patch、
+            拒绝 0.1.x
+          test_type: unit
+        - id: AC-DSH-022-02
+          criteria: 上界以 <0.4.0-0 哨兵封死整条 0.4 线——0.4.0-rc.1、
+            0.4.0-0、0.4.0 一律拒绝（裸 <0.4.0 会放行预发布，不合格）
+          test_type: unit
+        - id: AC-DSH-022-03
+          criteria: engines.dsh 已声明，放行 0.2.0-rc.2 与 0.3.0-rc.3、拒绝
+            0.1.x 与 0.4 线，且在边界版本（0.1.1-rc.2 / 0.2.0-rc.2 /
+            0.3.0-rc.3 / 0.4.0-0）上与全部五个 peer 逐一判定一致
+          test_type: unit
+        - id: AC-DSH-022-04
+          criteria: 手写范围比较器以真实 semver 为 oracle 校准，且校准矩阵
+            覆盖 ">=X <0.4.0-0" 形状与 0.4.x 预发布版本
+          test_type: unit
+
     - id: REQ-450
       description: 'Gate 0 的 [skip-version-check] 提示误导用户——实际 bypass 要求
         标记位于 commit message 首行开头、后接 chore:/docs:/release: 前缀、且
@@ -1233,6 +1347,26 @@ specification:
         - id: AC-WINBASH-02
           criteria: where bash 输出中的 WSL stub（System32/Sysnative/WindowsApps 下的 bash.exe）
             不产生任何 spawnSync 调用；已知 Git/MSYS 安装路径排在 PATH 发现之前
+          test_type: unit
+
+    # ============================================================
+    # REQ-DSH-016: 多模型交叉评审已在 DSH 中固化。
+    #
+    # 补录说明（#983 走查 R3-C2）：contract.test.ts 长期标注
+    # @test REQ-DSH-016 / @covers AC-DSH-016-01，但 REQ-DSH-016 从未声明，
+    # AC-DSH-016-01 也不存在（016-02..05 挂在 REQ-541 名下，属历史摆放，
+    # 本次不迁移）。本条补齐 016 家族的头与第一条判据。
+    # ============================================================
+    - id: REQ-DSH-016
+      description: delphi-review 工具必须在 DSH 中注册，且三条 Delphi 不变量
+        （恰好 3 位专家、requested_model 两两互异、>=90% 共识阈值）实现在代码里
+        而非仅存在于文档
+      priority: high
+      acceptance_criteria:
+        - id: AC-DSH-016-01
+          criteria: 插件源码注册 name 为 delphi-review 的工具并接线
+            loadDelphiConfig/runReview；三不变量在代码中可判定（3 位专家、
+            模型互异、阈值 90%），不是注释声明
           test_type: unit
 
     # ============================================================
@@ -7750,6 +7884,18 @@ specification:
         - id: AC-878-05
           criteria: findings 非数组被拒绝
           test_type: integration
+        - id: AC-878-06
+          criteria: consensus_ratio 1.0 的证据携带（可为空的）findings 台账，
+            空数组即「评审未产生条目」——1.0 断言无未决项时台账不可省略
+          test_type: unit
+        - id: AC-878-07
+          criteria: consensus_ratio < 1.0 的证据省略空 findings，不以 [] 冒充
+            「零未决」而与比例矛盾
+          test_type: unit
+        - id: AC-878-08
+          criteria: 调用方提供的 findings（任意 severity/status，1.0 上下皆然）
+            原样写入证据文件，不被改写、过滤或丢弃
+          test_type: unit
 
     # ============================================================
     # REQ-897: 每个 fixture 必须能命名它的反证提交

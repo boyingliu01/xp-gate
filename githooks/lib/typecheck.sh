@@ -119,6 +119,21 @@ _tsc_command() {
 _tsconfig_covers_test_files() {
   local shown
   shown=$(_tsc_command --noEmit --skipLibCheck --showConfig 2>/dev/null) || return 1
+  # The END verdict assumes showConfig's document carries ONE "files" array:
+  # the scan opens at that key and closes at its first `]`, and `found` stays
+  # sticky afterwards. A path containing `]` would close the range early --
+  # that misses a covered test file and falls into the "not covered" branch.
+  # That branch is safe only RELATIVE to a silent PASS: it runs the redundant
+  # extra pass, and before the pipefail fix this was exactly the mis-answer
+  # whose temp config deleted `exclude` and false-blocked on the generated
+  # mirror (see the header; walkthrough R4-FC-10 corrects an earlier comment
+  # that called this merely "safe").
+  #
+  # The pipe itself remains, and its safety rests on awk DRAINING its input
+  # before the END block runs: a future early `exit` in this awk, or a
+  # re-added `grep -q`, would put SIGPIPE/141 back under pipefail. The bats
+  # case in gate-1-tsc-test-files pins today's behaviour; change this pipeline
+  # and that case is the contract you must keep green (walkthrough R2-C3).
   printf '%s\n' "$shown" | awk '
     /^[[:space:]]*"files"[[:space:]]*:/ { inside = 1 }
     inside && /__tests__\/|\.test\.ts|\.spec\.ts/ { found = 1 }

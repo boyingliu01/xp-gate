@@ -341,13 +341,17 @@ EOF
   "include": ["src/**/*"]
 }
 EOF
-  # Long paths +2000 files push showConfig well past the 64 KiB pipe buffer:
-  # awk then BLOCKS mid-write, grep -q exits on the early match, and the blocked
-  # write takes SIGPIPE -- deterministic141. A small config lets awk dump
-  # everything into the buffer and exit 0 before grep closes, so the buggy probe
-  # passes by luck (measured: 400 short files answered 0, and the test went
-  # green for the wrong reason -- the exact false-pass this test exists to
-  # prevent).
+  # Fixture mechanics (the header above carries the why): 2000 long-named
+  # files push showConfig past the 64 KiB pipe buffer, so awk BLOCKS
+  # mid-write when grep -q exits on the early match and the blocked write
+  # takes SIGPIPE -- deterministic 141. A small config instead lets awk dump
+  # everything into the buffer and exit 0 before grep closes (measured: 400
+  # short files answered 0 and this test went green for the wrong reason --
+  # the false-pass it exists to prevent).
+  # Everything this case creates lives under $TEST_DIR (setup's mktemp -d,
+  # also this test's cwd); the suite-level teardown() runs `rm -rf "$TEST_DIR"`
+  # after EVERY test, so the 2000 files never outlive this case (walkthrough
+  # R2-C4 asked for that correlation explicitly).
   mkdir -p src/zzz-generation-directory
   local i=0
   while [ "$i" -lt 2000 ]; do
@@ -355,14 +359,32 @@ EOF
       > "src/zzz-generation-directory/module-with-a-long-name-$i.ts"
     i=$((i + 1))
   done
-  # Directly in src/ so it sorts BEFORE the zzz-gen/ subdirectory: grep -q must
-  # find its match while awk still has hundreds of lines to write, or the race
-  # passes by luck (measured: with the test file sorting last, the buggy probe
-  # answered 0 on a 400-file config and this test went green for the wrong
-  # reason -- the exact false-pass this test exists to prevent).
+  # Directly in src/ so it sorts BEFORE zzz-generation-directory/: grep -q
+  # must find its match while awk still has hundreds of lines to write, or
+  # the race passes by luck again.
   cat > src/aaa.test.ts <<'EOF'
 export const ok: number = 1;
 EOF
+
+  # Pin the ordering the determinism rests on (#983 R4-FC-09): the first
+  # *.test.ts entry must sit within the first three entries of showConfig's
+  # files array — only an EARLY match makes grep -q close the pipe while awk
+  # still has hundreds of lines to write (the SIGPIPE this case depends on).
+  # A locale/filesystem sort change that pushes the match late would flip the
+  # deterministic 141 back into the lucky pass documented above, and this
+  # assertion turns that into red instead. (The awk below stops after the
+  # first match — that is THIS probe counting one position, not the production
+  # pipeline under test; #983 R5-MN-03.)
+  local cfg ordinal
+  cfg=$(node "$REPO_NODE_MODULES/typescript/bin/tsc" --showConfig 2>/dev/null)
+  ordinal=$(printf '%s\n' "$cfg" | awk '
+    /^[[:space:]]*"files":/ { inf = 1; next }
+    inf && /\]/ { inf = 0 }
+    inf && /\.test\.ts"/ { n++; print n; found = 1; exit }
+    inf && /^[[:space:]]*"/ { n++ }
+    END { if (!found) print -1 }')
+  echo "first *.test.ts ordinal in files array: $ordinal"
+  [ "$ordinal" -ge 1 ] && [ "$ordinal" -le 3 ]
 
   run bash -c 'set -o pipefail; source "$1"; _tsconfig_covers_test_files' \
     _ "$BATS_TEST_DIRNAME/../lib/typecheck.sh"
@@ -381,5 +403,14 @@ EOF
   run bash -c 'set -o pipefail; source "$1"; _tsconfig_covers_test_files' \
     _ "$BATS_TEST_DIRNAME/../lib/typecheck.sh"
   echo "covers(excluded) status=$status output=$output"
+  [ "$status" -ne 0 ]
+
+  # Safe direction, part 2: a tsc that cannot even read the config must also
+  # answer non-zero (NOT covered -> the extra pass still runs), never 0 by
+  # accident of a captured error string (walkthrough FC-07).
+  echo '{ not valid json' > tsconfig.json
+  run bash -c 'set -o pipefail; source "$1"; _tsconfig_covers_test_files' \
+    _ "$BATS_TEST_DIRNAME/../lib/typecheck.sh"
+  echo "covers(tsc-failure) status=$status output=$output"
   [ "$status" -ne 0 ]
 }
