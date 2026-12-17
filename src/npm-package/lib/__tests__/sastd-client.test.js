@@ -374,10 +374,10 @@ describe('never greener — AC-SASTD-07: a thinner scan must not read as a clean
   const pathMod = require('node:path');
 
   const sastdDir = pathMod.resolve(__dirname, '..', '..', '..', 'sastd');
-  // A REAL registry pack and a SMALL directory. An earlier version used "p/x" and
-  // cwd: the invalid pack failed before the scan ran, so no coverage check happened
-  // and the test looked like a broken guard rather than a broken test.
-  const CONFIG = 'p/r2c-best-practices';
+  // A REAL local ruleset and a SMALL directory. Keeping the fixture local makes
+  // the coverage guard deterministic under full-suite load: the test is about the
+  // handler's coverage verdict, not about semgrep's registry downloads.
+  let CONFIG;
 
   /** Run a snippet in a python process that has sastd importable. */
   function runPython(body) {
@@ -402,6 +402,16 @@ describe('never greener — AC-SASTD-07: a thinner scan must not read as a clean
   beforeAll(() => {
     dir = fs.mkdtempSync(pathMod.join(os.tmpdir(), 'sastd-green-'));
     fs.writeFileSync(pathMod.join(dir, 't.js'), 'eval("x");\n');
+    CONFIG = pathMod.join(dir, 'rules.yml');
+    fs.writeFileSync(CONFIG, [
+      'rules:',
+      '- id: test.eval',
+      '  pattern: eval(...)',
+      '  message: fixture eval finding',
+      '  severity: ERROR',
+      '  languages: [javascript]',
+      '',
+    ].join('\n'));
   });
 
   afterAll(() => {
