@@ -124,7 +124,8 @@ async function runScenario(scenario, target) {
     // #809: Windows caps one env var at 32767 chars; over that the gate bodies
     // keep their own fallback instead of failing to spawn.
     const stagedList = changedFiles.join('\n');
-    process.env.XP_STAGED_ACM = stagedList.length <= 32767 ? stagedList : '';
+    if (stagedList.length <= 32767) process.env.XP_STAGED_ACM = stagedList;
+    else delete process.env.XP_STAGED_ACM;
   }
   let result;
   try {

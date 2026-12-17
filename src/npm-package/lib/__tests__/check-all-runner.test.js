@@ -88,6 +88,10 @@ describe('REQ-CHECK-SCENARIO pre-push change set handoff', () => {
     }
     spy.mockRestore();
     expect(seen.length).toBe(1);
+    // The value must be the pushed change list (non-empty string of paths),
+    // not merely "something other than ambient" (review MC-01).
+    expect(typeof seen[0]).toBe('string');
+    expect(seen[0]).toBeTruthy();
     expect(seen[0]).not.toBe('ambient');
     expect(process.env.XP_STAGED_ACM ?? 'ambient').toBe('ambient');
   });
