@@ -86,37 +86,34 @@ async function runScenario(scenario, target) {
   const pathArg = target || process.cwd();
   // Boy Scout policy needs the changed-file set. Stage diff first; fall back to
   // worktree-vs-HEAD so a local `check --scenario` outside a commit still works.
-  const changedFiles = (() => {
-    const { spawnSync } = require('node:child_process');
-    const run = (args) => {
-      const r = spawnSync('git', args, { cwd: pathArg, encoding: 'utf8' });
-      return r.status === 0 ? r.stdout.split('\n').filter(Boolean) : [];
-    };
-    if (scenario === 'pre-push') {
-      // pre-push judges the commits being pushed: diff against the base branch
-      // (main/master) merge-base, not the staged index (review MC-03).
-      for (const base of ['origin/main', 'origin/master', 'main', 'master']) {
-        const mb = spawnSync('git', ['merge-base', 'HEAD', base], { cwd: pathArg, encoding: 'utf8' });
-        if (mb.status === 0 && mb.stdout.trim()) {
-          return run(['diff', '--name-only', '--diff-filter=ACM', `${mb.stdout.trim()}...HEAD`]);
-        }
-      }
-      // No base branch: use the commits not yet on any remote (origin/<branch>
-      // if present), else the last commit's own diff — never the working tree,
-      // which pre-push does not judge (review MC-04).
-      const r = spawnSync('git', ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'], { cwd: pathArg, encoding: 'utf8' });
-      if (r.status === 0 && r.stdout.trim()) {
-        const nameList = run(['diff', '--name-only', '--diff-filter=ACM', `${r.stdout.trim()}...HEAD`]);
-        if (nameList.length > 0) return nameList;
-      }
-      const parent = spawnSync('git', ['rev-parse', '--verify', 'HEAD~1'], { cwd: pathArg });
-      if (parent.status === 0) return run(['diff', '--name-only', '--diff-filter=ACM', 'HEAD~1...HEAD']);
-      return run(['diff-tree', '--root', '-r', '--name-only', '--no-commit-id', 'HEAD']);
+  const { spawnSync: spRun } = require('node:child_process');
+  const gitRun = (args) => {
+    const r = spRun('git', args, { cwd: pathArg, encoding: 'utf8' });
+    return r.status === 0 ? r.stdout.split('\n').filter(Boolean) : [];
+  };
+  // Single source for the pre-push range: base-branch merge-base, else upstream,
+  // else HEAD~1, else the root commit's tree (review arch CI-02: changedFiles
+  // and the status-split lists must use the SAME range).
+  const prePushRange = (() => {
+    for (const base of ['origin/main', 'origin/master', 'main', 'master']) {
+      const mb = spRun('git', ['merge-base', 'HEAD', base], { cwd: pathArg, encoding: 'utf8' });
+      if (mb.status === 0 && mb.stdout.trim()) return { spec: `${mb.stdout.trim()}...HEAD`, kind: 'range' };
     }
-    const staged = run(['diff', '--cached', '--name-only', '--diff-filter=ACM']);
+    const up = spRun('git', ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'], { cwd: pathArg, encoding: 'utf8' });
+    if (up.status === 0 && up.stdout.trim()) return { spec: `${up.stdout.trim()}...HEAD`, kind: 'range' };
+    const parent = spRun('git', ['rev-parse', '--verify', 'HEAD~1'], { cwd: pathArg });
+    if (parent.status === 0) return { spec: 'HEAD~1...HEAD', kind: 'range' };
+    return { spec: null, kind: 'root' };
+  })();
+  const diffNames = (filter) => (prePushRange.kind === 'root'
+    ? gitRun(['diff-tree', '--root', '-r', '--name-only', '--no-commit-id', `--diff-filter=${filter}`, 'HEAD'])
+    : gitRun(['diff', '--name-only', `--diff-filter=${filter}`, prePushRange.spec]));
+  const changedFiles = (() => {
+    if (scenario === 'pre-push') return diffNames('ACM');
+    const staged = gitRun(['diff', '--cached', '--name-only', '--diff-filter=ACM']);
     if (staged.length > 0) return staged;
     // Worktree-vs-HEAD so a local `check --scenario` outside a commit still works.
-    return run(['diff', 'HEAD', '--name-only', '--diff-filter=ACM']);
+    return gitRun(['diff', 'HEAD', '--name-only', '--diff-filter=ACM']);
   })();
   // The bash gate bodies build CHANGED_FILES from git diff --cached unless
   // XP_STAGED_ACM is set. In the pre-push scenario the staged index is the
@@ -139,21 +136,10 @@ async function runScenario(scenario, target) {
     }
     // status-split lists for gates that filter by A/D/M (gate-5, gate-6):
     // derived from the same pushed range as `changedFiles` (review FC-01).
-    const { spawnSync: sp } = require('node:child_process');
-    const baseRange = (() => {
-      for (const base of ['origin/main', 'origin/master', 'main', 'master']) {
-        const mb = sp('git', ['merge-base', 'HEAD', base], { cwd: pathArg, encoding: 'utf8' });
-        if (mb.status === 0 && mb.stdout.trim()) return `${mb.stdout.trim()}...HEAD`;
-      }
-      const up = sp('git', ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'], { cwd: pathArg, encoding: 'utf8' });
-      if (up.status === 0 && up.stdout.trim()) return `${up.stdout.trim()}...HEAD`;
-      return 'HEAD~1...HEAD';
-    })();
     for (const letter of ['A', 'D', 'M']) {
-      const r = sp('git', ['diff', '--name-only', `--diff-filter=${letter}`, baseRange], { cwd: pathArg, encoding: 'utf8' });
-      const raw = r.status === 0 ? r.stdout.split('\n').filter(Boolean).join('\n') : '';
-      const val = raw.length > 32767 ? '' : raw;
-      process.env[`XP_GATE_STAGED_${letter}`] = val;
+      const raw = diffNames(letter).join('\n');
+      if (raw.length > 32767) delete process.env[`XP_GATE_STAGED_${letter}`];
+      else process.env[`XP_GATE_STAGED_${letter}`] = raw;
     }
   }
   let result;
