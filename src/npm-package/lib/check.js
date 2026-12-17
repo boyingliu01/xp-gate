@@ -143,11 +143,23 @@ async function runScenario(scenario, target) {
               // XP_GATE_PREPUSH_GATE is set (three-layer model scenario runner).
               const { spawnSync } = require('node:child_process');
               const hook = path.join(pathArg, 'githooks', 'pre-push');
+              // Give the hook a real ref line: with empty stdin PUSHED_FILES stays
+              // empty and context-bound gates stand down (exit 0), which the
+              // adapter would read as clean (review CI-02). A new-branch line
+              // (remote sha zero) makes the hook compare HEAD against the base
+              // branch, the same set a real push of this branch computes.
+              const { execFileSync } = require('node:child_process');
+              const headSha = (() => {
+                try { return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: pathArg, encoding: 'utf8' }).trim(); } catch { return ''; }
+              })();
+              const refLine = headSha
+                ? `refs/heads/${(() => { try { return execFileSync('git', ['branch', '--show-current'], { cwd: pathArg, encoding: 'utf8' }).trim() || 'sprint'; } catch { return 'sprint'; } })()} ${headSha} refs/heads/${(() => { try { return execFileSync('git', ['branch', '--show-current'], { cwd: pathArg, encoding: 'utf8' }).trim() || 'sprint'; } catch { return 'sprint'; } })()} ${'0'.repeat(40)}\n`
+                : '';
               const ret = spawnSync('bash', [hook], {
                 cwd: pathArg,
                 stdio: 'inherit',
                 env: { ...process.env, XP_GATE_PREPUSH_GATE: String(gate.id) },
-                input: '',
+                input: refLine,
               });
               return ret.status === null ? 2 : ret.status;
             }
@@ -623,17 +635,20 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
       else process.env.XP_GATE_SHARED_RESULTS = previousSharedMap;
     }
     const duration = Date.now() - t0;
+    // The result's check id MUST be the catalog key the orchestrator planned
+    // (`checkId`), not the gate id: validateCheckResult enforces equality and a
+    // mismatch silently drops the gate from the tally (review CI-01).
     let result;
     if (code === GATE_NOT_RUN) {
-      result = { check: String(gate.id), mode, status: 'not_applicable', errors: 0, warnings: 0, findings: [], duration_ms: duration, detail: 'gate returned NOT_RUN' };
+      result = { check: checkId, mode, status: 'not_applicable', errors: 0, warnings: 0, findings: [], duration_ms: duration, detail: 'gate returned NOT_RUN' };
     } else if (code === 0) {
-      result = { check: String(gate.id), mode, status: 'clean', errors: 0, warnings: 0, findings: [], duration_ms: duration, detail: 'gate passed' };
+      result = { check: checkId, mode, status: 'clean', errors: 0, warnings: 0, findings: [], duration_ms: duration, detail: 'gate passed' };
     } else if (code === 3) {
-      result = { check: String(gate.id), mode, status: 'findings', errors: 0, warnings: 1, findings: [{ file: `.xp-gate/result/${gate.id}`, severity: 'warning', message: 'gate reported WARN (exit 3)' }], duration_ms: duration, detail: 'gate warned' };
+      result = { check: checkId, mode, status: 'findings', errors: 0, warnings: 1, findings: [{ file: `.xp-gate/result/${gate.id}`, severity: 'warning', message: 'gate reported WARN (exit 3)' }], duration_ms: duration, detail: 'gate warned' };
     } else if (code === 1) {
-      result = { check: String(gate.id), mode, status: 'findings', errors: 1, warnings: 0, findings: [{ file: `.xp-gate/result/${gate.id}`, severity: 'error', message: 'gate reported failure (exit 1)' }], duration_ms: duration, detail: 'gate failed' };
+      result = { check: checkId, mode, status: 'findings', errors: 1, warnings: 0, findings: [{ file: `.xp-gate/result/${gate.id}`, severity: 'error', message: 'gate reported failure (exit 1)' }], duration_ms: duration, detail: 'gate failed' };
     } else {
-      result = { check: String(gate.id), mode, status: 'error', errors: 0, warnings: 0, findings: [], duration_ms: duration, detail: `gate exited with code ${code}` };
+      result = { check: checkId, mode, status: 'error', errors: 0, warnings: 0, findings: [], duration_ms: duration, detail: `gate exited with code ${code}` };
     }
     validateCheckResult(result);
     return result;
@@ -643,7 +658,8 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
 
   const codes = [];
   for (const gate of executed) {
-    const result = execution.results[`${gate.id}/full`];
+    const key = checkIdForGate(gate.id);
+    const result = execution.results[`${key}/full`];
     if (!result) continue;
     if (result.status === 'clean') codes.push(0);
     else if (result.status === 'not_applicable') codes.push(GATE_NOT_RUN);

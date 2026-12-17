@@ -340,13 +340,13 @@ _pp_gate_selected() {
 # a different single gate was selected. Keeps the report honest for the rest of
 # the hook (every gate block still sees its status variable defined).
 if [ -n "$_PP_SCENARIO_GATE" ]; then
-  _pp_gate_selected M  || GATE_M_STATUS="SKIP"
+  _pp_gate_selected M  || { GATE_M_STATUS="SKIP"; GATE_M_SKIP_REASON="not_selected"; }
   _pp_gate_selected ML || { GATE_ML_STATUS="SKIP"; GATE_ML_SKIP_REASON="not_selected"; }
-  _pp_gate_selected UI || GATE_UI_STATUS="SKIP"
+  _pp_gate_selected UI || { GATE_UI_STATUS="SKIP"; GATE_UI_SKIP_REASON="not_selected"; }
   _pp_gate_selected MW || { GATE_DELPHI_STATUS="SKIP"; GATE_DELPHI_SKIP_REASON="not_selected"; }
   _pp_gate_selected S  || { GATE_S_STATUS="SKIP"; GATE_S_SKIP_REASON="not_selected"; }
   _pp_gate_selected MP || { GATE_MP_STATUS="SKIP"; GATE_MP_SKIP_REASON="not_selected"; }
-  _pp_gate_selected T  || GATE_T_STATUS="SKIP"
+  _pp_gate_selected T  || { GATE_T_STATUS="SKIP"; GATE_T_REASON="not_selected"; }
 fi
 
 # Get files being pushed in this push operation
