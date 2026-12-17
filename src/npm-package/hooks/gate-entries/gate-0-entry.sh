@@ -135,7 +135,7 @@ if [ -z "${XP_STAGED_ACM:-}" ]; then
   export_staged_acm_cache "$STAGED_FILES"
 else
   STAGED_FILES="$XP_STAGED_ACM"
-  export XP_STAGED_ACM
+  export_staged_acm_cache "$STAGED_FILES"
 fi
 
 if [ "$is_protected" = "true" ]; then
