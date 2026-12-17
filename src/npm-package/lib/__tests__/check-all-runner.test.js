@@ -144,4 +144,30 @@ describe('REQ-CHECK-SCENARIO pre-push change set handoff', () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it('runScenario clears ambient XP_STAGED_ACM for non-pre-push scenarios and restores it (review CI-02)', async () => {
+    const scenario = require('../check-scenario.js');
+    const seen = [];
+    const spy = vi.spyOn(scenario, 'runCheckScenario').mockImplementation(async () => {
+      seen.push(process.env.XP_STAGED_ACM);
+      return { results: {}, invocations: {}, policy: { gates: {}, failures: [] }, exitCode: 0, gating: true, gates: {}, failures: [] };
+    });
+    const prev = process.env.XP_STAGED_ACM;
+    process.env.XP_STAGED_ACM = 'stale-ambient';
+    let afterRun;
+    try {
+      await checkModule.runScenario('pre-commit', '.');
+      // Assert the restore BEFORE this test's own finally undoes the setup.
+      afterRun = process.env.XP_STAGED_ACM;
+    } finally {
+      if (prev === undefined) delete process.env.XP_STAGED_ACM; else process.env.XP_STAGED_ACM = prev;
+      spy.mockRestore();
+    }
+    // Non-pre-push judges the staged index: the stale ambient value must not be
+    // visible to gate bodies during the run, and must be restored afterwards
+    // (review CI-02: deletion path needs a test).
+    expect(seen.length).toBe(1);
+    expect(seen[0]).toBeUndefined();
+    expect(afterRun).toBe('stale-ambient');
+  });
 });
