@@ -130,7 +130,10 @@ has_changelog_change=false
 # behaviour difference. Assign it before anything can branch.
 # When a caller supplies the change set (scenario runner or a fixture), keep
 # it; otherwise derive from the staged index.
-if [ -z "${XP_STAGED_ACM:-}" ]; then
+# Unset => derive from the staged index. Set (even empty) => the caller
+# supplied the list; an empty list means "no changes", the same semantics as
+# gate_staged_filtered / gate5_staged_acm (review MC-03).
+if [ -z "${XP_STAGED_ACM+x}" ]; then
   STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACM)
   export_staged_acm_cache "$STAGED_FILES"
 else
