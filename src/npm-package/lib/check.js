@@ -122,6 +122,12 @@ async function runScenario(scenario, target) {
   const previousStagedAcm = process.env.XP_STAGED_ACM;
   const previousScenarioRun = process.env.XP_GATE_SCENARIO_RUN;
   process.env.XP_GATE_SCENARIO_RUN = '1';
+  if (scenario !== 'pre-push') {
+    // The scenario marker lets gate bodies trust XP_STAGED_ACM; in a scenario
+    // that does NOT supply it (pre-commit/all) a stale shell value must not
+    // leak through, so clear it here (review MC-01).
+    delete process.env.XP_STAGED_ACM;
+  }
   if (scenario === 'pre-push') {
     // #809: Windows caps one env var at 32767 chars; only there do we drop the
     // handoff (the gate bodies fall back to their own computation). On Linux/
