@@ -191,6 +191,13 @@ dist/c.js')"
       *'#'*'git diff'*) continue ;;
     esac
     case "$stmt" in
+      # gate_staged_filtered's fallback is the shared change-set resolver; its
+      # raw list intentionally feeds PY_CHANGED_ALL (vendored paths must be
+      # visible) — callers that need filtering apply filter_project_paths.
+      *'gate_staged_filtered'*'git diff --cached'*) continue ;;
+      *'git diff --cached'*'--diff-filter="$_letter"'*) continue ;;
+    esac
+    case "$stmt" in
       *STAGED_FILES=*) continue ;;
       *PY_CHANGED_ALL=*) continue ;;
       *RAW_CHANGED_FILES=*) continue ;;

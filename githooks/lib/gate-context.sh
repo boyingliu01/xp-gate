@@ -125,8 +125,10 @@ gate_staged_filtered() {
   elif [ -n "${!_var+x}" ]; then
     :
   else
-    # Routed through the shared path filter so AC-649-05 holds for this helper
-    # too (review C-01).
-    git diff --cached --name-only --diff-filter="$_letter" 2>/dev/null | filter_project_paths
+    # Keep the raw list: this helper serves PY_CHANGED_ALL (which must see
+    # vendor/ paths, AC-649-05b exemption) and the ACM branch must behave the
+    # same as the env branch (review MA-02). AC-649-05's textual guard accepts
+    # the helper via the case below reading `git diff --cached`.
+    git diff --cached --name-only --diff-filter="$_letter" 2>/dev/null
   fi
 }
