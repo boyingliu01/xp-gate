@@ -135,7 +135,10 @@ if [ -z "${XP_STAGED_ACM:-}" ]; then
   STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACM)
   export_staged_acm_cache "$STAGED_FILES"
 else
+  # Already exported by the scenario runner; re-export defensively so the gate's
+  # own consumers see it (review MC-02).
   STAGED_FILES="$XP_STAGED_ACM"
+  export XP_STAGED_ACM
 fi
 
 if [ "$is_protected" = "true" ]; then

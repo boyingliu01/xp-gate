@@ -60,7 +60,7 @@ run_declared() {
     gate13_reason() { :; }
     gate13_classify_changed() { printf ""; }
     CHANGED_FILES="src/a.ts"
-    compiler_check_command() { printf "mytsc-wrapper --noEmit"; }
+    compiler_check_command() { printf "mytsc-wrapper-$$ --noEmit"; }
     source "$2" >/dev/null 2>&1 || exit 1
     gate13_run_declared_checks
   ' _ "$WORK" "$REPO/githooks/gate-13-compiler-strictness.sh"
