@@ -128,8 +128,15 @@ has_changelog_change=false
 #   - Gate 0's own hint fired as though nothing were staged.
 # A cache that is only warm on some branches is not a cache, it is a branch-wide
 # behaviour difference. Assign it before anything can branch.
-STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACM)
-export_staged_acm_cache "$STAGED_FILES"
+# When the scenario runner supplies the change set (pre-push: pushed commits,
+# not the staged index), keep it: this is a cache of the staged list only for
+# the default hook path (review FC-01). Unset here means "derive from index".
+if [ -z "${XP_STAGED_ACM:-}" ]; then
+  STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACM)
+  export_staged_acm_cache "$STAGED_FILES"
+else
+  STAGED_FILES="$XP_STAGED_ACM"
+fi
 
 if [ "$is_protected" = "true" ]; then
   # Env var bypass: SKIP_VERSION_CHECK=1 skips Gate 0 entirely

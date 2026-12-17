@@ -121,10 +121,12 @@ async function runScenario(scenario, target) {
   // through that documented env for every gate body call (review CI-02).
   const previousStagedAcm = process.env.XP_STAGED_ACM;
   if (scenario === 'pre-push') {
-    // #809: Windows caps one env var at 32767 chars; over that the gate bodies
-    // keep their own fallback instead of failing to spawn.
+    // #809: Windows caps one env var at 32767 chars; only there do we drop the
+    // handoff (the gate bodies fall back to their own computation). On Linux/
+    // macOS the value is kept regardless of size (review FC-03).
     const stagedList = changedFiles.join('\n');
-    if (stagedList.length <= 32767) process.env.XP_STAGED_ACM = stagedList;
+    const tooLong = process.platform === 'win32' && stagedList.length > 32767;
+    if (!tooLong) process.env.XP_STAGED_ACM = stagedList;
     else delete process.env.XP_STAGED_ACM;
   }
   let result;
