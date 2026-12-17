@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.41.147.0] - 2026-12-18
+
+- #983 正式发布：DSH 0.3 兼容变更落地（0.41.146 因发布流水线抢先于本 PR 合并，该版本仍带 `<0.3.0-0` peer 上界，无法在 0.3 下加载）。
+- 修复 BATS `gate-availability-matrix` 夹具在 CI runner 上依赖 `npx tsx` 网络安装导致的假失败（shard 3 于 main 与本 PR 同样变红）：`link_principles_checker` 现在把仓库自身的 `node_modules/tsx` 链接进夹具，离线空缓存下 8/8 通过。
+- 合并 origin/main（gate-12 单次 git 调用优化等）。
+
 ## [0.41.146.0] - 2026-12-17
 
 - #983：DSH 0.3 兼容——五个 `@deepseek-ai/dsh*` peer 上界从 `<0.3.0-0` 放宽到 `<0.4.0-0`，并新增 `engines.dsh: ">=0.2.0-rc.2 <0.4.0-0"`（0.3 起 DSH 以它为准、忽略 peer），插件在 0.3.0-rc.3 下不再被启动兼容性检查禁用；0.4 线仍封死。
