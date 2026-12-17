@@ -144,7 +144,7 @@ if [ -f ".gitleaks.toml" ]; then
     unset _g8_np_dir _g8_np
   fi
   if declare -F to_native_path >/dev/null 2>&1; then
-    GITLEAKS_CONFIG="--config=$(to_native_path "$(pwd)/.gitleaks.toml")"
+    GITLEAKS_CONFIG="--config=$(NATIVE_PATH_CONSUMER="$(command -v gitleaks || echo gitleaks)" to_native_path "$(pwd)/.gitleaks.toml")"
   elif command -v cygpath >/dev/null 2>&1; then
     GITLEAKS_CONFIG="--config=$(cygpath -w "$(pwd)/.gitleaks.toml")"
   elif command -v wslpath >/dev/null 2>&1; then

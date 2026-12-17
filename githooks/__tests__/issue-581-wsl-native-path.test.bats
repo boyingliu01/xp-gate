@@ -247,6 +247,65 @@ STUB
   }
 }
 
+
+
+@test "AC-615-03: shebang consumer resolves to Linux interpreter and keeps POSIX path" {
+  local stub="$BATS_TEST_TMPDIR/tools"
+  local marker="$BATS_TEST_TMPDIR/converter-called"
+  mkdir -p "$stub"
+  cat > "$stub/wslpath" <<STUB
+#!/bin/bash
+: > '$marker'
+printf '\\\\wsl.localhost\Ubuntu\home\u\rules.yml\n'
+STUB
+  chmod +x "$stub/wslpath"
+  cat > "$BATS_TEST_TMPDIR/semgrep-linux" <<'SH'
+#!/usr/bin/env bash
+exit 0
+SH
+  chmod +x "$BATS_TEST_TMPDIR/semgrep-linux"
+
+  run bash -c "
+    set -u
+    export WSL_DISTRO_NAME=Ubuntu
+    export NATIVE_PATH_CONSUMER='$BATS_TEST_TMPDIR/semgrep-linux'
+    PATH='$stub:'"\$PATH"
+    export PATH
+    source '$LIB' || exit 70
+    to_native_path /home/u/.cache/rules.yml
+  "
+  [ "$status" -eq 0 ]
+  [ "$output" = '/home/u/.cache/rules.yml' ]
+  [ ! -e "$marker" ]
+}
+
+@test "AC-615-03: shebang consumer whose interpreter is PE converts to a native path" {
+  local stub="$BATS_TEST_TMPDIR/tools"
+  mkdir -p "$stub"
+  cat > "$stub/wslpath" <<'STUB'
+#!/bin/bash
+printf 'WINDOWS\%s' "$2"
+STUB
+  chmod +x "$stub/wslpath"
+  printf 'MZ\000\000' > "$BATS_TEST_TMPDIR/python.exe"
+  cat > "$BATS_TEST_TMPDIR/semgrep-win" <<SH
+#!$BATS_TEST_TMPDIR/python.exe
+SH
+  chmod +x "$BATS_TEST_TMPDIR/semgrep-win"
+
+  run bash -c "
+    set -u
+    export WSL_DISTRO_NAME=Ubuntu
+    export NATIVE_PATH_CONSUMER='$BATS_TEST_TMPDIR/semgrep-win'
+    PATH='$stub:'"\$PATH"
+    export PATH
+    source '$LIB' || exit 70
+    to_native_path /home/u/rules.yml
+  "
+  [ "$status" -eq 0 ]
+  [[ "$output" == WINDOWS* ]]
+}
+
 @test "AC-615-03: the library is syntactically valid and mirrors cleanly" {
   run bash -n "$LIB"
   [ "$status" -eq 0 ] || { echo "syntax error: $output"; return 1; }
