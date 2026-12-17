@@ -140,6 +140,24 @@ run_isolated_pre_commit() {
   HOME="$TEST_DIR/home" PATH="$shadow:$JAVA_GATE_BASE_PATH" run ./pre-commit
 }
 
+# The Java adapter fixtures are about Gate 1 engine selection. Keep Gate 9's
+# Maven build-integrity probe deterministic: a real Maven invocation may need
+# to download plugins and can hit network/registry limits in CI.
+make_mvn_compile_stub() {
+  mkdir -p "$TEST_DIR/mvn-bin"
+  cat > "$TEST_DIR/mvn-bin/mvn" <<'EOF'
+#!/usr/bin/env bash
+if [ "${1:-}" = "-version" ] || [ "${1:-}" = "--version" ]; then
+  echo 'Apache Maven 3.9.16'
+  exit 0
+fi
+exit 0
+EOF
+  chmod +x "$TEST_DIR/mvn-bin/mvn"
+  PATH="$TEST_DIR/mvn-bin:$JAVA_GATE_BASE_PATH"
+  export PATH
+}
+
 # -----------------------------------------------------------------------------
 # Test: Java project detected when pom.xml exists
 # -----------------------------------------------------------------------------
@@ -239,6 +257,7 @@ EOF
 # are installed, so the case is no longer a lottery on the runner's toolset.
 # -----------------------------------------------------------------------------
 @test "Maven Java project gets a Java static-analysis verdict" {
+  make_mvn_compile_stub
   cat > pom.xml << 'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
@@ -288,6 +307,7 @@ EOF
 }
 
 @test "Maven Java project with a lint engine configured still reaches the adapter" {
+  make_mvn_compile_stub
   # A pom.xml naming Maven lint plugins must not break, or short-circuit, the
   # adapter's own engine selection.
   cat > pom.xml << 'EOF'
