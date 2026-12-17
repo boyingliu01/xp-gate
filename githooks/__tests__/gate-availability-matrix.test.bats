@@ -55,9 +55,20 @@ teardown() {
 link_principles_checker() {
   ln -s "$REPO_ROOT/src" "$WORK/src" 2>/dev/null \
     || cp -r "$REPO_ROOT/src" "$WORK/src" || return 1
+  # Wire the repo's OWN tsx into the fixture. gate-4's run_tsx prefers
+  # $PROJECT_ROOT/node_modules/tsx (here: the fixture) and only falls back to
+  # `npx tsx`, which needs a working network install. The tests already
+  # pre-condition on the repo having tsx; without this link the fixture
+  # silently depended on the runner's npx cache — measured failing on CI
+  # (shard 3: partial `_npx/.../.bin/tsx` install, main fe990fa4 and PR #991
+  # alike) while the same suite passed locally.
+  mkdir -p "$WORK/node_modules"
+  ln -s "$REPO_ROOT/node_modules/tsx" "$WORK/node_modules/tsx" 2>/dev/null \
+    || cp -r "$REPO_ROOT/node_modules/tsx" "$WORK/node_modules/tsx" || return 1
   # The link must not become part of the change set being inspected.
   printf 'src/\n' >> "$WORK/.git/info/exclude"
   printf 'tsconfig.json\n' >> "$WORK/.git/info/exclude"
+  printf 'node_modules/\n' >> "$WORK/.git/info/exclude"
 }
 
 # Run a gate exactly the way pre-commit does: newline-separated CHANGED_FILES,
