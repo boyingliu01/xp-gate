@@ -10427,6 +10427,10 @@ specification:
         `pre-push` 缺配置时从仓库/全局/默认加载；Boy Scout 基线在运行任何检查
         之前解析（缺失或非法 → GatePolicyError 并且 runner 不被调用）；缺
         changedFiles 同样在运行前失败；结果汇总返回 exitCode/gating/gates/failures。
+        pre-push 场景把推送变更集经 XP_STAGED_ACM（ACM 列表）与 XP_GATE_STAGED_A/D/M
+        （新增/删除/修改列表）交给 bash 门禁体；超过 32767 字符或清单为空时整套
+        handoff 一并撤回并告警，门禁体统一回落到暂存区判断（单一集合）；
+        pre-push 钩子子进程不继承这些变量（钩子自行从 stdin ref 计算 PUSHED_FILES）。
       priority: high
       acceptance_criteria:
         - id: AC-CHECKSCENARIO-01
