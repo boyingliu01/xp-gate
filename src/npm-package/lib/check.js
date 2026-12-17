@@ -136,24 +136,34 @@ async function runScenario(scenario, target) {
     // handoff and warn (review FC-02).
     const stagedList = changedFiles.join('\n');
     const tooLong = stagedList.length > 32767;
-    if (!tooLong && stagedList.length > 0) process.env.XP_STAGED_ACM = stagedList;
-    else {
+    if (tooLong) {
+      // Over the env cap: degrade as a whole (status lists below are dropped
+      // too), and say so.
       delete process.env.XP_STAGED_ACM;
-      if (tooLong) console.error('[xp-gate check --scenario pre-push] change list exceeds the Windows 32767-char env limit; gate bodies fall back to the staged index (degraded)');
+      console.error('[xp-gate check --scenario pre-push] change list exceeds the Windows 32767-char env limit; gate bodies fall back to the staged index (degraded)');
+    } else {
+      // Includes the empty list: set-but-empty means "explicitly no pushed
+      // changes" — NOT a fallback to the staged index (review FC-03).
+      process.env.XP_STAGED_ACM = stagedList;
     }
     // status-split lists for gates that filter by A/D/M (gate-5, gate-6):
     // derived from the same pushed range as `changedFiles` (review FC-01).
     // When the ACM handoff was dropped (degraded), the status lists are dropped
     // too: gate bodies must judge ONE set — the staged fallback — not a mix of
     // pushed A/D/M lists and staged ACM (review MA-03).
-    for (const letter of ['A', 'D', 'M']) {
-      if (tooLong || changedFiles.length === 0) { delete process.env[`XP_GATE_STAGED_${letter}`]; continue; }
-      const raw = diffNames(letter).join('\n');
-      if (raw.length > 32767) {
-        delete process.env[`XP_GATE_STAGED_${letter}`];
-        console.error(`[xp-gate check --scenario pre-push] status list ${letter} exceeds the 32767-char env limit; gate bodies fall back to the staged index (degraded)`);
-      } else {
-        process.env[`XP_GATE_STAGED_${letter}`] = raw;
+    if (tooLong) {
+      // ACM handoff degraded: drop the status lists too so gate bodies judge a
+      // single set (the staged fallback), never a mix (review MA-03).
+      for (const letter of ['A', 'D', 'M']) delete process.env[`XP_GATE_STAGED_${letter}`];
+    } else {
+      for (const letter of ['A', 'D', 'M']) {
+        const raw = diffNames(letter).join('\n');
+        if (raw.length > 32767) {
+          delete process.env[`XP_GATE_STAGED_${letter}`];
+          console.error(`[xp-gate check --scenario pre-push] status list ${letter} exceeds the 32767-char env limit; gate bodies fall back to the staged index (degraded)`);
+        } else {
+          process.env[`XP_GATE_STAGED_${letter}`] = raw;
+        }
       }
     }
   }

@@ -911,7 +911,10 @@ else
       _g6_ctx=""
       for _c in "$(dirname "${BASH_SOURCE[0]}")/../../githooks/lib/gate-context.sh" \
                 "$(dirname "${BASH_SOURCE[0]}")/../../../githooks/lib/gate-context.sh" \
-                "$(dirname "${BASH_SOURCE[0]}")/../../lib/gate-context.sh"; do
+                "$(dirname "${BASH_SOURCE[0]}")/../../lib/gate-context.sh" \
+                "$(dirname "${BASH_SOURCE[0]}")/../lib/gate-context.sh" \
+                "$(dirname "${BASH_SOURCE[0]}")/../../../hooks/lib/gate-context.sh" \
+                "$(dirname "${BASH_SOURCE[0]}")/../../hooks/lib/gate-context.sh"; do
         [ -f "$_c" ] && { _g6_ctx="$_c"; break; }
       done
       if [ -n "$_g6_ctx" ]; then . "$_g6_ctx" 2>/dev/null || true; fi

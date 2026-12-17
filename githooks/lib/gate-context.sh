@@ -61,6 +61,9 @@ DASHBOARD_PATH_FILTER='^dashboard/'
 # Caller-supplied XP_STAGED_ACM wins; otherwise the staged index. Kept as one
 # literal assignment line so the scan-scope guard keeps matching it (AC-649-04).
 RAW_CHANGED_FILES="${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM)}"
+# Set-but-empty XP_STAGED_ACM means the caller explicitly supplied "no
+# changes" (scenario semantics); the :- fallback above only fires when unset.
+if [ -n "${XP_STAGED_ACM+x}" ] && [ -z "${XP_STAGED_ACM}" ]; then RAW_CHANGED_FILES=""; fi
 
 # Dependencies and build output are not project code (#649).
 #
