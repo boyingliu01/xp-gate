@@ -120,7 +120,12 @@ async function runScenario(scenario, target) {
   // WRONG set (the pushed commits are), so hand the scenario's own change set
   // through that documented env for every gate body call (review CI-02).
   const previousStagedAcm = process.env.XP_STAGED_ACM;
-  if (scenario === 'pre-push') process.env.XP_STAGED_ACM = changedFiles.join('\n');
+  if (scenario === 'pre-push') {
+    // #809: Windows caps one env var at 32767 chars; over that the gate bodies
+    // keep their own fallback instead of failing to spawn.
+    const stagedList = changedFiles.join('\n');
+    process.env.XP_STAGED_ACM = stagedList.length <= 32767 ? stagedList : '';
+  }
   let result;
   try {
     result = await runCheckScenario({
