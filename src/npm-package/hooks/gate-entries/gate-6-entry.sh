@@ -904,38 +904,8 @@ else
     # filter_project_paths also removes dependencies and build output (#649):
     # a staged node_modules/ or dist/ file is not budgetable project code, and
     # entering it in the Boy Scout baseline would budget a path nobody edits.
-    if ! declare -F gate_staged_filtered >/dev/null 2>&1; then
-      # gate-context.sh is normally preloaded by pre-commit / the entry runner;
-      # in standalone entry invocations resolve it from the repo root (or the
-      # npm mirror layout) before giving up with an honest empty list.
-      _g6_ctx=""
-      for _c in "$(dirname "${BASH_SOURCE[0]}")/../../githooks/lib/gate-context.sh" \
-                "$(dirname "${BASH_SOURCE[0]}")/../../../githooks/lib/gate-context.sh" \
-                "$(dirname "${BASH_SOURCE[0]}")/../../lib/gate-context.sh" \
-                "$(dirname "${BASH_SOURCE[0]}")/../lib/gate-context.sh" \
-                "$(dirname "${BASH_SOURCE[0]}")/../../../hooks/lib/gate-context.sh" \
-                "$(dirname "${BASH_SOURCE[0]}")/../../hooks/lib/gate-context.sh"; do
-        [ -f "$_c" ] && { _g6_ctx="$_c"; break; }
-      done
-      if [ -n "$_g6_ctx" ]; then . "$_g6_ctx" 2>/dev/null || true; fi
-      if ! declare -F gate_staged_filtered >/dev/null 2>&1; then
-        echo "⚠️  gate-6: gate-context.sh not found — change lists fall back to inline rule" >&2
-        # Same empty-vs-unset / scenario rule as gate-context.sh (review MC-01).
-        gate_staged_filtered() {
-          local _letter="$1" _var="XP_GATE_STAGED_$1"
-          [ "$_letter" = "ACM" ] && _var="XP_STAGED_ACM"
-          if [ -n "${!_var:-}" ]; then
-            printf '%s\n' "${!_var}"
-          elif [ -n "${!_var+x}" ]; then
-            :
-          else
-            git diff --cached --name-only --diff-filter="$_letter" 2>/dev/null
-          fi
-        }
-      fi
-    fi
-    NEW_FILES=$(gate_staged_filtered A | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | grep -Ev "$CORPUS_EXCLUDE" | tr '\n' ' ')
-    MODIFIED_FILES=$(gate_staged_filtered M | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | grep -Ev "$CORPUS_EXCLUDE" | tr '\n' ' ')
+    NEW_FILES=$(git diff --cached --name-only --diff-filter=A | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | grep -Ev "$CORPUS_EXCLUDE" | tr '\n' ' ')
+    MODIFIED_FILES=$(git diff --cached --name-only --diff-filter=M | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | grep -Ev "$CORPUS_EXCLUDE" | tr '\n' ' ')
     
     if [ -z "$NEW_FILES" ] && [ -z "$MODIFIED_FILES" ]; then
       echo "     ✅ No new or modified files to check."

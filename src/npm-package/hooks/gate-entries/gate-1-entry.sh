@@ -157,16 +157,8 @@ else
   # space-separated lists, and after the gate-9 short-circuit anchored the same
   # pattern on `$` alone, a change set of "a.ts b.ts" read as "no TypeScript
   # here". Both spellings are now matched.
-  # Three-layer scenario selector: a scenario entry may ask for ONE sub-check of
-  # gate-1 (`eslint` or `tsc`) so the orchestrator can schedule the tool-level
-  # checks independently (pre-commit lists eslint and tsc separately). Unset
-  # keeps the full legacy gate-1 behaviour. A value other than the two known
-  # sub-checks runs everything (never a silent skip).
-  _G1_SELECT="${XP_GATE_GATE1_CHECK:-}"
   TS_CHECK_EXIT=0
-  if [ "$_G1_SELECT" = "eslint" ]; then
-    : # eslint-only run: the type check is a separate tool-level check in the scenario
-  elif ! printf '%s\n' "${CHANGED_FILES:-}" | grep -qE '\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)($|[[:space:],;])|(^|[/[:space:]])tsconfig[^/[:space:]]*\.json($|[[:space:],;])|(^|[/[:space:]])package\.json($|[[:space:],;])'; then
+  if ! printf '%s\n' "${CHANGED_FILES:-}" | grep -qE '\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)($|[[:space:],;])|(^|[/[:space:]])tsconfig[^/[:space:]]*\.json($|[[:space:],;])|(^|[/[:space:]])package\.json($|[[:space:],;])'; then
     echo "   ℹ️  No TypeScript/JavaScript file in this change set - type check not needed."
     xp_gate_detail_append GATE_1_DETAIL "typescript: no TS/JS file in change set"
   elif [ "$TS_PROJECT_DIR" != "." ]; then
@@ -192,9 +184,7 @@ else
   fi
     
     # Run ESLint linting if config exists (root or TS project subdirectory)
-    if [ "${XP_GATE_GATE1_CHECK:-}" = "tsc" ]; then
-      echo "   ℹ️  Gate 1 selector=tsc — ESLint arm is a separate tool-level check in this scenario."
-    elif [ -f "$TS_PROJECT_DIR/.eslintrc.json" ] || [ -f "$TS_PROJECT_DIR/.eslintrc.js" ] || [ -f "$TS_PROJECT_DIR/.eslintrc.cjs" ] || [ -f "$TS_PROJECT_DIR/eslint.config.js" ]; then
+    if [ -f "$TS_PROJECT_DIR/.eslintrc.json" ] || [ -f "$TS_PROJECT_DIR/.eslintrc.js" ] || [ -f "$TS_PROJECT_DIR/.eslintrc.cjs" ] || [ -f "$TS_PROJECT_DIR/eslint.config.js" ]; then
       echo "Running ESLint linting..."
       # Filter to only TS/JS files - ESLint config ignores non-matching files
       # #973: .mjs/.cjs are linted by ESLint too; without them an ESM project's
@@ -211,24 +201,6 @@ else
           ESLINT_OUTPUT=$(run_node_bin eslint eslint/bin/eslint.js $ESLINT_FILES -f json --no-warn-ignored 2>&1)
         fi
         ESLINT_EXIT=$?
-        # Scenario findings export: when the orchestrator names a findings file,
-        # record the real eslint findings (file/line/severity/message) so the
-        # gate-policy layer can apply Boy Scout per changed file instead of a
-        # synthetic placeholder.
-        if [ -n "${XP_GATE_FINDINGS_FILE:-}" ] && [ -n "${ESLINT_OUTPUT:-}" ] && command -v node >/dev/null 2>&1; then
-          printf '%s' "$ESLINT_OUTPUT" | node -e '
-            const fs=require("fs");
-            try {
-              const d=JSON.parse(fs.readFileSync(0,"utf8"));
-              const out=[];
-              for (const f of d) for (const m of (f.messages||[])) {
-                out.push({file:f.filePath, line: Math.max(1, m.line||1), column: Math.max(1, m.column||1),
-                  severity: m.severity===2?"error":"warning", rule: m.ruleId||"eslint", message: m.message||""});
-              }
-              fs.writeFileSync(process.argv[1], JSON.stringify(out));
-            } catch { /* non-JSON eslint output: leave no findings file */ }
-          ' "$XP_GATE_FINDINGS_FILE" 2>/dev/null || true
-        fi
         if [ "$ESLINT_EXIT" -ne 0 ]; then
           if [ -f ".xp-gate/lint-baseline.json" ] && command -v node &> /dev/null; then
             # Compare against lint baseline

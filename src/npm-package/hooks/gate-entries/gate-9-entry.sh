@@ -235,10 +235,10 @@ elif [ -f "package.json" ] && [ -f "tsconfig.json" ]; then
   # reported "Build integrity check failed" with advice to fix type errors in the USER'S
   # code. Convert the path first so the failure, if any, is a real one.
   if [ -n "$GATE_9_SCRIPT" ]; then
-    GATE_9_SCRIPT=$(NATIVE_PATH_CONSUMER="$(command -v node || echo node)" to_native_path "$GATE_9_SCRIPT")
+    GATE_9_SCRIPT=$(to_native_path "$GATE_9_SCRIPT")
   fi
   # Same for the project root, which reaches both node and tsx as an absolute path.
-  GATE_9_PROJECT_ROOT=$(NATIVE_PATH_CONSUMER="$(command -v node || echo node)" to_native_path "$PROJECT_ROOT")
+  GATE_9_PROJECT_ROOT=$(to_native_path "$PROJECT_ROOT")
 
   if [ -n "$GATE_9_SCRIPT" ]; then
     # CHANGED_FILES is NEWLINE-separated (gate-0-entry.sh builds it with

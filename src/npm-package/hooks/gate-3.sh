@@ -91,12 +91,12 @@ elif [ "$PROJECT_LANG" = "powershell" ]; then
     # leading `/` to `<current drive>:\`, silently measures zero files, and the
     # gate then reports "no functions" -- an environment fault reported as a
     # verdict about the repository. Convert the script path once, here.
-    PS_CC_PWSH=$(_gate3_detect_pwsh 2>/dev/null || true)
     PS_CC_SCRIPT_NATIVE="$PS_CC_SCRIPT"
     if command -v to_native_path >/dev/null 2>&1; then
-      PS_CC_SCRIPT_NATIVE=$(NATIVE_PATH_CONSUMER="${PS_CC_PWSH:-pwsh}" to_native_path "$PS_CC_SCRIPT" 2>/dev/null || echo "$PS_CC_SCRIPT")
+      PS_CC_SCRIPT_NATIVE=$(to_native_path "$PS_CC_SCRIPT" 2>/dev/null || echo "$PS_CC_SCRIPT")
     fi
     PS_CC_SCRIPT="$PS_CC_SCRIPT_NATIVE"
+    PS_CC_PWSH=$(_gate3_detect_pwsh 2>/dev/null || true)
     if [ -z "$PS_CC_PWSH" ]; then
       echo "⚠️  WARN - no PowerShell engine found; complexity not measured"
       GATE_3_STATUS="WARN"
