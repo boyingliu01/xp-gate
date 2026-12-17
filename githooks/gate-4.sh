@@ -149,7 +149,7 @@ else
       # the checker is "not found", which the exit>=2 branch then reported
       # as SKIPPED. Convert once here so both invocations agree.
       if declare -F to_native_path >/dev/null 2>&1; then
-        PRINCIPLES_DIR="$(to_native_path "$PRINCIPLES_DIR")"
+        PRINCIPLES_DIR="$(NATIVE_PATH_CONSUMER="$(command -v npx || echo node)" to_native_path "$PRINCIPLES_DIR")"
       fi
 
       # AC-507-04-02: say what a Java commit is actually covered for, instead

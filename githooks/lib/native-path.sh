@@ -87,15 +87,42 @@ _to_native_path_needs_conversion() {
       _bin="$(command -v node 2>/dev/null || true)"
       ;;
   esac
+  local _verdict
+  _verdict=$(classify_consumer_format "$_bin" 2>/dev/null || printf 'unknown')
+  case "$_verdict" in
+    windows) return 0 ;;
+    posix) return 1 ;;
+  esac
+  native_path_applies
+}
+
+# Classify a consumer by its executable format. Scripts (shebang) are
+# resolved to their interpreter, so Linux Python/Node launchers under WSL
+# are not mistaken for Windows binaries. Returns 0 for PE, 1 for POSIX/native
+# or unknown consumers; the caller falls back to host detection when unknown.
+classify_consumer_format() {
+  local _bin="${1:-}" _head _shebang _interp
   if [ -n "$_bin" ] && [ -f "$_bin" ]; then
     _head=$(head -c 4 "$_bin" 2>/dev/null | od -An -tx1 | tr -d ' \n')
-    # 7f454c46 = ELF (Linux/macOS native) -> needs no conversion. 4d5a = MZ (PE) -> needs it.
     case "$_head" in
-      7f454c46*) return 1 ;;
-      4d5a*) return 0 ;;
+      7f454c46*) printf posix; return 0 ;;
+      4d5a*) printf windows; return 0 ;;
     esac
+    if [ "$(head -c 2 "$_bin" 2>/dev/null)" = '#!' ]; then
+      _shebang=$(head -n 1 "$_bin" 2>/dev/null)
+      _shebang="${_shebang#\#!}"
+      _interp="${_shebang%% *}"
+      if [ -n "$_interp" ] && [ -f "$_interp" ]; then
+        _head=$(head -c 4 "$_interp" 2>/dev/null | od -An -tx1 | tr -d ' \n')
+        case "$_head" in
+          7f454c46*) printf posix; return 0 ;;
+          4d5a*) printf windows; return 0 ;;
+        esac
+      fi
+    fi
   fi
-  native_path_applies
+  printf unknown
+  return 0
 }
 
 to_native_path() {
