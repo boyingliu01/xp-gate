@@ -697,8 +697,12 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
     let code;
     try {
       const inv = gateRunnerLib().describeGateInvocation(gate.id);
+      // The bash gate path must receive the SAME scope as the non-bash one.
+      // Without it the gate body builds its change set from `git diff --cached`
+      // (gate-context.sh) and a clean tree reads as "no changed code files in
+      // this run (scope: diff)" — the very SKIP this issue family exists to remove.
       code = inv && inv.needsHookContext
-        ? runBashGate(gate.id, target)
+        ? runBashGate(gate.id, target, { scope: mode === 'full' ? 'all' : 'diff' })
         : await runGate(gate.id, target, { scope: mode === 'full' ? 'all' : 'diff' });
     } finally {
       if (envName) {
