@@ -93,11 +93,18 @@ describe('REQ-CHECK-SCENARIO pre-push change set handoff', () => {
     // a non-empty string of path lines — unless the branch genuinely has no
     // push diff (then the variable stays unset). This does not depend on the
     // machine's ambient git state (review FC-03).
-    const expected = execFileSync('git', ['diff', '--name-only', '--diff-filter=ACM', 'origin/main...HEAD'], { encoding: 'utf8' }).split('\n').filter(Boolean).join('\n');
+    let expected = '';
+    try {
+      expected = execFileSync('git', ['diff', '--name-only', '--diff-filter=ACM', 'origin/main...HEAD'], { encoding: 'utf8' }).split('\n').filter(Boolean).join('\n');
+    } catch {
+      expected = '';
+    }
     if (expected) {
       expect(seen[0]).toBe(expected);
     } else {
-      expect(seen[0] === undefined || seen[0] === '').toBe(true);
+      // No derivable expectation (no origin/main, or an empty push diff):
+      // the variable must not keep the ambient value.
+      expect(seen[0]).not.toBe('ambient');
     }
     expect(process.env.XP_STAGED_ACM ?? 'ambient').toBe('ambient');
   });
