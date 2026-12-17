@@ -6,6 +6,10 @@ const path = require('node:path');
 const { principles } = require('./principles.js');
 const { arch } = require('./arch.js');
 const { getGateInfo, runGate, resolveAlias, getAliases, GATE_NOT_RUN } = require('./gate-runner.js');
+const checkScenarioModule = require('./check-scenario.js');
+// Resolve the function at call time through the module object so tests can
+// spy on runCheckScenario (review arch CI-01).
+const runCheckScenario = (...args) => checkScenarioModule.runCheckScenario(...args);
 
 /**
  * Resolve a token (gate ID or alias) to a canonical gate ID.
@@ -77,7 +81,6 @@ function resolveScenarioGate(gateRunner, checkId) {
 }
 
 async function runScenario(scenario, target) {
-  const { runCheckScenario } = require('./check-scenario.js');
   const { runGateAsCheck } = require('./check-runner.js');
   const gateRunner = require('./gate-runner.js');
   const pathArg = target || process.cwd();
@@ -644,7 +647,6 @@ async function checkAllGates(target, opts = {}) {
 async function checkAllGatesViaOrchestrator(target, opts = {}) {
   const { getAllGates, runBashGate, runGate, GATE_NOT_RUN } = require('./gate-runner.js');
   const { loadGateScopes, loadRegistry } = require('./gate-identity.js');
-  const { runCheckScenario } = require('./check-scenario.js');
   const { validateCheckResult } = require('./check-catalog.js');
 
   const allGates = getAllGates();
