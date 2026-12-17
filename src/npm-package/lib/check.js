@@ -120,9 +120,9 @@ async function runScenario(scenario, target) {
   // WRONG set (the pushed commits are), so hand the scenario's own change set
   // through that documented env for every gate body call (review CI-02).
   const previousStagedAcm = process.env.XP_STAGED_ACM;
-  try {
   const prevStagedList = {};
   for (const letter of ['A', 'D', 'M']) prevStagedList[letter] = process.env[`XP_GATE_STAGED_${letter}`];
+  try {
   if (scenario !== 'pre-push') {
     // Non-pre-push scenarios judge the staged index; an ambient XP_STAGED_ACM
     // from the caller's shell must not leak into the gate bodies (restored in
