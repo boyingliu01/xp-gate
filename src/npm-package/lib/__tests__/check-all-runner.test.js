@@ -78,7 +78,7 @@ describe('REQ-CHECK-SCENARIO pre-push change set handoff', () => {
     const seen = [];
     const spy = vi.spyOn(scenario, 'runCheckScenario').mockImplementation(async () => {
       seen.push(process.env.XP_STAGED_ACM);
-      return { execution: { results: {} }, policy: { gates: {}, failures: [] }, exitCode: 0 };
+      return { results: {}, invocations: {}, policy: { gates: {}, failures: [] }, exitCode: 0, gating: true, gates: {}, failures: [] };
     });
     const prev = process.env.XP_STAGED_ACM;
     process.env.XP_STAGED_ACM = 'ambient';
@@ -103,8 +103,10 @@ describe('REQ-CHECK-SCENARIO pre-push change set handoff', () => {
       expect(seen[0]).toBe(expected);
     } else {
       // No derivable expectation (no origin/main, or an empty push diff):
-      // the variable must not keep the ambient value.
+      // the variable must not keep the ambient value; an explicit empty list
+      // (`''`) is the documented "no pushed changes" encoding (review FC-03).
       expect(seen[0]).not.toBe('ambient');
+      expect([undefined, '']).toContain(seen[0]);
     }
     expect(process.env.XP_STAGED_ACM ?? 'ambient').toBe('ambient');
   });
