@@ -1343,7 +1343,7 @@ gate13_run_declared_checks() {
   # shared tsc result: match the token, not a substring ("mytsc-wrapper" or
   # "eslint-tsc" are not the tsc check; review CI-05).
   local _g13_cmd_is_tsc=0
-  if [[ " $cmd " =~ (^|[[:space:]/\\])tsc([[:space:]]|$) ]]; then _g13_cmd_is_tsc=1; fi
+  if [[ "$cmd" =~ (^|[[:space:]/\\])tsc([[:space:]]|$) ]]; then _g13_cmd_is_tsc=1; fi
   if [ "$_g13_cmd_is_tsc" = "1" ] && [ -n "${XP_GATE_TSC_RESULT:-}" ] && [ -f "$XP_GATE_TSC_RESULT" ]; then
     local _g13_shared_status=""
     _g13_shared_status=$(node -e '
