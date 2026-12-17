@@ -125,6 +125,8 @@ gate_staged_filtered() {
   elif [ -n "${!_var+x}" ]; then
     :
   else
-    git diff --cached --name-only --diff-filter="$_letter" 2>/dev/null
+    # Routed through the shared path filter so AC-649-05 holds for this helper
+    # too (review C-01).
+    git diff --cached --name-only --diff-filter="$_letter" 2>/dev/null | filter_project_paths
   fi
 }
