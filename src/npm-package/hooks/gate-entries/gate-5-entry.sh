@@ -986,7 +986,9 @@ else
             # 26.6 s / 474 MB with it. The floor is enforced by pre-push against a
             # FULL run; a subset's coverage total is meaningless anyway (#399), so
             # paying for it here bought a number nobody could use.
-            TESTS_OUTPUT=$(run_without_git_context run_node_bin vitest vitest/vitest.mjs run 2>&1)
+            _g5_cov_flag=""
+            [ "${XP_GATE_GATE5_COVERAGE:-}" = "1" ] && _g5_cov_flag="--coverage"
+            TESTS_OUTPUT=$(run_without_git_context run_node_bin vitest vitest/vitest.mjs run $_g5_cov_flag 2>&1)
             TESTS_EXIT_CODE=$?
             echo "$TESTS_OUTPUT" | head -60
             if [ "$TESTS_EXIT_CODE" -ne 0 ]; then
@@ -1065,7 +1067,9 @@ else
             else
               # No related tests found → full run is safest
               echo "   No related test files found, running full test suite..."
-              TESTS_OUTPUT=$(run_without_git_context run_node_bin vitest vitest/vitest.mjs run 2>&1)
+              _g5_cov_flag2=""
+              [ "${XP_GATE_GATE5_COVERAGE:-}" = "1" ] && _g5_cov_flag2="--coverage"
+              TESTS_OUTPUT=$(run_without_git_context run_node_bin vitest vitest/vitest.mjs run $_g5_cov_flag2 2>&1)
               TESTS_EXIT_CODE=$?
               # `head` closes the pipe and the WRITER takes SIGPIPE, which is why the
               # pipeline can print "write error: Broken pipe" -- harmless in itself, but it
