@@ -74,7 +74,13 @@ const REPO_TOOL_GUIDANCE = `
 
 const MODE_FOCUS_PROMPTS = {
   design: '',
-  'code-walkthrough': '\n\n本次评审聚焦已实现代码的正确性、风险和可验证结果。',
+  'code-walkthrough': `\n\n本次评审聚焦已实现代码的正确性、风险和可验证结果。
+
+## 评审边界（用户 2026-12-18 确认的原则，适用于全部三席）
+- 只报告**真实存在的缺陷**：正确性错误、安全/数据风险、可观察的行为回归、契约违约。
+- 对**实现细节层面**的条目——格式、风格、命名、注释措辞、局部变量作用域、个别测试写法、可由编译器/静态检查/测试运行工具立即发现的琐碎问题——《**不要**列为 finding，也不要用它们决定 verdict（REQUEST_CHANGES/REJECTED）；可以放进 minor_concerns 作为可选建议。
+- 判断标准：该问题若由工具（tsc/eslint/shellcheck/测试）立刻能发现，或不影响行为与外部契约，就不构成阻断理由；请把 verdict 建立在架构/行为/契约层面的真实缺陷上。
+- 列出 finding 前先用只读工具查证（read_file/grep/list_files），不要凭 diff 片段推断。`,
   requirements: '\n\n本次评审聚焦需求陈述的完整性、一致性、可验收性和约束清晰度。',
 };
 
