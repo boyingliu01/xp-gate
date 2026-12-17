@@ -134,7 +134,7 @@ async function runScenario(scenario, target) {
     // macOS the value is kept regardless of size (review FC-03).
     const stagedList = changedFiles.join('\n');
     const tooLong = process.platform === 'win32' && stagedList.length > 32767;
-    if (!tooLong) process.env.XP_STAGED_ACM = stagedList;
+    if (!tooLong && stagedList.length > 0) process.env.XP_STAGED_ACM = stagedList;
     else delete process.env.XP_STAGED_ACM;
   }
   let result;
