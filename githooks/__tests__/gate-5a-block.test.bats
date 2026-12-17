@@ -528,3 +528,115 @@ COVERAGE
   [[ "$output" == *"other.ts"* ]]
   [[ "$output" != *"npm-package/lib/helper.ts"* ]]
 }
+
+# ── Handoff 2026-12-16 P1: issue-NNN- tests in an ancestor __tests__ ────
+#
+# This repo's mainstream layout keeps source in a nested tree and the test in
+# an ANCESTOR module's __tests__/ with an issue-NNN- prefix:
+#
+#   src/principles/rules/clean-code/config-key-collision.ts
+#   src/principles/__tests__/issue-901-config-key-collision.test.ts
+#
+# The exact-name patterns above cannot see that test, so commit 8aada7f7 was
+# BLOCKED as "new file without test" while its own test sat in the same
+# commit. The fallback walks ancestors up to the repository root (parameter
+# expansion, never ".."), and the source stem must BOUND the match so a test
+# that merely contains the source name cannot silence the gate.
+
+@test "a grandparent __tests__ test with issue-NNN prefix PASSES" {
+  mkdir -p src/__tests__ src/rules/clean-code
+  echo "export const widget = () => 1;" > src/rules/clean-code/widget.ts
+  printf "import { expect, test } from 'vitest';\ntest('widget', () => { expect(1 + 1).toBe(2); });\n" > src/__tests__/issue-901-widget.test.ts
+  git add src/rules/clean-code/widget.ts src/__tests__/issue-901-widget.test.ts
+  run_fixture_hook
+  [ "$status" -eq 0 ] || {
+    echo "the pairing test existed in the grandparent __tests__ but the commit was blocked:"
+    printf '%s\n' "$output" | grep -E 'BLOCK|without test' | head -10
+    return 1
+  }
+}
+
+@test "a new source with no test anywhere is still BLOCKED (anti-vacuity)" {
+  mkdir -p src/rules/clean-code
+  echo "export const orphan = () => 1;" > src/rules/clean-code/orphan.ts
+  git add src/rules/clean-code/orphan.ts
+  run_fixture_hook
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"BLOCKED"* ]]
+  [[ "$output" == *"orphan.ts"* ]]
+}
+
+@test "a grandparent test whose name shares nothing with the source is still BLOCKED" {
+  mkdir -p src/__tests__ src/rules/clean-code
+  echo "export const mystery = () => 1;" > src/rules/clean-code/mystery.ts
+  printf "import { expect, test } from 'vitest';\ntest('other', () => { expect(1 + 1).toBe(2); });\n" > src/__tests__/issue-901-unrelated-name.test.ts
+  git add src/rules/clean-code/mystery.ts src/__tests__/issue-901-unrelated-name.test.ts
+  run_fixture_hook
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"BLOCKED"* ]]
+  [[ "$output" == *"mystery.ts"* ]]
+}
+
+# Walkthrough TC-01: the fallback must reach the PARENT's __tests__ too, not
+# only the grandparent's -- a source two levels deep with its test one level
+# up was unreachable by the fixed two-level jump.
+
+@test "a test in the PARENT __tests__ (one level up) pairs too" {
+  mkdir -p src/__tests__ src/rules
+  echo "export const gadget = () => 1;" > src/rules/gadget.ts
+  printf "import { expect, test } from 'vitest';\ntest('gadget', () => { expect(1 + 1).toBe(2); });\n" > src/__tests__/issue-901-gadget.test.ts
+  git add src/rules/gadget.ts src/__tests__/issue-901-gadget.test.ts
+  run_fixture_hook
+  [ "$status" -eq 0 ] || {
+    echo "the pairing test exists one level up but the commit was blocked:"
+    printf '%s\n' "$output" | grep -E 'BLOCK|without test' | head -10
+    return 1
+  }
+}
+
+# Walkthrough AR-02/FC-01: a substring match is a false-PASS vector --
+# `widget.ts` must NOT pair with `issue-901-my-widget-wrapper.test.ts`, a
+# test that merely contains the source name. The stem boundary is what makes
+# the pair mean "the test for THIS file".
+
+@test "a grandparent test that only CONTAINS the source name does not pair" {
+  mkdir -p src/__tests__ src/rules/clean-code
+  echo "export const widget = () => 1;" > src/rules/clean-code/widget.ts
+  printf "import { expect, test } from 'vitest';\ntest('wrapper', () => { expect(1 + 1).toBe(2); });\n" > src/__tests__/issue-901-my-widget-wrapper.test.ts
+  git add src/rules/clean-code/widget.ts src/__tests__/issue-901-my-widget-wrapper.test.ts
+  run_fixture_hook
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"BLOCKED"* ]]
+  [[ "$output" == *"widget.ts"* ]]
+}
+
+# Walkthrough FC-01/FC-04: the walk must reach the REPOSITORY ROOT's own
+# __tests__ -- the do-while shape exists for exactly this case.
+
+@test "a root-level __tests__ test pairs with a source under src/" {
+  mkdir -p __tests__ src
+  echo "export const rootpair = () => 1;" > src/rootpair.ts
+  printf "import { expect, test } from 'vitest';\ntest('rootpair', () => { expect(1 + 1).toBe(2); });\n" > __tests__/issue-902-rootpair.test.ts
+  git add src/rootpair.ts __tests__/issue-902-rootpair.test.ts
+  run_fixture_hook
+  [ "$status" -eq 0 ] || {
+    echo "the root-level __tests__ test exists but the commit was blocked:"
+    printf '%s\n' "$output" | grep -E 'BLOCK|without test' | head -10
+    return 1
+  }
+}
+
+# Walkthrough FC-04: .tsx sources use the same stem pairing path.
+
+@test "a .tsx source pairs with an ancestor __tests__ .tsx test" {
+  mkdir -p src/__tests__ src/rules
+  echo "export const Panel = () => null;" > src/rules/panel.tsx
+  printf "import { expect, test } from 'vitest';\ntest('panel', () => { expect(1 + 1).toBe(2); });\n" > src/__tests__/issue-903-panel.test.tsx
+  git add src/rules/panel.tsx src/__tests__/issue-903-panel.test.tsx
+  run_fixture_hook
+  [ "$status" -eq 0 ] || {
+    echo "the .tsx pairing test exists but the commit was blocked:"
+    printf '%s\n' "$output" | grep -E 'BLOCK|without test' | head -10
+    return 1
+  }
+}
