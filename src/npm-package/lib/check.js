@@ -136,7 +136,11 @@ async function runScenario(scenario, target) {
     }
     // status-split lists for gates that filter by A/D/M (gate-5, gate-6):
     // derived from the same pushed range as `changedFiles` (review FC-01).
+    // When the ACM handoff was dropped (degraded), the status lists are dropped
+    // too: gate bodies must judge ONE set — the staged fallback — not a mix of
+    // pushed A/D/M lists and staged ACM (review MA-03).
     for (const letter of ['A', 'D', 'M']) {
+      if (tooLong || changedFiles.length === 0) { delete process.env[`XP_GATE_STAGED_${letter}`]; continue; }
       const raw = diffNames(letter).join('\n');
       if (raw.length > 32767) {
         delete process.env[`XP_GATE_STAGED_${letter}`];
