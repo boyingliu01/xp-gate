@@ -122,6 +122,13 @@ async function runScenario(scenario, target) {
   const previousStagedAcm = process.env.XP_STAGED_ACM;
   const prevStagedList = {};
   for (const letter of ['A', 'D', 'M']) prevStagedList[letter] = process.env[`XP_GATE_STAGED_${letter}`];
+  if (scenario !== 'pre-push') {
+    // Non-pre-push scenarios judge the staged index; an ambient XP_STAGED_ACM
+    // from the caller's shell must not leak into the gate bodies (restored in
+    // the finally block) (review MC-03).
+    delete process.env.XP_STAGED_ACM;
+    for (const letter of ['A', 'D', 'M']) delete process.env[`XP_GATE_STAGED_${letter}`];
+  }
   if (scenario === 'pre-push') {
     // #809: one env var is capped at 32767 chars (Windows hard limit; gate-0's
     // export_staged_acm_cache applies the same cap on every platform so the

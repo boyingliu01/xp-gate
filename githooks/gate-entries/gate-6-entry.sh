@@ -905,8 +905,20 @@ else
     # a staged node_modules/ or dist/ file is not budgetable project code, and
     # entering it in the Boy Scout baseline would budget a path nobody edits.
     if ! declare -F gate_staged_filtered >/dev/null 2>&1; then
-      _g6_ctx="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd)/githooks/lib/gate-context.sh"
-      [ -f "$_g6_ctx" ] && . "$_g6_ctx" 2>/dev/null
+      # gate-context.sh is normally preloaded by pre-commit / the entry runner;
+      # in standalone entry invocations resolve it from the repo root (or the
+      # npm mirror layout) before giving up with an honest empty list.
+      _g6_ctx=""
+      for _c in "$(dirname "${BASH_SOURCE[0]}")/../../githooks/lib/gate-context.sh" \
+                "$(dirname "${BASH_SOURCE[0]}")/../../../githooks/lib/gate-context.sh" \
+                "$(dirname "${BASH_SOURCE[0]}")/../../lib/gate-context.sh"; do
+        [ -f "$_c" ] && { _g6_ctx="$_c"; break; }
+      done
+      if [ -n "$_g6_ctx" ]; then . "$_g6_ctx" 2>/dev/null || true; fi
+      if ! declare -F gate_staged_filtered >/dev/null 2>&1; then
+        echo "⚠️  gate-6: gate-context.sh not found — change lists fall back to git diff --cached" >&2
+        gate_staged_filtered() { git diff --cached --name-only --diff-filter="$1" 2>/dev/null; }
+      fi
     fi
     NEW_FILES=$(gate_staged_filtered A | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | grep -Ev "$CORPUS_EXCLUDE" | tr '\n' ' ')
     MODIFIED_FILES=$(gate_staged_filtered M | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | grep -Ev "$CORPUS_EXCLUDE" | tr '\n' ' ')
