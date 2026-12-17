@@ -122,6 +122,7 @@ async function runScenario(scenario, target) {
   const previousStagedAcm = process.env.XP_STAGED_ACM;
   const prevStagedList = {};
   for (const letter of ['A', 'D', 'M']) prevStagedList[letter] = process.env[`XP_GATE_STAGED_${letter}`];
+  let result;
   try {
   if (scenario !== 'pre-push') {
     // Non-pre-push scenarios judge the staged index; an ambient XP_STAGED_ACM
@@ -168,7 +169,6 @@ async function runScenario(scenario, target) {
       }
     }
   }
-  let result;
   result = await runCheckScenario({
     scenario,
     repoRoot: pathArg,

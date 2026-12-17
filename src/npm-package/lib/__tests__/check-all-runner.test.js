@@ -73,6 +73,29 @@ describe('REQ-CHECK-ALL-RUNNER check --all is report-only', () => {
     expect(code).toBe(0);
     expect(lines.join('\n')).toMatch(/2 passed/);
   });
+
+  it('AC-CHECKALL-03: a catalog key with no recorded result is reported, never silently dropped', async () => {
+    // runCheckScenario normally records a result for every catalog key; this
+    // locks the tally's explicit-error path if that invariant is ever broken.
+    const scenario = require('../check-scenario.js');
+    vi.spyOn(scenario, 'runCheckScenario').mockImplementation(async ({ catalog }) => {
+      const results = {};
+      for (const key of Object.keys(catalog)) {
+        results[`${key}/full`] = { check: key, mode: 'full', status: 'clean', errors: 0, warnings: 0, findings: [], duration_ms: 0, detail: '' };
+      }
+      // Simulate a missing result for one planned key. Catalog keys are the
+      // tool-level check ids (gate 2 -> duplicate-code, gate 3 -> complexity).
+      delete results['complexity/full'];
+      return { results, invocations: {}, policy: { gates: {}, failures: [] }, exitCode: 0, gating: false, gates: {}, failures: [] };
+    });
+    replaceRegistry({ '2': stubGate(0), '3': stubGate(0) });
+    const lines = captureLogs();
+    const code = await checkModule.checkAllGates('.', { allowExec: false });
+    expect(code).toBe(0);
+    const text = lines.join('\n');
+    expect(text).toMatch(/no result recorded for: complexity/);
+    expect(text).toMatch(/failed|error/i);
+  });
 });
 
 describe('REQ-CHECK-SCENARIO pre-push change set handoff', () => {
@@ -81,7 +104,9 @@ describe('REQ-CHECK-SCENARIO pre-push change set handoff', () => {
     // a branch, so the expectation does not depend on the machine's branches
     // (review MA-02).
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-scn-'));
-    const g = (...args) => execFileSync('git', args, { cwd: tmp, encoding: 'utf8' }).trim();
+    // core.hooksPath neutralised: the machine-wide xp-gate hooks would
+    // otherwise run against this throwaway repo's fixture commits.
+    const g = (...args) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd: tmp, encoding: 'utf8' }).trim();
     try {
       g('init', '-q');
       g('config', 'user.email', 't@example.com');
