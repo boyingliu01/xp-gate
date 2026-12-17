@@ -227,6 +227,7 @@ gate5_staged_filtered() {
     return
   fi
   local _var="XP_GATE_STAGED_$1"
+  [ "$1" = "ACM" ] && _var="XP_STAGED_ACM"
   if [ -n "${!_var:-}" ]; then
     printf '%s\n' "${!_var}"
   elif [ -n "${!_var+x}" ]; then
