@@ -9,7 +9,12 @@
 GATE_7_START=$(gate_start_ms)
 
 # Check if any IaC files are changed
-IAC_FILES=$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null | grep -E "\.(tf|yaml|yml)$|Dockerfile" || true)
+# A caller-supplied change set (pre-push scenario) wins; otherwise the staged index.
+if [ -n "${XP_STAGED_ACM+x}" ]; then
+  IAC_FILES=$(printf '%s\n' "${XP_STAGED_ACM}" | grep -E "\.(tf|yaml|yml)$|Dockerfile" || true)
+else
+  IAC_FILES=$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null | grep -E "\.(tf|yaml|yml)$|Dockerfile" || true)
+fi
 # #536: scanned_files makes a trivial PASS (nothing to scan) auditable in the
 # quality report instead of reading like a covered security check.
 # Consumed by the sourcing parent, not here (see #548).
