@@ -321,6 +321,7 @@ for _gd_adapters in githooks/adapters/gate-*.sh githooks/adapters/sprint-gate.sh
   fi
 done
 unset _gd_adapters _gd_name _gd_canonical _gd_cmode _gd_amode
+[ -z "$_gate_dual_drift" ] || fail "dual-copy gate script drift:$_gate_dual_drift"
 
 # ── Gate scripts that exist in only ONE of the two places ─────────────────────
 #
