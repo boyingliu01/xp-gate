@@ -311,3 +311,75 @@ EOF
   echo "$output"
   [ "$status" -eq 0 ]
 }
+
+# ============================================================================
+# _tsconfig_covers_test_files must answer for the RIGHT REASON under pipefail.
+#
+# pre-commit sets `set -o pipefail` (hooks/pre-commit). The probe was
+#     tsc --showConfig | awk '... exit ...' | grep -qE '...'
+# `grep -q` exits on the FIRST match and closes the pipe; awk is still writing,
+# takes SIGPIPE, and pipefail reports 141. run_test_file_pass reads any
+# non-zero status as "tests NOT covered", so the redundant temp pass runs,
+# DELETES the project's `exclude`, and compiles generated copies the project
+# deliberately excludes. Measured 2026-12-17 on this repository: every commit
+# touching a TS/JS file was blocked with type errors that existed only in the
+# generated src/npm-package/plugins/dsh/ mirror (which has no node_modules),
+# while the project's own typecheck was green -- a probe failing for a reason
+# unrelated to what it claims, the failure family this repo catalogues.
+#
+# The fixture generates enough files that awk is still writing when grep -q
+# finds its match (the test file sorts first, so the match is early). With a
+# two-file config the race can pass by luck -- which is exactly how a probe
+# like this stays broken.
+# ============================================================================
+
+@test "_tsconfig_covers_test_files answers 0 under pipefail when the config covers tests" {
+  # Covered direction: the tsconfig includes its test files, excludes nothing.
+  cat > tsconfig.json <<'EOF'
+{
+  "compilerOptions": { "strict": true },
+  "include": ["src/**/*"]
+}
+EOF
+  # Long paths +2000 files push showConfig well past the 64 KiB pipe buffer:
+  # awk then BLOCKS mid-write, grep -q exits on the early match, and the blocked
+  # write takes SIGPIPE -- deterministic141. A small config lets awk dump
+  # everything into the buffer and exit 0 before grep closes, so the buggy probe
+  # passes by luck (measured: 400 short files answered 0, and the test went
+  # green for the wrong reason -- the exact false-pass this test exists to
+  # prevent).
+  mkdir -p src/zzz-generation-directory
+  local i=0
+  while [ "$i" -lt 2000 ]; do
+    printf 'export const value%04d: number = %d;\n' "$i" "$i" \
+      > "src/zzz-generation-directory/module-with-a-long-name-$i.ts"
+    i=$((i + 1))
+  done
+  # Directly in src/ so it sorts BEFORE the zzz-gen/ subdirectory: grep -q must
+  # find its match while awk still has hundreds of lines to write, or the race
+  # passes by luck (measured: with the test file sorting last, the buggy probe
+  # answered 0 on a 400-file config and this test went green for the wrong
+  # reason -- the exact false-pass this test exists to prevent).
+  cat > src/aaa.test.ts <<'EOF'
+export const ok: number = 1;
+EOF
+
+  run bash -c 'set -o pipefail; source "$1"; _tsconfig_covers_test_files' \
+    _ "$BATS_TEST_DIRNAME/../lib/typecheck.sh"
+  echo "covers(covered) status=$status output=$output"
+  [ "$status" -eq 0 ]
+
+  # Safe direction, same run: a config that EXCLUDES its tests must still
+  # answer non-zero, so the fix cannot "pass" by always returning 0.
+  cat > tsconfig.json <<'EOF'
+{
+  "compilerOptions": { "strict": true },
+  "include": ["src/**/*"],
+  "exclude": ["src/**/__tests__/**", "src/**/*.test.ts"]
+}
+EOF
+  run bash -c 'set -o pipefail; source "$1"; _tsconfig_covers_test_files' \
+    _ "$BATS_TEST_DIRNAME/../lib/typecheck.sh"
+  echo "covers(excluded) status=$status output=$output"
+  [ "$status" -ne 0 ]
+}

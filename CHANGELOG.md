@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.41.146.0] - 2026-12-17
+
+- #983：DSH 0.3 兼容——五个 `@deepseek-ai/dsh*` peer 上界从 `<0.3.0-0` 放宽到 `<0.4.0-0`，并新增 `engines.dsh: ">=0.2.0-rc.2 <0.4.0-0"`（0.3 起 DSH 以它为准、忽略 peer），插件在 0.3.0-rc.3 下不再被启动兼容性检查禁用；0.4 线仍封死。
+- 开发依赖对齐 0.3.0-rc.3 运行时（dsh-*、cordis 4.2.1、schemastery 3.20.1），tsc 错误集与 0.2 依赖完全一致（零新增类型错误）；REQ-DSH-019 钉住 0.3 放行 / 0.4 封死 / engines 与 peer 一致三条契约。
+- fix(gate-1)：`_tsconfig_covers_test_files` 在 pre-commit 的 `set -o pipefail` 下因 `grep -q` 提前退出收到 SIGPIPE（141），被误读为「测试未覆盖」，冗余临时编译删除 `exclude` 后把无 node_modules 的生成镜像编进来，导致所有 TS/JS 提交被误拦；改为先捕获再由 awk 全量消费、END 给出判定，并以 2000 文件夹具钉住该竞争（gate-1-tsc-test-files）。
+
 ## [0.41.145.0] - 2026-12-17
 
 - 合并 gate 三层检查模型：`check`、gate policy 与 orchestrator 统一场景决策；修复 `--all` 检查 ID、push-only 过滤与 pre-push selector。
