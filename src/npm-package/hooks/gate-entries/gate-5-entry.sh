@@ -1436,7 +1436,7 @@ else
             # NOT filtered on purpose: this list answers "did a requirements
             # file change", which is a property of the whole commit including
             # paths under a vendor/ tree that filter_project_paths removes.
-            PY_CHANGED_ALL="$(gate5_staged_acm)"
+            PY_CHANGED_ALL="$(gate5_staged_acm || true)"
             # `grep -c '.'` prints its own zero AND exits 1 on an empty list
             # (#493), so the count is derived with `|| true` + wc -l instead.
             PY_TEST_COUNT=$(printf '%s\n' "$PY_CHANGED_TEST_FILES" | grep -c '.' || true)
