@@ -219,7 +219,21 @@ gate5_staged_acm() {
 # Status-filtered list (A/D/M): scenario-supplied values win; otherwise the
 # staged index (review FC-01). The logic lives in the shared gate-context lib.
 gate5_staged_filtered() {
-  gate_staged_filtered "$1"
+  # Delegates to the shared rule; when gate-context.sh was not preloaded
+  # (standalone entry invocation) fall back to the same empty-vs-unset rule
+  # instead of a command-not-found failure (review FC-03).
+  if declare -F gate_staged_filtered >/dev/null 2>&1; then
+    gate_staged_filtered "$1"
+    return
+  fi
+  local _var="XP_GATE_STAGED_$1"
+  if [ -n "${!_var:-}" ]; then
+    printf '%s\n' "${!_var}"
+  elif [ -n "${!_var+x}" ]; then
+    :
+  else
+    git diff --cached --name-only --diff-filter="$1" 2>/dev/null
+  fi
 }
 
 gate_5_run() {
