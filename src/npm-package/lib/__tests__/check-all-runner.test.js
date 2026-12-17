@@ -8,6 +8,9 @@
  * @covers AC-CHECKALL-01 AC-CHECKALL-02
  */
 'use strict';
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const checkModule = require('../check.js');
@@ -74,40 +77,46 @@ describe('REQ-CHECK-ALL-RUNNER check --all is report-only', () => {
 
 describe('REQ-CHECK-SCENARIO pre-push change set handoff', () => {
   it('runScenario exports the pushed change list via XP_STAGED_ACM and restores the previous value', async () => {
-    const scenario = require('../check-scenario.js');
-    const seen = [];
-    const spy = vi.spyOn(scenario, 'runCheckScenario').mockImplementation(async () => {
-      seen.push(process.env.XP_STAGED_ACM);
-      return { results: {}, invocations: {}, policy: { gates: {}, failures: [] }, exitCode: 0, gating: true, gates: {}, failures: [] };
-    });
-    const prev = process.env.XP_STAGED_ACM;
-    process.env.XP_STAGED_ACM = 'ambient';
+    // Hermetic: a throwaway git repo with a base commit + one changed file on
+    // a branch, so the expectation does not depend on the machine's branches
+    // (review MA-02).
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-scn-'));
+    const g = (...args) => execFileSync('git', args, { cwd: tmp, encoding: 'utf8' }).trim();
     try {
-      await checkModule.runScenario('pre-push', '.');
-    } finally {
-      if (prev === undefined) delete process.env.XP_STAGED_ACM; else process.env.XP_STAGED_ACM = prev;
-    }
-    spy.mockRestore();
-    expect(seen.length).toBe(1);
-    // The handoff must replace the ambient value with the pushed change list —
-    // a non-empty string of path lines — unless the branch genuinely has no
-    // push diff (then the variable stays unset). This does not depend on the
-    // machine's ambient git state (review FC-03).
-    let expected = '';
-    try {
-      expected = execFileSync('git', ['diff', '--name-only', '--diff-filter=ACM', 'origin/main...HEAD'], { encoding: 'utf8' }).split('\n').filter(Boolean).join('\n');
-    } catch {
-      expected = '';
-    }
-    if (expected) {
-      expect(seen[0]).toBe(expected);
-    } else {
-      // No derivable expectation (no origin/main, or an empty push diff):
-      // the variable must not keep the ambient value; an explicit empty list
-      // (`''`) is the documented "no pushed changes" encoding (review FC-03).
+      g('init', '-q');
+      g('config', 'user.email', 't@example.com');
+      g('config', 'user.name', 't');
+      g('checkout', '-q', '-b', 'main');
+      fs.writeFileSync(path.join(tmp, 'a.ts'), 'export const a = 1;\n');
+      g('add', '.');
+      g('commit', '-q', '-m', 'base');
+      g('checkout', '-q', '-b', 'feat');
+      fs.writeFileSync(path.join(tmp, 'b.ts'), 'export const b = 2;\n');
+      g('add', '.');
+      g('commit', '-q', '-m', 'change');
+
+      const scenario = require('../check-scenario.js');
+      const seen = [];
+      const spy = vi.spyOn(scenario, 'runCheckScenario').mockImplementation(async () => {
+        seen.push(process.env.XP_STAGED_ACM);
+        return { results: {}, invocations: {}, policy: { gates: {}, failures: [] }, exitCode: 0, gating: true, gates: {}, failures: [] };
+      });
+      const prev = process.env.XP_STAGED_ACM;
+      process.env.XP_STAGED_ACM = 'ambient';
+      try {
+        await checkModule.runScenario('pre-push', tmp);
+      } finally {
+        if (prev === undefined) delete process.env.XP_STAGED_ACM; else process.env.XP_STAGED_ACM = prev;
+        spy.mockRestore();
+      }
+      expect(seen.length).toBe(1);
+      // Implementation resolves base via merge-base against main/origin/main
+      // etc. — the pushed set here is exactly b.ts.
+      expect(seen[0]).toContain('b.ts');
       expect(seen[0]).not.toBe('ambient');
-      expect([undefined, '']).toContain(seen[0]);
+      expect(process.env.XP_STAGED_ACM ?? 'ambient').toBe('ambient');
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
     }
-    expect(process.env.XP_STAGED_ACM ?? 'ambient').toBe('ambient');
   });
 });
