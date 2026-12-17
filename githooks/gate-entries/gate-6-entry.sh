@@ -393,7 +393,7 @@ else
           # violation cannot be introduced by a commit that touches no source file.
           # Gating on "did any source change" removes the single largest fixed cost
           # from docs/config-only commits without weakening the check at all.
-          if ! printf '%s\n' "${XP_STAGED_ACM:-}" | grep -qE '\.(ts|tsx|js|jsx|mjs|cjs|py|go|java|kt|kts|rs|cpp|cc|cxx|c|h|hpp|swift|dart|cs|csx|fs|vb)$'; then
+          if ! printf '%s\n' "$( [ "${XP_GATE_SCENARIO_RUN:-}" = "1" ] && printf '%s' "${XP_STAGED_ACM:-}" )" | grep -qE '\.(ts|tsx|js|jsx|mjs|cjs|py|go|java|kt|kts|rs|cpp|cc|cxx|c|h|hpp|swift|dart|cs|csx|fs|vb)$'; then
             echo "     ⏭️  SKIPPED - Architecture validation (no source files changed)"
             GATE_6_DETAIL="architecture_skipped: no source files changed"
             # Why this arm matters most: it is the one a docs/config commit

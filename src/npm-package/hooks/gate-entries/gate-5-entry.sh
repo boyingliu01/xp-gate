@@ -201,6 +201,17 @@ _gate5_coverage_usable() {
 # Gate body. `return` is used instead of `exit` so the driver decides to
 # stop: see scripts/wrap-gate-entries.cjs for why the two are equivalent
 # here, and why sub-shell exits are deliberately left as `exit`.
+# Resolve the ACM change set: a scenario run (XP_GATE_SCENARIO_RUN=1) exports
+# XP_STAGED_ACM as the pushed set; otherwise fall back to the staged index.
+# A stale shell value must never be trusted (review CI-01).
+gate5_staged_acm() {
+  if [ "${XP_GATE_SCENARIO_RUN:-}" = "1" ] && [ -n "${XP_STAGED_ACM:-}" ]; then
+    printf '%s\n' "$XP_STAGED_ACM"
+  else
+    git diff --cached --name-only --diff-filter=ACM 2>/dev/null
+  fi
+}
+
 gate_5_run() {
 # Shared verdict rules: strongest verdict wins, details append.
 # Loaded here because gate-5 walks PROJECT_LANGS and used to let the last
@@ -318,7 +329,7 @@ else
   GATE_5_SKIP_COUNT=0
   GATE_5_DELETED_TESTS=""
   if declare -f classify_test_focus >/dev/null 2>&1; then
-    STAGED_TEST_FILES=$(printf '%s\n' "${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null)}" \
+    STAGED_TEST_FILES=$(printf '%s\n' "$(gate5_staged_acm)" \
       | filter_project_paths | grep -E '\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs|py|go|java|kt|cs|scala|ps1)$|(^|/)(test_[^/]*\.py|[^/]*_test\.(py|go))$' || true)
     if [ -n "$STAGED_TEST_FILES" ]; then
       while IFS= read -r _tf; do
@@ -774,7 +785,7 @@ else
   # Gate 5b: Mock Density ADVISORY Scan (pure bash — no npx tsx overhead)
   # 30% = ADVISORY, 50% = suggests @mock-justified. Does NOT block commit.
   # ========================================================================
-  CHANGED_TEST_FILES=$(printf '%s\n' "${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM)}" | filter_project_paths | grep -E '\.(test|spec)\.(ts|tsx|js|jsx|cjs|mjs|py|go)$' || true)
+  CHANGED_TEST_FILES=$(printf '%s\n' "$(gate5_staged_acm)" | filter_project_paths | grep -E '\.(test|spec)\.(ts|tsx|js|jsx|cjs|mjs|py|go)$' || true)
 
   # Nested plugin sub-projects (plugins/<name>/) own their own vitest config and
   # are excluded from the root suite (`vitest.config.ts` excludes `plugins/**`,
@@ -952,7 +963,7 @@ else
           # indistinguishable from one that is not installed. Measured on a
           # repository whose 25 sources are all .mjs: eleven commits that DID change
           # source are recorded as no_code_files_changed.
-          CHANGED_SRC_FILES=$(printf '%s\n' "${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM)}" | filter_project_paths | grep -E '\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '__tests__' | grep -v '\.d\.ts$' | grep -v '__snapshots__' || true)
+          CHANGED_SRC_FILES=$(printf '%s\n' "$(gate5_staged_acm)" | filter_project_paths | grep -E '\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '__tests__' | grep -v '\.d\.ts$' | grep -v '__snapshots__' || true)
           # Nested plugin sub-projects are excluded from the root suite; their
           # sources must not drive root-vitest related-test lookup either (it
           # would resolve to plugin-local paths vitest cannot collect).
@@ -1391,16 +1402,16 @@ else
             #     partial so Stage 2 warns instead of falsely blocking.
             #   full -> unchanged behavior: whole suite + real threshold.
             #   skip -> nothing test-relevant changed; no pytest at all.
-            PY_CHANGED_TEST_FILES=$(printf '%s\n' "${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null)}" \
+            PY_CHANGED_TEST_FILES=$(printf '%s\n' "$(gate5_staged_acm)" \
               | filter_project_paths \
               | grep -E '(^|/)test_[^/]*\.py$|_test\.py$' || true)
-            PY_CHANGED_SRC_FILES=$(printf '%s\n' "${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null)}" \
+            PY_CHANGED_SRC_FILES=$(printf '%s\n' "$(gate5_staged_acm)" \
               | filter_project_paths \
               | grep -E '\.py$' | grep -vE '(^|/)test_[^/]*\.py$|_test\.py$' || true)
             # NOT filtered on purpose: this list answers "did a requirements
             # file change", which is a property of the whole commit including
             # paths under a vendor/ tree that filter_project_paths removes.
-            PY_CHANGED_ALL="${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null || true)}"
+            PY_CHANGED_ALL="$(gate5_staged_acm)"
             # `grep -c '.'` prints its own zero AND exits 1 on an empty list
             # (#493), so the count is derived with `|| true` + wc -l instead.
             PY_TEST_COUNT=$(printf '%s\n' "$PY_CHANGED_TEST_FILES" | grep -c '.' || true)
