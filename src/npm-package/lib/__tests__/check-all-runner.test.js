@@ -8,6 +8,7 @@
  * @covers AC-CHECKALL-01 AC-CHECKALL-02
  */
 'use strict';
+const { execFileSync } = require('node:child_process');
 
 const checkModule = require('../check.js');
 const gateRunner = require('../gate-runner.js');
@@ -88,11 +89,16 @@ describe('REQ-CHECK-SCENARIO pre-push change set handoff', () => {
     }
     spy.mockRestore();
     expect(seen.length).toBe(1);
-    // The value must be the pushed change list (non-empty string of paths),
-    // not merely "something other than ambient" (review MC-01).
-    expect(typeof seen[0]).toBe('string');
-    expect(seen[0]).toBeTruthy();
-    expect(seen[0]).not.toBe('ambient');
+    // The handoff must replace the ambient value with the pushed change list —
+    // a non-empty string of path lines — unless the branch genuinely has no
+    // push diff (then the variable stays unset). This does not depend on the
+    // machine's ambient git state (review FC-03).
+    const expected = execFileSync('git', ['diff', '--name-only', '--diff-filter=ACM', 'origin/main...HEAD'], { encoding: 'utf8' }).split('\n').filter(Boolean).join('\n');
+    if (expected) {
+      expect(seen[0]).toBe(expected);
+    } else {
+      expect(seen[0] === undefined || seen[0] === '').toBe(true);
+    }
     expect(process.env.XP_STAGED_ACM ?? 'ambient').toBe('ambient');
   });
 });
