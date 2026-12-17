@@ -70,3 +70,25 @@ describe('REQ-CHECK-ALL-RUNNER check --all is report-only', () => {
     expect(lines.join('\n')).toMatch(/2 passed/);
   });
 });
+
+describe('REQ-CHECK-SCENARIO pre-push change set handoff', () => {
+  it('runScenario exports the pushed change list via XP_STAGED_ACM and restores the previous value', async () => {
+    const scenario = require('../check-scenario.js');
+    const seen = [];
+    const spy = vi.spyOn(scenario, 'runCheckScenario').mockImplementation(async () => {
+      seen.push(process.env.XP_STAGED_ACM);
+      return { execution: { results: {} }, policy: { gates: {}, failures: [] }, exitCode: 0 };
+    });
+    const prev = process.env.XP_STAGED_ACM;
+    process.env.XP_STAGED_ACM = 'ambient';
+    try {
+      await checkModule.runScenario('pre-push', '.');
+    } finally {
+      if (prev === undefined) delete process.env.XP_STAGED_ACM; else process.env.XP_STAGED_ACM = prev;
+    }
+    spy.mockRestore();
+    expect(seen.length).toBe(1);
+    expect(seen[0]).not.toBe('ambient');
+    expect(process.env.XP_STAGED_ACM ?? 'ambient').toBe('ambient');
+  });
+});

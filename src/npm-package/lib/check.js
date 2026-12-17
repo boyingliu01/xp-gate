@@ -995,7 +995,7 @@ function listGates() {
 // BOTH halves: the branch added the low-level helpers, main added `celebrateCleanRun`.
 // Either export list alone breaks the other side's callers.
 module.exports = {
-  resolveGateToken, resolveScenarioGate, parseCheckArgs, gitChangedNames, readChangedFiles,
+  runScenario, resolveGateToken, resolveScenarioGate, parseCheckArgs, gitChangedNames, readChangedFiles,
   check, checkAllGates, formatGateTally, runChangedBrief, fileExtension,
   printBriefSummary, normalizeGateExit, celebrateCleanRun,
   tallyGateCodes, verdictLabel,

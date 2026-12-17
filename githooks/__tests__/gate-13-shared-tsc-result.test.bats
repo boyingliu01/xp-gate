@@ -64,8 +64,10 @@ run_declared() {
     source "$2" >/dev/null 2>&1 || exit 1
     gate13_run_declared_checks
   ' _ "$WORK" "$REPO/githooks/gate-13-compiler-strictness.sh"
-  # The wrapper is not the tsc check: it must run (and fail here, no wrapper
-  # exists), never report the shared "clean" result.
+  # The wrapper is not the tsc check: it must run the declared checker for real
+  # (no such wrapper exists here → non-zero) and never report the shared result.
   [[ "$output" != *"[shared run result]"* ]]
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"mytsc-wrapper"* ]]
   unset XP_GATE_TSC_RESULT
 }
