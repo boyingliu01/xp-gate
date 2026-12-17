@@ -98,7 +98,17 @@ async function runScenario(scenario, target) {
           return run(['diff', '--name-only', '--diff-filter=ACM', `${mb.stdout.trim()}...HEAD`]);
         }
       }
-      return run(['diff', '--name-only', '--diff-filter=ACM', 'HEAD']);
+      // No base branch: use the commits not yet on any remote (origin/<branch>
+      // if present), else the last commit's own diff — never the working tree,
+      // which pre-push does not judge (review MC-04).
+      const r = spawnSync('git', ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'], { cwd: pathArg, encoding: 'utf8' });
+      if (r.status === 0 && r.stdout.trim()) {
+        const nameList = run(['diff', '--name-only', '--diff-filter=ACM', `${r.stdout.trim()}...HEAD`]);
+        if (nameList.length > 0) return nameList;
+      }
+      const parent = spawnSync('git', ['rev-parse', '--verify', 'HEAD~1'], { cwd: pathArg });
+      if (parent.status === 0) return run(['diff', '--name-only', '--diff-filter=ACM', 'HEAD~1...HEAD']);
+      return run(['diff-tree', '--root', '-r', '--name-only', '--no-commit-id', 'HEAD']);
     }
     const staged = run(['diff', '--cached', '--name-only', '--diff-filter=ACM']);
     if (staged.length > 0) return staged;
