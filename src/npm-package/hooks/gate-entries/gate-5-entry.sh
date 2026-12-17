@@ -201,9 +201,8 @@ _gate5_coverage_usable() {
 # Gate body. `return` is used instead of `exit` so the driver decides to
 # stop: see scripts/wrap-gate-entries.cjs for why the two are equivalent
 # here, and why sub-shell exits are deliberately left as `exit`.
-# Resolve the ACM change set: a scenario run (XP_GATE_SCENARIO_RUN=1) exports
-# XP_STAGED_ACM as the pushed set; otherwise fall back to the staged index.
-# A stale shell value must never be trusted (review CI-01).
+# Resolve the ACM change set: a caller-supplied XP_STAGED_ACM wins; otherwise
+# fall back to the staged index.
 gate5_staged_acm() {
   if [ -n "${XP_STAGED_ACM:-}" ]; then
     printf '%s\n' "$XP_STAGED_ACM"

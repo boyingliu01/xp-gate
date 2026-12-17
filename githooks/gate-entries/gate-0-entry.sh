@@ -128,18 +128,12 @@ has_changelog_change=false
 #   - Gate 0's own hint fired as though nothing were staged.
 # A cache that is only warm on some branches is not a cache, it is a branch-wide
 # behaviour difference. Assign it before anything can branch.
-# When the scenario runner supplies the change set (pre-push: pushed commits,
-# not the staged index), keep it: this is a cache of the staged list only for
-# the default hook path (review FC-01). Unset here means "derive from index".
-# Only a scenario run (which exports the pushed change set on purpose) may
-# supply XP_STAGED_ACM; a stale value in the user's shell must never become
-# Gate 0's input (review FC-02).
+# When a caller supplies the change set (scenario runner or a fixture), keep
+# it; otherwise derive from the staged index.
 if [ -z "${XP_STAGED_ACM:-}" ]; then
   STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACM)
   export_staged_acm_cache "$STAGED_FILES"
 else
-  # Already exported by the scenario runner; re-export defensively so the gate's
-  # own consumers see it (review MC-02).
   STAGED_FILES="$XP_STAGED_ACM"
   export XP_STAGED_ACM
 fi

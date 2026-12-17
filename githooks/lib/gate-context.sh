@@ -58,10 +58,8 @@ xp_gate_build_context() {
   fi
 MIRROR_PATH_FILTER='^src/npm-package/'
 DASHBOARD_PATH_FILTER='^dashboard/'
-# Only a scenario run supplies XP_STAGED_ACM on purpose; a stale value in the
-# user's shell must still be ignored (review CI-01). The literal `git diff
-# --cached` assignment stays on one line so the scan-scope guard keeps matching
-# it (AC-649-04).
+# Caller-supplied XP_STAGED_ACM wins; otherwise the staged index. Kept as one
+# literal assignment line so the scan-scope guard keeps matching it (AC-649-04).
 RAW_CHANGED_FILES="${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM)}"
 
 # Dependencies and build output are not project code (#649).
