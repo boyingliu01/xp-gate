@@ -904,8 +904,10 @@ else
     # filter_project_paths also removes dependencies and build output (#649):
     # a staged node_modules/ or dist/ file is not budgetable project code, and
     # entering it in the Boy Scout baseline would budget a path nobody edits.
-    NEW_FILES=$(git diff --cached --name-only --diff-filter=A | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | grep -Ev "$CORPUS_EXCLUDE" | tr '\n' ' ')
-    MODIFIED_FILES=$(git diff --cached --name-only --diff-filter=M | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | grep -Ev "$CORPUS_EXCLUDE" | tr '\n' ' ')
+    g6_list_a() { if [ -n "${XP_GATE_STAGED_A:-}" ]; then printf '%s\n' "$XP_GATE_STAGED_A"; elif [ -n "${XP_GATE_STAGED_A+x}" ]; then :; else git diff --cached --name-only --diff-filter=A 2>/dev/null; fi; }
+    g6_list_m() { if [ -n "${XP_GATE_STAGED_M:-}" ]; then printf '%s\n' "$XP_GATE_STAGED_M"; elif [ -n "${XP_GATE_STAGED_M+x}" ]; then :; else git diff --cached --name-only --diff-filter=M 2>/dev/null; fi; }
+    NEW_FILES=$(g6_list_a | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | grep -Ev "$CORPUS_EXCLUDE" | tr '\n' ' ')
+    MODIFIED_FILES=$(g6_list_m | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | grep -Ev "$CORPUS_EXCLUDE" | tr '\n' ' ')
     
     if [ -z "$NEW_FILES" ] && [ -z "$MODIFIED_FILES" ]; then
       echo "     ✅ No new or modified files to check."

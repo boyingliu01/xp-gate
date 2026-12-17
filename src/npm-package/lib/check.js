@@ -120,16 +120,36 @@ async function runScenario(scenario, target) {
   // WRONG set (the pushed commits are), so hand the scenario's own change set
   // through that documented env for every gate body call (review CI-02).
   const previousStagedAcm = process.env.XP_STAGED_ACM;
+  const prevStagedList = {};
+  for (const letter of ['A', 'D', 'M']) prevStagedList[letter] = process.env[`XP_GATE_STAGED_${letter}`];
   if (scenario === 'pre-push') {
-    // #809: Windows caps one env var at 32767 chars; only there do we drop the
-    // handoff (the gate bodies fall back to their own computation). On Linux/
-    // macOS the value is kept regardless of size (review FC-03).
+    // #809: one env var is capped at 32767 chars (Windows hard limit; gate-0's
+    // export_staged_acm_cache applies the same cap on every platform so the
+    // handoff cannot be silently dropped midway). Over the cap we drop the
+    // handoff and warn (review FC-02).
     const stagedList = changedFiles.join('\n');
-    const tooLong = process.platform === 'win32' && stagedList.length > 32767;
+    const tooLong = stagedList.length > 32767;
     if (!tooLong && stagedList.length > 0) process.env.XP_STAGED_ACM = stagedList;
     else {
       delete process.env.XP_STAGED_ACM;
       if (tooLong) console.error('[xp-gate check --scenario pre-push] change list exceeds the Windows 32767-char env limit; gate bodies fall back to the staged index (degraded)');
+    }
+    // status-split lists for gates that filter by A/D/M (gate-5, gate-6):
+    // derived from the same pushed range as `changedFiles` (review FC-01).
+    const { spawnSync: sp } = require('node:child_process');
+    const baseRange = (() => {
+      for (const base of ['origin/main', 'origin/master', 'main', 'master']) {
+        const mb = sp('git', ['merge-base', 'HEAD', base], { cwd: pathArg, encoding: 'utf8' });
+        if (mb.status === 0 && mb.stdout.trim()) return `${mb.stdout.trim()}...HEAD`;
+      }
+      const up = sp('git', ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'], { cwd: pathArg, encoding: 'utf8' });
+      if (up.status === 0 && up.stdout.trim()) return `${up.stdout.trim()}...HEAD`;
+      return 'HEAD~1...HEAD';
+    })();
+    for (const letter of ['A', 'D', 'M']) {
+      const r = sp('git', ['diff', '--name-only', `--diff-filter=${letter}`, baseRange], { cwd: pathArg, encoding: 'utf8' });
+      const val = r.status === 0 ? r.stdout.split('\n').filter(Boolean).join('\n') : '';
+      process.env[`XP_GATE_STAGED_${letter}`] = val;
     }
   }
   let result;
@@ -239,6 +259,11 @@ async function runScenario(scenario, target) {
   } finally {
     if (previousStagedAcm === undefined) delete process.env.XP_STAGED_ACM;
     else process.env.XP_STAGED_ACM = previousStagedAcm;
+    for (const letter of ['A', 'D', 'M']) {
+      const prev = prevStagedList[letter];
+      if (prev === undefined) delete process.env[`XP_GATE_STAGED_${letter}`];
+      else process.env[`XP_GATE_STAGED_${letter}`] = prev;
+    }
   }
   // Audit contract (AC-7): an unexecuted gate must have a reason. Name every
   // pre-commit gate whose check is not part of this scenario so "did not run"

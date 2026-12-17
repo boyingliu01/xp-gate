@@ -211,6 +211,19 @@ gate5_staged_acm() {
   fi
 }
 
+# Status-filtered list (A/D/M): scenario-supplied values win; otherwise the
+# staged index (review FC-01: pre-push must not judge the staged index).
+gate5_staged_filtered() {
+  local _letter="$1" _var="XP_GATE_STAGED_$1"
+  if [ -n "${!_var:-}" ]; then
+    printf '%s\n' "${!_var}"
+  elif [ -n "${!_var+x}" ]; then
+    :  # scenario set an empty list for this status
+  else
+    git diff --cached --name-only --diff-filter="$_letter" 2>/dev/null
+  fi
+}
+
 gate_5_run() {
 # Shared verdict rules: strongest verdict wins, details append.
 # Loaded here because gate-5 walks PROJECT_LANGS and used to let the last
@@ -480,8 +493,8 @@ else
   # Routed through the same filter as every other staged-file scan (#649):
   # a deleted/added file under node_modules/ or vendor/ is not project code,
   # and treating it as one reports deletions that mean nothing.
-  git diff --cached --name-only --diff-filter=D 2>/dev/null | filter_project_paths > "$DELETED_LIST" || true
-  git diff --cached --name-only --diff-filter=A 2>/dev/null | filter_project_paths > "$ADDED_LIST" || true
+  gate5_staged_filtered D 2>/dev/null | filter_project_paths > "$DELETED_LIST" || true
+  gate5_staged_filtered A 2>/dev/null | filter_project_paths > "$ADDED_LIST" || true
   GATE_5_DELETED_TESTS=$(classify_deleted_tests "$DELETED_LIST" "$ADDED_LIST" || true)
   rm -f "$DELETED_LIST" "$ADDED_LIST"
   if [ -n "$GATE_5_DELETED_TESTS" ]; then
@@ -560,7 +573,7 @@ else
   # carry its own test: the next resync overwrites the directory, so the
   # requirement is structurally unsatisfiable and blocked every commit that
   # added a file to a mirrored module. The canonical source keeps its test.
-  NEW_TS_FILES=$(git diff --cached --name-only --diff-filter=A | filter_project_paths | grep -Ev "$MIRROR_PATH_FILTER" | grep -E '\.(ts|tsx)$' | grep -v '\.d\.ts$' | grep -v '__tests__' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '__snapshots__' | grep -Ev '(^|/)vitest\.config\.' | grep -Ev '(^|/)vite\.config\.' | grep -Ev '(^|/)jest\.config\.' | grep -Ev '(^|/)tsconfig\.' | grep -Ev '(^|/)eslint\.' | grep -Ev '(^|/)prettier\.' | grep -Ev '(^|/)tailwind\.' || true)
+  NEW_TS_FILES=$(gate5_staged_filtered A | filter_project_paths | grep -Ev "$MIRROR_PATH_FILTER" | grep -E '\.(ts|tsx)$' | grep -v '\.d\.ts$' | grep -v '__tests__' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '__snapshots__' | grep -Ev '(^|/)vitest\.config\.' | grep -Ev '(^|/)vite\.config\.' | grep -Ev '(^|/)jest\.config\.' | grep -Ev '(^|/)tsconfig\.' | grep -Ev '(^|/)eslint\.' | grep -Ev '(^|/)prettier\.' | grep -Ev '(^|/)tailwind\.' || true)
 
   # Strip PROJECT_SUBDIR prefix from new-TS-file paths ONLY when the hook
   # actually cd'd into the subdirectory (IN_PROJECT_SUBDIR=1; single-language
@@ -657,8 +670,8 @@ else
   # it a staged vendor/ or target/ module is reported as source needing a test.
   WARNING_SOURCE_FILES=$(
     {
-      git diff --cached --name-only --diff-filter=M | filter_project_paths | grep -E '\.(ts|tsx|py|go|java|kt|kts|cpp|cc|cxx|c|swift|dart|rb|rs)$' | grep -v '__tests__' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '__snapshots__'
-      git diff --cached --name-only --diff-filter=A | filter_project_paths | grep -E '\.(py|go|java|kt|kts|cpp|cc|cxx|c|swift|dart|rb|rs)$' | grep -v '__tests__' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '__snapshots__'
+      gate5_staged_filtered M | filter_project_paths | grep -E '\.(ts|tsx|py|go|java|kt|kts|cpp|cc|cxx|c|swift|dart|rb|rs)$' | grep -v '__tests__' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '__snapshots__'
+      gate5_staged_filtered A | filter_project_paths | grep -E '\.(py|go|java|kt|kts|cpp|cc|cxx|c|swift|dart|rb|rs)$' | grep -v '__tests__' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '__snapshots__'
     } | sort -u || true
   )
 
@@ -2312,7 +2325,7 @@ else
   # New files must have ≥80% coverage individually.
   # ============================================================================
   if has_project_lang "typescript" && [ -f "coverage/coverage-summary.json" ]; then
-    NEW_SOURCE_FILES=$(git diff --cached --name-only --diff-filter=A | filter_project_paths | grep -E '\.(ts|tsx)$' | grep -v '__tests__' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '__snapshots__' | grep -v '\.d\.ts$' || true)
+    NEW_SOURCE_FILES=$(gate5_staged_filtered A | filter_project_paths | grep -E '\.(ts|tsx)$' | grep -v '__tests__' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '__snapshots__' | grep -v '\.d\.ts$' || true)
     if [ -n "$NEW_SOURCE_FILES" ]; then
       echo ""
       echo "   └─ Per-file coverage check for new files:"
