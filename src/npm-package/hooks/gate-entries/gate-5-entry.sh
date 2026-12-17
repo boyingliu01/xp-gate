@@ -209,11 +209,13 @@ gate5_staged_acm() {
   # an EMPTY list ("nothing changed"); unset falls back to the staged ACM list.
   if declare -F gate_staged_filtered >/dev/null 2>&1; then
     gate_staged_filtered ACM
-  elif [ -n "${XP_STAGED_ACM+x}" ]; then
-    printf '%s\n' "${XP_STAGED_ACM}"
-  else
-    git diff --cached --name-only --diff-filter=ACM 2>/dev/null
+    return
   fi
+  if [ -n "${XP_STAGED_ACM+x}" ]; then
+    [ -n "$XP_STAGED_ACM" ] && printf '%s\n' "$XP_STAGED_ACM"
+    return 0
+  fi
+  git diff --cached --name-only --diff-filter=ACM 2>/dev/null
 }
 
 # Status-filtered list (A/D/M): scenario-supplied values win; otherwise the
