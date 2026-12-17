@@ -347,6 +347,10 @@ if [ -n "$_PP_SCENARIO_GATE" ]; then
   _pp_gate_selected S  || { GATE_S_STATUS="SKIP"; GATE_S_SKIP_REASON="not_selected"; }
   _pp_gate_selected MP || { GATE_MP_STATUS="SKIP"; GATE_MP_SKIP_REASON="not_selected"; }
   _pp_gate_selected T  || { GATE_T_STATUS="SKIP"; GATE_T_REASON="not_selected"; }
+  # ML/UI have no report rows yet; export their explicit skip reason for the
+  # scenario runner and for the existing external consumers instead of silently
+  # dropping it (and keep ShellCheck's SC2034 contract intact).
+  export GATE_ML_SKIP_REASON GATE_UI_SKIP_REASON
 fi
 
 # Get files being pushed in this push operation
@@ -1472,7 +1476,9 @@ fi
 # ============================================================================
 # Same reason as Gate UI: the registry declares this an inline arm, so the hook
 # must set a status or the two disagree about whether it ran.
-_pp_gate_selected ML && GATE_ML_STATUS="PASS"
+if _pp_gate_selected ML; then
+  GATE_ML_STATUS="PASS"
+fi
 run_gate_m3() {
   local changed_files="$1"
   # shellcheck disable=SC2034  # read from the caller via positional arg; kept for parity
@@ -1555,7 +1561,9 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 # a status variable for it. Without one the registry and the code disagree about
 # whether the gate ran at all -- and "not checked" then looks like "absent from
 # the registry" rather than a gate that deliberately did nothing.
-_pp_gate_selected UI && GATE_UI_STATUS="PASS"
+if _pp_gate_selected UI; then
+  GATE_UI_STATUS="PASS"
+fi
 
 if _pp_gate_selected UI; then
 if [[ "$XP_GATE_SKIP_UI_GATES" == "1" ]]; then
@@ -1683,11 +1691,11 @@ else
     if [[ "$IS_UI_SPRINT" == "true" ]]; then
       UI_RESULT_FILE=".ui-gate-result.json"
       MISSING_RESULTS=()
-      
+
       if [[ ! -f "$UI_RESULT_FILE" ]]; then
         MISSING_RESULTS+=("$UI_RESULT_FILE")
       fi
-      
+
       if [[ ${#MISSING_RESULTS[@]} -gt 0 ]]; then
         echo ""
         echo "❌ UI sprint detected — missing result file(s):"
@@ -1699,28 +1707,28 @@ else
         echo "Sprint Flow: Phase 3 automatically triggers these when UI changes detected."
         exit 1
       fi
-      
+
       # Validate result file
       RESULT_COMMIT=$(jq -r '.commit' "$UI_RESULT_FILE" 2>/dev/null)
       RESULT_VERDICT=$(jq -r '.verdict' "$UI_RESULT_FILE" 2>/dev/null)
       RESULT_EXPIRES=$(jq -r '.expires' "$UI_RESULT_FILE" 2>/dev/null)
-      
+
       if [[ "$RESULT_COMMIT" != "$(git rev-parse HEAD)" ]]; then
         echo "❌ .ui-gate-result.json outdated — expected commit $(git rev-parse HEAD), got $RESULT_COMMIT"
         exit 1
       fi
-      
+
       if [[ "$RESULT_VERDICT" != "APPROVED" ]]; then
         echo "❌ .ui-gate-result.json verdict: $RESULT_VERDICT (must be APPROVED)"
         exit 1
       fi
-      
+
       CURRENT_TIME=$(date -u +%Y-%m-%dT%H:%M:%SZ)
       if [[ "$CURRENT_TIME" > "$RESULT_EXPIRES" ]]; then
         echo "❌ .ui-gate-result.json expired ($RESULT_EXPIRES)"
         exit 1
       fi
-      
+
       echo "✅ Gate UI: PASS — UI changes reviewed and approved"
     else
       echo "ℹ️  No UI changes detected — skipping UI Gate"

@@ -5,16 +5,10 @@ import * as fs from 'fs/promises';
 import * as fsNative from 'fs';
 import path from 'path';
 import { maskTextQuotes } from './quote-masker';
+import { readSharedTscResult } from './shared-tsc-result';
 import { fileURLToPath } from 'url';
 import { readManifest, unreachableEntryPointsMessage } from './entry-points.js';
-import type {
-  CheckResult,
-  Gate10Options,
-  Gate10Result,
-  Gate10Status,
-  ImportCheckResult,
-  ImportViolation,
-} from './types';
+import type { CheckResult, Gate10Options, Gate10Result, Gate10Status, ImportCheckResult, ImportViolation } from './types';
 /**
  * ═══════════════════════════════════════════════════════════════════════════════
  * NAMING NOTE: This file is named "gate-10.ts" for historical reasons.
@@ -182,38 +176,8 @@ const tscSkipReason = async (projectRoot: string): Promise<string | null> => {
   return probeTscUsability(projectRoot, findTscBinary(projectRoot));
 };
 
-/** Run the compile itself and map its failure modes onto gate statuses. */
-/**
- * Shared-check reuse (three-layer model): if the orchestrator already ran the
- * `tsc` check in this run, reuse its result file instead of compiling again.
- * Returns null when there is no usable shared result so the caller falls back
- * to a real compile (never a fake pass).
- */
-const readSharedTscResult = (): CheckResult | null => {
-  const file = process.env.XP_GATE_TSC_RESULT;
-  if (!file) return null;
-  try {
-    const parsed = JSON.parse(fsNative.readFileSync(file, 'utf8')) as {
-      status?: string; detail?: string; errors?: number; findings?: unknown[];
-    };
-    if (parsed.status === 'clean') {
-      return { status: 'pass', message: parsed.detail || 'TypeScript compilation successful (shared run result)', durationMs: 0 };
-    }
-    if (parsed.status === 'findings') {
-      const findings = Array.isArray(parsed.findings) ? parsed.findings : [];
-      const lines = findings.slice(0, 10).map((f) => (f && typeof f === 'object' && 'message' in f ? String((f as { message?: unknown }).message) : ''));
-      const detail = parsed.detail || 'TypeScript compilation failed';
-      return { status: 'fail', message: lines.length ? `${detail}\n${lines.join('\n')}` : detail, durationMs: 0 };
-    }
-  } catch {
-    // Unreadable/invalid shared result: fall back to a real compile.
-  }
-  return null;
-};
-
-const runTscCompile = async (projectRoot: string, timeoutMs: number): Promise<CheckResult> => {
-  const shared = readSharedTscResult();
-  if (shared) return shared;
+/** Run the direct compile and map its failure modes onto gate statuses. */
+const runDirectTscCompile = async (projectRoot: string, timeoutMs: number): Promise<CheckResult> => {
   const startTime = Date.now();
   const resolvedTsc = findTscBinary(projectRoot);
   try {
@@ -240,6 +204,12 @@ const runTscCompile = async (projectRoot: string, timeoutMs: number): Promise<Ch
       durationMs: Date.now() - startTime,
     };
   }
+};
+
+const runTscCompile = async (projectRoot: string, timeoutMs: number): Promise<CheckResult> => {
+  const shared = readSharedTscResult();
+  if (shared) return shared;
+  return runDirectTscCompile(projectRoot, timeoutMs);
 };
 
 export async function runTscCheck(

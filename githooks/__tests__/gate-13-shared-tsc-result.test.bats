@@ -19,7 +19,7 @@ run_declared() {
     gate13_reason() { :; }
     gate13_classify_changed() { printf ""; }
     CHANGED_FILES="src/a.ts"
-    compiler_check_command() { printf "false"; }
+    compiler_check_command() { printf "tsc --noEmit"; }
     source "$2" >/dev/null 2>&1 || exit 1
     gate13_run_declared_checks
   ' _ "$WORK" "$GATE"

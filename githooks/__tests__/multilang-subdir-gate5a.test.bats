@@ -45,6 +45,13 @@ MOCK
 echo "0"
 exit 0
 MOCK
+  # Gate 13 resolves a real tsc from node_modules/.bin first under npm scripts;
+  # stub it so this fixture stays a Gate 5a/5b contract, not a host-compiler test.
+  cat > "$TEST_DIR/bin/tsc" <<'MOCK'
+#!/bin/bash
+exit 0
+MOCK
+  chmod +x "$TEST_DIR/bin/tsc"
   cat > "$TEST_DIR/bin/gitleaks" <<'MOCK'
 #!/bin/bash
 exit 0
