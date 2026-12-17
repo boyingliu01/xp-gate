@@ -919,8 +919,19 @@ else
       done
       if [ -n "$_g6_ctx" ]; then . "$_g6_ctx" 2>/dev/null || true; fi
       if ! declare -F gate_staged_filtered >/dev/null 2>&1; then
-        echo "⚠️  gate-6: gate-context.sh not found — change lists fall back to git diff --cached" >&2
-        gate_staged_filtered() { git diff --cached --name-only --diff-filter="$1" 2>/dev/null; }
+        echo "⚠️  gate-6: gate-context.sh not found — change lists fall back to inline rule" >&2
+        # Same empty-vs-unset / scenario rule as gate-context.sh (review MC-01).
+        gate_staged_filtered() {
+          local _letter="$1" _var="XP_GATE_STAGED_$1"
+          [ "$_letter" = "ACM" ] && _var="XP_STAGED_ACM"
+          if [ -n "${!_var:-}" ]; then
+            printf '%s\n' "${!_var}"
+          elif [ -n "${!_var+x}" ]; then
+            :
+          else
+            git diff --cached --name-only --diff-filter="$_letter" 2>/dev/null
+          fi
+        }
       fi
     fi
     NEW_FILES=$(gate_staged_filtered A | filter_project_paths | grep -v "$MIRROR_EXCLUDE" | grep -v "$DASHBOARD_PATH_FILTER" | grep -Ev "$CORPUS_EXCLUDE" | tr '\n' ' ')

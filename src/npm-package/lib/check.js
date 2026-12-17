@@ -153,19 +153,22 @@ async function runScenario(scenario, target) {
     // When the ACM handoff was dropped (degraded), the status lists are dropped
     // too: gate bodies must judge ONE set — the staged fallback — not a mix of
     // pushed A/D/M lists and staged ACM (review MA-03).
-    if (tooLong) {
-      // ACM handoff degraded: drop the status lists too so gate bodies judge a
-      // single set (the staged fallback), never a mix (review MA-03).
+    // One-set invariant (review MA-03/CI-01): if ANY status list overflows the
+    // env cap, the WHOLE handoff is withdrawn — never a mix of pushed A/M and
+    // staged D inside one gate-5 run.
+    let anyListTooLong = false;
+    for (const letter of ['A', 'D', 'M']) {
+      if (diffNames(letter).join('\n').length > 32767) anyListTooLong = true;
+    }
+    if (tooLong || anyListTooLong) {
       for (const letter of ['A', 'D', 'M']) delete process.env[`XP_GATE_STAGED_${letter}`];
+      if (anyListTooLong) {
+        delete process.env.XP_STAGED_ACM;
+        console.error('[xp-gate check --scenario pre-push] a status list exceeds the 32767-char env limit; whole change-set handoff withdrawn, gate bodies fall back to the staged index (degraded)');
+      }
     } else {
       for (const letter of ['A', 'D', 'M']) {
-        const raw = diffNames(letter).join('\n');
-        if (raw.length > 32767) {
-          delete process.env[`XP_GATE_STAGED_${letter}`];
-          console.error(`[xp-gate check --scenario pre-push] status list ${letter} exceeds the 32767-char env limit; gate bodies fall back to the staged index (degraded)`);
-        } else {
-          process.env[`XP_GATE_STAGED_${letter}`] = raw;
-        }
+        process.env[`XP_GATE_STAGED_${letter}`] = diffNames(letter).join('\n');
       }
     }
   }

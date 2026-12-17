@@ -3,6 +3,9 @@
 # @intent Gate 13's declared-check arm must not spawn tsc a second time when the
 #         orchestrator already ran the shared `tsc` check this run.
 # @covers AC-CHECK-SHARED-03
+teardown() {
+  unset XP_GATE_TSC_RESULT
+}
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   GATE="$REPO/githooks/gate-13-compiler-strictness.sh"

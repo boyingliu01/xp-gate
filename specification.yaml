@@ -10470,6 +10470,12 @@ specification:
             全部清理通过时退出 0 且汇总展示 2 passed；兼容既有的 preCommitOnly
             skip 会计（skipped 与 passed 分开），旧 AC-568 的计数不被破坏。
           test_type: unit
+        - id: AC-CHECKALL-03
+          criteria: >
+            catalog 中任何 check 键在 --all 结果里缺失时，tally 明确输出
+            "no result recorded for: <key>" 并把它计为错误（不静默丢弃），
+            同时 --all 仍返回 0（report-only）。
+          test_type: unit
 
     - id: REQ-CHECK-BASELINE
       description: >
