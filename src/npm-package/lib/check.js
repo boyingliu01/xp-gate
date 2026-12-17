@@ -115,6 +115,12 @@ async function runScenario(scenario, target) {
     // Worktree-vs-HEAD so a local `check --scenario` outside a commit still works.
     return run(['diff', 'HEAD', '--name-only', '--diff-filter=ACM']);
   })();
+  // The bash gate bodies build CHANGED_FILES from git diff --cached unless
+  // XP_STAGED_ACM is set. In the pre-push scenario the staged index is the
+  // WRONG set (the pushed commits are), so hand the scenario's own change set
+  // through that documented env for every gate body call (review CI-02).
+  const previousStagedAcm = process.env.XP_STAGED_ACM;
+  if (scenario === 'pre-push') process.env.XP_STAGED_ACM = changedFiles.join('\n');
   const result = await runCheckScenario({
     scenario,
     repoRoot: pathArg,
@@ -217,6 +223,8 @@ async function runScenario(scenario, target) {
       }
     },
   });
+  if (previousStagedAcm === undefined) delete process.env.XP_STAGED_ACM;
+  else process.env.XP_STAGED_ACM = previousStagedAcm;
   // Audit contract (AC-7): an unexecuted gate must have a reason. Name every
   // pre-commit gate whose check is not part of this scenario so "did not run"
   // is explicit and never mistaken for a pass.
