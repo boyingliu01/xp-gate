@@ -138,8 +138,12 @@ async function runScenario(scenario, target) {
     // derived from the same pushed range as `changedFiles` (review FC-01).
     for (const letter of ['A', 'D', 'M']) {
       const raw = diffNames(letter).join('\n');
-      if (raw.length > 32767) delete process.env[`XP_GATE_STAGED_${letter}`];
-      else process.env[`XP_GATE_STAGED_${letter}`] = raw;
+      if (raw.length > 32767) {
+        delete process.env[`XP_GATE_STAGED_${letter}`];
+        console.error(`[xp-gate check --scenario pre-push] status list ${letter} exceeds the 32767-char env limit; gate bodies fall back to the staged index (degraded)`);
+      } else {
+        process.env[`XP_GATE_STAGED_${letter}`] = raw;
+      }
     }
   }
   let result;
