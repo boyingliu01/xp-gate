@@ -94,20 +94,28 @@ async function runScenario(scenario, target) {
   // Single source for the pre-push range: base-branch merge-base, else upstream,
   // else HEAD~1, else the root commit's tree (review arch CI-02: changedFiles
   // and the status-split lists must use the SAME range).
-  const prePushRange = (() => {
+  // Lazy: only a pre-push run needs the pushed range (review MC-04: pre-commit
+  // and --all must not pay up to six git spawns for an unused range).
+  let prePushRangeCache = null;
+  const prePushRange = () => {
+    if (prePushRangeCache) return prePushRangeCache;
     for (const base of ['origin/main', 'origin/master', 'main', 'master']) {
       const mb = spRun('git', ['merge-base', 'HEAD', base], { cwd: pathArg, encoding: 'utf8' });
-      if (mb.status === 0 && mb.stdout.trim()) return { spec: `${mb.stdout.trim()}...HEAD`, kind: 'range' };
+      if (mb.status === 0 && mb.stdout.trim()) { prePushRangeCache = { spec: `${mb.stdout.trim()}...HEAD`, kind: 'range' }; return prePushRangeCache; }
     }
     const up = spRun('git', ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'], { cwd: pathArg, encoding: 'utf8' });
-    if (up.status === 0 && up.stdout.trim()) return { spec: `${up.stdout.trim()}...HEAD`, kind: 'range' };
+    if (up.status === 0 && up.stdout.trim()) { prePushRangeCache = { spec: `${up.stdout.trim()}...HEAD`, kind: 'range' }; return prePushRangeCache; }
     const parent = spRun('git', ['rev-parse', '--verify', 'HEAD~1'], { cwd: pathArg });
-    if (parent.status === 0) return { spec: 'HEAD~1...HEAD', kind: 'range' };
-    return { spec: null, kind: 'root' };
-  })();
-  const diffNames = (filter) => (prePushRange.kind === 'root'
-    ? gitRun(['diff-tree', '--root', '-r', '--name-only', '--no-commit-id', `--diff-filter=${filter}`, 'HEAD'])
-    : gitRun(['diff', '--name-only', `--diff-filter=${filter}`, prePushRange.spec]));
+    if (parent.status === 0) { prePushRangeCache = { spec: 'HEAD~1...HEAD', kind: 'range' }; return prePushRangeCache; }
+    prePushRangeCache = { spec: null, kind: 'root' };
+    return prePushRangeCache;
+  };
+  const diffNames = (filter) => {
+    const range = prePushRange();
+    return range.kind === 'root'
+      ? gitRun(['diff-tree', '--root', '-r', '--name-only', '--no-commit-id', `--diff-filter=${filter}`, 'HEAD'])
+      : gitRun(['diff', '--name-only', `--diff-filter=${filter}`, range.spec]);
+  };
   const changedFiles = (() => {
     if (scenario === 'pre-push') return diffNames('ACM');
     const staged = gitRun(['diff', '--cached', '--name-only', '--diff-filter=ACM']);
