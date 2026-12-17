@@ -85,13 +85,25 @@ async function runScenario(scenario, target) {
   // worktree-vs-HEAD so a local `check --scenario` outside a commit still works.
   const changedFiles = (() => {
     const { spawnSync } = require('node:child_process');
-    const staged = spawnSync('git', ['diff', '--cached', '--name-only', '--diff-filter=ACM'], { cwd: pathArg, encoding: 'utf8' });
-    let names = staged.status === 0 ? staged.stdout.split('\n').filter(Boolean) : [];
-    if (names.length === 0) {
-      const work = spawnSync('git', ['diff', 'HEAD', '--name-only', '--diff-filter=ACM'], { cwd: pathArg, encoding: 'utf8' });
-      if (work.status === 0) names = work.stdout.split('\n').filter(Boolean);
+    const run = (args) => {
+      const r = spawnSync('git', args, { cwd: pathArg, encoding: 'utf8' });
+      return r.status === 0 ? r.stdout.split('\n').filter(Boolean) : [];
+    };
+    if (scenario === 'pre-push') {
+      // pre-push judges the commits being pushed: diff against the base branch
+      // (main/master) merge-base, not the staged index (review MC-03).
+      for (const base of ['origin/main', 'origin/master', 'main', 'master']) {
+        const mb = spawnSync('git', ['merge-base', 'HEAD', base], { cwd: pathArg, encoding: 'utf8' });
+        if (mb.status === 0 && mb.stdout.trim()) {
+          return run(['diff', '--name-only', '--diff-filter=ACM', `${mb.stdout.trim()}...HEAD`]);
+        }
+      }
+      return run(['diff', '--name-only', '--diff-filter=ACM', 'HEAD']);
     }
-    return names;
+    const staged = run(['diff', '--cached', '--name-only', '--diff-filter=ACM']);
+    if (staged.length > 0) return staged;
+    // Worktree-vs-HEAD so a local `check --scenario` outside a commit still works.
+    return run(['diff', 'HEAD', '--name-only', '--diff-filter=ACM']);
   })();
   const result = await runCheckScenario({
     scenario,
