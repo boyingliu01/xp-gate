@@ -36,6 +36,10 @@
 # @covers AC-GATE12-SPAWN-02  a missing EOF newline is still detected
 # @covers AC-GATE12-SPAWN-03  clean files still pass
 # @covers AC-GATE12-SPAWN-04  git invocations do not scale linearly with files
+# @covers AC-GATE12-SPAWN-05  4x the files does not cost 4x the runtime
+# @covers AC-GATE12-SPAWN-06  the gate forks no process per staged file
+# @covers AC-GATE12-SIZE-01   an oversized staged file is still reported
+# @covers AC-GATE12-SIZE-02   a binary with an early NUL still measures its full size
 #
 # ASCII only.
 
@@ -144,9 +148,11 @@ SHIM
   # the 200-file run. Fixed cost cancels, so a faster machine does not tighten or
   # loosen the test.
   #
-  # Threshold: 4x the files must add less than 4x the 50-file runtime. The old
-  # design lands far above that (its per-file cost alone is seconds), so this
-  # distinguishes the shapes rather than merely trending the right way.
+  # Threshold: 4x the files must add less than 2.5x the 50-file runtime -- the
+  # `ms_small * 5 / 2` below. (An earlier revision of this comment claimed 4x,
+  # which the code never did.) The old design lands far above that (its
+  # per-file cost alone is seconds), so this distinguishes the shapes rather
+  # than merely trending the right way.
   mkdir -p small big
   local i
   for i in $(seq 1 50);  do printf 'line %s\n' "$i" > "small/f$i.txt"; done
@@ -165,9 +171,22 @@ SHIM
     echo $(( (t1 - t0) / 1000000 ))
   }
 
-  local ms_small ms_big
-  ms_small=$(_g12_time small)
-  ms_big=$(_g12_time big)
+  local ms_small ms_big r
+  # Best of three per arm, interleaved. ONE wall-clock sample decided this test
+  # on CI by noise alone: the same commit was green at 09:15 and red at 12:42
+  # (50 files: 68ms -> a 170ms threshold against a 192ms delta), and green in a
+  # local run of the same code. min() takes each arm's least-disturbed sample
+  # -- which also discards the cold first run, the one that used to inflate
+  # ms_small and silently LOOSEN the threshold; interleaving keeps a time
+  # trend from favouring one arm.
+  ms_small=""
+  ms_big=""
+  for i in 1 2 3; do
+    r=$(_g12_time small)
+    if [ -z "$ms_small" ] || [ "$r" -lt "$ms_small" ]; then ms_small=$r; fi
+    r=$(_g12_time big)
+    if [ -z "$ms_big" ] || [ "$r" -lt "$ms_big" ]; then ms_big=$r; fi
+  done
 
   # Ignore the fixed cost: subtract the smaller run from the larger so the
   # comparison is about the SLOPE, not about interpreter startup.
@@ -177,6 +196,109 @@ SHIM
     echo "50 files: ${ms_small}ms, 200 files: ${ms_big}ms (delta ${extra}ms)"
     echo "4x the files added more than 2.5x the 50-file runtime -- the gate is still"
     echo "linear in the change set"
+    false
+  }
+}
+
+@test "AC-GATE12-SIZE-01: an oversized staged file is still reported" {
+  # Check 4 (oversized files) is the one gate-12 check with NO coverage: the
+  # suite pins trailing whitespace, EOF newline, conflict markers and the
+  # spawn/slope properties, never the size loop. Its read path was just
+  # rewritten to stop forking a subshell per file, and a read that silently
+  # yields an empty size would disable the check while every other test stayed
+  # green -- so the behaviour pin goes in beside the change.
+  export XP_GATE_MAX_FILE_SIZE=10
+  printf 'this line alone is far longer than ten bytes\n' > fat.txt
+  git add fat.txt
+  run run_hygiene
+  unset XP_GATE_MAX_FILE_SIZE
+  [[ "$output" == *"Oversized"* ]] || {
+    echo "the oversized staged file was not reported; output:"
+    printf '%s\n' "$output"
+    false
+  }
+}
+
+@test "AC-GATE12-SPAWN-06: the gate forks no process per staged file" {
+  # The deterministic half of the spawn contract. SPAWN-05 measures wall time,
+  # and on a fast runner wall time CANNOT see this defect: the per-file
+  # subshell that lived in the oversized-file loop forked 81 processes for 50
+  # staged files and 230 for 200 (strace, 2026-12-17), yet SPAWN-05 passed
+  # locally on that exact code and failed on CI -- one arm's fixed cost decided
+  # the verdict. A count cannot be talked out of its result by a fast machine,
+  # so the property gets a count beside the clock.
+  #
+  # strace is Linux-only: elsewhere this SKIPs with the reason (never a silent
+  # pass). On Linux it fails CLOSED -- CI is Linux, so a runner that lost
+  # strace must surface here instead of quietly stopping to check.
+  if ! command -v strace >/dev/null 2>&1; then
+    if [ "$(uname -s)" = "Linux" ]; then
+      echo "strace is missing on Linux; the deterministic spawn count cannot run"
+      false
+    fi
+    skip "strace is not available on $(uname -s); spawn count not measured"
+  fi
+
+  local i
+  mkdir -p small big
+  for i in $(seq 1 50);  do printf 'line %s\n' "$i" > "small/f$i.txt"; done
+  for i in $(seq 1 200); do printf 'line %s\n' "$i" > "big/f$i.txt";   done
+
+  _g12_count_forks() {
+    local dir="$1" trace="$BATS_TEST_TMPDIR/forks-$1.txt"
+    git reset -q >/dev/null 2>&1
+    git add "$dir" >/dev/null 2>&1
+    strace -f -o "$trace" -e trace=clone,clone3,fork,vfork \
+      bash -c 'record_gate_audit(){ :; }; export -f record_gate_audit; bash "'"$GATE"'"' >/dev/null 2>&1 || true
+    grep -cE 'clone|fork' "$trace" 2>/dev/null || true
+  }
+
+  local n_small n_big extra
+  n_small=$(_g12_count_forks small)
+  n_big=$(_g12_count_forks big)
+
+  # Anti-vacuity: strace that produced no lines measured nothing, and
+  # "measured nothing" must never read as "no forks". BOTH arms are guarded:
+  # an empty n_big would make `extra` underflow negative and sail through the
+  # `-le 10` test below (walkthrough FC-01).
+  if [ -z "$n_small" ] || [ "$n_small" -eq 0 ] || [ -z "$n_big" ] || [ "$n_big" -eq 0 ]; then
+    echo "strace produced no clone/fork lines (small='$n_small' big='$n_big'); nothing was measured"
+    false
+  fi
+
+  # A traced gate run forks ~30 processes whatever the file count (bash +
+  # git + the fixed pipelines). A count far below that means the trace was
+  # truncated, not that the gate got cheaper. A strict n_big >= n_small is
+  # deliberately NOT required: the fixed cost legitimately wobbles by one
+  # (measured 31 vs 30 on the fixed implementation).
+  if [ "$n_small" -lt 10 ] || [ "$n_big" -lt 10 ]; then
+    echo "trace implausibly small (small=$n_small big=$n_big); the trace was truncated"
+    false
+  fi
+
+  extra=$(( n_big - n_small ))
+  # 150 more files may add a few forks of slack (git's own batching); a
+  # per-file spawn adds 150. The fixed cost is ~30 processes either way.
+  [ "$extra" -le 10 ] || {
+    echo "50 files: $n_small processes, 200 files: $n_big (delta $extra)"
+    echo "the gate spawns per FILE, not per run -- REQ-GATE12-PERFILE-SPAWN"
+    false
+  }
+}
+
+@test "AC-GATE12-SIZE-02: a binary with an early NUL still measures its full size" {
+  # Walkthrough AR-01: the `read -r -d ''` size path stops at the first NUL,
+  # so a binary measures as its prefix -- 100 bytes with a NUL at offset 2
+  # measured as 2 and sailed under any sane threshold. The size must come
+  # from a measure that counts every byte; this pins it.
+  export XP_GATE_MAX_FILE_SIZE=10
+  printf 'ab\0%097d' 0 > early.bin   # 100 bytes, NUL at offset 2
+  git add early.bin
+  run run_hygiene
+  unset XP_GATE_MAX_FILE_SIZE
+  [[ "$output" == *"Oversized"* ]] || {
+    echo "the early-NUL binary was not reported; output:"
+    printf '%s\n' "$output"
     false
   }
 }
