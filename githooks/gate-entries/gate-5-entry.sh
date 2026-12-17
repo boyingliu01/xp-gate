@@ -212,16 +212,9 @@ gate5_staged_acm() {
 }
 
 # Status-filtered list (A/D/M): scenario-supplied values win; otherwise the
-# staged index (review FC-01: pre-push must not judge the staged index).
+# staged index (review FC-01). The logic lives in the shared gate-context lib.
 gate5_staged_filtered() {
-  local _letter="$1" _var="XP_GATE_STAGED_$1"
-  if [ -n "${!_var:-}" ]; then
-    printf '%s\n' "${!_var}"
-  elif [ -n "${!_var+x}" ]; then
-    :  # scenario set an empty list for this status
-  else
-    git diff --cached --name-only --diff-filter="$_letter" 2>/dev/null
-  fi
+  gate_staged_filtered "$1" 2>/dev/null
 }
 
 gate_5_run() {

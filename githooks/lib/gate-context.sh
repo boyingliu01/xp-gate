@@ -109,3 +109,17 @@ if printf '%s\n' "$CHANGED_FILES" | detect_docs_only_commit | grep -q '^true$'; 
   DOCS_ONLY_COMMIT=true
 fi
 }
+
+# Status-filtered change list (A/D/M): a scenario-supplied value wins; an
+# explicitly empty scenario list means "none for this status"; otherwise the
+# staged index is used. Shared by gate-5 and gate-6 (review CI-03 / MC-01).
+gate_staged_filtered() {
+  local _letter="$1" _var="XP_GATE_STAGED_$1"
+  if [ -n "${!_var:-}" ]; then
+    printf '%s\n' "${!_var}"
+  elif [ -n "${!_var+x}" ]; then
+    :
+  else
+    git diff --cached --name-only --diff-filter="$_letter" 2>/dev/null
+  fi
+}
