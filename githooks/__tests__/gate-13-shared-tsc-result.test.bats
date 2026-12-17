@@ -49,3 +49,23 @@ run_declared() {
   [ "$status" -ne 0 ]
   [[ "$output" != *"[shared run result]"* ]]
 }
+
+@test "AC-CHECK-SHARED-03: a non-tsc declared checker never consumes the shared tsc result" {
+  printf '{"status":"clean","detail":"ok"}' > "$WORK/clean.json"
+  export XP_GATE_TSC_RESULT="$WORK/clean.json"
+  run bash -c '
+    cd "$1" || exit 1
+    set -u
+    gate13_is_disabled() { return 1; }
+    gate13_reason() { :; }
+    gate13_classify_changed() { printf ""; }
+    CHANGED_FILES="src/a.ts"
+    compiler_check_command() { printf "mytsc-wrapper --noEmit"; }
+    source "$2" >/dev/null 2>&1 || exit 1
+    gate13_run_declared_checks
+  ' _ "$WORK" "$REPO/githooks/gate-13-compiler-strictness.sh"
+  # The wrapper is not the tsc check: it must run (and fail here, no wrapper
+  # exists), never report the shared "clean" result.
+  [[ "$output" != *"[shared run result]"* ]]
+  unset XP_GATE_TSC_RESULT
+}

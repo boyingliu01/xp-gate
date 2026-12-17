@@ -121,7 +121,9 @@ async function runScenario(scenario, target) {
   // through that documented env for every gate body call (review CI-02).
   const previousStagedAcm = process.env.XP_STAGED_ACM;
   if (scenario === 'pre-push') process.env.XP_STAGED_ACM = changedFiles.join('\n');
-  const result = await runCheckScenario({
+  let result;
+  try {
+    result = await runCheckScenario({
     scenario,
     repoRoot: pathArg,
     changedFiles,
@@ -191,7 +193,7 @@ async function runScenario(scenario, target) {
               const ret = spawnSync('bash', [hook], {
                 cwd: pathArg,
                 stdio: 'inherit',
-                env: { ...process.env, XP_GATE_PREPUSH_GATE: String(gate.id) },
+                env: (() => { const e = { ...process.env, XP_GATE_PREPUSH_GATE: String(gate.id) }; delete e.XP_STAGED_ACM; return e; })(),
                 input: refLine,
               });
               return ret.status === null ? 2 : ret.status;
@@ -222,9 +224,11 @@ async function runScenario(scenario, target) {
         }
       }
     },
-  });
-  if (previousStagedAcm === undefined) delete process.env.XP_STAGED_ACM;
-  else process.env.XP_STAGED_ACM = previousStagedAcm;
+    });
+  } finally {
+    if (previousStagedAcm === undefined) delete process.env.XP_STAGED_ACM;
+    else process.env.XP_STAGED_ACM = previousStagedAcm;
+  }
   // Audit contract (AC-7): an unexecuted gate must have a reason. Name every
   // pre-commit gate whose check is not part of this scenario so "did not run"
   // is explicit and never mistaken for a pass.
@@ -749,9 +753,10 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
   // Every executed gate's PRIMARY check AND the extra sub-checks added above
   // are counted; a missing result is an explicit error row, never skipped
   // silently (review CI-02).
-  const countedKeys = executed.map((gate) => checkIdForGate(gate.id));
-  if (executed.some((g) => String(g.id) === '1')) countedKeys.push('eslint');
-  if (executed.some((g) => String(g.id) === '5')) countedKeys.push('coverage');
+  // Every catalog key the plan contains is a check to tally: deriving from the
+  // catalog (not a second hardcoded list) keeps sub-checks like eslint/coverage
+  // in step with what the runner actually executed (review MC-01).
+  const countedKeys = Object.keys(catalog);
   for (const key of countedKeys) {
     const result = execution.results[`${key}/full`];
     if (!result) { missingResults.push(key); codes.push(2); continue; }

@@ -1342,9 +1342,9 @@ gate13_run_declared_checks() {
   # Only a command that actually invokes the TypeScript compiler may consume the
   # shared tsc result: match the token, not a substring ("mytsc-wrapper" or
   # "eslint-tsc" are not the tsc check; review CI-05).
-  _g13_cmd_is_tsc=0
+  local _g13_cmd_is_tsc=0
   case " $cmd " in
-    *" tsc "*|*"/tsc "*) _g13_cmd_is_tsc=1 ;;
+    *" tsc "*|*"/tsc "*|*"\tsc "*) _g13_cmd_is_tsc=1 ;;
   esac
   if [ "$_g13_cmd_is_tsc" = "1" ] && [ -n "${XP_GATE_TSC_RESULT:-}" ] && [ -f "$XP_GATE_TSC_RESULT" ]; then
     local _g13_shared_status=""
