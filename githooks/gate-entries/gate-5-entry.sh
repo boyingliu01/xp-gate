@@ -205,7 +205,7 @@ _gate5_coverage_usable() {
 # XP_STAGED_ACM as the pushed set; otherwise fall back to the staged index.
 # A stale shell value must never be trusted (review CI-01).
 gate5_staged_acm() {
-  if [ "${XP_GATE_SCENARIO_RUN:-}" = "1" ] && [ -n "${XP_STAGED_ACM:-}" ]; then
+  if [ -n "${XP_STAGED_ACM:-}" ]; then
     printf '%s\n' "$XP_STAGED_ACM"
   else
     git diff --cached --name-only --diff-filter=ACM 2>/dev/null

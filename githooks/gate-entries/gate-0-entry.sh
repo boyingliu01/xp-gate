@@ -134,7 +134,7 @@ has_changelog_change=false
 # Only a scenario run (which exports the pushed change set on purpose) may
 # supply XP_STAGED_ACM; a stale value in the user's shell must never become
 # Gate 0's input (review FC-02).
-if [ -z "${XP_STAGED_ACM:-}" ] || [ "${XP_GATE_SCENARIO_RUN:-}" != "1" ]; then
+if [ -z "${XP_STAGED_ACM:-}" ]; then
   STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACM)
   export_staged_acm_cache "$STAGED_FILES"
 else

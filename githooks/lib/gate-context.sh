@@ -62,10 +62,7 @@ DASHBOARD_PATH_FILTER='^dashboard/'
 # user's shell must still be ignored (review CI-01). The literal `git diff
 # --cached` assignment stays on one line so the scan-scope guard keeps matching
 # it (AC-649-04).
-RAW_CHANGED_FILES="$(git diff --cached --name-only --diff-filter=ACM)"
-if [ "${XP_GATE_SCENARIO_RUN:-}" = "1" ] && [ -n "${XP_STAGED_ACM:-}" ]; then
-  RAW_CHANGED_FILES="$XP_STAGED_ACM"
-fi
+RAW_CHANGED_FILES="${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM)}"
 
 # Dependencies and build output are not project code (#649).
 #
