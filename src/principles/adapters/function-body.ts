@@ -38,6 +38,13 @@ export function matchingBrace(source: string, open: number): number {
   return -1;
 }
 
+/** Index of the first non-whitespace character at or after `from`. */
+function skipWhitespace(source: string, from: number): number {
+  let i = from;
+  while (i < source.length && /\s/.test(source[i] as string)) i++;
+  return i;
+}
+
 /**
  * Given a candidate '{' that may open a return-type annotation, return the index
  * of the real body's '{', or -1 when this is the body (or is not an annotation).
@@ -53,8 +60,32 @@ export function matchingBrace(source: string, open: number): number {
 export function bodyBraceAfterTypeAnnotation(source: string, open: number): number {
   const close = matchingBrace(source, open);
   if (close === -1) return -1;
-  let i = close + 1;
-  while (i < source.length && /\s/.test(source[i] as string)) i++;
+  const i = skipWhitespace(source, close + 1);
   if (source.startsWith('=>', i)) return -1;
   return source[i] === '{' ? i : -1;
+}
+
+/** `=>` directly followed by a `{` block body (return type inferred). */
+const ARROW_BLOCK_BODY = /^\s*(?::[^=]+)?=>\s*\{/;
+
+/**
+ * Does the brace sit directly behind the `=>` of the parameter list? Reads the
+ * slice from the PARAMETER LIST start, so the `^\s*` anchor sees the whole head;
+ * the shared ARROW_BLOCK_BODY constant deduplicates the pattern, not the slice.
+ */
+export function isArrowBlockBody(masked: string, afterParams: number, brace: number): boolean {
+  return ARROW_BLOCK_BODY.test(masked.substring(afterParams, brace + 1));
+}
+
+/**
+ * The next '{' past a skipped return-type annotation, or -1. A CANDIDATE, not a
+ * verdict: the caller must re-test it with `isArrowBlockBody`, which also covers
+ * the -1 cases here (no brace, unclosed annotation, non-body retry brace).
+ */
+export function nextArrowBraceCandidate(masked: string, afterParams: number): number {
+  const brace = masked.indexOf('{', afterParams);
+  if (brace === -1) return -1;
+  if (isArrowBlockBody(masked, afterParams, brace)) return brace;
+  const close = matchingBrace(masked, brace);
+  return close === -1 ? -1 : masked.indexOf('{', close + 1);
 }

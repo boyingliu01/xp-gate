@@ -12,6 +12,10 @@ class MockAdapter extends BaseAdapter {
   extractClasses(): unknown[] {
     return [];
   }
+  /** Typed expose of the protected scanner, so tests need no `as any`. */
+  runExtractCodeBlock(startPos: number, maxFallback?: number): string {
+    return this.extractCodeBlock(startPos, maxFallback);
+  }
 }
 
 vi.mock('fs', () => ({
@@ -91,5 +95,28 @@ describe('BaseAdapter - Default Implementation', () => {
     expect(() => {
       new MockAdapter('./nonexistent-file.txt');
     }).toThrow('Could not read file:');
+  });
+});
+describe('BaseAdapter advanceBraceTracker via extractCodeBlock', () => {
+  it('returns the balanced block, including nested braces', () => {
+    (readFileSync as Mock).mockReturnValue('foo { a { b } c } tail');
+    const adapter = new MockAdapter('./test.ts');
+    const block = adapter.runExtractCodeBlock('foo '.length);
+    expect(block).toBe('{ a { b } c }');
+  });
+
+  it('falls back when the block is never closed', () => {
+    (readFileSync as Mock).mockReturnValue('foo { a { b }');
+    const adapter = new MockAdapter('./test.ts');
+    const block = adapter.runExtractCodeBlock('foo '.length);
+    // Unclosed block: the scanner never closes, so the fallback slice wins.
+    expect(block).toBe('{ a { b }');
+  });
+
+  it('truncates the fallback slice at maxFallback', () => {
+    (readFileSync as Mock).mockReturnValue('foo { a { b }');
+    const adapter = new MockAdapter('./test.ts');
+    const block = adapter.runExtractCodeBlock('foo '.length, 4);
+    expect(block).toBe('{ a ');
   });
 });
