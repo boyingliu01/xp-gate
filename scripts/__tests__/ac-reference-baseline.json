@@ -806,11 +806,6 @@
       "AC-002-07",
       "AC-002-08"
     ],
-    "plugins/dsh/skills/sprint-flow/__tests__/sprint-flow.test.cjs": [
-      "AC-SF-001-01",
-      "AC-SF-001-02",
-      "AC-SF-001-03"
-    ],
     "plugins/qoder/skills/sprint-flow/__tests__/sprint-flow.test.cjs": [
       "AC-SF-001-01",
       "AC-SF-001-02",
