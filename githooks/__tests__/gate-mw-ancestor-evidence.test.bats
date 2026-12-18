@@ -124,8 +124,19 @@ write_evidence() {
   local now expires
   # Stamped in the PAST: the validator compares against a `now` it reads itself, and a
   # timestamp taken moments later made it fail as "in the future" (intermittent).
-  now="$(date -u -d '-5 minutes' +%Y-%m-%dT%H:%M:%SZ)"
-  expires="$(date -u -d '-5 minutes +1 hour' +%Y-%m-%dT%H:%M:%SZ)"
+  #
+  # ONE epoch base for both timestamps. Two separate `date` calls straddle a
+  # second tick about 1 time in 1000: the first prints second S, the second
+  # prints S+1 after the hour shift, and the validator's
+  # `expires - timestamp === 3600` throws "expires must be exactly one hour
+  # after timestamp" -- observed on CI (run 50115292698, 2026-12-17) while
+  # the same file is green locally. The sibling suites
+  # (gate-cjs-source-detection, gate-m2-threshold) already derive both from
+  # `date -u +%s`; this file was the last one still calling `date` twice.
+  local base_epoch
+  base_epoch="$(date -u +%s)"
+  now="$(date -u -d "@$((base_epoch - 300))" +%Y-%m-%dT%H:%M:%SZ)"
+  expires="$(date -u -d "@$((base_epoch - 300 + 3600))" +%Y-%m-%dT%H:%M:%SZ)"
   cat > "$file" <<JSON
 {
   "verdict": "APPROVED",

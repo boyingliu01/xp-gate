@@ -33,8 +33,16 @@ setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   VALIDATOR="$REPO/githooks/lib/validate-code-walkthrough.cjs"
   HEAD_SHA="$(git -C "$REPO" rev-parse HEAD)"
-  NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  LATER="$(date -u -d '+1 hour' +%Y-%m-%dT%H:%M:%SZ)"
+  # ONE epoch base for both timestamps. Two separate `date` calls straddle a
+  # second tick: the first prints second S, the second prints S+1 after the
+  # hour shift, and the validator's `expires - timestamp === 3600` rejects
+  # "expires must be exactly one hour after timestamp" -- observed on CI in
+  # the sibling gate-mw-ancestor-evidence suite (run 50115292698). Derive
+  # both from the same second, as gate-cjs-source-detection and
+  # gate-m2-threshold already do.
+  _base_epoch="$(date -u +%s)"
+  NOW="$(date -u -d "@${_base_epoch}" +%Y-%m-%dT%H:%M:%SZ)"
+  LATER="$(date -u -d "@$((_base_epoch + 3600))" +%Y-%m-%dT%H:%M:%SZ)"
   WORK="$(mktemp -d)"
 }
 
