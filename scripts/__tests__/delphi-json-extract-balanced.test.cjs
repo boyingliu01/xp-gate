@@ -25,8 +25,21 @@ describe('extractJsonFromResponse brace matching', () => {
     expect(extractJsonFromResponse('{"a":"}","b":1}')).toEqual({ a: '}', b: 1 });
   });
 
+  it('skips a brace after a backslash-escaped quote inside a string', () => {
+    // A backslash consumes the following quote; a scanner that treated that
+    // quote as a delimiter would see the `}` after it as the object's close
+    // and return the truncated `{"a":"say \"}`. The inner brace must stay data.
+    expect(extractJsonFromResponse('{"a":"say \\"}\\"","b":1}')).toEqual({ a: 'say "}"', b: 1 });
+  });
+
   it('still handles a nested object', () => {
     expect(extractJsonFromResponse('x {"a":{"b":{"c":1}}}')).toEqual({ a: { b: { c: 1 } } });
+  });
+
+  it('extracts a JSON object wrapped in a fenced code block', () => {
+    // Models routinely fence their answer; the extractor tries the fence before
+    // the brace matcher, so a fenced object must come back clean.
+    expect(extractJsonFromResponse('```json\n{"verdict":"APPROVED"}\n```')).toEqual({ verdict: 'APPROVED' });
   });
 
   it('reports a parse error when no balanced object exists', () => {

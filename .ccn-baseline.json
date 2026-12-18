@@ -38,7 +38,7 @@
       ".ts"
     ]
   },
-  "standing": 69,
+  "standing": 67,
   "entries": {
     ".perf-measure/paired-ab.cjs::cleanupTransient": 3,
     ".perf-measure/paired-ab.cjs::resetBaselineDir": 2,
@@ -680,8 +680,9 @@
     "scripts/delphi-external-review.cjs::preparePrompt": 2,
     "scripts/delphi-external-review.cjs::main": 4,
     "scripts/delphi-external-review.cjs::(anonymous)@1022": 1,
-    "scripts/delphi-json-extract.cjs::firstBalancedObject": 7,
-    "scripts/delphi-json-extract.cjs::braceStep": 6,
+    "scripts/delphi-json-extract.cjs::firstBalancedObject": 5,
+    "scripts/delphi-json-extract.cjs::stepInsideQuote": 3,
+    "scripts/delphi-json-extract.cjs::braceStep": 4,
     "scripts/delphi-json-extract.cjs::jsonCandidates": 2,
     "scripts/delphi-json-extract.cjs::firstParsed": 4,
     "scripts/delphi-json-extract.cjs::extractJsonFromResponse": 5,
