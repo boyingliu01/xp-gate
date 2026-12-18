@@ -323,14 +323,14 @@ type RunTotals = { output: string; truncated: boolean; argvTooLong: boolean; ove
  * @returns the combined totals
  */
 function accumulateBatches(totals: RunTotals, batch: BatchResult): RunTotals {
-  return {
+  const oversizedPath = totals.oversizedPath ?? batch.oversizedPath;
+  const combined: RunTotals = {
     output: totals.output + batch.chunk,
     truncated: totals.truncated || batch.truncated,
     argvTooLong: totals.argvTooLong || batch.argvTooLong,
-    ...(totals.oversizedPath ?? batch.oversizedPath
-      ? { oversizedPath: totals.oversizedPath ?? batch.oversizedPath }
-      : {}),
   };
+  if (oversizedPath) combined.oversizedPath = oversizedPath;
+  return combined;
 }
 
 /**

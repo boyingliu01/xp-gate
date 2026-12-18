@@ -542,12 +542,17 @@ function unjudgeableSkip(
   exitCode: number,
   ctx: SkipContext,
 ): GateOutput | null {
-  if (results.length === 0 && exitCode !== 0) return nothingToJudge(errorCount, 0, ctx);
+  // ORDER: unmeasurable first (it reports the findings that survived), then the
+  // empty-result hazards (where 0 is the only count there is). When both hold,
+  // results.length is 0, so the two branches agree on 0.
   if (state.kind === 'unmeasurable') return nothingToJudge(errorCount, results.length, ctx);
-  if (state.kind === 'partial' && state.overThreshold && results.length === 0) {
-    return nothingToJudge(errorCount, 0, ctx);
-  }
-  return null;
+  return isEmptyHazard(results, exitCode, state) ? nothingToJudge(errorCount, 0, ctx) : null;
+}
+
+/** An empty result set with a failed exit, or a partial scan over the threshold. */
+function isEmptyHazard(results: SemgrepFinding[], exitCode: number, state: CoverageState): boolean {
+  if (results.length !== 0) return false;
+  return exitCode !== 0 || (state.kind === 'partial' && state.overThreshold);
 }
 
 /**
