@@ -1,4 +1,4 @@
-import { bodyBraceAfterTypeAnnotation, matchingBrace } from './function-body';
+import { bodyBraceAfterTypeAnnotation, isArrowBlockBody, nextArrowBraceCandidate } from './function-body';
 import { BaseAdapter } from './base';
 import { maskLiterals } from './typescript-mask';
 import { Adapter } from '../types';
@@ -89,6 +89,15 @@ function isHeaderTerminator(c: string, depth: number): boolean {
   return (c === ';' || c === '\n') && depth === 0;
 }
 
+/**
+ * #754: the brace here may be a RETURN TYPE annotation rather than the body.
+ * See function-body.ts for why that is decidable without a type checker.
+ */
+function bodyBraceOrArrowBody(masked: string, i: number): number {
+  const body = bodyBraceAfterTypeAnnotation(masked, i);
+  return body !== -1 ? body : i;
+}
+
 function findBodyBrace(masked: string, parenIndex: number): number {
   if (masked[parenIndex] !== '(') return -1;
   const { end } = readParenGroup(masked, parenIndex);
@@ -96,12 +105,7 @@ function findBodyBrace(masked: string, parenIndex: number): number {
   let i = end;
   while (i < masked.length) {
     const c = masked[i];
-    if (isBodyBraceAt(c, depth)) {
-      // #754: a '{' here may be a RETURN TYPE annotation rather than the body.
-      // See function-body.ts for why that is decidable without a type checker.
-      const body = bodyBraceAfterTypeAnnotation(masked, i);
-      return body !== -1 ? body : i;
-    }
+    if (isBodyBraceAt(c, depth)) return bodyBraceOrArrowBody(masked, i);
     if (isHeaderTerminator(c, depth)) return -1;
     const stepped = stepDepth(masked, c, i, depth);
     depth = stepped.depth;
@@ -439,6 +443,14 @@ function angleOperatorLength(src: string, i: number): number {
   return 0;
 }
 
+/** One iteration of the countParams loop: the next index and whether it counted. */
+function countParamsStep(trimmed: string, i: number, depth: { value: number }, state: QuoteState): { next: number; counted: boolean } {
+  if (inQuotedState(state)) return { next: i + advanceQuoteState(trimmed, i, state), counted: false };
+  const skipped = angleOperatorLength(trimmed, i);
+  if (skipped > 0) return { next: i + skipped, counted: false };
+  return { next: i + 1, counted: !deepensParamNesting(trimmed[i], depth) };
+}
+
 function countParams(rawList: string): number {
   const trimmed = rawList.trim();
   if (trimmed === '') return 0;
@@ -448,14 +460,9 @@ function countParams(rawList: string): number {
   let count = 1;
 
   for (let i = 0; i < trimmed.length;) {
-    if (inQuotedState(state)) {
-      i += advanceQuoteState(trimmed, i, state);
-      continue;
-    }
-    const skipped = angleOperatorLength(trimmed, i);
-    if (skipped > 0) { i += skipped; continue; }
-    if (!deepensParamNesting(trimmed[i], depth)) count += 1;
-    i++;
+    const step = countParamsStep(trimmed, i, depth, state);
+    if (step.counted) count += 1;
+    i = step.next;
   }
   return count;
 }
@@ -612,18 +619,9 @@ function blockBodyOpen(masked: string, afterParams: number): number {
   // real block. A concise body that RETURNS an object literal is `=> ({ ... })`,
   // which has a '(' before the brace and still fails the `=> {` test -- that
   // distinction is preserved.
-  let braceAfter = masked.indexOf('{', afterParams);
-  if (braceAfter === -1) return -1;
-  if (!/^\s*(?::[^=]+)?=>\s*\{/.test(masked.substring(afterParams, braceAfter + 1))) {
-    const close = matchingBrace(masked, braceAfter);
-    if (close !== -1) {
-      const retry = masked.indexOf('{', close + 1);
-      if (retry === -1) return -1;
-      braceAfter = retry;
-    }
-  }
-  const isBlockBody = /^\s*(?::[^=]+)?=>\s*\{/.test(masked.substring(afterParams, braceAfter + 1));
-  return isBlockBody ? braceAfter : -1;
+  // nextArrowBraceCandidate returns a CANDIDATE; this re-test is the verdict.
+  const brace = nextArrowBraceCandidate(masked, afterParams);
+  return brace !== -1 && isArrowBlockBody(masked, afterParams, brace) ? brace : -1;
 }
 
 /**

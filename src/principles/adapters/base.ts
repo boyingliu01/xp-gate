@@ -153,21 +153,8 @@ export abstract class BaseAdapter implements Adapter {
     index: number,
     state: { inBlock: boolean; braceCount: number },
   ): { closed: boolean; endPos: number } {
-    if (char === '{' && !state.inBlock) {
-      state.inBlock = true;
-      state.braceCount = 1;
-      return { closed: false, endPos: index };
-    }
-    if (char === '{' && state.inBlock) {
-      state.braceCount += 1;
-      return { closed: false, endPos: index };
-    }
-    if (char === '}' && state.inBlock) {
-      state.braceCount -= 1;
-      if (state.braceCount === 0) {
-        return { closed: true, endPos: index + 1 };
-      }
-    }
+    if (char === '{') return openBrace(index, state);
+    if (char === '}' && state.inBlock) return closeBrace(index, state);
     return { closed: false, endPos: index };
   }
 
@@ -189,4 +176,22 @@ export abstract class BaseAdapter implements Adapter {
 
     return this.fallbackCodeBlock(startPos, maxFallback);
   }
+}
+
+/** One `{` seen: opens a block or deepens the current one. */
+function openBrace(index: number, state: { inBlock: boolean; braceCount: number }): { closed: boolean; endPos: number } {
+  state.braceCount = state.inBlock ? state.braceCount + 1 : 1;
+  state.inBlock = true;
+  return { closed: false, endPos: index };
+}
+
+/**
+ * One `}` seen inside a block: closes it when the depth reaches zero. The caller
+ * guarantees `state.inBlock` (see advanceBraceTracker's guard); the state object
+ * is mutated in place, as the original method did.
+ */
+function closeBrace(index: number, state: { inBlock: boolean; braceCount: number }): { closed: boolean; endPos: number } {
+  state.braceCount -= 1;
+  if (state.braceCount === 0) return { closed: true, endPos: index + 1 };
+  return { closed: false, endPos: index };
 }
