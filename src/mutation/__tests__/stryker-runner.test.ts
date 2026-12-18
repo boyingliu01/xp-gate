@@ -525,6 +525,28 @@ describe('StrykerRunner', () => {
       expect(result.report!.mutationScore).toBe(81.5);
       expect(result.report!.nrOfMutants).toBe(200);
     })
+
+    it('AC-929-03: Timeout counts as killed, unknown/prototype statuses add nothing', async () => {
+      // Stryker's own score treats a mutant the suite could not finish as
+      // detected; an unrecognised status must not inflate any bucket. A
+      // prototype key (toString/constructor/__proto__) would resolve to an
+      // inherited truthy member in a plain-object lookup table -- the Map
+      // must treat them as ordinary unknown statuses.
+      const statuses = [
+        'Killed', 'Timeout', 'Survived', 'NoCoverage', 'FutureStatus',
+        'toString', 'constructor', '__proto__',
+      ];
+      const mutants = statuses.map((status) => ({ id: status, status, mutatorName: 'X' }));
+      const result = await runAgainst({
+        schemaVersion: '1.0',
+        files: { 'src/a.ts': { language: 'typescript', source: '', mutants } },
+      });
+
+      const expectedTotal = statuses.length;
+      expect(result.report!.nrOfMutants).toBe(expectedTotal);
+      expect(result.report!.nrOfKilledMutants).toBe(2); // Killed + Timeout
+      expect(result.report!.nrOfSurvivedMutants).toBe(1);
+    })
   })
 
   describe('#948 --mutate takes ONE comma-joined value', () => {

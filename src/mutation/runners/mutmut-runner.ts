@@ -634,6 +634,16 @@ function findKeyOutsideStrings(doc: string, from: number, to: number): number {
   return -1;
 }
 
+/**
+ * Consume a TOML delimiter at `i`, or move one character past an ordinary one.
+ * Split out of the scan loop so the loop keeps one branch (the comment test).
+ */
+function advanceDelimiter(line: string, i: number, open: string | null): { open: string | null; next: number } {
+  const delimiter = delimiterAt(line, i);
+  if (delimiter === null) return { open, next: i + 1 };
+  return { open: nextDelimiter(open, delimiter), next: i + delimiter.length };
+}
+
 /** The string delimiter still open after this line, or null when outside one. */
 function scanLineForQuote(line: string, quote: string | null): string | null {
   let open: string | null = quote;
@@ -645,9 +655,9 @@ function scanLineForQuote(line: string, quote: string | null): string | null {
     // so a `'` in `# don't touch this` must not open a string -- measured, it swallowed
     // the rest of the line and the real key below was never found.
     if (open === null && line[i] === '#') return null;
-    const delimiter = delimiterAt(line, i);
-    open = delimiter === null ? open : nextDelimiter(open, delimiter);
-    i += delimiter === null ? 1 : delimiter.length;
+    const advanced = advanceDelimiter(line, i, open);
+    open = advanced.open;
+    i = advanced.next;
   }
   return open;
 }

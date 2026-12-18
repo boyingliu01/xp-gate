@@ -183,6 +183,20 @@ export class StrykerRunner implements MutationRunner {
 }
 
 /**
+ * The bucket each Stryker mutant status contributes to. A Map, not a plain
+ * object: the status comes from untrusted report JSON, and a plain-object
+ * index would let a prototype key (`toString`, `constructor`) resolve to an
+ * inherited truthy member -- the previous if/else chain was immune. Unknown
+ * statuses are absent so they add to nothing, as before.
+ */
+const MUTANT_STATUS_BUCKET = new Map<string, 'killed' | 'survived' | 'noCoverage'>([
+  ['Killed', 'killed'],
+  ['Timeout', 'killed'],
+  ['Survived', 'survived'],
+  ['NoCoverage', 'noCoverage'],
+]);
+
+/**
  * Count the mutant statuses Stryker 9 records per file.
  *
  * `Timeout` counts as killed: Stryker's own score treats a mutant the suite could
@@ -193,16 +207,13 @@ export class StrykerRunner implements MutationRunner {
  * @returns counts per status
  */
 function countMutantStatuses(mutants: unknown[]): { killed: number; survived: number; noCoverage: number } {
-  let killed = 0;
-  let survived = 0;
-  let noCoverage = 0;
+  const counts = { killed: 0, survived: 0, noCoverage: 0 };
   for (const m of mutants) {
     const status = (m as Record<string, unknown>).status;
-    if (status === 'Killed' || status === 'Timeout') killed += 1;
-    else if (status === 'Survived') survived += 1;
-    else if (status === 'NoCoverage') noCoverage += 1;
+    const bucket = MUTANT_STATUS_BUCKET.get(status as string);
+    if (bucket) counts[bucket] += 1;
   }
-  return { killed, survived, noCoverage };
+  return counts;
 }
 
 /**

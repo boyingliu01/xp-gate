@@ -248,8 +248,8 @@
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/mutation/__tests__/stryker-runner.test.ts": {
-    "totalWarnings": 8,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
+    "totalWarnings": 10,
+    "lastAnalyzed": "2026-12-18T13:51:55.896Z"
   },
   "src/mutation/__tests__/update-baseline.test.ts": {
     "totalWarnings": 1,

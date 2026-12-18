@@ -90,6 +90,11 @@ function eitherEndsAtBoundary(f: string, reported: string, bidirectional: boolea
   return bidirectional && endsAtPathBoundary(reported, f);
 }
 
+/** Both path separators, in one place: the suffix-boundary test and the char before it. */
+function isPathSeparator(c: string | undefined): boolean {
+  return c === '/' || c === '\\';
+}
+
 /**
  * Whether `whole` ends with `suffix` on a path boundary (`/` or the start).
  *
@@ -99,9 +104,9 @@ function eitherEndsAtBoundary(f: string, reported: string, bidirectional: boolea
 function endsAtPathBoundary(whole: string, suffix: string): boolean {
   if (suffix === '' || !whole.endsWith(suffix)) return false;
   if (whole.length === suffix.length) return true;
-  if (suffix.startsWith('/') || suffix.startsWith('\\')) return true;
+  if (isPathSeparator(suffix[0])) return true;
   const before = whole[whole.length - suffix.length - 1];
-  return before === '/' || before === '\\';
+  return isPathSeparator(before);
 }
 
 /** A tool's warning/error counts for one file. */
