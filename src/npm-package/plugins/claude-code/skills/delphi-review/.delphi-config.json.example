@@ -6,12 +6,15 @@
     "Place this file alongside SKILL.md in the delphi-review skill directory.",
     "Exactly three roles are required, with distinct trimmed executable model IDs.",
     "",
-    "The default profile routes all three seats through one WhaleCloud gateway so a",
-    "single token plan covers the review. The three ids are deliberately different",
-    "FLASH-tier models (cheap, fast, and good enough for review):",
-    "  architecture -> s-deepseek-v4.1-flash",
-    "  technical    -> s-glm-5.3-flash",
-    "  feasibility  -> g-ling-3.1-flash",
+    "The default profile routes all three seats through the TokenSaver gateway",
+    "(https://gz3.nbotu.com), a single OpenAI-compatible endpoint, using three",
+    "distinct domestic FLASH-tier models (one vendor family per seat):",
+    "  architecture -> glm-5.3-flash   (Zhipu GLM)",
+    "  technical    -> hy4-flash       (Tencent Hunyuan)",
+    "  feasibility  -> deepseek-flash  (DeepSeek)",
+    "Export TOKENSAVER_API_KEY before running a review.",
+    "NOTE: this base_url is for the DSH plugin, which appends /v1/chat/completions.",
+    "The standalone CLI appends /chat/completions; use https://gz3.nbotu.com/v1 there.",
     "Check that the seat ids resolve to three DISTINCT backend models on your",
     "gateway -- two different ids can be aliased to the same backend, which defeats",
     "the multi-model invariant while still looking correct in the config.",
@@ -23,46 +26,46 @@
   "profiles": {
     "default": {
       "providers": {
-        "whalecloud": {
-          "base_url": "https://lab.iwhalecloud.com/gpt-proxy",
-          "api_key": "${WHALECLOUD_API_KEY}"
+        "tokensaver": {
+          "base_url": "https://gz3.nbotu.com",
+          "api_key": "${TOKENSAVER_API_KEY}"
         }
       },
       "experts": {
         "architecture": {
-          "provider": "whalecloud",
-          "model": "g-deepseek-v4-pro"
+          "provider": "tokensaver",
+          "model": "glm-5.3-flash"
         },
         "technical": {
-          "provider": "whalecloud",
-          "model": "g-qwen3.7-max"
+          "provider": "tokensaver",
+          "model": "hy4-flash"
         },
         "feasibility": {
-          "provider": "whalecloud",
-          "model": "g-minimax-m3"
+          "provider": "tokensaver",
+          "model": "deepseek-flash"
         }
       }
     },
     "starter": {
       "$comment": "One provider and token plan serving three distinct models",
       "providers": {
-        "whalecloud": {
-          "base_url": "https://lab.iwhalecloud.com/gpt-proxy",
-          "api_key": "${WHALECLOUD_API_KEY}"
+        "tokensaver": {
+          "base_url": "https://gz3.nbotu.com",
+          "api_key": "${TOKENSAVER_API_KEY}"
         }
       },
       "experts": {
         "architecture": {
-          "provider": "whalecloud",
-          "model": "g-deepseek-v4-pro"
+          "provider": "tokensaver",
+          "model": "glm-5.3-flash"
         },
         "technical": {
-          "provider": "whalecloud",
-          "model": "g-qwen3.7-max"
+          "provider": "tokensaver",
+          "model": "hy4-flash"
         },
         "feasibility": {
-          "provider": "whalecloud",
-          "model": "g-minimax-m3"
+          "provider": "tokensaver",
+          "model": "deepseek-flash"
         }
       }
     }
@@ -82,14 +85,14 @@
     "model or gateway changes. See docs/plans/2026-10-14-sprint-c-design.md section 2.",
     "Example expert entry:",
     "  \"architecture\": {",
-    "    \"provider\": \"whalecloud\",",
-    "    \"model\": \"s-deepseek-v4.1-flash\",",
+    "    \"provider\": \"tokensaver\",",
+    "    \"model\": \"glm-5.3-flash\",",
     "    \"seat_id\": \"architecture\",",
     "    \"max_prompt_bytes\": 26624,",
     "    \"prompt_calibration\": {",
     "      \"measured_at\": \"2026-11-04\",",
-    "      \"model_id\": \"s-deepseek-v4.1-flash\",",
-    "      \"gateway\": \"whalecloud\",",
+    "      \"model_id\": \"glm-5.3-flash\",",
+    "      \"gateway\": \"tokensaver\",",
     "      \"last_pass_bytes\": 26624,",
     "      \"last_fail_bytes\": 36897",
     "    }",
