@@ -12,10 +12,10 @@
  *  - an absent settings layer resolves to `undefined`, so an existing JSON user is
  *    never silently migrated to an empty panel
  *
- * @test REQ-DSH-017 Delphi seats are configurable from the DSH settings document
+ * @test REQ-DSH-023 Delphi seats are configurable from the DSH settings document
  * @intent 把 DSH settings 里的 delphi 段解析成与 JSON 同构的席位，并在这条新路径上
  *         重新执行三席/三模型互异/非占位符等不变量，避免表单绕过校验。
- * @covers AC-DSH-017-01 AC-DSH-017-02 AC-DSH-017-03
+ * @covers AC-DSH-023-01 AC-DSH-023-02 AC-DSH-023-03
  */
 
 import type { ExpertSeat } from "./delphi.js"

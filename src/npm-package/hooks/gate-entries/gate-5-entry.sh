@@ -657,6 +657,53 @@ else
         fi
       done
 
+      # issue-NNN- pairing in an ANCESTOR's __tests__ (handoff 2026-12-16 P1;
+      # walkthrough AR-01/AR-02). This repo's mainstream layout keeps the
+      # source in a nested tree and the test in an ancestor module's __tests__
+      # with an issue-NNN- prefix:
+      #
+      #   src/principles/rules/clean-code/config-key-collision.ts
+      #   src/principles/__tests__/issue-901-config-key-collision.test.ts
+      #
+      # The exact-name patterns above cannot see that test, so commit 8aada7f7
+      # was BLOCKED as "new file without test" while its own test sat in the
+      # same commit. Two bounds, both from the walkthrough:
+      #
+      #   AR-01: walk UP from the source's directory to the repository root,
+      #   checking each ancestor's __tests__ -- a fixed two-level jump missed
+      #   the parent-only and deeper layouts. The step is parameter expansion,
+      #   not `dirname`: a fork per level per file is the cost this gate family
+      #   exists to remove, and for git's repo-relative paths the expansion
+      #   (a slash -> strip it; no slash -> ".") can never yield "..", so the
+      #   walk cannot leave the repository.
+      #
+      #   AR-02: the source stem must BOUND the match (`widget.test.ts` or
+      #   `*-widget.test.ts`), because `*widget*` also accepts
+      #   `issue-901-my-widget-wrapper.test.ts` -- a test that asserts nothing
+      #   about this file must not silence the gate.
+      if [ "$TEST_FOUND" = false ]; then
+        _gate5_anc="$dir"
+        # do-while shape: check the source's PARENT first, then walk up to
+        # and including "." (the repository root). A `while [ "$_gate5_anc"
+        # != "." ]` guard would stop BEFORE the root's own __tests__, so a
+        # `src/widget.ts` paired with `__tests__/issue-1-widget.test.ts`
+        # stayed unreachable -- walkthrough FC-01.
+        while :; do
+          case "$_gate5_anc" in
+            */*) _gate5_anc="${_gate5_anc%/*}" ;;
+            *)   _gate5_anc="." ;;
+          esac
+          if [ -d "$_gate5_anc/__tests__" ]; then
+            _gate5_pair_test=$(find "$_gate5_anc/__tests__" -maxdepth 1 -type f \
+              \( -name "${filename}.test.${ext}" -o -name "${filename}.spec.${ext}" \
+                 -o -name "*-${filename}.test.${ext}" -o -name "*-${filename}.spec.${ext}" \) \
+              2>/dev/null | head -1)
+            if [ -n "$_gate5_pair_test" ]; then TEST_FOUND=true; break; fi
+          fi
+          [ "$_gate5_anc" = "." ] && break
+        done
+      fi
+
       if [ "$TEST_FOUND" = false ]; then
         if [ "$SKIP_5A_BLOCK" = true ] || [ "$TDD_BLOCK_DOWNGRADE" = true ]; then
           echo "⚠️  TEST PAIRING WARNING (downgraded): New TypeScript file without test: $src_file"

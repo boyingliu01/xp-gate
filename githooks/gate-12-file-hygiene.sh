@@ -274,32 +274,44 @@ fi
 # --- Check 4: Oversized files ---
 OVERSIZED_FILES=""
 if [ "${GATE_12_DOCS_ONLY:-false}" != true ]; then
-while IFS= read -r file; do
-  [ -z "$file" ] && continue
-  [ ! -f "$file" ] && continue
-  # `wc -c` is a process per file; measured 300 files = 12.6s on this machine,
-  # which after the blob scanner was the largest remaining share of a 36.9s run.
-  # `$(<file)` is a bash builtin with no fork, and `LC_ALL=C` makes ${#var} a
-  # BYTE count rather than a character count -- the threshold is in bytes
-  # (XP_GATE_MAX_FILE_SIZE, default 1 MiB), so a multibyte file must not measure
-  # short and slip under it.
-  #
-  # Binary files are not excluded from this check, so the read must not choke on
-  # them: an unreadable blob leaves FILE_SIZE empty and the comparison is skipped,
-  # exactly as a failed `wc -c` did.
-  FILE_SIZE=""
-  if [ -r "$file" ]; then
-    _g12_content=$(LC_ALL=C IFS= read -r -d '' _g12_all < "$file" 2>/dev/null; printf '%s' "${#_g12_all}")
-    FILE_SIZE=$((${_g12_content:-0}))
-    unset _g12_content
-  fi
-  if [ -n "$FILE_SIZE" ] && [ "$FILE_SIZE" -gt "$MAX_FILE_SIZE_BYTES" ]; then
-    SIZE_MB=$((FILE_SIZE / 1048576))
-    OVERSIZED_FILES="$OVERSIZED_FILES $file(${SIZE_MB}MB)"
-  fi
+# ONE git process answers every size. `git cat-file --batch-check` reads the
+# STAGED blobs -- the bytes the commit will contain -- so the answer is
+# NUL-safe (a binary measures as its whole size, not the prefix before its
+# first NUL, which every `read -d ''` form measured: 100 bytes with a NUL at
+# offset 2 measured as 2 and escaped any sane threshold, walkthrough AR-01)
+# and O(1) in memory (no whole file is slurped into a shell variable to test
+# a 1 MiB threshold, AR-02). It also keeps the spawn contract: ONE process
+# for the whole change set, not one per file -- the first form forked a
+# subshell per staged file (strace 2026-12-17: 50 files = 81 processes,
+# 200 = 230), and the form before this one still paid a `read` per file.
+#
+# `:path` resolves against the index, i.e. what will actually be committed;
+# when git cannot resolve a line it answers `<input> missing`, one line per
+# input so the pairing below never shifts, and a non-numeric answer is
+# skipped -- "could not measure" issues no verdict, exactly as the old
+# `[ -r ]` guard did for an unreadable file.
+_g12_files=()
+while IFS= read -r _g12_f; do
+  [ -n "$_g12_f" ] && _g12_files+=("$_g12_f")
 done <<EOF
 $STAGED_FILES
 EOF
+_g12_sizes=()
+while IFS= read -r _g12_s; do
+  _g12_sizes+=("$_g12_s")
+done < <(printf '%s\n' "${_g12_files[@]}" | sed 's/^/:/' \
+  | git cat-file --batch-check='%(objectsize)' 2>/dev/null)
+for _g12_i in "${!_g12_files[@]}"; do
+  FILE_SIZE="${_g12_sizes[$_g12_i]:-}"
+  case "$FILE_SIZE" in
+    ''|*[!0-9]*) continue ;;
+  esac
+  if [ "$FILE_SIZE" -gt "$MAX_FILE_SIZE_BYTES" ]; then
+    file="${_g12_files[$_g12_i]}"
+    SIZE_MB=$((FILE_SIZE / 1048576))
+    OVERSIZED_FILES="$OVERSIZED_FILES $file(${SIZE_MB}MB)"
+  fi
+done
 fi
 
 if [ -n "$OVERSIZED_FILES" ]; then

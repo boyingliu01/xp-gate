@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.41.147.0] - 2026-12-18
+
+- #983 正式发布：DSH 0.3 兼容变更落地（0.41.146 因发布流水线抢先于本 PR 合并，该版本仍带 `<0.3.0-0` peer 上界，无法在 0.3 下加载）。
+- 修复 BATS `gate-availability-matrix` 夹具在 CI runner 上依赖 `npx tsx` 网络安装导致的假失败（shard 3 于 main 与本 PR 同样变红）：`link_principles_checker` 现在把仓库自身的 `node_modules/tsx` 链接进夹具，离线空缓存下 8/8 通过。
+- 合并 origin/main（gate-12 单次 git 调用优化等）。
+
+## [0.41.146.0] - 2026-12-17
+
+- #983：DSH 0.3 兼容——五个 `@deepseek-ai/dsh*` peer 上界从 `<0.3.0-0` 放宽到 `<0.4.0-0`，并新增 `engines.dsh: ">=0.2.0-rc.2 <0.4.0-0"`（0.3 起 DSH 以它为准、忽略 peer），插件在 0.3.0-rc.3 下不再被启动兼容性检查禁用；0.4 线仍封死。
+- 开发依赖对齐 0.3.0-rc.3 运行时（dsh-*、cordis 4.2.1、schemastery 3.20.1），tsc 错误集与 0.2 依赖完全一致（零新增类型错误）；安装门契约以 REQ-DSH-022 归位（spec 补录；此前误借 REQ-DSH-019/017/021——分别由 prepack stdout、#453、#749 占用或后经走查裁定归属），四条 AC 与判据逐条对应：AC-DSH-022-01（0.2/0.3 线放行）、AC-DSH-022-02（0.4 线以 -0 哨兵封死）、AC-DSH-022-03（engines 与 peer 四边界一致 + DSH 自带检查器双向钉优先级）、AC-DSH-022-04（semver oracle 校准）。
+- fix(gate-1)：`_tsconfig_covers_test_files` 在 pre-commit 的 `set -o pipefail` 下因 `grep -q` 提前退出收到 SIGPIPE（141），被误读为「测试未覆盖」，冗余临时编译删除 `exclude` 后把无 node_modules 的生成镜像编进来，导致所有 TS/JS 提交被误拦；改为先捕获再由 awk 全量消费、END 给出判定，并以 2000 文件夹具钉住该竞争（gate-1-tsc-test-files）。
+
 ## [0.41.145.0] - 2026-12-17
 
 - 合并 gate 三层检查模型：`check`、gate policy 与 orchestrator 统一场景决策；修复 `--all` 检查 ID、push-only 过滤与 pre-push selector。
@@ -13678,5 +13690,4 @@ TypeScript, Python, Go, Shell, Java, Kotlin, C++, Swift, Objective-C, Dart, Flut
 
 **第一次修错了**：在警告旁边直接改 `GATE_6_STATUS`，被 430 行后的 `GATE_6_STATUS="PASS"` 静默覆盖。
 改为设置 flag、在最终判定处消费，并用测试钉住「消费点必须在 PASS 升级之后」。
-
 
