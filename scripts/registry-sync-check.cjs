@@ -57,6 +57,16 @@ function compareVersions(a, b) {
   return 0;
 }
 
+/** A registry answer is a version string or nothing ("could not read"). */
+function asVersion(value) {
+  return typeof value === 'string' ? value : null;
+}
+
+/** Names whichever side came back empty: 'official', 'mirror', or both. */
+function describeMissing(o, m) {
+  return [!o && 'official', !m && 'mirror'].filter(Boolean).join(' and ');
+}
+
 /**
  * Decide the state of one package across the two registries.
  *
@@ -66,11 +76,10 @@ function compareVersions(a, b) {
  * @returns {{pkg: string, state: 'in-sync'|'lagging'|'absent'|'ahead'|'unknown', official: string|null, mirror: string|null, detail: string}}
  */
 function classify(pkg, official, mirror) {
-  const o = typeof official === 'string' ? official : null;
-  const m = typeof mirror === 'string' ? mirror : null;
+  const o = asVersion(official);
+  const m = asVersion(mirror);
   if (!o || !m) {
-    const missing = [!o && 'official', !m && 'mirror'].filter(Boolean).join(' and ');
-    return { pkg, state: 'unknown', official: o, mirror: m, detail: `could not read the latest version from ${missing} — nothing was verified` };
+    return { pkg, state: 'unknown', official: o, mirror: m, detail: `could not read the latest version from ${describeMissing(o, m)} — nothing was verified` };
   }
   const delta = compareVersions(m, o);
   if (delta === 0) return { pkg, state: 'in-sync', official: o, mirror: m, detail: `both at ${o}` };
@@ -78,6 +87,22 @@ function classify(pkg, official, mirror) {
     return { pkg, state: 'ahead', official: o, mirror: m, detail: `mirror is at ${m}, AHEAD of the published ${o} — the two lines have diverged` };
   }
   return { pkg, state: 'lagging', official: o, mirror: m, detail: `mirror is at ${m}, behind the published ${o}` };
+}
+
+/** A lagging mirror past the release allowance is `stale`, not merely slow. */
+function applyStale(one, behind, maxBehind) {
+  if (one.state === 'lagging' && Number.isFinite(behind) && behind > maxBehind) {
+    return { ...one, state: 'stale', detail: `${one.detail} — ${behind} release(s) behind, past the allowance of ${maxBehind}` };
+  }
+  return one;
+}
+
+/** States that always fail, whatever the lagging allowance is. */
+const ALWAYS_FAILING = new Set(['unknown', 'absent', 'ahead', 'stale']);
+
+/** `absent`, `ahead` and `stale` are divergence; `lagging` only fails without the allowance. */
+function isFailing(r, allowLagging) {
+  return ALWAYS_FAILING.has(r.state) || (r.state === 'lagging' && !allowLagging);
 }
 
 /**
@@ -104,18 +129,12 @@ function classify(pkg, official, mirror) {
  */
 function evaluate(rows, options = {}) {
   const maxBehind = Number.isFinite(options.maxReleasesBehind) ? options.maxReleasesBehind : Infinity;
-  const results = rows.map((r) => {
-    const one = classify(r.pkg, r.official, r.mirror);
-    const behind = options.releasesBehind?.[r.pkg];
-    if (one.state === 'lagging' && Number.isFinite(behind) && behind > maxBehind) {
-      return { ...one, state: 'stale', detail: `${one.detail} — ${behind} release(s) behind, past the allowance of ${maxBehind}` };
-    }
-    return one;
-  });
-  const failing = results.filter((r) => {
-    if (r.state === 'unknown' || r.state === 'absent' || r.state === 'ahead' || r.state === 'stale') return true;
-    return r.state === 'lagging' && !options.allowLagging;
-  });
+  const results = rows.map((r) => applyStale(
+    classify(r.pkg, r.official, r.mirror),
+    options.releasesBehind?.[r.pkg],
+    maxBehind,
+  ));
+  const failing = results.filter((r) => isFailing(r, options.allowLagging));
   return { ok: failing.length === 0, results, failing };
 }
 
@@ -231,6 +250,18 @@ function publishedPackages() {
     .filter(Boolean);
 }
 
+/** One package's row: both registry answers plus how far behind the mirror is. */
+async function readPackage(pkg) {
+  const [official, mirror] = await Promise.all([
+    fetchLatest(REGISTRIES.official, pkg),
+    fetchLatest(REGISTRIES.mirror, pkg),
+  ]);
+  const releasesBehind = official && mirror && compareVersions(mirror, official) < 0
+    ? await countReleasesAhead(REGISTRIES.official, pkg, mirror)
+    : null;
+  return { pkg, official, mirror, releasesBehind };
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const allowLagging = !args.includes('--require-synced');
@@ -239,18 +270,7 @@ async function main() {
     console.error('registry-sync-check: could not read any package name — nothing was verified');
     return 2;
   }
-  const rows = await Promise.all(
-    packages.map(async (pkg) => {
-      const [official, mirror] = await Promise.all([
-        fetchLatest(REGISTRIES.official, pkg),
-        fetchLatest(REGISTRIES.mirror, pkg),
-      ]);
-      const releasesBehind = official && mirror && compareVersions(mirror, official) < 0
-        ? await countReleasesAhead(REGISTRIES.official, pkg, mirror)
-        : null;
-      return { pkg, official, mirror, releasesBehind };
-    }),
-  );
+  const rows = await Promise.all(packages.map(readPackage));
   const releasesBehind = Object.fromEntries(
     rows.filter((r) => typeof r.releasesBehind === 'number').map((r) => [r.pkg, r.releasesBehind]),
   );

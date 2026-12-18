@@ -39,16 +39,24 @@ const path = require('node:path');
 
 const VERDICT_STATUSES = new Set(['PASS', 'FAIL', 'SKIP', 'WARN', 'BLOCK', 'NOT_CHECKED']);
 
+/** The text a computed property name denotes: a string literal or a plain template. */
+function computedNameText(n, ts) {
+  if (!ts.isComputedPropertyName(n)) return null;
+  const e = n.expression;
+  return (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) ? e.text : null;
+}
+
+/** The literal key a property name denotes, or null when it is dynamic. */
+function nameTextOf(prop, ts) {
+  const n = prop.name;
+  if (ts.isIdentifier(n) || ts.isStringLiteral(n)) return n.text;
+  return computedNameText(n, ts);
+}
+
 /** Whether a property name is `status`, in any of the three spellings. */
 function isStatusKey(prop, ts) {
   if (!ts.isPropertyAssignment(prop)) return false;
-  if (ts.isIdentifier(prop.name)) return prop.name.text === 'status';
-  if (ts.isStringLiteral(prop.name)) return prop.name.text === 'status';
-  if (ts.isComputedPropertyName(prop.name)) {
-    const expr = prop.name.expression;
-    return (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) && expr.text === 'status';
-  }
-  return false;
+  return nameTextOf(prop, ts) === 'status';
 }
 
 /** Whether the initializer is a verdict literal (not a variable being forwarded). */
