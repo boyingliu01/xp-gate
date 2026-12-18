@@ -31,12 +31,19 @@ function firstBalancedObject(text) {
   let quote = null;
   for (let i = start; i < text.length; i += 1) {
     const step = braceStep(text, i, quote);
-    if (step.skip > 0) i += step.skip;
+    i += step.skip; // 0 or 1; a backslash consumes the following character
     quote = step.quote;
-    if (step.open) depth += 1;
-    if (step.close && (depth -= 1) === 0) return text.slice(start, i + 1);
+    // open and close are mutually exclusive, so the deltas never cancel.
+    depth += Number(step.open) - Number(step.close);
+    if (step.close && depth === 0) return text.slice(start, i + 1);
   }
   return null;
+}
+
+/** What one character does while inside a quoted string. */
+function stepInsideQuote(ch, quote) {
+  if (ch === '\\') return { quote, skip: 1, open: false, close: false };
+  return { quote: ch === quote ? null : quote, skip: 0, open: false, close: false };
 }
 
 /**
@@ -47,10 +54,7 @@ function firstBalancedObject(text) {
  */
 function braceStep(text, i, quote) {
   const ch = text[i];
-  if (quote !== null) {
-    if (ch === '\\') return { quote, skip: 1, open: false, close: false };
-    return { quote: ch === quote ? null : quote, skip: 0, open: false, close: false };
-  }
+  if (quote !== null) return stepInsideQuote(ch, quote);
   if (ch === '"' || ch === "'") return { quote: ch, skip: 0, open: false, close: false };
   return { quote: null, skip: 0, open: ch === '{', close: ch === '}' };
 }
