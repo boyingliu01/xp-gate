@@ -253,6 +253,23 @@ function applySeverityOverrides(
  * @param file repo-relative path of the file under analysis
  * @returns true when the rule must skip this file
  */
+/** One excludePaths entry, read the same way on both sides: / separators, no `./`. */
+function normalisePath(p: string): string {
+  return p.replace(/\\/g, '/').replace(/^\.\//, '')
+}
+
+/**
+ * One excludePaths entry matched on SEGMENT boundaries (`src/generated` must not
+ * swallow `src/generated-legacy`). Pinned through the CLI by
+ * `issue-942-exclude-paths.test.ts`, which is where the contract lives: entries
+ * are unvalidated `.principlesrc` input, so the `unknown` guard is deliberate.
+ */
+function matchesExclude(entry: unknown, normalised: string): boolean {
+  if (typeof entry !== 'string' || entry === '') return false
+  const prefix = normalisePath(entry).replace(/\/$/, '')
+  return normalised === prefix || normalised.startsWith(`${prefix}/`)
+}
+
 function isPathExcludedForRule(ruleId: string, file: string): boolean {
   // Same split-and-cast as `isRuleEnabled` below: `rules` is a fixed-shape object
   // and a rule id arrives as a string.
@@ -261,12 +278,8 @@ function isPathExcludedForRule(ruleId: string, file: string): boolean {
   const rules = getActiveConfig().rules as Record<string, Record<string, { excludePaths?: unknown }>>
   const paths = rules[ruleId.slice(0, separator)]?.[ruleId.slice(separator + 1)]?.excludePaths
   if (!Array.isArray(paths) || paths.length === 0) return false
-  const normalised = file.replace(/\\/g, '/').replace(/^\.\//, '')
-  return paths.some((entry) => {
-    if (typeof entry !== 'string' || entry === '') return false
-    const prefix = entry.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/$/, '')
-    return normalised === prefix || normalised.startsWith(`${prefix}/`)
-  })
+  const normalised = normalisePath(file)
+  return paths.some((entry) => matchesExclude(entry, normalised))
 }
 
 function runRuleOnFile(ctx: RunRuleContext): void {

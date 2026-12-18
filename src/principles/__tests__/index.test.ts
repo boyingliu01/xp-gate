@@ -60,6 +60,14 @@ describe('index.ts - CLI Entry Point', () => {
       
       expect(options.files).toEqual(['test.ts', 'test2.ts']);
     });
+
+    it('should not crash on a value option with no value at the end', () => {
+      // A dangling `--files` (last token) has always been treated as "no value"
+      // and skipped silently -- pinned here because parseOneArg returns i+1
+      // even when the value is undefined, so the loop skips one past the end.
+      const options = parseArgs(['--files']);
+      expect(options.files).toEqual([]);
+    });
   });
 
   describe('main', () => {

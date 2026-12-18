@@ -136,6 +136,29 @@ const FLAG_OPTIONS: Record<string, keyof CLIOptions> = {
   '--show-score': 'showScore',
 };
 
+/** One loop body of parseArgs: a value option, a flag, or a bare path. */
+function parseOneArg(
+  args: string[],
+  i: number,
+  options: CLIOptions,
+): number {
+  const arg = args[i];
+  const valueOption = VALUE_OPTIONS[arg];
+  if (valueOption) {
+    const value = args[i + 1];
+    if (value !== undefined) valueOption(options, value);
+    return i + 1;
+  }
+  const flagField = FLAG_OPTIONS[arg];
+  if (flagField) {
+    (options[flagField] as boolean) = true;
+    return i;
+  }
+  // A bare path accumulates instead of being dropped.
+  if (!arg.startsWith('--')) options.files.push(arg);
+  return i;
+}
+
 export function parseArgs(args: string[]): CLIOptions {
   const options: CLIOptions = {
     files: [],
@@ -145,23 +168,7 @@ export function parseArgs(args: string[]): CLIOptions {
   };
 
   for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-
-    const valueOption = VALUE_OPTIONS[arg];
-    if (valueOption) {
-      const value = args[++i];
-      if (value !== undefined) valueOption(options, value);
-      continue;
-    }
-
-    const flagField = FLAG_OPTIONS[arg];
-    if (flagField) {
-      (options[flagField] as boolean) = true;
-      continue;
-    }
-
-    // A bare path accumulates instead of being dropped.
-    if (!arg.startsWith('--')) options.files.push(arg);
+    i = parseOneArg(args, i, options);
   }
 
   return options;
