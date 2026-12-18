@@ -1339,7 +1339,12 @@ gate13_run_declared_checks() {
   # the `tsc` check in this run, its result file is handed over via
   # XP_GATE_TSC_RESULT; consume it instead of spawning tsc a second time.
   # Non-clean/non-findings or unreadable results fall through to a real run.
-  if [ -n "${XP_GATE_TSC_RESULT:-}" ] && [ -f "$XP_GATE_TSC_RESULT" ] && [[ "$cmd" == *tsc* ]]; then
+  # Only a command that actually invokes the TypeScript compiler may consume the
+  # shared tsc result: match the token, not a substring ("mytsc-wrapper" or
+  # "eslint-tsc" are not the tsc check; review CI-05).
+  local _g13_cmd_is_tsc=0
+  if [[ "$cmd" =~ (^|[[:space:]/\\])tsc([[:space:].]|$) ]]; then _g13_cmd_is_tsc=1; fi
+  if [ "$_g13_cmd_is_tsc" = "1" ] && [ -n "${XP_GATE_TSC_RESULT:-}" ] && [ -f "$XP_GATE_TSC_RESULT" ]; then
     local _g13_shared_status=""
     _g13_shared_status=$(node -e '
       try {

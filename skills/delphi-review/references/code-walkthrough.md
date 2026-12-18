@@ -99,6 +99,8 @@ pre-push hook
 
 > 必须成功执行三个专家角色，并验证三个 distinct trimmed requested_model。Provider、vendor、gateway 和模型国籍均不受限制。`provider: local` fallback 不能计数，local hosted endpoint 可作为普通 callable provider。
 
+**评审边界（用户 2026-12-18 确认，适用于全部三席）**：只把真实缺陷作为 finding / 决定 verdict（正确性错误、安全/数据风险、可观察的行为回归、契约违约）。实现细节层面、并可由编译器/静态检查/测试工具立刻发现的问题（格式、风格、命名、注释措辞、局部变量作用域、个别测试写法）**不得**作为 REQUEST_CHANGES/REJECTED 的理由——最多放进 minor_concerns 作为可选建议。
+
 ---
 
 ## 评审维度

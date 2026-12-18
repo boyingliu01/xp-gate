@@ -8,6 +8,10 @@
  * @covers AC-CHECKALL-01 AC-CHECKALL-02
  */
 'use strict';
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 
 const checkModule = require('../check.js');
 const gateRunner = require('../gate-runner.js');
@@ -68,5 +72,102 @@ describe('REQ-CHECK-ALL-RUNNER check --all is report-only', () => {
 
     expect(code).toBe(0);
     expect(lines.join('\n')).toMatch(/2 passed/);
+  });
+
+  it('AC-CHECKALL-03: a catalog key with no recorded result is reported, never silently dropped', async () => {
+    // runCheckScenario normally records a result for every catalog key; this
+    // locks the tally's explicit-error path if that invariant is ever broken.
+    const scenario = require('../check-scenario.js');
+    vi.spyOn(scenario, 'runCheckScenario').mockImplementation(async ({ catalog }) => {
+      const results = {};
+      for (const key of Object.keys(catalog)) {
+        results[`${key}/full`] = { check: key, mode: 'full', status: 'clean', errors: 0, warnings: 0, findings: [], duration_ms: 0, detail: '' };
+      }
+      // Simulate a missing result for one planned key. Catalog keys are the
+      // tool-level check ids (gate 2 -> duplicate-code, gate 3 -> complexity).
+      delete results['complexity/full'];
+      return { results, invocations: {}, policy: { gates: {}, failures: [] }, exitCode: 0, gating: false, gates: {}, failures: [] };
+    });
+    replaceRegistry({ '2': stubGate(0), '3': stubGate(0) });
+    const lines = captureLogs();
+    const code = await checkModule.checkAllGates('.', { allowExec: false });
+    expect(code).toBe(0);
+    const text = lines.join('\n');
+    expect(text).toMatch(/no result recorded for: complexity/);
+    expect(text).toMatch(/failed|error/i);
+  });
+});
+
+describe('REQ-CHECK-SCENARIO pre-push change set handoff', () => {
+  it('runScenario exports the pushed change list via XP_STAGED_ACM and restores the previous value', async () => {
+    // Hermetic: a throwaway git repo with a base commit + one changed file on
+    // a branch, so the expectation does not depend on the machine's branches
+    // (review MA-02).
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-scn-'));
+    // core.hooksPath neutralised: the machine-wide xp-gate hooks would
+    // otherwise run against this throwaway repo's fixture commits.
+    const g = (...args) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd: tmp, encoding: 'utf8' }).trim();
+    try {
+      g('init', '-q');
+      g('config', 'user.email', 't@example.com');
+      g('config', 'user.name', 't');
+      g('checkout', '-q', '-b', 'main');
+      fs.writeFileSync(path.join(tmp, 'a.ts'), 'export const a = 1;\n');
+      g('add', '.');
+      g('commit', '-q', '-m', 'base');
+      g('checkout', '-q', '-b', 'feat');
+      fs.writeFileSync(path.join(tmp, 'b.ts'), 'export const b = 2;\n');
+      g('add', '.');
+      g('commit', '-q', '-m', 'change');
+
+      const scenario = require('../check-scenario.js');
+      const seen = [];
+      const spy = vi.spyOn(scenario, 'runCheckScenario').mockImplementation(async () => {
+        seen.push(process.env.XP_STAGED_ACM);
+        return { results: {}, invocations: {}, policy: { gates: {}, failures: [] }, exitCode: 0, gating: true, gates: {}, failures: [] };
+      });
+      const prev = process.env.XP_STAGED_ACM;
+      process.env.XP_STAGED_ACM = 'ambient';
+      try {
+        await checkModule.runScenario('pre-push', tmp);
+      } finally {
+        if (prev === undefined) delete process.env.XP_STAGED_ACM; else process.env.XP_STAGED_ACM = prev;
+        spy.mockRestore();
+      }
+      expect(seen.length).toBe(1);
+      // Implementation resolves base via merge-base against main/origin/main
+      // etc. — the pushed set here is exactly b.ts.
+      expect(seen[0]).toContain('b.ts');
+      expect(seen[0]).not.toBe('ambient');
+      expect(process.env.XP_STAGED_ACM ?? 'ambient').toBe('ambient');
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('runScenario clears ambient XP_STAGED_ACM for non-pre-push scenarios and restores it (review CI-02)', async () => {
+    const scenario = require('../check-scenario.js');
+    const seen = [];
+    const spy = vi.spyOn(scenario, 'runCheckScenario').mockImplementation(async () => {
+      seen.push(process.env.XP_STAGED_ACM);
+      return { results: {}, invocations: {}, policy: { gates: {}, failures: [] }, exitCode: 0, gating: true, gates: {}, failures: [] };
+    });
+    const prev = process.env.XP_STAGED_ACM;
+    process.env.XP_STAGED_ACM = 'stale-ambient';
+    let afterRun;
+    try {
+      await checkModule.runScenario('pre-commit', '.');
+      // Assert the restore BEFORE this test's own finally undoes the setup.
+      afterRun = process.env.XP_STAGED_ACM;
+    } finally {
+      if (prev === undefined) delete process.env.XP_STAGED_ACM; else process.env.XP_STAGED_ACM = prev;
+      spy.mockRestore();
+    }
+    // Non-pre-push judges the staged index: the stale ambient value must not be
+    // visible to gate bodies during the run, and must be restored afterwards
+    // (review CI-02: deletion path needs a test).
+    expect(seen.length).toBe(1);
+    expect(seen[0]).toBeUndefined();
+    expect(afterRun).toBe('stale-ambient');
   });
 });

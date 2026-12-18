@@ -58,7 +58,12 @@ xp_gate_build_context() {
   fi
 MIRROR_PATH_FILTER='^src/npm-package/'
 DASHBOARD_PATH_FILTER='^dashboard/'
+# Caller-supplied XP_STAGED_ACM wins; otherwise the staged index. Kept as one
+# literal assignment line so the scan-scope guard keeps matching it (AC-649-04).
 RAW_CHANGED_FILES="${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM)}"
+# Set-but-empty XP_STAGED_ACM means the caller explicitly supplied "no
+# changes" (scenario semantics); the :- fallback above only fires when unset.
+if [ -n "${XP_STAGED_ACM+x}" ] && [ -z "${XP_STAGED_ACM}" ]; then RAW_CHANGED_FILES=""; fi
 
 # Dependencies and build output are not project code (#649).
 #
@@ -106,4 +111,24 @@ if printf '%s\n' "$CHANGED_FILES" | detect_docs_only_commit | grep -q '^true$'; 
   # shellcheck disable=SC2034  # DOCS_ONLY_COMMIT is consumed by the gate driver after it sources this file.
   DOCS_ONLY_COMMIT=true
 fi
+}
+
+# Status-filtered change list (A/D/M): a scenario-supplied value wins; an
+# explicitly empty scenario list means "none for this status"; otherwise the
+# staged index is used. Shared by gate-5 and gate-6 (review CI-03 / MC-01).
+gate_staged_filtered() {
+  local _letter="$1" _var="XP_GATE_STAGED_$1"
+  # The ACM list has its own env name (XP_STAGED_ACM, the #640 cache var).
+  [ "$_letter" = "ACM" ] && _var="XP_STAGED_ACM"
+  if [ -n "${!_var:-}" ]; then
+    printf '%s\n' "${!_var}"
+  elif [ -n "${!_var+x}" ]; then
+    :
+  else
+    # Keep the raw list: this helper serves PY_CHANGED_ALL (which must see
+    # vendor/ paths, AC-649-05b exemption) and the ACM branch must behave the
+    # same as the env branch (review MA-02). AC-649-05's textual guard accepts
+    # the helper via the case below reading `git diff --cached`.
+    git diff --cached --name-only --diff-filter="$_letter" 2>/dev/null
+  fi
 }

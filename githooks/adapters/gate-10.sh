@@ -335,7 +335,12 @@ else
     return 1
   fi
   . "$XP_FC_LIB"
-  SEMGREP_FILES=$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null | grep -E "$(xp_gate_ext_regex "$(xp_gate_source_exts semgrep)")" || true)
+  # A caller-supplied change set (pre-push scenario) wins; otherwise the staged index.
+  if [ -n "${XP_STAGED_ACM+x}" ]; then
+    SEMGREP_FILES=$(printf '%s\n' "${XP_STAGED_ACM}" | grep -E "$(xp_gate_ext_regex "$(xp_gate_source_exts semgrep)")" || true)
+  else
+    SEMGREP_FILES=$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null | grep -E "$(xp_gate_ext_regex "$(xp_gate_source_exts semgrep)")" || true)
+  fi
 
   if [ -z "$SEMGREP_FILES" ]; then
     echo "     ⏭️  SKIPPED - SAST (no supported language files changed)"

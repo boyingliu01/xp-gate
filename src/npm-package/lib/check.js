@@ -6,6 +6,10 @@ const path = require('node:path');
 const { principles } = require('./principles.js');
 const { arch } = require('./arch.js');
 const { getGateInfo, runGate, resolveAlias, getAliases, GATE_NOT_RUN } = require('./gate-runner.js');
+const checkScenarioModule = require('./check-scenario.js');
+// Resolve the function at call time through the module object so tests can
+// spy on runCheckScenario (review arch CI-01).
+const runCheckScenario = (...args) => checkScenarioModule.runCheckScenario(...args);
 
 /**
  * Resolve a token (gate ID or alias) to a canonical gate ID.
@@ -77,45 +81,110 @@ function resolveScenarioGate(gateRunner, checkId) {
 }
 
 async function runScenario(scenario, target) {
-  const { runCheckScenario } = require('./check-scenario.js');
   const { runGateAsCheck } = require('./check-runner.js');
   const gateRunner = require('./gate-runner.js');
   const pathArg = target || process.cwd();
   // Boy Scout policy needs the changed-file set. Stage diff first; fall back to
   // worktree-vs-HEAD so a local `check --scenario` outside a commit still works.
-  const changedFiles = (() => {
-    const { spawnSync } = require('node:child_process');
-    const run = (args) => {
-      const r = spawnSync('git', args, { cwd: pathArg, encoding: 'utf8' });
-      return r.status === 0 ? r.stdout.split('\n').filter(Boolean) : [];
-    };
-    if (scenario === 'pre-push') {
-      // pre-push judges the commits being pushed: diff against the base branch
-      // (main/master) merge-base, not the staged index (review MC-03).
-      for (const base of ['origin/main', 'origin/master', 'main', 'master']) {
-        const mb = spawnSync('git', ['merge-base', 'HEAD', base], { cwd: pathArg, encoding: 'utf8' });
-        if (mb.status === 0 && mb.stdout.trim()) {
-          return run(['diff', '--name-only', '--diff-filter=ACM', `${mb.stdout.trim()}...HEAD`]);
-        }
-      }
-      // No base branch: use the commits not yet on any remote (origin/<branch>
-      // if present), else the last commit's own diff — never the working tree,
-      // which pre-push does not judge (review MC-04).
-      const r = spawnSync('git', ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'], { cwd: pathArg, encoding: 'utf8' });
-      if (r.status === 0 && r.stdout.trim()) {
-        const nameList = run(['diff', '--name-only', '--diff-filter=ACM', `${r.stdout.trim()}...HEAD`]);
-        if (nameList.length > 0) return nameList;
-      }
-      const parent = spawnSync('git', ['rev-parse', '--verify', 'HEAD~1'], { cwd: pathArg });
-      if (parent.status === 0) return run(['diff', '--name-only', '--diff-filter=ACM', 'HEAD~1...HEAD']);
-      return run(['diff-tree', '--root', '-r', '--name-only', '--no-commit-id', 'HEAD']);
+  const { spawnSync: spRun } = require('node:child_process');
+  const gitRun = (args) => {
+    const r = spRun('git', args, { cwd: pathArg, encoding: 'utf8' });
+    return r.status === 0 ? r.stdout.split('\n').filter(Boolean) : [];
+  };
+  // Single source for the pre-push range: base-branch merge-base, else upstream,
+  // else HEAD~1, else the root commit's tree (review arch CI-02: changedFiles
+  // and the status-split lists must use the SAME range).
+  // Lazy: only a pre-push run needs the pushed range (review MC-04: pre-commit
+  // and --all must not pay up to six git spawns for an unused range).
+  let prePushRangeCache = null;
+  const prePushRange = () => {
+    if (prePushRangeCache) return prePushRangeCache;
+    for (const base of ['origin/main', 'origin/master', 'main', 'master']) {
+      const mb = spRun('git', ['merge-base', 'HEAD', base], { cwd: pathArg, encoding: 'utf8' });
+      if (mb.status === 0 && mb.stdout.trim()) { prePushRangeCache = { spec: `${mb.stdout.trim()}...HEAD`, kind: 'range' }; return prePushRangeCache; }
     }
-    const staged = run(['diff', '--cached', '--name-only', '--diff-filter=ACM']);
+    const up = spRun('git', ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'], { cwd: pathArg, encoding: 'utf8' });
+    if (up.status === 0 && up.stdout.trim()) { prePushRangeCache = { spec: `${up.stdout.trim()}...HEAD`, kind: 'range' }; return prePushRangeCache; }
+    const parent = spRun('git', ['rev-parse', '--verify', 'HEAD~1'], { cwd: pathArg });
+    if (parent.status === 0) { prePushRangeCache = { spec: 'HEAD~1...HEAD', kind: 'range' }; return prePushRangeCache; }
+    prePushRangeCache = { spec: null, kind: 'root' };
+    return prePushRangeCache;
+  };
+  const diffNamesCache = new Map();
+  const diffNames = (filter) => {
+    if (diffNamesCache.has(filter)) return diffNamesCache.get(filter);
+    const range = prePushRange();
+    const names = range.kind === 'root'
+      ? gitRun(['diff-tree', '--root', '-r', '--name-only', '--no-commit-id', `--diff-filter=${filter}`, 'HEAD'])
+      : gitRun(['diff', '--name-only', `--diff-filter=${filter}`, range.spec]);
+    diffNamesCache.set(filter, names);
+    return names;
+  };
+  const changedFiles = (() => {
+    if (scenario === 'pre-push') return diffNames('ACM');
+    const staged = gitRun(['diff', '--cached', '--name-only', '--diff-filter=ACM']);
     if (staged.length > 0) return staged;
     // Worktree-vs-HEAD so a local `check --scenario` outside a commit still works.
-    return run(['diff', 'HEAD', '--name-only', '--diff-filter=ACM']);
+    return gitRun(['diff', 'HEAD', '--name-only', '--diff-filter=ACM']);
   })();
-  const result = await runCheckScenario({
+  // The bash gate bodies build CHANGED_FILES from git diff --cached unless
+  // XP_STAGED_ACM is set. In the pre-push scenario the staged index is the
+  // WRONG set (the pushed commits are), so hand the scenario's own change set
+  // through that documented env for every gate body call (review CI-02).
+  const previousStagedAcm = process.env.XP_STAGED_ACM;
+  const prevStagedList = {};
+  for (const letter of ['A', 'D', 'M']) prevStagedList[letter] = process.env[`XP_GATE_STAGED_${letter}`];
+  let result;
+  try {
+  if (scenario !== 'pre-push') {
+    // Non-pre-push scenarios judge the staged index; an ambient XP_STAGED_ACM
+    // from the caller's shell must not leak into the gate bodies (restored in
+    // the finally block) (review MC-03).
+    delete process.env.XP_STAGED_ACM;
+    for (const letter of ['A', 'D', 'M']) delete process.env[`XP_GATE_STAGED_${letter}`];
+  }
+  if (scenario === 'pre-push') {
+    // #809: one env var is capped at 32767 chars (Windows hard limit; gate-0's
+    // export_staged_acm_cache applies the same cap on every platform so the
+    // handoff cannot be silently dropped midway). Over the cap we drop the
+    // handoff and warn (review FC-02).
+    const stagedList = changedFiles.join('\n');
+    const tooLong = stagedList.length > 32767;
+    if (tooLong) {
+      // Over the env cap: degrade as a whole (status lists below are dropped
+      // too), and say so.
+      delete process.env.XP_STAGED_ACM;
+      console.error('[xp-gate check --scenario pre-push] change list exceeds the Windows 32767-char env limit; gate bodies fall back to the staged index (degraded)');
+    } else {
+      // Includes the empty list: set-but-empty means "explicitly no pushed
+      // changes" — NOT a fallback to the staged index (review FC-03).
+      process.env.XP_STAGED_ACM = stagedList;
+    }
+    // status-split lists for gates that filter by A/D/M (gate-5, gate-6):
+    // derived from the same pushed range as `changedFiles` (review FC-01).
+    // When the ACM handoff was dropped (degraded), the status lists are dropped
+    // too: gate bodies must judge ONE set — the staged fallback — not a mix of
+    // pushed A/D/M lists and staged ACM (review MA-03).
+    // One-set invariant (review MA-03/CI-01): if ANY status list overflows the
+    // env cap, the WHOLE handoff is withdrawn — never a mix of pushed A/M and
+    // staged D inside one gate-5 run.
+    let anyListTooLong = false;
+    for (const letter of ['A', 'D', 'M']) {
+      if (diffNames(letter).join('\n').length > 32767) anyListTooLong = true;
+    }
+    if (tooLong || anyListTooLong) {
+      for (const letter of ['A', 'D', 'M']) delete process.env[`XP_GATE_STAGED_${letter}`];
+      if (anyListTooLong) {
+        delete process.env.XP_STAGED_ACM;
+        console.error('[xp-gate check --scenario pre-push] a status list exceeds the 32767-char env limit; whole change-set handoff withdrawn, gate bodies fall back to the staged index (degraded)');
+      }
+    } else {
+      for (const letter of ['A', 'D', 'M']) {
+        process.env[`XP_GATE_STAGED_${letter}`] = diffNames(letter).join('\n');
+      }
+    }
+  }
+  result = await runCheckScenario({
     scenario,
     repoRoot: pathArg,
     changedFiles,
@@ -185,7 +254,12 @@ async function runScenario(scenario, target) {
               const ret = spawnSync('bash', [hook], {
                 cwd: pathArg,
                 stdio: 'inherit',
-                env: { ...process.env, XP_GATE_PREPUSH_GATE: String(gate.id) },
+                env: (() => {
+                  const e = { ...process.env, XP_GATE_PREPUSH_GATE: String(gate.id) };
+                  delete e.XP_STAGED_ACM;
+                  delete e.XP_GATE_STAGED_A; delete e.XP_GATE_STAGED_D; delete e.XP_GATE_STAGED_M;
+                  return e;
+                })(),
                 input: refLine,
               });
               return ret.status === null ? 2 : ret.status;
@@ -217,6 +291,15 @@ async function runScenario(scenario, target) {
       }
     },
   });
+  } finally {
+    if (previousStagedAcm === undefined) delete process.env.XP_STAGED_ACM;
+    else process.env.XP_STAGED_ACM = previousStagedAcm;
+    for (const letter of ['A', 'D', 'M']) {
+      const prev = prevStagedList[letter];
+      if (prev === undefined) delete process.env[`XP_GATE_STAGED_${letter}`];
+      else process.env[`XP_GATE_STAGED_${letter}`] = prev;
+    }
+  }
   // Audit contract (AC-7): an unexecuted gate must have a reason. Name every
   // pre-commit gate whose check is not part of this scenario so "did not run"
   // is explicit and never mistaken for a pass.
@@ -590,7 +673,6 @@ async function checkAllGates(target, opts = {}) {
 async function checkAllGatesViaOrchestrator(target, opts = {}) {
   const { getAllGates, runBashGate, runGate, GATE_NOT_RUN } = require('./gate-runner.js');
   const { loadGateScopes, loadRegistry } = require('./gate-identity.js');
-  const { runCheckScenario } = require('./check-scenario.js');
   const { validateCheckResult } = require('./check-catalog.js');
 
   const allGates = getAllGates();
@@ -737,14 +819,24 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
   const execution = await runCheckScenario({ scenario: 'all', catalog, runner });
 
   const codes = [];
-  for (const gate of executed) {
-    const key = checkIdForGate(gate.id);
+  const missingResults = [];
+  // Every executed gate's PRIMARY check AND the extra sub-checks added above
+  // are counted; a missing result is an explicit error row, never skipped
+  // silently (review CI-02).
+  // Every catalog key the plan contains is a check to tally: deriving from the
+  // catalog (not a second hardcoded list) keeps sub-checks like eslint/coverage
+  // in step with what the runner actually executed (review MC-01).
+  const countedKeys = Object.keys(catalog);
+  for (const key of countedKeys) {
     const result = execution.results[`${key}/full`];
-    if (!result) continue;
+    if (!result) { missingResults.push(key); codes.push(2); continue; }
     if (result.status === 'clean') codes.push(0);
     else if (result.status === 'not_applicable') codes.push(GATE_NOT_RUN);
     else if (result.status === 'findings') codes.push(result.errors > 0 ? 1 : 3);
     else codes.push(2);
+  }
+  if (missingResults.length > 0) {
+    console.log(`[xp-gate check --all] no result recorded for: ${missingResults.join(', ')} (counted as errors)`);
   }
   const tally = tallyGateCodes(codes, 0);
   const tallyWithNA = { ...tally, notApplicable: notApplicable.length };
@@ -968,7 +1060,7 @@ function listGates() {
 // BOTH halves: the branch added the low-level helpers, main added `celebrateCleanRun`.
 // Either export list alone breaks the other side's callers.
 module.exports = {
-  resolveGateToken, resolveScenarioGate, parseCheckArgs, gitChangedNames, readChangedFiles,
+  runScenario, resolveGateToken, resolveScenarioGate, parseCheckArgs, gitChangedNames, readChangedFiles,
   check, checkAllGates, formatGateTally, runChangedBrief, fileExtension,
   printBriefSummary, normalizeGateExit, celebrateCleanRun,
   tallyGateCodes, verdictLabel,
