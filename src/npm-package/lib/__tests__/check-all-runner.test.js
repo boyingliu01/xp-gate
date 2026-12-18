@@ -50,6 +50,27 @@ function captureLogs() {
   return lines;
 }
 
+
+async function runScenarioSpied(scenario, target, ambient) {
+  const scenarioModule = require('../check-scenario.js');
+  const seen = [];
+  const spy = vi.spyOn(scenarioModule, 'runCheckScenario').mockImplementation(async () => {
+    seen.push(process.env.XP_STAGED_ACM);
+    return { results: {}, invocations: {}, policy: { gates: {}, failures: [] }, exitCode: 0, gating: true, gates: {}, failures: [] };
+  });
+  const prev = process.env.XP_STAGED_ACM;
+  process.env.XP_STAGED_ACM = ambient;
+  let afterRun;
+  try {
+    await checkModule.runScenario(scenario, target);
+    afterRun = process.env.XP_STAGED_ACM;
+  } finally {
+    if (prev === undefined) delete process.env.XP_STAGED_ACM; else process.env.XP_STAGED_ACM = prev;
+    spy.mockRestore();
+  }
+  return { seen, afterRun };
+}
+
 describe('REQ-CHECK-ALL-RUNNER check --all is report-only', () => {
   it('AC-CHECKALL-01: --all exits 0 even when a check reports findings/errors, and still lists the gate', async () => {
     replaceRegistry({ '2': stubGate(1), '3': stubGate(0) });
@@ -120,20 +141,7 @@ describe('REQ-CHECK-SCENARIO pre-push change set handoff', () => {
       g('add', '.');
       g('commit', '-q', '-m', 'change');
 
-      const scenario = require('../check-scenario.js');
-      const seen = [];
-      const spy = vi.spyOn(scenario, 'runCheckScenario').mockImplementation(async () => {
-        seen.push(process.env.XP_STAGED_ACM);
-        return { results: {}, invocations: {}, policy: { gates: {}, failures: [] }, exitCode: 0, gating: true, gates: {}, failures: [] };
-      });
-      const prev = process.env.XP_STAGED_ACM;
-      process.env.XP_STAGED_ACM = 'ambient';
-      try {
-        await checkModule.runScenario('pre-push', tmp);
-      } finally {
-        if (prev === undefined) delete process.env.XP_STAGED_ACM; else process.env.XP_STAGED_ACM = prev;
-        spy.mockRestore();
-      }
+      const { seen } = await runScenarioSpied('pre-push', tmp, 'ambient');
       expect(seen.length).toBe(1);
       // Implementation resolves base via merge-base against main/origin/main
       // etc. — the pushed set here is exactly b.ts.
@@ -146,23 +154,7 @@ describe('REQ-CHECK-SCENARIO pre-push change set handoff', () => {
   });
 
   it('runScenario clears ambient XP_STAGED_ACM for non-pre-push scenarios and restores it (review CI-02)', async () => {
-    const scenario = require('../check-scenario.js');
-    const seen = [];
-    const spy = vi.spyOn(scenario, 'runCheckScenario').mockImplementation(async () => {
-      seen.push(process.env.XP_STAGED_ACM);
-      return { results: {}, invocations: {}, policy: { gates: {}, failures: [] }, exitCode: 0, gating: true, gates: {}, failures: [] };
-    });
-    const prev = process.env.XP_STAGED_ACM;
-    process.env.XP_STAGED_ACM = 'stale-ambient';
-    let afterRun;
-    try {
-      await checkModule.runScenario('pre-commit', '.');
-      // Assert the restore BEFORE this test's own finally undoes the setup.
-      afterRun = process.env.XP_STAGED_ACM;
-    } finally {
-      if (prev === undefined) delete process.env.XP_STAGED_ACM; else process.env.XP_STAGED_ACM = prev;
-      spy.mockRestore();
-    }
+    const { seen, afterRun } = await runScenarioSpied('pre-commit', '.', 'stale-ambient');
     // Non-pre-push judges the staged index: the stale ambient value must not be
     // visible to gate bodies during the run, and must be restored afterwards
     // (review CI-02: deletion path needs a test).
