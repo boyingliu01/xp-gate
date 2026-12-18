@@ -7,7 +7,8 @@ import {
   MutationBaseline,
   MutationScore,
   FileThreshold,
-  ScoreEvaluation
+  ScoreEvaluation,
+  AITestDetectionResult
 } from './types';
 import { detectAITestCharacteristics } from './detect-ai-test';
 import {
@@ -174,12 +175,17 @@ async function findTsTestFile(sourceFile: string, dir: string, baseName: string)
   ]);
 }
 
-async function findPyTestFile(dir: string, baseName: string): Promise<string | null> {
+async function findPyTestFile(sourceFile: string, dir: string, baseName: string): Promise<string | null> {
   return findFirstExist([
-    '', // placeholder for the side-by-side _test.py case (handled inline below)
+    sourceFile.replace(/\.py$/, '_test.py'),
     path.join('tests', `test_${baseName}.py`),
     path.join(dir, '__tests__', `test_${baseName}.py`),
   ]);
+}
+
+async function findGoTestFile(sourceFile: string): Promise<string | null> {
+  const goTest = sourceFile.replace(/\.go$/, '_test.go');
+  return (await fileExists(goTest)) ? goTest : null;
 }
 
 async function findJavaTestFile(dir: string, baseName: string): Promise<string | null> {
@@ -212,36 +218,35 @@ async function findKotlinTestFile(dir: string, baseName: string): Promise<string
   return null;
 }
 
+/**
+ * Per-extension test-file lookup. A table rather than an if-chain: the
+ * branch ladder itself pushed this function over the CCN ratchet (10) while
+ * each arm was a one-line delegation — the shape carried no logic worth
+ * keeping.
+ */
+type TestFileFinder = (
+  sourceFile: string,
+  dir: string,
+  baseName: string,
+) => Promise<string | null>;
+
+const TEST_FILE_FINDERS: Record<string, TestFileFinder> = {
+  '.ts': findTsTestFile,
+  '.tsx': findTsTestFile,
+  '.py': findPyTestFile,
+  // findGoTestFile only needs the source; the table passes all three args.
+  '.go': findGoTestFile as TestFileFinder,
+  '.java': findJavaTestFile,
+  '.kt': findKotlinTestFile,
+  '.kts': findKotlinTestFile,
+};
+
 async function findTestFileForSource(sourceFile: string): Promise<string | null> {
   const ext = path.extname(sourceFile);
   const baseName = path.basename(sourceFile, ext);
   const dir = path.dirname(sourceFile);
-
-  if (ext === '.ts' || ext === '.tsx') {
-    return findTsTestFile(sourceFile, dir, baseName);
-  }
-
-  if (ext === '.py') {
-    const pyTest = sourceFile.replace(/\.py$/, '_test.py');
-    if (await fileExists(pyTest)) return pyTest;
-    return findPyTestFile(dir, baseName);
-  }
-
-  if (ext === '.go') {
-    const goTest = sourceFile.replace(/\.go$/, '_test.go');
-    if (await fileExists(goTest)) return goTest;
-    return null;
-  }
-
-  if (ext === '.java') {
-    return findJavaTestFile(dir, baseName);
-  }
-
-  if (ext === '.kt' || ext === '.kts') {
-    return findKotlinTestFile(dir, baseName);
-  }
-
-  return null;
+  const finder = TEST_FILE_FINDERS[ext];
+  return finder ? finder(sourceFile, dir, baseName) : null;
 }
 
 interface TestIntentCheckResult {
@@ -250,9 +255,22 @@ interface TestIntentCheckResult {
   missingAnnotations: string[];
 }
 
+type TestAnnotations = AITestDetectionResult['annotations'];
+
+const REQUIRED_TEST_ANNOTATIONS: Array<[keyof TestAnnotations, string]> = [
+  ['hasTest', '@test'],
+  ['hasIntent', '@intent'],
+  ['hasCovers', '@covers'],
+];
+
+function missingTestAnnotations(annotations: TestAnnotations): string[] {
+  return REQUIRED_TEST_ANNOTATIONS
+    .filter(([flag]) => !annotations[flag])
+    .map(([, label]) => label);
+}
+
 async function checkTestIntents(sourceFiles: string[]): Promise<TestIntentCheckResult[]> {
   const results: TestIntentCheckResult[] = [];
-
   for (const sourceFile of sourceFiles) {
     const testFile = await findTestFileForSource(sourceFile);
     if (!testFile) {
@@ -263,20 +281,13 @@ async function checkTestIntents(sourceFiles: string[]): Promise<TestIntentCheckR
       });
       continue;
     }
-
     const detection = await detectAITestCharacteristics(testFile);
-    const missingAnnotations: string[] = [];
-    if (!detection.annotations.hasTest) missingAnnotations.push('@test');
-    if (!detection.annotations.hasIntent) missingAnnotations.push('@intent');
-    if (!detection.annotations.hasCovers) missingAnnotations.push('@covers');
-
     results.push({
       sourceFile,
       testFile,
-      missingAnnotations,
+      missingAnnotations: missingTestAnnotations(detection.annotations),
     });
   }
-
   return results;
 }
 
@@ -292,29 +303,29 @@ async function loadCriticalPaths(configPath: string): Promise<string[]> {
   }
 }
 
+const GLOB_TOKEN_RULES: Array<[string, string]> = [
+  ['**', '.*'],
+  ['*', '[^/]*'],
+  ['?', '[^/]'],
+];
+const GLOB_ESCAPES = '.[]{}()|^$+\\';
+
+/** Convert one glob token (starting at `i`) to regex and advance `i`. */
+function globTokenAt(pattern: string, i: number): { regex: string; next: number } {
+  const c = pattern[i];
+  const rule = GLOB_TOKEN_RULES.find(([token]) => pattern.startsWith(token, i));
+  if (rule) return { regex: rule[1], next: i + rule[0].length };
+  if (GLOB_ESCAPES.includes(c)) return { regex: '\\' + c, next: i + 1 };
+  return { regex: c, next: i + 1 };
+}
+
 function globToRegex(pattern: string): RegExp {
   let regexStr = '';
   let i = 0;
   while (i < pattern.length) {
-    const c = pattern[i];
-    if (c === '*') {
-      if (pattern[i + 1] === '*') {
-        regexStr += '.*';
-        i += 2;
-      } else {
-        regexStr += '[^/]*';
-        i++;
-      }
-    } else if (c === '?') {
-      regexStr += '[^/]';
-      i++;
-    } else if ('.[]{}()|^$+\\'.includes(c)) {
-      regexStr += '\\' + c;
-      i++;
-    } else {
-      regexStr += c;
-      i++;
-    }
+    const { regex, next } = globTokenAt(pattern, i);
+    regexStr += regex;
+    i = next;
   }
   return new RegExp(`^${regexStr}$`);
 }
@@ -390,6 +401,25 @@ function groupByRunner(files: string[]): Map<string, string[]> {
   return groups;
 }
 
+function evaluateOneFile(
+  file: string,
+  score: number,
+  baselineScore: number | undefined,
+  ft: FileThreshold
+): ScoreEvaluation {
+  const effectiveThreshold = baselineScore !== undefined && score < baselineScore
+    ? Math.max(ft.threshold, baselineScore)
+    : ft.threshold;
+  return {
+    file,
+    score,
+    threshold: effectiveThreshold,
+    baselineScore,
+    passed: score >= effectiveThreshold,
+    isRegression: baselineScore !== undefined && score < baselineScore,
+  };
+}
+
 function evaluateScores(
   fileScores: Record<string, number>,
   thresholds: FileThreshold[],
@@ -397,42 +427,30 @@ function evaluateScores(
 ): { evaluations: ScoreEvaluation[]; blocked: boolean; messages: string[] } {
   const evaluations: ScoreEvaluation[] = [];
   const messages: string[] = [];
-  let blocked = false;
 
   for (const ft of thresholds) {
-    const score = fileScores[ft.file] ?? 0;
-    const baselineScore = baseline?.scores[ft.file]?.score;
-
-    let effectiveThreshold = ft.threshold;
-    if (baselineScore !== undefined && score < baselineScore) {
-      effectiveThreshold = Math.max(effectiveThreshold, baselineScore);
-    }
-
-    const passed = score >= effectiveThreshold;
-    const isRegression = baselineScore !== undefined && score < baselineScore;
-
-    const evaluation: ScoreEvaluation = {
-      file: ft.file,
-      score,
-      threshold: effectiveThreshold,
-      baselineScore,
-      passed,
-      isRegression,
-    };
+    const evaluation = evaluateOneFile(
+      ft.file,
+      fileScores[ft.file] ?? 0,
+      baseline?.scores[ft.file]?.score,
+      ft
+    );
     evaluations.push(evaluation);
-
-    if (!passed) blocked = true;
     messages.push(buildScoreMessage({
-      file: ft.file,
-      score,
-      effectiveThreshold,
-      baselineScore,
-      passed,
-      isRegression,
+      file: evaluation.file,
+      score: evaluation.score,
+      effectiveThreshold: evaluation.threshold,
+      baselineScore: evaluation.baselineScore,
+      passed: evaluation.passed,
+      isRegression: evaluation.isRegression,
     }));
   }
 
-  return { evaluations, blocked, messages };
+  return {
+    evaluations,
+    blocked: evaluations.some((e) => !e.passed),
+    messages,
+  };
 }
 
 interface ScoreMessageParams {
@@ -516,6 +534,45 @@ function applyNullScores(files: string[], scores: Record<string, number | null>)
   for (const f of files) scores[f] = null;
 }
 
+function applyPerFileReport(
+  files: string[],
+  scores: Record<string, number | null>,
+  counts: Record<string, MutantCounts>,
+  fileReports: NonNullable<NonNullable<MutationRunOutcome['report']>['files']>,
+): void {
+  // Every asked-for file starts at null: a reporter that OMITS a file (older Stryker
+  // builds skip files with no mutants) must leave it "not measured", not absent -- an
+  // absent key became a measured zero downstream (review feasibility FC-01, batch 4).
+  applyNullScores(files, scores);
+  for (const [fileKey, fileReport] of Object.entries(fileReports)) {
+    scores[fileKey] = fileReport.mutationScore;
+    // #544: keep the outcome counts the reporter already gave us. Dropping
+    // them here is what forced buildMutationScores to invent zeros later.
+    counts[fileKey] = {
+      mutants: fileReport.nrOfMutants,
+      killed: fileReport.nrOfKilledMutants,
+      survived: fileReport.nrOfSurvivedMutants,
+    };
+  }
+}
+
+function applyAggregateReport(
+  files: string[],
+  scores: Record<string, number | null>,
+  counts: Record<string, MutantCounts>,
+  report: NonNullable<MutationRunOutcome['report']>,
+): void {
+  const totals: MutantCounts = {
+    mutants: report.nrOfMutants,
+    killed: report.nrOfKilledMutants,
+    survived: report.nrOfSurvivedMutants,
+  };
+  for (const f of files) {
+    scores[f] = report.mutationScore;
+    counts[f] = totals;
+  }
+}
+
 export function applyMutationResult(
   outcome: MutationRunOutcome,
   files: string[],
@@ -528,35 +585,19 @@ export function applyMutationResult(
   }
 
   if (outcome.report.files) {
-    // Every asked-for file starts at null: a reporter that OMITS a file (older Stryker
-    // builds skip files with no mutants) must leave it "not measured", not absent -- an
-    // absent key became a measured zero downstream (review feasibility FC-01, batch 4).
-    applyNullScores(files, scores);
-    for (const [fileKey, fileReport] of Object.entries(outcome.report.files)) {
-      scores[fileKey] = fileReport.mutationScore;
-      // #544: keep the outcome counts the reporter already gave us. Dropping
-      // them here is what forced buildMutationScores to invent zeros later.
-      counts[fileKey] = {
-        mutants: fileReport.nrOfMutants,
-        killed: fileReport.nrOfKilledMutants,
-        survived: fileReport.nrOfSurvivedMutants,
-      };
-    }
+    applyPerFileReport(files, scores, counts, outcome.report.files);
     return;
   }
 
-  const totals: MutantCounts = {
-    mutants: outcome.report.nrOfMutants,
-    killed: outcome.report.nrOfKilledMutants,
-    survived: outcome.report.nrOfSurvivedMutants,
-  };
-  for (const f of files) {
-    scores[f] = outcome.report.mutationScore;
-    counts[f] = totals;
-  }
+  applyAggregateReport(files, scores, counts, outcome.report);
 }
 
 // ── Main gateway ──
+
+function thresholdSource(ft: FileThreshold): string {
+  if (ft.explicitThreshold !== undefined) return 'explicit annotation';
+  return ft.isCriticalPath ? 'critical path config' : 'default';
+}
 
 function logThresholdDetails(thresholds: FileThreshold[], baseline: MutationBaseline | null): void {
   if (baseline) {
@@ -564,12 +605,7 @@ function logThresholdDetails(thresholds: FileThreshold[], baseline: MutationBase
   }
   for (const ft of thresholds) {
     const level = ft.isCriticalPath ? 'critical path' : 'default';
-    const thresholdSource = ft.explicitThreshold !== undefined
-      ? 'explicit annotation'
-      : ft.isCriticalPath
-        ? 'critical path config'
-        : 'default';
-    console.log(`  ${ft.file}: threshold=${ft.threshold}% (${level}, ${thresholdSource})`);
+    console.log(`  ${ft.file}: threshold=${ft.threshold}% (${level}, ${thresholdSource(ft)})`);
   }
 }
 
@@ -684,6 +720,30 @@ export function summarizeSurvivors(
   };
 }
 
+function reportTimeoutFiles(timeoutFiles: string[]): void {
+  for (const f of timeoutFiles) {
+    console.log(`  SKIP ${f}: mutation testing timed out (score unavailable)`);
+  }
+}
+
+function finalVerdict(
+  evalResult: { evaluations: ScoreEvaluation[]; blocked: boolean },
+  evaluableThresholds: FileThreshold[],
+  fileScores: Record<string, number>,
+  mutantCounts: Record<string, MutantCounts>,
+  warnings: string[],
+  errors: string[],
+): GateMResult {
+  const scores = buildMutationScores(fileScores, mutantCounts);
+  if (evalResult.blocked) {
+    return buildResult('block', evaluableThresholds.length, scores, warnings, errors);
+  }
+  if (evaluableThresholds.length === 0) {
+    return buildResult('skip', 0, {}, warnings, errors);
+  }
+  return buildResult('pass', evaluableThresholds.length, scores, warnings, errors);
+}
+
 export async function runGateM(options: GateMOptions): Promise<GateMResult> {
   const warnings: string[] = [];
   const errors: string[] = [];
@@ -713,19 +773,8 @@ export async function runGateM(options: GateMOptions): Promise<GateMResult> {
   const evalResult = evaluateScores(fileScores, evaluableThresholds, baseline);
   for (const msg of evalResult.messages) console.log(`  ${msg}`);
 
-  if (timeoutFiles.length > 0) {
-    for (const f of timeoutFiles) {
-      console.log(`  SKIP ${f}: mutation testing timed out (score unavailable)`);
-    }
-  }
-
-  if (evalResult.blocked) {
-    return buildResult('block', evaluableThresholds.length, buildMutationScores(fileScores, mutantCounts), warnings, errors);
-  }
-  if (evaluableThresholds.length === 0) {
-    return buildResult('skip', 0, {}, warnings, errors);
-  }
-  return buildResult('pass', evaluableThresholds.length, buildMutationScores(fileScores, mutantCounts), warnings, errors);
+  reportTimeoutFiles(timeoutFiles);
+  return finalVerdict(evalResult, evaluableThresholds, fileScores, mutantCounts, warnings, errors);
 }
 
 interface PartitionedScores {
@@ -774,6 +823,13 @@ async function readSurvivorSummary(): Promise<SurvivorSummary | null> {
   }
 }
 
+const STATUS_ICON: Record<GateMStatus, string> = {
+  pass: '✓',
+  skip: '⊘',
+  timeout: '⏱',
+  block: '✗',
+};
+
 export async function main(args: string[]): Promise<number> {
   const options = parseArgs(args);
 
@@ -799,11 +855,7 @@ export async function main(args: string[]): Promise<number> {
 
   logDiagnostics(result.warnings, result.errors);
 
-  const statusIcon = result.status === 'pass' ? '✓' :
-    result.status === 'skip' ? '⊘' :
-    result.status === 'timeout' ? '⏱' : '✗';
-
-  console.log(`\n${statusIcon} Gate M ${result.status.toUpperCase()} (${result.filesChecked} files checked)`);
+  console.log(`\n${STATUS_ICON[result.status]} Gate M ${result.status.toUpperCase()} (${result.filesChecked} files checked)`);
 
   return result.exitCode;
 }
