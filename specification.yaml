@@ -11038,3 +11038,17 @@ specification:
         - id: AC-976-03
           criteria: NUnit 的 [Property] 属性不被误判为 PBT（反向判据）
           test_type: unit
+
+    # ============================================================
+    # REQ-985: check --all 的 bash 门禁路径必须拿到全树变更集（#985）
+    # ============================================================
+    - id: REQ-985
+      description: 'check --all 调用 runBashGate 时未传 scope，bash 门禁体从 git diff --cached 读取空变更集，干净树上 Gate 1 报 scope=diff 而 SKIP（issue #985）'
+      priority: high
+      acceptance_criteria:
+        - id: AC-985-01
+          criteria: runBashGate 在 scope=all 时向 bash 子进程注入 XP_STAGED_ACM 全树文件列表与 XP_GATE_SCOPE=all（行为判据）
+          test_type: unit
+        - id: AC-985-02
+          criteria: scope=diff 时不注入 XP_STAGED_ACM（反向判据）
+          test_type: unit
