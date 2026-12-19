@@ -237,3 +237,15 @@ describe('subject file fail-fast', () => {
     expect(spawned).toBe(0);
   });
 });
+
+describe('default config threading', () => {
+  it('defaultRunSeat always passes --config (runner requires it), resolving global path when unset', () => {
+    const { defaultRunSeat } = require('../delphi-review-cli.cjs');
+    let capturedFlags;
+    const fakeSpawn = (_bin, flags) => { capturedFlags = flags; return { status: 0, error: null, stdout: JSON.stringify({ verdict: 'APPROVED' }) }; };
+    defaultRunSeat('architecture', 1, { subject: 'x', mode: 'design' }, 1000, fakeSpawn);
+    const idx = capturedFlags.indexOf('--config');
+    expect(idx).toBeGreaterThan(-1);
+    expect(capturedFlags[idx + 1]).toBeTruthy();
+  });
+});

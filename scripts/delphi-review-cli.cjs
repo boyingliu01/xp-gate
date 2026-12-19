@@ -21,7 +21,7 @@ const {
   checkDistinctResolvedModels,
   REVIEW_ROLES,
 } = require('./delphi-review-args.cjs');
-const { readConfig } = require('./delphi-config-read.cjs');
+const { readConfig, globalConfigPath } = require('./delphi-config-read.cjs');
 
 const DEFAULT_WATCHDOG_MS = 120000;
 const RUNNER = path.join(__dirname, 'delphi-external-review.cjs');
@@ -84,7 +84,9 @@ function defaultRunSeat(role, round, args, timeoutMs, spawn = spawnSync) {
     '--mode', args.mode,
   ];
   if (args.otherExpertsFile) flags.push('--other-experts-file', args.otherExpertsFile);
-  if (args.config) flags.push('--config', args.config);
+  // The runner REQUIRES --config (REQUIRED_ARGS). Resolve the global config path
+  // when the caller did not pass one, so a plain `delphi review` works.
+  flags.push('--config', args.config || globalConfigPath(process.env));
   if (args.profile) flags.push('--profile', args.profile);
   const r = spawn(process.execPath, flags, {
     encoding: 'utf8',
