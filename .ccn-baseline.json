@@ -38,7 +38,7 @@
       ".ts"
     ]
   },
-  "standing": 29,
+  "standing": 27,
   "entries": {
     ".perf-measure/paired-ab.cjs::cleanupTransient": 3,
     ".perf-measure/paired-ab.cjs::resetBaselineDir": 2,
@@ -523,8 +523,9 @@
     "scripts/check-config-keys.cjs::normalise": 1,
     "scripts/check-config-keys.cjs::(anonymous)@70": 5,
     "scripts/check-config-keys.cjs::collectKeyReads": 5,
-    "scripts/check-config-keys.cjs::(anonymous)@106": 2,
-    "scripts/check-config-keys.cjs::main": 7,
+    "scripts/check-config-keys.cjs::printGroups": 3,
+    "scripts/check-config-keys.cjs::(anonymous)@117": 2,
+    "scripts/check-config-keys.cjs::main": 5,
     "scripts/check-design-evidence.cjs::(anonymous)@92": 2,
     "scripts/check-design-evidence.cjs::(anonymous)@93": 2,
     "scripts/check-design-evidence.cjs::isStructural": 2,
@@ -916,8 +917,9 @@
     "scripts/normalize-secrets-baseline.cjs::detectEol": 3,
     "scripts/normalize-secrets-baseline.cjs::loadBaseline": 2,
     "scripts/normalize-secrets-baseline.cjs::countChanges": 3,
-    "scripts/normalize-secrets-baseline.cjs::(anonymous)@268": 3,
-    "scripts/normalize-secrets-baseline.cjs::main": 6,
+    "scripts/normalize-secrets-baseline.cjs::(anonymous)@270": 3,
+    "scripts/normalize-secrets-baseline.cjs::parseArgs": 2,
+    "scripts/normalize-secrets-baseline.cjs::main": 5,
     "scripts/preflight.cjs::skipped": 1,
     "scripts/preflight.cjs::run": 2,
     "scripts/preflight.cjs::readdirOrEmpty": 2,

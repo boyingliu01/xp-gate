@@ -410,4 +410,19 @@ describe('a baseline with no usable results map', () => {
     const result = run('{"results":{"a/b.ts":[]}}');
     expect(result.status).toBe(1); // non-normalized, which is a real finding
   });
+  it('--check does not write, even for a non-normalized baseline', () => {
+    // parseArgs (extracted from main) must keep check-only mode read-only.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'norm-secret-check-'));
+    const target = path.join(dir, 'baseline.json');
+    const original = '{"results":{"a\\b.ts":[]}}';
+    fs.writeFileSync(target, original, 'utf8');
+    try {
+      const result = spawnSync(process.execPath, [script, '--check', target], { encoding: 'utf8' });
+      expect(result.status).toBe(1); // reports the finding
+      expect(fs.readFileSync(target, 'utf8')).toBe(original); // but does not write
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
 });
