@@ -177,14 +177,16 @@ function checkComplexity(files) {
     : { name: 'Complexity (CCN ratchet)', status: 'FAIL', detail: res.out.trim() };
 }
 
+/** A staged path that is a source file (not a test or declaration file). */
+function isNewSource(f) {
+  return Boolean(f) && /\.[cm]?[jt]sx?$/.test(f) && !TEST_PATTERN.test(f) && !/\.d\.ts$/.test(f);
+}
+
 /** Whether every new TypeScript file has a test beside it (Gate 5a). */
 function checkNewFileTests(files) {
   const added = run('git', ['diff', '--cached', '--name-only', '--diff-filter=A']);
   if (!added.ok) return skipped('New file has a test (Gate 5a)', 'git index unreadable');
-  const newSources = added.out
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((f) => f && /\.[cm]?[jt]sx?$/.test(f) && !TEST_PATTERN.test(f) && !/\.d\.ts$/.test(f));
+  const newSources = added.out.split('\n').map((l) => l.trim()).filter(isNewSource);
   if (newSources.length === 0) return skipped('New file has a test (Gate 5a)', 'no new source files');
 
   const missing = newSources.filter((src) => !hasCompanionTest(src, files));
@@ -286,6 +288,17 @@ function checkStaleBuild(files) {
 /** How many lines of a failing check's detail to print before truncating. */
 const DETAIL_LINES = 12;
 
+/** Parse the JSON object out of Boy Scout's noisy output, or null. */
+function parseBoyScoutJson(raw) {
+  const start = raw.indexOf('{');
+  if (start < 0) return null;
+  try {
+    return JSON.parse(raw.slice(start));
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Turn the Boy Scout JSON into the part a developer must act on.
  *
@@ -300,14 +313,8 @@ const DETAIL_LINES = 12;
  * @returns at most one line per blocked file
  */
 function summariseBoyScout(raw) {
-  const start = raw.indexOf('{');
-  if (start < 0) return raw.trim();
-  let parsed;
-  try {
-    parsed = JSON.parse(raw.slice(start));
-  } catch {
-    return raw.trim();
-  }
+  const parsed = parseBoyScoutJson(raw);
+  if (!parsed) return raw.trim();
   const files = Array.isArray(parsed.detailedReport) ? parsed.detailedReport : [];
   const blocked = files.filter((f) => f && f.enforcement === 'BLOCK');
   if (blocked.length === 0) return raw.trim();
