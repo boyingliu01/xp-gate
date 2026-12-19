@@ -159,6 +159,20 @@ function lizardRows(root, file) {
     .filter((r) => r.length > 5);
 }
 
+/**
+ * Consume one quote character at `i`, returning the next index and the state.
+ * A doubled quote inside a quoted field is one literal `"` and keeps the field open.
+ */
+function csvQuoteStep(line, i, cur, quoted) {
+  if (quoted && line[i + 1] === '"') return { cur: cur + '"', next: i + 1, quoted, escaped: true };
+  return { cur, next: i, quoted: !quoted, escaped: false };
+}
+
+/** Whether `ch` at `i` is a field delimiter (a comma outside a quoted run). */
+function isCsvDelimiter(ch, quoted) {
+  return ch === ',' && !quoted;
+}
+
 /** Split one CSV line, honouring doubled quotes inside a field. */
 function splitCsvRow(line) {
   const out = [];
@@ -167,11 +181,13 @@ function splitCsvRow(line) {
   for (let i = 0; i < line.length; i++) {
     const ch = line[i];
     if (ch === '"') {
-      if (quoted && line[i + 1] === '"') { cur += '"'; i++; continue; }
-      quoted = !quoted;
+      const step = csvQuoteStep(line, i, cur, quoted);
+      cur = step.cur;
+      quoted = step.quoted;
+      if (step.escaped) i = step.next;
       continue;
     }
-    if (ch === ',' && !quoted) { out.push(cur); cur = ''; continue; }
+    if (isCsvDelimiter(ch, quoted)) { out.push(cur); cur = ''; continue; }
     cur += ch;
   }
   out.push(cur);
