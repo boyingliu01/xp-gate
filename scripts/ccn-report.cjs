@@ -717,9 +717,9 @@ function standingDebt(functions, threshold) {
  * has nothing to compare against, and inventing zero would block every commit after an upgrade.
  */
 function debtRiseFindings(report, baseline, threshold) {
-  const recorded = baseline && Number.isFinite(baseline.standing) ? baseline.standing : null;
-  if (recorded === null) return [];
-  const now = standingDebt(report && report.functions, threshold);
+  const recorded = baseline?.standing;
+  if (!Number.isFinite(recorded)) return [];
+  const now = standingDebt(report?.functions, threshold);
   if (now <= recorded) return [];
   return [{ recorded, measured: now, message: `standing complexity debt rose from ${recorded} to ${now} production function(s) above CCN ${threshold}. Reduce it, or re-record the baseline on purpose.` }];
 }

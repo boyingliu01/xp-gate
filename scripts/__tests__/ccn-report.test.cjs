@@ -1036,4 +1036,14 @@ describe('concurrency preserves the sequential result', () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+describe('debtRiseFindings optional inputs (batch 28)', () => {
+  it('AC-CCN-BATCH28: no baseline/report is not a rise; a real rise is reported', () => {
+    const { debtRiseFindings } = require(reportPath);
+    expect(debtRiseFindings(undefined, undefined, 5)).toEqual([]);
+    expect(debtRiseFindings(null, { standing: 3 }, 5)).toEqual([]);
+    expect(debtRiseFindings({ functions: [] }, { standing: NaN }, 5)).toEqual([]);
+    const findings = debtRiseFindings({ functions: [{ bucket: 'production', name: 'f', ccn: 7 }] }, { standing: 0 }, 5);
+    expect(findings).toEqual([{ recorded: 0, measured: 1, message: findings[0].message }]);
+  });
+});
 });
