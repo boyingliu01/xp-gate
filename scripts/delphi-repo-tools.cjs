@@ -211,6 +211,40 @@ function minimatchLike(name, glob) {
   return re.test(name);
 }
 
+/** Tell the model no more tools are available and demand the final JSON verdict. */
+function restateVerdictRequirement(messages) {
+  // Tools are withdrawn AND the requirement is restated in the user turn. Without the
+  // restatement the model answered in prose after its reading, which the verdict parser
+  // rejects -- a tool-using review that cannot produce a verdict is worse than none.
+  messages.push({
+    role: 'user',
+    content: 'No further tool calls are available. Answer NOW with ONLY the JSON verdict object, '
+      + 'using exactly the schema from the system prompt. No prose, no code fences.',
+  });
+}
+
+/** Build the chat body, omitting the tool schema on the final forced-answer round. */
+function buildToolBody(model, messages, lastRound) {
+  return {
+    model,
+    messages,
+    temperature: 0.3,
+    ...(lastRound ? {} : { tools: REPO_TOOLS, tool_choice: 'auto' }),
+  };
+}
+
+/** The tool calls in a message, defaulting to none. */
+function toolCallsOf(message) {
+  return message.tool_calls ?? [];
+}
+
+/** Append each tool call's result to the conversation. */
+function appendToolResults(messages, calls, repoRoot) {
+  for (const call of calls) {
+    messages.push({ role: 'tool', tool_call_id: call.id, content: runRepoTool(call, repoRoot) });
+  }
+}
+
 /**
  * Run the conversation, executing tool calls until the model answers.
  *
@@ -225,22 +259,8 @@ async function converseWithTools(providerConfig, model, systemPrompt, userPrompt
   let last = null;
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round += 1) {
     const lastRound = round === MAX_TOOL_ROUNDS;
-    if (lastRound) {
-      // Tools are withdrawn AND the requirement is restated in the user turn. Without the
-      // restatement the model answered in prose after its reading, which the verdict parser
-      // rejects -- a tool-using review that cannot produce a verdict is worse than none.
-      messages.push({
-        role: 'user',
-        content: 'No further tool calls are available. Answer NOW with ONLY the JSON verdict object, '
-          + 'using exactly the schema from the system prompt. No prose, no code fences.',
-      });
-    }
-    const body = {
-      model,
-      messages,
-      temperature: 0.3,
-      ...(lastRound ? {} : { tools: REPO_TOOLS, tool_choice: 'auto' }),
-    };
+    if (lastRound) restateVerdictRequirement(messages);
+    const body = buildToolBody(model, messages, lastRound);
     // NOTE: no eslint-disable here. `no-await-in-loop` is not enabled in this
     // project's config, so the directive was reported as unused -- and a directive
     // that silences nothing is worse than none: it reads as a deliberate exception
@@ -248,12 +268,10 @@ async function converseWithTools(providerConfig, model, systemPrompt, userPrompt
     last = await postChat(providerConfig, body, opts);
     if (!last.ok) return last;
     const message = last.message;
-    const calls = message.tool_calls ?? [];
+    const calls = toolCallsOf(message);
     if (calls.length === 0) return last;
     messages.push(message);
-    for (const call of calls) {
-      messages.push({ role: 'tool', tool_call_id: call.id, content: runRepoTool(call, opts.repoRoot) });
-    }
+    appendToolResults(messages, calls, opts.repoRoot);
   }
   return last;
 }

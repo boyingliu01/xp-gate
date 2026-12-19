@@ -38,7 +38,7 @@
       ".ts"
     ]
   },
-  "standing": 16,
+  "standing": 15,
   "entries": {
     ".perf-measure/paired-ab.cjs::cleanupTransient": 3,
     ".perf-measure/paired-ab.cjs::resetBaselineDir": 2,
@@ -761,9 +761,13 @@
     "scripts/delphi-repo-tools.cjs::walkEntry": 4,
     "scripts/delphi-repo-tools.cjs::walkRepoFiles": 3,
     "scripts/delphi-repo-tools.cjs::minimatchLike": 1,
-    "scripts/delphi-repo-tools.cjs::converseWithTools": 8,
+    "scripts/delphi-repo-tools.cjs::restateVerdictRequirement": 1,
+    "scripts/delphi-repo-tools.cjs::buildToolBody": 2,
+    "scripts/delphi-repo-tools.cjs::toolCallsOf": 2,
+    "scripts/delphi-repo-tools.cjs::appendToolResults": 2,
+    "scripts/delphi-repo-tools.cjs::converseWithTools": 5,
     "scripts/delphi-repo-tools.cjs::classifyHttpResponseLazy": 2,
-    "scripts/delphi-repo-tools.cjs::(anonymous)@317": 8,
+    "scripts/delphi-repo-tools.cjs::(anonymous)@335": 8,
     "scripts/delphi-repo-tools.cjs::postChat": 9,
     "scripts/delphi-seat-calibration.cjs::isPositiveFinite": 2,
     "scripts/delphi-seat-calibration.cjs::isOptionalBytes": 2,
