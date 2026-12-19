@@ -11,6 +11,9 @@ import {
   AITestDetectionResult
 } from './types';
 import { detectAITestCharacteristics } from './detect-ai-test';
+// #606: shared canonical glob matcher — diff-coverage.sh uses the same module
+// so Gate M and changed-line coverage cannot drift on what "critical path" means.
+import { isGlobMatch } from './glob-match.cjs';
 import {
   resolveRunner,
   resolveRunners,
@@ -303,35 +306,8 @@ async function loadCriticalPaths(configPath: string): Promise<string[]> {
   }
 }
 
-const GLOB_TOKEN_RULES: Array<[string, string]> = [
-  ['**', '.*'],
-  ['*', '[^/]*'],
-  ['?', '[^/]'],
-];
-const GLOB_ESCAPES = '.[]{}()|^$+\\';
-
-/** Convert one glob token (starting at `i`) to regex and advance `i`. */
-function globTokenAt(pattern: string, i: number): { regex: string; next: number } {
-  const c = pattern[i];
-  const rule = GLOB_TOKEN_RULES.find(([token]) => pattern.startsWith(token, i));
-  if (rule) return { regex: rule[1], next: i + rule[0].length };
-  if (GLOB_ESCAPES.includes(c)) return { regex: '\\' + c, next: i + 1 };
-  return { regex: c, next: i + 1 };
-}
-
-function globToRegex(pattern: string): RegExp {
-  let regexStr = '';
-  let i = 0;
-  while (i < pattern.length) {
-    const { regex, next } = globTokenAt(pattern, i);
-    regexStr += regex;
-    i = next;
-  }
-  return new RegExp(`^${regexStr}$`);
-}
-
 function isCriticalPath(file: string, patterns: string[]): boolean {
-  return patterns.some(pattern => globToRegex(pattern).test(file));
+  return isGlobMatch(file, patterns);
 }
 
 async function loadBaseline(baselinePath: string): Promise<MutationBaseline | null> {

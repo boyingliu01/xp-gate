@@ -11250,3 +11250,29 @@ specification:
         - id: AC-609-03
           criteria: retro --json 输出 6 项 SLO（三态判定 + source），file_loss 无样本时为 UNKNOWN
           test_type: integration
+
+    # ============================================================
+    # REQ-606: 覆盖率风险分级（#606 第一部分：变更覆盖率高风险目录）
+    # ============================================================
+    - id: REQ-606
+      description: 复用 Gate M 的 .mutation-critical-paths 作为风险来源，高风险目录的变更行/分支覆盖率使用更高阈值（issue #606 §10.2）
+      priority: medium
+      acceptance_criteria:
+        - id: AC-606-01
+          criteria: 无 critical-path 配置时行为与 #600 一致（无回归）
+          test_type: integration
+        - id: AC-606-02
+          criteria: 命中 critical-path 的文件低于更高阈值时 BLOCK，并输出 CRITICAL/THRESHOLD 证据
+          test_type: integration
+        - id: AC-606-03
+          criteria: 非 critical 文件在配置了 critical-path 时仍用普通阈值
+          test_type: integration
+        - id: AC-606-04
+          criteria: 非 critical 文件仍受 #600 聚合判定约束（不被高覆盖 critical 文件掩盖）
+          test_type: integration
+        - id: AC-606-05
+          criteria: critical 文件不能被高覆盖邻居掩盖（单独高阈值判定）
+          test_type: integration
+        - id: AC-606-06
+          criteria: Gate M 与 diff-coverage 共用单一 glob matcher，语义一致且无内联副本
+          test_type: integration

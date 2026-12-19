@@ -1749,25 +1749,38 @@ else
             DIFF_COV_RANGES=$(mktemp 2>/dev/null || echo "${TMPDIR:-/tmp}/diffcov-$$")
             DIFF_COV_LINE_T=$(diff_coverage_threshold diff_coverage_lines 90)
             DIFF_COV_BRANCH_T=$(diff_coverage_threshold diff_coverage_branches 85)
+            # #606 §10.2: high-risk (critical-path) files use stricter changed-line
+            # thresholds. Reuse Gate M's .mutation-critical-paths as the single
+            # source of truth; the higher thresholds are configurable in the profile.
+            local CRITICAL_LINE_T CRITICAL_BRANCH_T CRITICAL_PATHS_FILE
+            CRITICAL_LINE_T=$(diff_coverage_threshold diff_coverage_critical_lines 95)
+            CRITICAL_BRANCH_T=$(diff_coverage_threshold diff_coverage_critical_branches 90)
+            CRITICAL_PATHS_FILE=".mutation-critical-paths"
+            [ -f "$CRITICAL_PATHS_FILE" ] || CRITICAL_PATHS_FILE=""
             # Per-tree contract: `<path> <start> <end>` for every changed file. The
             # per-file `staged_added_line_ranges` is a different function in a
             # different library -- see #971 for what happened when they shared a name.
             diff_coverage_added_ranges > "$DIFF_COV_RANGES" 2>/dev/null || true
             if [ -s "$DIFF_COV_RANGES" ]; then
               DIFF_COV_OUT=$(compute_diff_coverage coverage/coverage-final.json \
-                "$DIFF_COV_RANGES" "$DIFF_COV_LINE_T" "$DIFF_COV_BRANCH_T" 2>&1)
+                "$DIFF_COV_RANGES" "$DIFF_COV_LINE_T" "$DIFF_COV_BRANCH_T" \
+                "$CRITICAL_LINE_T" "$CRITICAL_BRANCH_T" "$CRITICAL_PATHS_FILE" 2>&1)
               DIFF_COV_RC=$?
               DIFF_COV_RESULT=$(printf '%s\n' "$DIFF_COV_OUT" | grep '^RESULT ' | head -1)
               DIFF_COV_BRANCH=$(printf '%s\n' "$DIFF_COV_OUT" | grep '^BRANCH ' | head -1)
               if [ "$DIFF_COV_RC" -eq 0 ]; then
                 echo "Changed-line coverage: ${DIFF_COV_RESULT#RESULT }% ✅ (lines, ≥ ${DIFF_COV_LINE_T}%)"
+                # #606: show which files were graded as high-risk and their thresholds.
+                printf '%s\n' "$DIFF_COV_OUT" | grep '^CRITICAL ' | sed 's/^CRITICAL /     high-risk (critical path): /'
+                printf '%s\n' "$DIFF_COV_OUT" | grep '^THRESHOLD ' | sed 's/^THRESHOLD /     threshold /'
                 if printf '%s\n' "$DIFF_COV_OUT" | grep -q '^NA '; then
                   printf '%s\n' "$DIFF_COV_OUT" | grep '^NA ' | sed 's/^NA /     n\/a (no executable statements): /'
                 fi
               elif [ "$DIFF_COV_RC" -eq 1 ]; then
-                echo "❌ BLOCKED - Changed-line coverage below threshold (指南 §10.1)."
+                echo "❌ BLOCKED - Changed-line coverage below threshold (指南 §10.1/§10.2)."
                 echo "   Lines: ${DIFF_COV_RESULT#RESULT } (need ≥ ${DIFF_COV_LINE_T}%)"
                 echo "   Branches: ${DIFF_COV_BRANCH#BRANCH } (need ≥ ${DIFF_COV_BRANCH_T}%)"
+                printf '%s\n' "$DIFF_COV_OUT" | grep '^BELOW_THRESHOLD ' | sed 's/^BELOW_THRESHOLD /   below risk-tier threshold: /'
                 printf '%s\n' "$DIFF_COV_OUT" | grep '^UNCOVERED ' | sed 's/^UNCOVERED /   untested changed lines: /'
                 printf '%s\n' "$DIFF_COV_OUT" | grep '^MISSING ' | sed 's/^MISSING /   no coverage data for: /'
                 echo "   Add tests for the lines listed above, or set diff_coverage_lines in"
