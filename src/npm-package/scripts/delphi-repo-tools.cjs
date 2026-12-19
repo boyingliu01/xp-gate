@@ -121,21 +121,36 @@ function toolReadFile(args, root) {
   return lines.slice(start - 1, end).join('\n');
 }
 
-function toolGrep(args, root) {
-  if (typeof args.pattern !== 'string' || args.pattern === '') return 'error: pattern is required';
-  let re;
+/** Compile the grep pattern, or return an error message. */
+function grepPattern(pattern) {
+  if (typeof pattern !== 'string' || pattern === '') return { error: 'error: pattern is required' };
   try {
-    re = new RegExp(args.pattern);
+    return { re: new RegExp(pattern) };
   } catch (err) {
-    return `error: invalid regular expression: ${err.message}`;
+    return { error: `error: invalid regular expression: ${err.message}` };
   }
+}
+
+/** Whether a path passes the optional glob filter. */
+function matchesGlob(name, glob) {
+  return !glob || minimatchLike(name, glob);
+}
+
+/** Format a non-empty result list, or the empty-case message. */
+function formatToolOutput(out, empty) {
+  return out.length > 0 ? out.join('\n') : empty;
+}
+
+function toolGrep(args, root) {
+  const { re, error } = grepPattern(args.pattern);
+  if (error) return error;
   const out = [];
   for (const rel of walkRepoFiles(root)) {
-    if (args.glob && !minimatchLike(rel, args.glob)) continue;
+    if (!matchesGlob(rel, args.glob)) continue;
     if (out.length >= GREP_MAX_HITS) break;
     grepOneFile(root, rel, re, out);
   }
-  return out.length > 0 ? out.join('\n') : 'no matches';
+  return formatToolOutput(out, 'no matches');
 }
 
 /** Append this file's matches to `out`, up to the global cap. */
@@ -148,18 +163,28 @@ function grepOneFile(root, rel, re, out) {
   }
 }
 
+/** Resolve the directory argument, defaulting to the repo root. */
+function resolveListDir(args, root) {
+  return resolveInRepo(root, args.dir ?? '.');
+}
+
+/** Whether a repo-relative path falls inside the listed directory and glob. */
+function isInListScope(rel, root, abs, args) {
+  const relToDir = path.relative(root, path.join(root, rel));
+  if (!relToDir.startsWith(path.relative(root, abs))) return false;
+  return matchesGlob(path.basename(rel), args.glob);
+}
+
 function toolListFiles(args, root) {
-  const abs = resolveInRepo(root, args.dir ?? '.');
+  const abs = resolveListDir(args, root);
   if (!abs) return `error: ${args.dir} is outside the repository`;
   const out = [];
   for (const rel of walkRepoFiles(root)) {
-    const relToDir = path.relative(root, path.join(root, rel));
-    if (!relToDir.startsWith(path.relative(root, abs))) continue;
-    if (args.glob && !minimatchLike(path.basename(rel), args.glob)) continue;
+    if (!isInListScope(rel, root, abs, args)) continue;
     out.push(rel);
     if (out.length >= 500) break;
   }
-  return out.length > 0 ? out.join('\n') : 'no files';
+  return formatToolOutput(out, 'no files');
 }
 
 /** Visit one directory entry: recurse into dirs, record files (skip excluded). */
