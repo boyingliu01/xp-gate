@@ -11247,3 +11247,6 @@ specification:
         - id: AC-609-02
           criteria: 5 个平台镜像与 canonical verify-consensus 字节一致（防漂移）
           test_type: integration
+        - id: AC-609-03
+          criteria: retro --json 输出 6 项 SLO（三态判定 + source），file_loss 无样本时为 UNKNOWN
+          test_type: integration

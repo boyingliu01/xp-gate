@@ -129,3 +129,62 @@ describe('retro: report generation', () => {
     expect(output).not.toContain('33433ms');
   });
 });
+
+/**
+ * TDD: written to pin the #609 §15 acceptance "xp-gate retro --json contains the
+ * SLO metric fields". The implementation existed but had no test, so a refactor
+ * could silently drop a metric or collapse UNKNOWN into PASS (the #554 trap).
+ * @test REQ-609
+ * @intent retro --json must expose all six SLO metrics with three-state verdicts
+ *         and auditable source; file_loss with no guard runs is UNKNOWN, not 0=PASS.
+ * @covers AC-609-03
+ */
+describe('retro: --json SLO output (REQ-609 §15)', () => {
+  async function retroJson(args) {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const code = await handleRetro(args);
+      const output = logSpy.mock.calls.map((c) => c.join(' ')).join('\n');
+      return { code, json: JSON.parse(output) };
+    } finally {
+      logSpy.mockRestore();
+    }
+  }
+
+  test('(slo-1) six metrics with PASS/MISS/UNKNOWN states and source', async () => {
+    cleanDir();
+    const { code, json } = await retroJson(['--days', '7', '--json']);
+    expect(code).toBe(0);
+    expect(json.slo).toBeDefined();
+    expect(json.slo.states.total).toBe(6);
+    expect(json.slo.metrics).toHaveLength(6);
+    for (const m of json.slo.metrics) {
+      expect(m).toHaveProperty('id');
+      expect(m).toHaveProperty('state');
+      expect(m).toHaveProperty('source');
+      expect(m).toHaveProperty('target');
+      expect(['PASS', 'MISS', 'UNKNOWN']).toContain(m.state);
+    }
+    // No guard runs observed → UNKNOWN, never a fake 0=PASS (#554 trap).
+    const fileLoss = json.slo.metrics.find((m) => m.id === 'file_loss');
+    expect(fileLoss.state).toBe('UNKNOWN');
+    expect(fileLoss.value).toBeNull();
+  });
+
+  test('(slo-2) measured first-build failure reports MISS with value', async () => {
+    cleanDir();
+    const ts = new Date().toISOString();
+    writeAudit([
+      { gate_id: 'gate-1', gate_name: 'g1', attempt: 1, passed: false, issues_found: 1, timestamp: ts, trigger: 'manual', repo_path: TMP_DIR, commit_hash: 'c1' },
+      { event: 'worktree.guard', timestamp: ts },
+    ]);
+    const { code, json } = await retroJson(['--days', '7', '--json']);
+    expect(code).toBe(0);
+    const firstBuild = json.slo.metrics.find((m) => m.id === 'first_build_pass');
+    expect(firstBuild.state).toBe('MISS');
+    expect(firstBuild.value).toBe(0);
+    // One observed guard run with zero loss → measured PASS, not UNKNOWN.
+    const fileLoss = json.slo.metrics.find((m) => m.id === 'file_loss');
+    expect(fileLoss.state).toBe('PASS');
+  });
+});
