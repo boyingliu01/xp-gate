@@ -348,6 +348,9 @@ function csvRows(srcPath, root, opts = {}) {
 // any row, rather than assuming.
 const { resolveLizard, checkLizardVersion, csvFlagsFor } = require('./ccn-lizard.cjs');
 
+function isLocatableDeclaration(v, b, n, s) {
+  return Boolean(v.unlocatable && b === 'production' && s && n && !new Set(['(anonymous)', '(anon)']).has(n));
+}
 // A row that names a real declaration and above threshold must verify. Rows lizard
 // emits for non-declarations (a `String`/`clearTimeout`/`CCN` identifier, an
 // anonymous callback) cannot be located by name at all and are a separate, older
@@ -355,8 +358,7 @@ const { resolveLizard, checkLizardVersion, csvFlagsFor } = require('./ccn-lizard
 // happen is a row that CLAIMS a named function and carries an unverified number
 // into the baseline.
 function noteUnverifiedRow({ verified, bucket, name, srcLines, lineNo, ccn, rel, unverifiedRows }) {
-  const namesDeclaration = name && name !== '(anonymous)' && name !== '(anon)';
-  if (!verified.unlocatable || bucket !== 'production' || !namesDeclaration || !srcLines) return;
+  if (!isLocatableDeclaration(verified, bucket, name, srcLines)) return;
   const from = Math.max(0, lineNo - 1);
   const pattern = new RegExp('function\\s+' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[(<]');
   const declLine = srcLines.slice(from, from + 400).find((l) => pattern.test(l));
@@ -1011,7 +1013,7 @@ async function main() {
 // shell ratchet's awk key derivation agrees with the writer's. Two independent
 // implementations of the same rule is the exact shape of the bug this sprint
 // fixed; making them comparable is what keeps them from drifting again.
-module.exports = { standingDebt, debtRiseFindings, run, measureFileArgs, bucketFor, gateTimingStats, findSourceFiles, findFunctionBody, ccnOfBody, verifyRowCcn, readSourceLines, ratchetFindings, baselineKey, countNames, runLizardOne, assertAnalyzerMatches };
+module.exports = { standingDebt, debtRiseFindings, run, measureFileArgs, bucketFor, gateTimingStats, findSourceFiles, findFunctionBody, ccnOfBody, verifyRowCcn, readSourceLines, ratchetFindings, baselineKey, countNames, runLizardOne, assertAnalyzerMatches, noteUnverifiedRow };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);
