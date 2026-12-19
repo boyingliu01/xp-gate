@@ -71,6 +71,19 @@ function isReportable(rel, tracked) {
   return !tracked || tracked.has(path.normalize(rel));
 }
 
+/** Handle one directory entry: recurse into allowed dirs, record source files. */
+function visitSourceEntry(root, dir, e, tracked, out) {
+  const full = path.join(dir, e.name);
+  if (e.isDirectory()) {
+    if (!SKIP_DIRS.has(e.name)) walkSources(root, full, tracked, out);
+    return;
+  }
+  if (SOURCE_EXT.test(e.name)) {
+    const rel = path.relative(root, full);
+    if (isReportable(rel, tracked)) out.push(rel);
+  }
+}
+
 /**
  * Collect the source files under `dir`, recursively.
  *
@@ -84,15 +97,7 @@ function walkSources(root, dir, tracked, out) {
   } catch {
     return;
   }
-  for (const e of entries) {
-    const full = path.join(dir, e.name);
-    if (e.isDirectory()) {
-      if (!SKIP_DIRS.has(e.name)) walkSources(root, full, tracked, out);
-    } else if (SOURCE_EXT.test(e.name)) {
-      const rel = path.relative(root, full);
-      if (isReportable(rel, tracked)) out.push(rel);
-    }
-  }
+  for (const e of entries) visitSourceEntry(root, dir, e, tracked, out);
 }
 
 module.exports = { findSourceFiles, SOURCE_EXT };

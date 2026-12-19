@@ -601,5 +601,43 @@ describe('StrykerRunner', () => {
       expect(argv).not.toContain('--config')
       expect(argv.at(-1)).toBe(join(tmpDir, 'stryker.prepush.conf.json'))
     })
+
+    // Verifies the aggregateFile helper folds each file's Killed/Survived into
+    // the running tally and keeps the per-file result consistent.
+    it('AC-CCN-BATCH23: folds per-file mutant counts into the aggregate tally', async () => {
+      const { child: mockChild, fireClose } = makeChildDouble();
+      vi.mocked(spawn).mockReturnValue(mockChild);
+      try {
+        writeFileSync(join(tmpDir, 'stryker.prepush.conf.json'), '{}');
+        // Stryker 9 per-file shape: two files with different kill/survive counts.
+        writeFileSync(join(tmpDir, '.stryker-report.json'), JSON.stringify({
+          schemaVersion: '1.0',
+          files: {
+            'src/a.ts': { language: 'typescript', source: '', mutants: [
+              { id: '1', status: 'Killed', mutatorName: 'X' },
+              { id: '2', status: 'Survived', mutatorName: 'X' },
+            ] },
+            'src/b.ts': { language: 'typescript', source: '', mutants: [
+              { id: '3', status: 'Killed', mutatorName: 'X' },
+              { id: '4', status: 'Killed', mutatorName: 'X' },
+            ] },
+          },
+        }));
+      } catch (err) {
+        throw new Error(`could not write stryker fixtures: ${err instanceof Error ? err.message : String(err)}`);
+      }
+
+      const runner = new StrykerRunner();
+      const promise = runner.run({ files: ['src/a.ts', 'src/b.ts'], timeoutMs: 60000, cwd: tmpDir });
+      await untilClose();
+      fireClose!(0);
+      const result = await promise;
+
+      expect(result.report!.nrOfMutants).toBe(4);
+      expect(result.report!.nrOfKilledMutants).toBe(3);
+      expect(result.report!.nrOfSurvivedMutants).toBe(1);
+      expect(result.report!.files!['src/a.ts'].nrOfKilledMutants).toBe(1);
+      expect(result.report!.files!['src/b.ts'].nrOfKilledMutants).toBe(2);
+    });
   })
 });
