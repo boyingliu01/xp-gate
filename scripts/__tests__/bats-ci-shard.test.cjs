@@ -220,4 +220,30 @@ describe('REQ-CI-BATS-01: the suite is ONE blocking gate in the workflow', () =>
     const summaryRun = (jobs['summary'].steps || []).map((s) => s.run || '').join('\n');
     expect(summaryRun).toMatch(/needs\.bats-contracts\.result/);
   });
+
+  /**
+   * @test REQ-935
+   * @intent #497's long-term item never landed: fixtures still read the
+   *         developer machine's ~/.dsh / ~/.config/xp-gate, so a fixture can be
+   *         green locally and red in CI. Run one shard with an empty HOME so a
+   *         machine-dependent fixture fails in CI, not on a developer's push.
+   * @covers AC-935-01
+   */
+  it('AC-935-01: at least one BATS shard runs with an empty HOME', () => {
+    const yaml = require('js-yaml');
+    const jobs = yaml.load(workflow).jobs;
+    const step = jobs['bats-contracts'].steps.find(
+      (s) => typeof s.name === 'string' && s.name.includes('BATS hook behavior contracts'),
+    );
+    expect(step, 'the BATS step exists').toBeTruthy();
+    const envExpr = String(step.env && step.env.XP_GATE_EMPTY_HOME || '');
+    // One shard selected, not all of them (empty HOME on every shard would
+    // multiply cost and hide which shard owns the isolation check).
+    expect(envExpr).toMatch(/matrix\.shard/);
+    expect(envExpr).toMatch(/4\/4/);
+    const run = String(step.run);
+    expect(run).toMatch(/mktemp -d/);
+    expect(run).toMatch(/export HOME=/);
+    expect(run).toMatch(/XP_GATE_EMPTY_HOME/);
+  });
 });

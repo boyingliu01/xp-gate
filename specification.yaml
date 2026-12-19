@@ -11066,3 +11066,14 @@ specification:
         - id: AC-984-02
           criteria: 注入的 GATE_DIR 使 gate-13 入口的适配器解析条件成立（adapters/ 或根目录副本存在）
           test_type: integration
+
+    # ============================================================
+    # REQ-935: 至少一个 BATS shard 在空 HOME 下运行（#935 长期项）
+    # ============================================================
+    - id: REQ-935
+      description: BATS fixture 持续读取开发者机器配置（#497 长期项未落地），CI 至少一个 shard 必须在空 HOME 下运行，使机器依赖当场暴露（issue #935）
+      priority: medium
+      acceptance_criteria:
+        - id: AC-935-01
+          criteria: 一个 BATS shard 在 HOME=$(mktemp -d) 下运行并通过（工作流结构判据）
+          test_type: integration
