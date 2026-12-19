@@ -11052,3 +11052,17 @@ specification:
         - id: AC-985-02
           criteria: scope=diff 时不注入 XP_STAGED_ACM（反向判据）
           test_type: unit
+
+    # ============================================================
+    # REQ-984: runBashGate 必须设置 GATE_DIR 让 gate-13 找到适配器（#984 根因3）
+    # ============================================================
+    - id: REQ-984
+      description: runBashGate 未设置 GATE_DIR，gate-13 入口的 $GATE_DIR 适配器路径落空，同一文件在 commit 时 PASS、在 check --all 下 script_missing SKIP（issue #984）
+      priority: high
+      acceptance_criteria:
+        - id: AC-984-01
+          criteria: runBashGate 向 bash 子进程注入 GATE_DIR，指向含 gate-13 适配器的 hooks 根目录
+          test_type: unit
+        - id: AC-984-02
+          criteria: 注入的 GATE_DIR 使 gate-13 入口的适配器解析条件成立（adapters/ 或根目录副本存在）
+          test_type: integration

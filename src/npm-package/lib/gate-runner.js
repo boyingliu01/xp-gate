@@ -1635,6 +1635,11 @@ function runBashGate(gateId, targetPath, opts = {}) {
   // files instead of an empty diff. Under diff it is not set: the hook path's
   // staged-diff behaviour is unchanged.
   const scopeEnv = allMode ? { XP_GATE_SCOPE: 'all', XP_STAGED_ACM: allModeFiles } : {};
+  // #984 root 3: gate-13's entry resolves its adapter via `$GATE_DIR/...`.
+  // runGate set GATE_DIR (#660) but runBashGate did not, so the same gate PASSED
+  // on commit and SKIPPED (script_missing) under check --all. Point GATE_DIR at
+  // the hooks root that holds this runner (runner lives in <hooks>/lib/).
+  const hooksRoot = path.dirname(path.dirname(runner));
   const ret = spawnSync(
     bashCommand,
     ['--noprofile', '--norc', '-c',
@@ -1645,6 +1650,7 @@ function runBashGate(gateId, targetPath, opts = {}) {
       cwd,
       env: {
         ...process.env,
+        GATE_DIR: hooksRoot,
         ...scopeEnv,
         ...(contextReady ? { XP_GATE_CONTEXT_READY: '1' } : {}),
       },

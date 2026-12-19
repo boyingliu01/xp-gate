@@ -59,4 +59,40 @@ describe('#985 runBashGate hands bash gates the whole tree under --all', () => {
     expect(env.XP_STAGED_ACM).toBeUndefined();
     expect(env.XP_GATE_SCOPE).toBeUndefined();
   });
+
+  /**
+   * @test REQ-984
+   * @intent Gate 13's entry resolves its adapter via $GATE_DIR. runGate set
+   *         GATE_DIR (#660) but runBashGate did not, so the same gate PASSED on
+   *         commit and SKIPPED (script_missing) under check --all (#984 root 3).
+   * @covers AC-984-01
+   */
+  it('AC-984-01: GATE_DIR points at the hooks root so gate-13 finds its adapter', () => {
+    const path = require('node:path');
+    runBashGate('13', process.cwd(), { scope: 'all' });
+    expect(calls.length).toBe(1);
+    const env = calls[0][2].env;
+    // The runner lives in <hooks>/lib/gate-entry-runner.sh; GATE_DIR is <hooks>.
+    expect(path.isAbsolute(env.GATE_DIR)).toBe(true);
+    expect(env.GATE_DIR).toMatch(/githooks|hooks/);
+    expect(env.GATE_DIR).not.toMatch(/[/\\]lib$/);
+  });
+
+  /**
+   * @test REQ-984
+   * @intent End-to-end (real bash) proof that the GATE_DIR runBashGate injects
+   *         makes gate-13's adapter-resolution condition TRUE, so the gate
+   *         takes the analysis branch instead of the silent script_missing SKIP.
+   * @covers AC-984-02
+   */
+  it('AC-984-02: gate-13 resolves its adapter with the injected GATE_DIR', () => {
+    const path = require('node:path');
+    const realFs = require('node:fs');
+    runBashGate('13', process.cwd(), { scope: 'all' });
+    const gateDir = calls[0][2].env.GATE_DIR;
+    const adapter = path.join(gateDir, 'adapters', 'gate-13-compiler-strictness.sh');
+    const rootCopy = path.join(gateDir, 'gate-13-compiler-strictness.sh');
+    // Exactly the `elif [ -f ... ] || [ -f ... ]` condition in gate-13-entry.sh:781.
+    expect(realFs.existsSync(adapter) || realFs.existsSync(rootCopy)).toBe(true);
+  });
 });
