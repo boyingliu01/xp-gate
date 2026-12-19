@@ -181,6 +181,12 @@ function runDelphiReview(argv, deps = {}) {
   const strict = validateConsensusStrict(config.consensus || {});
   if (!strict.ok) return { exitCode: 1, error: strict.error, field: strict.field };
 
+  // Fail fast on a missing subject file (before spawning any seats). Injectable
+  // via deps.fileExists so tests can model both a real path and a symbolic id.
+  const fileExists = deps.fileExists || ((p) => fs.existsSync(p));
+  if (!fileExists(args.subject)) {
+    return { exitCode: 1, error: `subject file not found: ${args.subject}` };
+  }
   const timeoutMs = deps.timeoutMs || DEFAULT_WATCHDOG_MS;
   const runSeat = deps.runSeat || defaultRunSeat;
   const run = runRounds(args, runSeat, timeoutMs);

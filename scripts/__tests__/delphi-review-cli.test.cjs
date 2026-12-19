@@ -54,6 +54,7 @@ describe('runDelphiReview orchestration', () => {
     const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dlp-review-'));
     const r = runDelphiReview(['--subject', 'REQ-796', '--rounds', '1'], {
       readConfig: () => config,
+      fileExists: () => true,
       runSeat: (role) => seat(role, 'APPROVED', `${role}-model`),
       outDir,
     });
@@ -65,6 +66,7 @@ describe('runDelphiReview orchestration', () => {
   it('returns exit 2 when consensus is not reached (AC-796-01)', () => {
     const r = runDelphiReview(['--subject', 'REQ-796'], {
       readConfig: () => config,
+      fileExists: () => true,
       runSeat: (role) => seat(role, role === 'technical' ? 'REQUEST_CHANGES' : 'APPROVED', `${role}-model`),
       noWrite: true,
     });
@@ -75,6 +77,7 @@ describe('runDelphiReview orchestration', () => {
     const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dlp-review-'));
     const r = runDelphiReview(['--subject', 'REQ-796'], {
       readConfig: () => config,
+      fileExists: () => true,
       runSeat: () => seat('architecture', 'APPROVED', 'SAME-MODEL'),
       outDir,
     });
@@ -86,6 +89,7 @@ describe('runDelphiReview orchestration', () => {
   it('error vote (watchdog) blocks and returns exit 2 (AC-796-02)', () => {
     const r = runDelphiReview(['--subject', 'REQ-796'], {
       readConfig: () => config,
+      fileExists: () => true,
       runSeat: (role) => role === 'technical'
         ? { expert_role: role, error: true, verdict: null, message: 'watchdog timeout' }
         : seat(role, 'APPROVED', `${role}-model`),
@@ -102,6 +106,7 @@ describe('FC fixes', () => {
   it('FC-02: multi-round review with same models each round completes (distinctness per round)', () => {
     const r = runDelphiReview(['--subject', 'REQ-796', '--rounds', '2'], {
       readConfig: () => config,
+      fileExists: () => true,
       runSeat: (role) => seat(role, 'APPROVED', `${role}-model`),
       noWrite: true,
     });
@@ -112,6 +117,7 @@ describe('FC fixes', () => {
   it('FC-03: duplicate within a single round still fails integrity', () => {
     const r = runDelphiReview(['--subject', 'REQ-796'], {
       readConfig: () => config,
+      fileExists: () => true,
       runSeat: () => seat('architecture', 'APPROVED', 'SAME'),
       noWrite: true,
     });
@@ -214,5 +220,20 @@ describe('FC-02: private temp dir + cleanup', () => {
     expect(fs.existsSync(dir)).toBe(true);
     cleanupPriorDir(dir);
     expect(fs.existsSync(dir)).toBe(false);
+  });
+});
+
+describe('subject file fail-fast', () => {
+  it('nonexistent subject file fails at startup (exit 1) without spawning seats', () => {
+    const { runDelphiReview } = require('../delphi-review-cli.cjs');
+    let spawned = 0;
+    const r = runDelphiReview(['--subject', '/tmp/no-such-subject-xyz.txt'], {
+      readConfig: () => ({ consensus: { threshold_percent: 90 } }),
+      runSeat: () => { spawned += 1; return seat('architecture', 'APPROVED', 'm'); },
+      noWrite: true,
+    });
+    expect(r.exitCode).toBe(1);
+    expect(r.error).toMatch(/subject.*not found|no such file|Cannot read/i);
+    expect(spawned).toBe(0);
   });
 });
