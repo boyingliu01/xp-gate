@@ -38,7 +38,7 @@
       ".ts"
     ]
   },
-  "standing": 2,
+  "standing": 1,
   "entries": {
     ".perf-measure/paired-ab.cjs::cleanupTransient": 3,
     ".perf-measure/paired-ab.cjs::resetBaselineDir": 2,
@@ -480,11 +480,13 @@
     "scripts/ccn-report.cjs::resolveThresholds": 3,
     "scripts/ccn-report.cjs::(anonymous)@957": 3,
     "scripts/ccn-report.cjs::checkAgainstBaseline": 4,
+    "scripts/ccn-report.cjs::isNoEvidenceError": 3,
+    "scripts/ccn-report.cjs::runReport": 4,
     "scripts/ccn-report.cjs::get": 2,
-    "scripts/ccn-report.cjs::main": 9,
+    "scripts/ccn-report.cjs::main": 4,
     "scripts/ccn-report.cjs::onChunk": 1,
-    "scripts/ccn-report.cjs::(anonymous)@1021": 2,
-    "scripts/ccn-report.cjs::(anonymous)@1036": 2,
+    "scripts/ccn-report.cjs::(anonymous)@1025": 2,
+    "scripts/ccn-report.cjs::(anonymous)@1040": 2,
     "scripts/ccn-strip-noncode.cjs::skipQuoted": 4,
     "scripts/ccn-strip-noncode.cjs::stripNonCode": 5,
     "scripts/ccn-strip-noncode.cjs::stripAt": 3,

@@ -963,26 +963,30 @@ function checkAgainstBaseline(report, get) {
   console.log(`OK — ${report.functions.filter((f) => f.bucket === 'production').length} production function(s) within the ratchet`);
 }
 
-async function main() {
-  const argv = process.argv.slice(2);
-  const get = (flag) => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] : undefined; };
-  const explicitRoot = get('--root');
-  // Pass `rootExplicit` so `run` can distinguish "the user pointed me at a tree"
-  // from "I defaulted to the cwd" — only the former is fatal when it is empty
-  // (issue #737).
-  let report;
+function isNoEvidenceError(err) {
+  return Boolean(err && (err.code === 'ENOROOT' || err.code === 'ENOFILES'));
+}
+
+async function runReport(explicitRoot) {
+  // `rootExplicit` lets `run` distinguish "user pointed at a tree" from "defaulted
+  // to cwd" — only the former is fatal when empty (issue #737).
   try {
-    report = await run({ root: explicitRoot || process.cwd(), rootExplicit: Boolean(explicitRoot) });
+    return await run({ root: explicitRoot || process.cwd(), rootExplicit: Boolean(explicitRoot) });
   } catch (err) {
-    if (err && (err.code === 'ENOROOT' || err.code === 'ENOFILES')) {
+    if (isNoEvidenceError(err)) {
       console.error(`FAIL — ${err.message}`);
-      // Exit 2, deliberately distinct from 1 ("debt found"): "no evidence" is a
-      // different verdict from "too much debt", and conflating them is what made
-      // this bug silent for so long.
+      // Exit 2, distinct from 1 ("debt found"): "no evidence" is a different
+      // verdict, and conflating them is what made this bug silent for so long.
       process.exit(2);
     }
     throw err;
   }
+}
+
+async function main() {
+  const argv = process.argv.slice(2);
+  const get = (flag) => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] : undefined; };
+  const report = await runReport(get('--root'));
 
   // CI / local enforcement mode (slice E). Without this the report only ever
   // printed numbers; nothing in the pipeline could fail a build for complexity.
@@ -1001,7 +1005,7 @@ async function main() {
 // shell ratchet's awk key derivation agrees with the writer's. Two independent
 // implementations of the same rule is the exact shape of the bug this sprint
 // fixed; making them comparable is what keeps them from drifting again.
-module.exports = { standingDebt, debtRiseFindings, run, measureFileArgs, bucketFor, gateTimingStats, findSourceFiles, findFunctionBody, ccnOfBody, verifyRowCcn, readSourceLines, ratchetFindings, baselineKey, countNames, runLizardOne, assertAnalyzerMatches, noteUnverifiedRow, assertRootReadable, assertFilesFound, buildBaselineMap, refuseUnverifiedForBaseline, extractBaselineEntries, resolveThresholds };
+module.exports = { standingDebt, debtRiseFindings, run, measureFileArgs, bucketFor, gateTimingStats, findSourceFiles, findFunctionBody, ccnOfBody, verifyRowCcn, readSourceLines, ratchetFindings, baselineKey, countNames, runLizardOne, assertAnalyzerMatches, noteUnverifiedRow, assertRootReadable, assertFilesFound, buildBaselineMap, refuseUnverifiedForBaseline, extractBaselineEntries, resolveThresholds, isNoEvidenceError };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);

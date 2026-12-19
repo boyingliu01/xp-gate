@@ -143,3 +143,14 @@ describe('baseline check helpers (batch 38)', () => {
     expect(resolveThresholds((f) => (f === '--warn' ? '4' : '12'))).toEqual({ warnThreshold: 4, blockThreshold: 12 });
   });
 });
+
+describe('main error classification (batch 39)', () => {
+  it('AC-CCN-BATCH39: only ENOROOT/ENOFILES are no-evidence errors', () => {
+    const { isNoEvidenceError } = require(path.resolve(__dirname, '..', 'ccn-report.cjs'));
+    expect(isNoEvidenceError({ code: 'ENOROOT' })).toBe(true);
+    expect(isNoEvidenceError({ code: 'ENOFILES' })).toBe(true);
+    expect(isNoEvidenceError({ code: 'ENOWRITE' })).toBe(false);
+    expect(isNoEvidenceError(null)).toBe(false);
+    expect(isNoEvidenceError(new Error('plain'))).toBe(false);
+  });
+});
