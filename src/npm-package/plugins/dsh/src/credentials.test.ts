@@ -102,10 +102,10 @@ describe("createCredentialResolver", () => {
    * @covers AC-989-01
    */
   it("AC-989-01: picks up a credential service registered after resolver creation", async () => {
-    let service: CredentialService | undefined
-    const resolve = createCredentialResolver(() => service, { WHALECLOUD_API_KEY: "env-key" })
+    const holder: { service?: CredentialService } = {}
+    const resolve = createCredentialResolver(() => holder.service, { WHALECLOUD_API_KEY: "env-key" })
     // No service yet — a naive implementation would latch this state forever.
-    service = { resolve: async () => ({ value: "key-from-late-service" }) }
+    holder.service = { resolve: async () => ({ value: "key-from-late-service" }) }
     await expect(resolve("WHALECLOUD_API_KEY")).resolves.toBe("key-from-late-service")
   })
 

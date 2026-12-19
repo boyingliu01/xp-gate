@@ -106,7 +106,6 @@ describe('REQ-936 CCN ratchet parity', () => {
    * @covers AC-936-08
    */
   it('AC-936-08: TS ratchetKey matches canonical baselineKey', () => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
     const canonical = require('../../../scripts/ccn-report.cjs');
     const fixtures = [
       { file: 'src/a.ts', name: 'work', line: 1 },
