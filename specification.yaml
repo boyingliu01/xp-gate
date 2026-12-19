@@ -11259,6 +11259,18 @@ specification:
         - id: AC-609-06
           criteria: 策展编号表本身通过校验（无重复/格式正确/不与生成保留段重叠）
           test_type: unit
+        - id: AC-609-07
+          criteria: dashboard SLO 面板渲染六项三态徽章，缺失/畸形数据 fail-closed 显示未测量
+          test_type: unit
+        - id: AC-609-08
+          criteria: retro --write-slo 持久化 dashboard 读取的 SLO 报告，buildSloReport 返回六项三态指标
+          test_type: integration
+        - id: AC-609-09
+          criteria: buildSloReport 输出直接经 renderSloPanel 渲染为六项三态徽章（端到端契约）
+          test_type: integration
+        - id: AC-609-10
+          criteria: dashboard fetch 路径根绝对且与 --write-slo 默认文件名一致，SLO 在无历史早返回前渲染
+          test_type: integration
 
     # ============================================================
     # REQ-606: 覆盖率风险分级（#606 第一部分：变更覆盖率高风险目录）

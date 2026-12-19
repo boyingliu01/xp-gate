@@ -443,9 +443,31 @@ function buildReport(opts) {
  * @param {string[]} args - CLI subargs (without 'retro')
  * @returns {Promise<number>} Exit code
  */
+/**
+ * #609 §15: a pure SLO report, shared by `retro --json` and the file the
+ * dashboard reads. Kept as one function so the panel can never disagree with
+ * the CLI about what a metric's value/state is.
+ */
+function buildSloReport(audit, flaky) {
+  const rows = evaluateAll(deriveSloMeasurements(audit, flaky));
+  return {
+    generatedAt: new Date().toISOString(),
+    states: summariseStates(rows),
+    metrics: rows.map(r => ({
+      id: r.id, label: r.label, target: r.target, unit: r.unit,
+      direction: r.direction, value: r.value, state: r.state,
+      reason: r.reason, source: r.source,
+    })),
+  };
+}
+
 async function handleRetro(args = []) {
   const allFlag = args.includes('--all');
   const jsonFlag = args.includes('--json');
+  const writeSloIdx = args.indexOf('--write-slo');
+  const writeSlo = writeSloIdx >= 0;
+  const sloPath = (writeSlo && args[writeSloIdx + 1] && !args[writeSloIdx + 1].startsWith('--'))
+    ? args[writeSloIdx + 1] : '.quality-slo.json';
   const daysIdx = args.indexOf('--days');
   const sprintIdx = args.indexOf('--sprint');
 
@@ -467,19 +489,20 @@ async function handleRetro(args = []) {
   if (jsonFlag) {
     const gateEntries = audit.filter(e => e.gate_id);
     const passed = gateEntries.filter(e => e.passed).length;
-    const sloRows = evaluateAll(deriveSloMeasurements(audit, computeFlakyStats(gateEntries)));
+    const sloReport = buildSloReport(audit, computeFlakyStats(gateEntries));
+    // #609 §15: optionally persist just the SLO panel data for the dashboard.
+    if (writeSlo) {
+      try {
+        fs.writeFileSync(path.join(dir, sloPath), JSON.stringify(sloReport, null, 2) + '\n');
+      } catch (err) {
+        console.error(`WARN: could not write ${sloPath}: ${err.message}`);
+      }
+    }
     console.log(JSON.stringify({
       period: { days, from: new Date(Date.now() - days * 86400000).toISOString(), to: new Date().toISOString() },
       total_commits: commits.length,
       gate_pass_rate: gateEntries.length > 0 ? passed / gateEntries.length : null,
-      slo: {
-        states: summariseStates(sloRows),
-        metrics: sloRows.map(r => ({
-          id: r.id, label: r.label, target: r.target, unit: r.unit,
-          direction: r.direction, value: r.value, state: r.state,
-          reason: r.reason, source: r.source,
-        })),
-      },
+      slo: { states: sloReport.states, metrics: sloReport.metrics },
       rework_rates: sprints.filter(s => s.metrics?.rework_rate != null).map(s => ({ id: s.id, rate: s.metrics.rework_rate })),
       evidence_skipped: audit.filter(e => e.event === 'evidence_skipped'),
       quality: quality.map(q => ({ timestamp: q.timestamp, score: q.score })),
@@ -504,4 +527,4 @@ async function handleRetro(args = []) {
   return 0;
 }
 
-module.exports = { handleRetro };
+module.exports = { handleRetro, buildSloReport };

@@ -136,3 +136,26 @@ th {
   background: rgba(245, 158, 11, 0.2);
   color: var(--skip);
 }
+
+/* #609 §15: SLO status panel — three-state badges mirror lib/slo.js. */
+.slo-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.5rem;
+}
+.slo-table th, .slo-table td {
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.slo-badge {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.85em;
+}
+.slo-badge-pass { background: rgba(34, 197, 94, 0.2); color: var(--pass, #22c55e); }
+.slo-badge-miss { background: rgba(239, 68, 68, 0.2); color: var(--fail, #ef4444); }
+.slo-badge-unknown { background: rgba(245, 158, 11, 0.2); color: var(--skip, #f59e0b); }
+.slo-empty { color: var(--muted, #9ca3af); font-style: italic; }
