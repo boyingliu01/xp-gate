@@ -49,3 +49,21 @@ describe('#927 the CCN thresholds are defined once', () => {
     expect(RESCUE_WINDOW_LINES).toBe(400);
   })
 })
+
+describe('noteUnverifiedRow filters non-declarations (batch 32)', () => {
+  it('AC-CCN-BATCH32: anonymous/test rows are ignored; unverified prod declaration is noted', () => {
+    const { noteUnverifiedRow } = require(path.resolve(__dirname, '..', 'ccn-report.cjs'));
+    const base = { verified: { unlocatable: true }, bucket: 'production', name: 'f', srcLines: ['function f() {}'], lineNo: 1, ccn: 9, rel: 'a.ts' };
+    const out = [];
+    noteUnverifiedRow({ ...base, unverifiedRows: out });
+    expect(out).toEqual(['a.ts:1 f CCN=9']);
+    // anonymous name is not a declaration
+    out.length = 0;
+    noteUnverifiedRow({ ...base, name: '(anonymous)', unverifiedRows: out });
+    expect(out).toEqual([]);
+    // test bucket is ignored
+    out.length = 0;
+    noteUnverifiedRow({ ...base, bucket: 'test', unverifiedRows: out });
+    expect(out).toEqual([]);
+  });
+});
