@@ -211,17 +211,22 @@ function classifyPythonFileSearch(root: string): PythonSignalStatus {
   }
 }
 
+/** The status contributed by one directory entry, recursing into subdirectories. */
+function walkStatusEntry(entry: import('node:fs').Dirent, dir: string, depth: number, counter: { seen: number }): PythonSignalStatus {
+  counter.seen += 1;
+  if (counter.seen > SIGNAL_MAX_ENTRIES) return 'inconclusive';
+  if (isPythonFileEntry(entry)) return 'found';
+  if (!entry.isDirectory() || shouldSkipDir(entry)) return 'absent';
+  return walkStatus(path.join(dir, entry.name), depth + 1, counter);
+}
+
 function walkStatus(dir: string, depth: number, counter: { seen: number }): PythonSignalStatus {
   if (budgetExhausted(depth, counter)) return 'inconclusive';
   const entries = readEntries(dir);
   if (!entries) return 'inconclusive';
 
   for (const entry of entries) {
-    counter.seen += 1;
-    if (counter.seen > SIGNAL_MAX_ENTRIES) return 'inconclusive';
-    if (isPythonFileEntry(entry)) return 'found';
-    if (!entry.isDirectory() || shouldSkipDir(entry)) continue;
-    const sub = walkStatus(path.join(dir, entry.name), depth + 1, counter);
+    const sub = walkStatusEntry(entry, dir, depth, counter);
     if (sub !== 'absent') return sub;
   }
   return 'absent';
@@ -441,16 +446,19 @@ function isNpxPath(toolPath: string, name: string): boolean {
   return toolPath === `npx ${name}`;
 }
 
+/** The command and args used to read a tool's version, routing npx shims. */
+function toolVersionInvocation(tool: { path: string }, name: string): { cmd: string; args: string[] } {
+  return isNpxPath(tool.path, name)
+    ? { cmd: 'npx', args: ['-y', name, '--version'] }
+    : { cmd: tool.path, args: ['--version'] };
+}
+
 /** The tool's version via its own executable, or null when it is not on PATH. */
 function versionViaExecutable(name: string, cwd?: string): string | null {
   const tool = isToolAvailable(name, cwd);
   if (!tool.available) return null;
-  const npx = isNpxPath(tool.path, name);
-  const result = runTool(
-    npx ? 'npx' : tool.path,
-    npx ? ['-y', name, '--version'] : ['--version'],
-    { timeoutMs: 5000, cwd },
-  );
+  const { cmd, args } = toolVersionInvocation(tool, name);
+  const result = runTool(cmd, args, { timeoutMs: 5000, cwd });
   // The exit code decides, exactly as in `versionViaModule` above. Without it a tool that
   // crashed or timed out is reported "available" whenever a version-looking string reached
   // stdout or stderr -- and those are the runs whose banner is least trustworthy (review

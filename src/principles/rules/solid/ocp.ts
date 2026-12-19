@@ -43,6 +43,12 @@ function readOcpSeverity(): 'error' | 'warning' | 'info' {
   return (settings.severity as 'error' | 'warning' | 'info') ?? 'info';
 }
 
+/** The OCP violation for one class, or null when it has no source. */
+function checkOcpClass(cls: { code?: string; line?: number; name?: string }, file: string, severity: 'error' | 'warning' | 'info'): Violation | null {
+  if (!cls.code) return null;
+  return ocpViolation(cls.code, cls.name, cls.line ?? 1, file, severity);
+}
+
 /**
  * Every OCP violation in one file.
  *
@@ -56,9 +62,7 @@ function checkOcp(
 ): Violation[] {
   const violations: Violation[] = [];
   for (const raw of adapter.extractClasses() || []) {
-    const cls = raw as { code?: string; line?: number; name?: string };
-    if (!cls.code) continue;
-    const found = ocpViolation(cls.code, cls.name, cls.line ?? 1, file, severity);
+    const found = checkOcpClass(raw as { code?: string; line?: number; name?: string }, file, severity);
     if (found) violations.push(found);
   }
   return violations;
