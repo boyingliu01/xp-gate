@@ -22,6 +22,7 @@
 
 # Resolve source repo — works whether BATS runs from the worktree or the main checkout
 SOURCE_GITHOOKS="${XP_GATE_GITHOOKS:-$(cd "$BATS_TEST_DIRNAME/.." && pwd)}"
+export XP_GATE_GITHOOKS="$SOURCE_GITHOOKS"
 
 # Installs the complete hook set (pre-commit + gate-driver.sh + gate-entries/ +
 # lib/ + gate-*.sh). Sharing one helper is what keeps every fixture in step with
@@ -295,6 +296,47 @@ run_fixture_hook() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"ESCAPE VALVE"* ]]
   [ -f ".xp-gate/reports/escape-valve-log.json" ]
+}
+
+# ── AC-608-13: escape valve requires a registered, unexpired exception ──
+
+@test "SKIP_GATE_5A_BLOCK_EXCEPTION with unregistered id is BLOCKED" {
+  git checkout -q -b feature/exception-block 2>/dev/null || git checkout -q feature/exception-block
+  mkdir -p src
+  echo "export const y = 2;" > src/bar.ts
+  git add src/bar.ts
+  export SKIP_GATE_5A_BLOCK=1
+  export SKIP_GATE_5A_BLOCK_REASON="testing exception gate"
+  export SKIP_GATE_5A_BLOCK_EXCEPTION="does-not-exist"
+  run_fixture_hook
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"not registered or is expired"* ]]
+  unset SKIP_GATE_5A_BLOCK_EXCEPTION
+}
+
+@test "SKIP_GATE_5A_BLOCK_EXCEPTION with valid registered exception PASSES" {
+  git checkout -q -b feature/exception-ok 2>/dev/null || git checkout -q feature/exception-ok
+  mkdir -p src .xp-gate
+  echo "export const z = 3;" > src/baz.ts
+  git add src/baz.ts
+  cat > .xp-gate/exceptions.yaml <<'YAML'
+exceptions:
+  - id: tdd-legacy
+    rule: clean-code.long-function
+    reason: legacy hotspot
+    scope: src/**
+    risk: low
+    approver: lead
+    effective: 2020-01-01T00:00:00Z
+    expires: 2030-01-01T00:00:00Z
+YAML
+  export SKIP_GATE_5A_BLOCK=1
+  export SKIP_GATE_5A_BLOCK_REASON="testing exception gate"
+  export SKIP_GATE_5A_BLOCK_EXCEPTION="tdd-legacy"
+  run_fixture_hook
+  [ "$status" -eq 0 ]
+  grep -q '"exception_id":"tdd-legacy"' .xp-gate/reports/escape-valve-log.json
+  unset SKIP_GATE_5A_BLOCK_EXCEPTION
 }
 
 # ── AC-TDD-001-09: Escape valve on main → BLOCK ──────────────────────

@@ -7,6 +7,11 @@ _xp_pl="${BASH_SOURCE[0]%/*}/../lib/project-lang.sh"
 if [ -f "$_xp_pl" ]; then . "$_xp_pl"; fi
 unset _xp_pl
 
+# #608: exception registry validation for the escape valve.
+_xp_ev="${BASH_SOURCE[0]%/*}/../lib/exception-validator.sh"
+if [ -f "$_xp_ev" ]; then . "$_xp_ev"; fi
+unset _xp_ev
+
 # --- shellcheck suppressions for this file, see the note below ---
 # shellcheck disable=SC2001,SC2034,SC2086,SC2126,SC2140
 
@@ -564,11 +569,26 @@ else
     CURRENT_BRANCH=$(printf '%s' "$CURRENT_BRANCH" | tr -d '\r\n'); [ -n "$CURRENT_BRANCH" ] || CURRENT_BRANCH="HEAD"
     if [ "$CURRENT_BRANCH" != "main" ] && [ "$CURRENT_BRANCH" != "master" ]; then
       REASON="${SKIP_GATE_5A_BLOCK_REASON:-not specified}"
+      # #608: an escape valve must be registered. SKIP_GATE_5A_BLOCK_EXCEPTION
+      # names an exception in .xp-gate/exceptions.yaml; a missing/invalid id
+      # blocks the valve instead of letting it become a permanent backdoor.
+      EXCEPTION_ID="${SKIP_GATE_5A_BLOCK_EXCEPTION:-}"
+      if [ -n "$EXCEPTION_ID" ]; then
+        if declare -F xp_gate_exception_valid >/dev/null 2>&1 \
+          && xp_gate_exception_valid "$EXCEPTION_ID" . >/dev/null 2>&1; then
+          :
+        else
+          echo "❌ ESCAPE VALVE BLOCKED: exception '$EXCEPTION_ID' is not registered or is expired."
+          echo "   Register it in .xp-gate/exceptions.yaml (see 'xp-gate exceptions')."
+          return 1
+        fi
+      fi
       mkdir -p .xp-gate/reports
       # Escape special characters in REASON for valid JSON
       ESCAPED_REASON=$(printf '%s' "$REASON" | sed 's/\\/\\\\/g; s/"/\\"/g')
       ESCAPED_USER=$(printf '%s' "$(git config user.name)" | sed 's/\\/\\\\/g; s/"/\\"/g')
-      echo "{\"timestamp\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"branch\":\"$CURRENT_BRANCH\",\"user\":\"$ESCAPED_USER\",\"reason\":\"$ESCAPED_REASON\",\"gate\":\"5a-block\"}" >> .xp-gate/reports/escape-valve-log.json
+      ESCAPED_EXCEPTION=$(printf '%s' "$EXCEPTION_ID" | sed 's/\\/\\\\/g; s/"/\\"/g')
+      echo "{\"timestamp\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"branch\":\"$CURRENT_BRANCH\",\"user\":\"$ESCAPED_USER\",\"reason\":\"$ESCAPED_REASON\",\"exception_id\":\"$ESCAPED_EXCEPTION\",\"gate\":\"5a-block\"}" >> .xp-gate/reports/escape-valve-log.json
       echo "⚠️  ESCAPE VALVE: SKIP_GATE_5A_BLOCK=1 on branch $CURRENT_BRANCH (reason: $REASON)"
       echo "   ⚠️  Post-mortem issue required within 24h"
       SKIP_5A_BLOCK=true
@@ -2698,5 +2718,3 @@ _gate5_go_coverage_arm() {
 
 
 # Called by pre-commit's ordered driver.
-
-
