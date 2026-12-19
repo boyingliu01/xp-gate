@@ -25,24 +25,30 @@ function trackedPaths() {
   return enumerateTracked(process.cwd()) ?? [];
 }
 
-const files = trackedPaths()
-
-  .filter(f => /\.(ts|tsx|js|mjs|cjs)$/.test(f)
+/** Whether a tracked path is a scannable source file (not test/mirror/coverage). */
+function isScannableFile(f) {
+  return /\.(ts|tsx|js|mjs|cjs)$/.test(f)
     && !/\.test\.|\.spec\.|__tests__|__fixtures__/.test(f)
     && !f.startsWith('src/npm-package/')
-    && !f.startsWith('coverage/'));
+    && !f.startsWith('coverage/');
+}
+
+const files = trackedPaths().filter(isScannableFile);
 
 const decl = /^\s*(?:export\s+)?(?:const|let|var|static\s+readonly)\s+([A-Z][A-Z0-9_]{2,})\s*(?::[^=]+)?=\s*(.+?);?\s*$/;
+/** Record one constant declaration line into the duplicate map. */
+function recordDeclaration(line, i, f) {
+  const m = line.match(decl); if (!m) return;
+  const val = m[2].trim();
+  if (/path\.(resolve|join|dirname)|process\.(argv|env)|require\.main/.test(val)) return; // 噪音
+  const key = `${m[1]} = ${val}`;
+  (map.get(key) ?? map.set(key, []).get(key)).push(`${f}:${i + 1}`);
+}
+
 const map = new Map();
 for (const f of files) {
   let src; try { src = fs.readFileSync(f, 'utf8'); } catch { continue; }
-  src.split('\n').forEach((line, i) => {
-    const m = line.match(decl); if (!m) return;
-    const val = m[2].trim();
-    if (/path\.(resolve|join|dirname)|process\.(argv|env)|require\.main/.test(val)) return; // 噪音
-    const key = `${m[1]} = ${val}`;
-    (map.get(key) ?? map.set(key, []).get(key)).push(`${f}:${i + 1}`);
-  });
+  src.split('\n').forEach((line, i) => recordDeclaration(line, i, f));
 }
 const dups = [...map.entries()].filter(([, l]) => l.length > 1)
   .sort((a, b) => b[1].length - a[1].length);
