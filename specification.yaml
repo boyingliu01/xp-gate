@@ -11250,6 +11250,15 @@ specification:
         - id: AC-609-03
           criteria: retro --json 输出 6 项 SLO（三态判定 + source），file_loss 无样本时为 UNKNOWN
           test_type: integration
+        - id: AC-609-04
+          criteria: gate-rules 每条规则有稳定/唯一/格式正确的 XPG-<CAT>-<NNN> 编号，并出现在渲染清单中
+          test_type: unit
+        - id: AC-609-05
+          criteria: 未知规则编号确定性排序分配无碰撞，空间耗尽时明确报错
+          test_type: unit
+        - id: AC-609-06
+          criteria: 策展编号表本身通过校验（无重复/格式正确/不与生成保留段重叠）
+          test_type: unit
 
     # ============================================================
     # REQ-606: 覆盖率风险分级（#606 第一部分：变更覆盖率高风险目录）

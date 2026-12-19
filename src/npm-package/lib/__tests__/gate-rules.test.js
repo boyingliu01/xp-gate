@@ -56,3 +56,90 @@ describe('BUILD 阶段门禁清单 (#652)', () => {
     }
   });
 });
+
+/**
+ * @test REQ-609
+ * @intent 指南 §19 / #609 要求统一规则编号，供例外与审计引用。编号必须稳定
+ *         （两次生成一致）、唯一（不同规则不同号）、格式固定 XPG-<CAT>-<NNN>。
+ * @covers AC-609-04
+ */
+describe('gate-rules 统一规则编号 (#609 §19)', () => {
+  it('AC-609-04: 每条规则有稳定、唯一、格式正确的 XPG 编号', () => {
+    const rules = collectGateRules({ cwd: REPO });
+    const numbers = rules.map((r) => r.ruleNumber);
+    // 稳定：重复调用产生完全相同的编号集合。
+    expect(collectGateRules({ cwd: REPO }).map((r) => r.ruleNumber)).toEqual(numbers);
+    // 唯一：没有两条规则共用编号。
+    expect(new Set(numbers).size).toBe(numbers.length);
+    for (const rule of rules) {
+      expect(rule.ruleNumber).toMatch(/^XPG-[A-Z]+-\d{3}$/);
+    }
+    // 已知规则编号固定，防止未来重构漂移（例外/审计会引用这些值）。
+    expect(rules.find((r) => r.id === 'ccn.block').ruleNumber).toBe('XPG-CCN-010');
+    expect(rules.find((r) => r.id === 'clean-code.long-function').ruleNumber).toBe('XPG-CC-005');
+  });
+
+  it('AC-609-04: 渲染的清单含编号列', () => {
+    const { renderGateRules } = require('../gate-rules');
+    const md = renderGateRules(collectGateRules({ cwd: REPO }));
+    expect(md).toContain('| Rule | Number | Severity | Limit | Evidence |');
+    expect(md).toMatch(/XPG-CCN-010/);
+  });
+
+  it('AC-609-04: 大量未知规则也不会碰撞（确定性排序 + 保留段）', () => {
+    const synthetic = Array.from({ length: 500 }, (_, i) => ({
+      id: `clean-code.synthetic-${String(i).padStart(4, '0')}`,
+      source: 'principles', severity: 'warn', threshold: null, evidence: 'test',
+    }));
+    const { assignRuleNumbers } = require('../gate-rules');
+    assignRuleNumbers(synthetic);
+    const numbers = synthetic.map((r) => r.ruleNumber);
+    expect(new Set(numbers).size).toBe(numbers.length); // no collisions
+    for (const n of numbers) expect(n).toMatch(/^XPG-CC-\d{3}$/);
+    const before = numbers.slice();
+    assignRuleNumbers(synthetic);
+    expect(synthetic.map((r) => r.ruleNumber)).toEqual(before); // stable
+  });
+
+  it('AC-609-04: 编号空间耗尽时明确报错，不静默产出重复或畸形编号', () => {
+    const { assignRuleNumbers } = require('../gate-rules');
+    const tooMany = Array.from({ length: 1100 }, (_, i) => ({
+      id: `clean-code.over-${String(i).padStart(4, '0')}`,
+      source: 'principles', severity: 'warn', threshold: null, evidence: 'test',
+    }));
+    expect(() => assignRuleNumbers(tooMany)).toThrow(/exhausted/);
+  });
+
+  it('AC-609-06: 真实策展表加载通过校验（每类别独立 001-010，全局唯一）', () => {
+    const { RULE_NUMBERS, validateRuleNumbers } = require('../gate-rules');
+    // require 时已运行 validateRuleNumbers；这里显式断言真实表合法，反驳
+    // "18 条塞进 10 个槽位" 的误读：编号含类别前缀，XPG-CC-001 与 XPG-SOLID-001 不同。
+    expect(Object.keys(RULE_NUMBERS).length).toBe(18);
+    expect(() => validateRuleNumbers(RULE_NUMBERS)).not.toThrow();
+    const numbers = Object.values(RULE_NUMBERS);
+    expect(new Set(numbers).size).toBe(numbers.length);
+    for (const n of numbers) {
+      const suffix = Number(n.slice(n.lastIndexOf('-') + 1));
+      expect(suffix).toBeGreaterThanOrEqual(1);
+      expect(suffix).toBeLessThanOrEqual(10);
+    }
+  });
+
+  it('AC-609-06: 策展的编号表本身合法（无重复/格式/保留段重叠）', () => {
+    const { validateRuleNumbers } = require('../gate-rules');
+    // 当前表通过校验（require 时已断言，这里显式再验）。
+    expect(validateRuleNumbers({
+      'x.y': 'XPG-CC-001',
+      'a.b': 'XPG-CCN-010',
+    })).toBe(true);
+    // 反证：重复编号被拒。
+    expect(() => validateRuleNumbers({
+      'x.y': 'XPG-CC-001',
+      'a.b': 'XPG-CC-001',
+    })).toThrow(/duplicated/);
+    // 反证：畸形编号被拒。
+    expect(() => validateRuleNumbers({ 'x.y': 'bad-number' })).toThrow(/malformed/);
+    // 反证：编号落在生成保留段之外被拒（011+ 属于生成）
+    expect(() => validateRuleNumbers({ 'x.y': 'XPG-CC-099' })).toThrow(/outside/);
+  });
+});
