@@ -11297,3 +11297,23 @@ specification:
         - id: AC-606-06
           criteria: Gate M 与 diff-coverage 共用单一 glob matcher，语义一致且无内联副本
           test_type: integration
+
+    # ============================================================
+    # REQ-697: ARCH-10 W03/W04/W05 禁止后缀命名规则（#697 第一部分）
+    # ============================================================
+    - id: REQ-697
+      description: Application/Domain 层禁止 Handler/Manager/Processor 后缀，WARNING 级别不阻塞提交（issue #697 §10.2）
+      priority: low
+      acceptance_criteria:
+        - id: AC-697-03
+          criteria: application/service/OrderHandler.java -> arch.handler-suffix 告警（warning）
+          test_type: unit
+        - id: AC-697-04
+          criteria: domain/OrderProcessor.java -> arch.processor-suffix 告警
+          test_type: unit
+        - id: AC-697-05
+          criteria: Utils 包下 OrderHandler.java 不告警（不在 App/Domain 层）
+          test_type: unit
+        - id: AC-697-11
+          criteria: 三条规则均为 WARNING 级别，不阻塞提交
+          test_type: unit

@@ -77,6 +77,9 @@ function getRuleDescription(ruleId: string): string {
     'arch.controller': 'Class in interfaces/rest must be named *Controller',
     'arch.service': 'Class in application/service must be named *Service or *ServiceImpl',
     'arch.repository': 'Class in infrastructure must be named *Mapper, *DAO or *Repository',
+    'arch.handler-suffix': 'Application/Domain class must not be named *Handler (W03)',
+    'arch.manager-suffix': 'Application/Domain class must not be named *Manager (W04)',
+    'arch.processor-suffix': 'Application/Domain class must not be named *Processor (W05)',
     'arch.dto-layering': 'DTO must not depend on a service or repository',
     'arch.domain-event': 'Domain event must not depend on the infrastructure layer',
     'arch.util-service': 'Utility depends on an application service'

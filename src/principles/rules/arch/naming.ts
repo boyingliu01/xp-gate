@@ -181,8 +181,85 @@ export const repositoryNamingRule: Rule = buildNamingRule({
   configKey: 'repository',
 });
 
+/**
+ * #697 ARCH-10 W03/W04/W05 — forbidden suffixes in the Application/Domain layers.
+ *
+ * Unlike R10-R12 (a class MUST end with a suffix), these rules forbid a suffix
+ * in a package scope. All three are WARNING by default (AC-697-11): they record
+ * but do not block, matching the source document's guidance level.
+ */
+const HANDLER_RULE_ID = 'arch.handler-suffix';
+const MANAGER_RULE_ID = 'arch.manager-suffix';
+const PROCESSOR_RULE_ID = 'arch.processor-suffix';
+/** The two layers W03-W05 apply to. */
+const APP_DOMAIN_PACKAGES = [['application'], ['domain']];
+
+function buildForbiddenSuffixRule(options: {
+  id: string;
+  name: string;
+  suffix: string;
+  configKey: 'handler' | 'manager' | 'processor';
+}): Rule {
+  return {
+    id: options.id,
+    name: options.name,
+    threshold: 0,
+    severity: 'warning',
+    check: (file: string, adapter: unknown): Violation[] => {
+      const severity: Severity = readSeverity(
+        getActiveConfig().rules.arch,
+        options.configKey,
+        'warning',
+      );
+      const skipped = unrecognisedLayoutFinding(file, options.id);
+      if (skipped) return [skipped];
+      const segments = extractPackageSegments(file);
+      const inScope = APP_DOMAIN_PACKAGES.some((wanted) => containsRun(segments, wanted));
+      if (!inScope) return [];
+      return classNamesOf(adapter)
+        .filter((cls) => cls.name.endsWith(options.suffix))
+        .map((cls) => ({
+          file,
+          line: cls.line ?? 1,
+          ruleId: options.id,
+          message:
+            `Class "${cls.name}" in application/domain must not end with ` +
+            `"${options.suffix}" (ARCH-10 ${options.name})`,
+          severity,
+        }));
+    },
+  };
+}
+
+/** W03 — Application/Domain classes must not end with `Handler`. */
+export const handlerSuffixRule: Rule = buildForbiddenSuffixRule({
+  id: HANDLER_RULE_ID,
+  name: 'Handler Suffix Rule (W03)',
+  suffix: 'Handler',
+  configKey: 'handler',
+});
+
+/** W04 — Application/Domain classes must not end with `Manager`. */
+export const managerSuffixRule: Rule = buildForbiddenSuffixRule({
+  id: MANAGER_RULE_ID,
+  name: 'Manager Suffix Rule (W04)',
+  suffix: 'Manager',
+  configKey: 'manager',
+});
+
+/** W05 — Application/Domain classes must not end with `Processor`. */
+export const processorSuffixRule: Rule = buildForbiddenSuffixRule({
+  id: PROCESSOR_RULE_ID,
+  name: 'Processor Suffix Rule (W05)',
+  suffix: 'Processor',
+  configKey: 'processor',
+});
+
 export const archNamingRules: Rule[] = [
   controllerNamingRule,
   serviceNamingRule,
   repositoryNamingRule,
+  handlerSuffixRule,
+  managerSuffixRule,
+  processorSuffixRule,
 ];

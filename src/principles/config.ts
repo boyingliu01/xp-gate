@@ -75,6 +75,10 @@ interface PrinciplesConfig {
       'dto-layering': RuleConfig;
       'domain-event': RuleConfig;
       'util-service': RuleConfig;
+      // ARCH-10 W03/W04/W05 (#697) — forbidden suffixes, WARNING by design.
+      'handler': RuleConfig;
+      'manager': RuleConfig;
+      'processor': RuleConfig;
     };
   };
   output?: {
@@ -167,7 +171,11 @@ const DEFAULT_ARCH_RULES = {
   repository: { enabled: true, severity: 'error' },
   'dto-layering': { enabled: true, severity: 'error' },
   'domain-event': { enabled: true, severity: 'error' },
-  'util-service': { enabled: true, severity: 'warning' }
+  'util-service': { enabled: true, severity: 'warning' },
+  // ARCH-10 W03/W04/W05 (#697): WARNING — record, never block (AC-697-11).
+  handler: { enabled: true, severity: 'warning' },
+  manager: { enabled: true, severity: 'warning' },
+  processor: { enabled: true, severity: 'warning' }
 } satisfies PrinciplesConfig['rules']['arch'];
 
 /**
