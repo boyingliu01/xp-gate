@@ -11004,3 +11004,6 @@ specification:
         - id: AC-993-01
           criteria: PythonAdapter.declaresRuleCoverage 为 true
           test_type: unit
+        - id: AC-993-02
+          criteria: analyzer 对仅含 .py 的输入的 unanalysedFiles 为 0（行为判据）
+          test_type: integration

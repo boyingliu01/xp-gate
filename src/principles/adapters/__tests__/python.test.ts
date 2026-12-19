@@ -94,4 +94,18 @@ describe('PythonAdapter', () => {
     const adapter = new PythonAdapter('test.py');
     expect(adapter.declaresRuleCoverage).toBe(true);
   });
+
+  /**
+   * @test REQ-993
+   * @intent 行为判据：Python-only 干净仓库的 .py 不得全部计入 unanalysed，
+   *         否则 index.ts 的 nothingWasAnalysed() 让整个门禁 exit 2。
+   * @covers AC-993-02
+   */
+  it('AC-993-02: analyzer reports zero unanalysed files for a python-only input', async () => {
+    (readFileSync as Mock).mockReturnValue('def test_fn(): pass\n');
+    const { analyze } = await import('../../analyzer');
+    const result = await analyze(['clean.py'], [], (file) => new PythonAdapter(file));
+    expect(result.summary.unanalysedFiles).toBe(0);
+    expect(result.summary.unanalysedLanguages).not.toContain('python');
+  });
 });
