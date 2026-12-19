@@ -10982,3 +10982,14 @@ specification:
         - id: AC-982-02
           criteria: 库方式 require 时 classifyHttpResponse 仍在（反向判据）
           test_type: unit
+
+    # ============================================================
+    # REQ-1005: TS 门禁路径写的审计行必须有 commit 归属（#1005）
+    # ============================================================
+    - id: REQ-1005
+      description: gates/common.ts 的 recordAudit() 必须把当前 HEAD commit hash 写进审计行，否则 xp-gate check 路径的每条记录都被 audit --check 判为 missing_commit，判据恒 FAIL（issue #1005）
+      priority: high
+      acceptance_criteria:
+        - id: AC-1005-01
+          criteria: recordAudit 写入的 commit_hash 等于 git rev-parse HEAD 的结果
+          test_type: unit
