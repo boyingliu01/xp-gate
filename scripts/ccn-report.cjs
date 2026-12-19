@@ -554,8 +554,7 @@ async function collectAll(files, ctx) {
  * alternative -- writing nulls into the accumulators -- would break every consumer.
  */
 function mergeCollected(collected, { functions, byRowKey, unverifiedRows }) {
-  for (const batch of collected) {
-    if (!batch) continue;
+  for (const batch of collected.filter(Boolean)) {
     for (const fn of batch.ownFunctions) {
       if (fn._rowKey !== undefined) byRowKey.set(fn._rowKey, functions.length);
       functions.push(fn);
