@@ -138,4 +138,33 @@ describe('REQ-608 exception registry', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('AC-608-14: --check validates a single id for the gate bridge', () => {
+    // handleExceptions with --check calls process.exit; stub it to capture.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'exceptions-check-'));
+    try {
+      const yaml = require('js-yaml');
+      fs.mkdirSync(path.join(dir, '.xp-gate'), { recursive: true });
+      fs.writeFileSync(path.join(dir, EXCEPTIONS_FILE), yaml.dump({
+        exceptions: [validEntry({ id: 'ok-id' })],
+      }));
+      const origExit = process.exit;
+      const origLog = console.log;
+      let rc;
+      process.exit = (code) => { rc = code; };
+      console.log = () => {};
+      try {
+        handleExceptions(['--check', 'ok-id', '--dir', dir]);
+        expect(rc).toBe(0);
+        handleExceptions(['--check', 'missing-id', '--dir', dir]);
+        expect(rc).toBe(1);
+        // Registry error maps to 3 -> shell validator maps to "unavailable" (2).
+        fs.writeFileSync(path.join(dir, EXCEPTIONS_FILE), '{bad: [');
+        handleExceptions(['--check', 'ok-id', '--dir', dir]);
+        expect(rc).toBe(3);
+      } finally { process.exit = origExit; console.log = origLog; }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

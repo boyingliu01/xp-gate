@@ -23,6 +23,11 @@
 # Resolve source repo — works whether BATS runs from the worktree or the main checkout
 SOURCE_GITHOOKS="${XP_GATE_GITHOOKS:-$(cd "$BATS_TEST_DIRNAME/.." && pwd)}"
 export XP_GATE_GITHOOKS="$SOURCE_GITHOOKS"
+# #608: the escape-valve validator calls `xp-gate exceptions --check` from PATH.
+# Provide a stub in the fixture bin/ that delegates to the source tree's CLI.
+# No environment override seam exists in production (AR-02).
+XP_GATE_CLI="${XP_GATE_CLI:-$(cd "$BATS_TEST_DIRNAME/../.." && pwd)/src/npm-package/bin/xp-gate.js}"
+export XP_GATE_CLI
 
 # Installs the complete hook set (pre-commit + gate-driver.sh + gate-entries/ +
 # lib/ + gate-*.sh). Sharing one helper is what keeps every fixture in step with
@@ -60,6 +65,12 @@ echo "3 passed in 0.01s"
 exit 0
 MOCK
   chmod +x "$TEST_DIR/bin/pytest"
+  # #608: xp-gate stub for the exception validator, delegating to the real CLI.
+  cat > "$TEST_DIR/bin/xp-gate" << MOCK
+#!/bin/bash
+exec node "$XP_GATE_CLI" "\$@"
+MOCK
+  chmod +x "$TEST_DIR/bin/xp-gate"
   export PATH="$TEST_DIR/bin:$PATH"
 
   # Copy pre-commit hook + required infrastructure
@@ -311,6 +322,33 @@ run_fixture_hook() {
   run_fixture_hook
   [ "$status" -eq 1 ]
   [[ "$output" == *"not registered or is expired"* ]]
+  unset SKIP_GATE_5A_BLOCK_EXCEPTION
+}
+
+@test "SKIP_GATE_5A_BLOCK_EXCEPTION with no validator available is BLOCKED (fail closed)" {
+  git checkout -q -b feature/no-validator 2>/dev/null || git checkout -q feature/no-validator
+  mkdir -p src
+  echo "export const w = 4;" > src/qux.ts
+  git add src/qux.ts
+  export SKIP_GATE_5A_BLOCK=1
+  export SKIP_GATE_5A_BLOCK_REASON="testing validator unavailable"
+  export SKIP_GATE_5A_BLOCK_EXCEPTION="tdd-legacy"
+  # Simulate validator execution failure: make the xp-gate stub exit 99.
+  # The validator maps any code other than 0/1 to 2 (unavailable/errored).
+  cat > "$TEST_DIR/bin/xp-gate" << 'MOCK'
+#!/bin/bash
+exit 99
+MOCK
+  chmod +x "$TEST_DIR/bin/xp-gate"
+  run_fixture_hook
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"xp-gate CLI unavailable"* ]]
+  # Restore the delegating stub for later tests.
+  cat > "$TEST_DIR/bin/xp-gate" << MOCK
+#!/bin/bash
+exec node "$XP_GATE_CLI" "\$@"
+MOCK
+  chmod +x "$TEST_DIR/bin/xp-gate"
   unset SKIP_GATE_5A_BLOCK_EXCEPTION
 }
 

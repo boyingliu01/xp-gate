@@ -128,6 +128,22 @@ function handleExceptions(argv = []) {
   const root = idx >= 0 ? path.resolve(args[idx + 1] || '.') : process.cwd();
   const { exceptions, problems, present } = loadExceptions(root);
   const { expired, expiring, active } = expiryReport(exceptions);
+  // --check <id>: machine check for a single registered, unexpired exception.
+  // Used by the gate-5 escape-valve validator via the xp-gate CLI, avoiding
+  // any githooks -> npm-package path coupling (#608 review AR-01).
+  const checkIdx = args.indexOf('--check');
+  if (checkIdx >= 0) {
+    const id = args[checkIdx + 1];
+    // Exit-code contract for the gate bridge (see exception-validator.sh):
+    //   0 = registered & unexpired; 1 = not registered/expired;
+    //   3 = validator error (registry unreadable/malformed).
+    if (problems.length > 0) { process.exit(3); return 3; }
+    const entry = exceptions.find((e) => e.id === id);
+    const lapsed = expired.some((e) => e.id === id);
+    const verdict = entry && !lapsed ? 0 : 1;
+    process.exit(verdict);
+    return verdict;
+  }
   if (json) {
     console.log(JSON.stringify({
       registry: EXCEPTIONS_FILE,

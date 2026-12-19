@@ -11230,3 +11230,6 @@ specification:
         - id: AC-608-13
           criteria: gate-5a escape valve 要求注册的 exception id，未注册/过期则 BLOCK，有效则 PASS 并记录 exception_id
           test_type: integration
+        - id: AC-608-14
+          criteria: exceptions --check <id> 对已注册/未注册 id 分别 exit 0/1（gate 桥接判据）
+          test_type: integration

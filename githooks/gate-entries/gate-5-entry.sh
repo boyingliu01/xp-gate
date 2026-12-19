@@ -574,12 +574,23 @@ else
       # blocks the valve instead of letting it become a permanent backdoor.
       EXCEPTION_ID="${SKIP_GATE_5A_BLOCK_EXCEPTION:-}"
       if [ -n "$EXCEPTION_ID" ]; then
-        if declare -F xp_gate_exception_valid >/dev/null 2>&1 \
-          && xp_gate_exception_valid "$EXCEPTION_ID" . >/dev/null 2>&1; then
-          :
-        else
+        # #608 review AR-02: fail CLOSED on every non-zero result. Exit 2
+        # ("no validator available") is distinct from 1 ("invalid/expired")
+        # because the operator action differs (install/enable xp-gate vs.
+        # fix the registry), but both BLOCK the escape valve.
+        VALIDATION_RC=2
+        if declare -F xp_gate_exception_valid >/dev/null 2>&1; then
+          xp_gate_exception_valid "$EXCEPTION_ID" . >/dev/null 2>&1
+          VALIDATION_RC=$?
+        fi
+        if [ "$VALIDATION_RC" -ne 0 ]; then
+          if [ "$VALIDATION_RC" -eq 2 ]; then
+            echo "❌ ESCAPE VALVE BLOCKED: cannot validate exception '$EXCEPTION_ID' — xp-gate CLI unavailable."
+            echo "   Install/enable xp-gate so the registry can be checked, then retry."
+          else
           echo "❌ ESCAPE VALVE BLOCKED: exception '$EXCEPTION_ID' is not registered or is expired."
           echo "   Register it in .xp-gate/exceptions.yaml (see 'xp-gate exceptions')."
+          fi
           return 1
         fi
       fi
