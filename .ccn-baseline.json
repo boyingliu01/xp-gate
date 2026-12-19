@@ -38,7 +38,7 @@
       ".ts"
     ]
   },
-  "standing": 25,
+  "standing": 23,
   "entries": {
     ".perf-measure/paired-ab.cjs::cleanupTransient": 3,
     ".perf-measure/paired-ab.cjs::resetBaselineDir": 2,
@@ -134,10 +134,11 @@
     "dashboard/serve.js::(anonymous)@19": 4,
     "dashboard/serve.js::(anonymous)@35": 1,
     "docs/analysis/scan-duplicate-constants.mjs::trackedPaths": 2,
-    "docs/analysis/scan-duplicate-constants.mjs::(anonymous)@30": 9,
-    "docs/analysis/scan-duplicate-constants.mjs::(anonymous)@39": 6,
-    "docs/analysis/scan-duplicate-constants.mjs::(anonymous)@47": 2,
-    "docs/analysis/scan-duplicate-constants.mjs::(anonymous)@48": 3,
+    "docs/analysis/scan-duplicate-constants.mjs::isScannableFile": 4,
+    "docs/analysis/scan-duplicate-constants.mjs::recordDeclaration": 4,
+    "docs/analysis/scan-duplicate-constants.mjs::(anonymous)@51": 3,
+    "docs/analysis/scan-duplicate-constants.mjs::(anonymous)@53": 2,
+    "docs/analysis/scan-duplicate-constants.mjs::(anonymous)@54": 3,
     "docs/analysis/scan-duplicate-structure.cjs::(anonymous)@20": 8,
     "docs/analysis/scan-duplicate-structure.cjs::w": 4,
     "docs/analysis/scan-duplicate-structure.cjs::shape": 4,
