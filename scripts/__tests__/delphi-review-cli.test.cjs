@@ -128,3 +128,23 @@ it('FC-03: nonzero seat exit with valid JSON stdout is an error vote (not APPROV
   expect(r.verdict).toBe(null);
   expect(r.message).toMatch(/seat exited 1/);
 });
+
+describe('AC-796-03: --gate-mw + design mode', () => {
+  const config = { consensus: { threshold_percent: 90 } };
+  const seatFn = (role) => seat(role, 'APPROVED', `${role}-model`);
+
+  it('does NOT write .code-walkthrough-result.json', () => {
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dlp-gatemw-'));
+    runDelphiReview(['--subject', 'REQ-796', '--mode', 'design', '--gate-mw'], {
+      readConfig: () => config, runSeat: seatFn, outDir,
+    });
+    expect(fs.existsSync(path.join(outDir, '.code-walkthrough-result.json'))).toBe(false);
+  });
+
+  it('exit code matches a normal review of the same verdicts', () => {
+    const opts = { readConfig: () => config, runSeat: seatFn, noWrite: true };
+    const normal = runDelphiReview(['--subject', 'REQ-796', '--mode', 'design'], opts);
+    const gateMw = runDelphiReview(['--subject', 'REQ-796', '--mode', 'design', '--gate-mw'], opts);
+    expect(gateMw.exitCode).toBe(normal.exitCode);
+  });
+});
