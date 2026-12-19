@@ -11112,7 +11112,7 @@ specification:
     # ============================================================
     # REQ-562: coverage ratchet 达到 80% lines/statements（#562）
     # ============================================================
-    - id: REQ-562
+    - id: REQ-562-RATCHET
       description: 覆盖率棘轮从 78% 提升到文档目标 80% lines/statements，基于两次一致的全量测量（90.25%）（issue #562）
       priority: medium
       acceptance_criteria:
@@ -11187,7 +11187,7 @@ specification:
     # ============================================================
     # REQ-608: 结构化例外注册表与红线自免保护（#608）
     # ============================================================
-    - id: REQ-608
+    - id: REQ-608-ESCAPE
       description: escape valve 无到期/审批人/跨项目隔离，新增结构化例外注册表（必填字段 + 到期检查 + 核心红线不可自免）（issue #608 第一部分）
       priority: medium
       acceptance_criteria:
@@ -11237,7 +11237,7 @@ specification:
     # ============================================================
     # REQ-609: delphi-reviewed.json 审计字段校验（#609 §13 第一部分）
     # ============================================================
-    - id: REQ-609
+    - id: REQ-609-AUDIT
       description: delphi-reviewed.json 审计字段（model/prompt_version/attempts/cost/context_sources）可选但出现时必须合法，防止畸形审计轨迹被当作有效（issue #609）
       priority: low
       acceptance_criteria:
@@ -11275,7 +11275,7 @@ specification:
     # ============================================================
     # REQ-606: 覆盖率风险分级（#606 第一部分：变更覆盖率高风险目录）
     # ============================================================
-    - id: REQ-606
+    - id: REQ-606-RISK
       description: 复用 Gate M 的 .mutation-critical-paths 作为风险来源，高风险目录的变更行/分支覆盖率使用更高阈值（issue #606 §10.2）
       priority: medium
       acceptance_criteria:
