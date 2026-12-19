@@ -12,6 +12,7 @@
  * an injectable seat runner so tests never call a real model.
  */
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const {
@@ -82,6 +83,7 @@ function defaultRunSeat(role, round, args, timeoutMs, spawn = spawnSync) {
     '--input-file', args.subject,
     '--mode', args.mode,
   ];
+  if (args.otherExpertsFile) flags.push('--other-experts-file', args.otherExpertsFile);
   if (args.config) flags.push('--config', args.config);
   if (args.profile) flags.push('--profile', args.profile);
   const r = spawn(process.execPath, flags, {
@@ -105,6 +107,68 @@ function defaultRunSeat(role, round, args, timeoutMs, spawn = spawnSync) {
 }
 
 /**
+ * Create a PRIVATE temp dir (0700) for inter-round verdict files. Review content
+ * is sensitive: a predictable path in the shared /tmp with default mode could be
+ * read by other users or collide with a pre-existing symlink. mkdtempSync uses
+ * exclusive creation with mode 0700 (FC-02).
+ */
+function createPriorDir() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'delphi-prior-'));
+}
+
+/** Persist one round's verdicts into the private dir for the next round. */
+function writePriorRound(dir, roundResults, round) {
+  const prior = path.join(dir, `round-${round}.json`);
+  try {
+    fs.writeFileSync(prior, JSON.stringify(roundResults, null, 2), { mode: 0o600 });
+  } catch (err) {
+    throw new Error(`failed to persist prior-round verdicts: ${err.message}`);
+  }
+  return prior;
+}
+
+/** Best-effort cleanup of the private inter-round dir (FC-02). */
+function cleanupPriorDir(dir) {
+  if (!dir) return;
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best-effort */ }
+}
+
+/** Run all seats across all rounds; returns {results, priorDir}. */
+function runRounds(args, runSeat, timeoutMs) {
+  const results = [];
+  let priorDir = null;
+  try {
+    for (let round = 1; round <= args.rounds; round += 1) {
+      const roundResults = [];
+      for (const role of REVIEW_ROLES) {
+        roundResults.push(runSeat(role, round, args, timeoutMs));
+        const distinct = checkDistinctResolvedModels(roundResults);
+        if (!distinct.ok) return { results: results.concat(roundResults), error: distinct.error, priorDir };
+      }
+      results.push(...roundResults);
+      if (round < args.rounds) {
+        if (!priorDir) priorDir = createPriorDir();
+        args.otherExpertsFile = writePriorRound(priorDir, roundResults, round);
+      }
+    }
+    return { results, priorDir };
+  } catch (err) {
+    return { results, error: err.message, priorDir };
+  }
+}
+
+/** Write the two output artifacts. */
+function writeArtifacts(outDir, subject, aggregate, report, results) {
+  try {
+    fs.writeFileSync(path.join(outDir, 'delphi-reviewed.json'), JSON.stringify({ subject, aggregate, results }, null, 2));
+    fs.writeFileSync(path.join(outDir, 'report.md'), report);
+    return null;
+  } catch (err) {
+    return `failed to write review artifacts: ${err.message}`;
+  }
+}
+
+/**
  * Orchestrate a full review. `deps` allows tests to inject readConfig/runSeat.
  * Returns {exitCode, ...} rather than calling process.exit (AC-6 testability).
  */
@@ -119,37 +183,21 @@ function runDelphiReview(argv, deps = {}) {
 
   const timeoutMs = deps.timeoutMs || DEFAULT_WATCHDOG_MS;
   const runSeat = deps.runSeat || defaultRunSeat;
-  const results = [];
-  for (let round = 1; round <= args.rounds; round += 1) {
-    // FC-02: distinctness is WITHIN a round's three seats, never across rounds
-    // (the same model legitimately appears in every round of a review).
-    const roundResults = [];
-    for (const role of REVIEW_ROLES) {
-      roundResults.push(runSeat(role, round, args, timeoutMs));
-      const distinct = checkDistinctResolvedModels(roundResults);
-      // AC-5: duplicate resolved_model is an integrity failure, no evidence.
-      if (!distinct.ok) return { exitCode: 1, error: distinct.error, results: results.concat(roundResults) };
+  const run = runRounds(args, runSeat, timeoutMs);
+  try {
+    if (run.error) return { exitCode: 1, error: run.error, results: run.results };
+    const aggregate = aggregateVerdicts(run.results, strict.value);
+    const report = buildReviewReport(args.subject, aggregate, run.results);
+    if (!deps.noWrite) {
+      const writeErr = writeArtifacts(deps.outDir || process.cwd(), args.subject, aggregate, report, run.results);
+      // AC-3: --gate-mw + design mode must NOT write the walkthrough evidence.
+      if (writeErr) return { exitCode: 1, error: writeErr, aggregate };
     }
-    results.push(...roundResults);
+    // AC-2 / AC-1: unreached consensus or any error vote -> exit 2.
+    return { exitCode: aggregate.consensus ? 0 : 2, aggregate, report, results: run.results };
+  } finally {
+    cleanupPriorDir(run.priorDir);
   }
-
-  const aggregate = aggregateVerdicts(results, strict.value);
-  const report = buildReviewReport(args.subject, aggregate, results);
-
-  if (!deps.noWrite) {
-    const outDir = deps.outDir || process.cwd();
-    try {
-      fs.writeFileSync(path.join(outDir, 'delphi-reviewed.json'), JSON.stringify({ subject: args.subject, aggregate, results }, null, 2));
-      fs.writeFileSync(path.join(outDir, 'report.md'), report);
-    } catch (err) {
-      return { exitCode: 1, error: `failed to write review artifacts: ${err.message}`, aggregate };
-    }
-    // AC-3: --gate-mw + design mode must NOT write the walkthrough evidence.
-    // (The evidence file is written by the walkthrough tool, never by review.)
-  }
-
-  // AC-2 / AC-1: unreached consensus or any error vote -> exit 2.
-  return { exitCode: aggregate.consensus ? 0 : 2, aggregate, report, results };
 }
 
 module.exports = {
@@ -157,5 +205,8 @@ module.exports = {
   aggregateVerdicts,
   buildReviewReport,
   defaultRunSeat,
+  createPriorDir,
+  writePriorRound,
+  cleanupPriorDir,
   runDelphiReview,
 };

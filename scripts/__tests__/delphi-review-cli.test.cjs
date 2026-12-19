@@ -165,3 +165,54 @@ describe('subject file handling', () => {
     expect(capturedFlags).not.toContain('--input');
   });
 });
+
+describe('multi-round prior-verdict propagation', () => {
+  it('defaultRunSeat passes --other-experts-file for round > 1', () => {
+    const { defaultRunSeat } = require('../delphi-review-cli.cjs');
+    let capturedFlags;
+    const fakeSpawn = (_bin, flags) => { capturedFlags = flags; return { status: 0, error: null, stdout: JSON.stringify({ verdict: 'APPROVED' }) }; };
+    const fsMod = require('fs');
+    const dir = fsMod.mkdtempSync(path.join(os.tmpdir(), 'dlp-other-'));
+    const prevFile = path.join(dir, 'prev.json');
+    fsMod.writeFileSync(prevFile, '[{"verdict":"REQUEST_CHANGES"}]');
+    defaultRunSeat('architecture', 2, { subject: 'x', mode: 'design', otherExpertsFile: prevFile }, 1000, fakeSpawn);
+    const idx = capturedFlags.indexOf('--other-experts-file');
+    expect(idx).toBeGreaterThan(-1);
+    expect(capturedFlags[idx + 1]).toBe(prevFile);
+  });
+
+  it('runDelphiReview writes prior-round verdicts and threads them into round 2 seats', () => {
+    const { runDelphiReview } = require('../delphi-review-cli.cjs');
+    const config = { consensus: { threshold_percent: 90 } };
+    const seen = [];
+    const runSeat = (role, round, args) => {
+      seen.push({ role, round, otherExpertsFile: args.otherExpertsFile });
+      return seat(role, 'APPROVED', `${role}-model`);
+    };
+    runDelphiReview(['--subject', 'REQ-796', '--rounds', '2'], { readConfig: () => config, runSeat, noWrite: true });
+    // round 1 seats must have no prior file; round 2 seats must have one
+    expect(seen.filter(s => s.round === 1).every(s => !s.otherExpertsFile)).toBe(true);
+    expect(seen.filter(s => s.round === 2).every(s => Boolean(s.otherExpertsFile))).toBe(true);
+  });
+});
+
+describe('FC-02: private temp dir + cleanup', () => {
+  const { createPriorDir, writePriorRound, cleanupPriorDir, runDelphiReview } = require('../delphi-review-cli.cjs');
+
+  it('prior dir is private (0700) and round files are 0600', () => {
+    const dir = createPriorDir();
+    try {
+      expect(fs.statSync(dir).mode & 0o777).toBe(0o700);
+      const f = writePriorRound(dir, [{ verdict: 'APPROVED' }], 1);
+      expect(fs.statSync(f).mode & 0o777).toBe(0o600);
+    } finally { cleanupPriorDir(dir); }
+  });
+
+  it('cleanupPriorDir removes the directory (called on success and failure)', () => {
+    const dir = createPriorDir();
+    writePriorRound(dir, [{ verdict: 'APPROVED' }], 1);
+    expect(fs.existsSync(dir)).toBe(true);
+    cleanupPriorDir(dir);
+    expect(fs.existsSync(dir)).toBe(false);
+  });
+});
