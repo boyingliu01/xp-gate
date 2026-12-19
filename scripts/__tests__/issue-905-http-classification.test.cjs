@@ -133,3 +133,46 @@ describe('non-2xx classification (#905)', () => {
     }
   });
 });
+
+describe('converseWithTools tool loop (batch 26)', () => {
+  it('AC-CCN-BATCH26: executes a tool call then returns the final verdict', async () => {
+    const original = globalThis.fetch;
+    delete require.cache[require.resolve(MODULE)];
+    let callNo = 0;
+    const bodies = [];
+    const toolMsg = {
+      role: 'assistant',
+      content: '',
+      tool_calls: [{ id: 'c1', function: { name: 'read_file', arguments: JSON.stringify({ path: 'README.md' }) } }],
+    };
+    const finalMsg = { role: 'assistant', content: '{"verdict":"APPROVED"}' };
+    globalThis.fetch = async (_url, init) => {
+      callNo += 1;
+      bodies.push(JSON.parse(init.body));
+      const message = callNo === 1 ? toolMsg : finalMsg;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ model: 'm', choices: [{ message }] }),
+      };
+    };
+    try {
+      const mod = require(MODULE);
+      const result = await mod.converseWithTools(
+        { api_key: 'dummy' }, 'm', 'sys', 'user',
+        { url: 'https://example.invalid/x', timeoutMs: 5000, repoRoot: REPO_ROOT },
+      );
+      expect(result.ok).toBe(true);
+      expect(result.message.content).toBe('{"verdict":"APPROVED"}');
+      expect(callNo).toBe(2);
+      // buildToolBody: tools are offered to the model on the first round.
+      expect(bodies[0].tools).toBeDefined();
+      // appendToolResults: the tool result is appended to round 2's messages.
+      expect(bodies[1].messages.some((m) => m.role === 'tool' && m.tool_call_id === 'c1')).toBe(true);
+      expect(bodies[1].messages.some((m) => m.role === 'tool' && String(m.content).includes('#'))).toBe(true);
+    } finally {
+      globalThis.fetch = original;
+      delete require.cache[require.resolve(MODULE)];
+    }
+  });
+});
