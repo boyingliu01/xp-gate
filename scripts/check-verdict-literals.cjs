@@ -94,6 +94,20 @@ function hasVerdictShape(node, ts) {
   });
 }
 
+/** Record a verdict-shaped object literal (or spread) into `found`. */
+function classifyObjectLiteral(node, ts, source, found) {
+  const literal = node.properties.some((p) => isStatusKey(p, ts) && isVerdictLiteral(p, ts));
+  const line = source.getLineAndCharacterOfPosition(node.pos).line + 1;
+  if (literal) { found.push({ line, kind: 'literal' }); return; }
+  // A spread is only suspicious when the object ALSO carries verdict-shaped
+  // fields (messages/exitCode), i.e. it looks like a GateOutput. Reporting
+  // every spread produced 130+ hits across unrelated code, which is how a
+  // check stops being read.
+  if (hasVerdictShape(node, ts) && node.properties.some((p) => ts.isSpreadAssignment(p))) {
+    found.push({ line, kind: 'spread' });
+  }
+}
+
 /**
  * Offending line numbers in one file.
  *
@@ -111,18 +125,7 @@ function scanFile(ts, file) {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const found = [];
   const visit = (node) => {
-    if (ts.isObjectLiteralExpression(node)) {
-      const literal = node.properties.some((p) => isStatusKey(p, ts) && isVerdictLiteral(p, ts));
-      const line = source.getLineAndCharacterOfPosition(node.pos).line + 1;
-      if (literal) found.push({ line, kind: 'literal' });
-      // A spread is only suspicious when the object ALSO carries verdict-shaped
-      // fields (messages/exitCode), i.e. it looks like a GateOutput. Reporting
-      // every spread produced 130+ hits across unrelated code, which is how a
-      // check stops being read.
-      else if (hasVerdictShape(node, ts) && node.properties.some((p) => ts.isSpreadAssignment(p))) {
-        found.push({ line, kind: 'spread' });
-      }
-    }
+    if (ts.isObjectLiteralExpression(node)) classifyObjectLiteral(node, ts, source, found);
     ts.forEachChild(node, visit);
   };
   visit(source);
