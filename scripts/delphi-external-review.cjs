@@ -389,16 +389,17 @@ const SCHEMA_RESTATEMENT = '\n\n【输出格式强制重申 — 上一次回复�
   + '  "summary": "字符串"\n'
   + '}\n'
   + '三个 concern 数组的每一项都必须是字符串（可含 "CI-01: " 等前缀），绝不能是对象。';
-
-async function callExpertWithSchemaRetry({ provider, model, systemPrompt, userPrompt, timeoutMs, maxRetries = 2, callFn } = {}) {
-  const call = callFn || callWithRetry;
+function retryModelOf(r, base) {
+  return typeof r.resolved_model === 'string' ? r.resolved_model : base.resolved_model;
+}
+async function callExpertWithSchemaRetry({ provider, model, systemPrompt, userPrompt, timeoutMs, maxRetries = 2, callFn = callWithRetry } = {}) {
+  const call = callFn;
   const result = await call(provider, model, systemPrompt, userPrompt, maxRetries, timeoutMs);
   // An API failure keeps its own retry loop (callWithRetry); the schema path
   // must not turn an exhausted transport into an extra model round.
   if (result.error) return result;
   const parsed = parseExpertVerdict(extractJsonFromResponse(result.content));
   if (parsed.valid) return { ...result, verdict: parsed.verdict };
-
   const retryResult = await call(
     // maxRetries=0 means the transport loop runs exactly one attempt
     // (callWithRetry iterates `attempt <= maxRetries`) — the schema path adds
@@ -413,12 +414,11 @@ async function callExpertWithSchemaRetry({ provider, model, systemPrompt, userPr
     error: true,
     message: `Expert response could not be parsed as a valid verdict after one schema retry: ${parsed.message}`,
     retry: 1,
-    resolved_model: typeof retryResult.resolved_model === 'string' ? retryResult.resolved_model : result.resolved_model,
+    resolved_model: retryModelOf(retryResult, result),
   };
 }
 
 // ── API call ───────────────────────────────────────────────────────────
-
 /** The budget-exceeded detail from a 429 body, or '' for a generic rate limit. */
 function quotaTypeOf(body) {
   if (!body || !body.error || body.error.type !== 'budget_exceeded') return '';
