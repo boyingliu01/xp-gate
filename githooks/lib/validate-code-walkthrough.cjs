@@ -367,6 +367,31 @@ function warnOnSeatDrift(projectPath, fallbackPath, projectSeats) {
   if (drift.length > 0) process.stderr.write(driftWarning(drift, projectSeats, machineSeats));
 }
 
+/** Fail when an expert carries an error or fallback marker. */
+function rejectErrorMarkers(expert, index) {
+  if (expert.error !== undefined || expert.fallback !== undefined) {
+    fail(`expert ${expert.role} contains an error or fallback marker.`);
+  }
+}
+
+/** Validate an expert's verdict, result type, markers, and channel. */
+function validateExpertVerdict(expert, index) {
+  if (expert.verdict !== 'APPROVED') fail(`expert ${expert.role} must be APPROVED.`);
+  if (expert.result_type !== 'delphi_expert_result') {
+    fail(`expert ${expert.role} must be a successful Delphi expert result.`);
+  }
+  rejectErrorMarkers(expert, index);
+
+  // Provenance is mandatory and must be an exact whitelist value (#423). Without
+  // this, three hand-written records with distinct model NAMES satisfied the old
+  // check while no model was ever called.
+  if (!VALID_CHANNELS.includes(expert.channel)) {
+    fail(
+      `expert ${expert.role} channel must be one of: ${VALID_CHANNELS.join(', ')}.`
+    );
+  }
+}
+
 /**
  * Validate an expert's identity fields: shape, role, approval status, and
  * channel provenance. Split out of `validateExpert`, which exceeded the
@@ -382,22 +407,7 @@ function validateExpertIdentity(expert, index, roles) {
   if (roles.has(expert.role)) fail(`expert role ${expert.role} is duplicated.`);
   roles.add(expert.role);
 
-  if (expert.verdict !== 'APPROVED') fail(`expert ${expert.role} must be APPROVED.`);
-  if (expert.result_type !== 'delphi_expert_result') {
-    fail(`expert ${expert.role} must be a successful Delphi expert result.`);
-  }
-  if (expert.error !== undefined || expert.fallback !== undefined) {
-    fail(`expert ${expert.role} contains an error or fallback marker.`);
-  }
-
-  // Provenance is mandatory and must be an exact whitelist value (#423). Without
-  // this, three hand-written records with distinct model NAMES satisfied the old
-  // check while no model was ever called.
-  if (!VALID_CHANNELS.includes(expert.channel)) {
-    fail(
-      `expert ${expert.role} channel must be one of: ${VALID_CHANNELS.join(', ')}.`
-    );
-  }
+  validateExpertVerdict(expert, index);
 }
 
 /** Fail when `model` does not match the configured seat for this role. */
@@ -615,6 +625,26 @@ function validateConsensusRatio(ratio) {
   }
 }
 
+/** A missing findings ledger is only acceptable below a 1.0 consensus ratio. */
+function checkMissingLedger(evidence) {
+  if (Number(evidence.consensus_ratio) < 1) return;
+  fail(
+    'an evidence file claiming consensus_ratio 1.0 must include the findings ledger '
+    + 'it concluded that from -- otherwise "no open finding" cannot be distinguished '
+    + 'from "the array was omitted".',
+  );
+}
+
+/** Validate one finding's shape and severity. */
+function validateFinding(f, i) {
+  if (!isPlainObject(f)) fail(`findings[${i}] must be an object.`);
+  // A finding that names no severity cannot be classified as critical or not,
+  // and "unreadable" must not be read as "harmless".
+  if (typeof f.severity !== 'string' || f.severity.trim() === '') {
+    fail(`findings[${i}].severity must be a non-empty string.`);
+  }
+}
+
 /**
  * A full consensus must be supported by a ledger that shows why (#878 T7b).
  *
@@ -642,26 +672,9 @@ function validateConsensusRatio(ratio) {
  */
 function validateFindingsLedger(evidence) {
   const findings = evidence.findings;
-  if (findings === undefined) {
-    // No ledger. Acceptable only when the ratio already admits something was open.
-    if (Number(evidence.consensus_ratio) >= 1) {
-      fail(
-        'an evidence file claiming consensus_ratio 1.0 must include the findings ledger '
-        + 'it concluded that from -- otherwise "no open finding" cannot be distinguished '
-        + 'from "the array was omitted".',
-      );
-    }
-    return;
-  }
+  if (findings === undefined) { checkMissingLedger(evidence); return; }
   if (!Array.isArray(findings)) fail('findings, when present, must be an array.');
-  for (const [i, f] of findings.entries()) {
-    if (!isPlainObject(f)) fail(`findings[${i}] must be an object.`);
-    // A finding that names no severity cannot be classified as critical or not,
-    // and "unreadable" must not be read as "harmless".
-    if (typeof f.severity !== 'string' || f.severity.trim() === '') {
-      fail(`findings[${i}].severity must be a non-empty string.`);
-    }
-  }
+  for (const [i, f] of findings.entries()) validateFinding(f, i);
 }
 
 /**

@@ -148,4 +148,40 @@ describe('canonical code walkthrough documentation', () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('AC-DELPHI-MW-002-04: a 1.0 consensus without a findings ledger is BLOCKED', () => {
+    // validateFindingsLedger rejects a missing ledger when consensus_ratio is 1.0.
+    const evidence = {
+      verdict: 'APPROVED',
+      mode: 'code-walkthrough',
+      timestamp: '2026-04-14T10:30:00Z',
+      expires: '2026-04-14T11:30:00Z',
+      rounds_used: 1,
+      consensus_ratio: 1.0,
+      channel: 'external',
+      fallback_reason: 'fixture',
+      findings_addressed: ['fixture'],
+      commit: '1111111111111111111111111111111111111111',
+      branch: 'feature/xp-rewrite',
+      reviewed_paths: null,
+      experts: [
+        { role: 'architecture', verdict: 'APPROVED', confidence: 9, result_type: 'delphi_expert_result', requested_model: 'provider/model-a', resolved_model: 'provider/model-a', channel: 'external' },
+        { role: 'technical', verdict: 'APPROVED', confidence: 8, result_type: 'delphi_expert_result', requested_model: 'provider/model-b', resolved_model: 'provider/model-b', channel: 'external' },
+        { role: 'feasibility', verdict: 'APPROVED', confidence: 8, result_type: 'delphi_expert_result', requested_model: 'provider/model-c', resolved_model: 'provider/model-c', channel: 'external' },
+      ],
+      // findings omitted on purpose
+    };
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'walkthrough-doc-'));
+    const evidencePath = path.join(tmpDir, '.code-walkthrough-result.json');
+    try {
+      fs.writeFileSync(evidencePath, `${JSON.stringify(evidence, null, 2)}\n`);
+      const result = spawnSync(process.execPath, [
+        VALIDATOR, evidencePath, evidence.commit, evidence.branch, evidence.timestamp,
+      ], { encoding: 'utf8' });
+      expect(result.status, result.stderr).not.toBe(0);
+      expect(result.stderr).toContain('must include the findings ledger');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
