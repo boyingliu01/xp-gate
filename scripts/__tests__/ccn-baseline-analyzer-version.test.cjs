@@ -40,7 +40,14 @@ const reportPath = path.resolve(__dirname, '..', 'ccn-report.cjs');
  * that probe measured 690-895 ms, and "is lizard installed" cannot change mid-run.
  */
 function currentLizardVersion() {
-  const result = spawnSync('lizard', ['--version'], { encoding: 'utf8' });
+  let result;
+  try {
+    result = spawnSync('lizard', ['--version'], { encoding: 'utf8' });
+  } catch (err) {
+    throw new Error(`cannot probe lizard: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  // spawnSync reports launch failures in result.error, not by throwing.
+  if (result.error) return null;
   if (result.status !== 0) return null;
   const m = String(result.stdout).match(/(\d+)\.(\d+)(?:\.(\d+))?/);
   return m ? m[0] : null;
@@ -67,24 +74,38 @@ const COMPLEX_SOURCE = [
  * @returns {{ dir: string, baselinePath: string }}
  */
 function makeProject(analyzerVersion) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xpg-ccn-analyzer-'));
-  fs.writeFileSync(path.join(dir, 'branchy.cjs'), COMPLEX_SOURCE);
+  let dir = null;
+  try {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xpg-ccn-analyzer-'));
+    fs.writeFileSync(path.join(dir, 'branchy.cjs'), COMPLEX_SOURCE);
 
-  const document = { population: { roots: ['.'] }, entries: { 'branchy.cjs::branchy': 11 } };
-  if (analyzerVersion !== null) {
-    document.analyzer = { tool: 'lizard', version: analyzerVersion };
+    const document = { population: { roots: ['.'] }, entries: { 'branchy.cjs::branchy': 11 } };
+    if (analyzerVersion !== null) {
+      document.analyzer = { tool: 'lizard', version: analyzerVersion };
+    }
+    const baselinePath = path.join(dir, '.ccn-baseline.json');
+    fs.writeFileSync(baselinePath, JSON.stringify(document, null, 2));
+    return { dir, baselinePath };
+  } catch (err) {
+    // A half-written fixture must not leak its temp directory.
+    if (dir !== null) fs.rmSync(dir, { recursive: true, force: true });
+    throw new Error(`cannot prepare analyzer fixture: ${err instanceof Error ? err.message : String(err)}`);
   }
-  const baselinePath = path.join(dir, '.ccn-baseline.json');
-  fs.writeFileSync(baselinePath, JSON.stringify(document, null, 2));
-  return { dir, baselinePath };
 }
 
 function runCheck(baselinePath) {
-  return spawnSync(
-    process.execPath,
-    [reportPath, '--check', '--baseline', baselinePath, '--block', '10'],
-    { encoding: 'utf8', timeout: 120000, cwd: path.dirname(baselinePath) },
-  );
+  let result;
+  try {
+    result = spawnSync(
+      process.execPath,
+      [reportPath, '--check', '--baseline', baselinePath, '--block', '10'],
+      { encoding: 'utf8', timeout: 120000, cwd: path.dirname(baselinePath) },
+    );
+  } catch (err) {
+    throw new Error(`cannot run ccn-report check: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  if (result.error) throw new Error(`cannot run ccn-report check: ${result.error.message}`);
+  return result;
 }
 
 // One probe answers both "is lizard available" and "which version": a null
@@ -161,6 +182,28 @@ describeIfLizard('ccn ratchet refuses to compare across analyzer versions', () =
       expect(written.entries['branchy.cjs::branchy']).toBe(11);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('assertAnalyzerMatches early-return (batch 31)', () => {
+  it('AC-CCN-BATCH31: no current version is a no-op; missing recorded version warns', () => {
+    const { assertAnalyzerMatches } = require(reportPath);
+    const baseline = JSON.stringify({ analyzer: { tool: 'lizard', version: '1.26.1' } });
+    const errors = [];
+    const original = console.error;
+    try {
+      console.error = (...args) => errors.push(args.join(' '));
+      // No current version: early return, neither FAIL nor WARN.
+      assertAnalyzerMatches(baseline, '/tmp/baseline.json', {});
+      expect(errors).toEqual([]);
+      // Current version but no recorded version: WARN only.
+      errors.length = 0;
+      assertAnalyzerMatches('{}', '/tmp/baseline.json', { lizardVersion: '1.26.1' });
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toMatch(/does not record which lizard wrote it/);
+    } finally {
+      console.error = original;
     }
   });
 });
