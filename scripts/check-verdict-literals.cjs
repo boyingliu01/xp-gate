@@ -69,6 +69,14 @@ function isVerdictLiteral(prop, ts) {
   return false;
 }
 
+/** The property name of a field assignment/shorthand, or null for other nodes. */
+function verdictFieldName(p, ts) {
+  if (!ts.isPropertyAssignment(p) && !ts.isShorthandPropertyAssignment(p)) return null;
+  if (ts.isIdentifier(p.name)) return p.name.text;
+  if (ts.isStringLiteral(p.name)) return p.name.text;
+  return null;
+}
+
 /**
  * Whether an object literal is shaped like a gate verdict.
  *
@@ -81,8 +89,7 @@ function isVerdictLiteral(prop, ts) {
  */
 function hasVerdictShape(node, ts) {
   return node.properties.some((p) => {
-    if (!ts.isPropertyAssignment(p) && !ts.isShorthandPropertyAssignment(p)) return false;
-    const name = ts.isIdentifier(p.name) ? p.name.text : ts.isStringLiteral(p.name) ? p.name.text : '';
+    const name = verdictFieldName(p, ts);
     return name === 'messages' || name === 'exitCode';
   });
 }
