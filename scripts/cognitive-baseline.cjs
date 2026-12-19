@@ -106,6 +106,18 @@ function isNestingAware(file) {
   return lang !== null && NESTING_AWARE_LANGUAGES.includes(lang);
 }
 
+/** Add one measured row to the entries map, tracking skipped languages. */
+function addCognitiveEntry(entries, skipped, row) {
+  // A null cognitive value means the tool could not measure it. Recording a
+  // number for it would invent a ceiling out of a non-measurement.
+  if (typeof row.cognitive !== 'number') return;
+  if (!isNestingAware(row.file)) {
+    skipped.push(row.file);
+    return;
+  }
+  entries[row.key] = row.cognitive;
+}
+
 /**
  * Build the baseline document from measured rows.
  *
@@ -120,16 +132,7 @@ function isNestingAware(file) {
 function buildCognitiveBaseline(rows, meta = {}) {
   const entries = {};
   const skipped = [];
-  for (const row of rows) {
-    // A null cognitive value means the tool could not measure it. Recording a
-    // number for it would invent a ceiling out of a non-measurement.
-    if (typeof row.cognitive !== 'number') continue;
-    if (!isNestingAware(row.file)) {
-      skipped.push(row.file);
-      continue;
-    }
-    entries[row.key] = row.cognitive;
-  }
+  for (const row of rows) addCognitiveEntry(entries, skipped, row);
   const dirs = [...new Set(rows
     .filter((r) => typeof r.cognitive === 'number' && isNestingAware(r.file))
     .map((r) => path.dirname(r.file).replace(/\\/g, '/'))
@@ -164,6 +167,11 @@ function writeCognitiveBaseline(root, rows, meta = {}) {
   return { path: target, count: Object.keys(doc.entries).length };
 }
 
+/** Whether a parsed document is a cognitive baseline with an entries object. */
+function isCognitiveBaseline(parsed) {
+  return parsed && typeof parsed === 'object' && typeof parsed.entries === 'object';
+}
+
 /**
  * Read the cognitive baseline, or null when the project has none.
  *
@@ -175,7 +183,7 @@ function readCognitiveBaseline(root) {
   if (!fs.existsSync(target)) return null;
   try {
     const parsed = JSON.parse(fs.readFileSync(target, 'utf8'));
-    if (!parsed || typeof parsed !== 'object' || typeof parsed.entries !== 'object') {
+    if (!isCognitiveBaseline(parsed)) {
       return { error: `${target} is not a cognitive baseline (no entries object)` };
     }
     return parsed;
