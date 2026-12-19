@@ -142,7 +142,10 @@ describe('gate-3.ts', () => {
     const result = runGate3({ changedFiles: ['src/app.ts'], projectLang: 'typescript' });
     expect(result.status).toBe('FAIL');
     expect(result.exitCode).toBe(1);
-    expect(result.messages.some(m => m.includes('3 functions with CCN'))).toBe(true);
+    // #936: when .ccn-baseline.json exists the ratchet grades functions against
+    // recorded values; these fake functions are new, so the one above the block
+    // threshold (18 > 10) BLOCKs. The old absolute-threshold count is gone.
+    expect(result.messages.some(m => m.includes('CCN ratchet'))).toBe(true);
   });
 
   // The parser is tested directly, against literal lizard output. Driving the

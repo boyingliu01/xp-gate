@@ -1,0 +1,128 @@
+/**
+ * @test REQ-936
+ * @intent Gate 3's TS path ignored `.ccn-baseline.json`, so a commit BLOCKED
+ *         under `check --all` and PASSED under the pre-commit hook. These tests
+ *         pin the ratchet semantics ported from the shell gate: registered
+ *         functions may improve but never worsen; new functions face the
+ *         absolute warn/block thresholds; duplicate/anonymous names are keyed
+ *         by line; and zero rows is UNVERIFIED, never clean.
+ * @covers AC-936-01, AC-936-02, AC-936-03, AC-936-04, AC-936-05
+ */
+import { describe, it, expect } from 'vitest';
+import {
+  gradeRatchet, ratchetKey, countRatchetNames, readBaseline, parseRatchetRows,
+  type RatchetRow,
+} from '../ccn-ratchet';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+describe('REQ-936 CCN ratchet parity', () => {
+  it('AC-936-01: a registered function may stay or improve but not worsen', () => {
+    const baseline = new Map([['src/a.ts::work', 8], ['src/a.ts::other', 8]]);
+    const rows: RatchetRow[] = [
+      { key: '', name: 'work', ccn: 9, file: 'src/a.ts', line: 1 },
+      { key: '', name: 'other', ccn: 7, file: 'src/a.ts', line: 2 },
+    ];
+    const verdicts = gradeRatchet(rows, baseline);
+    expect(verdicts[0].kind).toBe('BLOCK');
+    expect(verdicts[0].baseline).toBe(8);
+    expect(verdicts[1].kind).toBe('LOWER');
+  });
+
+  it('AC-936-02: new functions use warn/block thresholds, not the baseline', () => {
+    const rows: RatchetRow[] = [
+      { key: '', name: 'clean', ccn: 3, file: 'src/a.ts', line: 1 },
+      { key: '', name: 'warn', ccn: 7, file: 'src/a.ts', line: 2 },
+      { key: '', name: 'bad', ccn: 12, file: 'src/a.ts', line: 3 },
+    ];
+    const verdicts = gradeRatchet(rows, new Map());
+    expect(verdicts.map((v) => v.kind)).toEqual(['OK', 'WARN', 'BLOCK']);
+  });
+
+  it('AC-936-03: duplicate names are keyed by line so rows do not share an entry', () => {
+    const rows: RatchetRow[] = [
+      { key: '', name: 'dup', ccn: 4, file: 'src/a.ts', line: 10 },
+      { key: '', name: 'dup', ccn: 9, file: 'src/a.ts', line: 20 },
+    ];
+    const counts = countRatchetNames(rows);
+    expect(ratchetKey('src/a.ts', 'dup', 10, counts)).toBe('src/a.ts::dup@10');
+    expect(ratchetKey('src/a.ts', 'dup', 20, counts)).toBe('src/a.ts::dup@20');
+    // Baseline holds only the first; the second must be graded as NEW (BLOCK >10? no, 9 -> WARN).
+    const verdicts = gradeRatchet(rows, new Map([['src/a.ts::dup@10', 4]]));
+    expect(verdicts[0].kind).toBe('OK');
+    expect(verdicts[1].kind).toBe('WARN');
+  });
+
+  it('AC-936-04: anonymous callbacks key by position', () => {
+    const counts = countRatchetNames([
+      { key: '', name: '(anonymous)', ccn: 2, file: 'src/a.ts', line: 5 },
+    ]);
+    expect(ratchetKey('src/a.ts', '(anonymous)', 5, counts)).toBe('src/a.ts::(anonymous)@5');
+  });
+
+  it('AC-936-05: zero rows is UNVERIFIED, never clean', () => {
+    const verdicts = gradeRatchet([], new Map());
+    expect(verdicts).toHaveLength(1);
+    expect(verdicts[0].kind).toBe('UNVERIFIED');
+  });
+
+  it('AC-936-06: missing or unparseable baseline yields empty map', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ratchet-'));
+    try {
+      expect(readBaseline(dir).size).toBe(0);
+      fs.writeFileSync(path.join(dir, '.ccn-baseline.json'), '{bad json');
+      expect(readBaseline(dir).size).toBe(0);
+      fs.writeFileSync(path.join(dir, '.ccn-baseline.json'), JSON.stringify({ entries: { 'a::b': 3 } }));
+      expect(readBaseline(dir).get('a::b')).toBe(3);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  /**
+   * @test REQ-936
+   * @intent CSV parsing must produce the keys the baseline uses (file::name),
+   *         or every recorded function would be graded as new — the silent
+   *         mismatch the shell ratchet hit before its column-contract fix.
+   * @covers AC-936-07
+   */
+  it('AC-936-07: parses lizard CSV into ratchet rows with file/name/line', () => {
+    const csv = [
+      '10,7,30,1,10,"src/a.ts@1-10@work","src/a.ts","work","work ( )",1,10',
+      'bad-row',
+    ].join('\n');
+    const rows = parseRatchetRows(csv);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ file: 'src/a.ts', name: 'work', ccn: 7, line: 1 });
+  });
+
+  /**
+   * @test REQ-936
+   * @intent AR-01: the TS port must AGREE with the canonical shell-side
+   *         baselineKey()/countNames() in scripts/ccn-report.cjs — a third
+   *         copy with no parity test can diverge and give opposite verdicts,
+   *         which is the very defect #936 exists to close.
+   * @covers AC-936-08
+   */
+  it('AC-936-08: TS ratchetKey matches canonical baselineKey', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const canonical = require('../../../scripts/ccn-report.cjs');
+    const fixtures = [
+      { file: 'src/a.ts', name: 'work', line: 1 },
+      { file: 'src/a.ts', name: '(anonymous)', line: 20 },
+      { file: 'src/b.ts', name: 'dup', line: 5 },
+      { file: 'src/b.ts', name: 'dup', line: 9 },
+    ];
+    const counts = countRatchetNames(fixtures.map((f) => ({
+      ...f, key: '', ccn: 1,
+    })));
+    const canonicalCounts = canonical.countNames(fixtures);
+    for (const f of fixtures) {
+      const baseKey = `${f.file}::${f.name}`;
+      const expected = canonical.baselineKey(f, canonicalCounts);
+      const actual = ratchetKey(f.file, f.name, f.line, counts);
+      expect(actual, `key for ${baseKey}@${f.line}`).toBe(expected);
+    }
+  });
+});

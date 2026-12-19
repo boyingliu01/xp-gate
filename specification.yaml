@@ -11151,3 +11151,35 @@ specification:
         - id: AC-748-09
           criteria: 报表包含 rankedCount/excludedCount 覆盖率元数据，明确排名覆盖范围
           test_type: unit
+
+    # ============================================================
+    # REQ-936: TS gate-3 必须遵守 .ccn-baseline.json 棘轮（#936）
+    # ============================================================
+    - id: REQ-936
+      description: gates/gate-3.ts 无棘轮，check --all 把已登记存量债务全判违规，与 pre-commit 钩子判定相反（issue #936）
+      priority: high
+      acceptance_criteria:
+        - id: AC-936-01
+          criteria: 已登记函数 CCN 高于基线时 BLOCK、低于时 LOWER、相等时 OK
+          test_type: unit
+        - id: AC-936-02
+          criteria: 新函数按 warn/block 绝对阈值判定
+          test_type: unit
+        - id: AC-936-03
+          criteria: 重名函数按行号区分键，避免共享条目互相棘轮
+          test_type: unit
+        - id: AC-936-04
+          criteria: 匿名回调按位置键控
+          test_type: unit
+        - id: AC-936-05
+          criteria: 无 CCN 行时判 UNVERIFIED 而非 PASS
+          test_type: unit
+        - id: AC-936-06
+          criteria: 缺失/损坏的 baseline 返回空 map
+          test_type: unit
+        - id: AC-936-07
+          criteria: lizard CSV 解析出 file/name/line/ccn 的 ratchet 行
+          test_type: unit
+        - id: AC-936-08
+          criteria: TS ratchetKey 与 canonical baselineKey 对同一输入产生相同键（parity）
+          test_type: unit
