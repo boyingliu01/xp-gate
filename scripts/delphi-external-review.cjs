@@ -1005,41 +1005,39 @@ async function main() {
 }
 
 // ── Module exports (for testing) ───────────────────────────────────────
-if (require.main !== module) {
-  module.exports = {
-    parseArgs,
-    readConfig,
-    expandEnvPlaceholder,
-    clampConsensusSetting,
-    globalConfigPath,
-    validateDistinctModels,
-    extractJsonFromResponse,
-    classifyHttpResponse,
-    buildSystemPrompt,
-    buildUserPrompt,
-    resolveInputContent,
-    resolveTimeoutMs,
-    DEFAULT_TIMEOUT_MS,
-    resolvePromptBudgetBytes,
-    checkPromptBudget,
+module.exports = {
+  parseArgs,
+  readConfig,
+  expandEnvPlaceholder,
+  clampConsensusSetting,
+  globalConfigPath,
+  validateDistinctModels,
+  extractJsonFromResponse,
+  classifyHttpResponse,
+  buildSystemPrompt,
+  buildUserPrompt,
+  resolveInputContent,
+  resolveTimeoutMs,
+  DEFAULT_TIMEOUT_MS,
+  resolvePromptBudgetBytes,
+  checkPromptBudget,
   budgetNoteFor,
-    describePromptBudgetFailure,
-    DEFAULT_PROMPT_BUDGET_BYTES,
-    resolveSeatCalibration,
-    classifySeatFailure,
-    callExpertWithSchemaRetry,
-    SCHEMA_RESTATEMENT,
-    checkNodeVersion,
-    callModelAPI,
-    classifyDropStage,
-    callWithRetry,
-    parseExpertVerdict,
-    buildReviewOutput,
-  };
-} else {
+  describePromptBudgetFailure,
+  DEFAULT_PROMPT_BUDGET_BYTES,
+  resolveSeatCalibration,
+  classifySeatFailure,
+  callExpertWithSchemaRetry,
+  SCHEMA_RESTATEMENT,
+  checkNodeVersion,
+  callModelAPI,
+  classifyDropStage,
+  callWithRetry,
+  parseExpertVerdict,
+  buildReviewOutput,
+};
+if (require.main === module) {
   main().catch(err => {
     console.error(`[delphi-review] FATAL: ${err.message}`);
     process.exit(1);
   });
 }
-

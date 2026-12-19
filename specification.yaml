@@ -10968,3 +10968,17 @@ specification:
         - id: AC-975-05
           criteria: 全部分析且干净仍 PASS（反向判据）
           test_type: integration
+
+    # ============================================================
+    # REQ-982: 入口模式下延迟 require 必须拿得到分类器（#982 / #905 盲区）
+    # ============================================================
+    - id: REQ-982
+      description: delphi-external-review.cjs 作为进程入口运行时，模块导出不得被 require.main 守卫跳过；否则 delphi-repo-tools.cjs 的延迟 require 拿不到 classifyHttpResponse，所有 4xx/5xx 退化为 "classifier was unavailable"（issue #982）
+      priority: high
+      acceptance_criteria:
+        - id: AC-982-01
+          criteria: 以自身为 main 模块编译时 classifyHttpResponse 仍在导出上（行为判据，非读源码）
+          test_type: integration
+        - id: AC-982-02
+          criteria: 库方式 require 时 classifyHttpResponse 仍在（反向判据）
+          test_type: unit
