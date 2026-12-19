@@ -688,6 +688,10 @@ function buildRequestInit(providerConfig, body, signal) {
   };
 }
 
+/** Whether an error is an AbortController timeout. */
+function isAbortError(err) {
+  return err instanceof Error && err.name === 'AbortError';
+}
 async function callModelAPI(providerConfig, model, systemPrompt, userPrompt, options = {}) {
   const url = `${providerConfig.base_url.replace(/\/$/, '')}/chat/completions`;
   const body = buildChatBody(model, systemPrompt, userPrompt);
@@ -705,7 +709,7 @@ async function callModelAPI(providerConfig, model, systemPrompt, userPrompt, opt
 
     return await classifyHttpResponse(response);
   } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') {
+    if (isAbortError(err)) {
       return { error: true, retryable: true, message: `Request timed out (${timeoutMs}ms). Raise --timeout-ms or the provider's timeout_ms.` };
     }
     if (responseReceived) {

@@ -375,4 +375,18 @@ describe('provider calls and provenance', () => {
       },
     });
   });
+  it('AC-CCN-BATCH29: a non-Error AbortError-like throw is not a timeout', async () => {
+    const { callModelAPI } = loadModule();
+    // A plain object with `name: 'AbortError'` is not an Error instance; the
+    // isAbortError guard must not classify it as a timeout (no metadata leak).
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue({ name: 'AbortError' }));
+    const result = await callModelAPI(
+      { base_url: 'https://example.test/v1', api_key: 'key' },
+      'model-a', 'system', 'user',
+    );
+    expect(result.error).toBe(true);
+    expect(result.retryable).toBeUndefined();
+    expect(result.message).not.toContain('timed out');
+  });
+
 });
