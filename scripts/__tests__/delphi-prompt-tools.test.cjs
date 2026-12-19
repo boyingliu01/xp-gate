@@ -75,3 +75,20 @@ describe('read_file line range (batch 24)', () => {
     expect(clamped).toBe(whole);
   });
 });
+
+describe('grep/list tools (batch 25)', () => {
+  it('AC-CCN-BATCH25: grep reports an invalid regex and honours the glob', () => {
+    const root = path.resolve(__dirname, '..', '..');
+    const call = (args) => ({ function: { name: 'grep', arguments: JSON.stringify(args) } });
+    const invalid = runRepoTool(call({ pattern: '[' }), root);
+    expect(invalid).toContain('invalid regular expression');
+    const noPattern = runRepoTool(call({}), root);
+    expect(noPattern).toBe('error: pattern is required');
+    const list = (args) => ({ function: { name: 'list_files', arguments: JSON.stringify(args) } });
+    const listed = runRepoTool(list({ dir: 'scripts', glob: 'delphi-repo-tools.cjs' }), root);
+    expect(listed).toContain('delphi-repo-tools.cjs');
+    // Negative case: a glob that matches nothing must filter everything out.
+    const none = runRepoTool(list({ dir: 'scripts', glob: 'no-such-file-xyz.cjs' }), root);
+    expect(none).toBe('no files');
+  });
+});
