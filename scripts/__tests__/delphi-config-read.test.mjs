@@ -106,4 +106,11 @@ describe('readConfig', () => {
     const low = readConfig(configFile(baseConfig({ consensus: { max_review_rounds: 0 } })), undefined);
     expect(low.consensus.max_review_rounds).toBe(1);
   });
+  it('flags unknown seat keys instead of silently ignoring them', () => {
+    const doc = baseConfig();
+    doc.profiles.default.experts.architecture.mdoel = 'typo'; // misspelled `model`
+    const config = readConfig(configFile(doc), undefined);
+    expect(config.warnings).toContain('unknown_seat_key:architecture.mdoel');
+  });
+
 });
