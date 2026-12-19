@@ -11077,3 +11077,17 @@ specification:
         - id: AC-935-01
           criteria: 一个 BATS shard 在 HOME=$(mktemp -d) 下运行并通过（工作流结构判据）
           test_type: integration
+
+    # ============================================================
+    # REQ-990: 插件测试文件的类型错误必须对 CI 可见（#990 建议2）
+    # ============================================================
+    - id: REQ-990
+      description: npm run build 用 tsconfig.build.json 排除 .test.ts，导致插件测试类型错误对 CI 不可见；CI 必须额外运行 npm run check（issue #990）
+      priority: medium
+      acceptance_criteria:
+        - id: AC-990-02
+          criteria: cross-platform CI 的 dsh 插件构建步骤包含 npm run check
+          test_type: integration
+        - id: AC-990-03
+          criteria: tsconfig.json 不排除 *.test.ts 且 tsconfig.build.json 排除 *.test.ts（属性判据）
+          test_type: unit
