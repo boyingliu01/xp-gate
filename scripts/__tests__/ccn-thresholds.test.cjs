@@ -120,3 +120,15 @@ describe('root validation guards (batch 36)', () => {
     expect(() => assertFilesFound('/root', true, [])).toThrow(/no source files/);
   });
 });
+
+describe('baseline write guards (batch 37)', () => {
+  it('AC-CCN-BATCH37: buildBaselineMap keys production rows and skips test rows', () => {
+    const { buildBaselineMap } = require(path.resolve(__dirname, '..', 'ccn-report.cjs'));
+    const functions = [
+      { file: 'a.ts', name: 'f', ccn: 7, bucket: 'production' },
+      { file: 'a.ts', name: 'g', ccn: 3, bucket: 'test' },
+      { file: 'b.ts', name: '(no parsable output)', ccn: 0, bucket: 'production' },
+    ];
+    expect(buildBaselineMap(functions)).toEqual({ 'a.ts::f': 7 });
+  });
+});

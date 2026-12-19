@@ -777,22 +777,35 @@ function baselinePopulation(functions) {
 // Extracted from main() alongside checkAgainstBaseline(): both modes had grown
 // into 60-line blocks inside a single dispatch function, which is what pushed
 // main()'s own CCN past the threshold this file exists to report.
-function writeBaseline(report) {
-  if (report.unverified_rows.length) {
-    // Same reason as `refuseUnverifiedRows`: a baseline is a CEILING, so recording an
-    // unverified number there decides future verdicts on a measurement nobody checked.
-    console.error(unverifiedFailure(report.unverified_rows.length, 'baseline write'));
-    for (const row of report.unverified_rows.slice(0, 20)) console.error(`  ${row}`);
-    process.exit(1);
-  }
+function buildBaselineMap(functions) {
   const baseline = {};
-  const nameCounts = countNames(report.functions);
-  for (const f of report.functions) {
-    if (f.bucket !== 'production' || f.name === '(no parsable output)') continue;
+  const nameCounts = countNames(functions);
+  for (const f of functions) {
+    if (!isProductionRow(f)) continue;
     // Key identity lives in baselineKey() so the ratchet cannot disagree with
     // the writer about which entry a row belongs to.
     baseline[baselineKey(f, nameCounts)] = f.ccn;
   }
+  return baseline;
+}
+
+function logWriteResult(target, count, version) {
+  console.log(`wrote ${count} entries -> ${target}`);
+  console.log(`  analyzer: lizard ${version ?? '(version unknown)'}`);
+}
+
+function refuseUnverifiedForBaseline(rows) {
+  if (rows.length === 0) return;
+  // A baseline is a CEILING: recording an unverified number there decides future
+  // verdicts on a measurement nobody checked.
+  console.error(unverifiedFailure(rows.length, 'baseline write'));
+  for (const row of rows.slice(0, 20)) console.error(`  ${row}`);
+  process.exit(1);
+}
+
+function writeBaseline(report) {
+  refuseUnverifiedForBaseline(report.unverified_rows);
+  const baseline = buildBaselineMap(report.functions);
   const target = path.join(report.root, '.ccn-baseline.json');
   // #617: declare the population this baseline was actually written from, so the
   // gate can grade the same set instead of assuming one. Without this, a repo that
@@ -814,7 +827,8 @@ function writeBaseline(report) {
   // functions (see checkLizardVersion). `null` when the version probe is unsupported; the
   // reader treats null as "unknown, compare anyway" so an older toolchain still works.
   const standing = standingDebt(report.functions, RATCHET_WARN_THRESHOLD);  // #734
-  const document = { analyzer: { tool: 'lizard', version: report.lizardVersion ?? null }, population, standing, entries: baseline };
+  const version = report.lizardVersion ?? null;
+  const document = { analyzer: { tool: 'lizard', version }, population, standing, entries: baseline };
   // A refused write must be loud: otherwise "wrote N entries" prints for a file that does
   // not exist, and the next gate grades the OLD baseline believing it was refreshed.
   try {
@@ -822,8 +836,7 @@ function writeBaseline(report) {
   } catch (err) {
     throw taggedError('ENOWRITE', `cannot write the complexity baseline to ${target}: ${err.message}`);
   }
-  console.log(`wrote ${Object.keys(baseline).length} entries -> ${target}`);
-  console.log(`  analyzer: lizard ${report.lizardVersion ?? '(version unknown)'}`);
+  logWriteResult(target, Object.keys(baseline).length, version);
   // Both shapes parse (ccn-ratchet.sh): a flat map and {population, entries}, so an
   // older gate still loads a file this version wrote.
 }
@@ -978,7 +991,7 @@ async function main() {
 // shell ratchet's awk key derivation agrees with the writer's. Two independent
 // implementations of the same rule is the exact shape of the bug this sprint
 // fixed; making them comparable is what keeps them from drifting again.
-module.exports = { standingDebt, debtRiseFindings, run, measureFileArgs, bucketFor, gateTimingStats, findSourceFiles, findFunctionBody, ccnOfBody, verifyRowCcn, readSourceLines, ratchetFindings, baselineKey, countNames, runLizardOne, assertAnalyzerMatches, noteUnverifiedRow, assertRootReadable, assertFilesFound };
+module.exports = { standingDebt, debtRiseFindings, run, measureFileArgs, bucketFor, gateTimingStats, findSourceFiles, findFunctionBody, ccnOfBody, verifyRowCcn, readSourceLines, ratchetFindings, baselineKey, countNames, runLizardOne, assertAnalyzerMatches, noteUnverifiedRow, assertRootReadable, assertFilesFound, buildBaselineMap, refuseUnverifiedForBaseline };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);
