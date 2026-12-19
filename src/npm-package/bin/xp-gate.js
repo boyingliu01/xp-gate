@@ -439,6 +439,14 @@ const COMMANDS = {
     },
     usage: 'xp-gate cognition [--top N] [--json] [--paths <p...>] [--include-mirrors] [--lang <ext>]'
   },
+  'exceptions': {
+    description: 'Report the structured exception registry: expired / expiring / invalid entries (#608)',
+    run: subargs => {
+      const { handleExceptions } = require('../lib/exceptions.js');
+      process.exit(handleExceptions(subargs));
+    },
+    usage: 'xp-gate exceptions [--json] [--dir <path>]'
+  },
   'sync-mirrors': {
     description: 'Report or repair drift between canonical trees and their npm-package mirrors; dry-run unless --write (#713)',
     run: subargs => process.exit(handleSyncMirrors(subargs)),

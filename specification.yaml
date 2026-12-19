@@ -11183,3 +11183,38 @@ specification:
         - id: AC-936-08
           criteria: TS ratchetKey 与 canonical baselineKey 对同一输入产生相同键（parity）
           test_type: unit
+
+    # ============================================================
+    # REQ-608: 结构化例外注册表与红线自免保护（#608）
+    # ============================================================
+    - id: REQ-608
+      description: escape valve 无到期/审批人/跨项目隔离，新增结构化例外注册表（必填字段 + 到期检查 + 核心红线不可自免）（issue #608 第一部分）
+      priority: medium
+      acceptance_criteria:
+        - id: AC-608-01
+          criteria: 完整条目通过校验
+          test_type: unit
+        - id: AC-608-02
+          criteria: 缺失必填字段被报告
+          test_type: unit
+        - id: AC-608-03
+          criteria: 核心红线规则不可自免
+          test_type: unit
+        - id: AC-608-04
+          criteria: 无效日期区间被拒绝
+          test_type: unit
+        - id: AC-608-05
+          criteria: 到期报告区分 expired/expiring/active
+          test_type: unit
+        - id: AC-608-06
+          criteria: 从磁盘加载注册表并标记无效条目
+          test_type: unit
+        - id: AC-608-07
+          criteria: 缺失注册表不报错（反向判据）
+          test_type: unit
+        - id: AC-608-08
+          criteria: CLI 在注册表无效/有过期条目时 exit 1，干净时 exit 0
+          test_type: integration
+        - id: AC-608-09
+          criteria: 过期例外导致 exit 1（fail-closed）
+          test_type: integration
