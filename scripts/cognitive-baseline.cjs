@@ -184,6 +184,22 @@ function readCognitiveBaseline(root) {
   }
 }
 
+/** The PASS/DEBT verdict once a recorded baseline value is in hand. */
+function gradeAgainstBaseline(row, recorded) {
+  if (typeof recorded !== 'number') {
+    return { status: 'PASS', value: row.cognitive, reason: 'no baseline entry; within the ceiling' };
+  }
+  if (row.cognitive > recorded) {
+    return { status: 'DEBT', value: row.cognitive, baseline: recorded, reason: `rose from ${recorded} to ${row.cognitive}` };
+  }
+  return { status: 'PASS', value: row.cognitive, baseline: recorded };
+}
+
+/** The recorded baseline value for `key`, or undefined when there is no baseline. */
+function baselineEntry(baseline, key) {
+  return baseline && baseline.entries ? baseline.entries[key] : undefined;
+}
+
 /**
  * Grade one measured function against the cognitive baseline and the hard ceiling.
  *
@@ -216,14 +232,17 @@ function gradeCognitive(row, baseline, ceiling = DEFAULT_COGNITIVE_BLOCK) {
   if (row.cognitive > ceiling) {
     return { status: 'FAIL', value: row.cognitive, reason: `above the hard ceiling of ${ceiling}` };
   }
-  const recorded = baseline && baseline.entries ? baseline.entries[row.key] : undefined;
-  if (typeof recorded !== 'number') {
-    return { status: 'PASS', value: row.cognitive, reason: 'no baseline entry; within the ceiling' };
+  return gradeAgainstBaseline(row, baselineEntry(baseline, row.key));
+}
+
+/** Production functions grouped by their file, skipping unparsable rows. */
+function groupProductionByFile(functions) {
+  const byFile = new Map();
+  for (const f of functions) {
+    if (f.bucket !== 'production' || f.name === '(no parsable output)') continue;
+    byFile.set(f.file, (byFile.get(f.file) || []).concat([f]));
   }
-  if (row.cognitive > recorded) {
-    return { status: 'DEBT', value: row.cognitive, baseline: recorded, reason: `rose from ${recorded} to ${row.cognitive}` };
-  }
-  return { status: 'PASS', value: row.cognitive, baseline: recorded };
+  return byFile;
 }
 
 /**
@@ -242,11 +261,7 @@ function gradeCognitive(row, baseline, ceiling = DEFAULT_COGNITIVE_BLOCK) {
 function writeFromReport(report, keyTools) {
   const { baselineKey, countNames } = keyTools;
   const nameCounts = countNames(report.functions);
-  const byFile = new Map();
-  for (const f of report.functions) {
-    if (f.bucket !== 'production' || f.name === '(no parsable output)') continue;
-    byFile.set(f.file, (byFile.get(f.file) || []).concat([f]));
-  }
+  const byFile = groupProductionByFile(report.functions);
   const rows = [];
   for (const [file, fns] of byFile) {
     const cogs = cognitiveByFunction(file, report.root);
