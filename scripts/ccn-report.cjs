@@ -407,59 +407,18 @@ function classifyCsvLine(line) {
   return /^\d+,/.test(line) ? 'data' : 'skip';
 }
 
-function collectCsvRows({ csv, rel, bucket, srcLines, functions, byRowKey, unverifiedRows }) {
-  let dataRows = 0;
-  let sawHeader = false;
-  for (const line of csv.split(/\r?\n/)) {
-    const kind = classifyCsvLine(line);
-    if (kind === 'header') { sawHeader = true; continue; }
-    if (kind === 'skip') continue;
-    dataRows++;
-    const f = parseCsvLine(line);
-    // Field 1 is CCN; field 4 is location_size. See the column map in csvRows.
-    let ccn = parseInt(f[1], 10);
-    if (!Number.isFinite(ccn)) continue;
-    const { name, lineNo, endNo } = parseLongName(f);
-    let inflated = false;
-    // Verify lizard's span before trusting its CCN. Lizard's TS parser can
-    // lose brace balance (see the BRANCH_RE comment) and charge a function
-    // its neighbours' branches. Proof of damage: locate the real body from
-    // the reported START line — when it is shorter than the reported END,
-    // lizard swallowed following functions into this span. Recompute over
-    // the balanced extent. Honest rows have no such gap and pass untouched.
-    // Shared with the Gate 3 csv path so gate and baseline cannot drift.
-    const verified = verifyRowCcn({ srcLines, name, ccn, lineNo, endNo });
-    // A row that names a real declaration and above threshold must verify.
-    // Rows lizard emits for non-declarations (a `String`/`clearTimeout`/`CCN`
-    // identifier, an anonymous callback) cannot be located by name at all and
-    // are a separate, older problem — flagging them here would block the
-    // baseline on noise. What must never happen is a row that CLAIMS a named
-    // function and carrying an unverified number into the baseline.
-    noteUnverifiedRow({ verified, bucket, name, srcLines, lineNo, ccn, rel, unverifiedRows });
-    inflated = verified.inflated;
-    ccn = verified.ccn;
-    // lizard can emit the SAME function twice with different end offsets — an
-    // object-literal arrow member such as `check: (a, b) => {...}` shows up as
-    // both `check@71-76` and `check@71-77` — and the two rows disagree about
-    // CCN. Keeping both makes the baseline record whichever was parsed last
-    // while the ratchet compares every copy, so a function "regresses" against
-    // its own sibling. One row per (file, name, start line) is the identity a
-    // declaration actually has; keep the widest span, which is the row whose
-    // body the verifier measured.
-    const rowKey = `${rel.replace(/\\/g, '/')}::${name}::${lineNo}`;
-    const nloc = parseInt(f[0], 10) || 0;
-    if (mergeDuplicateRow({ functions, byRowKey, rowKey, ccn, nloc })) continue;
-    byRowKey.set(rowKey, functions.length);
-    functions.push({ _rowKey: rowKey, file: rel.replace(/\\/g, '/'), bucket, name, ccn, nloc, line: parseInt(lineNo, 10) || 0, span_inflated: inflated || undefined });
-  }
-  return { dataRows, sawHeader };
-}
+// Row collection lives in ccn-csv-rows.cjs so this file stays under its 1050-line
+// bound. Dependencies are injected to avoid a require cycle.
+const { collectCsvRows } = require('./ccn-csv-rows.cjs');
+const collectRowsFor = (args) => collectCsvRows({ ...args, deps: {
+  classifyCsvLine, parseCsvLine, parseLongName, verifyRowCcn, noteUnverifiedRow, mergeDuplicateRow,
+} });
 
 async function processSourceFile({ rel, lizard, root, functions, byRowKey, unverifiedRows }) {
   const csv = await runLizardOne(lizard, root, rel);
   const bucket = bucketFor(rel);
   const srcLines = readSourceLinesOrNull(root, rel);
-  const { dataRows, sawHeader } = collectCsvRows({
+  const { dataRows, sawHeader } = collectRowsFor({
     csv, rel, bucket, srcLines, functions, byRowKey, unverifiedRows,
   });
   if (!dataRows && !sawHeader) {
