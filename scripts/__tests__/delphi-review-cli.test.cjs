@@ -148,3 +148,20 @@ describe('AC-796-03: --gate-mw + design mode', () => {
     expect(gateMw.exitCode).toBe(normal.exitCode);
   });
 });
+
+describe('subject file handling', () => {
+  it('defaultRunSeat passes --input-file (not --input) so the runner reads file content', () => {
+    const { defaultRunSeat } = require('../delphi-review-cli.cjs');
+    let capturedFlags;
+    const fakeSpawn = (_bin, flags) => { capturedFlags = flags; return { status: 0, error: null, stdout: JSON.stringify({ verdict: 'APPROVED' }) }; };
+    const fsMod = require('fs');
+    const dir = fsMod.mkdtempSync(path.join(os.tmpdir(), 'dlp-subj-'));
+    const subjectFile = path.join(dir, 'subject.txt');
+    fsMod.writeFileSync(subjectFile, 'review this content');
+    defaultRunSeat('architecture', 1, { subject: subjectFile, mode: 'design' }, 1000, fakeSpawn);
+    const idx = capturedFlags.indexOf('--input-file');
+    expect(idx).toBeGreaterThan(-1);
+    expect(capturedFlags[idx + 1]).toBe(subjectFile);
+    expect(capturedFlags).not.toContain('--input');
+  });
+});

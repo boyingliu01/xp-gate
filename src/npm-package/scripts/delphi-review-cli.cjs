@@ -77,7 +77,9 @@ function defaultRunSeat(role, round, args, timeoutMs, spawn = spawnSync) {
     RUNNER,
     '--expert', role,
     '--round', String(round),
-    '--input', args.subject,
+    // --subject is a FILE PATH (#796 AC-1): use --input-file so the runner reads
+    // the file's CONTENT, not the literal path string.
+    '--input-file', args.subject,
     '--mode', args.mode,
   ];
   if (args.config) flags.push('--config', args.config);
