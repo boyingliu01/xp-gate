@@ -65,4 +65,10 @@ describe('TypeScript adapter param counting', () => {
     expect(paramCountOf('export function f(a: string, b: number, c: boolean) { return 1; }')).toBe(3);
     expect(paramCountOf('export function f() { return 1; }')).toBe(0);
   });
+  it('AC-CCN-BATCH30: arrow inside a function-typed parameter is not a separator', () => {
+    // `cb: (x: number) => void` contains `=>`; angleOperatorLength must skip it
+    // so the arrow's parens/commas are not mistaken for outer parameters.
+    expect(paramCountOf('export function f(cb: (x: number) => void, d: number) { return 1; }')).toBe(2);
+  });
+
 });

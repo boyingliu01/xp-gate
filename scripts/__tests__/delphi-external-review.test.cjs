@@ -890,6 +890,26 @@ describe('timeout configuration', () => {
       }
     });
 
+
+    it('AC-CCN-BATCH33: resolved_model falls back when the retry omits a string', async () => {
+      vi.useFakeTimers();
+      const { callExpertWithSchemaRetry } = loadModule();
+      try {
+        let n = 0;
+        const outcome = await callExpertWithSchemaRetry({
+          provider, model: 'm-a', systemPrompt: 'BASE', userPrompt: 'REVIEW', timeoutMs: 5000,
+          callFn: async () => {
+            n += 1;
+            // First attempt has a string resolved_model; retry has a non-string.
+            return { success: true, content: 'prose', resolved_model: n === 1 ? 'first-model' : 42 };
+          },
+        });
+        expect(outcome.error).toBe(true);
+        expect(outcome.resolved_model).toBe('first-model');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
     it('an API failure is not retried through the schema path (retryable errors already have their own loop)', async () => {
       const { callExpertWithSchemaRetry } = loadModule();
       const calls = [];

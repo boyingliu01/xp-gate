@@ -438,7 +438,7 @@ const ARROW_ASSIGNMENT = /(?:const|let|var)\s+(\w+)\s*(?::[^=]+)?=\s*(?:async\s*
  * it and still close the depth.
  */
 function angleOperatorLength(src: string, i: number): number {
-  if (src[i] === '=' && src[i + 1] === '>') return 2;
+  if (src.startsWith('=>', i)) return 2;
   if (src[i] === '>' && (src[i + 1] === '=' || src[i - 1] === '=')) return 1;
   return 0;
 }

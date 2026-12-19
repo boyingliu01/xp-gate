@@ -49,3 +49,63 @@ describe('#927 the CCN thresholds are defined once', () => {
     expect(RESCUE_WINDOW_LINES).toBe(400);
   })
 })
+
+describe('noteUnverifiedRow filters non-declarations (batch 32)', () => {
+  it('AC-CCN-BATCH32: anonymous/test rows are ignored; unverified prod declaration is noted', () => {
+    const { noteUnverifiedRow } = require(path.resolve(__dirname, '..', 'ccn-report.cjs'));
+    const base = { verified: { unlocatable: true }, bucket: 'production', name: 'f', srcLines: ['function f() {}'], lineNo: 1, ccn: 9, rel: 'a.ts' };
+    const out = [];
+    noteUnverifiedRow({ ...base, unverifiedRows: out });
+    expect(out).toEqual(['a.ts:1 f CCN=9']);
+    // anonymous name is not a declaration
+    out.length = 0;
+    noteUnverifiedRow({ ...base, name: '(anonymous)', unverifiedRows: out });
+    expect(out).toEqual([]);
+    // test bucket is ignored
+    out.length = 0;
+    noteUnverifiedRow({ ...base, bucket: 'test', unverifiedRows: out });
+    expect(out).toEqual([]);
+  });
+});
+
+describe('ratchetFindings guard (batch 34)', () => {
+  it('AC-CCN-BATCH34: new over-threshold and worse-than-baseline both BLOCK', () => {
+    const { ratchetFindings } = require(path.resolve(__dirname, '..', 'ccn-report.cjs'));
+    const report = {
+      functions: [
+        { file: 'a.ts', line: 1, name: 'newBig', ccn: 12, bucket: 'production' },
+        { file: 'a.ts', line: 2, name: 'worse', ccn: 7, bucket: 'production' },
+        { file: 'a.ts', line: 3, name: 'ok', ccn: 3, bucket: 'production' },
+        { file: 'a.ts', line: 4, name: 'tested', ccn: 20, bucket: 'test' },
+      ],
+      unverified_rows: [],
+    };
+    const findings = ratchetFindings(report, { 'a.ts::worse': 5 }, 5, 10);
+    expect(findings).toHaveLength(2);
+    expect(findings[0]).toMatch(/new function over block threshold/);
+    expect(findings[1]).toMatch(/worse than recorded/);
+  });
+});
+
+describe('ccn-csv-rows extraction (batch 35)', () => {
+  it('AC-CCN-BATCH35: collectCsvRows injects deps and skips header/skip lines', () => {
+    const { collectCsvRows } = require(path.resolve(__dirname, '..', 'ccn-csv-rows.cjs'));
+    const deps = {
+      classifyCsvLine: (line) => line.startsWith('#') ? 'header' : (line === '' ? 'skip' : 'row'),
+      parseCsvLine: (line) => line.split(','),
+      parseLongName: (f) => ({ name: f[2], lineNo: f[3], endNo: f[4] }),
+      verifyRowCcn: ({ ccn }) => ({ ccn, inflated: false }),
+      noteUnverifiedRow: () => {},
+      mergeDuplicateRow: () => false,
+    };
+    const functions = [];
+    const byRowKey = new Map();
+    const result = collectCsvRows({
+      csv: '# header\n\n1,7,myFunc,10,20\n1,3,small,30,40',
+      rel: 'a.ts', bucket: 'production', srcLines: [], functions, byRowKey, unverifiedRows: [], deps,
+    });
+    expect(result).toEqual({ dataRows: 2, sawHeader: true });
+    expect(functions).toHaveLength(2);
+    expect(functions[0]).toMatchObject({ name: 'myFunc', ccn: 7, bucket: 'production' });
+  });
+});

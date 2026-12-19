@@ -348,6 +348,9 @@ function csvRows(srcPath, root, opts = {}) {
 // any row, rather than assuming.
 const { resolveLizard, checkLizardVersion, csvFlagsFor } = require('./ccn-lizard.cjs');
 
+function isLocatableDeclaration(v, b, n, s) {
+  return Boolean(v.unlocatable && b === 'production' && s && n && !new Set(['(anonymous)', '(anon)']).has(n));
+}
 // A row that names a real declaration and above threshold must verify. Rows lizard
 // emits for non-declarations (a `String`/`clearTimeout`/`CCN` identifier, an
 // anonymous callback) cannot be located by name at all and are a separate, older
@@ -355,8 +358,7 @@ const { resolveLizard, checkLizardVersion, csvFlagsFor } = require('./ccn-lizard
 // happen is a row that CLAIMS a named function and carries an unverified number
 // into the baseline.
 function noteUnverifiedRow({ verified, bucket, name, srcLines, lineNo, ccn, rel, unverifiedRows }) {
-  const namesDeclaration = name && name !== '(anonymous)' && name !== '(anon)';
-  if (!verified.unlocatable || bucket !== 'production' || !namesDeclaration || !srcLines) return;
+  if (!isLocatableDeclaration(verified, bucket, name, srcLines)) return;
   const from = Math.max(0, lineNo - 1);
   const pattern = new RegExp('function\\s+' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[(<]');
   const declLine = srcLines.slice(from, from + 400).find((l) => pattern.test(l));
@@ -405,59 +407,18 @@ function classifyCsvLine(line) {
   return /^\d+,/.test(line) ? 'data' : 'skip';
 }
 
-function collectCsvRows({ csv, rel, bucket, srcLines, functions, byRowKey, unverifiedRows }) {
-  let dataRows = 0;
-  let sawHeader = false;
-  for (const line of csv.split(/\r?\n/)) {
-    const kind = classifyCsvLine(line);
-    if (kind === 'header') { sawHeader = true; continue; }
-    if (kind === 'skip') continue;
-    dataRows++;
-    const f = parseCsvLine(line);
-    // Field 1 is CCN; field 4 is location_size. See the column map in csvRows.
-    let ccn = parseInt(f[1], 10);
-    if (!Number.isFinite(ccn)) continue;
-    const { name, lineNo, endNo } = parseLongName(f);
-    let inflated = false;
-    // Verify lizard's span before trusting its CCN. Lizard's TS parser can
-    // lose brace balance (see the BRANCH_RE comment) and charge a function
-    // its neighbours' branches. Proof of damage: locate the real body from
-    // the reported START line — when it is shorter than the reported END,
-    // lizard swallowed following functions into this span. Recompute over
-    // the balanced extent. Honest rows have no such gap and pass untouched.
-    // Shared with the Gate 3 csv path so gate and baseline cannot drift.
-    const verified = verifyRowCcn({ srcLines, name, ccn, lineNo, endNo });
-    // A row that names a real declaration and above threshold must verify.
-    // Rows lizard emits for non-declarations (a `String`/`clearTimeout`/`CCN`
-    // identifier, an anonymous callback) cannot be located by name at all and
-    // are a separate, older problem — flagging them here would block the
-    // baseline on noise. What must never happen is a row that CLAIMS a named
-    // function and carrying an unverified number into the baseline.
-    noteUnverifiedRow({ verified, bucket, name, srcLines, lineNo, ccn, rel, unverifiedRows });
-    inflated = verified.inflated;
-    ccn = verified.ccn;
-    // lizard can emit the SAME function twice with different end offsets — an
-    // object-literal arrow member such as `check: (a, b) => {...}` shows up as
-    // both `check@71-76` and `check@71-77` — and the two rows disagree about
-    // CCN. Keeping both makes the baseline record whichever was parsed last
-    // while the ratchet compares every copy, so a function "regresses" against
-    // its own sibling. One row per (file, name, start line) is the identity a
-    // declaration actually has; keep the widest span, which is the row whose
-    // body the verifier measured.
-    const rowKey = `${rel.replace(/\\/g, '/')}::${name}::${lineNo}`;
-    const nloc = parseInt(f[0], 10) || 0;
-    if (mergeDuplicateRow({ functions, byRowKey, rowKey, ccn, nloc })) continue;
-    byRowKey.set(rowKey, functions.length);
-    functions.push({ _rowKey: rowKey, file: rel.replace(/\\/g, '/'), bucket, name, ccn, nloc, line: parseInt(lineNo, 10) || 0, span_inflated: inflated || undefined });
-  }
-  return { dataRows, sawHeader };
-}
+// Row collection lives in ccn-csv-rows.cjs so this file stays under its 1050-line
+// bound. Dependencies are injected to avoid a require cycle.
+const { collectCsvRows } = require('./ccn-csv-rows.cjs');
+const collectRowsFor = (args) => collectCsvRows({ ...args, deps: {
+  classifyCsvLine, parseCsvLine, parseLongName, verifyRowCcn, noteUnverifiedRow, mergeDuplicateRow,
+} });
 
 async function processSourceFile({ rel, lizard, root, functions, byRowKey, unverifiedRows }) {
   const csv = await runLizardOne(lizard, root, rel);
   const bucket = bucketFor(rel);
   const srcLines = readSourceLinesOrNull(root, rel);
-  const { dataRows, sawHeader } = collectCsvRows({
+  const { dataRows, sawHeader } = collectRowsFor({
     csv, rel, bucket, srcLines, functions, byRowKey, unverifiedRows,
   });
   if (!dataRows && !sawHeader) {
@@ -717,9 +678,9 @@ function standingDebt(functions, threshold) {
  * has nothing to compare against, and inventing zero would block every commit after an upgrade.
  */
 function debtRiseFindings(report, baseline, threshold) {
-  const recorded = baseline && Number.isFinite(baseline.standing) ? baseline.standing : null;
-  if (recorded === null) return [];
-  const now = standingDebt(report && report.functions, threshold);
+  const recorded = baseline?.standing;
+  if (!Number.isFinite(recorded)) return [];
+  const now = standingDebt(report?.functions, threshold);
   if (now <= recorded) return [];
   return [{ recorded, measured: now, message: `standing complexity debt rose from ${recorded} to ${now} production function(s) above CCN ${threshold}. Reduce it, or re-record the baseline on purpose.` }];
 }
@@ -735,22 +696,22 @@ function reportDebtRise(report, baseline, threshold) {
   }
 }
 
+function isProductionRow(f) {
+  return f.bucket === 'production' && f.name !== '(no parsable output)';
+}
+const ratchetVerdictOf = (f, baseline, nameCounts, block) => {
+  const key = baselineKey(f, nameCounts);
+  const recorded = Object.prototype.hasOwnProperty.call(baseline, key) ? baseline[key] : undefined;
+  if (recorded !== undefined) return f.ccn > recorded ? `BLOCK ${f.file}:${f.line} ${f.name} CCN=${f.ccn} baseline=${recorded} (ratchet: worse than recorded)` : null;
+  return f.ccn > block ? `BLOCK ${f.file}:${f.line} ${f.name} CCN=${f.ccn} (new function over block threshold ${block})` : null;
+};
 function ratchetFindings(report, baseline, warnThreshold = RATCHET_WARN_THRESHOLD, blockThreshold = 10) {
   const findings = [];
   const nameCounts = countNames(report.functions);
   for (const f of report.functions) {
-    if (f.bucket !== 'production' || f.name === '(no parsable output)') continue;
-    const key = baselineKey(f, nameCounts);
-    const recorded = Object.prototype.hasOwnProperty.call(baseline, key) ? baseline[key] : undefined;
-    if (recorded !== undefined) {
-      if (f.ccn > recorded) {
-        findings.push(`BLOCK ${f.file}:${f.line} ${f.name} CCN=${f.ccn} baseline=${recorded} (ratchet: worse than recorded)`);
-      }
-      continue;
-    }
-    if (f.ccn > blockThreshold) {
-      findings.push(`BLOCK ${f.file}:${f.line} ${f.name} CCN=${f.ccn} (new function over block threshold ${blockThreshold})`);
-    }
+    if (!isProductionRow(f)) continue;
+    const verdict = ratchetVerdictOf(f, baseline, nameCounts, blockThreshold);
+    if (verdict) findings.push(verdict);
   }
   for (const row of report.unverified_rows) {
     // No parentheses or backticks beyond the message's own delimiters, and none
@@ -790,7 +751,7 @@ function isRealRootDir(dir) {
 }
 
 function baselinePopulation(functions) {
-  const scored = functions.filter((f) => f.bucket === 'production' && f.name !== '(no parsable output)');
+  const scored = functions.filter(isProductionRow);
   const dirs = scored.map((f) => path.dirname(f.file).replace(/\\/g, '/')).filter(isRealRootDir);
   const exts = scored.map((f) => path.extname(f.file).toLowerCase()).filter(Boolean);
   return { roots: uniqueSorted(dirs), extensions: uniqueSorted(exts) };
@@ -893,14 +854,15 @@ function recordedLizardVersion(baselineRaw) {
 
 function assertAnalyzerMatches(baselineRaw, baselinePath, report) {
   const recordedVersion = recordedLizardVersion(baselineRaw);
-  const currentVersion = report.lizardVersion ?? null;
-  if (recordedVersion && currentVersion && recordedVersion !== currentVersion) {
+  const currentVersion = report.lizardVersion;
+  if (!currentVersion) return;
+  if (recordedVersion && recordedVersion !== currentVersion) {
     console.error(`FAIL — ${path.basename(baselinePath)} was written by lizard ${recordedVersion}, but this run measured with lizard ${currentVersion}.`);
     console.error('Different lizard releases disagree about the same functions, so this comparison would report debt that no change caused.');
     console.error(`Fix: install the pinned analyzer (\`pip install lizard==${recordedVersion}\`, see .lizard-version), or refresh the baseline deliberately with --write-baseline.`);
     process.exit(1);
   }
-  if (!recordedVersion && currentVersion) {
+  if (!recordedVersion) {
     console.error(`WARN — ${path.basename(baselinePath)} does not record which lizard wrote it; comparing against lizard ${currentVersion}. Run --write-baseline to record it.`);
   }
 }
@@ -1010,7 +972,7 @@ async function main() {
 // shell ratchet's awk key derivation agrees with the writer's. Two independent
 // implementations of the same rule is the exact shape of the bug this sprint
 // fixed; making them comparable is what keeps them from drifting again.
-module.exports = { standingDebt, debtRiseFindings, run, measureFileArgs, bucketFor, gateTimingStats, findSourceFiles, findFunctionBody, ccnOfBody, verifyRowCcn, readSourceLines, ratchetFindings, baselineKey, countNames, runLizardOne };
+module.exports = { standingDebt, debtRiseFindings, run, measureFileArgs, bucketFor, gateTimingStats, findSourceFiles, findFunctionBody, ccnOfBody, verifyRowCcn, readSourceLines, ratchetFindings, baselineKey, countNames, runLizardOne, assertAnalyzerMatches, noteUnverifiedRow };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);
