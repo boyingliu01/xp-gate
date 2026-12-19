@@ -262,6 +262,16 @@ function writeFromReport(report, keyTools) {
   return 0;
 }
 
+/** Record one lizard cognitive CSV row into `out`, ignoring non-data lines. */
+function cognitiveRow(out, line) {
+  if (!line.trim()) return;
+  const parts = line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((s) => s.replace(/^"|"$/g, ''));
+  if (parts.length < 12) return;
+  const cog = parseInt(parts[11], 10);
+  if (!Number.isFinite(cog)) return;
+  out.set(`${parts[7]}@${parts[9]}`, cog);
+}
+
 /**
  * Cognitive value per `name@line` for one file.
  *
@@ -284,14 +294,7 @@ function cognitiveByFunction(rel, root) {
   } catch {
     return out;
   }
-  for (const line of csv.split('\n')) {
-    if (!line.trim()) continue;
-    const parts = line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((s) => s.replace(/^"|"$/g, ''));
-    if (parts.length < 12) continue;
-    const cog = parseInt(parts[11], 10);
-    if (!Number.isFinite(cog)) continue;
-    out.set(`${parts[7]}@${parts[9]}`, cog);
-  }
+  for (const line of csv.split('\n')) cognitiveRow(out, line);
   return out;
 }
 
