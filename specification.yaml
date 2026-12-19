@@ -11396,3 +11396,29 @@ specification:
         - id: AC-695-08
           criteria: private static final Logger 字段放行
           test_type: unit
+
+    # ============================================================
+    # REQ-698: ARCH-11 R21 Domain 标识字段（#698 R21 部分）
+    # ============================================================
+    - id: REQ-698
+      description: Domain 实体至少有一个标识字段（id/uuid/*Id/key），ERROR 级别（issue #698 R21；B-ADP/B-EVT 待口径澄清）
+      priority: low
+      acceptance_criteria:
+        - id: AC-698-01
+          criteria: domain/model 无标识字段 -> arch.domain-identifier 违规（error）
+          test_type: unit
+        - id: AC-698-02
+          criteria: private Long id 通过
+          test_type: unit
+        - id: AC-698-03
+          criteria: private String orderId（*Id 后缀）通过
+          test_type: unit
+        - id: AC-698-04
+          criteria: private String key 通过
+          test_type: unit
+        - id: AC-698-05
+          criteria: private UUID uuid 通过
+          test_type: unit
+        - id: AC-698-06
+          criteria: 只有 getName() 或方法局部 id 不算标识字段 -> 违规（scope-aware）
+          test_type: unit

@@ -100,6 +100,24 @@ function stripAnnotations(stmt: string): string {
   return s;
 }
 
+/** Field names declared at class-body level (scope-aware; shared with R21 in ddd.ts). */
+export function classFieldNames(code: string): string[] {
+  const out: string[] = [];
+  for (const stmt of classLevelStatements(code)) {
+    const s = stripAnnotations(stmt);
+    if (!isFieldStatement(s)) continue;
+    const mods = fieldModifiersOf(s);
+    const rest = s.slice(mods.length).trim();
+    const m = /^[\w<>[\],.$]+(?:\s*<[^>]*>)?\s+([\w\s,]+?)\s*(?:=|;)/.exec(rest);
+    if (!m) continue;
+    for (const part of m[1].split(',')) {
+      const name = part.trim().split(/\s+/)[0];
+      if (name) out.push(name);
+    }
+  }
+  return out;
+}
+
 /** Any class-body field whose modifier list lacks `private`. */
 function nonPrivateFields(code: string): boolean {
   for (const stmt of classLevelStatements(code)) {

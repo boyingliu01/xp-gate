@@ -87,6 +87,7 @@ interface PrinciplesConfig {
       'domainInjection': RuleConfig;
       'domainFieldVisibility': RuleConfig;
       'domainPublicSetter': RuleConfig;
+      'domainIdentifier': RuleConfig;
     };
   };
   output?: {
@@ -197,7 +198,9 @@ const DEFAULT_ARCH_RULES = {
   domainInjection: { enabled: true, severity: 'error' },
   // ARCH-08 R13/R22 (#695): ERROR — Domain encapsulation violations.
   domainFieldVisibility: { enabled: true, severity: 'error' },
-  domainPublicSetter: { enabled: true, severity: 'error' }
+  domainPublicSetter: { enabled: true, severity: 'error' },
+  // ARCH-11 R21 (#698): ERROR — Domain entity must declare an identifier.
+  domainIdentifier: { enabled: true, severity: 'error' }
 } satisfies PrinciplesConfig['rules']['arch'];
 
 /**
