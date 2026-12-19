@@ -143,6 +143,25 @@ function sourceFiles() {
     .filter((f) => fs.existsSync(f));
 }
 
+/** Every verdict hit across all source files, tagged with its file. */
+function collectOffenders(ts) {
+  const offenders = [];
+  for (const file of sourceFiles()) {
+    for (const hit of scanFile(ts, file)) offenders.push({ file, ...hit });
+  }
+  return offenders;
+}
+
+/** Group offenders by their file, preserving insertion order. */
+function groupByFile(offenders) {
+  const byFile = new Map();
+  for (const o of offenders) {
+    if (!byFile.has(o.file)) byFile.set(o.file, []);
+    byFile.get(o.file).push(o);
+  }
+  return byFile;
+}
+
 function main() {
   let ts;
   try {
@@ -153,10 +172,7 @@ function main() {
     return 0;
   }
 
-  const offenders = [];
-  for (const file of sourceFiles()) {
-    for (const hit of scanFile(ts, file)) offenders.push({ file, ...hit });
-  }
+  const offenders = collectOffenders(ts);
 
   if (offenders.length === 0) {
     console.log('✅ No gate verdicts constructed outside gateVerdict().');
@@ -164,11 +180,7 @@ function main() {
   }
 
   // Group by file so the output reads as a migration status, not a wall.
-  const byFile = new Map();
-  for (const o of offenders) {
-    if (!byFile.has(o.file)) byFile.set(o.file, []);
-    byFile.get(o.file).push(o);
-  }
+  const byFile = groupByFile(offenders);
   console.log(`⚠️  ${offenders.length} verdict(s) built outside gateVerdict() in ${byFile.size} file(s):`);
   for (const [file, hits] of [...byFile.entries()].sort()) {
     const lines = hits.map((h) => `${h.line}${h.kind === 'spread' ? '(spread)' : ''}`).join(', ');
