@@ -304,6 +304,16 @@ function loadMeasurement(root) {
   }
 }
 
+/** Report the planned changes and, when asked, write them to the baseline. */
+function reportAndWrite(changes, unmeasured, write, baselinePath, baseline) {
+  reportChanges(changes, unmeasured, write);
+  if (!write) return 0;
+  applyChanges(baseline, changes);
+  if (!writeBaseline(baselinePath, baseline)) return 1;
+  console.log(`[recalibrate-ccn] wrote ${baselinePath}`);
+  return 0;
+}
+
 function main() {
   const args = readOptions();
   if (args === null) return 1;
@@ -317,13 +327,7 @@ function main() {
     console.log('[recalibrate-ccn] nothing to raise: every recorded value is at or above its measurement.');
     return 0;
   }
-  reportChanges(changes, unmeasured, args.write);
-  if (!args.write) return 0;
-
-  applyChanges(baseline, changes);
-  if (!writeBaseline(baselinePath, baseline)) return 1;
-  console.log(`[recalibrate-ccn] wrote ${baselinePath}`);
-  return 0;
+  return reportAndWrite(changes, unmeasured, args.write, baselinePath, baseline);
 }
 
 process.exit(main());
