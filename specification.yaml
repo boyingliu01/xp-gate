@@ -11007,3 +11007,17 @@ specification:
         - id: AC-993-02
           criteria: analyzer 对仅含 .py 的输入的 unanalysedFiles 为 0（行为判据）
           test_type: integration
+
+    # ============================================================
+    # REQ-987: TS gate-9 的 semgrep target 不得绕过 .semgrepignore（#987）
+    # ============================================================
+    - id: REQ-987
+      description: gates/gate-9.ts 把文件路径直接作为 semgrep target，semgrep 1.171 对文件 target 完全忽略 .semgrepignore，导致 check --all 重新报出已复核项；改为目录 target + --include basename（issue #987）
+      priority: high
+      acceptance_criteria:
+        - id: AC-987-01
+          criteria: semgrepInvocation 产生去重目录 target 且每个文件带 --include=basename，不含裸文件路径
+          test_type: unit
+        - id: AC-987-02
+          criteria: 根目录文件以 . 为 target（反向判据）
+          test_type: unit

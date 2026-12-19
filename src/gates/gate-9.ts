@@ -58,16 +58,31 @@ function skipNoSupportedFiles(startMs: number, messages: string[]): GateOutput {
  * cannot be executed as a file. Fixed overhead per run is what #640 is about -- see
  * SEMGREP_EXTRA_ARGS.
  */
-function semgrepInvocation(
+export function semgrepInvocation(
   tool: { via?: string; path: string },
   files: string[],
 ): { command: string; args: string[] } {
   const viaNpx = tool.via === 'npx';
+  // #987: semgrep 1.171 ignores .semgrepignore ENTIRELY when explicit FILE
+  // targets are passed. The shell gate-10 has worked around this since #543 by
+  // passing each file's DIRECTORY as the target plus one --include=<basename>
+  // per file; the TS path passed raw files and re-reported reviewed findings
+  // under `check --all`. Mirror the shell shape: directory targets (deduped),
+  // --include per basename. Root-level files target "." (the whole tree is the
+  // safe side), matching gate-10.sh exactly.
+  const targets: string[] = [];
+  const includes = files.map((file) => {
+    const slash = file.lastIndexOf('/');
+    const dir = slash === -1 ? '.' : `./${file.slice(0, slash)}`;
+    if (!targets.includes(dir)) targets.push(dir);
+    return `--include=${file.slice(slash + 1)}`;
+  });
   return {
     command: viaNpx ? 'npx' : tool.path,
     args: [
       ...(viaNpx ? ['-y', 'semgrep'] : []),
-      'scan', `--config=${SEMGREP_RULESET}`, '--json', ...SEMGREP_EXTRA_ARGS, ...files,
+      'scan', `--config=${SEMGREP_RULESET}`, '--json', ...SEMGREP_EXTRA_ARGS,
+      ...includes, ...targets,
     ],
   };
 }
