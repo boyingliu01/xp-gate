@@ -38,7 +38,7 @@
       ".ts"
     ]
   },
-  "standing": 12,
+  "standing": 11,
   "entries": {
     ".perf-measure/paired-ab.cjs::cleanupTransient": 3,
     ".perf-measure/paired-ab.cjs::resetBaselineDir": 2,
@@ -694,10 +694,11 @@
     "scripts/delphi-external-review.cjs::errorStringField": 4,
     "scripts/delphi-external-review.cjs::classifyDropStage": 4,
     "scripts/delphi-external-review.cjs::buildRequestInit": 1,
-    "scripts/delphi-external-review.cjs::(anonymous)@699": 5,
-    "scripts/delphi-external-review.cjs::callModelAPI": 6,
+    "scripts/delphi-external-review.cjs::isAbortError": 2,
+    "scripts/delphi-external-review.cjs::(anonymous)@704": 4,
+    "scripts/delphi-external-review.cjs::callModelAPI": 5,
     "scripts/delphi-external-review.cjs::buildReviewOutput": 2,
-    "scripts/delphi-external-review.cjs::(anonymous)@774": 1,
+    "scripts/delphi-external-review.cjs::(anonymous)@779": 1,
     "scripts/delphi-external-review.cjs::sleep": 1,
     "scripts/delphi-external-review.cjs::backOffBeforeRetry": 1,
     "scripts/delphi-external-review.cjs::callWithRetry": 5,
@@ -707,7 +708,7 @@
     "scripts/delphi-external-review.cjs::buildErrorOutput": 3,
     "scripts/delphi-external-review.cjs::preparePrompt": 2,
     "scripts/delphi-external-review.cjs::main": 4,
-    "scripts/delphi-external-review.cjs::(anonymous)@1040": 1,
+    "scripts/delphi-external-review.cjs::(anonymous)@1045": 1,
     "scripts/delphi-json-extract.cjs::firstBalancedObject": 5,
     "scripts/delphi-json-extract.cjs::stepInsideQuote": 3,
     "scripts/delphi-json-extract.cjs::braceStep": 4,
