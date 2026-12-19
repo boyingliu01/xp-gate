@@ -168,9 +168,8 @@ function isSkippedPath(rel) {
 
 /** Every tracked file, straight from git — the independent oracle (#983 R4-FC-02). */
 function trackedFiles() {
-  return execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' })
-    .split('\n')
-    .filter(Boolean);
+  const { filesFromGitOrWalk } = require('../ac-reference-guard-files.cjs');
+  return filesFromGitOrWalk(ROOT, () => execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }));
 }
 
 describe('AC-483: spec↔test reference integrity (#483)', () => {
@@ -304,3 +303,20 @@ describe('corpus coverage and freeze metadata (#983 R4)', () => {
 });
 
 module.exports = { walkTests, specAcIds, readCorpusFile, isSkippedPath, trackedFiles };
+
+describe('trackedFiles sandbox fallback', () => {
+  it('falls back to a filesystem walk when git ls-files returns empty (Stryker sandbox)', () => {
+    // Extracted pure helper must be importable/testable — see the source change.
+    const { filesFromGitOrWalk } = require('../ac-reference-guard-files.cjs');
+    const fsMod = require('fs');
+    const osMod = require('os');
+    const pathMod = require('path');
+    const dir = fsMod.mkdtempSync(pathMod.join(osMod.tmpdir(), 'ac-guard-fs-'));
+    fsMod.writeFileSync(pathMod.join(dir, 'a.ts'), 'x');
+    fsMod.mkdirSync(pathMod.join(dir, 'sub'));
+    fsMod.writeFileSync(pathMod.join(dir, 'sub', 'b.cjs'), 'x');
+    const files = filesFromGitOrWalk(dir, () => '');
+    expect(files).toContain('a.ts');
+    expect(files).toContain('sub/b.cjs');
+  });
+});
