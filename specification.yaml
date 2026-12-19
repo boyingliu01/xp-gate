@@ -11091,3 +11091,20 @@ specification:
         - id: AC-990-03
           criteria: tsconfig.json 不排除 *.test.ts 且 tsconfig.build.json 排除 *.test.ts（属性判据）
           test_type: unit
+
+    # ============================================================
+    # REQ-989: 凭据服务延迟注册必须能被解析到（#989）
+    # ============================================================
+    - id: REQ-989
+      description: 插件在 apply 时一次性捕获 ctx.get("credentials")，DSH 0.3 下服务晚注册导致 resolver 永久只读 process.env，delphi-review 报「key 未设置」（issue #989）
+      priority: high
+      acceptance_criteria:
+        - id: AC-989-01
+          criteria: resolver 创建后注册的凭据服务仍能被解析到（行为判据）
+          test_type: unit
+        - id: AC-989-02
+          criteria: 已找到的服务保持 sticky，后续 ctx.get 返回 undefined 不静默降级到 env（反向判据）
+          test_type: unit
+        - id: AC-989-03
+          criteria: apply() 不捕获 ctx.get(credentials)，工具执行时才惰性解析（端到端接线判据）
+          test_type: unit

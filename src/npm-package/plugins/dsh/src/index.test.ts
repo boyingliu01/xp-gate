@@ -113,6 +113,26 @@ describe("apply", () => {
   })
 
   /**
+   * @test REQ-989
+   * @intent #989: apply() must NOT call ctx.get("credentials") at startup —
+   *         the resolver holds a thunk so a service that registers later is
+   *         still found. Calling get() during apply() would reintroduce the
+   *         apply-time snapshot that made delphi-review report a missing key
+   *         even though the DSH credential store had it.
+   * @covers AC-989-03
+   */
+  it("AC-989-03: apply() does not read the credentials service (lazy wiring)", () => {
+    const gets: string[] = []
+    const { ctx, captured } = makeCtx("ok")
+    const lazyCtx = Object.assign(Object.create(Object.getPrototypeOf(ctx)), ctx, {
+      get: (name: string) => { gets.push(name); return undefined },
+    }) as Context
+    apply(lazyCtx)
+    expect(gets).not.toContain("credentials")
+    expect(captured.map((c) => (c as CapturedTool).name)).toContain("delphi-review")
+  })
+
+  /**
    * @test REQ-DSH-006
    * @intent 验证 apply(ctx) 通过 ctx.skills.registerProvider 注册了 bundled skill provider，
    *         且该 provider 能列出 12 个 skill —— 这是 skill 对模型可见的唯一通路

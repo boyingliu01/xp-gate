@@ -3,7 +3,6 @@ import { createRequire } from "node:module"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
-import type { CredentialProvider } from "@deepseek-ai/dsh-credentials"
 import { defineTool } from "@deepseek-ai/dsh-tools"
 import type { PostToolDecision, ToolExecution, ToolExecutionResult } from "@deepseek-ai/dsh-tools"
 import z from "@deepseek-ai/schemastery"
@@ -623,8 +622,12 @@ export function apply(ctx: Context, config: unknown = {}): void {
   // deliberately NOT in inject — adding it would stop the plugin from loading on a
   // host without the service, discarding the process.env fallback below. ctx.get()
   // is the inject-free read and returns undefined when the host provides none.
-  const credentials: CredentialProvider | undefined = ctx.get?.("credentials")
-  const resolveApiKey = createCredentialResolver(credentials, process.env)
+  // #989: resolve the service lazily rather than capturing ctx.get() at apply
+  // time. In DSH 0.3 the credentials service can register after apply(); a
+  // captured undefined would lock the resolver to process.env for the whole
+  // process, which is the reported "key set in store but delphi-review says
+  // missing" symptom. The thunk is re-evaluated on every key lookup.
+  const resolveApiKey = createCredentialResolver(() => ctx.get?.("credentials"), process.env)
   ctx.tools.register(gateCheckTool(shell, dialect))
   ctx.tools.register(gatePrinciplesTool(shell, dialect))
   ctx.tools.register(gateArchTool(shell, dialect))

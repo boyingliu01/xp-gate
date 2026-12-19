@@ -14,7 +14,7 @@
 
 import { describe, it, expect } from "vitest"
 import { credentialRef, isCredentialRefName } from "@deepseek-ai/dsh-credentials"
-import { createCredentialResolver } from "./credentials.js"
+import { createCredentialResolver, type CredentialService } from "./credentials.js"
 
 describe("createCredentialResolver", () => {
   it("resolves through the real CredentialRef the DSH service expects", async () => {
@@ -89,5 +89,39 @@ describe("createCredentialResolver", () => {
     }
     const resolve = createCredentialResolver(credentials, {})
     await expect(resolve("WHALECLOUD_API_KEY")).resolves.toBeUndefined()
+  })
+
+  /**
+   * @test REQ-989
+   * @intent #989: the plugin captured `ctx.get("credentials")` ONCE at apply
+   *         time. If the service is not yet registered at that moment, the
+   *         resolver reads process.env forever — matching the DSH 0.3 symptom
+   *         where the store has the key but delphi-review reports it missing.
+   *         Resolve the service lazily, on every call, so a late registration
+   *         is picked up.
+   * @covers AC-989-01
+   */
+  it("AC-989-01: picks up a credential service registered after resolver creation", async () => {
+    let service: CredentialService | undefined
+    const resolve = createCredentialResolver(() => service, { WHALECLOUD_API_KEY: "env-key" })
+    // No service yet — a naive implementation would latch this state forever.
+    service = { resolve: async () => ({ value: "key-from-late-service" }) }
+    await expect(resolve("WHALECLOUD_API_KEY")).resolves.toBe("key-from-late-service")
+  })
+
+  /**
+   * @test REQ-989
+   * @intent Once a service has been found it is sticky: a later ctx.get()
+   *         returning undefined must NOT silently downgrade a mid-review key
+   *         lookup to process.env (#989 walkthrough AR-01). This avoids mixing
+   *         service-sourced and env-sourced credentials in one operation.
+   * @covers AC-989-02
+   */
+  it("AC-989-02: a found service is sticky and does not downgrade to env", async () => {
+    let service: CredentialService | undefined = { resolve: async () => ({ value: "key" }) }
+    const resolve = createCredentialResolver(() => service, { WHALECLOUD_API_KEY: "env-key" })
+    await expect(resolve("WHALECLOUD_API_KEY")).resolves.toBe("key")
+    service = undefined
+    await expect(resolve("WHALECLOUD_API_KEY")).resolves.toBe("key")
   })
 })
