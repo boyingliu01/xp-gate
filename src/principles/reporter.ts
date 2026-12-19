@@ -86,6 +86,8 @@ function getRuleDescription(ruleId: string): string {
     'arch.enum-naming': 'Enum must end with "Enum" or live in an enum/enums package (W02)',
     'arch.autowired-field': 'Application/Infrastructure forbids @Autowired field/setter injection (R09)',
     'arch.domain-injection': 'Domain forbids @Autowired/@Value injection (R18)',
+    'arch.domain-field-visibility': 'Domain field must be private (R13)',
+    'arch.domain-public-setter': 'Domain entity must not expose a public setter (R22)',
     'arch.dto-layering': 'DTO must not depend on a service or repository',
     'arch.domain-event': 'Domain event must not depend on the infrastructure layer',
     'arch.util-service': 'Utility depends on an application service'

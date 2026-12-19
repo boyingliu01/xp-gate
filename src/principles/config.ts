@@ -85,6 +85,8 @@ interface PrinciplesConfig {
       'enumNaming': RuleConfig;
       'autowiredField': RuleConfig;
       'domainInjection': RuleConfig;
+      'domainFieldVisibility': RuleConfig;
+      'domainPublicSetter': RuleConfig;
     };
   };
   output?: {
@@ -192,7 +194,10 @@ const DEFAULT_ARCH_RULES = {
   enumNaming: { enabled: true, severity: 'warning' },
   // ARCH-09 R09/R18 (#696): ERROR — field injection is a real defect.
   autowiredField: { enabled: true, severity: 'error' },
-  domainInjection: { enabled: true, severity: 'error' }
+  domainInjection: { enabled: true, severity: 'error' },
+  // ARCH-08 R13/R22 (#695): ERROR — Domain encapsulation violations.
+  domainFieldVisibility: { enabled: true, severity: 'error' },
+  domainPublicSetter: { enabled: true, severity: 'error' }
 } satisfies PrinciplesConfig['rules']['arch'];
 
 /**

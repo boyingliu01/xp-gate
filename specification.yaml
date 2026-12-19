@@ -11361,3 +11361,38 @@ specification:
         - id: AC-696-04
           criteria: Domain @Autowired 字段 -> arch.domain-injection 违规
           test_type: unit
+
+    # ============================================================
+    # REQ-695: ARCH-08 R13/R22 Domain 可见性规则（#695 第一部分）
+    # ============================================================
+    - id: REQ-695
+      description: Domain 字段必须 private、实体禁止 public setter，ERROR 级别（issue #695）
+      priority: low
+      acceptance_criteria:
+        - id: AC-695-01
+          criteria: domain public 字段 -> arch.domain-field-visibility 违规（error）
+          test_type: unit
+        - id: AC-695-02
+          criteria: private final / private static final 字段通过；protected/public 违规
+          test_type: unit
+        - id: AC-695-04
+          criteria: public void setStatus(String) -> arch.domain-public-setter 违规
+          test_type: unit
+        - id: AC-695-05
+          criteria: cancel(String) / getStatus() / private setStatus() 不误报
+          test_type: unit
+        - id: AC-695-09
+          criteria: 多字段同行 private int a, b 正确解析
+          test_type: unit
+        - id: AC-695-03
+          criteria: protected 字段 -> 违规（非 private）
+          test_type: unit
+        - id: AC-695-06
+          criteria: private void setStatus(String) 不误报（非 public）
+          test_type: unit
+        - id: AC-695-07
+          criteria: public String getStatus() getter 不误报
+          test_type: unit
+        - id: AC-695-08
+          criteria: private static final Logger 字段放行
+          test_type: unit
