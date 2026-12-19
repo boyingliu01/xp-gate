@@ -15,7 +15,9 @@
  * @covers AC-DSH-016-03
  */
 
+const path = require('node:path');
 const { SYSTEM_PROMPTS, REPO_TOOL_GUIDANCE, toolGuidance } = require('../delphi-prompts.cjs');
+const { runRepoTool } = require('../delphi-repo-tools.cjs');
 
 describe('席位 prompt 中的工具指引 (#REQ-DSH-016)', () => {
   it('指引点名三个工具，名字与 REPO_TOOLS 一致', () => {
@@ -56,5 +58,20 @@ describe('席位 prompt 中的工具指引 (#REQ-DSH-016)', () => {
 
   it('未知模式不注入，而不是默认注入', () => {
     expect(toolGuidance('something-else')).toBe('')
+  });
+});
+
+describe('read_file line range (batch 24)', () => {
+  it('AC-CCN-BATCH24: honours start_line/end_line and clamps to the file', () => {
+    const root = path.resolve(__dirname, '..', '..');
+    const call = (args) => ({ function: { name: 'read_file', arguments: JSON.stringify(args) } });
+    const whole = runRepoTool(call({ path: 'scripts/delphi-repo-tools.cjs' }), root);
+    const range = runRepoTool(call({ path: 'scripts/delphi-repo-tools.cjs', start_line: 2, end_line: 3 }), root);
+    // The 2-line range is a strict subset of the whole file.
+    expect(whole).toContain(range);
+    expect(range.split('\n')).toHaveLength(2);
+    // Clamping: an out-of-range end_line must be bounded to the file length.
+    const clamped = runRepoTool(call({ path: 'scripts/delphi-repo-tools.cjs', start_line: 1, end_line: 99999 }), root);
+    expect(clamped).toBe(whole);
   });
 });

@@ -99,6 +99,13 @@ function runRepoTool(call, root) {
   }
 }
 
+/** Resolve optional start_line/end_line into a bounded range. */
+function lineRange(args, lineCount) {
+  const start = Number.isInteger(args.start_line) ? Math.max(1, args.start_line) : 1;
+  const end = Number.isInteger(args.end_line) ? Math.min(lineCount, args.end_line) : lineCount;
+  return { start, end };
+}
+
 function toolReadFile(args, root) {
   const abs = resolveInRepo(root, args.path);
   if (!abs) return `error: ${args.path} is outside the repository`;
@@ -109,8 +116,7 @@ function toolReadFile(args, root) {
     return `error: cannot read ${args.path}: ${err.message}`;
   }
   const lines = text.split('\n');
-  const start = Number.isInteger(args.start_line) ? Math.max(1, args.start_line) : 1;
-  const end = Number.isInteger(args.end_line) ? Math.min(lines.length, args.end_line) : lines.length;
+  const { start, end } = lineRange(args, lines.length);
   if (end < start) return `error: end_line ${end} is before start_line ${start}`;
   return lines.slice(start - 1, end).join('\n');
 }
@@ -156,16 +162,19 @@ function toolListFiles(args, root) {
   return out.length > 0 ? out.join('\n') : 'no files';
 }
 
+/** Visit one directory entry: recurse into dirs, record files (skip excluded). */
+function walkEntry(root, dir, e, acc) {
+  if (SKIP_DIRS.has(e.name)) return;
+  const full = path.join(dir, e.name);
+  if (e.isDirectory()) walkRepoFiles(root, full, acc);
+  else if (e.isFile()) acc.push(path.relative(root, full).split(path.sep).join('/'));
+}
+
 /** Repo files the tools may touch, skipping vendored and generated trees. */
 function walkRepoFiles(root, dir = root, acc = []) {
   let entries;
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return acc; }
-  for (const e of entries) {
-    if (SKIP_DIRS.has(e.name)) continue;
-    const full = path.join(dir, e.name);
-    if (e.isDirectory()) walkRepoFiles(root, full, acc);
-    else if (e.isFile()) acc.push(path.relative(root, full).split(path.sep).join('/'));
-  }
+  for (const e of entries) walkEntry(root, dir, e, acc);
   return acc;
 }
 
