@@ -132,3 +132,14 @@ describe('baseline write guards (batch 37)', () => {
     expect(buildBaselineMap(functions)).toEqual({ 'a.ts::f': 7 });
   });
 });
+
+describe('baseline check helpers (batch 38)', () => {
+  it('AC-CCN-BATCH38: extractBaselineEntries unwraps {entries} and resolveThresholds defaults', () => {
+    const { extractBaselineEntries, resolveThresholds } = require(path.resolve(__dirname, '..', 'ccn-report.cjs'));
+    expect(extractBaselineEntries({ entries: { 'a::f': 3 } })).toEqual({ 'a::f': 3 });
+    expect(extractBaselineEntries({ 'a::f': 3 })).toEqual({ 'a::f': 3 });
+    expect(extractBaselineEntries(null)).toBeNull();
+    expect(resolveThresholds(() => undefined)).toEqual({ warnThreshold: 5, blockThreshold: 10 });
+    expect(resolveThresholds((f) => (f === '--warn' ? '4' : '12'))).toEqual({ warnThreshold: 4, blockThreshold: 12 });
+  });
+});
