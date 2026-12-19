@@ -86,3 +86,26 @@ describe('ratchetFindings guard (batch 34)', () => {
     expect(findings[1]).toMatch(/worse than recorded/);
   });
 });
+
+describe('ccn-csv-rows extraction (batch 35)', () => {
+  it('AC-CCN-BATCH35: collectCsvRows injects deps and skips header/skip lines', () => {
+    const { collectCsvRows } = require(path.resolve(__dirname, '..', 'ccn-csv-rows.cjs'));
+    const deps = {
+      classifyCsvLine: (line) => line.startsWith('#') ? 'header' : (line === '' ? 'skip' : 'row'),
+      parseCsvLine: (line) => line.split(','),
+      parseLongName: (f) => ({ name: f[2], lineNo: f[3], endNo: f[4] }),
+      verifyRowCcn: ({ ccn }) => ({ ccn, inflated: false }),
+      noteUnverifiedRow: () => {},
+      mergeDuplicateRow: () => false,
+    };
+    const functions = [];
+    const byRowKey = new Map();
+    const result = collectCsvRows({
+      csv: '# header\n\n1,7,myFunc,10,20\n1,3,small,30,40',
+      rel: 'a.ts', bucket: 'production', srcLines: [], functions, byRowKey, unverifiedRows: [], deps,
+    });
+    expect(result).toEqual({ dataRows: 2, sawHeader: true });
+    expect(functions).toHaveLength(2);
+    expect(functions[0]).toMatchObject({ name: 'myFunc', ccn: 7, bucket: 'production' });
+  });
+});
