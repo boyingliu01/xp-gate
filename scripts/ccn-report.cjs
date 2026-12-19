@@ -524,6 +524,21 @@ function mergeCollected(collected, { functions, byRowKey, unverifiedRows }) {
   }
 }
 
+function assertRootReadable(root, explicit) {
+  if (!explicit || isReadableDir(root)) return;
+  throw taggedError('ENOROOT', `scan root does not exist or is not a directory: ${root}`);
+}
+
+function assertFilesFound(root, explicit, files) {
+  if (!explicit || files.length > 0) return;
+  throw taggedError(
+    'ENOFILES',
+    `scan root contains no source files: ${root}\n` +
+      'A report over zero files says nothing about complexity. Check the path, ' +
+      'or drop --root to scan the current directory.'
+  );
+}
+
 async function run(options = {}) {
   const root = path.resolve(options.root || process.cwd());
   // "No evidence" must never look like "clean tree" (issue #737). A scan that
@@ -536,9 +551,7 @@ async function run(options = {}) {
   // and callers legitimately run this from a directory holding no sources (a
   // tools/ subdir, a CI step that only wants --check against a baseline).
   // Making that fatal would break every such caller, so it stays tolerant.
-  if (options.rootExplicit && !isReadableDir(root)) {
-    throw taggedError('ENOROOT', `scan root does not exist or is not a directory: ${root}`);
-  }
+  assertRootReadable(root, options.rootExplicit);
   // `resolveLizard()` returns both the command and the exact version it
   // measured. The version travels with the report so `--write-baseline` can
   // record it and `--check` can refuse to grade against a baseline written by a
@@ -547,14 +560,7 @@ async function run(options = {}) {
   const lizard = resolved.cmd;
   const lizardVersion = resolved.version ?? null;
   const files = findSourceFiles(root);
-  if (options.rootExplicit && files.length === 0) {
-    throw taggedError(
-      'ENOFILES',
-      `scan root contains no source files: ${root}\n` +
-        'A report over zero files says nothing about complexity. Check the path, ' +
-        'or drop --root to scan the current directory.'
-    );
-  }
+  assertFilesFound(root, options.rootExplicit, files);
   // Concurrency lives in scanFiles(), which carries the reasoning and the
   // measurement that justify it. The state below is created here and passed in,
   // so scanFiles never becomes the owner of what the caller reports.
@@ -972,7 +978,7 @@ async function main() {
 // shell ratchet's awk key derivation agrees with the writer's. Two independent
 // implementations of the same rule is the exact shape of the bug this sprint
 // fixed; making them comparable is what keeps them from drifting again.
-module.exports = { standingDebt, debtRiseFindings, run, measureFileArgs, bucketFor, gateTimingStats, findSourceFiles, findFunctionBody, ccnOfBody, verifyRowCcn, readSourceLines, ratchetFindings, baselineKey, countNames, runLizardOne, assertAnalyzerMatches, noteUnverifiedRow };
+module.exports = { standingDebt, debtRiseFindings, run, measureFileArgs, bucketFor, gateTimingStats, findSourceFiles, findFunctionBody, ccnOfBody, verifyRowCcn, readSourceLines, ratchetFindings, baselineKey, countNames, runLizardOne, assertAnalyzerMatches, noteUnverifiedRow, assertRootReadable, assertFilesFound };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);
