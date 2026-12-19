@@ -323,6 +323,33 @@ async function classifyHttpResponseLazy(response) {
 const MAX_TOOL_ROUNDS = 8;
 const GREP_MAX_HITS = 200;
 
+/** The first assistant message from a chat response, or null if absent. */
+function choiceMessage(data) {
+  return data?.choices?.[0]?.message ?? null;
+}
+
+/** Classify a thrown error from the tool-chat request. */
+function postChatFailure(err, timeoutMs) {
+  if (err instanceof Error && err.name === 'AbortError') {
+    return {
+      error: true,
+      retryable: true,
+      message: `Request timed out (${timeoutMs}ms). Raise --timeout-ms or the provider's timeout_ms.`,
+    };
+  }
+  return { ok: false, error: true, message: `Tool round failed: ${String(err)}` };
+}
+
+/** The resolved model id from a chat response, or empty when absent. */
+function resolvedModelOf(data) {
+  return typeof data.model === 'string' ? data.model.trim() : '';
+}
+
+/** Build the successful tool-chat result, carrying `content` for the verdict parser. */
+function buildChatResult(message, data) {
+  return { ok: true, message, content: message.content ?? '', resolved_model: resolvedModelOf(data) };
+}
+
 /**
  * One chat completion round, for the tool conversation.
  *
@@ -348,22 +375,14 @@ async function postChat(providerConfig, body, opts) {
     // written for single-shot completions, where empty content really is a failure.
     if (!response.ok) return await classifyHttpResponseLazy(response);
     const data = await response.json();
-    const message = data?.choices?.[0]?.message;
+    const message = choiceMessage(data);
     if (!message) return { error: true, message: 'No assistant message in the response.' };
-    const resolved = typeof data.model === 'string' ? data.model.trim() : '';
     // `content` alongside `message`: the retry path and the verdict parser were written for
     // the single-shot shape and read `.content`, so a tool round that returned only
     // `message` surfaced as "could not be parsed" even when the JSON was right there.
-    return { ok: true, message, content: message.content ?? '', resolved_model: resolved };
+    return buildChatResult(message, data);
   } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') {
-      return {
-        error: true,
-        retryable: true,
-        message: `Request timed out (${timeoutMs}ms). Raise --timeout-ms or the provider's timeout_ms.`,
-      };
-    }
-    return { ok: false, error: true, message: `Tool round failed: ${String(err)}` };
+    return postChatFailure(err, timeoutMs);
   } finally {
     clearTimeout(timeout);
   }

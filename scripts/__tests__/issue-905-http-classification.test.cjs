@@ -176,3 +176,31 @@ describe('converseWithTools tool loop (batch 26)', () => {
     }
   });
 });
+
+describe('postChat response shape (batch 27)', () => {
+  it('AC-CCN-BATCH27: carries the resolved model and content from a 2xx reply', async () => {
+    const original = globalThis.fetch;
+    delete require.cache[require.resolve(MODULE)];
+    globalThis.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        model: '  provider/model-x  ',
+        choices: [{ message: { role: 'assistant', content: '{"verdict":"APPROVED"}' } }],
+      }),
+    });
+    try {
+      const mod = require(MODULE);
+      const result = await mod.postChat(
+        { api_key: 'dummy' }, { messages: [] },
+        { url: 'https://example.invalid/x', timeoutMs: 5000 },
+      );
+      expect(result.ok).toBe(true);
+      expect(result.content).toBe('{"verdict":"APPROVED"}');
+      expect(result.resolved_model).toBe('provider/model-x'); // trimmed by resolvedModelOf
+    } finally {
+      globalThis.fetch = original;
+      delete require.cache[require.resolve(MODULE)];
+    }
+  });
+});
