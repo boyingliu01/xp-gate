@@ -83,6 +83,7 @@ function getRuleDescription(ruleId: string): string {
     'arch.service-method-count': 'Application Service has more than 30 methods (W06)',
     'arch.domain-business-method': 'Domain entity has no business method (W07)',
     'arch.value-object-final-fields': 'Value object (*Value/*VO) has a non-final field (W08/W09)',
+    'arch.enum-naming': 'Enum must end with "Enum" or live in an enum/enums package (W02)',
     'arch.dto-layering': 'DTO must not depend on a service or repository',
     'arch.domain-event': 'Domain event must not depend on the infrastructure layer',
     'arch.util-service': 'Utility depends on an application service'

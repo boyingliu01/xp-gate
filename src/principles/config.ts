@@ -82,6 +82,7 @@ interface PrinciplesConfig {
       'serviceMethodCount': RuleConfig;
       'domainBusinessMethod': RuleConfig;
       'valueObjectFinalFields': RuleConfig;
+      'enumNaming': RuleConfig;
     };
   };
   output?: {
@@ -184,7 +185,9 @@ const DEFAULT_ARCH_RULES = {
   // ARCH-10 W07 (#697): WARNING — record, never block (AC-697-11).
   domainBusinessMethod: { enabled: true, severity: 'warning' },
   // ARCH-10 W08/W09 (#697): WARNING — record, never block (AC-697-11).
-  valueObjectFinalFields: { enabled: true, severity: 'warning' }
+  valueObjectFinalFields: { enabled: true, severity: 'warning' },
+  // ARCH-10 W02 (#697): WARNING — record, never block (AC-697-11).
+  enumNaming: { enabled: true, severity: 'warning' }
 } satisfies PrinciplesConfig['rules']['arch'];
 
 /**

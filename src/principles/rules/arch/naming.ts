@@ -203,7 +203,7 @@ const APP_DOMAIN_PACKAGES = [['application'], ['domain']];
 function warningPreamble(
   file: string,
   ruleId: string,
-  configKey: 'handler' | 'manager' | 'processor' | 'serviceMethodCount' | 'domainBusinessMethod' | 'valueObjectFinalFields',
+  configKey: 'handler' | 'manager' | 'processor' | 'serviceMethodCount' | 'domainBusinessMethod' | 'valueObjectFinalFields' | 'enumNaming',
 ): { severity: Severity; skipped: Violation } | { severity: Severity; segments: string[] } {
   const severity: Severity = readSeverity(getActiveConfig().rules.arch, configKey, 'warning');
   const skipped = unrecognisedLayoutFinding(file, ruleId);
@@ -399,6 +399,39 @@ export const valueObjectFinalFieldsRule: Rule = {
   },
 };
 
+/**
+ * #697 ARCH-10 W02 — an enum class must end with `Enum` OR live in an
+ * `enum`/`enums` package. WARNING by design (AC-697-11). Reads the OPTIONAL
+ * `extractEnums()` capability; an adapter without it yields no finding
+ * (never fabricate an enum from a class name).
+ */
+const ENUM_NAMING_RULE_ID = 'arch.enum-naming';
+const ENUM_PACKAGES = [['enum'], ['enums']];
+
+const enumNamingRule: Rule = {
+  id: ENUM_NAMING_RULE_ID,
+  name: 'Enum Naming Rule (W02)',
+  threshold: 0,
+  severity: 'warning',
+  check: (file: string, adapter: unknown): Violation[] => {
+    const pre = warningPreamble(file, ENUM_NAMING_RULE_ID, 'enumNaming');
+    if ('skipped' in pre) return [pre.skipped];
+    const extract = (adapter as { extractEnums?: () => Array<{ name?: string; line?: number }> }).extractEnums;
+    if (typeof extract !== 'function') return [];
+    const inEnumPackage = ENUM_PACKAGES.some((wanted) => containsRun(pre.segments, wanted));
+    if (inEnumPackage) return [];
+    return extract.call(adapter)
+      .filter((e) => typeof e.name === 'string' && !e.name.endsWith('Enum'))
+      .map((e) => ({
+        file,
+        line: e.line ?? 1,
+        ruleId: ENUM_NAMING_RULE_ID,
+        message: `Enum "${e.name}" must end with "Enum" or live in an enum/enums package (W02)`,
+        severity: pre.severity,
+      }));
+  },
+};
+
 export const archNamingRules: Rule[] = [
   controllerNamingRule,
   serviceNamingRule,
@@ -409,4 +442,5 @@ export const archNamingRules: Rule[] = [
   serviceMethodCountRule,
   domainBusinessMethodRule,
   valueObjectFinalFieldsRule,
+  enumNamingRule,
 ];

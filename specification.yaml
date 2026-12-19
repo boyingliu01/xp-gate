@@ -11332,3 +11332,9 @@ specification:
         - id: AC-697-10
           criteria: MoneyValue/UserVO 有非 final 字段 -> arch.value-object-final-fields 告警（warning），全 final 通过
           test_type: unit
+        - id: AC-697-01
+          criteria: StatusColor 枚举（非 Enum 后缀、非 enum 包）-> arch.enum-naming 告警（warning）
+          test_type: unit
+        - id: AC-697-02
+          criteria: enums/Color.java 与 enum/Color.java 下枚举通过；ColorEnum 后缀通过；无 extractEnums 能力不误报
+          test_type: unit
