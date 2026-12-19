@@ -11323,3 +11323,12 @@ specification:
         - id: AC-697-07
           criteria: DTO 类 31 方法在 dto 包不告警（W06 仅 application/service），阈值 30 边界与缺 methodCount 不误报
           test_type: unit
+        - id: AC-697-08
+          criteria: domain 包只有 getter/setter 的实体 -> arch.domain-business-method 告警（warning）
+          test_type: unit
+        - id: AC-697-09
+          criteria: domain 包含业务方法（如 cancel）的实体通过；equals/hashCode/toString 不算业务方法
+          test_type: unit
+        - id: AC-697-10
+          criteria: MoneyValue/UserVO 有非 final 字段 -> arch.value-object-final-fields 告警（warning），全 final 通过
+          test_type: unit

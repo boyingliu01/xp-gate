@@ -80,6 +80,8 @@ interface PrinciplesConfig {
       'manager': RuleConfig;
       'processor': RuleConfig;
       'serviceMethodCount': RuleConfig;
+      'domainBusinessMethod': RuleConfig;
+      'valueObjectFinalFields': RuleConfig;
     };
   };
   output?: {
@@ -178,7 +180,11 @@ const DEFAULT_ARCH_RULES = {
   manager: { enabled: true, severity: 'warning' },
   processor: { enabled: true, severity: 'warning' },
   // ARCH-10 W06 (#697): WARNING — record, never block (AC-697-11).
-  serviceMethodCount: { enabled: true, severity: 'warning' }
+  serviceMethodCount: { enabled: true, severity: 'warning' },
+  // ARCH-10 W07 (#697): WARNING — record, never block (AC-697-11).
+  domainBusinessMethod: { enabled: true, severity: 'warning' },
+  // ARCH-10 W08/W09 (#697): WARNING — record, never block (AC-697-11).
+  valueObjectFinalFields: { enabled: true, severity: 'warning' }
 } satisfies PrinciplesConfig['rules']['arch'];
 
 /**
