@@ -1,0 +1,159 @@
+'use strict';
+/**
+ * Three-seat Delphi review orchestration (#796 AC-1/2/3).
+ *
+ * The single-seat runner (`delphi-external-review.cjs`) already calls one
+ * expert and emits one JSON verdict. This module is the missing ORCHESTRATOR:
+ * it loops seats × rounds, aggregates verdicts against the consensus threshold,
+ * checks resolved-model distinctness, and writes the two output artifacts.
+ *
+ * The pure functions (aggregateVerdicts, buildReviewReport) are importable
+ * without triggering main() (AC-6). The I/O is isolated in runDelphiReview with
+ * an injectable seat runner so tests never call a real model.
+ */
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+const {
+  parseReviewArgs,
+  validateConsensusStrict,
+  checkDistinctResolvedModels,
+  REVIEW_ROLES,
+} = require('./delphi-review-args.cjs');
+const { readConfig } = require('./delphi-config-read.cjs');
+
+const DEFAULT_WATCHDOG_MS = 120000;
+const RUNNER = path.join(__dirname, 'delphi-external-review.cjs');
+
+/**
+ * Aggregate seat verdicts into a consensus verdict (pure).
+ * A seat with an error / no verdict is NOT counted as APPROVED — it is an
+ * error vote (AC-2), which can only lower the approval ratio.
+ */
+function aggregateVerdicts(results, thresholdPercent) {
+  const list = Array.isArray(results) ? results : [];
+  const approved = list.filter(r => r && r.verdict === 'APPROVED' && !r.error).length;
+  const errors = list.filter(r => !r || r.error || !r.verdict).length;
+  const total = list.length;
+  const percent = total === 0 ? 0 : (approved / total) * 100;
+  return {
+    total,
+    approved,
+    errors,
+    percent,
+    threshold: thresholdPercent,
+    consensus: total > 0 && errors === 0 && percent >= thresholdPercent,
+  };
+}
+
+/** Build the human-readable report markdown (pure). */
+function buildReviewReport(subject, aggregate, results) {
+  const lines = [
+    '# Delphi Review Report',
+    '',
+    `Subject: ${subject}`,
+    `Consensus: ${aggregate.consensus ? 'REACHED' : 'NOT REACHED'}`,
+    `Approval: ${aggregate.approved}/${aggregate.total} (${aggregate.percent.toFixed(1)}%, threshold ${aggregate.threshold}%)`,
+    '',
+    '| Seat | Role | Verdict | Resolved model |',
+    '| --- | --- | --- | --- |',
+  ];
+  for (const r of (Array.isArray(results) ? results : [])) {
+    const role = r && r.expert_role ? r.expert_role : '?';
+    const verdict = r && r.error ? 'ERROR' : (r && r.verdict ? r.verdict : 'UNKNOWN');
+    const model = r && r.resolved_model ? r.resolved_model : 'unverified';
+    lines.push(`| ${r && r.expert_id ? r.expert_id : '?'} | ${role} | ${verdict} | ${model} |`);
+  }
+  lines.push('', '## Summaries', '');
+  for (const r of (Array.isArray(results) ? results : [])) {
+    if (r && r.summary) lines.push(`- **${r.expert_role || 'seat'}**: ${r.summary}`);
+  }
+  return lines.join('\n') + '\n';
+}
+
+/** Run one seat via the single-seat runner, with a watchdog timeout (AC-2). */
+function defaultRunSeat(role, round, args, timeoutMs, spawn = spawnSync) {
+  const flags = [
+    RUNNER,
+    '--expert', role,
+    '--round', String(round),
+    '--input', args.subject,
+    '--mode', args.mode,
+  ];
+  if (args.config) flags.push('--config', args.config);
+  if (args.profile) flags.push('--profile', args.profile);
+  const r = spawn(process.execPath, flags, {
+    encoding: 'utf8',
+    timeout: timeoutMs,
+  });
+  if (r.error || r.status === null) {
+    // Watchdog fired (or the process could not start) -> error vote, not a hang.
+    return { expert_role: role, expert_id: { architecture: 'A', technical: 'B', feasibility: 'C' }[role], error: true, verdict: null, message: r.error ? r.error.message : 'watchdog timeout' };
+  }
+  // FC-03: a nonzero exit is an error vote even when stdout holds valid JSON —
+  // a failed runner must never contribute an APPROVED vote to consensus.
+  if (r.status !== 0) {
+    return { expert_role: role, expert_id: { architecture: 'A', technical: 'B', feasibility: 'C' }[role], error: true, verdict: null, message: `seat exited ${r.status}` };
+  }
+  try {
+    return JSON.parse(r.stdout);
+  } catch {
+    return { expert_role: role, expert_id: { architecture: 'A', technical: 'B', feasibility: 'C' }[role], error: true, verdict: null, message: 'malformed seat output' };
+  }
+}
+
+/**
+ * Orchestrate a full review. `deps` allows tests to inject readConfig/runSeat.
+ * Returns {exitCode, ...} rather than calling process.exit (AC-6 testability).
+ */
+function runDelphiReview(argv, deps = {}) {
+  const parsed = parseReviewArgs(argv);
+  if (!parsed.ok) return { exitCode: 1, error: parsed.error, field: parsed.field };
+  const args = parsed.args;
+
+  const config = deps.readConfig ? deps.readConfig(args) : readConfig(args.config, args.profile);
+  const strict = validateConsensusStrict(config.consensus || {});
+  if (!strict.ok) return { exitCode: 1, error: strict.error, field: strict.field };
+
+  const timeoutMs = deps.timeoutMs || DEFAULT_WATCHDOG_MS;
+  const runSeat = deps.runSeat || defaultRunSeat;
+  const results = [];
+  for (let round = 1; round <= args.rounds; round += 1) {
+    // FC-02: distinctness is WITHIN a round's three seats, never across rounds
+    // (the same model legitimately appears in every round of a review).
+    const roundResults = [];
+    for (const role of REVIEW_ROLES) {
+      roundResults.push(runSeat(role, round, args, timeoutMs));
+      const distinct = checkDistinctResolvedModels(roundResults);
+      // AC-5: duplicate resolved_model is an integrity failure, no evidence.
+      if (!distinct.ok) return { exitCode: 1, error: distinct.error, results: results.concat(roundResults) };
+    }
+    results.push(...roundResults);
+  }
+
+  const aggregate = aggregateVerdicts(results, strict.value);
+  const report = buildReviewReport(args.subject, aggregate, results);
+
+  if (!deps.noWrite) {
+    const outDir = deps.outDir || process.cwd();
+    try {
+      fs.writeFileSync(path.join(outDir, 'delphi-reviewed.json'), JSON.stringify({ subject: args.subject, aggregate, results }, null, 2));
+      fs.writeFileSync(path.join(outDir, 'report.md'), report);
+    } catch (err) {
+      return { exitCode: 1, error: `failed to write review artifacts: ${err.message}`, aggregate };
+    }
+    // AC-3: --gate-mw + design mode must NOT write the walkthrough evidence.
+    // (The evidence file is written by the walkthrough tool, never by review.)
+  }
+
+  // AC-2 / AC-1: unreached consensus or any error vote -> exit 2.
+  return { exitCode: aggregate.consensus ? 0 : 2, aggregate, report, results };
+}
+
+module.exports = {
+  DEFAULT_WATCHDOG_MS,
+  aggregateVerdicts,
+  buildReviewReport,
+  defaultRunSeat,
+  runDelphiReview,
+};

@@ -11444,6 +11444,15 @@ specification:
       description: external-only 三席评审 CLI 的纯校验函数（参数/共识配置/模型互异），可不触发 main() 导入单测（issue #796）
       priority: medium
       acceptance_criteria:
+        - id: AC-796-01
+          criteria: 三席编排器按轮次调用三席并写出 delphi-reviewed.json 与 report.md；未达共识退出码 2
+          test_type: integration
+        - id: AC-796-02
+          criteria: 任一席看门狗超时按 error 计票并阻塞共识，不挂死
+          test_type: unit
+        - id: AC-796-03
+          criteria: --gate-mw + design 模式不写 walkthrough 证据文件，退出码与普通评审一致
+          test_type: unit
         - id: AC-796-04
           criteria: threshold_percent 非数字或不在 [90,100] 时校验失败并指出字段与合法区间
           test_type: unit

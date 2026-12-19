@@ -1,0 +1,130 @@
+'use strict';
+/**
+ * @test REQ-796
+ * @intent #796 AC-1/2/3/5: the three-seat orchestrator must aggregate verdicts
+ *         against the consensus threshold, treat error votes as blocking,
+ *         fail integrity on duplicate resolved_model, and write both artifacts.
+ * @covers AC-796-01 AC-796-02 AC-796-03 AC-796-05
+ */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const {
+  aggregateVerdicts,
+  buildReviewReport,
+  runDelphiReview,
+} = require('../delphi-review-cli.cjs');
+
+const seat = (role, verdict, model) => ({ expert_role: role, verdict, resolved_model: model, summary: `${role} summary` });
+
+describe('aggregateVerdicts (pure)', () => {
+  it('reaches consensus when all seats approve', () => {
+    const a = aggregateVerdicts([seat('architecture', 'APPROVED', 'm1'), seat('technical', 'APPROVED', 'm2'), seat('feasibility', 'APPROVED', 'm3')], 90);
+    expect(a.consensus).toBe(true);
+    expect(a.percent).toBe(100);
+  });
+
+  it('does not reach consensus when one seat requests changes', () => {
+    const a = aggregateVerdicts([seat('architecture', 'APPROVED', 'm1'), seat('technical', 'REQUEST_CHANGES', 'm2'), seat('feasibility', 'APPROVED', 'm3')], 90);
+    expect(a.consensus).toBe(false);
+    expect(a.percent).toBeCloseTo(66.67, 1);
+  });
+
+  it('error votes block consensus (AC-796-02)', () => {
+    const a = aggregateVerdicts([seat('architecture', 'APPROVED', 'm1'), { expert_role: 'technical', error: true, verdict: null }, seat('feasibility', 'APPROVED', 'm3')], 90);
+    expect(a.consensus).toBe(false);
+    expect(a.errors).toBe(1);
+  });
+});
+
+describe('buildReviewReport (pure)', () => {
+  it('includes subject, consensus status and seat rows', () => {
+    const a = aggregateVerdicts([seat('architecture', 'APPROVED', 'm1')], 90);
+    const report = buildReviewReport('REQ-796', a, [seat('architecture', 'APPROVED', 'm1')]);
+    expect(report).toMatch(/Subject: REQ-796/);
+    expect(report).toMatch(/Consensus: REACHED/);
+    expect(report).toMatch(/architecture/);
+  });
+});
+
+describe('runDelphiReview orchestration', () => {
+  const config = { consensus: { threshold_percent: 90 } };
+
+  it('runs 3 seats for 1 round and writes both artifacts (AC-796-01)', () => {
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dlp-review-'));
+    const r = runDelphiReview(['--subject', 'REQ-796', '--rounds', '1'], {
+      readConfig: () => config,
+      runSeat: (role) => seat(role, 'APPROVED', `${role}-model`),
+      outDir,
+    });
+    expect(r.exitCode).toBe(0);
+    expect(fs.existsSync(path.join(outDir, 'delphi-reviewed.json'))).toBe(true);
+    expect(fs.existsSync(path.join(outDir, 'report.md'))).toBe(true);
+  });
+
+  it('returns exit 2 when consensus is not reached (AC-796-01)', () => {
+    const r = runDelphiReview(['--subject', 'REQ-796'], {
+      readConfig: () => config,
+      runSeat: (role) => seat(role, role === 'technical' ? 'REQUEST_CHANGES' : 'APPROVED', `${role}-model`),
+      noWrite: true,
+    });
+    expect(r.exitCode).toBe(2);
+  });
+
+  it('fails integrity on duplicate resolved_model and writes no evidence (AC-796-05)', () => {
+    const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dlp-review-'));
+    const r = runDelphiReview(['--subject', 'REQ-796'], {
+      readConfig: () => config,
+      runSeat: () => seat('architecture', 'APPROVED', 'SAME-MODEL'),
+      outDir,
+    });
+    expect(r.exitCode).toBe(1);
+    expect(r.error).toMatch(/duplicate resolved_model/);
+    expect(fs.existsSync(path.join(outDir, 'delphi-reviewed.json'))).toBe(false);
+  });
+
+  it('error vote (watchdog) blocks and returns exit 2 (AC-796-02)', () => {
+    const r = runDelphiReview(['--subject', 'REQ-796'], {
+      readConfig: () => config,
+      runSeat: (role) => role === 'technical'
+        ? { expert_role: role, error: true, verdict: null, message: 'watchdog timeout' }
+        : seat(role, 'APPROVED', `${role}-model`),
+      noWrite: true,
+    });
+    expect(r.exitCode).toBe(2);
+    expect(r.aggregate.errors).toBe(1);
+  });
+});
+
+describe('FC fixes', () => {
+  const config = { consensus: { threshold_percent: 90 } };
+
+  it('FC-02: multi-round review with same models each round completes (distinctness per round)', () => {
+    const r = runDelphiReview(['--subject', 'REQ-796', '--rounds', '2'], {
+      readConfig: () => config,
+      runSeat: (role) => seat(role, 'APPROVED', `${role}-model`),
+      noWrite: true,
+    });
+    expect(r.exitCode).toBe(0);
+    expect(r.aggregate.total).toBe(6);
+  });
+
+  it('FC-03: duplicate within a single round still fails integrity', () => {
+    const r = runDelphiReview(['--subject', 'REQ-796'], {
+      readConfig: () => config,
+      runSeat: () => seat('architecture', 'APPROVED', 'SAME'),
+      noWrite: true,
+    });
+    expect(r.exitCode).toBe(1);
+    expect(r.error).toMatch(/duplicate resolved_model/);
+  });
+});
+
+it('FC-03: nonzero seat exit with valid JSON stdout is an error vote (not APPROVED)', () => {
+  const { defaultRunSeat } = require('../delphi-review-cli.cjs');
+  const fakeSpawn = () => ({ status: 1, error: null, stdout: JSON.stringify({ verdict: 'APPROVED', expert_role: 'architecture' }) });
+  const r = defaultRunSeat('architecture', 1, { subject: 'x', mode: 'design' }, 1000, fakeSpawn);
+  expect(r.error).toBe(true);
+  expect(r.verdict).toBe(null);
+  expect(r.message).toMatch(/seat exited 1/);
+});

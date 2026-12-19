@@ -4,6 +4,7 @@
 const path = require('path');
 const { init } = require('../lib/init.js');
 const { delphiSetup } = require('../lib/delphi-setup.js');
+const { runDelphiReview } = require('../scripts/delphi-review-cli.cjs');
 const { installSkill } = require('../lib/install-skill.js');
 const { updateSkill } = require('../lib/update-skill.js');
 const { uninstallSkill } = require('../lib/uninstall-skill.js');
@@ -243,6 +244,20 @@ const COMMANDS = {
     description: 'Rebind the three Qoder Delphi expert agents to distinct built-in models (#414)',
     run: subargs => delphiSetup(subargs).then(code => process.exit(code)),
     usage: 'xp-gate delphi-setup --model architecture=<id> --model technical=<id> --model feasibility=<id> [--global|--local --project <dir>]'
+  },
+  'delphi': {
+    description: 'Delphi subcommands (#796): delphi review --subject <file> [--rounds 1-5] [--mode design|code-walkthrough|requirements] [--gate-mw]',
+    run: subargs => {
+      if (subargs[0] !== 'review') {
+        console.error('Usage: xp-gate delphi review --subject <file> [--rounds 1-5] [--mode design|code-walkthrough|requirements] [--gate-mw]');
+        process.exit(1);
+        return;
+      }
+      const result = runDelphiReview(subargs.slice(1));
+      if (result.error) console.error(`[delphi-review] ERROR: ${result.error}`);
+      process.exit(result.exitCode);
+    },
+    usage: 'xp-gate delphi review --subject <file> [--rounds 1-5] [--mode design|code-walkthrough|requirements] [--gate-mw]'
   },
   'install-skill': {
     description: 'Install a xp-gate skill from the package bundle',
