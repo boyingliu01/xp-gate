@@ -56,6 +56,16 @@ function requireNotTruncated({ err, relPath }) {
   throw new Error(`lizard was killed while measuring ${relPath} (${err.signal || err.code || 'timeout'}); output is truncated`);
 }
 
+/** Whether the baseline is an object we can read entries from. */
+function isBaselineObject(baseline) {
+  return baseline && typeof baseline === 'object';
+}
+
+/** A report row that can hold a baseline entry: a parsed production function. */
+function isLiveRow(f) {
+  return f && f.bucket === 'production' && f.name !== '(no parsable output)';
+}
+
 /**
  * Baseline entries that no longer describe any function (#727).
  *
@@ -82,10 +92,10 @@ function requireNotTruncated({ err, relPath }) {
  * @returns {Array<{key: string, recorded: number}>}
  */
 function staleBaselineEntries(functions, baseline, keyOf, counts) {
-  if (!baseline || typeof baseline !== 'object') return [];
+  if (!isBaselineObject(baseline)) return [];
   const live = new Set();
   for (const f of functions || []) {
-    if (!f || f.bucket !== 'production' || f.name === '(no parsable output)') continue;
+    if (!isLiveRow(f)) continue;
     live.add(keyOf(f, counts));
   }
   return Object.entries(baseline)
