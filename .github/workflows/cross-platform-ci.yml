@@ -214,7 +214,11 @@ jobs:
       # otherwise npm pack fails before it ever prints a size.
       - name: Build the dsh plugin bundle
         run: |
-          (cd plugins/dsh && npm install --no-audit --no-fund && npm run build)
+          # #990: `npm run build` uses tsconfig.build.json, which EXCLUDES
+          # *.test.ts. Five type errors in delphi-ledger.test.ts shipped for
+          # weeks because nothing ran `npm run check` (tsconfig.json, includes
+          # tests). Run both: build produces lib/, check validates the tests.
+          (cd plugins/dsh && npm install --no-audit --no-fund && npm run build && npm run check)
 
       - name: Verify tarball size < 5MB
         working-directory: src/npm-package
@@ -336,7 +340,11 @@ jobs:
       # bundle whose "./dsh" export would not resolve, but CI has to build first.
       - name: Build the dsh plugin bundle
         run: |
-          (cd plugins/dsh && npm install --no-audit --no-fund && npm run build)
+          # #990: `npm run build` uses tsconfig.build.json, which EXCLUDES
+          # *.test.ts. Five type errors in delphi-ledger.test.ts shipped for
+          # weeks because nothing ran `npm run check` (tsconfig.json, includes
+          # tests). Run both: build produces lib/, check validates the tests.
+          (cd plugins/dsh && npm install --no-audit --no-fund && npm run build && npm run check)
 
       # P1-E: EVERY tree this job checks is now generated and gitignored, so a fresh
       # checkout does not contain any of them. This step is what makes the parity

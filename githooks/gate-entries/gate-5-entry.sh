@@ -7,6 +7,11 @@ _xp_pl="${BASH_SOURCE[0]%/*}/../lib/project-lang.sh"
 if [ -f "$_xp_pl" ]; then . "$_xp_pl"; fi
 unset _xp_pl
 
+# #608: exception registry validation for the escape valve.
+_xp_ev="${BASH_SOURCE[0]%/*}/../lib/exception-validator.sh"
+if [ -f "$_xp_ev" ]; then . "$_xp_ev"; fi
+unset _xp_ev
+
 # --- shellcheck suppressions for this file, see the note below ---
 # shellcheck disable=SC2001,SC2034,SC2086,SC2126,SC2140
 
@@ -564,11 +569,37 @@ else
     CURRENT_BRANCH=$(printf '%s' "$CURRENT_BRANCH" | tr -d '\r\n'); [ -n "$CURRENT_BRANCH" ] || CURRENT_BRANCH="HEAD"
     if [ "$CURRENT_BRANCH" != "main" ] && [ "$CURRENT_BRANCH" != "master" ]; then
       REASON="${SKIP_GATE_5A_BLOCK_REASON:-not specified}"
+      # #608: an escape valve must be registered. SKIP_GATE_5A_BLOCK_EXCEPTION
+      # names an exception in .xp-gate/exceptions.yaml; a missing/invalid id
+      # blocks the valve instead of letting it become a permanent backdoor.
+      EXCEPTION_ID="${SKIP_GATE_5A_BLOCK_EXCEPTION:-}"
+      if [ -n "$EXCEPTION_ID" ]; then
+        # #608 review AR-02: fail CLOSED on every non-zero result. Exit 2
+        # ("no validator available") is distinct from 1 ("invalid/expired")
+        # because the operator action differs (install/enable xp-gate vs.
+        # fix the registry), but both BLOCK the escape valve.
+        VALIDATION_RC=2
+        if declare -F xp_gate_exception_valid >/dev/null 2>&1; then
+          xp_gate_exception_valid "$EXCEPTION_ID" . >/dev/null 2>&1
+          VALIDATION_RC=$?
+        fi
+        if [ "$VALIDATION_RC" -ne 0 ]; then
+          if [ "$VALIDATION_RC" -eq 2 ]; then
+            echo "❌ ESCAPE VALVE BLOCKED: cannot validate exception '$EXCEPTION_ID' — xp-gate CLI unavailable."
+            echo "   Install/enable xp-gate so the registry can be checked, then retry."
+          else
+          echo "❌ ESCAPE VALVE BLOCKED: exception '$EXCEPTION_ID' is not registered or is expired."
+          echo "   Register it in .xp-gate/exceptions.yaml (see 'xp-gate exceptions')."
+          fi
+          return 1
+        fi
+      fi
       mkdir -p .xp-gate/reports
       # Escape special characters in REASON for valid JSON
       ESCAPED_REASON=$(printf '%s' "$REASON" | sed 's/\\/\\\\/g; s/"/\\"/g')
       ESCAPED_USER=$(printf '%s' "$(git config user.name)" | sed 's/\\/\\\\/g; s/"/\\"/g')
-      echo "{\"timestamp\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"branch\":\"$CURRENT_BRANCH\",\"user\":\"$ESCAPED_USER\",\"reason\":\"$ESCAPED_REASON\",\"gate\":\"5a-block\"}" >> .xp-gate/reports/escape-valve-log.json
+      ESCAPED_EXCEPTION=$(printf '%s' "$EXCEPTION_ID" | sed 's/\\/\\\\/g; s/"/\\"/g')
+      echo "{\"timestamp\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"branch\":\"$CURRENT_BRANCH\",\"user\":\"$ESCAPED_USER\",\"reason\":\"$ESCAPED_REASON\",\"exception_id\":\"$ESCAPED_EXCEPTION\",\"gate\":\"5a-block\"}" >> .xp-gate/reports/escape-valve-log.json
       echo "⚠️  ESCAPE VALVE: SKIP_GATE_5A_BLOCK=1 on branch $CURRENT_BRANCH (reason: $REASON)"
       echo "   ⚠️  Post-mortem issue required within 24h"
       SKIP_5A_BLOCK=true
@@ -1718,25 +1749,38 @@ else
             DIFF_COV_RANGES=$(mktemp 2>/dev/null || echo "${TMPDIR:-/tmp}/diffcov-$$")
             DIFF_COV_LINE_T=$(diff_coverage_threshold diff_coverage_lines 90)
             DIFF_COV_BRANCH_T=$(diff_coverage_threshold diff_coverage_branches 85)
+            # #606 §10.2: high-risk (critical-path) files use stricter changed-line
+            # thresholds. Reuse Gate M's .mutation-critical-paths as the single
+            # source of truth; the higher thresholds are configurable in the profile.
+            local CRITICAL_LINE_T CRITICAL_BRANCH_T CRITICAL_PATHS_FILE
+            CRITICAL_LINE_T=$(diff_coverage_threshold diff_coverage_critical_lines 95)
+            CRITICAL_BRANCH_T=$(diff_coverage_threshold diff_coverage_critical_branches 90)
+            CRITICAL_PATHS_FILE=".mutation-critical-paths"
+            [ -f "$CRITICAL_PATHS_FILE" ] || CRITICAL_PATHS_FILE=""
             # Per-tree contract: `<path> <start> <end>` for every changed file. The
             # per-file `staged_added_line_ranges` is a different function in a
             # different library -- see #971 for what happened when they shared a name.
             diff_coverage_added_ranges > "$DIFF_COV_RANGES" 2>/dev/null || true
             if [ -s "$DIFF_COV_RANGES" ]; then
               DIFF_COV_OUT=$(compute_diff_coverage coverage/coverage-final.json \
-                "$DIFF_COV_RANGES" "$DIFF_COV_LINE_T" "$DIFF_COV_BRANCH_T" 2>&1)
+                "$DIFF_COV_RANGES" "$DIFF_COV_LINE_T" "$DIFF_COV_BRANCH_T" \
+                "$CRITICAL_LINE_T" "$CRITICAL_BRANCH_T" "$CRITICAL_PATHS_FILE" 2>&1)
               DIFF_COV_RC=$?
               DIFF_COV_RESULT=$(printf '%s\n' "$DIFF_COV_OUT" | grep '^RESULT ' | head -1)
               DIFF_COV_BRANCH=$(printf '%s\n' "$DIFF_COV_OUT" | grep '^BRANCH ' | head -1)
               if [ "$DIFF_COV_RC" -eq 0 ]; then
                 echo "Changed-line coverage: ${DIFF_COV_RESULT#RESULT }% ✅ (lines, ≥ ${DIFF_COV_LINE_T}%)"
+                # #606: show which files were graded as high-risk and their thresholds.
+                printf '%s\n' "$DIFF_COV_OUT" | grep '^CRITICAL ' | sed 's/^CRITICAL /     high-risk (critical path): /'
+                printf '%s\n' "$DIFF_COV_OUT" | grep '^THRESHOLD ' | sed 's/^THRESHOLD /     threshold /'
                 if printf '%s\n' "$DIFF_COV_OUT" | grep -q '^NA '; then
                   printf '%s\n' "$DIFF_COV_OUT" | grep '^NA ' | sed 's/^NA /     n\/a (no executable statements): /'
                 fi
               elif [ "$DIFF_COV_RC" -eq 1 ]; then
-                echo "❌ BLOCKED - Changed-line coverage below threshold (指南 §10.1)."
+                echo "❌ BLOCKED - Changed-line coverage below threshold (指南 §10.1/§10.2)."
                 echo "   Lines: ${DIFF_COV_RESULT#RESULT } (need ≥ ${DIFF_COV_LINE_T}%)"
                 echo "   Branches: ${DIFF_COV_BRANCH#BRANCH } (need ≥ ${DIFF_COV_BRANCH_T}%)"
+                printf '%s\n' "$DIFF_COV_OUT" | grep '^BELOW_THRESHOLD ' | sed 's/^BELOW_THRESHOLD /   below risk-tier threshold: /'
                 printf '%s\n' "$DIFF_COV_OUT" | grep '^UNCOVERED ' | sed 's/^UNCOVERED /   untested changed lines: /'
                 printf '%s\n' "$DIFF_COV_OUT" | grep '^MISSING ' | sed 's/^MISSING /   no coverage data for: /'
                 echo "   Add tests for the lines listed above, or set diff_coverage_lines in"
@@ -1749,6 +1793,33 @@ else
                 # case where coverage-final.json itself is unreadable.)
                 echo "⚠️  Changed-line coverage could not be measured (coverage-final.json unreadable)."
                 echo "   See: $(printf '%s\n' "$DIFF_COV_OUT" | grep '^ERROR ' | head -1)"
+              fi
+
+              # #606 §10.2 part 3: a low-risk file may use a lower threshold, but the
+              # module OVERALL coverage must not decline from a frozen baseline.
+              # A missing baseline is a no-op (backward compatible); a present one
+              # that regresses BLOCKS. Fail-closed on unreadable coverage JSON.
+              if [ -f ".coverage-baseline.json" ] \
+                 && declare -f compute_module_coverage_decline >/dev/null 2>&1; then
+                MOD_COV_OUT=$(compute_module_coverage_decline coverage/coverage-final.json \
+                  "$DIFF_COV_RANGES" ".coverage-baseline.json" 2>&1)
+                MOD_COV_RC=$?
+                if [ "$MOD_COV_RC" -eq 1 ]; then
+                  echo "❌ BLOCKED - module coverage declined below frozen baseline (指南 §10.2)."
+                  printf '%s\n' "$MOD_COV_OUT" | grep '^DECLINE ' \
+                    | sed 's/^DECLINE /   module /'
+                  echo "   Raise coverage back to the baseline or update .coverage-baseline.json deliberately."
+                  rm -f "$DIFF_COV_RANGES"
+                  return 1
+                elif [ "$MOD_COV_RC" -ne 0 ]; then
+                  # Any nonzero status is fail-closed: 2 is our "unmeasurable"
+                  # signal, but 126/127 (node missing/unexecutable) or a crash
+                  # must ALSO block — otherwise a broken checker silently passes.
+                  echo "⚠️  Module coverage could not be measured (checker rc=$MOD_COV_RC, fail-closed)."
+                  printf '%s\n' "$MOD_COV_OUT" | grep '^ERROR ' | sed 's/^ERROR /   /'
+                  rm -f "$DIFF_COV_RANGES"
+                  return 1
+                fi
               fi
             fi
             rm -f "$DIFF_COV_RANGES"
@@ -2698,5 +2769,3 @@ _gate5_go_coverage_arm() {
 
 
 # Called by pre-commit's ordered driver.
-
-

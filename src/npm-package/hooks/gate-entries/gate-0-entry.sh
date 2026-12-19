@@ -755,43 +755,58 @@ if [ -z "$PROJECT_LANGS" ] && [ -z "$_CONFIG_LANGS" ]; then
   PROJECT_LANGS="${PROJECT_LANGS# }"
 
   # ---- Fallback: manifest-based detection when no extension matches ----
+  # #730: a multi-manifest project (package.json + pyproject.toml + go.mod)
+  # must register ALL its languages, not collapse to the first. Each manifest
+  # check is independent and appends uniquely.
   if [ -z "$PROJECT_LANGS" ]; then
+    _add_manifest_lang() {
+      case " $PROJECT_LANGS " in
+        *" $1 "*) : ;;
+        *) PROJECT_LANGS="${PROJECT_LANGS:+$PROJECT_LANGS }$1" ;;
+      esac
+    }
     if [ -f "package.json" ]; then
       HAS_RN=$(grep -q "react-native" package.json 2>/dev/null && echo "yes" || echo "no")
       HAS_IOS=$([ -d "ios" ] && echo "yes" || echo "no")
       HAS_ANDROID=$([ -d "android" ] && echo "yes" || echo "no")
       if [ "$HAS_RN" = "yes" ] || { [ "$HAS_IOS" = "yes" ] && [ "$HAS_ANDROID" = "yes" ]; }; then
-        PROJECT_LANGS="react-native"
+        _add_manifest_lang "react-native"
       else
-        PROJECT_LANGS="typescript"
+        _add_manifest_lang "typescript"
       fi
-    elif [ -f "pyproject.toml" ] || [ -f "setup.py" ] || [ -f "requirements.txt" ]; then
-      PROJECT_LANGS="python"
-    elif [ -f "go.mod" ]; then
-      PROJECT_LANGS="go"
-    elif [ -f "pubspec.yaml" ]; then
+    fi
+    if [ -f "pyproject.toml" ] || [ -f "setup.py" ] || [ -f "requirements.txt" ]; then
+      _add_manifest_lang "python"
+    fi
+    if [ -f "go.mod" ]; then
+      _add_manifest_lang "go"
+    fi
+    if [ -f "pubspec.yaml" ]; then
       if grep -q "flutter:" pubspec.yaml 2>/dev/null || [ -f ".metadata" ]; then
-        PROJECT_LANGS="flutter"
+        _add_manifest_lang "flutter"
       else
-        PROJECT_LANGS="dart"
+        _add_manifest_lang "dart"
       fi
-    elif [ -f "pom.xml" ] || [ -f "build.gradle" ] || [ -f "build.gradle.kts" ]; then
+    fi
+    if [ -f "pom.xml" ] || [ -f "build.gradle" ] || [ -f "build.gradle.kts" ]; then
       KOTLIN_FILES=$(find . -name "*.kt" -not -path "./.git/*" -not -path "*/node_modules/*" 2>/dev/null | wc -l)
       if [ "$KOTLIN_FILES" -gt 0 ]; then
-        PROJECT_LANGS="kotlin"
+        _add_manifest_lang "kotlin"
       else
-        PROJECT_LANGS="java"
+        _add_manifest_lang "java"
       fi
-    elif [ -f "CMakeLists.txt" ] || [ -f "Makefile" ]; then
+    fi
+    if [ -f "CMakeLists.txt" ] || [ -f "Makefile" ]; then
       CPP_FILES=$(find . -maxdepth 2 \( -name "*.cpp" -o -name "*.cxx" -o -name "*.cc" \) -not -path "./.git/*" -not -path "*/node_modules/*" 2>/dev/null | head -1)
       OBJC_FILES=$(find . -maxdepth 2 \( -name "*.m" -o -name "*.mm" \) -not -path "./.git/*" -not -path "*/node_modules/*" 2>/dev/null | head -1)
       if [ -n "$CPP_FILES" ]; then
-        PROJECT_LANGS="cpp"
+        _add_manifest_lang "cpp"
       elif [ -n "$OBJC_FILES" ]; then
-        PROJECT_LANGS="objectivec"
+        _add_manifest_lang "objectivec"
       fi
-    elif [ -n "$(find . -maxdepth 2 -name "*.ps1" -not -path "./.git/*" -not -path "*/node_modules/*" 2>/dev/null | head -1)" ]; then
-      PROJECT_LANGS="powershell"
+    fi
+    if [ -n "$(find . -maxdepth 2 -name "*.ps1" -not -path "./.git/*" -not -path "*/node_modules/*" 2>/dev/null | head -1)" ]; then
+      _add_manifest_lang "powershell"
     fi
   fi
 

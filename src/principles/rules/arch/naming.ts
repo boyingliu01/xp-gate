@@ -181,8 +181,266 @@ export const repositoryNamingRule: Rule = buildNamingRule({
   configKey: 'repository',
 });
 
+/**
+ * #697 ARCH-10 W03/W04/W05 — forbidden suffixes in the Application/Domain layers.
+ *
+ * Unlike R10-R12 (a class MUST end with a suffix), these rules forbid a suffix
+ * in a package scope. All three are WARNING by default (AC-697-11): they record
+ * but do not block, matching the source document's guidance level.
+ */
+const HANDLER_RULE_ID = 'arch.handler-suffix';
+const MANAGER_RULE_ID = 'arch.manager-suffix';
+const PROCESSOR_RULE_ID = 'arch.processor-suffix';
+/** The two layers W03-W05 apply to. */
+const APP_DOMAIN_PACKAGES = [['application'], ['domain']];
+
+/**
+ * Shared preamble for the #697 warning rules: read severity, emit the
+ * unrecognised-layout diagnostic, and (optionally) check package scope.
+ * Returns null when the rule should proceed (caller has severity + segments).
+ * Factored out so the W03-W09 rules don't drift on this boilerplate (#697).
+ */
+function warningPreamble(
+  file: string,
+  ruleId: string,
+  configKey: 'handler' | 'manager' | 'processor' | 'serviceMethodCount' | 'domainBusinessMethod' | 'valueObjectFinalFields' | 'enumNaming',
+): { severity: Severity; skipped: Violation } | { severity: Severity; segments: string[] } {
+  const severity: Severity = readSeverity(getActiveConfig().rules.arch, configKey, 'warning');
+  const skipped = unrecognisedLayoutFinding(file, ruleId);
+  if (skipped) return { severity, skipped };
+  return { severity, segments: extractPackageSegments(file) };
+}
+
+/** The classes an adapter reports, or [] when it cannot. */
+function classesOf(adapter: unknown): unknown[] {
+  return (adapter as { extractClasses?: () => unknown[] }).extractClasses?.() ?? [];
+}
+
+function buildForbiddenSuffixRule(options: {
+  id: string;
+  name: string;
+  suffix: string;
+  configKey: 'handler' | 'manager' | 'processor';
+}): Rule {
+  return {
+    id: options.id,
+    name: options.name,
+    threshold: 0,
+    severity: 'warning',
+    check: (file: string, adapter: unknown): Violation[] => {
+      const pre = warningPreamble(file, options.id, options.configKey);
+      if ('skipped' in pre) return [pre.skipped];
+      if (!APP_DOMAIN_PACKAGES.some((wanted) => containsRun(pre.segments, wanted))) return [];
+      return classNamesOf(adapter)
+        .filter((cls) => cls.name.endsWith(options.suffix))
+        .map((cls) => ({
+          file,
+          line: cls.line ?? 1,
+          ruleId: options.id,
+          message:
+            `Class "${cls.name}" in application/domain must not end with ` +
+            `"${options.suffix}" (ARCH-10 ${options.name})`,
+          severity: pre.severity,
+        }));
+    },
+  };
+}
+
+/** W03 — Application/Domain classes must not end with `Handler`. */
+export const handlerSuffixRule: Rule = buildForbiddenSuffixRule({
+  id: HANDLER_RULE_ID,
+  name: 'Handler Suffix Rule (W03)',
+  suffix: 'Handler',
+  configKey: 'handler',
+});
+
+/** W04 — Application/Domain classes must not end with `Manager`. */
+export const managerSuffixRule: Rule = buildForbiddenSuffixRule({
+  id: MANAGER_RULE_ID,
+  name: 'Manager Suffix Rule (W04)',
+  suffix: 'Manager',
+  configKey: 'manager',
+});
+
+/** W05 — Application/Domain classes must not end with `Processor`. */
+export const processorSuffixRule: Rule = buildForbiddenSuffixRule({
+  id: PROCESSOR_RULE_ID,
+  name: 'Processor Suffix Rule (W05)',
+  suffix: 'Processor',
+  configKey: 'processor',
+});
+
+/**
+ * #697 ARCH-10 W06 — Application Service method count ≤ 30.
+ *
+ * Distinct from clean-code.god-class (same 30 limit but ANY class, no package
+ * scope): W06 applies ONLY to application/service, so a 31-method DTO elsewhere
+ * is not W06's concern. WARNING by design (AC-697-11).
+ */
+const SERVICE_METHOD_COUNT_RULE_ID = 'arch.service-method-count';
+const SERVICE_METHOD_LIMIT = 30;
+
+export const serviceMethodCountRule: Rule = {
+  id: SERVICE_METHOD_COUNT_RULE_ID,
+  name: 'Application Service Method Count Rule (W06)',
+  threshold: SERVICE_METHOD_LIMIT,
+  severity: 'warning',
+  check: (file: string, adapter: unknown): Violation[] => {
+    const pre = warningPreamble(file, SERVICE_METHOD_COUNT_RULE_ID, 'serviceMethodCount');
+    if ('skipped' in pre) return [pre.skipped];
+    if (!containsRun(pre.segments, SERVICE_PACKAGE)) return [];
+    return classesOf(adapter)
+      .filter((cls) => {
+        const c = cls as { methodCount?: number };
+        return Number.isFinite(c.methodCount) && (c.methodCount as number) > SERVICE_METHOD_LIMIT;
+      })
+      .map((cls) => {
+        const c = cls as { name?: string; line?: number; methodCount: number };
+        return {
+          file,
+          line: c.line ?? 1,
+          ruleId: SERVICE_METHOD_COUNT_RULE_ID,
+          message: `Application Service "${c.name}" has ${c.methodCount} methods (> ${SERVICE_METHOD_LIMIT}, W06)`,
+          severity: pre.severity,
+        };
+      });
+  },
+};
+
+/**
+ * #697 ARCH-10 W07 — a Domain Model entity must have at least one business
+ * method (not a getter/setter/equals/hashCode/toString). Domain package only.
+ * WARNING by design (AC-697-11).
+ */
+const DOMAIN_BUSINESS_METHOD_RULE_ID = 'arch.domain-business-method';
+/** Methods that do not count as business behaviour. */
+const NON_BUSINESS_METHODS = new Set(['equals', 'hashCode', 'toString']);
+
+/** Whether a method name is a getter/setter or an Object method. */
+function isBusinessMethod(name: string): boolean {
+  if (NON_BUSINESS_METHODS.has(name)) return false;
+  if (/^get[A-Z]/.test(name) || /^set[A-Z]/.test(name) || /^is[A-Z]/.test(name)) return false;
+  return true;
+}
+
+export const domainBusinessMethodRule: Rule = {
+  id: DOMAIN_BUSINESS_METHOD_RULE_ID,
+  name: 'Domain Business Method Rule (W07)',
+  threshold: 0,
+  severity: 'warning',
+  check: (file: string, adapter: unknown): Violation[] => {
+    const pre = warningPreamble(file, DOMAIN_BUSINESS_METHOD_RULE_ID, 'domainBusinessMethod');
+    if ('skipped' in pre) return [pre.skipped];
+    if (!containsRun(pre.segments, ['domain'])) return [];
+    return classesOf(adapter)
+      .filter((cls) => {
+        const c = cls as { methods?: string[] };
+        // Missing methods => cannot judge => no finding (do not fabricate).
+        return Array.isArray(c.methods) && !c.methods.some(isBusinessMethod);
+      })
+      .map((cls) => {
+        const c = cls as { name?: string; line?: number };
+        return {
+          file,
+          line: c.line ?? 1,
+          ruleId: DOMAIN_BUSINESS_METHOD_RULE_ID,
+          message: `Domain entity "${c.name}" has no business method (only getters/setters/Object methods, W07)`,
+          severity: pre.severity,
+        };
+      });
+  },
+};
+
+/**
+ * #697 ARCH-10 W08/W09 — classes ending in `Value`/`VO` must have all fields
+ * `final`. Source doc merges W-8~W-9 into one narrative but the appendix indexes
+ * two rules; registered twice (same logic) per the issue. WARNING by design.
+ */
+const VALUE_OBJECT_FINAL_RULE_ID = 'arch.value-object-final-fields';
+/** A field declaration inside a class body (not a method: no `(` before `;`). */
+const FIELD_DECL = /(?<=[;{])\s*((?:(?:public|private|protected|static|final|transient|volatile)\s+)*)([\w<>[\],.]+)\s+(\w+)\s*(?:=[^;]*)?;/g;
+
+/** Whether a `*Value`/`*VO` class has any non-final field in its code. */
+function hasNonFinalField(code: string): boolean {
+  FIELD_DECL.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = FIELD_DECL.exec(code)) !== null) {
+    const modifiers = match[1] || '';
+    // Skip static constants (static final already has final) and methods.
+    if (!/\bfinal\b/.test(modifiers)) return true;
+  }
+  return false;
+}
+
+export const valueObjectFinalFieldsRule: Rule = {
+  id: VALUE_OBJECT_FINAL_RULE_ID,
+  name: 'Value Object Final Fields Rule (W08/W09)',
+  threshold: 0,
+  severity: 'warning',
+  check: (file: string, adapter: unknown): Violation[] => {
+    const pre = warningPreamble(file, VALUE_OBJECT_FINAL_RULE_ID, 'valueObjectFinalFields');
+    if ('skipped' in pre) return [pre.skipped];
+    return classesOf(adapter)
+      .filter((cls) => {
+        const c = cls as { name?: string; code?: string };
+        return typeof c.name === 'string' && /(Value|VO)$/.test(c.name)
+          && typeof c.code === 'string' && hasNonFinalField(c.code);
+      })
+      .map((cls) => {
+        const c = cls as { name?: string; line?: number };
+        return {
+          file,
+          line: c.line ?? 1,
+          ruleId: VALUE_OBJECT_FINAL_RULE_ID,
+          message: `Value object "${c.name}" has a non-final field (W08/W09)`,
+          severity: pre.severity,
+        };
+      });
+  },
+};
+
+/**
+ * #697 ARCH-10 W02 — an enum class must end with `Enum` OR live in an
+ * `enum`/`enums` package. WARNING by design (AC-697-11). Reads the OPTIONAL
+ * `extractEnums()` capability; an adapter without it yields no finding
+ * (never fabricate an enum from a class name).
+ */
+const ENUM_NAMING_RULE_ID = 'arch.enum-naming';
+const ENUM_PACKAGES = [['enum'], ['enums']];
+
+const enumNamingRule: Rule = {
+  id: ENUM_NAMING_RULE_ID,
+  name: 'Enum Naming Rule (W02)',
+  threshold: 0,
+  severity: 'warning',
+  check: (file: string, adapter: unknown): Violation[] => {
+    const pre = warningPreamble(file, ENUM_NAMING_RULE_ID, 'enumNaming');
+    if ('skipped' in pre) return [pre.skipped];
+    const extract = (adapter as { extractEnums?: () => Array<{ name?: string; line?: number }> }).extractEnums;
+    if (typeof extract !== 'function') return [];
+    const inEnumPackage = ENUM_PACKAGES.some((wanted) => containsRun(pre.segments, wanted));
+    if (inEnumPackage) return [];
+    return extract.call(adapter)
+      .filter((e) => typeof e.name === 'string' && !e.name.endsWith('Enum'))
+      .map((e) => ({
+        file,
+        line: e.line ?? 1,
+        ruleId: ENUM_NAMING_RULE_ID,
+        message: `Enum "${e.name}" must end with "Enum" or live in an enum/enums package (W02)`,
+        severity: pre.severity,
+      }));
+  },
+};
+
 export const archNamingRules: Rule[] = [
   controllerNamingRule,
   serviceNamingRule,
   repositoryNamingRule,
+  handlerSuffixRule,
+  managerSuffixRule,
+  processorSuffixRule,
+  serviceMethodCountRule,
+  domainBusinessMethodRule,
+  valueObjectFinalFieldsRule,
+  enumNamingRule,
 ];

@@ -21,33 +21,21 @@ import { fileURLToPath } from 'url';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CONFIG = join(REPO_ROOT, 'vitest.config.ts');
+const MEASURED_ARTIFACT = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'coverage-measured.json');
 
 /**
- * Coverage actually measured by CI, as percentages.
+ * Coverage actually measured by a full suite run, as percentages.
  *
- * Recorded rather than recomputed: measuring needs a full ~10 minute coverage run,
- * which cannot live inside a unit test. `measuredOn` names the commits it came
- * from so a stale record is visible rather than silently authoritative.
+ * READ, NOT TYPED: the values come from a checked-in artifact generated from
+ * `coverage/coverage-summary.json` (the `total` block) by the full-suite run.
+ * Hand-editing constants in this test used to make the oracle self-referential
+ * (#562 walkthrough AR-01): any floor could be "validated" by typing a bigger
+ * number. A checked-in artifact keeps the measurement auditable and separate
+ * from the assertion. Measuring needs a full ~10 minute coverage run, which
+ * cannot live inside a unit test, so the artifact is refreshed deliberately.
  */
-// Named so the Boy Scout rule has no magic number to flag, and so the values read
-// as what they are -- a recorded measurement, not a tunable knob.
-const MEASURED_LINES = 78.8;
-const MEASURED_STATEMENTS = 78.8;
-const MEASURED_FUNCTIONS = 84.37;
-const MEASURED_BRANCHES = 81.8;
-
-const MEASURED = {
-  // Superseded the 61.37 / 81.19 / 79.52 record (CI runs f722a441, 51931824).
-  // Those figures were measured while 11688 lines of byte-identical mirror copies
-  // were counted at 0.00% (#562): the tests import the canonical path, so the
-  // copies could never be covered. Excluding them is a MEASUREMENT fix, not a
-  // coverage gain -- the tree did not get better, the denominator got honest.
-  // Re-measured after that fix on a clean tree, full suite, two consecutive runs.
-  lines: MEASURED_LINES,
-  statements: MEASURED_STATEMENTS,
-  functions: MEASURED_FUNCTIONS,
-  branches: MEASURED_BRANCHES,
-  measuredOn: 'local full-suite runs after the #562 mirror-exclusion fix (exit 0)',
+const MEASURED = JSON.parse(readFileSync(MEASURED_ARTIFACT, 'utf8')) as {
+  lines: number; statements: number; functions: number; branches: number; measuredOn: string;
 };
 
 type Thresholds = Record<string, number | undefined>;

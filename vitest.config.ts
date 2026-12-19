@@ -269,11 +269,17 @@ export default defineConfig({
       // a spurious block, small enough that dropping a mirror subtree (or losing a
       // suite) fails immediately. functions/branches ratchet by the same rule.
       //
-      // Still 1.2pp short of the documented 80% target; that remainder is real
-      // coverage debt, not a threshold to lower, and stays tracked in #562.
+      // #562 (ratchet 78 -> 80): re-measured on two consecutive full-suite runs
+      // (this branch, post #562 mirror-exclusion + all subsequent test additions):
+      //   lines 90.25%  statements 90.25%  functions 88.33%  branches 84.29%
+      // Both runs produced byte-identical figures. lines/statements now clear the
+      // documented 80% target; the floor is raised to 80 (10pp of headroom, enough
+      // that ordinary fluctuation cannot block, small enough that dropping a suite
+      // or a mirror subtree fails immediately). functions (84) and branches (81)
+      // already sit above the documented targets (83/79), so they are unchanged.
       thresholds: {
-        lines: 78,
-        statements: 78,
+        lines: 80,
+        statements: 80,
         functions: 84,
         branches: 81,
       },

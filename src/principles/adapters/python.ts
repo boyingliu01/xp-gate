@@ -2,6 +2,15 @@ import { BaseAdapter } from './base';
 import { Adapter } from '../types';
 
 export class PythonAdapter extends BaseAdapter implements Adapter {
+  /**
+   * This adapter implements rule reads of its own (exports, classes,
+   * duplication), so its files are genuinely examined. Leaving the BaseAdapter
+   * default (`false`) made every .py count as unanalysed: on a Python-only clean
+   * repo nothingWasAnalysed() then returned exit 2 even with zero violations
+   * (#993). Same declaration java/typescript/csharp already carry.
+   */
+  readonly declaresRuleCoverage: boolean = true;
+
   detectLanguage(): string {
     const ext = this.filePath.toLowerCase();
     if (ext.endsWith('.py')) {

@@ -382,4 +382,25 @@ public class Formatter {
       expect(findFn(fns as FnInfo[], 'after').nestingDepth).toBeLessThan(3);
     });
   });
+
+  /**
+   * @test REQ-697
+   * @intent W02 needs enum declarations; extractClasses only finds `class`.
+   * @covers AC-697-01
+   */
+  it('extractEnums finds enum declarations, not classes or masked mentions', () => {
+    const content = `
+/** javadoc enum Ghost */
+public enum StatusColor { RED, GREEN }
+public class Holder { String s = "enum Fake"; }
+`;
+    const adapter = adapterFor(content) as unknown as {
+      extractEnums: () => Array<{ name: string; line: number }>;
+    };
+    const enums = adapter.extractEnums();
+    expect(enums.map(e => e.name)).toEqual(['StatusColor']);
+    expect(enums.map(e => e.name)).not.toContain('Ghost');
+    expect(enums.map(e => e.name)).not.toContain('Holder');
+    expect(enums.map(e => e.name)).not.toContain('Fake');
+  });
 });

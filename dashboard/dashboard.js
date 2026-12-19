@@ -22,6 +22,35 @@ async function loadReport() {
   }
 }
 
+/** #609 §15: the SLO panel data written by `retro --write-slo`. */
+async function loadSlo() {
+  try {
+    // Root-absolute: serve.js maps '/' to repo root, and --write-slo writes
+    // `.quality-slo.json` there. A relative fetch from /dashboard/index.html
+    // would resolve to /dashboard/.quality-slo.json and miss the file (AR-01).
+    const response = await fetch('/.quality-slo.json');
+    if (!response.ok) return null; // fail closed: a failed fetch is not a clean report
+    return await response.json();
+  } catch (err) {
+    console.warn('Failed to load SLO report:', err);
+    return null;
+  }
+}
+
+/** Render the SLO panel; fail closed to "not measured" when data is absent. */
+function renderSlo(slo) {
+  const el = document.getElementById('slo-panel');
+  if (!el) return;
+  const renderer = globalThis.XpGateSloPanel;
+  if (!renderer || typeof renderer.renderSloPanel !== 'function') {
+    el.innerHTML = '<p class="slo-empty">SLO panel unavailable (slo-panel.cjs not loaded).</p>';
+    return;
+  }
+  // AR-02: a failed fetch returns null — pass it through; the renderer is
+  // contract-bound to fail closed ("not measured") for null/malformed input.
+  el.innerHTML = renderer.renderSloPanel(slo);
+}
+
 /** A run's score, or null when it was skipped rather than measured. */
 function numericScore(run) {
   return typeof run.score === 'number' ? run.score : null;
@@ -384,8 +413,12 @@ function setupExportButton() {
 }
 
 async function init() {
+  // #609 §15: SLO is independent of trend history — render it before the
+  // history-dependent early return so an empty/failed history never hides it.
+  const slo = await loadSlo();
+  renderSlo(slo);
   const history = await loadHistory();
-  
+
   if (!history.length) {
     document.getElementById('summary-cards').innerHTML = '<p>No history data available. Run some commits first.</p>';
     return;

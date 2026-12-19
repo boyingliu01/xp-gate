@@ -199,7 +199,11 @@ describe('AC-GATE-PROBE-02: a supported file must never be short-circuited away'
     expect(mockSpawnSync.mock.calls.length).toBeGreaterThanOrEqual(2);
     const scanCall = mockSpawnSync.mock.calls.find((c) => Array.isArray(c[1]) && (c[1] as string[]).includes('scan'));
     expect(scanCall, 'semgrep scan must actually be invoked').toBeTruthy();
-    expect((scanCall![1] as string[])).toContain(file);
+    // #987: the file is scanned as a directory target + --include basename so
+    // .semgrepignore stays effective. The raw path must NOT be a target.
+    const args = scanCall![1] as string[];
+    expect(args).toContain(`--include=${file.split('/').pop()}`);
+    expect(args).not.toContain(file);
   });
 
   it('probes when the supported file is the ONLY entry in a large change set', () => {

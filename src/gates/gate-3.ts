@@ -9,6 +9,7 @@ import {
 } from './common';
 import { spawnSync } from 'node:child_process';
 import { readGateScope, runGateCli, type GateScope } from './gate-scope';
+import { readBaseline, parseRatchetRows, gradeRatchet } from './ccn-ratchet';
 
 const CCN_THRESHOLD = 5;
 
@@ -128,11 +129,54 @@ function emptyScopeReason(scope: GateScope): string {
  * table formatting (#674) -- the old table parser never matched, so every run reported
  * zero warnings.
  */
+type Verdict = { status: 'PASS' | 'FAIL' | 'WARN'; messages: string[]; warnings: number; exitCode: number };
+
+/** Grade against .ccn-baseline.json, or null when no baseline is present. */
+function ratchetVerdict(rawOutput: string, cwd: string): Verdict | null {
+  const baseline = readBaseline(cwd);
+  if (baseline.size === 0) return null;
+  const rows = parseRatchetRows(rawOutput);
+  const verdicts = gradeRatchet(rows, baseline);
+  const blocks = verdicts.filter((v) => v.kind === 'BLOCK');
+  // #936 review AR-03: a repo that opted into the ratchet must FAIL when
+  // lizard produced nothing to grade — an unverified scan is not a pass.
+  if (verdicts.some((v) => v.kind === 'UNVERIFIED')) {
+    return {
+      status: 'FAIL',
+      messages: [
+        '❌ BLOCKED - lizard produced no parsable CCN row; the CCN ratchet cannot be evaluated.',
+        'A repo with .ccn-baseline.json requires a successful complexity scan.',
+      ],
+      exitCode: 1,
+      warnings: 0,
+    };
+  }
+  if (blocks.length > 0) {
+    return {
+      status: 'FAIL',
+      messages: [
+        rawOutput,
+        '',
+        `❌ BLOCKED - ${blocks.length} function(s) violate the CCN ratchet (worse than recorded or above block threshold).`,
+        ...blocks.map((v) => `   ${v.line}`),
+      ],
+      exitCode: 1,
+      warnings: blocks.length,
+    };
+  }
+  return {
+    status: 'PASS',
+    messages: [`✅ PASSED - Complexity within ratchet baseline (${rows.length} functions graded).`],
+    exitCode: 0,
+    warnings: 0,
+  };
+}
+
 function lizardVerdict(
   tool: { via?: string; path?: string },
   files: string[],
   cwd: string,
-): { status: 'PASS' | 'FAIL' | 'WARN'; messages: string[]; warnings: number; exitCode: number } {
+): Verdict {
   const viaNpx = tool.via === 'npx';
   const { output: rawOutput, truncated, argvTooLong, oversizedPath } = runLizardCsv(
     viaNpx ? 'npx' : (tool.path as string),
@@ -140,10 +184,23 @@ function lizardVerdict(
     files,
     cwd,
   );
-  return buildComplexityVerdict(countCcnWarnings(rawOutput), rawOutput, truncated, {
+  // #936: honor .ccn-baseline.json when present, matching the shell gate's
+  // ratchet so the same commit cannot PASS on commit and BLOCK under check --all.
+  const ratcheted = ratchetVerdict(rawOutput, cwd);
+  if (ratcheted !== null) return ratcheted;
+  // #936 review AR-02: make the unratcheted fallback explicit — a deleted or
+  // corrupt baseline must not silently weaken the gate.
+  const fallback = buildComplexityVerdict(countCcnWarnings(rawOutput), rawOutput, truncated, {
     ...(argvTooLong ? { argvBytes: argvByteCount(files), argMax: platformArgMax() } : {}),
     ...(oversizedPath ? { oversizedPath } : {}),
   });
+  return {
+    ...fallback,
+    messages: [
+      'ℹ️  No .ccn-baseline.json found — grading against absolute thresholds only (ratchet not applied).',
+      ...fallback.messages,
+    ],
+  };
 }
 
 /** Linux's default per-process argument+environment ceiling. */

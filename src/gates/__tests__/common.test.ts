@@ -13,6 +13,7 @@ import os from 'os';
 // Mock child_process before importing module
 vi.mock('child_process', () => ({
   spawnSync: vi.fn(),
+  execFileSync: vi.fn(() => '0123456789abcdef0123456789abcdef01234567\n'),
 }));
 
 import { spawnSync } from 'child_process';
@@ -156,6 +157,19 @@ describe('common.ts', () => {
       expect(typeof row.issues_found).toBe('number');
       expect(row.gate).toBeUndefined();
       expect(row.status).toBeUndefined();
+    });
+
+    it('AC-1005-01: writes the HEAD commit hash so audit --check does not flag missing_commit', () => {
+      // The TS writer omitted commit_hash entirely; every `xp-gate check` gate
+      // row was counted as a blank/unknown attribution anomaly by
+      // computeAnomalies(), making `audit --check` fail forever (#1005).
+      const before = fs.existsSync(auditFile) ? fs.readFileSync(auditFile, 'utf-8') : '';
+      recordAudit('gate-hash-probe', 'hash-probe', 'PASS', 0, Date.now() - 5);
+      const after = fs.readFileSync(auditFile, 'utf-8');
+      const added = after.slice(before.length).trim().split('\n').filter(Boolean);
+      expect(added.length).toBe(1);
+      const row = JSON.parse(added[0]);
+      expect(row.commit_hash).toBe('0123456789abcdef0123456789abcdef01234567');
     });
 
     it('does not write a non-numeric issues_found as a JSON-valid number', () => {

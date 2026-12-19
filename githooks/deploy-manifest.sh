@@ -87,6 +87,7 @@ DEPLOY_MODULE_FILES=(
   'lib/gate-context.sh'
   'lib/gate-entry-runner.sh'
   'lib/project-lang.sh'
+  'lib/exception-validator.sh'
   'lib/file-classifier.sh'
   'lib/require-lib.sh'
   'lib/gate-12-blob-scan.awk'

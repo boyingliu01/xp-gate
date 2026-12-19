@@ -252,7 +252,10 @@ describe("statusChangedAtRound 必须记录变更发生的那一轮 (#877)", () 
     const afterRaise = updateLedger(emptyLedger(), round(1, [verdict("technical", "REQUEST_CHANGES", report())]))
     expect(afterRaise.findings[0].status).toBe("open")
 
-    const afterClose = updateLedger(afterRaise, round(2, [verdict("technical", "APPROVED", report())]))
+    const afterClose = updateLedger(
+      { findings: afterRaise.findings, round: 1 },
+      round(2, [verdict("technical", "APPROVED", report())]),
+    )
     const closed = afterClose.findings[0]
 
     expect(closed.status).toBe("resolved")
@@ -264,9 +267,12 @@ describe("statusChangedAtRound 必须记录变更发生的那一轮 (#877)", () 
     // rounds, or that copies the opening round, would report 1 here.
     let ledger = updateLedger(emptyLedger(), round(1, [verdict("technical", "REQUEST_CHANGES", report())]))
     for (const r of [2, 3]) {
-      ledger = updateLedger(ledger, round(r, [verdict("technical", "REQUEST_CHANGES", report())]))
+      ledger = updateLedger(
+        { findings: ledger.findings, round: r - 1 },
+        round(r, [verdict("technical", "REQUEST_CHANGES", report())]),
+      )
     }
-    ledger = updateLedger(ledger, round(4, [verdict("technical", "APPROVED", report())]))
+    ledger = updateLedger({ findings: ledger.findings, round: 3 }, round(4, [verdict("technical", "APPROVED", report())]))
 
     expect(ledger.findings[0].status).toBe("resolved")
     expect(ledger.findings[0].statusChangedAtRound).toBe(4)
@@ -308,7 +314,7 @@ describe("T2: resolved 与 disproved 不得计入未决条目 (#877)", () => {
   it("关闭一条后，原本阻断的席位才可释放（端到端，经公开面）", () => {
     // The seat approved, so it is releasable once nothing is blocking. Before the
     // entry closes, the critical keeps the panel engaged.
-    const seats = [{ role: "technical", verdict: "APPROVED" as const, released: false }]
+    const seats = [{ seat: "technical", verdict: "APPROVED" as const, released: false }]
     const openEntry = settled({ severity: "critical", status: "open", seat: "technical", statusChangedAtRound: 1 })
 
     expect(blockingFindings([openEntry])).toHaveLength(1)

@@ -6,6 +6,7 @@
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import { execFileSync } from 'child_process';
 
 // ── Types ──
 
@@ -42,6 +43,34 @@ const AUDIT_DIR = '.xp-gate';
 const AUDIT_FILE = 'audit.jsonl';
 
 /**
+ * Current HEAD as an attribution for audit rows written by the TS gate path.
+ *
+ * `xp-gate check` used to write rows with no commit_hash at all. `audit --check`
+ * counts a blank/unknown hash as `missing_commit`, so every check-path row made
+ * the ledger fail forever (#1005). Resolve the hash once per process from the
+ * local git metadata — never a fabricated placeholder: outside a git checkout
+ * the field stays blank, which `audit --check` correctly reports as
+ * unattributed rather than inventing an id (#806 "not checked must not look
+ * like passed").
+ */
+let cachedHeadCommit: string | undefined;
+const HEAD_RESOLVE_TIMEOUT_MS = 2000;
+function currentCommitHash(): string {
+  if (cachedHeadCommit !== undefined) return cachedHeadCommit;
+  try {
+    cachedHeadCommit = execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: process.cwd(),
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: HEAD_RESOLVE_TIMEOUT_MS,
+    }).trim();
+  } catch {
+    cachedHeadCommit = '';
+  }
+  return cachedHeadCommit;
+}
+
+/**
  * Record gate execution to .xp-gate/audit.jsonl.
  * Field names and the SHAPE of `passed` match bash record_gate_audit() exactly.
  */
@@ -52,6 +81,7 @@ export function recordAudit(
   details: string | number,
   startMs: number
 ): void {
+  const commitHash = currentCommitHash();
   const durationMs = Date.now() - startMs;
   const entry = {
     timestamp: new Date().toISOString(),
@@ -60,6 +90,7 @@ export function recordAudit(
     passed: status === 'PASS',
     issues_found: Number.parseInt(String(details), 10),
     duration_ms: durationMs,
+    commit_hash: commitHash,
   };
 
   try {

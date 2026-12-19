@@ -45,6 +45,19 @@
 compute_diff_coverage() {
   local coverage_file="$1" changes_file="$2"
   local line_threshold="${3:-90}" branch_threshold="${4:-85}"
+  # #606 §10.2 risk tiering: optional higher thresholds for files matching the
+  # critical-path glob list (reuses Gate M's .mutation-critical-paths). When
+  # args 5-7 are absent the behaviour is byte-for-byte #600 (no regression).
+  local critical_line_threshold="${5:-95}" critical_branch_threshold="${6:-90}"
+  local critical_paths_file="${7:-}"
+  # #606: locate the shared canonical glob matcher. The canonical repo has it at
+  # <root>/src/mutation/; the npm mirror has it at <pkg>/mutation/. Resolve both
+  # so the hook works in a checkout AND in the published package.
+  local glob_matcher="" candidate _lib_root
+  _lib_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." 2>/dev/null && pwd)"
+  for candidate in "$_lib_root/src/mutation/glob-match.cjs" "$_lib_root/mutation/glob-match.cjs"; do
+    [ -f "$candidate" ] && { glob_matcher="$candidate"; break; }
+  done
 
   if [ ! -f "$coverage_file" ]; then
     echo "ERROR no_coverage_data"
@@ -57,9 +70,33 @@ compute_diff_coverage() {
 
   node -e '
     const fs = require("fs");
-    const [covPath, chgPath, lineT, branchT] = process.argv.slice(1);
+    const [covPath, chgPath, lineT, branchT, critLineT, critBranchT, critPath, globMatcherPath] = process.argv.slice(1);
+    // #606: use the SAME canonical glob matcher as Gate M (src/mutation/glob-match.cjs)
+    // so the two gates cannot drift on what a critical-path pattern matches.
+    const { isGlobMatch } = globMatcherPath ? require(globMatcherPath) : { isGlobMatch: null };
     const lineThreshold = Number(lineT);
     const branchThreshold = Number(branchT);
+    const criticalLineThreshold = Number(critLineT);
+    const criticalBranchThreshold = Number(critBranchT);
+
+    // #606: critical-path globs, same shape as gate-m.ts -- loadCriticalPaths.
+    // A missing/empty file means no file is critical (200% backward compatible).
+    let criticalPatterns = [];
+    if (critPath) {
+      try {
+        criticalPatterns = fs.readFileSync(critPath, "utf8")
+          .split(/\r?\n/).map(l => l.trim())
+          .filter(l => l.length > 0 && !l.startsWith("#"));
+      } catch (e) { /* unreadable config = no critical paths, never a false block */ }
+    }
+    // Fail closed on the matcher itself: if a critical-path config is present
+    // but the shared matcher cannot be loaded, grade every file as critical
+    // (high thresholds) rather than silently applying the lower ones.
+    const isCritical = (file) => {
+      if (criticalPatterns.length === 0) return false;
+      if (!isGlobMatch) return true;
+      return isGlobMatch(file, criticalPatterns);
+    };
 
     let cov;
     try {
@@ -99,7 +136,9 @@ compute_diff_coverage() {
       wanted.get(file).push([start, end]);
     }
 
+    const pct = (c, t) => (t === 0 ? 100 : Math.round((c / t) * 1000) / 10);
     let covLines = 0, totLines = 0, covBranches = 0, totBranches = 0;
+    const fileVerdicts = [];
     for (const [file, ranges] of wanted) {
       const entry = find(file);
       if (!entry) { console.log("MISSING " + file); continue; }
@@ -143,22 +182,40 @@ compute_diff_coverage() {
       covBranches += fileBCov; totBranches += fileBTotal;
 
       if (fileTotal === 0 && fileBTotal === 0) { console.log("NA " + file); continue; }
+      // #606: per-file risk tier. A critical-path file is graded against the
+      // higher thresholds; every other file keeps the #600 defaults. Tracking
+      // per-file prevents a high-risk file hiding behind a well-covered neighbour.
+      const critical = isCritical(file);
+      const fLineT = critical ? criticalLineThreshold : lineThreshold;
+      const fBranchT = critical ? criticalBranchThreshold : branchThreshold;
+      if (critical) console.log("CRITICAL " + file);
+      console.log("THRESHOLD " + file + " " + fLineT + " " + fBranchT);
+      const fLineOk = fileTotal === 0 || pct(fileCov, fileTotal) >= fLineT;
+      const fBranchOk = fileBTotal === 0 || pct(fileBCov, fileBTotal) >= fBranchT;
+      fileVerdicts.push({ file, critical, lineOk: fLineOk, branchOk: fBranchOk, lineT: fLineT, branchT: fBranchT });
       if (uncovered.length) {
         console.log("UNCOVERED " + file + " " + uncovered.join(" "));
       }
     }
 
-    const pct = (c, t) => (t === 0 ? 100 : Math.round((c / t) * 1000) / 10);
     console.log("RESULT " + covLines + " " + totLines + " " + pct(covLines, totLines));
     console.log("BRANCH " + covBranches + " " + totBranches + " " + pct(covBranches, totBranches));
 
     // Nothing executable changed at all: not a failure, and not a pass either --
     // the caller decides (docs-only commits SKIP upstream).
     if (totLines === 0 && totBranches === 0) process.exit(0);
+    // #600 aggregate verdict ALWAYS applies, so a non-critical file keeps exactly
+    // its pre-#606 semantics (AR-03). #606 adds one extra constraint on top: a
+    // critical-path file must ALSO meet its own higher threshold, so it cannot
+    // hide behind a well-covered neighbour. The two combine with AND.
     const lineOk = totLines === 0 || pct(covLines, totLines) >= lineThreshold;
     const branchOk = totBranches === 0 || pct(covBranches, totBranches) >= branchThreshold;
-    process.exit(lineOk && branchOk ? 0 : 1);
-  ' "$coverage_file" "$changes_file" "$line_threshold" "$branch_threshold"
+    const criticalFailures = fileVerdicts.filter(v => v.critical && !(v.lineOk && v.branchOk));
+    for (const v of criticalFailures) {
+      console.log("BELOW_THRESHOLD " + v.file + " lines<" + v.lineT + " branches<" + v.branchT);
+    }
+    process.exit(lineOk && branchOk && criticalFailures.length === 0 ? 0 : 1);
+  ' "$coverage_file" "$changes_file" "$line_threshold" "$branch_threshold" "$critical_line_threshold" "$critical_branch_threshold" "$critical_paths_file" "$glob_matcher"
 }
 
 # Emit `<path> <start> <end>` triples for every added line range in the STAGED diff.
@@ -226,4 +283,76 @@ diff_coverage_threshold() {
     ''|*[!0-9.]*) printf '%s' "$fallback" ;;
     *) printf '%s' "$value" ;;
   esac
+}
+
+# #606 §10.2 part 3 — module coverage must not DECLINE.
+#
+# Low-risk files may use a lower threshold (via the exception flow, #9), but the
+# module OVERALL coverage must not go DOWN from a frozen baseline. A module is
+# the directory of a changed file; its coverage is the statement coverage
+# aggregated over every file in coverage-final.json under that directory prefix.
+# A missing baseline, or no changed file in a baselined module, is a no-op —
+# backward compatible with #600 / the no-regression criterion AC-606-01.
+#
+# Baseline format (.coverage-baseline.json):
+#   { "modules": { "src/payment": 95, "src/auth": 88.5 } }
+#
+# $1 = coverage-final.json path
+# $2 = file with changed line ranges, one per line: `<path> <start> <end>`
+# $3 = baseline json path (optional; missing => no-op)
+# Prints `DECLINE <module> <baseline> <current>` per declining module; exit 1 if
+# any declined, 0 if none, 2 if coverage JSON is unreadable (fail closed).
+compute_module_coverage_decline() {
+  local coverage_file="$1" changes_file="$2" baseline_file="${3:-}"
+  if [ ! -f "$coverage_file" ]; then
+    echo "ERROR no_coverage_data"
+    return 2
+  fi
+  if [ ! -f "$baseline_file" ]; then
+    return 0
+  fi
+  node -e '
+    const fs = require("fs");
+    const [covPath, chgPath, basePath] = process.argv.slice(1);
+    let cov;
+    try { cov = JSON.parse(fs.readFileSync(covPath, "utf8")); }
+    catch (e) { console.log("ERROR unparsable_coverage"); process.exit(2); }
+    let baseline;
+    try { baseline = JSON.parse(fs.readFileSync(basePath, "utf8")); }
+    catch (e) { console.log("ERROR unparsable_baseline"); process.exit(2); }
+    const modules = baseline && baseline.modules && typeof baseline.modules === "object" ? baseline.modules : {};
+    if (Object.keys(modules).length === 0) process.exit(0);
+    const norm = (p) => String(p).replace(/\\/g, "/").replace(/^\.\//, "").toLowerCase();
+    const entries = Object.entries(cov).map(([k, v]) => ({ path: norm(k), entry: v }));
+    const changed = fs.readFileSync(chgPath, "utf8").split(/\r?\n/).map(l => l.trim().split(/\s+/)[0]).filter(Boolean);
+    const moduleOf = (p) => { const s = norm(p); const i = s.lastIndexOf("/"); return i < 0 ? "" : s.slice(0, i); };
+    const touchedModules = new Set(changed.map(moduleOf).filter(m => m && Object.prototype.hasOwnProperty.call(modules, m)));
+    let declined = false;
+    for (const mod of touchedModules) {
+      const floor = Number(modules[mod]);
+      if (!Number.isFinite(floor)) continue;
+      let covered = 0, total = 0;
+      for (const { path, entry } of entries) {
+        // Coverage keys are absolute ("/abs/repo/src/payment/x.ts"); module
+        // prefixes are repo-relative ("src/payment"). Match a path SEGMENT so a
+        // leading root/drive cannot hide the module, but avoid a naive substring
+        // that would also match "src/payment-legacy".
+        if (!path.includes("/" + mod + "/") && !path.startsWith(mod + "/")) continue;
+        const s = entry.s || {};
+        for (const k of Object.keys(s)) { total += 1; if (s[k] > 0) covered += 1; }
+      }
+      const pct = total === 0 ? null : (covered / total) * 100;
+      if (pct === null) {
+        // A touched baselined module with no matching coverage statements is
+        // UNMEASURABLE — never a 100% pass. Fail closed (指南 §10.2 / #570).
+        console.log("ERROR unmeasurable_module " + mod);
+        process.exit(2);
+      }
+      if (pct < floor) {
+        console.log("DECLINE " + mod + " " + floor + " " + pct.toFixed(2));
+        declined = true;
+      }
+    }
+    process.exit(declined ? 1 : 0);
+  ' "$coverage_file" "$changes_file" "$baseline_file"
 }

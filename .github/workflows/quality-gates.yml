@@ -1229,7 +1229,20 @@ jobs:
           echo "✅ generated mirrors materialised"
 
       - name: 'Gate 5b: BATS hook behavior contracts (shard ${{ matrix.shard }})'
+        # #935: one shard runs with an empty HOME so a fixture that silently
+        # reads the developer machine's ~/.dsh or ~/.config/xp-gate fails HERE
+        # (in CI) rather than on a developer's push. The machine config is not
+        # available to the runner, so the shard that must not depend on it is
+        # the one that runs without it.
+        env:
+          XP_GATE_EMPTY_HOME: ${{ matrix.shard == '4/4' && '1' || '0' }}
         run: |
+          if [ "$XP_GATE_EMPTY_HOME" = "1" ]; then
+            EMPTY_HOME="$(mktemp -d)"
+            export HOME="$EMPTY_HOME"
+            export USERPROFILE="$EMPTY_HOME"
+            echo "ℹ️ #935: shard 4/4 runs with an empty HOME ($HOME) — fixtures must not read developer machine config."
+          fi
           # Pin the parallel job count to the runner's core count. Bats needs
           # GNU parallel or rush for ANY -j value; without one it exits with an
           # error, so the probe comes first and the fallback is serial (slower,

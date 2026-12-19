@@ -25,6 +25,14 @@ export interface CredentialService {
 export type ApiKeyResolver = (ref: string) => Promise<string | undefined>
 
 /**
+ * A credential service, OR a thunk returning one. The thunk form matters in
+ * DSH 0.3: `ctx.get("credentials")` can return undefined at apply() time and
+ * the service may register later. Resolving on every call (#989) picks up a
+ * late registration instead of latching the apply-time snapshot forever.
+ */
+export type CredentialServiceSource = CredentialService | (() => CredentialService | undefined)
+
+/**
  * Environment-variable names: a POSIX shell identifier. Anything else cannot name a
  * credential, so it reads as "not set" rather than reaching the store.
  */
@@ -38,8 +46,9 @@ function isReferenceName(value: string): boolean {
  * Build an `ApiKeyResolver` over the available credential service.
  *
  * @param credentials - `ctx.credentials`, or undefined when the host does not offer
- *   one. Absence degrades to reading the process environment directly, which keeps
- *   the plugin working outside DSH (CLI use, tests).
+  *   one. May also be a thunk returning the service, so a host that registers it
+  *   after apply() is still honoured (#989). Absence degrades to reading the
+  *   process environment directly, which keeps the plugin working outside DSH.
  * @param env - environment to read in that fallback. Injected rather than read from
  *   the global so the module stays testable offline.
  * @param brand - converts a raw name into the service's nominal `CredentialRef`.
@@ -47,16 +56,33 @@ function isReferenceName(value: string): boolean {
  *   an identity function.
  */
 export function createCredentialResolver(
-  credentials: CredentialService | undefined,
+  credentials: CredentialServiceSource | undefined,
   env: NodeJS.ProcessEnv,
   brand: (value: string) => unknown = (value) => value,
 ): ApiKeyResolver {
+  // Normalize once, OUTSIDE the hot path: a function source is a thunk, an
+  // object source is a fixed service. A thunk is re-evaluated UNTIL a service
+  // is found, then cached: late registration is picked up (#989), but a
+  // service that was once present cannot silently downgrade to process.env
+  // mid-review just because a later ctx.get() returned undefined (#989 AR-01).
+  const source = credentials === undefined
+    ? () => undefined
+    : typeof credentials === "function"
+      ? credentials
+      : () => credentials
+  let cached: CredentialService | undefined
+  const service = (): CredentialService | undefined => {
+    if (cached !== undefined) return cached
+    cached = source()
+    return cached
+  }
   return async (ref: string): Promise<string | undefined> => {
     if (!isReferenceName(ref)) return undefined
 
-    if (credentials !== undefined) {
+    const current = service()
+    if (current !== undefined) {
       try {
-        const resolved = await credentials.resolve(brand(ref))
+        const resolved = await current.resolve(brand(ref))
         return resolved?.value
       } catch {
         // A broken provider must not take the tool down; the caller turns the

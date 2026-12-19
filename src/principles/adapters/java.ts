@@ -613,6 +613,22 @@ export class JavaAdapter extends BaseAdapter implements Adapter {
   }
 
   /**
+   * #697 W02: enum declarations. extractClasses() only finds `class`, so W02
+   * needs its own extractor. Runs on masked content (no ghost enums in
+   * javadoc/strings). Optional capability: rules feature-detect it.
+   */
+  extractEnums(): Array<{ name: string; line: number }> {
+    const enumRegex = /(?:public|private|protected)?\s*enum\s+(\w+)\s*(?:<[^<>]*>)?\s*\{/g;
+    const masked = javaParse.maskCode(this.fileContent);
+    const out: Array<{ name: string; line: number }> = [];
+    let match;
+    while ((match = enumRegex.exec(masked)) !== null) {
+      out.push({ name: match[1], line: javaParse.lineOf(masked, match.index) });
+    }
+    return out;
+  }
+
+  /**
    * Interfaces for the ISP rule, which reads `adapter.extractInterfaces()`.
    * Java interface methods are bare signature lines, counted with the same
    * member heuristic as classes minus constructors.

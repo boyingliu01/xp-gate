@@ -75,6 +75,19 @@ interface PrinciplesConfig {
       'dto-layering': RuleConfig;
       'domain-event': RuleConfig;
       'util-service': RuleConfig;
+      // ARCH-10 W03/W04/W05 (#697) — forbidden suffixes, WARNING by design.
+      'handler': RuleConfig;
+      'manager': RuleConfig;
+      'processor': RuleConfig;
+      'serviceMethodCount': RuleConfig;
+      'domainBusinessMethod': RuleConfig;
+      'valueObjectFinalFields': RuleConfig;
+      'enumNaming': RuleConfig;
+      'autowiredField': RuleConfig;
+      'domainInjection': RuleConfig;
+      'domainFieldVisibility': RuleConfig;
+      'domainPublicSetter': RuleConfig;
+      'domainIdentifier': RuleConfig;
     };
   };
   output?: {
@@ -167,7 +180,27 @@ const DEFAULT_ARCH_RULES = {
   repository: { enabled: true, severity: 'error' },
   'dto-layering': { enabled: true, severity: 'error' },
   'domain-event': { enabled: true, severity: 'error' },
-  'util-service': { enabled: true, severity: 'warning' }
+  'util-service': { enabled: true, severity: 'warning' },
+  // ARCH-10 W03/W04/W05 (#697): WARNING — record, never block (AC-697-11).
+  handler: { enabled: true, severity: 'warning' },
+  manager: { enabled: true, severity: 'warning' },
+  processor: { enabled: true, severity: 'warning' },
+  // ARCH-10 W06 (#697): WARNING — record, never block (AC-697-11).
+  serviceMethodCount: { enabled: true, severity: 'warning' },
+  // ARCH-10 W07 (#697): WARNING — record, never block (AC-697-11).
+  domainBusinessMethod: { enabled: true, severity: 'warning' },
+  // ARCH-10 W08/W09 (#697): WARNING — record, never block (AC-697-11).
+  valueObjectFinalFields: { enabled: true, severity: 'warning' },
+  // ARCH-10 W02 (#697): WARNING — record, never block (AC-697-11).
+  enumNaming: { enabled: true, severity: 'warning' },
+  // ARCH-09 R09/R18 (#696): ERROR — field injection is a real defect.
+  autowiredField: { enabled: true, severity: 'error' },
+  domainInjection: { enabled: true, severity: 'error' },
+  // ARCH-08 R13/R22 (#695): ERROR — Domain encapsulation violations.
+  domainFieldVisibility: { enabled: true, severity: 'error' },
+  domainPublicSetter: { enabled: true, severity: 'error' },
+  // ARCH-11 R21 (#698): ERROR — Domain entity must declare an identifier.
+  domainIdentifier: { enabled: true, severity: 'error' }
 } satisfies PrinciplesConfig['rules']['arch'];
 
 /**

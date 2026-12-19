@@ -10968,3 +10968,497 @@ specification:
         - id: AC-975-05
           criteria: 全部分析且干净仍 PASS（反向判据）
           test_type: integration
+
+    # ============================================================
+    # REQ-982: 入口模式下延迟 require 必须拿得到分类器（#982 / #905 盲区）
+    # ============================================================
+    - id: REQ-982
+      description: delphi-external-review.cjs 作为进程入口运行时，模块导出不得被 require.main 守卫跳过；否则 delphi-repo-tools.cjs 的延迟 require 拿不到 classifyHttpResponse，所有 4xx/5xx 退化为 "classifier was unavailable"（issue #982）
+      priority: high
+      acceptance_criteria:
+        - id: AC-982-01
+          criteria: 以自身为 main 模块编译时 classifyHttpResponse 仍在导出上（行为判据，非读源码）
+          test_type: integration
+        - id: AC-982-02
+          criteria: 库方式 require 时 classifyHttpResponse 仍在（反向判据）
+          test_type: unit
+
+    # ============================================================
+    # REQ-1005: TS 门禁路径写的审计行必须有 commit 归属（#1005）
+    # ============================================================
+    - id: REQ-1005
+      description: gates/common.ts 的 recordAudit() 必须把当前 HEAD commit hash 写进审计行，否则 xp-gate check 路径的每条记录都被 audit --check 判为 missing_commit，判据恒 FAIL（issue #1005）
+      priority: high
+      acceptance_criteria:
+        - id: AC-1005-01
+          criteria: recordAudit 写入的 commit_hash 等于 git rev-parse HEAD 的结果
+          test_type: unit
+
+    # ============================================================
+    # REQ-993: Python adapter 必须声明规则覆盖（#993）
+    # ============================================================
+    - id: REQ-993
+      description: python adapter 实现了规则读取面但未声明 declaresRuleCoverage，导致 Python-only 干净仓库全部 .py 被计入 unanalysed，nothingWasAnalysed 判 exit 2（issue #993）
+      priority: high
+      acceptance_criteria:
+        - id: AC-993-01
+          criteria: PythonAdapter.declaresRuleCoverage 为 true
+          test_type: unit
+        - id: AC-993-02
+          criteria: analyzer 对仅含 .py 的输入的 unanalysedFiles 为 0（行为判据）
+          test_type: integration
+
+    # ============================================================
+    # REQ-987: TS gate-9 的 semgrep target 不得绕过 .semgrepignore（#987）
+    # ============================================================
+    - id: REQ-987
+      description: gates/gate-9.ts 把文件路径直接作为 semgrep target，semgrep 1.171 对文件 target 完全忽略 .semgrepignore，导致 check --all 重新报出已复核项；改为目录 target + --include basename（issue #987）
+      priority: high
+      acceptance_criteria:
+        - id: AC-987-01
+          criteria: semgrepInvocation 产生去重目录 target 且每个文件带 --include=basename，不含裸文件路径
+          test_type: unit
+        - id: AC-987-02
+          criteria: 根目录文件以 . 为 target（反向判据）
+          test_type: unit
+
+    # ============================================================
+    # REQ-976: PBT 检测必须看见 .NET 测试文件与 FsCheck（#976）
+    # ============================================================
+    - id: REQ-976
+      description: pbt-detect 的 TEST_SUFFIXES / 框架识别只覆盖 JS/TS，导致 .NET 8 仓库 32 个 xunit 文件被漏掉、报告称无测试文件（issue #976）
+      priority: medium
+      acceptance_criteria:
+        - id: AC-976-01
+          criteria: FooTests.cs 被识别为测试文件且报告 FsCheck 框架
+          test_type: unit
+        - id: AC-976-02
+          criteria: Contest.cs 不被误判为测试文件（反向判据）
+          test_type: unit
+        - id: AC-976-03
+          criteria: NUnit 的 [Property] 属性不被误判为 PBT（反向判据）
+          test_type: unit
+
+    # ============================================================
+    # REQ-985: check --all 的 bash 门禁路径必须拿到全树变更集（#985）
+    # ============================================================
+    - id: REQ-985
+      description: 'check --all 调用 runBashGate 时未传 scope，bash 门禁体从 git diff --cached 读取空变更集，干净树上 Gate 1 报 scope=diff 而 SKIP（issue #985）'
+      priority: high
+      acceptance_criteria:
+        - id: AC-985-01
+          criteria: runBashGate 在 scope=all 时向 bash 子进程注入 XP_STAGED_ACM 全树文件列表与 XP_GATE_SCOPE=all（行为判据）
+          test_type: unit
+        - id: AC-985-02
+          criteria: scope=diff 时不注入 XP_STAGED_ACM（反向判据）
+          test_type: unit
+
+    # ============================================================
+    # REQ-984: runBashGate 必须设置 GATE_DIR 让 gate-13 找到适配器（#984 根因3）
+    # ============================================================
+    - id: REQ-984
+      description: runBashGate 未设置 GATE_DIR，gate-13 入口的 $GATE_DIR 适配器路径落空，同一文件在 commit 时 PASS、在 check --all 下 script_missing SKIP（issue #984）
+      priority: high
+      acceptance_criteria:
+        - id: AC-984-01
+          criteria: runBashGate 向 bash 子进程注入 GATE_DIR，指向含 gate-13 适配器的 hooks 根目录
+          test_type: unit
+        - id: AC-984-02
+          criteria: 注入的 GATE_DIR 使 gate-13 入口的适配器解析条件成立（adapters/ 或根目录副本存在）
+          test_type: integration
+
+    # ============================================================
+    # REQ-935: 至少一个 BATS shard 在空 HOME 下运行（#935 长期项）
+    # ============================================================
+    - id: REQ-935
+      description: BATS fixture 持续读取开发者机器配置（#497 长期项未落地），CI 至少一个 shard 必须在空 HOME 下运行，使机器依赖当场暴露（issue #935）
+      priority: medium
+      acceptance_criteria:
+        - id: AC-935-01
+          criteria: 一个 BATS shard 在 HOME=$(mktemp -d) 下运行并通过（工作流结构判据）
+          test_type: integration
+
+    # ============================================================
+    # REQ-990: 插件测试文件的类型错误必须对 CI 可见（#990 建议2）
+    # ============================================================
+    - id: REQ-990
+      description: npm run build 用 tsconfig.build.json 排除 .test.ts，导致插件测试类型错误对 CI 不可见；CI 必须额外运行 npm run check（issue #990）
+      priority: medium
+      acceptance_criteria:
+        - id: AC-990-02
+          criteria: cross-platform CI 的 dsh 插件构建步骤包含 npm run check
+          test_type: integration
+        - id: AC-990-03
+          criteria: tsconfig.json 不排除 *.test.ts 且 tsconfig.build.json 排除 *.test.ts（属性判据）
+          test_type: unit
+
+    # ============================================================
+    # REQ-989: 凭据服务延迟注册必须能被解析到（#989）
+    # ============================================================
+    - id: REQ-989
+      description: 插件在 apply 时一次性捕获 ctx.get("credentials")，DSH 0.3 下服务晚注册导致 resolver 永久只读 process.env，delphi-review 报「key 未设置」（issue #989）
+      priority: high
+      acceptance_criteria:
+        - id: AC-989-01
+          criteria: resolver 创建后注册的凭据服务仍能被解析到（行为判据）
+          test_type: unit
+        - id: AC-989-02
+          criteria: 已找到的服务保持 sticky，后续 ctx.get 返回 undefined 不静默降级到 env（反向判据）
+          test_type: unit
+        - id: AC-989-03
+          criteria: apply() 不捕获 ctx.get(credentials)，工具执行时才惰性解析（端到端接线判据）
+          test_type: unit
+
+    # ============================================================
+    # REQ-562: coverage ratchet 达到 80% lines/statements（#562）
+    # ============================================================
+    - id: REQ-562-RATCHET
+      description: 覆盖率棘轮从 78% 提升到文档目标 80% lines/statements，基于两次一致的全量测量（90.25%）（issue #562）
+      priority: medium
+      acceptance_criteria:
+        - id: AC-562-01
+          criteria: vitest.config.ts 的 lines/statements 阈值至少为 80 且不超过实测值
+          test_type: integration
+
+    # ============================================================
+    # REQ-748: cognition Report（CCN × CogC 分歧榜，永远 exit 0）
+    # ============================================================
+    - id: REQ-748
+      description: 新增 xp-gate cognition advisory 报表，展示 CogC Top、CCN 漏报/误报分歧榜与语言可信度，lizard 缺失时报 NOT MEASURABLE 而非 0（issue #748）
+      priority: medium
+      acceptance_criteria:
+        - id: AC-748-01
+          criteria: 解析 lizard -Ecognitive CSV 的第 12 列 CogC，跳过畸形行
+          test_type: unit
+        - id: AC-748-02
+          criteria: 输出 CogC Top N 与两类分歧榜（CogC>10/CCN<=10 与 CCN>5/CogC<=5）
+          test_type: unit
+        - id: AC-748-03
+          criteria: 降级语言（无嵌套惩罚）不参与跨语言排名但被单独报告
+          test_type: unit
+        - id: AC-748-04
+          criteria: suspect_parse 标记（CogC=0/CCN=1/NLOC>=50）
+          test_type: unit
+        - id: AC-748-05
+          criteria: 命令注册到 --help 且执行永远 exit 0（CLI 判据）
+          test_type: integration
+        - id: AC-748-06
+          criteria: 无 cognitive 列的 CSV 被 schema 校验拒绝
+          test_type: unit
+        - id: AC-748-07
+          criteria: lizard 缺失时 --json 输出 status=not_measurable 且 exit 0
+          test_type: integration
+        - id: AC-748-09
+          criteria: 报表包含 rankedCount/excludedCount 覆盖率元数据，明确排名覆盖范围
+          test_type: unit
+
+    # ============================================================
+    # REQ-936: TS gate-3 必须遵守 .ccn-baseline.json 棘轮（#936）
+    # ============================================================
+    - id: REQ-936
+      description: gates/gate-3.ts 无棘轮，check --all 把已登记存量债务全判违规，与 pre-commit 钩子判定相反（issue #936）
+      priority: high
+      acceptance_criteria:
+        - id: AC-936-01
+          criteria: 已登记函数 CCN 高于基线时 BLOCK、低于时 LOWER、相等时 OK
+          test_type: unit
+        - id: AC-936-02
+          criteria: 新函数按 warn/block 绝对阈值判定
+          test_type: unit
+        - id: AC-936-03
+          criteria: 重名函数按行号区分键，避免共享条目互相棘轮
+          test_type: unit
+        - id: AC-936-04
+          criteria: 匿名回调按位置键控
+          test_type: unit
+        - id: AC-936-05
+          criteria: 无 CCN 行时判 UNVERIFIED 而非 PASS
+          test_type: unit
+        - id: AC-936-06
+          criteria: 缺失/损坏的 baseline 返回空 map
+          test_type: unit
+        - id: AC-936-07
+          criteria: lizard CSV 解析出 file/name/line/ccn 的 ratchet 行
+          test_type: unit
+        - id: AC-936-08
+          criteria: TS ratchetKey 与 canonical baselineKey 对同一输入产生相同键（parity）
+          test_type: unit
+
+    # ============================================================
+    # REQ-608: 结构化例外注册表与红线自免保护（#608）
+    # ============================================================
+    - id: REQ-608-ESCAPE
+      description: escape valve 无到期/审批人/跨项目隔离，新增结构化例外注册表（必填字段 + 到期检查 + 核心红线不可自免）（issue #608 第一部分）
+      priority: medium
+      acceptance_criteria:
+        - id: AC-608-01
+          criteria: 完整条目通过校验
+          test_type: unit
+        - id: AC-608-02
+          criteria: 缺失必填字段被报告
+          test_type: unit
+        - id: AC-608-03
+          criteria: 核心红线规则不可自免
+          test_type: unit
+        - id: AC-608-04
+          criteria: 无效日期区间被拒绝
+          test_type: unit
+        - id: AC-608-05
+          criteria: 到期报告区分 expired/expiring/active
+          test_type: unit
+        - id: AC-608-06
+          criteria: 从磁盘加载注册表并标记无效条目
+          test_type: unit
+        - id: AC-608-07
+          criteria: 缺失注册表不报错（反向判据）
+          test_type: unit
+        - id: AC-608-08
+          criteria: CLI 在注册表无效/有过期条目时 exit 1，干净时 exit 0
+          test_type: integration
+        - id: AC-608-09
+          criteria: 过期例外导致 exit 1（fail-closed）
+          test_type: integration
+        - id: AC-608-10
+          criteria: doctor 报告注册表健康（absent=SKIP、clean=PASS、expired=FAIL、expiring=WARN）
+          test_type: integration
+        - id: AC-608-11
+          criteria: 注册表 schema 问题单独 FAIL 且 issue 数反映缺陷数
+          test_type: integration
+        - id: AC-608-12
+          criteria: 过期条目 issue 数等于过期条目数
+          test_type: integration
+        - id: AC-608-13
+          criteria: gate-5a escape valve 要求注册的 exception id，未注册/过期则 BLOCK，有效则 PASS 并记录 exception_id
+          test_type: integration
+        - id: AC-608-14
+          criteria: exceptions --check <id> 对已注册/未注册 id 分别 exit 0/1（gate 桥接判据）
+          test_type: integration
+
+    # ============================================================
+    # REQ-609: delphi-reviewed.json 审计字段校验（#609 §13 第一部分）
+    # ============================================================
+    - id: REQ-609-AUDIT
+      description: delphi-reviewed.json 审计字段（model/prompt_version/attempts/cost/context_sources）可选但出现时必须合法，防止畸形审计轨迹被当作有效（issue #609）
+      priority: low
+      acceptance_criteria:
+        - id: AC-609-01
+          criteria: verify-consensus 接受无字段的旧报告，拒绝畸形 model/attempts/cost/context_sources
+          test_type: integration
+        - id: AC-609-02
+          criteria: 5 个平台镜像与 canonical verify-consensus 字节一致（防漂移）
+          test_type: integration
+        - id: AC-609-03
+          criteria: retro --json 输出 6 项 SLO（三态判定 + source），file_loss 无样本时为 UNKNOWN
+          test_type: integration
+        - id: AC-609-04
+          criteria: gate-rules 每条规则有稳定/唯一/格式正确的 XPG-<CAT>-<NNN> 编号，并出现在渲染清单中
+          test_type: unit
+        - id: AC-609-05
+          criteria: 未知规则编号确定性排序分配无碰撞，空间耗尽时明确报错
+          test_type: unit
+        - id: AC-609-06
+          criteria: 策展编号表本身通过校验（无重复/格式正确/不与生成保留段重叠）
+          test_type: unit
+        - id: AC-609-07
+          criteria: dashboard SLO 面板渲染六项三态徽章，缺失/畸形数据 fail-closed 显示未测量
+          test_type: unit
+        - id: AC-609-08
+          criteria: retro --write-slo 持久化 dashboard 读取的 SLO 报告，buildSloReport 返回六项三态指标
+          test_type: integration
+        - id: AC-609-09
+          criteria: buildSloReport 输出直接经 renderSloPanel 渲染为六项三态徽章（端到端契约）
+          test_type: integration
+        - id: AC-609-10
+          criteria: dashboard fetch 路径根绝对且与 --write-slo 默认文件名一致，SLO 在无历史早返回前渲染
+          test_type: integration
+
+    # ============================================================
+    # REQ-606: 覆盖率风险分级（#606 第一部分：变更覆盖率高风险目录）
+    # ============================================================
+    - id: REQ-606-RISK
+      description: 复用 Gate M 的 .mutation-critical-paths 作为风险来源，高风险目录的变更行/分支覆盖率使用更高阈值（issue #606 §10.2）
+      priority: medium
+      acceptance_criteria:
+        - id: AC-606-01
+          criteria: 无 critical-path 配置时行为与 #600 一致（无回归）
+          test_type: integration
+        - id: AC-606-02
+          criteria: 命中 critical-path 的文件低于更高阈值时 BLOCK，并输出 CRITICAL/THRESHOLD 证据
+          test_type: integration
+        - id: AC-606-03
+          criteria: 非 critical 文件在配置了 critical-path 时仍用普通阈值
+          test_type: integration
+        - id: AC-606-04
+          criteria: 非 critical 文件仍受 #600 聚合判定约束（不被高覆盖 critical 文件掩盖）
+          test_type: integration
+        - id: AC-606-05
+          criteria: critical 文件不能被高覆盖邻居掩盖（单独高阈值判定）
+          test_type: integration
+        - id: AC-606-06
+          criteria: Gate M 与 diff-coverage 共用单一 glob matcher，语义一致且无内联副本
+          test_type: integration
+        - id: AC-606-07
+          criteria: 模块覆盖率低于冻结基线时 BLOCK；缺失基线不阻塞；覆盖数据不可读时 fail-closed
+          test_type: integration
+
+    # ============================================================
+    # REQ-697: ARCH-10 W03/W04/W05 禁止后缀命名规则（#697 第一部分）
+    # ============================================================
+    - id: REQ-697
+      description: Application/Domain 层禁止 Handler/Manager/Processor 后缀，WARNING 级别不阻塞提交（issue #697 §10.2）
+      priority: low
+      acceptance_criteria:
+        - id: AC-697-03
+          criteria: application/service/OrderHandler.java -> arch.handler-suffix 告警（warning）
+          test_type: unit
+        - id: AC-697-04
+          criteria: domain/OrderProcessor.java -> arch.processor-suffix 告警
+          test_type: unit
+        - id: AC-697-05
+          criteria: Utils 包下 OrderHandler.java 不告警（不在 App/Domain 层）
+          test_type: unit
+        - id: AC-697-11
+          criteria: 三条规则均为 WARNING 级别，不阻塞提交
+          test_type: unit
+        - id: AC-697-06
+          criteria: application/service 类方法数 > 30 → arch.service-method-count 告警（warning）
+          test_type: unit
+        - id: AC-697-07
+          criteria: DTO 类 31 方法在 dto 包不告警（W06 仅 application/service），阈值 30 边界与缺 methodCount 不误报
+          test_type: unit
+        - id: AC-697-08
+          criteria: domain 包只有 getter/setter 的实体 -> arch.domain-business-method 告警（warning）
+          test_type: unit
+        - id: AC-697-09
+          criteria: domain 包含业务方法（如 cancel）的实体通过；equals/hashCode/toString 不算业务方法
+          test_type: unit
+        - id: AC-697-10
+          criteria: MoneyValue/UserVO 有非 final 字段 -> arch.value-object-final-fields 告警（warning），全 final 通过
+          test_type: unit
+        - id: AC-697-01
+          criteria: StatusColor 枚举（非 Enum 后缀、非 enum 包）-> arch.enum-naming 告警（warning）
+          test_type: unit
+        - id: AC-697-02
+          criteria: enums/Color.java 与 enum/Color.java 下枚举通过；ColorEnum 后缀通过；无 extractEnums 能力不误报
+          test_type: unit
+
+    # ============================================================
+    # REQ-696: ARCH-09 R09/R18 禁止字段注入（#696 第一部分）
+    # ============================================================
+    - id: REQ-696
+      description: Application/Infrastructure 禁止 @Autowired 字段注入、Domain 禁止 @Autowired/@Value，ERROR 级别（issue #696）
+      priority: low
+      acceptance_criteria:
+        - id: AC-696-01
+          criteria: application/service 的 @Autowired 字段 -> arch.autowired-field 违规（error）
+          test_type: unit
+        - id: AC-696-03
+          criteria: Domain 的 @Value/@Autowired 字段 -> arch.domain-injection 违规
+          test_type: unit
+        - id: AC-696-06
+          criteria: 注解跨行书写（@Autowired\nprivate Foo f）能识别
+          test_type: unit
+        - id: AC-696-02
+          criteria: final 字段 + 构造器注入 -> 通过（合法注入不告警）
+          test_type: unit
+        - id: AC-696-04
+          criteria: Domain @Autowired 字段 -> arch.domain-injection 违规
+          test_type: unit
+
+    # ============================================================
+    # REQ-695: ARCH-08 R13/R22 Domain 可见性规则（#695 第一部分）
+    # ============================================================
+    - id: REQ-695
+      description: Domain 字段必须 private、实体禁止 public setter，ERROR 级别（issue #695）
+      priority: low
+      acceptance_criteria:
+        - id: AC-695-01
+          criteria: domain public 字段 -> arch.domain-field-visibility 违规（error）
+          test_type: unit
+        - id: AC-695-02
+          criteria: private final / private static final 字段通过；protected/public 违规
+          test_type: unit
+        - id: AC-695-04
+          criteria: public void setStatus(String) -> arch.domain-public-setter 违规
+          test_type: unit
+        - id: AC-695-05
+          criteria: cancel(String) / getStatus() / private setStatus() 不误报
+          test_type: unit
+        - id: AC-695-09
+          criteria: 多字段同行 private int a, b 正确解析
+          test_type: unit
+        - id: AC-695-03
+          criteria: protected 字段 -> 违规（非 private）
+          test_type: unit
+        - id: AC-695-06
+          criteria: private void setStatus(String) 不误报（非 public）
+          test_type: unit
+        - id: AC-695-07
+          criteria: public String getStatus() getter 不误报
+          test_type: unit
+        - id: AC-695-08
+          criteria: private static final Logger 字段放行
+          test_type: unit
+
+    # ============================================================
+    # REQ-698: ARCH-11 R21 Domain 标识字段（#698 R21 部分）
+    # ============================================================
+    - id: REQ-698
+      description: Domain 实体至少有一个标识字段（id/uuid/*Id/key），ERROR 级别（issue #698 R21；B-ADP/B-EVT 待口径澄清）
+      priority: low
+      acceptance_criteria:
+        - id: AC-698-01
+          criteria: domain/model 无标识字段 -> arch.domain-identifier 违规（error）
+          test_type: unit
+        - id: AC-698-02
+          criteria: private Long id 通过
+          test_type: unit
+        - id: AC-698-03
+          criteria: private String orderId（*Id 后缀）通过
+          test_type: unit
+        - id: AC-698-04
+          criteria: private String key 通过
+          test_type: unit
+        - id: AC-698-05
+          criteria: private UUID uuid 通过
+          test_type: unit
+        - id: AC-698-06
+          criteria: 只有 getName() 或方法局部 id 不算标识字段 -> 违规（scope-aware）
+          test_type: unit
+
+    # ============================================================
+    # REQ-730: multi-manifest language registration (#730 slice)
+    # ============================================================
+    - id: REQ-730
+      description: 多 manifest 项目（package.json + pyproject.toml 等）注册全部语言，不塌缩为第一个（issue #730）
+      priority: low
+      acceptance_criteria:
+        - id: AC-730-MM
+          criteria: 多 manifest 项目注册全部语言且无重复；单 manifest 仍只注册一个
+          test_type: integration
+
+    # ============================================================
+    # REQ-796: Delphi review CLI — pure validation foundation (#796 slice)
+    # ============================================================
+    - id: REQ-796
+      description: external-only 三席评审 CLI 的纯校验函数（参数/共识配置/模型互异），可不触发 main() 导入单测（issue #796）
+      priority: medium
+      acceptance_criteria:
+        - id: AC-796-01
+          criteria: 三席编排器按轮次调用三席并写出 delphi-reviewed.json 与 report.md；未达共识退出码 2
+          test_type: integration
+        - id: AC-796-02
+          criteria: 任一席看门狗超时按 error 计票并阻塞共识，不挂死
+          test_type: unit
+        - id: AC-796-03
+          criteria: --gate-mw + design 模式不写 walkthrough 证据文件，退出码与普通评审一致
+          test_type: unit
+        - id: AC-796-04
+          criteria: threshold_percent 非数字或不在 [90,100] 时校验失败并指出字段与合法区间
+          test_type: unit
+        - id: AC-796-05
+          criteria: 三席 resolved_model 大小写不敏感去重，重复则完整性失败
+          test_type: unit
+        - id: AC-796-06
+          criteria: --rounds 非整数（如 3.5）报错而非截断；纯函数可在不触发 main() 下导入
+          test_type: unit

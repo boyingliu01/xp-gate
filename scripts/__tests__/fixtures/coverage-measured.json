@@ -1,0 +1,7 @@
+{
+  "measuredOn": "two consecutive full-suite runs on branch dsh-c9cb9ee7-95bd (exit 0, identical figures)",
+  "lines": 90.25,
+  "statements": 90.25,
+  "functions": 88.33,
+  "branches": 84.3
+}

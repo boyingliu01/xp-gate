@@ -1,7 +1,10 @@
 #!/usr/bin/env node
+// allow: SIZE_OK - the CLI command registry is one declarative block; splitting
+// it would scatter the command surface across files and break `xp-gate --help`.
 const path = require('path');
 const { init } = require('../lib/init.js');
 const { delphiSetup } = require('../lib/delphi-setup.js');
+const { runDelphiReview } = require('../scripts/delphi-review-cli.cjs');
 const { installSkill } = require('../lib/install-skill.js');
 const { updateSkill } = require('../lib/update-skill.js');
 const { uninstallSkill } = require('../lib/uninstall-skill.js');
@@ -242,6 +245,20 @@ const COMMANDS = {
     run: subargs => delphiSetup(subargs).then(code => process.exit(code)),
     usage: 'xp-gate delphi-setup --model architecture=<id> --model technical=<id> --model feasibility=<id> [--global|--local --project <dir>]'
   },
+  'delphi': {
+    description: 'Delphi subcommands (#796): delphi review --subject <file> [--rounds 1-5] [--mode design|code-walkthrough|requirements] [--gate-mw]',
+    run: subargs => {
+      if (subargs[0] !== 'review') {
+        console.error('Usage: xp-gate delphi review --subject <file> [--rounds 1-5] [--mode design|code-walkthrough|requirements] [--gate-mw]');
+        process.exit(1);
+        return;
+      }
+      const result = runDelphiReview(subargs.slice(1));
+      if (result.error) console.error(`[delphi-review] ERROR: ${result.error}`);
+      process.exit(result.exitCode);
+    },
+    usage: 'xp-gate delphi review --subject <file> [--rounds 1-5] [--mode design|code-walkthrough|requirements] [--gate-mw]'
+  },
   'install-skill': {
     description: 'Install a xp-gate skill from the package bundle',
     run: subargs => {
@@ -428,6 +445,22 @@ const COMMANDS = {
     description: 'Measure the AGENTS.md runtime rules (blocking waits, sleep/polling, call batching) from agent session journals (#712)',
     run: subargs => process.exit(handleRuntimeJournal(subargs)),
     usage: 'xp-gate runtime-journal [--days N] [--json] [--sessions-dir <path>]'
+  },
+  'cognition': {
+    description: 'Advisory CCN × CogC divergence report: where CCN cannot see reading difficulty (#748)',
+    run: subargs => {
+      const { handleCognition } = require('../lib/cognition.js');
+      process.exit(handleCognition(subargs));
+    },
+    usage: 'xp-gate cognition [--top N] [--json] [--paths <p...>] [--include-mirrors] [--lang <ext>]'
+  },
+  'exceptions': {
+    description: 'Report the structured exception registry: expired / expiring / invalid entries (#608)',
+    run: subargs => {
+      const { handleExceptions } = require('../lib/exceptions.js');
+      process.exit(handleExceptions(subargs));
+    },
+    usage: 'xp-gate exceptions [--json] [--dir <path>]'
   },
   'sync-mirrors': {
     description: 'Report or repair drift between canonical trees and their npm-package mirrors; dry-run unless --write (#713)',

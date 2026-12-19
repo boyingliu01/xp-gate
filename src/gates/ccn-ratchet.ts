@@ -1,0 +1,164 @@
+/**
+ * CCN ratchet for the TypeScript gate-3 path (#936).
+ *
+ * The shell gate-3 has always honored `.ccn-baseline.json`: a recorded function
+ * is judged against its own recorded value (it may improve, never worsen), and
+ * only NEW functions face the absolute warn/block thresholds. The TS rewrite
+ * ignored the baseline entirely, so the same commit BLOCKED under `check --all`
+ * and PASSED under the pre-commit hook. This module ports the shell semantics
+ * as pure functions so both paths can be tested against the same contract.
+ *
+ * Shell reference: githooks/lib/ccn-ratchet.sh `evaluate_ccn_ratchet()`.
+ * Verdict lines: BLOCK / LOWER / OK / WARN / UNVERIFIED — the caller turns
+ * BLOCK rows into a FAIL verdict; WARN and LOWER are advisory.
+ */
+import fs from 'fs';
+import path from 'path';
+
+/** Default thresholds, matching the shell gate's CCN_WARN/CCN_BLOCK defaults. */
+export const RATCHET_WARN_THRESHOLD = 5;
+export const RATCHET_BLOCK_THRESHOLD = 10;
+
+/** A single graded function row. */
+export interface RatchetRow {
+  readonly key: string;
+  readonly name: string;
+  readonly ccn: number;
+  readonly file: string;
+  readonly line: number;
+}
+
+/** Verdict for one function. */
+export interface RatchetVerdict {
+  readonly kind: 'BLOCK' | 'WARN' | 'LOWER' | 'OK' | 'UNVERIFIED';
+  readonly name: string;
+  readonly ccn: number;
+  readonly baseline?: number;
+  readonly line: string;
+}
+
+/** Names lizard emits for anonymous callbacks (keyed by position). */
+const ANONYMOUS_NAMES = new Set(['(anonymous)', '(anon)']);
+
+/**
+ * Read `.ccn-baseline.json` `entries` into a Map. A missing or unparseable
+ * baseline returns an empty map — the caller must announce that no function is
+ * protected (the shell path warns on stderr) rather than silently grading as
+ * if every function were new.
+ */
+export function readBaseline(root: string): Map<string, number> {
+  const out = new Map<string, number>();
+  const file = path.join(root, '.ccn-baseline.json');
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const entries = parsed && parsed.entries;
+    if (!entries || typeof entries !== 'object') return out;
+    for (const [key, value] of Object.entries(entries)) {
+      if (typeof value === 'number' && Number.isFinite(value)) out.set(key, value);
+    }
+  } catch {
+    /* empty/unparseable baseline is reported by the caller, not here */
+  }
+  return out;
+}
+
+/**
+ * Compute the baseline key for a function row, mirroring baselineKey() in
+ * scripts/ccn-report.cjs: `file::name`, with `@line` for anonymous or duplicate
+ * names so two rows cannot share one entry and regress against each other.
+ */
+export function ratchetKey(
+  file: string,
+  name: string,
+  line: number,
+  nameCounts: Map<string, number>,
+): string {
+  const base = `${file}::${name}`;
+  if (ANONYMOUS_NAMES.has(name)) return `${base}@${line}`;
+  const seen = nameCounts.get(base) ?? 1;
+  return seen > 1 ? `${base}@${line}` : base;
+}
+
+/** Count how many rows carry each `${file}::${name}` pair. */
+export function countRatchetNames(rows: readonly RatchetRow[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const r of rows) {
+    const base = `${r.file}::${r.name}`;
+    counts.set(base, (counts.get(base) || 0) + 1);
+  }
+  return counts;
+}
+
+/**
+ * Parse lizard `--csv` output into ratchet rows.
+ *
+ * Columns: NLOC, CCN, tokens, params, location-size, fn@start-end@path,
+ * path, name, signature, start, end. Only numeric CCN rows count; an empty
+ * result means UNVERIFIED, never a clean pass.
+ */
+export function parseRatchetRows(csv: string): RatchetRow[] {
+  const rows: RatchetRow[] = [];
+  for (const line of csv.split(/\r?\n/)) {
+    const cols = line.split(',');
+    if (cols.length < 7) continue;
+    const ccnText = cols[1]?.trim() ?? '';
+    if (!/^\d+$/.test(ccnText)) continue;
+    const file = (cols[6] ?? '').replace(/^"|"$/g, '').replace(/\\/g, '/');
+    const name = (cols[7] ?? '').replace(/^"|"$/g, '');
+    const lineNo = parseInt(cols[9] ?? '0', 10) || 0;
+    rows.push({ key: '', name, ccn: parseInt(ccnText, 10), file, line: lineNo });
+  }
+  return rows;
+}
+
+/**
+ * Grade every function row against the baseline and thresholds.
+ * Returns one verdict per row, plus a single UNVERIFIED row when no row carried
+ * a numeric CCN (a gate that graded nothing must not look clean).
+ */
+export function gradeRatchet(
+  rows: readonly RatchetRow[],
+  baseline: Map<string, number>,
+  warn = RATCHET_WARN_THRESHOLD,
+  block = RATCHET_BLOCK_THRESHOLD,
+): RatchetVerdict[] {
+  if (rows.length === 0) {
+    return [{ kind: 'UNVERIFIED', name: '', ccn: 0, line: 'UNVERIFIED no parsable CCN row' }];
+  }
+  const counts = countRatchetNames(rows);
+  return rows.map((r) => {
+    const key = ratchetKey(r.file, r.name, r.line, counts);
+    const recorded = baseline.get(key);
+    if (recorded !== undefined) {
+      if (r.ccn > recorded) {
+        return {
+          kind: 'BLOCK', name: r.name, ccn: r.ccn, baseline: recorded,
+          line: `BLOCK ${r.name} CCN=${r.ccn} baseline=${recorded} (ratchet: worse than recorded)`,
+        };
+      }
+      if (r.ccn < recorded) {
+        return {
+          kind: 'LOWER', name: r.name, ccn: r.ccn, baseline: recorded,
+          line: `LOWER ${r.name} CCN=${r.ccn} baseline=${recorded} (improved)`,
+        };
+      }
+      return {
+        kind: 'OK', name: r.name, ccn: r.ccn, baseline: recorded,
+        line: `OK ${r.name} CCN=${r.ccn} at baseline`,
+      };
+    }
+    if (r.ccn > block) {
+      return {
+        kind: 'BLOCK', name: r.name, ccn: r.ccn,
+        line: `BLOCK ${r.name} CCN=${r.ccn} (${r.file} exceeds block threshold)`,
+      };
+    }
+    if (r.ccn > warn) {
+      return {
+        kind: 'WARN', name: r.name, ccn: r.ccn,
+        line: `WARN ${r.name} CCN=${r.ccn} (${r.file} new/over warn threshold)`,
+      };
+    }
+    return { kind: 'OK', name: r.name, ccn: r.ccn, line: `OK ${r.name} CCN=${r.ccn}` };
+  });
+}

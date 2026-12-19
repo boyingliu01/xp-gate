@@ -17,6 +17,110 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+/**
+ * #609 §19 / 指南: stable, machine-readable rule numbers `XPG-<CAT>-<NNN>`.
+ *
+ * These are the canonical identifiers that exceptions and audit rows cite. They
+ * are a CURATED table (not derived from a hash) so a rule keeps its number across
+ * threshold edits and reorderings — a renumbered rule would silently break every
+ * exception that referenced it. Unpinned rules (e.g. a new .principlesrc rule)
+ * get a deterministic, collision-free number from a reserved block; the test
+ * suite asserts global uniqueness and stability.
+ */
+const RULE_NUMBERS = {
+  'boy-scout.new-file': 'XPG-BS-001',
+  'ccn.warn': 'XPG-CCN-005',
+  'ccn.block': 'XPG-CCN-010',
+  'duplication.jscpd': 'XPG-DUP-001',
+  'clean-code.code-duplication': 'XPG-CC-001',
+  'clean-code.deep-nesting': 'XPG-CC-002',
+  'clean-code.god-class': 'XPG-CC-003',
+  'clean-code.large-file': 'XPG-CC-004',
+  'clean-code.long-function': 'XPG-CC-005',
+  'clean-code.missing-error-handling': 'XPG-CC-006',
+  'clean-code.magic-numbers': 'XPG-CC-007',
+  'clean-code.too-many-params': 'XPG-CC-008',
+  'clean-code.unused-imports': 'XPG-CC-009',
+  'solid.dip': 'XPG-SOLID-001',
+  'solid.isp': 'XPG-SOLID-002',
+  'solid.lsp': 'XPG-SOLID-003',
+  'solid.ocp': 'XPG-SOLID-004',
+  'solid.srp': 'XPG-SOLID-005',
+};
+
+const RULE_CATEGORIES = {
+  'clean-code': 'CC',
+  solid: 'SOLID',
+  'boy-scout': 'BS',
+  ccn: 'CCN',
+  duplication: 'DUP',
+};
+
+/**
+ * Validate the curated table at load time (AR-02): duplicate numbers, malformed
+ * numbers, or a curated number inside the reserved 001-010 range that overlaps
+ * generated allocation would all silently break the uniqueness guarantee. Fail
+ * loudly at require-time rather than trusting a hand-maintained table.
+ */
+function validateRuleNumbers(table) {
+  const seen = new Set();
+  for (const [id, number] of Object.entries(table)) {
+    if (!/^XPG-[A-Z]+-\d{3}$/.test(number)) {
+      throw new Error(`XPG rule number for '${id}' is malformed: '${number}'`);
+    }
+    if (seen.has(number)) {
+      throw new Error(`XPG rule number '${number}' is duplicated in the curated table`);
+    }
+    seen.add(number);
+    // Curated numbers must stay in 001-010; generated allocation starts at 011.
+    const suffix = Number(number.slice(number.lastIndexOf('-') + 1));
+    if (suffix < 1 || suffix > 10) {
+      throw new Error(`XPG rule number '${number}' for '${id}' is outside the curated 001-010 range`);
+    }
+  }
+  return true;
+}
+validateRuleNumbers(RULE_NUMBERS);
+
+/**
+ * Assign a number to every rule, collision-free and stable.
+ *
+ * Pinned rules keep their curated number. Unpinned rules (e.g. a new
+ * .principlesrc rule) are grouped by category, sorted by id, and assigned
+ * `XPG-<CAT>-<NNN>` from a reserved range (011+). Sorting makes it stable and
+ * unique; the 001-010 range stays reserved for curated numbers. Tests assert
+ * global uniqueness, stability, and explicit exhaustion failure.
+ */
+function assignRuleNumbers(rules) {
+  const used = new Set(Object.values(RULE_NUMBERS));
+  const unpinned = rules.filter((r) => !RULE_NUMBERS[r.id]);
+  const byCategory = new Map();
+  for (const r of unpinned) {
+    const group = String(r.id).split('.')[0];
+    const category = RULE_CATEGORIES[group] || String(group).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'MISC';
+    if (!byCategory.has(category)) byCategory.set(category, []);
+    byCategory.get(category).push(r);
+  }
+  for (const [category, group] of byCategory) {
+    group.sort((a, b) => a.id.localeCompare(b.id));
+    let n = 11; // 001-010 reserved for curated numbers; generated starts at 011
+    for (const r of group) {
+      let number;
+      do {
+        if (n > 999) {
+          throw new Error(`XPG-${category}: rule number space exhausted (${group.length} rules in category)`);
+        }
+        number = `XPG-${category}-${String(n).padStart(3, '0')}`;
+        n += 1;
+      } while (used.has(number)); // skip any collision defensively
+      used.add(number);
+      r.ruleNumber = number;
+    }
+  }
+  for (const r of rules) if (RULE_NUMBERS[r.id]) r.ruleNumber = RULE_NUMBERS[r.id];
+  return rules;
+}
+
 /** Read and parse a JSON file, or null when absent/unreadable. */
 function readJson(file) {
   try {
@@ -128,6 +232,9 @@ function boyScoutRules(cwd) {
 function collectGateRules(opts = {}) {
   const cwd = opts.cwd || process.cwd();
   const rules = [...principlesRules(cwd), ...jscpdRules(cwd), ...ccnRules(cwd), ...boyScoutRules(cwd)];
+  // #609 §19: attach stable, collision-free rule numbers from the same source
+  // the report renders — so the number can never drift from the rule it names.
+  assignRuleNumbers(rules);
   // Stable order: blocking first, then warn/info, so a reader stops at what hurts.
   const rank = { block: 0, warn: 1, info: 2 };
   return rules.sort(
@@ -137,13 +244,13 @@ function collectGateRules(opts = {}) {
 
 /** Render the checklist as markdown with an evidence column. */
 function renderGateRules(rules) {
-  const lines = ['| Rule | Severity | Limit | Evidence |', '|---|---|---|---|'];
+  const lines = ['| Rule | Number | Severity | Limit | Evidence |', '|---|---|---|---|---|'];
   for (const rule of rules) {
     lines.push(
-      `| \`${rule.id}\` | ${rule.severity} | ${rule.threshold === null ? '—' : rule.threshold} | \`${rule.evidence}\` |`,
+      `| \`${rule.id}\` | \`${rule.ruleNumber}\` | ${rule.severity} | ${rule.threshold === null ? '—' : rule.threshold} | \`${rule.evidence}\` |`,
     );
   }
   return lines.join('\n');
 }
 
-module.exports = { collectGateRules, renderGateRules };
+module.exports = { collectGateRules, renderGateRules, assignRuleNumbers, validateRuleNumbers, RULE_NUMBERS };

@@ -187,7 +187,16 @@ xp_gate_load_entry() {
 # @param $1 project root
 xp_gate_context_prepare() {
   local _root="${1:-.}"
-  if [ "${XP_GATE_CONTEXT_READY:-}" = "1" ]; then return 0; fi
+  # AC-970-18's "build once" contract is only true when the context is actually
+  # in THIS process. The CLI spawns one bash per gate and propagates only the
+  # READY flag, not the CHANGED_FILES it exported -- so a later gate saw READY=1,
+  # skipped the build, and read an empty change set: "no changed code files in
+  # this run (scope: diff)". Require the payload, not just the flag, before
+  # short-circuiting.
+  if [ "${XP_GATE_CONTEXT_READY:-}" = "1" ] \
+    && [ -n "${CHANGED_FILES+x}" ] && [ -n "${RAW_CHANGED_FILES+x}" ]; then
+    return 0
+  fi
   cd "$_root" || return 1
   # The builder needs the libraries it calls into. Load them here rather than
   # relying on a caller having done it: a prepare that silently skipped the build

@@ -1597,8 +1597,16 @@ function getAllGates() {
  * @param {string} targetPath project directory
  * @returns {number} 0 on pass, non-zero on failure, GATE_NOT_RUN when no body exists
  */
-function runBashGate(gateId, targetPath) {
+function runBashGate(gateId, targetPath, opts = {}) {
   const cwd = targetPath ? path.resolve(targetPath) : process.cwd();
+  // Scope, same contract as the TS gate path (`runGate` / `runGateAdapter`):
+  //  - 'all'  the whole tracked tree is the change set, so a gate body under
+  //           `check --all` does not read an empty staged diff and report
+  //           "no changed code files in this run (scope: diff)". That SKIP is
+  //           what made `--all` not actually a full check (#970 follow-up).
+  //  - 'diff' the staged diff, i.e. the ordinary pre-commit behaviour.
+  const allMode = opts.scope === 'all';
+  const allModeFiles = allMode ? resolveAllModeChangedFiles(cwd) : '';
   const runner = firstExisting([
     path.join(cwd, 'githooks', 'lib', 'gate-entry-runner.sh'),
     path.join(__dirname, '..', 'hooks', 'lib', 'gate-entry-runner.sh'),
@@ -1621,6 +1629,17 @@ function runBashGate(gateId, targetPath) {
   // The first call prepares and exports; every later call inherits XP_GATE_CONTEXT_READY
   // through the environment and the runner short-circuits.
   const contextReady = process.env.XP_GATE_CONTEXT_READY === '1';
+  // `XP_STAGED_ACM` is the injection point gate-context.sh already reads
+  // (RAW_CHANGED_FILES="${XP_STAGED_ACM:-$(git diff --cached ...)}"). Under
+  // --all it carries the whole tracked tree so a `preCommitOnly` gate body sees
+  // files instead of an empty diff. Under diff it is not set: the hook path's
+  // staged-diff behaviour is unchanged.
+  const scopeEnv = allMode ? { XP_GATE_SCOPE: 'all', XP_STAGED_ACM: allModeFiles } : {};
+  // #984 root 3: gate-13's entry resolves its adapter via `$GATE_DIR/...`.
+  // runGate set GATE_DIR (#660) but runBashGate did not, so the same gate PASSED
+  // on commit and SKIPPED (script_missing) under check --all. Point GATE_DIR at
+  // the hooks root that holds this runner (runner lives in <hooks>/lib/).
+  const hooksRoot = path.dirname(path.dirname(runner));
   const ret = spawnSync(
     bashCommand,
     ['--noprofile', '--norc', '-c',
@@ -1629,7 +1648,12 @@ function runBashGate(gateId, targetPath) {
     {
       stdio: 'inherit',
       cwd,
-      env: { ...process.env, ...(contextReady ? { XP_GATE_CONTEXT_READY: '1' } : {}) },
+      env: {
+        ...process.env,
+        GATE_DIR: hooksRoot,
+        ...scopeEnv,
+        ...(contextReady ? { XP_GATE_CONTEXT_READY: '1' } : {}),
+      },
     }
   );
   // Remember that a context now exists, so the remaining gates reuse it.
