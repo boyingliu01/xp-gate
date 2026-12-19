@@ -11425,3 +11425,14 @@ specification:
         - id: AC-698-06
           criteria: 只有 getName() 或方法局部 id 不算标识字段 -> 违规（scope-aware）
           test_type: unit
+
+    # ============================================================
+    # REQ-730: multi-manifest language registration (#730 slice)
+    # ============================================================
+    - id: REQ-730
+      description: 多 manifest 项目（package.json + pyproject.toml 等）注册全部语言，不塌缩为第一个（issue #730）
+      priority: low
+      acceptance_criteria:
+        - id: AC-730-MM
+          criteria: 多 manifest 项目注册全部语言且无重复；单 manifest 仍只注册一个
+          test_type: integration
