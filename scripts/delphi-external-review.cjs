@@ -588,6 +588,11 @@ function buildChatBody(model, systemPrompt, userPrompt) {
   };
 }
 
+/** Whether a response status is an authentication failure. */
+function isAuthFailure(response) {
+  return response.status === 401 || response.status === 403;
+}
+
 /**
  * Turn an HTTP response into the runner's result shape.
  *
@@ -600,7 +605,7 @@ function buildChatBody(model, systemPrompt, userPrompt) {
  * @returns {Promise<object>}
  */
 async function classifyHttpResponse(response) {
-  if (response.status === 401 || response.status === 403) {
+  if (isAuthFailure(response)) {
     return { error: true, message: `Authentication failed (${response.status}). Check API key in .delphi-config.json.` };
   }
   if (response.status === 429) {
