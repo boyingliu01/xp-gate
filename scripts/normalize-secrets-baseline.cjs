@@ -263,9 +263,16 @@ function countChanges(parsed) {
   }
 }
 
+/** The CLI arguments: check-only mode and the baseline path. */
+function parseArgs(argv) {
+  return {
+    checkOnly: argv.includes('--check'),
+    target: argv.find((a) => !a.startsWith('--')) || DEFAULT_PATH,
+  };
+}
+
 function main(argv) {
-  const checkOnly = argv.includes('--check');
-  const target = argv.find((a) => !a.startsWith('--')) || DEFAULT_PATH;
+  const { checkOnly, target } = parseArgs(argv);
 
   if (!fs.existsSync(target)) {
     console.error(`FAIL — baseline not found: ${path.resolve(target)}`);

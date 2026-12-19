@@ -88,6 +88,17 @@ function collectKeyReads(root, files) {
   return byForm;
 }
 
+/** Print the groups of conflicting key spellings to the operator. */
+function printGroups(groups) {
+  console.log(`⚠️  ${groups.length} key(s) spelled more than one way:`);
+  for (const group of groups) {
+    console.log(`\n  ${group.map((g) => g.key).join('  /  ')}`);
+    for (const entry of group) console.log(`      ${entry.where}`);
+  }
+  console.log('\n  One fact with two assignment points can disagree with itself (#901).');
+  console.log('  The fix is normally to delete one key, not to keep them in step.');
+}
+
 function main() {
   const root = process.argv[2] || process.cwd();
   let files;
@@ -110,13 +121,7 @@ function main() {
     return 0;
   }
 
-  console.log(`⚠️  ${groups.length} key(s) spelled more than one way:`);
-  for (const group of groups) {
-    console.log(`\n  ${group.map((g) => g.key).join('  /  ')}`);
-    for (const entry of group) console.log(`      ${entry.where}`);
-  }
-  console.log('\n  One fact with two assignment points can disagree with itself (#901).');
-  console.log('  The fix is normally to delete one key, not to keep them in step.');
+  printGroups(groups);
   return 0;
 }
 
