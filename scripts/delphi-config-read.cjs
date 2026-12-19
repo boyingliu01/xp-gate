@@ -176,6 +176,11 @@ function normalizeExperts(experts, warnings) {
  */
 const READ_SEAT_KEYS = new Set(['provider', 'model', 'max_tokens']);
 
+/** Whether an expert record can be scanned for unknown keys. */
+function seatKeysReportable(warnings, expert) {
+  return Boolean(warnings) && Boolean(expert) && typeof expert === 'object';
+}
+
 /**
  * Report seat keys that nothing reads (#880).
  *
@@ -194,7 +199,7 @@ const READ_SEAT_KEYS = new Set(['provider', 'model', 'max_tokens']);
  * @param {string[]} warnings collected by the caller
  */
 function reportUnknownSeatKeys(role, expert, warnings) {
-  if (!warnings || !expert || typeof expert !== 'object') return;
+  if (!seatKeysReportable(warnings, expert)) return;
   for (const key of Object.keys(expert)) {
     if (READ_SEAT_KEYS.has(key)) continue;
     warnings.push(`unknown_seat_key:${role}.${key}`);

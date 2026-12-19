@@ -108,6 +108,15 @@ function addSeat(seats, role, entry) {
   if (typeof model === 'string' && model.trim() !== '') seats.set(role, model.trim());
 }
 
+/** Add seats from an array of expert records, keyed by their `role`. */
+function seatsFromArray(experts, seats) {
+  for (const entry of experts) {
+    if (isPlainObject(entry) && typeof entry.role === 'string') {
+      addSeat(seats, entry.role, entry);
+    }
+  }
+}
+
 /**
  * Normalise the two `experts` shapes `.delphi-config.json` appears in — an
  * object keyed by role (what xp-gate writes) and an array carrying `role` —
@@ -121,11 +130,7 @@ function addSeat(seats, role, entry) {
 function seatsFromExperts(experts) {
   const seats = new Map();
   if (Array.isArray(experts)) {
-    for (const entry of experts) {
-      if (isPlainObject(entry) && typeof entry.role === 'string') {
-        addSeat(seats, entry.role, entry);
-      }
-    }
+    seatsFromArray(experts, seats);
   } else if (isPlainObject(experts)) {
     for (const [role, entry] of Object.entries(experts)) {
       addSeat(seats, role, entry);
