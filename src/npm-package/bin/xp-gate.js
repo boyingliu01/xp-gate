@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// allow: SIZE_OK - the CLI command registry is one declarative block; splitting
+// it would scatter the command surface across files and break `xp-gate --help`.
 const path = require('path');
 const { init } = require('../lib/init.js');
 const { delphiSetup } = require('../lib/delphi-setup.js');
@@ -428,6 +430,14 @@ const COMMANDS = {
     description: 'Measure the AGENTS.md runtime rules (blocking waits, sleep/polling, call batching) from agent session journals (#712)',
     run: subargs => process.exit(handleRuntimeJournal(subargs)),
     usage: 'xp-gate runtime-journal [--days N] [--json] [--sessions-dir <path>]'
+  },
+  'cognition': {
+    description: 'Advisory CCN × CogC divergence report: where CCN cannot see reading difficulty (#748)',
+    run: subargs => {
+      const { handleCognition } = require('../lib/cognition.js');
+      process.exit(handleCognition(subargs));
+    },
+    usage: 'xp-gate cognition [--top N] [--json] [--paths <p...>] [--include-mirrors] [--lang <ext>]'
   },
   'sync-mirrors': {
     description: 'Report or repair drift between canonical trees and their npm-package mirrors; dry-run unless --write (#713)',

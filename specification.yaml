@@ -11119,3 +11119,35 @@ specification:
         - id: AC-562-01
           criteria: vitest.config.ts 的 lines/statements 阈值至少为 80 且不超过实测值
           test_type: integration
+
+    # ============================================================
+    # REQ-748: cognition Report（CCN × CogC 分歧榜，永远 exit 0）
+    # ============================================================
+    - id: REQ-748
+      description: 新增 xp-gate cognition advisory 报表，展示 CogC Top、CCN 漏报/误报分歧榜与语言可信度，lizard 缺失时报 NOT MEASURABLE 而非 0（issue #748）
+      priority: medium
+      acceptance_criteria:
+        - id: AC-748-01
+          criteria: 解析 lizard -Ecognitive CSV 的第 12 列 CogC，跳过畸形行
+          test_type: unit
+        - id: AC-748-02
+          criteria: 输出 CogC Top N 与两类分歧榜（CogC>10/CCN<=10 与 CCN>5/CogC<=5）
+          test_type: unit
+        - id: AC-748-03
+          criteria: 降级语言（无嵌套惩罚）不参与跨语言排名但被单独报告
+          test_type: unit
+        - id: AC-748-04
+          criteria: suspect_parse 标记（CogC=0/CCN=1/NLOC>=50）
+          test_type: unit
+        - id: AC-748-05
+          criteria: 命令注册到 --help 且执行永远 exit 0（CLI 判据）
+          test_type: integration
+        - id: AC-748-06
+          criteria: 无 cognitive 列的 CSV 被 schema 校验拒绝
+          test_type: unit
+        - id: AC-748-07
+          criteria: lizard 缺失时 --json 输出 status=not_measurable 且 exit 0
+          test_type: integration
+        - id: AC-748-09
+          criteria: 报表包含 rankedCount/excludedCount 覆盖率元数据，明确排名覆盖范围
+          test_type: unit
