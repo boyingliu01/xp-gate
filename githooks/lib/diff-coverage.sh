@@ -284,3 +284,75 @@ diff_coverage_threshold() {
     *) printf '%s' "$value" ;;
   esac
 }
+
+# #606 §10.2 part 3 — module coverage must not DECLINE.
+#
+# Low-risk files may use a lower threshold (via the exception flow, #9), but the
+# module OVERALL coverage must not go DOWN from a frozen baseline. A module is
+# the directory of a changed file; its coverage is the statement coverage
+# aggregated over every file in coverage-final.json under that directory prefix.
+# A missing baseline, or no changed file in a baselined module, is a no-op —
+# backward compatible with #600 / the no-regression criterion AC-606-01.
+#
+# Baseline format (.coverage-baseline.json):
+#   { "modules": { "src/payment": 95, "src/auth": 88.5 } }
+#
+# $1 = coverage-final.json path
+# $2 = file with changed line ranges, one per line: `<path> <start> <end>`
+# $3 = baseline json path (optional; missing => no-op)
+# Prints `DECLINE <module> <baseline> <current>` per declining module; exit 1 if
+# any declined, 0 if none, 2 if coverage JSON is unreadable (fail closed).
+compute_module_coverage_decline() {
+  local coverage_file="$1" changes_file="$2" baseline_file="${3:-}"
+  if [ ! -f "$coverage_file" ]; then
+    echo "ERROR no_coverage_data"
+    return 2
+  fi
+  if [ ! -f "$baseline_file" ]; then
+    return 0
+  fi
+  node -e '
+    const fs = require("fs");
+    const [covPath, chgPath, basePath] = process.argv.slice(1);
+    let cov;
+    try { cov = JSON.parse(fs.readFileSync(covPath, "utf8")); }
+    catch (e) { console.log("ERROR unparsable_coverage"); process.exit(2); }
+    let baseline;
+    try { baseline = JSON.parse(fs.readFileSync(basePath, "utf8")); }
+    catch (e) { console.log("ERROR unparsable_baseline"); process.exit(2); }
+    const modules = baseline && baseline.modules && typeof baseline.modules === "object" ? baseline.modules : {};
+    if (Object.keys(modules).length === 0) process.exit(0);
+    const norm = (p) => String(p).replace(/\\/g, "/").replace(/^\.\//, "").toLowerCase();
+    const entries = Object.entries(cov).map(([k, v]) => ({ path: norm(k), entry: v }));
+    const changed = fs.readFileSync(chgPath, "utf8").split(/\r?\n/).map(l => l.trim().split(/\s+/)[0]).filter(Boolean);
+    const moduleOf = (p) => { const s = norm(p); const i = s.lastIndexOf("/"); return i < 0 ? "" : s.slice(0, i); };
+    const touchedModules = new Set(changed.map(moduleOf).filter(m => m && Object.prototype.hasOwnProperty.call(modules, m)));
+    let declined = false;
+    for (const mod of touchedModules) {
+      const floor = Number(modules[mod]);
+      if (!Number.isFinite(floor)) continue;
+      let covered = 0, total = 0;
+      for (const { path, entry } of entries) {
+        // Coverage keys are absolute ("/abs/repo/src/payment/x.ts"); module
+        // prefixes are repo-relative ("src/payment"). Match a path SEGMENT so a
+        // leading root/drive cannot hide the module, but avoid a naive substring
+        // that would also match "src/payment-legacy".
+        if (!path.includes("/" + mod + "/") && !path.startsWith(mod + "/")) continue;
+        const s = entry.s || {};
+        for (const k of Object.keys(s)) { total += 1; if (s[k] > 0) covered += 1; }
+      }
+      const pct = total === 0 ? null : (covered / total) * 100;
+      if (pct === null) {
+        // A touched baselined module with no matching coverage statements is
+        // UNMEASURABLE — never a 100% pass. Fail closed (指南 §10.2 / #570).
+        console.log("ERROR unmeasurable_module " + mod);
+        process.exit(2);
+      }
+      if (pct < floor) {
+        console.log("DECLINE " + mod + " " + floor + " " + pct.toFixed(2));
+        declined = true;
+      }
+    }
+    process.exit(declined ? 1 : 0);
+  ' "$coverage_file" "$changes_file" "$baseline_file"
+}

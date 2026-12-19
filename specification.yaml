@@ -11297,6 +11297,9 @@ specification:
         - id: AC-606-06
           criteria: Gate M 与 diff-coverage 共用单一 glob matcher，语义一致且无内联副本
           test_type: integration
+        - id: AC-606-07
+          criteria: 模块覆盖率低于冻结基线时 BLOCK；缺失基线不阻塞；覆盖数据不可读时 fail-closed
+          test_type: integration
 
     # ============================================================
     # REQ-697: ARCH-10 W03/W04/W05 禁止后缀命名规则（#697 第一部分）

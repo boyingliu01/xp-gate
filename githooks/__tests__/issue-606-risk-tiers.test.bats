@@ -112,3 +112,95 @@ mk_cov() {
   [ "$status" -eq 1 ]
   printf '%s\n' "$output" | grep -q 'BELOW_THRESHOLD src/payment/checkout.ts'
 }
+
+# ============================================================
+# #606 §10.2 part 3: module coverage must not DECLINE.
+# Low-risk files may use a lower threshold, but the module's overall coverage
+# must not go DOWN versus a frozen baseline. A missing baseline or no changed
+# file in a baselined module is a no-op (backward compatible with #600/#606-01).
+# ============================================================
+mk_cov_module() {
+  local out="$1" p="$2" covered="$3"
+  node -e '
+    const [p, covered] = process.argv.slice(1);
+    const statements = {}, s = {};
+    for (let i = 0; i < 10; i++) {
+      statements[String(i)] = { start: { line: i + 1, column: 0 }, end: { line: i + 1, column: 1 } };
+      s[String(i)] = i < Number(covered) ? 1 : 0;
+    }
+    console.log(JSON.stringify({ [p]: { path: p, statementMap: statements, s, branchMap: {}, b: {}, fnMap: {}, f: {} } }));
+  ' "$p" "$covered" >> "$out"
+}
+
+@test "AC-606-07: module coverage below frozen baseline is BLOCKED" {
+  local cov="$TMP/cov.json" chg="$TMP/chg.txt" base="$TMP/baseline.json"
+  rm -f "$cov"
+  mk_cov_module "$cov" "/abs/repo/src/payment/checkout.ts" 9
+  printf 'src/payment/checkout.ts 1 10\n' > "$chg"
+  printf '{"modules":{"src/payment":95}}\n' > "$base"
+  run compute_module_coverage_decline "$cov" "$chg" "$base"
+  [ "$status" -eq 1 ]
+  printf '%s\n' "$output" | grep -q 'DECLINE src/payment'
+}
+
+@test "AC-606-07: module coverage at/above baseline passes" {
+  local cov="$TMP/cov.json" chg="$TMP/chg.txt" base="$TMP/baseline.json"
+  rm -f "$cov"
+  mk_cov_module "$cov" "/abs/repo/src/payment/checkout.ts" 10
+  printf 'src/payment/checkout.ts 1 10\n' > "$chg"
+  printf '{"modules":{"src/payment":95}}\n' > "$base"
+  run compute_module_coverage_decline "$cov" "$chg" "$base"
+  [ "$status" -eq 0 ]
+}
+
+@test "AC-606-07: missing baseline is a no-op (backward compatible)" {
+  local cov="$TMP/cov.json" chg="$TMP/chg.txt"
+  rm -f "$cov"
+  mk_cov_module "$cov" "/abs/repo/src/payment/checkout.ts" 9
+  printf 'src/payment/checkout.ts 1 10\n' > "$chg"
+  run compute_module_coverage_decline "$cov" "$chg" "$TMP/no-such-baseline.json"
+  [ "$status" -eq 0 ]
+}
+
+@test "AC-606-07: changed file outside baselined module is a no-op" {
+  local cov="$TMP/cov.json" chg="$TMP/chg.txt" base="$TMP/baseline.json"
+  rm -f "$cov"
+  mk_cov_module "$cov" "/abs/repo/src/plain.ts" 9
+  printf 'src/plain.ts 1 10\n' > "$chg"
+  printf '{"modules":{"src/payment":95}}\n' > "$base"
+  run compute_module_coverage_decline "$cov" "$chg" "$base"
+  [ "$status" -eq 0 ]
+}
+
+@test "AC-606-07: unreadable coverage fails closed (exit 2)" {
+  local chg="$TMP/chg.txt" base="$TMP/baseline.json"
+  printf 'src/payment/checkout.ts 1 10\n' > "$chg"
+  printf '{"modules":{"src/payment":95}}\n' > "$base"
+  run compute_module_coverage_decline "$TMP/nope.json" "$chg" "$base"
+  [ "$status" -eq 2 ]
+}
+
+@test "AC-606-07: touched baselined module with no coverage data fails closed" {
+  local cov="$TMP/cov.json" chg="$TMP/chg.txt" base="$TMP/baseline.json"
+  rm -f "$cov"
+  # Coverage has only an unrelated file; the changed file's module has no entries.
+  mk_cov_module "$cov" "/abs/repo/src/plain.ts" 10
+  printf 'src/payment/checkout.ts 1 10\n' > "$chg"
+  printf '{"modules":{"src/payment":95}}\n' > "$base"
+  run compute_module_coverage_decline "$cov" "$chg" "$base"
+  [ "$status" -eq 2 ]
+  printf '%s\n' "$output" | grep -q 'ERROR unmeasurable_module'
+}
+
+# AC-606-07: the gate-5 caller must fail CLOSED on ANY nonzero checker status,
+# not just 1 (decline) and 2 (unmeasurable). A checker that cannot start (node
+# missing => 127) or crashes must block, never silently pass.
+@test "AC-606-07: gate-5 blocks on any nonzero module-coverage checker status" {
+  local g5="$REPO_ROOT/githooks/gate-entries/gate-5-entry.sh"
+  # The MOD_COV_RC decision chain must include a catch-all nonzero branch.
+  run grep -n 'MOD_COV_RC.*-ne 0' "$g5"
+  [ "$status" -eq 0 ]
+  # There must be no narrow '-eq 2'-only branch left that would let 127/126 pass.
+  run grep -n 'MOD_COV_RC.*-eq 2' "$g5"
+  [ "$status" -ne 0 ]
+}

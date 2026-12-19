@@ -1794,6 +1794,33 @@ else
                 echo "⚠️  Changed-line coverage could not be measured (coverage-final.json unreadable)."
                 echo "   See: $(printf '%s\n' "$DIFF_COV_OUT" | grep '^ERROR ' | head -1)"
               fi
+
+              # #606 §10.2 part 3: a low-risk file may use a lower threshold, but the
+              # module OVERALL coverage must not decline from a frozen baseline.
+              # A missing baseline is a no-op (backward compatible); a present one
+              # that regresses BLOCKS. Fail-closed on unreadable coverage JSON.
+              if [ -f ".coverage-baseline.json" ] \
+                 && declare -f compute_module_coverage_decline >/dev/null 2>&1; then
+                MOD_COV_OUT=$(compute_module_coverage_decline coverage/coverage-final.json \
+                  "$DIFF_COV_RANGES" ".coverage-baseline.json" 2>&1)
+                MOD_COV_RC=$?
+                if [ "$MOD_COV_RC" -eq 1 ]; then
+                  echo "❌ BLOCKED - module coverage declined below frozen baseline (指南 §10.2)."
+                  printf '%s\n' "$MOD_COV_OUT" | grep '^DECLINE ' \
+                    | sed 's/^DECLINE /   module /'
+                  echo "   Raise coverage back to the baseline or update .coverage-baseline.json deliberately."
+                  rm -f "$DIFF_COV_RANGES"
+                  return 1
+                elif [ "$MOD_COV_RC" -ne 0 ]; then
+                  # Any nonzero status is fail-closed: 2 is our "unmeasurable"
+                  # signal, but 126/127 (node missing/unexecutable) or a crash
+                  # must ALSO block — otherwise a broken checker silently passes.
+                  echo "⚠️  Module coverage could not be measured (checker rc=$MOD_COV_RC, fail-closed)."
+                  printf '%s\n' "$MOD_COV_OUT" | grep '^ERROR ' | sed 's/^ERROR /   /'
+                  rm -f "$DIFF_COV_RANGES"
+                  return 1
+                fi
+              fi
             fi
             rm -f "$DIFF_COV_RANGES"
           fi
