@@ -11338,3 +11338,26 @@ specification:
         - id: AC-697-02
           criteria: enums/Color.java 与 enum/Color.java 下枚举通过；ColorEnum 后缀通过；无 extractEnums 能力不误报
           test_type: unit
+
+    # ============================================================
+    # REQ-696: ARCH-09 R09/R18 禁止字段注入（#696 第一部分）
+    # ============================================================
+    - id: REQ-696
+      description: Application/Infrastructure 禁止 @Autowired 字段注入、Domain 禁止 @Autowired/@Value，ERROR 级别（issue #696）
+      priority: low
+      acceptance_criteria:
+        - id: AC-696-01
+          criteria: application/service 的 @Autowired 字段 -> arch.autowired-field 违规（error）
+          test_type: unit
+        - id: AC-696-03
+          criteria: Domain 的 @Value/@Autowired 字段 -> arch.domain-injection 违规
+          test_type: unit
+        - id: AC-696-06
+          criteria: 注解跨行书写（@Autowired\nprivate Foo f）能识别
+          test_type: unit
+        - id: AC-696-02
+          criteria: final 字段 + 构造器注入 -> 通过（合法注入不告警）
+          test_type: unit
+        - id: AC-696-04
+          criteria: Domain @Autowired 字段 -> arch.domain-injection 违规
+          test_type: unit

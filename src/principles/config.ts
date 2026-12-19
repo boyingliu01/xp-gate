@@ -83,6 +83,8 @@ interface PrinciplesConfig {
       'domainBusinessMethod': RuleConfig;
       'valueObjectFinalFields': RuleConfig;
       'enumNaming': RuleConfig;
+      'autowiredField': RuleConfig;
+      'domainInjection': RuleConfig;
     };
   };
   output?: {
@@ -187,7 +189,10 @@ const DEFAULT_ARCH_RULES = {
   // ARCH-10 W08/W09 (#697): WARNING — record, never block (AC-697-11).
   valueObjectFinalFields: { enabled: true, severity: 'warning' },
   // ARCH-10 W02 (#697): WARNING — record, never block (AC-697-11).
-  enumNaming: { enabled: true, severity: 'warning' }
+  enumNaming: { enabled: true, severity: 'warning' },
+  // ARCH-09 R09/R18 (#696): ERROR — field injection is a real defect.
+  autowiredField: { enabled: true, severity: 'error' },
+  domainInjection: { enabled: true, severity: 'error' }
 } satisfies PrinciplesConfig['rules']['arch'];
 
 /**
