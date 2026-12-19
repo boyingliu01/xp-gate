@@ -109,3 +109,14 @@ describe('ccn-csv-rows extraction (batch 35)', () => {
     expect(functions[0]).toMatchObject({ name: 'myFunc', ccn: 7, bucket: 'production' });
   });
 });
+
+describe('root validation guards (batch 36)', () => {
+  it('AC-CCN-BATCH36: only explicit roots with missing dirs or no sources throw', () => {
+    const { assertRootReadable, assertFilesFound } = require(path.resolve(__dirname, '..', 'ccn-report.cjs'));
+    expect(() => assertRootReadable('/no/such', false)).not.toThrow(); // default root tolerant
+    expect(() => assertRootReadable('/no/such', true)).toThrow(/does not exist/);
+    expect(() => assertFilesFound('/root', false, [])).not.toThrow();
+    expect(() => assertFilesFound('/root', true, ['a.ts'])).not.toThrow();
+    expect(() => assertFilesFound('/root', true, [])).toThrow(/no source files/);
+  });
+});
