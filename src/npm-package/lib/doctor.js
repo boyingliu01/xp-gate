@@ -1189,6 +1189,51 @@ function diagnoseAuditLedger(ctx = {}) {
 }
 
 /**
+ * #608: report the structured exception registry's health — expired entries
+ * and validation problems are real issues (a lapsed exemption is a backdoor);
+ * an absent registry is SKIP (no exceptions is a valid state).
+ */
+function diagnoseExceptions(ctx = {}) {
+  const repoRoot = ctx.repoRoot || process.cwd();
+  const { loadExceptions, expiryReport } = require('./exceptions.js');
+  const loaded = loadExceptions(repoRoot);
+  const name = 'Exception registry';
+  if (!loaded.present) {
+    return { checks: [{ name, status: 'SKIP', detail: 'no .xp-gate/exceptions.yaml (no exceptions registered)' }], issues: 0 };
+  }
+  // #608 review AR-01: expired registrations and a malformed registry are
+  // DISTINCT operator actions (renew/remove vs. fix the YAML), so they get
+  // separate checks and a count that reflects the actual number of defects.
+  const checks = [];
+  let issues = 0;
+  if (loaded.problems.length > 0) {
+    checks.push({
+      name: `${name} (schema)`, status: 'FAIL',
+      detail: loaded.problems.join('; '),
+    });
+    issues += loaded.problems.length;
+  }
+  const { expired, expiring } = expiryReport(loaded.exceptions);
+  if (expired.length > 0) {
+    checks.push({
+      name: `${name} (expired)`, status: 'FAIL',
+      detail: `EXPIRED: ${expired.map((e) => e.id).join(', ')}`,
+    });
+    issues += expired.length;
+  }
+  if (expiring.length > 0) {
+    checks.push({
+      name: `${name} (expiring)`, status: 'WARN',
+      detail: `expiring soon: ${expiring.map((e) => e.id).join(', ')}`,
+    });
+  }
+  if (checks.length === 0) {
+    checks.push({ name, status: 'PASS', detail: `${loaded.exceptions.length} valid exception(s)` });
+  }
+  return { checks, issues };
+}
+
+/**
  * Read the audit ledger, or the SKIP/WARN check that stands in for it.
  *
  * Returns `{ verdict }` when there is nothing to scan, `{ entries }` otherwise --
@@ -2424,6 +2469,23 @@ async function checkAdapters(checks, mode, gitDirPromise) {
  * @param {{refreshEnv: boolean}} opts
  * @returns {Promise<number>} total issues found
  */
+/** Group E: repo-vs-installed drift, module deps, audit ledger, exception registry. */
+function runRepoScopedDiagnostics(checks) {
+  const drift = diagnoseHookDrift();
+  checks.push(...drift.checks);
+  const moduleDrift = diagnoseModuleDrift();
+  checks.push(...moduleDrift.checks);
+  const moduleDeps = diagnoseModuleDeps();
+  checks.push(...moduleDeps.checks);
+  const ledger = diagnoseAuditLedger();
+  checks.push(...ledger.checks);
+  // #608: exception registry health rides the same repo-scoped group as the
+  // audit ledger — both read .xp-gate/ in the consumer project.
+  const exceptions = diagnoseExceptions();
+  checks.push(...exceptions.checks);
+  return drift.issues + moduleDrift.issues + moduleDeps.issues + ledger.issues + exceptions.issues;
+}
+
 async function runDiagnosticGroups(checks, config, opts) {
   const gitDirPromise = getGitDir();
 
@@ -2444,21 +2506,8 @@ async function runDiagnosticGroups(checks, config, opts) {
   const tuiPromise = diagnoseTuiRegistration(checks);
   const skillsPromise = diagnoseInstalledSkills(config, checks);
 
-  // Group E: repo-vs-installed hook drift (#451). Independent of config.mode: the
-  // drift matters exactly because the installed copy, not githooks/, is what
-  // executes. Gate modules drift independently of the hook files (#495), and the
-  // audit ledger rides the same repo-scoped group.
-  const driftPromise = Promise.resolve().then(() => {
-    const drift = diagnoseHookDrift();
-    checks.push(...drift.checks);
-    const moduleDrift = diagnoseModuleDrift();
-    checks.push(...moduleDrift.checks);
-    const moduleDeps = diagnoseModuleDeps();
-    checks.push(...moduleDeps.checks);
-    const ledger = diagnoseAuditLedger();
-    checks.push(...ledger.checks);
-    return drift.issues + moduleDrift.issues + moduleDeps.issues + ledger.issues;
-  });
+  // Group E: repo-vs-installed drift (#451), independent of config.mode.
+  const driftPromise = Promise.resolve().then(() => runRepoScopedDiagnostics(checks));
 
   const results = await Promise.allSettled([
     hooksPromise, adaptersPromise, envPromise, cliToolsPromise,
@@ -4521,6 +4570,7 @@ module.exports = {
   moduleDriftDetail,
   tokenDelta,
   diagnoseAuditLedger,
+  diagnoseExceptions,
   syncModulesFromRepo,
   resolveExecutedModuleDirs,
   executedModulePath,

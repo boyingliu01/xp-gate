@@ -11218,3 +11218,12 @@ specification:
         - id: AC-608-09
           criteria: 过期例外导致 exit 1（fail-closed）
           test_type: integration
+        - id: AC-608-10
+          criteria: doctor 报告注册表健康（absent=SKIP、clean=PASS、expired=FAIL、expiring=WARN）
+          test_type: integration
+        - id: AC-608-11
+          criteria: 注册表 schema 问题单独 FAIL 且 issue 数反映缺陷数
+          test_type: integration
+        - id: AC-608-12
+          criteria: 过期条目 issue 数等于过期条目数
+          test_type: integration
