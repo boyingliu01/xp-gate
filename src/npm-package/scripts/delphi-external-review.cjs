@@ -54,6 +54,13 @@ const INTEGER_FLAGS = {
   },
 };
 
+/** Assign a value flag's parsed value into `args`, returning the next index. */
+function applyValueFlag(argv, i, args, flag, key) {
+  const value = requireFlagValue(argv, i, flag);
+  args[key] = INTEGER_FLAGS[flag] ? INTEGER_FLAGS[flag](value) : value;
+  return i + 1;
+}
+
 /**
  * Record one flag's value, advancing past it when it consumes the next token.
  *
@@ -84,9 +91,7 @@ function applyRawFlag(argv, i, args, state) {
     }
     return i;
   }
-  const value = requireFlagValue(argv, i, flag);
-  args[key] = INTEGER_FLAGS[flag] ? INTEGER_FLAGS[flag](value) : value;
-  return i + 1;
+  return applyValueFlag(argv, i, args, flag, key);
 }
 
 /**
@@ -414,6 +419,12 @@ async function callExpertWithSchemaRetry({ provider, model, systemPrompt, userPr
 
 // ── API call ───────────────────────────────────────────────────────────
 
+/** The budget-exceeded detail from a 429 body, or '' for a generic rate limit. */
+function quotaTypeOf(body) {
+  if (!body || !body.error || body.error.type !== 'budget_exceeded') return '';
+  return body.error.param === 'cost_quota' ? 'daily budget exhausted' : 'quota not configured';
+}
+
 /**
  * Map a 429 to a verdict. Not every 429 is a transient rate limit — WhaleCloud
  * returns `type: "budget_exceeded"` in two distinct non-retryable cases, and a
@@ -431,10 +442,7 @@ async function callExpertWithSchemaRetry({ provider, model, systemPrompt, userPr
 async function classifyRateLimitResponse(response) {
   let quotaType = '';
   try {
-    const body = await response.json();
-    if (body && body.error && body.error.type === 'budget_exceeded') {
-      quotaType = body.error.param === 'cost_quota' ? 'daily budget exhausted' : 'quota not configured';
-    }
+    quotaType = quotaTypeOf(await response.json());
   } catch {
     // body is not JSON; fall through to the generic rate-limit handling
   }
@@ -619,6 +627,11 @@ function withRepoTools(providerConfig, model, systemPrompt, userPrompt, options)
   });
 }
 
+/** A string property of `err`, or '' when err is not an object with that field. */
+function errorStringField(err, field) {
+  return err && typeof err === 'object' && typeof err[field] === 'string' ? err[field] : '';
+}
+
 /**
  * Where a pre-response failure happened, as a fixed token (#844).
  *
@@ -634,8 +647,8 @@ function withRepoTools(providerConfig, model, systemPrompt, userPrompt, options)
  * @returns {'connect_dns'|'tls'|'connection_reset'|'socket_hangup'|'unknown'}
  */
 function classifyDropStage(err) {
-  const code = err && typeof err === 'object' && typeof err.code === 'string' ? err.code : '';
-  const name = err && typeof err === 'object' && typeof err.name === 'string' ? err.name : '';
+  const code = errorStringField(err, 'code');
+  const name = errorStringField(err, 'name');
   // A table, not a chain of ifs: the vocabulary is closed, so the mapping can be
   // one. Written as a chain of nine conditions this scored CCN 17 against a block
   // threshold of 10 -- the branch count was measuring the number of error codes,
