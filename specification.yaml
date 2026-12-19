@@ -11108,3 +11108,14 @@ specification:
         - id: AC-989-03
           criteria: apply() 不捕获 ctx.get(credentials)，工具执行时才惰性解析（端到端接线判据）
           test_type: unit
+
+    # ============================================================
+    # REQ-562: coverage ratchet 达到 80% lines/statements（#562）
+    # ============================================================
+    - id: REQ-562
+      description: 覆盖率棘轮从 78% 提升到文档目标 80% lines/statements，基于两次一致的全量测量（90.25%）（issue #562）
+      priority: medium
+      acceptance_criteria:
+        - id: AC-562-01
+          criteria: vitest.config.ts 的 lines/statements 阈值至少为 80 且不超过实测值
+          test_type: integration
