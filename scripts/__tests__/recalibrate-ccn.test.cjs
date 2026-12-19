@@ -148,4 +148,18 @@ describe('recalibrate-ccn', () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it('AC-CCN-RECAL-04: a malformed baseline fails closed instead of crashing', () => {
+    const root = makeProject({ 'src/a.js::choose': 1 }, 'function choose(a, b) {\n  return a + b;\n}\n');
+    try {
+      // A corrupt baseline must produce a controlled refusal (status 1 with a
+      // "refusing to write" message), not an uncaught JSON.parse exception.
+      fs.writeFileSync(path.join(root, '.ccn-baseline.json'), '{not valid json', 'utf8');
+      const res = runTool(root, ['--reason', 'test', '--write']);
+      expect(res.status).toBe(1);
+      expect(res.stderr).toContain('refusing to write');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

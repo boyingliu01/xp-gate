@@ -105,19 +105,28 @@ function collectFileMeasurements(root, file, measured) {
   }
 }
 
+/** The higher of a previous measurement and the new one (undefined counts as 0). */
+function raiseMeasured(measured, key, ccn) {
+  const prev = measured.get(key);
+  if (prev === undefined || ccn > prev) measured.set(key, ccn);
+}
+
+/** A verified CCN, or the raw one when the verifier could not confirm a number. */
+function resolvedCcn(verified, raw) {
+  return verified && typeof verified.ccn === 'number' ? verified.ccn : raw;
+}
+
 /** Record one measured row under both of its baseline keys. */
 function recordRow(file, row, srcLines, verifyRowCcn, measured) {
   const { name, lineNo, endNo } = parseRowAddress(row);
   if (!name) return;
   const raw = Number(row[1]) || 0;
-  const verified = verifyRowCcn({ srcLines, name, ccn: raw, lineNo, endNo });
-  const ccn = verified && typeof verified.ccn === 'number' ? verified.ccn : raw;
+  const ccn = resolvedCcn(verifyRowCcn({ srcLines, name, ccn: raw, lineNo, endNo }), raw);
   // Positional keys (`::(anonymous)@341`) are how the baseline records an unnamed
   // function, and lizard names those rows `(anonymous)@start-end`. Both are indexed by
   // START LINE, so the line is what ties a measurement to its key.
   for (const key of [`${file}::${name}`, `${file}::${name}@${lineNo}`]) {
-    const prev = measured.get(key);
-    if (prev === undefined || ccn > prev) measured.set(key, ccn);
+    raiseMeasured(measured, key, ccn);
   }
 }
 
@@ -183,6 +192,17 @@ function parseRowAddress(row) {
   return { name: m[1], lineNo: Number(m[2]), endNo: Number(m[3]) };
 }
 
+/** Classify one baseline entry: a raise, unmeasured, or neither (skip). */
+function classifyEntry(key, recorded, measured, only, reason) {
+  if (only && !key.startsWith(only)) return null;
+  const actual = measured.get(key);
+  if (actual === undefined) return { unmeasured: true };
+  // Only RAISE. A lower measurement is not a recalibration request, and acting on it
+  // would tighten the ratchet on code nobody asked about.
+  if (actual <= recorded) return null;
+  return { change: { key, from: recorded, to: actual, reason } };
+}
+
 /**
  * Decide the changes for one baseline.
  *
@@ -196,16 +216,10 @@ function planChanges(baseline, measured, reason, only) {
   const changes = [];
   const unmeasured = [];
   for (const [key, recorded] of Object.entries(baseline.entries ?? {})) {
-    if (only && !key.startsWith(only)) continue;
-    const actual = measured.get(key);
-    if (actual === undefined) {
-      unmeasured.push(key);
-      continue;
-    }
-    // Only RAISE. A lower measurement is not a recalibration request, and acting on it
-    // would tighten the ratchet on code nobody asked about.
-    if (actual <= recorded) continue;
-    changes.push({ key, from: recorded, to: actual, reason });
+    const result = classifyEntry(key, recorded, measured, only, reason);
+    if (!result) continue;
+    if (result.unmeasured) unmeasured.push(key);
+    else changes.push(result.change);
   }
   return { changes, unmeasured };
 }
@@ -247,24 +261,40 @@ function reportChanges(changes, unmeasured, write) {
   if (!write) console.log('[recalibrate-ccn] dry run — pass --write to apply');
 }
 
+/** Write the updated baseline, reporting failure instead of claiming success. */
+function writeBaseline(baselinePath, baseline) {
+  try {
+    fs.writeFileSync(baselinePath, JSON.stringify(baseline, null, 2) + '\n', 'utf8');
+    return true;
+  } catch (err) {
+    console.error(`[recalibrate-ccn] refusing to write: ${err.message}`);
+    return false;
+  }
+}
+
+/** Load the baseline and measure it, or null when either step cannot be trusted. */
+function loadMeasurement(root) {
+  const baselinePath = path.join(root, BASELINE_NAME);
+  try {
+    if (!fs.existsSync(baselinePath)) {
+      console.error(`[recalibrate-ccn] no ${BASELINE_NAME} at ${root}`);
+      return null;
+    }
+    const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
+    return { baselinePath, baseline, measured: measureAll(root, baseline) };
+  } catch (err) {
+    console.error(`[recalibrate-ccn] refusing to write: ${err.message}`);
+    return null;
+  }
+}
+
 function main() {
   const args = readOptions();
   if (args === null) return 1;
 
-  const baselinePath = path.join(args.root, BASELINE_NAME);
-  if (!fs.existsSync(baselinePath)) {
-    console.error(`[recalibrate-ccn] no ${BASELINE_NAME} at ${args.root}`);
-    return 1;
-  }
-
-  const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8'));
-  let measured;
-  try {
-    measured = measureAll(args.root, baseline);
-  } catch (err) {
-    console.error(`[recalibrate-ccn] refusing to write: ${err.message}`);
-    return 1;
-  }
+  const loaded = loadMeasurement(args.root);
+  if (!loaded) return 1;
+  const { baselinePath, baseline, measured } = loaded;
 
   const { changes, unmeasured } = planChanges(baseline, measured, args.reason.trim(), args.only);
   if (changes.length === 0) {
@@ -275,7 +305,7 @@ function main() {
   if (!args.write) return 0;
 
   applyChanges(baseline, changes);
-  fs.writeFileSync(baselinePath, JSON.stringify(baseline, null, 2) + '\n', 'utf8');
+  if (!writeBaseline(baselinePath, baseline)) return 1;
   console.log(`[recalibrate-ccn] wrote ${baselinePath}`);
   return 0;
 }
