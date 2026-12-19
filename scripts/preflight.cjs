@@ -215,6 +215,16 @@ function changedByGit() {
   return new Set(res.ok ? res.out.split('\n').map((l) => l.trim()).filter(Boolean) : []);
 }
 
+/** Split changed source files into staged-new vs staged-modified for Boy Scout. */
+function boyScoutScope(toCheck) {
+  const added = run('git', ['diff', '--cached', '--name-only', '--diff-filter=A']);
+  const addedSet = new Set(added.ok ? added.out.split('\n').map((l) => l.trim()) : []);
+  const inChange = changedByGit();
+  const asNew = toCheck.filter((f) => addedSet.has(f));
+  const asModified = toCheck.filter((f) => !addedSet.has(f) && inChange.has(f));
+  return { asNew, asModified };
+}
+
 /**
  * Add the new/modified file lists to the Boy Scout argv.
  *
@@ -240,11 +250,7 @@ function checkBoyScout(files) {
   // auto-initialised a baseline for all of them and produced 8 439 lines of
   // report. A preflight that takes minutes and buries its verdict is not a
   // preflight. The scope is therefore always "what this change touches".
-  const added = run('git', ['diff', '--cached', '--name-only', '--diff-filter=A']);
-  const addedSet = new Set(added.ok ? added.out.split('\n').map((l) => l.trim()) : []);
-  const inChange = changedByGit();
-  const asNew = toCheck.filter((f) => addedSet.has(f));
-  const asModified = toCheck.filter((f) => !addedSet.has(f) && inChange.has(f));
+  const { asNew, asModified } = boyScoutScope(toCheck);
   if (asNew.length === 0 && asModified.length === 0) {
     return skipped('Boy Scout (warning budget)', 'none of the listed files are a staged change');
   }
@@ -384,17 +390,14 @@ function main() {
   return report(results, quiet);
 }
 
-/**
- * Print the results and decide the exit status.
- *
- * Split from `main` so that function stays a sequence of decisions rather than a
- * sequence that ends in formatting -- which is what the long-function rule is
- * about.
- *
- * @param results every check's outcome, in display order
- * @param quiet hide passing checks
- * @returns 0 when nothing failed, 1 otherwise
- */
+/** Print each check result, hiding PASS rows when quiet. */
+function printResults(results, quiet) {
+  for (const r of results) {
+    if (quiet && r.status === 'PASS') continue;
+    printResult(r);
+  }
+}
+
 /**
  * Print one check's line, and its detail when it did not pass.
  *
@@ -415,12 +418,20 @@ function printResult(r) {
   }
 }
 
+/**
+ * Print the results and decide the exit status.
+ *
+ * Split from `main` so that function stays a sequence of decisions rather than a
+ * sequence that ends in formatting -- which is what the long-function rule is
+ * about.
+ *
+ * @param results every check's outcome, in display order
+ * @param quiet hide passing checks
+ * @returns 0 when nothing failed, 1 otherwise
+ */
 function report(results, quiet) {
   const failed = results.filter((r) => r.status === 'FAIL');
-  for (const r of results) {
-    if (quiet && r.status === 'PASS') continue;
-    printResult(r);
-  }
+  printResults(results, quiet);
 
   const ran = results.filter((r) => r.status !== 'SKIP').length;
   console.log('');
