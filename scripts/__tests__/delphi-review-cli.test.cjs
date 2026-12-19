@@ -249,3 +249,17 @@ describe('default config threading', () => {
     expect(capturedFlags[idx + 1]).toBeTruthy();
   });
 });
+
+describe('AC-796-04: no silent clamp of invalid threshold', () => {
+  const { runDelphiReview } = require('../delphi-review-cli.cjs');
+  it('fails at startup when readConfig reports the threshold was clamped', () => {
+    const r = runDelphiReview(['--subject', 'REQ-796'], {
+      readConfig: () => ({ consensus: { threshold_percent: 90 }, warnings: ['threshold_percent_clamped'] }),
+      fileExists: () => true,
+      runSeat: () => seat('architecture', 'APPROVED', 'm'),
+      noWrite: true,
+    });
+    expect(r.exitCode).toBe(1);
+    expect(r.error).toMatch(/threshold_percent/);
+  });
+});

@@ -182,6 +182,11 @@ function runDelphiReview(argv, deps = {}) {
   const config = deps.readConfig ? deps.readConfig(args) : readConfig(args.config, args.profile);
   const strict = validateConsensusStrict(config.consensus || {});
   if (!strict.ok) return { exitCode: 1, error: strict.error, field: strict.field };
+  // AC-4: readConfig silently CLAMPS an invalid threshold to 90 and records a
+  // warning. Strict mode must FAIL instead of accepting the clamped value.
+  if (config.warnings && config.warnings.includes('threshold_percent_clamped')) {
+    return { exitCode: 1, error: 'consensus.threshold_percent was clamped; must be a number in [90, 100]', field: 'consensus.threshold_percent' };
+  }
 
   // Fail fast on a missing subject file (before spawning any seats). Injectable
   // via deps.fileExists so tests can model both a real path and a symbolic id.
