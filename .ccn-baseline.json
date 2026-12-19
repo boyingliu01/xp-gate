@@ -38,7 +38,7 @@
       ".ts"
     ]
   },
-  "standing": 7,
+  "standing": 6,
   "entries": {
     ".perf-measure/paired-ab.cjs::cleanupTransient": 3,
     ".perf-measure/paired-ab.cjs::resetBaselineDir": 2,
@@ -452,13 +452,14 @@
     "scripts/ccn-report.cjs::standingDebt": 5,
     "scripts/ccn-report.cjs::debtRiseFindings": 3,
     "scripts/ccn-report.cjs::reportDebtRise": 2,
-    "scripts/ccn-report.cjs::ratchetFindings": 9,
+    "scripts/ccn-report.cjs::isProductionRow": 2,
+    "scripts/ccn-report.cjs::ratchetVerdictOf": 5,
+    "scripts/ccn-report.cjs::ratchetFindings": 5,
     "scripts/ccn-report.cjs::uniqueSorted": 1,
     "scripts/ccn-report.cjs::isRealRootDir": 2,
-    "scripts/ccn-report.cjs::(anonymous)@795": 2,
-    "scripts/ccn-report.cjs::(anonymous)@796": 2,
+    "scripts/ccn-report.cjs::(anonymous)@796": 1,
     "scripts/ccn-report.cjs::(anonymous)@797": 1,
-    "scripts/ccn-report.cjs::baselinePopulation": 2,
+    "scripts/ccn-report.cjs::baselinePopulation": 1,
     "scripts/ccn-report.cjs::writeBaseline": 8,
     "scripts/ccn-report.cjs::asObject": 3,
     "scripts/ccn-report.cjs::recordedLizardVersion": 2,

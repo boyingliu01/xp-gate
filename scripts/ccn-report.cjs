@@ -737,22 +737,22 @@ function reportDebtRise(report, baseline, threshold) {
   }
 }
 
+function isProductionRow(f) {
+  return f.bucket === 'production' && f.name !== '(no parsable output)';
+}
+const ratchetVerdictOf = (f, baseline, nameCounts, block) => {
+  const key = baselineKey(f, nameCounts);
+  const recorded = Object.prototype.hasOwnProperty.call(baseline, key) ? baseline[key] : undefined;
+  if (recorded !== undefined) return f.ccn > recorded ? `BLOCK ${f.file}:${f.line} ${f.name} CCN=${f.ccn} baseline=${recorded} (ratchet: worse than recorded)` : null;
+  return f.ccn > block ? `BLOCK ${f.file}:${f.line} ${f.name} CCN=${f.ccn} (new function over block threshold ${block})` : null;
+};
 function ratchetFindings(report, baseline, warnThreshold = RATCHET_WARN_THRESHOLD, blockThreshold = 10) {
   const findings = [];
   const nameCounts = countNames(report.functions);
   for (const f of report.functions) {
-    if (f.bucket !== 'production' || f.name === '(no parsable output)') continue;
-    const key = baselineKey(f, nameCounts);
-    const recorded = Object.prototype.hasOwnProperty.call(baseline, key) ? baseline[key] : undefined;
-    if (recorded !== undefined) {
-      if (f.ccn > recorded) {
-        findings.push(`BLOCK ${f.file}:${f.line} ${f.name} CCN=${f.ccn} baseline=${recorded} (ratchet: worse than recorded)`);
-      }
-      continue;
-    }
-    if (f.ccn > blockThreshold) {
-      findings.push(`BLOCK ${f.file}:${f.line} ${f.name} CCN=${f.ccn} (new function over block threshold ${blockThreshold})`);
-    }
+    if (!isProductionRow(f)) continue;
+    const verdict = ratchetVerdictOf(f, baseline, nameCounts, blockThreshold);
+    if (verdict) findings.push(verdict);
   }
   for (const row of report.unverified_rows) {
     // No parentheses or backticks beyond the message's own delimiters, and none
@@ -792,7 +792,7 @@ function isRealRootDir(dir) {
 }
 
 function baselinePopulation(functions) {
-  const scored = functions.filter((f) => f.bucket === 'production' && f.name !== '(no parsable output)');
+  const scored = functions.filter(isProductionRow);
   const dirs = scored.map((f) => path.dirname(f.file).replace(/\\/g, '/')).filter(isRealRootDir);
   const exts = scored.map((f) => path.extname(f.file).toLowerCase()).filter(Boolean);
   return { roots: uniqueSorted(dirs), extensions: uniqueSorted(exts) };
