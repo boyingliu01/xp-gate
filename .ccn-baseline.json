@@ -38,7 +38,7 @@
       ".ts"
     ]
   },
-  "standing": 23,
+  "standing": 22,
   "entries": {
     ".perf-measure/paired-ab.cjs::cleanupTransient": 3,
     ".perf-measure/paired-ab.cjs::resetBaselineDir": 2,
@@ -139,12 +139,12 @@
     "docs/analysis/scan-duplicate-constants.mjs::(anonymous)@51": 3,
     "docs/analysis/scan-duplicate-constants.mjs::(anonymous)@53": 2,
     "docs/analysis/scan-duplicate-constants.mjs::(anonymous)@54": 3,
-    "docs/analysis/scan-duplicate-structure.cjs::(anonymous)@20": 8,
+    "docs/analysis/scan-duplicate-structure.cjs::isScannableFile": 4,
     "docs/analysis/scan-duplicate-structure.cjs::w": 4,
     "docs/analysis/scan-duplicate-structure.cjs::shape": 4,
     "docs/analysis/scan-duplicate-structure.cjs::v": 5,
-    "docs/analysis/scan-duplicate-structure.cjs::(anonymous)@56": 2,
-    "docs/analysis/scan-duplicate-structure.cjs::(anonymous)@59": 3,
+    "docs/analysis/scan-duplicate-structure.cjs::(anonymous)@60": 2,
+    "docs/analysis/scan-duplicate-structure.cjs::(anonymous)@63": 3,
     "githooks/lib/layer-baseline.cjs::toKey": 4,
     "githooks/lib/layer-baseline.cjs::readLedger": 2,
     "githooks/lib/layer-baseline.cjs::(anonymous)@62": 1,

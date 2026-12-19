@@ -16,11 +16,15 @@ const { enumerateTracked } = require('../../src/npm-package/lib/enumerate-tracke
 const fs = require('node:fs');
 const ts = require('typescript');
 
-const files = (enumerateTracked(process.cwd()) ?? [])
-  .filter(f => /\.(ts|tsx|js|mjs|cjs)$/.test(f)
+/** Whether a tracked path is a scannable source file (not test/mirror/coverage). */
+function isScannableFile(f) {
+  return /\.(ts|tsx|js|mjs|cjs)$/.test(f)
     && !/\.test\.|\.spec\.|__tests__|__fixtures__/.test(f)
     && !f.startsWith('src/npm-package/')
-    && !f.startsWith('coverage/'));
+    && !f.startsWith('coverage/');
+}
+
+const files = (enumerateTracked(process.cwd()) ?? []).filter(isScannableFile);
 
 function shape(node) {
   const p = [];
