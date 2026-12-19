@@ -67,3 +67,22 @@ describe('noteUnverifiedRow filters non-declarations (batch 32)', () => {
     expect(out).toEqual([]);
   });
 });
+
+describe('ratchetFindings guard (batch 34)', () => {
+  it('AC-CCN-BATCH34: new over-threshold and worse-than-baseline both BLOCK', () => {
+    const { ratchetFindings } = require(path.resolve(__dirname, '..', 'ccn-report.cjs'));
+    const report = {
+      functions: [
+        { file: 'a.ts', line: 1, name: 'newBig', ccn: 12, bucket: 'production' },
+        { file: 'a.ts', line: 2, name: 'worse', ccn: 7, bucket: 'production' },
+        { file: 'a.ts', line: 3, name: 'ok', ccn: 3, bucket: 'production' },
+        { file: 'a.ts', line: 4, name: 'tested', ccn: 20, bucket: 'test' },
+      ],
+      unverified_rows: [],
+    };
+    const findings = ratchetFindings(report, { 'a.ts::worse': 5 }, 5, 10);
+    expect(findings).toHaveLength(2);
+    expect(findings[0]).toMatch(/new function over block threshold/);
+    expect(findings[1]).toMatch(/worse than recorded/);
+  });
+});
