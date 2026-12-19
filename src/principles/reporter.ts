@@ -80,6 +80,7 @@ function getRuleDescription(ruleId: string): string {
     'arch.handler-suffix': 'Application/Domain class must not be named *Handler (W03)',
     'arch.manager-suffix': 'Application/Domain class must not be named *Manager (W04)',
     'arch.processor-suffix': 'Application/Domain class must not be named *Processor (W05)',
+    'arch.service-method-count': 'Application Service has more than 30 methods (W06)',
     'arch.dto-layering': 'DTO must not depend on a service or repository',
     'arch.domain-event': 'Domain event must not depend on the infrastructure layer',
     'arch.util-service': 'Utility depends on an application service'

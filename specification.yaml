@@ -11317,3 +11317,9 @@ specification:
         - id: AC-697-11
           criteria: 三条规则均为 WARNING 级别，不阻塞提交
           test_type: unit
+        - id: AC-697-06
+          criteria: application/service 类方法数 > 30 → arch.service-method-count 告警（warning）
+          test_type: unit
+        - id: AC-697-07
+          criteria: DTO 类 31 方法在 dto 包不告警（W06 仅 application/service），阈值 30 边界与缺 methodCount 不误报
+          test_type: unit

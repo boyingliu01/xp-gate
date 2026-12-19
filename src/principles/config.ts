@@ -79,6 +79,7 @@ interface PrinciplesConfig {
       'handler': RuleConfig;
       'manager': RuleConfig;
       'processor': RuleConfig;
+      'serviceMethodCount': RuleConfig;
     };
   };
   output?: {
@@ -175,7 +176,9 @@ const DEFAULT_ARCH_RULES = {
   // ARCH-10 W03/W04/W05 (#697): WARNING — record, never block (AC-697-11).
   handler: { enabled: true, severity: 'warning' },
   manager: { enabled: true, severity: 'warning' },
-  processor: { enabled: true, severity: 'warning' }
+  processor: { enabled: true, severity: 'warning' },
+  // ARCH-10 W06 (#697): WARNING — record, never block (AC-697-11).
+  serviceMethodCount: { enabled: true, severity: 'warning' }
 } satisfies PrinciplesConfig['rules']['arch'];
 
 /**

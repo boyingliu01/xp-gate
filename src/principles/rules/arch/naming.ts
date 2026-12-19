@@ -255,6 +255,46 @@ export const processorSuffixRule: Rule = buildForbiddenSuffixRule({
   configKey: 'processor',
 });
 
+/**
+ * #697 ARCH-10 W06 — Application Service method count ≤ 30.
+ *
+ * Distinct from clean-code.god-class (same 30 limit but ANY class, no package
+ * scope): W06 applies ONLY to application/service, so a 31-method DTO elsewhere
+ * is not W06's concern. WARNING by design (AC-697-11).
+ */
+const SERVICE_METHOD_COUNT_RULE_ID = 'arch.service-method-count';
+const SERVICE_METHOD_LIMIT = 30;
+
+export const serviceMethodCountRule: Rule = {
+  id: SERVICE_METHOD_COUNT_RULE_ID,
+  name: 'Application Service Method Count Rule (W06)',
+  threshold: SERVICE_METHOD_LIMIT,
+  severity: 'warning',
+  check: (file: string, adapter: unknown): Violation[] => {
+    const severity: Severity = readSeverity(getActiveConfig().rules.arch, 'serviceMethodCount', 'warning');
+    const skipped = unrecognisedLayoutFinding(file, SERVICE_METHOD_COUNT_RULE_ID);
+    if (skipped) return [skipped];
+    const segments = extractPackageSegments(file);
+    if (!containsRun(segments, SERVICE_PACKAGE)) return [];
+    const classes = (adapter as { extractClasses?: () => unknown[] }).extractClasses?.() ?? [];
+    return classes
+      .filter((cls) => {
+        const c = cls as { methodCount?: number };
+        return Number.isFinite(c.methodCount) && (c.methodCount as number) > SERVICE_METHOD_LIMIT;
+      })
+      .map((cls) => {
+        const c = cls as { name?: string; line?: number; methodCount: number };
+        return {
+          file,
+          line: c.line ?? 1,
+          ruleId: SERVICE_METHOD_COUNT_RULE_ID,
+          message: `Application Service "${c.name}" has ${c.methodCount} methods (> ${SERVICE_METHOD_LIMIT}, W06)`,
+          severity,
+        };
+      });
+  },
+};
+
 export const archNamingRules: Rule[] = [
   controllerNamingRule,
   serviceNamingRule,
@@ -262,4 +302,5 @@ export const archNamingRules: Rule[] = [
   handlerSuffixRule,
   managerSuffixRule,
   processorSuffixRule,
+  serviceMethodCountRule,
 ];
