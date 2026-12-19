@@ -101,4 +101,51 @@ describe('canonical code walkthrough documentation', () => {
     expect(sizePolicySections).not.toMatch(sizePolicyThresholdClaim);
     expect('consensus threshold below 90% -> BLOCK').not.toMatch(sizePolicyThresholdClaim);
   });
+
+  it('AC-DELPHI-MW-002-03: a foreign commit is BLOCKED by the identity check', () => {
+    // A self-contained fixture: the commit-identity predicate (extracted into
+    // commitMatches) must reject a commit that is neither HEAD nor an ancestor.
+    // Built inline rather than from the doc example so the test is independent
+    // of documentation wording.
+    const makeEvidence = (commit) => ({
+      verdict: 'APPROVED',
+      mode: 'code-walkthrough',
+      timestamp: '2026-04-14T10:30:00Z',
+      expires: '2026-04-14T11:30:00Z',
+      rounds_used: 1,
+      consensus_ratio: 1.0,
+      channel: 'external',
+      fallback_reason: 'fixture',
+      findings_addressed: ['fixture'],
+      findings: [],
+      issues: [],
+      commit,
+      branch: 'feature/xp-rewrite',
+      reviewed_paths: null,
+      experts: [
+        { role: 'architecture', verdict: 'APPROVED', confidence: 9, result_type: 'delphi_expert_result', requested_model: 'provider/model-a', resolved_model: 'provider/model-a', channel: 'external' },
+        { role: 'technical', verdict: 'APPROVED', confidence: 8, result_type: 'delphi_expert_result', requested_model: 'provider/model-b', resolved_model: 'provider/model-b', channel: 'external' },
+        { role: 'feasibility', verdict: 'APPROVED', confidence: 8, result_type: 'delphi_expert_result', requested_model: 'provider/model-c', resolved_model: 'provider/model-c', channel: 'external' },
+      ],
+    });
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'walkthrough-doc-'));
+    const evidencePath = path.join(tmpDir, '.code-walkthrough-result.json');
+    const runValidator = (evidence, expectedCommit) => spawnSync(process.execPath, [
+      VALIDATOR, evidencePath, expectedCommit, evidence.branch, evidence.timestamp,
+    ], { encoding: 'utf8' });
+    try {
+      // A foreign commit (not expected HEAD) is BLOCKED.
+      fs.writeFileSync(evidencePath, `${JSON.stringify(makeEvidence('0000000000000000000000000000000000000000'), null, 2)}\n`);
+      const foreign = runValidator(makeEvidence('0000000000000000000000000000000000000000'), '1111111111111111111111111111111111111111');
+      expect(foreign.status, foreign.stderr).not.toBe(0);
+      expect(foreign.stderr).toContain('commit does not match HEAD');
+
+      // The mirror case: an exact commit match PASSES the identity check.
+      fs.writeFileSync(evidencePath, `${JSON.stringify(makeEvidence('1111111111111111111111111111111111111111'), null, 2)}\n`);
+      const exact = runValidator(makeEvidence('1111111111111111111111111111111111111111'), '1111111111111111111111111111111111111111');
+      expect(exact.status, exact.stderr).toBe(0);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

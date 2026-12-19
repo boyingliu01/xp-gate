@@ -400,6 +400,17 @@ function validateExpertIdentity(expert, index, roles) {
   }
 }
 
+/** Fail when `model` does not match the configured seat for this role. */
+function checkSeatBinding(expert, model, bindingSeats) {
+  if (bindingSeats === null) return;
+  const configured = bindingSeats.get(expert.role);
+  if (model === configured) return;
+  fail(
+    `expert ${expert.role} requested_model ${model} does not match the configured seat `
+      + `${configured} from ${DELPHI_CONFIG_FILE}.`
+  );
+}
+
 /**
  * Validate the requested model: non-empty, distinct across experts, and — when
  * the project binds seats — exactly the model configured for this role.
@@ -432,15 +443,7 @@ function validateRequestedModel(expert, models, bindingSeats) {
   if (models.has(model)) fail(`requested_model ${model} is duplicated.`);
   models.add(model);
 
-  if (bindingSeats !== null) {
-    const configured = bindingSeats.get(expert.role);
-    if (model !== configured) {
-      fail(
-        `expert ${expert.role} requested_model ${model} does not match the configured seat `
-          + `${configured} from ${DELPHI_CONFIG_FILE}.`
-      );
-    }
-  }
+  checkSeatBinding(expert, model, bindingSeats);
 }
 
 /**
@@ -563,6 +566,13 @@ function validateEvidence(evidence, expectedCommit, expectedBranch, now, binding
   validateExperts(evidence.experts, bindingSeats);
 }
 
+/** Whether the evidence commit is HEAD or an ancestor covered by the review. */
+function commitMatches(evidence, expectedCommit, coversHead) {
+  const exact = evidence.commit === expectedCommit;
+  const ancestor = typeof coversHead === 'function' && coversHead(evidence.commit);
+  return exact || ancestor;
+}
+
 /** The document must describe this exact push, and must approve it. */
 /**
  * The commit a walkthrough must cover: HEAD, or an ancestor of it.
@@ -579,9 +589,7 @@ function validateEvidence(evidence, expectedCommit, expectedBranch, now, binding
  * still rejects a hypothetical one, since neither is an ancestor of HEAD.
  */
 function validateEvidenceIdentity(evidence, expectedCommit, expectedBranch, coversHead) {
-  const exact = evidence.commit === expectedCommit;
-  const ancestor = typeof coversHead === 'function' && coversHead(evidence.commit);
-  if (!exact && !ancestor) fail('commit does not match HEAD.');
+  if (!commitMatches(evidence, expectedCommit, coversHead)) fail('commit does not match HEAD.');
   if (evidence.branch !== expectedBranch) fail('branch does not match the current branch.');
   if (evidence.verdict !== 'APPROVED') fail('top-level verdict must be APPROVED.');
 }
