@@ -95,6 +95,13 @@ function eachResolved(lock) {
   return entries;
 }
 
+/** Record one dependency's resolved URL and recurse into its dependencies. */
+function collectOne(entries, name, meta, full) {
+  if (!meta || typeof meta !== 'object') return;
+  if (isPresent(meta.resolved)) entries.push({ name: full, resolved: meta.resolved });
+  collectResolved(entries, meta.dependencies, full);
+}
+
 /**
  * Walk one dependency tree, pushing every present `resolved`.
  *
@@ -109,10 +116,7 @@ function eachResolved(lock) {
  */
 function collectResolved(entries, deps, prefix) {
   for (const [name, meta] of Object.entries(deps || {})) {
-    if (!meta || typeof meta !== 'object') continue;
-    const full = prefix ? `${prefix}/${name}` : name;
-    if (isPresent(meta.resolved)) entries.push({ name: full, resolved: meta.resolved });
-    collectResolved(entries, meta.dependencies, full);
+    collectOne(entries, name, meta, prefix ? `${prefix}/${name}` : name);
   }
 }
 

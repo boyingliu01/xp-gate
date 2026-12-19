@@ -370,14 +370,18 @@ describe('normalizeFile', () => {
 
   function writeLock(name, resolved) {
     const lockPath = path.join(dir, name);
-    fs.writeFileSync(
-      lockPath,
-      `${JSON.stringify(
-        { lockfileVersion: 3, packages: { 'node_modules/pkg': { resolved, integrity: 'sha512-abc=' } } },
-        null,
-        2,
-      )}\n`,
-    );
+    try {
+      fs.writeFileSync(
+        lockPath,
+        `${JSON.stringify(
+          { lockfileVersion: 3, packages: { 'node_modules/pkg': { resolved, integrity: 'sha512-abc=' } } },
+          null,
+          2,
+        )}\n`,
+      );
+    } catch (err) {
+      throw new Error(`could not write fixture ${lockPath}: ${err.message}`);
+    }
     return lockPath;
   }
 
@@ -501,5 +505,28 @@ describe('normalize-lock CLI', () => {
     );
     expect(fs.readFileSync(LOCK_PATH)).toEqual(repoLockBefore);
   });
+  it('finds offenders in nested dependencies too', () => {
+    // collectResolved recurses into meta.dependencies; a nested package with a
+    // forbidden resolved URL must be reported, not just top-level packages.
+    const lock = JSON.stringify({
+      packages: {
+        '': { name: 'root' },
+        'node_modules/a': { resolved: 'http://evil.example/a.tgz' },
+      },
+      dependencies: {
+        'node_modules/a': {
+          version: '1.0.0',
+          resolved: 'http://evil.example/a.tgz',
+          dependencies: {
+            'node_modules/b': { version: '2.0.0', resolved: 'http://evil.example/b.tgz' },
+          },
+        },
+      },
+    });
+    const lines = offenderLines(lock);
+    expect(lines.some((l) => l.includes('node_modules/a'))).toBe(true);
+    expect(lines.some((l) => l.includes('node_modules/b'))).toBe(true);
+  });
+
 });
 
