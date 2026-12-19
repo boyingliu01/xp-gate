@@ -38,7 +38,7 @@
       ".ts"
     ]
   },
-  "standing": 22,
+  "standing": 20,
   "entries": {
     ".perf-measure/paired-ab.cjs::cleanupTransient": 3,
     ".perf-measure/paired-ab.cjs::resetBaselineDir": 2,
@@ -376,7 +376,8 @@
     "scripts/ccn-find-sources.cjs::(anonymous)@66": 2,
     "scripts/ccn-find-sources.cjs::trackedFiles": 2,
     "scripts/ccn-find-sources.cjs::isReportable": 2,
-    "scripts/ccn-find-sources.cjs::walkSources": 7,
+    "scripts/ccn-find-sources.cjs::visitSourceEntry": 5,
+    "scripts/ccn-find-sources.cjs::walkSources": 3,
     "scripts/ccn-lizard.cjs::checkLizardVersion": 4,
     "scripts/ccn-lizard.cjs::resolveLizard": 4,
     "scripts/ccn-lizard.cjs::lizardSupportsCognitive": 4,
@@ -1970,7 +1971,8 @@
     "src/mutation/runners/stryker-runner.ts::parseReport": 2,
     "src/mutation/runners/stryker-runner.ts::parseReportObject": 2,
     "src/mutation/runners/stryker-runner.ts::parseLegacyAggregate": 5,
-    "src/mutation/runners/stryker-runner.ts::aggregateFromMutants": 7,
+    "src/mutation/runners/stryker-runner.ts::aggregateFile": 3,
+    "src/mutation/runners/stryker-runner.ts::aggregateFromMutants": 5,
     "src/mutation/runners/stryker-runner.ts::countMutantStatuses": 3,
     "src/mutation/runners/stryker-runner.ts::asNumber": 2,
     "src/mutation/runners/stryker-runner.ts::parseFilesObject": 2,

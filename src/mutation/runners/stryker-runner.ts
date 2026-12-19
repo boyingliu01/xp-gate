@@ -129,6 +129,27 @@ export class StrykerRunner implements MutationRunner {
     return result;
   }
 
+  /** Fold one file's mutants into the running tally and per-file result. */
+  private aggregateFile(
+    tally: { total: number; killed: number; survived: number },
+    files: NonNullable<MutationRunResult['files']>,
+    file: string,
+    data: Record<string, unknown>,
+  ): void {
+    const mutants = Array.isArray(data.mutants) ? data.mutants : [];
+    if (mutants.length === 0) return;
+    const counts = countMutantStatuses(mutants);
+    tally.total += mutants.length;
+    tally.killed += counts.killed;
+    tally.survived += counts.survived;
+    files[file] = {
+      mutationScore: (counts.killed / mutants.length) * 100,
+      nrOfMutants: mutants.length,
+      nrOfKilledMutants: counts.killed,
+      nrOfSurvivedMutants: counts.survived,
+    };
+  }
+
   /**
    * Stryker 9 shape: aggregate `files[path].mutants[]` into the same counters.
    *
@@ -155,20 +176,13 @@ export class StrykerRunner implements MutationRunner {
     let total = 0;
     const files: NonNullable<MutationRunResult['files']> = {};
 
+    const tally = { total, killed, survived };
     for (const [file, data] of Object.entries(filesObj as Record<string, Record<string, unknown>>)) {
-      const mutants = Array.isArray(data.mutants) ? data.mutants : [];
-      if (mutants.length === 0) continue;
-      const counts = countMutantStatuses(mutants);
-      total += mutants.length;
-      killed += counts.killed;
-      survived += counts.survived;
-      files[file] = {
-        mutationScore: (counts.killed / mutants.length) * 100,
-        nrOfMutants: mutants.length,
-        nrOfKilledMutants: counts.killed,
-        nrOfSurvivedMutants: counts.survived,
-      };
+      this.aggregateFile(tally, files, file, data);
     }
+    total = tally.total;
+    killed = tally.killed;
+    survived = tally.survived;
 
     if (total === 0) return null;
     return {
