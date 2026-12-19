@@ -906,6 +906,19 @@ function loadBaseline(baselinePath) {
   return baselineRaw;
 }
 
+function extractBaselineEntries(baselineRaw) {
+  return baselineRaw && typeof baselineRaw === 'object' && baselineRaw.entries
+    ? baselineRaw.entries
+    : baselineRaw;
+}
+
+function resolveThresholds(get) {
+  return {
+    warnThreshold: parseInt(get('--warn') || '5', 10),
+    blockThreshold: parseInt(get('--block') || '10', 10),
+  };
+}
+
 function checkAgainstBaseline(report, get) {
   const baselinePath = path.resolve(get('--baseline') || path.join(report.root, '.ccn-baseline.json'));
   const baselineRaw = loadBaseline(baselinePath);
@@ -922,9 +935,7 @@ function checkAgainstBaseline(report, get) {
   //
   // Accept both shapes: `entries` when present, otherwise the legacy flat map
   // (a hand-edited or pre-#617 file).
-  const baseline = baselineRaw && typeof baselineRaw === 'object' && baselineRaw.entries
-    ? baselineRaw.entries
-    : baselineRaw;
+  const baseline = extractBaselineEntries(baselineRaw);
 
   // A ratchet is only sound if the same analyzer wrote the ceiling and took
   // today's measurement. lizard releases inside the supported 1.x series
@@ -939,8 +950,7 @@ function checkAgainstBaseline(report, get) {
   // outage. `null` means the writer could not probe a version, which is
   // unknown rather than a mismatch.
   assertAnalyzerMatches(baselineRaw, baselinePath, report);
-  const warnThreshold = parseInt(get('--warn') || '5', 10);
-  const blockThreshold = parseInt(get('--block') || '10', 10);
+  const { warnThreshold, blockThreshold } = resolveThresholds(get);
   const findings = ratchetFindings(report, baseline, warnThreshold, blockThreshold);
   reportDebtRise(report, baselineRaw, warnThreshold);
   require('./ccn-report-guards.cjs').reportStaleEntries(report, baseline, baselineKey, countNames);
@@ -991,7 +1001,7 @@ async function main() {
 // shell ratchet's awk key derivation agrees with the writer's. Two independent
 // implementations of the same rule is the exact shape of the bug this sprint
 // fixed; making them comparable is what keeps them from drifting again.
-module.exports = { standingDebt, debtRiseFindings, run, measureFileArgs, bucketFor, gateTimingStats, findSourceFiles, findFunctionBody, ccnOfBody, verifyRowCcn, readSourceLines, ratchetFindings, baselineKey, countNames, runLizardOne, assertAnalyzerMatches, noteUnverifiedRow, assertRootReadable, assertFilesFound, buildBaselineMap, refuseUnverifiedForBaseline };
+module.exports = { standingDebt, debtRiseFindings, run, measureFileArgs, bucketFor, gateTimingStats, findSourceFiles, findFunctionBody, ccnOfBody, verifyRowCcn, readSourceLines, ratchetFindings, baselineKey, countNames, runLizardOne, assertAnalyzerMatches, noteUnverifiedRow, assertRootReadable, assertFilesFound, buildBaselineMap, refuseUnverifiedForBaseline, extractBaselineEntries, resolveThresholds };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);
