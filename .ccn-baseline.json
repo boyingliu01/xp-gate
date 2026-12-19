@@ -38,7 +38,7 @@
       ".ts"
     ]
   },
-  "standing": 8,
+  "standing": 7,
   "entries": {
     ".perf-measure/paired-ab.cjs::cleanupTransient": 3,
     ".perf-measure/paired-ab.cjs::resetBaselineDir": 2,
@@ -677,7 +677,8 @@
     "scripts/delphi-external-review.cjs::checkPromptBudget": 3,
     "scripts/delphi-external-review.cjs::budgetNoteFor": 2,
     "scripts/delphi-external-review.cjs::describePromptBudgetFailure": 1,
-    "scripts/delphi-external-review.cjs::callExpertWithSchemaRetry": 7,
+    "scripts/delphi-external-review.cjs::retryModelOf": 2,
+    "scripts/delphi-external-review.cjs::callExpertWithSchemaRetry": 5,
     "scripts/delphi-external-review.cjs::quotaTypeOf": 5,
     "scripts/delphi-external-review.cjs::classifyRateLimitResponse": 3,
     "scripts/delphi-external-review.cjs::providerErrorOf": 4,
