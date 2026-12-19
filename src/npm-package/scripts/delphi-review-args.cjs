@@ -133,10 +133,19 @@ function checkDistinctResolvedModels(results) {
   return { ok: true };
 }
 
+
+/** #796 AC-4: opt-in strict consensus (DELPHI_STRICT_CONSENSUS=1). Fails loudly. */
+function assertStrictConsensusEnv(config) {
+  if (process.env.DELPHI_STRICT_CONSENSUS !== '1') return;
+  const strict = validateConsensusStrict((config && config.consensus) || {});
+  if (!strict.ok) { console.error(`[delphi-review] ERROR: ${strict.error}`); process.exit(1); }
+}
+
 module.exports = {
   REVIEW_ROLES,
   VALID_MODES,
   parseReviewArgs,
   validateConsensusStrict,
   checkDistinctResolvedModels,
+  assertStrictConsensusEnv,
 };

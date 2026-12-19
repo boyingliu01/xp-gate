@@ -47,8 +47,29 @@ function aggregateVerdicts(results, thresholdPercent) {
   };
 }
 
+/** Safe field read with a default (pure). */
+function field(r, key, fallback) {
+  return (r && r[key]) || fallback;
+}
+
+/** One seat's verdict label (pure). */
+function verdictLabel(r) {
+  return r && r.error ? 'ERROR' : field(r, 'verdict', 'UNKNOWN');
+}
+
+/** One seat's report row (pure). */
+function reportRow(r) {
+  return `| ${field(r, 'expert_id', '?')} | ${field(r, 'expert_role', '?')} | ${verdictLabel(r)} | ${field(r, 'resolved_model', 'unverified')} |`;
+}
+
+/** One seat's summary bullet, or null when absent (pure). */
+function summaryBullet(r) {
+  return r && r.summary ? `- **${field(r, 'expert_role', 'seat')}**: ${r.summary}` : null;
+}
+
 /** Build the human-readable report markdown (pure). */
 function buildReviewReport(subject, aggregate, results) {
+  const list = Array.isArray(results) ? results : [];
   const lines = [
     '# Delphi Review Report',
     '',
@@ -58,17 +79,12 @@ function buildReviewReport(subject, aggregate, results) {
     '',
     '| Seat | Role | Verdict | Resolved model |',
     '| --- | --- | --- | --- |',
+    ...list.map(reportRow),
+    '',
+    '## Summaries',
+    '',
+    ...list.map(summaryBullet).filter(Boolean),
   ];
-  for (const r of (Array.isArray(results) ? results : [])) {
-    const role = r && r.expert_role ? r.expert_role : '?';
-    const verdict = r && r.error ? 'ERROR' : (r && r.verdict ? r.verdict : 'UNKNOWN');
-    const model = r && r.resolved_model ? r.resolved_model : 'unverified';
-    lines.push(`| ${r && r.expert_id ? r.expert_id : '?'} | ${role} | ${verdict} | ${model} |`);
-  }
-  lines.push('', '## Summaries', '');
-  for (const r of (Array.isArray(results) ? results : [])) {
-    if (r && r.summary) lines.push(`- **${r.expert_role || 'seat'}**: ${r.summary}`);
-  }
   return lines.join('\n') + '\n';
 }
 
@@ -170,6 +186,31 @@ function writeArtifacts(outDir, subject, aggregate, report, results) {
   }
 }
 
+/** Validate config + subject before any seat runs; returns an error or null (pure). */
+function preflight(args, config, fileExists) {
+  const strict = validateConsensusStrict(config.consensus || {});
+  if (!strict.ok) return { error: strict.error, field: strict.field };
+  if (config.warnings && config.warnings.includes('threshold_percent_clamped')) {
+    return { error: 'consensus.threshold_percent was clamped; must be a number in [90, 100]', field: 'consensus.threshold_percent' };
+  }
+  if (!fileExists(args.subject)) return { error: `subject file not found: ${args.subject}` };
+  return { threshold: strict.value };
+}
+
+/** Finalize a completed run: persist artifacts and compute the exit verdict. */
+function finalizeRun(run, args, deps, threshold) {
+  if (run.error) return { exitCode: 1, error: run.error, results: run.results };
+  const aggregate = aggregateVerdicts(run.results, threshold);
+  const report = buildReviewReport(args.subject, aggregate, run.results);
+  if (!deps.noWrite) {
+    const writeErr = writeArtifacts(deps.outDir || process.cwd(), args.subject, aggregate, report, run.results);
+    // AC-3: --gate-mw + design mode must NOT write the walkthrough evidence.
+    if (writeErr) return { exitCode: 1, error: writeErr, aggregate };
+  }
+  // AC-2 / AC-1: unreached consensus or any error vote -> exit 2.
+  return { exitCode: aggregate.consensus ? 0 : 2, aggregate, report, results: run.results };
+}
+
 /**
  * Orchestrate a full review. `deps` allows tests to inject readConfig/runSeat.
  * Returns {exitCode, ...} rather than calling process.exit (AC-6 testability).
@@ -180,34 +221,14 @@ function runDelphiReview(argv, deps = {}) {
   const args = parsed.args;
 
   const config = deps.readConfig ? deps.readConfig(args) : readConfig(args.config, args.profile);
-  const strict = validateConsensusStrict(config.consensus || {});
-  if (!strict.ok) return { exitCode: 1, error: strict.error, field: strict.field };
-  // AC-4: readConfig silently CLAMPS an invalid threshold to 90 and records a
-  // warning. Strict mode must FAIL instead of accepting the clamped value.
-  if (config.warnings && config.warnings.includes('threshold_percent_clamped')) {
-    return { exitCode: 1, error: 'consensus.threshold_percent was clamped; must be a number in [90, 100]', field: 'consensus.threshold_percent' };
-  }
-
-  // Fail fast on a missing subject file (before spawning any seats). Injectable
-  // via deps.fileExists so tests can model both a real path and a symbolic id.
   const fileExists = deps.fileExists || ((p) => fs.existsSync(p));
-  if (!fileExists(args.subject)) {
-    return { exitCode: 1, error: `subject file not found: ${args.subject}` };
-  }
+  const pre = preflight(args, config, fileExists);
+  if (pre.error) return { exitCode: 1, error: pre.error, field: pre.field };
   const timeoutMs = deps.timeoutMs || DEFAULT_WATCHDOG_MS;
   const runSeat = deps.runSeat || defaultRunSeat;
   const run = runRounds(args, runSeat, timeoutMs);
   try {
-    if (run.error) return { exitCode: 1, error: run.error, results: run.results };
-    const aggregate = aggregateVerdicts(run.results, strict.value);
-    const report = buildReviewReport(args.subject, aggregate, run.results);
-    if (!deps.noWrite) {
-      const writeErr = writeArtifacts(deps.outDir || process.cwd(), args.subject, aggregate, report, run.results);
-      // AC-3: --gate-mw + design mode must NOT write the walkthrough evidence.
-      if (writeErr) return { exitCode: 1, error: writeErr, aggregate };
-    }
-    // AC-2 / AC-1: unreached consensus or any error vote -> exit 2.
-    return { exitCode: aggregate.consensus ? 0 : 2, aggregate, report, results: run.results };
+    return finalizeRun(run, args, deps, pre.threshold);
   } finally {
     cleanupPriorDir(run.priorDir);
   }

@@ -855,11 +855,7 @@ function readOptionalFile(filePath) {
  * and swallowing them would make those decisions invisible.
  */
 function assertConfigValid(config) {
-  // #796 AC-4: opt-in strict consensus validation (DELPHI_STRICT_CONSENSUS=1).
-  if (process.env.DELPHI_STRICT_CONSENSUS === '1') {
-    const strict = require('./delphi-review-args.cjs').validateConsensusStrict(config.consensus || {});
-    if (!strict.ok) { console.error(`[delphi-review] ERROR: ${strict.error}`); process.exit(1); }
-  }
+  require('./delphi-review-args.cjs').assertStrictConsensusEnv(config); // #796 AC-4
   const validation = validateDistinctModels(config.experts, config.providers, config.consensus);
   if (!validation.valid) {
     console.error(`[delphi-review] ERROR: ${validation.reason}`);
