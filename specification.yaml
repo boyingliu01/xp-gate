@@ -10993,3 +10993,14 @@ specification:
         - id: AC-1005-01
           criteria: recordAudit 写入的 commit_hash 等于 git rev-parse HEAD 的结果
           test_type: unit
+
+    # ============================================================
+    # REQ-993: Python adapter 必须声明规则覆盖（#993）
+    # ============================================================
+    - id: REQ-993
+      description: python adapter 实现了规则读取面但未声明 declaresRuleCoverage，导致 Python-only 干净仓库全部 .py 被计入 unanalysed，nothingWasAnalysed 判 exit 2（issue #993）
+      priority: high
+      acceptance_criteria:
+        - id: AC-993-01
+          criteria: PythonAdapter.declaresRuleCoverage 为 true
+          test_type: unit

@@ -81,4 +81,17 @@ describe('PythonAdapter', () => {
     expect(functions.length).toBe(1);
     expect((functions[0] as {name: string}).name).toBe('outer');
   });
+
+  /**
+   * @test REQ-993
+   * @intent 该 adapter 实现了 extractExports/extractClasses/getDuplication 等规则读取面，
+   *         必须声明规则覆盖，否则 analyzer 把每个 .py 计入 unanalysed，Python-only
+   *         干净仓库被判 exit 2（issue #993）。
+   * @covers AC-993-01
+   */
+  it('AC-993-01: declares rule coverage so python files are not counted as unanalysed', () => {
+    (readFileSync as Mock).mockReturnValue('def test_fn(): pass\n');
+    const adapter = new PythonAdapter('test.py');
+    expect(adapter.declaresRuleCoverage).toBe(true);
+  });
 });
