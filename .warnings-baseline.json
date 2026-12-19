@@ -71,10 +71,6 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
-  "scripts/__tests__/ccn-baseline-analyzer-version.test.cjs": {
-    "totalWarnings": 3,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
   "scripts/__tests__/ccn-baseline-format.test.cjs": {
     "totalWarnings": 3,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"

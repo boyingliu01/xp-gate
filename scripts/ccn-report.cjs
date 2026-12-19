@@ -893,14 +893,15 @@ function recordedLizardVersion(baselineRaw) {
 
 function assertAnalyzerMatches(baselineRaw, baselinePath, report) {
   const recordedVersion = recordedLizardVersion(baselineRaw);
-  const currentVersion = report.lizardVersion ?? null;
-  if (recordedVersion && currentVersion && recordedVersion !== currentVersion) {
+  const currentVersion = report.lizardVersion;
+  if (!currentVersion) return;
+  if (recordedVersion && recordedVersion !== currentVersion) {
     console.error(`FAIL — ${path.basename(baselinePath)} was written by lizard ${recordedVersion}, but this run measured with lizard ${currentVersion}.`);
     console.error('Different lizard releases disagree about the same functions, so this comparison would report debt that no change caused.');
     console.error(`Fix: install the pinned analyzer (\`pip install lizard==${recordedVersion}\`, see .lizard-version), or refresh the baseline deliberately with --write-baseline.`);
     process.exit(1);
   }
-  if (!recordedVersion && currentVersion) {
+  if (!recordedVersion) {
     console.error(`WARN — ${path.basename(baselinePath)} does not record which lizard wrote it; comparing against lizard ${currentVersion}. Run --write-baseline to record it.`);
   }
 }
@@ -1010,7 +1011,7 @@ async function main() {
 // shell ratchet's awk key derivation agrees with the writer's. Two independent
 // implementations of the same rule is the exact shape of the bug this sprint
 // fixed; making them comparable is what keeps them from drifting again.
-module.exports = { standingDebt, debtRiseFindings, run, measureFileArgs, bucketFor, gateTimingStats, findSourceFiles, findFunctionBody, ccnOfBody, verifyRowCcn, readSourceLines, ratchetFindings, baselineKey, countNames, runLizardOne };
+module.exports = { standingDebt, debtRiseFindings, run, measureFileArgs, bucketFor, gateTimingStats, findSourceFiles, findFunctionBody, ccnOfBody, verifyRowCcn, readSourceLines, ratchetFindings, baselineKey, countNames, runLizardOne, assertAnalyzerMatches };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);
