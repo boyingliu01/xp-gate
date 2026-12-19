@@ -11233,3 +11233,17 @@ specification:
         - id: AC-608-14
           criteria: exceptions --check <id> 对已注册/未注册 id 分别 exit 0/1（gate 桥接判据）
           test_type: integration
+
+    # ============================================================
+    # REQ-609: delphi-reviewed.json 审计字段校验（#609 §13 第一部分）
+    # ============================================================
+    - id: REQ-609
+      description: delphi-reviewed.json 审计字段（model/prompt_version/attempts/cost/context_sources）可选但出现时必须合法，防止畸形审计轨迹被当作有效（issue #609）
+      priority: low
+      acceptance_criteria:
+        - id: AC-609-01
+          criteria: verify-consensus 接受无字段的旧报告，拒绝畸形 model/attempts/cost/context_sources
+          test_type: integration
+        - id: AC-609-02
+          criteria: 5 个平台镜像与 canonical verify-consensus 字节一致（防漂移）
+          test_type: integration

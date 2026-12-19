@@ -35,6 +35,29 @@ try {
         console.error('ERROR: Invalid verdict:', data.verdict, '(expected one of:', validVerdicts.join(', '), ')');
         process.exit(1);
     }
+    // #609 §13: audit/traceability fields. Optional (older reports lack them),
+    // but when present they must be well-formed — a malformed model id or a
+    // negative cost must not read as a valid audit trail.
+    if ('model' in data && (typeof data.model !== 'string' || data.model.length === 0)) {
+        console.error('ERROR: model must be a non-empty string when present');
+        process.exit(1);
+    }
+    if ('prompt_version' in data && (typeof data.prompt_version !== 'string' || data.prompt_version.length === 0)) {
+        console.error('ERROR: prompt_version must be a non-empty string when present');
+        process.exit(1);
+    }
+    if ('attempts' in data && (!Number.isInteger(data.attempts) || data.attempts < 1)) {
+        console.error('ERROR: attempts must be a positive integer when present');
+        process.exit(1);
+    }
+    if ('cost' in data && (typeof data.cost !== 'number' || !Number.isFinite(data.cost) || data.cost < 0)) {
+        console.error('ERROR: cost must be a non-negative finite number when present');
+        process.exit(1);
+    }
+    if ('context_sources' in data && (!Array.isArray(data.context_sources) || !data.context_sources.every(s => typeof s === 'string'))) {
+        console.error('ERROR: context_sources must be an array of strings when present');
+        process.exit(1);
+    }
     console.log('OK: delphi-reviewed.json is valid with verdict:', data.verdict);
 } catch (e) {
     console.error('ERROR: delphi-reviewed.json is not valid JSON:', e.message);
