@@ -3,7 +3,7 @@
  * @test REQ-SEO-01
  * @intent IndexNow 只能提交属于所声明 host 的 URL（否则 422），未配置 key/base
  *         时必须明确 SKIP 而不是假装成功。本测试锁定这两条契约。
- * @covers AC-SEO-01 AC-SEO-02 AC-SEO-03
+ * @covers REQ-SEO-01
  */
 'use strict';
 
