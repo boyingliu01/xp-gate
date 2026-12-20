@@ -364,6 +364,23 @@ function selfTest() {
     if (!ok) failures++;
     console.log(`${id}: ${ok ? (caught ? 'CAUGHT' : 'MISS') + ' as expected' : `UNEXPECTED (${caught ? 'CAUGHT' : 'MISS'})`}  [${label}]`);
   }
+  // #897: the audit's fail-open classifier must read the WHOLE message, not just
+  // the subject. These synthetic rows pin that judgement without depending on
+  // real history (the 120-commit window drifts as the repo advances, and once
+  // the fail-open fixes age out, a history-based test reports "0/0" and fails
+  // for a reason unrelated to the classifier -- the flake this self-test ends).
+  const auditRows = [
+    ['body carries the signal', 'fix(check): align baseline\n\nThe old version warned and returned 0 -- the fail-open #852 closed.', true, 'audit-body-signal'],
+    ['subject carries the signal', 'fix(gate): fail-open regression in gate 3', true, 'audit-subject-signal'],
+    ['non-fix with signal', 'refactor(check): mention fail-open in body only', false, 'audit-non-fix'],
+    ['fix without signal', 'fix(check): typo in error message', false, 'audit-no-signal'],
+  ];
+  for (const [label, message, want, id] of auditRows) {
+    const got = isFailOpenFix(message);
+    const ok = got === want;
+    if (!ok) failures++;
+    console.log(`${id}: ${ok ? (got ? 'CAUGHT' : 'SKIPPED') + ' as expected' : `UNEXPECTED (${got ? 'CAUGHT' : 'SKIPPED'})`}  [${label}]`);
+  }
   return failures === 0 ? 0 : 1;
 }
 
