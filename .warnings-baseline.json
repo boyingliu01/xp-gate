@@ -19,10 +19,6 @@
     "lastAnalyzed": "2026-10-31T07:31:43.881Z",
     "totalWarnings": 2
   },
-  "githooks/lib/layer-baseline.cjs": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
   "plugins/dsh/src/client.test.ts": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
@@ -57,14 +53,6 @@
   },
   "scripts/__tests__/build-integrity-mirror.test.cjs": {
     "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "scripts/__tests__/build-plugin-helpers.test.cjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "scripts/__tests__/build-plugin-npm-spawn.test.ts": {
-    "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "scripts/__tests__/ccn-baseline-format.test.cjs": {
@@ -163,26 +151,6 @@
     "totalWarnings": 4,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
-  "scripts/build-plugin.mjs": {
-    "totalWarnings": 3,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "scripts/generate-deploy-manifest.cjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "scripts/generate-hook-resolution.cjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "scripts/lib/read-markdown.cjs": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "scripts/test-plugins.mjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
   "src/build-integrity/__tests__/orchestrator.test.ts": {
     "totalWarnings": 8,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
@@ -217,10 +185,6 @@
   },
   "src/mock-policy/__tests__/scope-scanner.test.ts": {
     "totalWarnings": 7,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "src/mock-policy/config.ts": {
-    "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/mutation/__tests__/detect-ai-test.test.ts": {

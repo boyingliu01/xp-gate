@@ -23,15 +23,21 @@ const { spawnSync } = require('node:child_process');
 
 const REPO_ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(REPO_ROOT, 'scripts', 'build-plugin.mjs');
+const STAT_MODULE = path.join(REPO_ROOT, 'scripts', 'lib', 'stat-absence.mjs');
 
 /** Run an ESM snippet in a child node process rooted at the repo. */
 function runEsm(body) {
   const modUrl = 'file://' + SCRIPT.replace(/\\/g, '/');
   const source = `import { isDirectory, missingSkills } from ${JSON.stringify(modUrl)};\n${body}`;
-  const r = spawnSync(process.execPath, ['--input-type=module', '-e', source], {
-    encoding: 'utf8',
-    cwd: REPO_ROOT,
-  });
+  let r;
+  try {
+    r = spawnSync(process.execPath, ['--input-type=module', '-e', source], {
+      encoding: 'utf8',
+      cwd: REPO_ROOT,
+    });
+  } catch (err) {
+    throw new Error(`cannot run ESM snippet: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
   return { status: r.status, out: r.stdout.trim(), err: r.stderr.trim() };
 }
 
@@ -79,7 +85,11 @@ describe('AC-631-02: missingSkills reports exactly the absent SKILL.md files', (
 
 describe('AC-631-03: the CLI rejects a bad platform without doing any work', () => {
   function runCli(args) {
-    return spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
+    try {
+      return spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
+    } catch (err) {
+      throw new Error(`cannot run CLI: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
   }
 
   it('exits 1 and names the expected platforms when --platform is unknown', () => {
@@ -93,5 +103,66 @@ describe('AC-631-03: the CLI rejects a bad platform without doing any work', () 
     const r = runCli([]);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('Usage:');
+  });
+});
+
+describe('existence-predicate contract is documented (principles error cleanup)', () => {
+  it('isDirectory documents missing-path false vs other-FS-error throw', () => {
+    let src;
+    try {
+      src = fs.readFileSync(SCRIPT, 'utf8');
+    } catch (err) {
+      throw new Error(`cannot read ${SCRIPT}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
+    expect(src).toMatch(/absent path returns `false`/);
+    expect(src).toMatch(/ENOTDIR/);
+    expect(src).toMatch(/throw with context/);
+    let statSrc;
+    try {
+      statSrc = fs.readFileSync(STAT_MODULE, 'utf8');
+    } catch (err) {
+      throw new Error(`cannot read ${STAT_MODULE}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
+    expect(statSrc).toMatch(/statSync\(p, \{ throwIfNoEntry: false \}\)/);
+    expect(statSrc).toMatch(/isAbsenceError/);
+  });
+});
+
+describe('a path beneath a non-directory ancestor is absent (ENOTDIR)', () => {
+  it('isDirectory returns false, not a throw, for ENOTDIR', () => {
+    const dir = makeTempDir();
+    const file = path.join(dir, 'plain-file');
+    try {
+      fs.writeFileSync(file, 'x');
+    } catch (err) {
+      throw new Error(`cannot write fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
+    try {
+      const r = runEsm(`
+        console.log(JSON.stringify({ underFile: isDirectory(${JSON.stringify(path.join(file, 'child'))}) }));
+      `);
+      expect(r.status).toBe(0);
+      expect(JSON.parse(r.out)).toEqual({ underFile: false });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('non-absence stat errors throw with context and cause', () => {
+  it('isDirectory throws for ERR_INVALID_ARG_VALUE (NUL byte), not false', () => {
+    const r = runEsm(`
+      try {
+        isDirectory('bad\\u0000path');
+        console.log(JSON.stringify({ threw: false }));
+      } catch (e) {
+        console.log(JSON.stringify({ threw: true, hasCause: e.cause instanceof Error, msg: String(e.message) }));
+      }
+    `);
+    expect(r.status).toBe(0);
+    const v = JSON.parse(r.out);
+    expect(v.threw).toBe(true);
+    expect(v.hasCause).toBe(true);
+    expect(v.msg).toMatch(/cannot stat/);
   });
 });

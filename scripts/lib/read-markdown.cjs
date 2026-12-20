@@ -15,7 +15,11 @@ const fs = require('fs');
  * code rather than a fix.
  */
 function readMarkdown(filePath) {
-  return fs.readFileSync(filePath, 'utf8').replace(/\r\n/g, '\n');
+  try {
+    return fs.readFileSync(filePath, 'utf8').replace(/\r\n/g, '\n');
+  } catch (err) {
+    throw new Error(`cannot read markdown ${filePath}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 module.exports = { readMarkdown };

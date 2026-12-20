@@ -42,10 +42,14 @@ function toKey(entry) {
 
 /** Read and validate the ledger. Throws when it cannot be used. */
 function readLedger(path) {
-  const raw = fs.readFileSync(path, 'utf8');
-  const parsed = JSON.parse(raw);
-  const accepted = Array.isArray(parsed.accepted) ? parsed.accepted : [];
-  return new Set(accepted.map(toKey).filter(Boolean));
+  try {
+    const raw = fs.readFileSync(path, 'utf8');
+    const parsed = JSON.parse(raw);
+    const accepted = Array.isArray(parsed.accepted) ? parsed.accepted : [];
+    return new Set(accepted.map(toKey).filter(Boolean));
+  } catch (err) {
+    throw new Error(`cannot read ledger ${path}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 /** Split stdin into findings and drop the baselined ones. */
