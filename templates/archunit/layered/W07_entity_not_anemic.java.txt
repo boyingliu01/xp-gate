@@ -1,0 +1,16 @@
+// rule: W07
+// 实体不应是贫血模型 (WARNING) — 模板 A
+// 实体（@Entity）除 getter/setter 外应至少有一个业务方法；生成模板中 Entity 为本地占位注解。
+// 被测包路径占位符：使用 ArchUnit 通配 ..domain.. / {{PKG}}.(*).. 等，无需改包名。
+import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.junit.ArchTest;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.*;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
+
+// 用法：将本字段复制到 *ArchitectureTest 类中（配合 @AnalyzeClasses(packages = "<你的根包>")）。
+@ArchTest
+public static final ArchRule W07_entity_not_anemic =
+    classes().that().areAnnotatedWith({{ENTITY_ANNO}}.class).should(new ArchCondition<JavaClass>("have at least one business method") {
+            @Override public void check(JavaClass c, ConditionEvents e) { boolean ok = false; for (JavaMethod m : c.getMethods()) { String n = m.getName(); if (!n.startsWith("get") && !n.startsWith("set") && !n.startsWith("is")) { ok = true; break; } } if (!ok) e.add(SimpleConditionEvent.violated(c, c.getFullName() + " has no business method")); }
+            @Override public String getDescription() { return "have at least one business method"; }
+        }).allowEmptyShould(true);

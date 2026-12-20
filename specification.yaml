@@ -11545,3 +11545,29 @@ specification:
         - id: AC-1053-01
           criteria: tallyWithNotApplicable 的 total 等于 passed+failed+...+notApplicable（例 2+1+3=6）
           test_type: unit
+
+    # ============================================================
+    # REQ-692: ArchUnit 33-rule template library + scaffold (#692 ARCH-05)
+    # ============================================================
+    - id: REQ-692
+      description: 提供 33 条 ArchUnit 规则模板库与脚手架（#692 ARCH-05），模板 A 分层 21 条 / 模板 B DDD 12 条
+      priority: high
+      acceptance_criteria:
+        - id: AC-692-01
+          criteria: 33 条规则各有对应测试片段，21 分层 + 12 DDD，编号与源文档一一对应；B-ADP/B-EVT 已提供片段
+          test_type: unit
+        - id: AC-692-02
+          criteria: xp-gate arch scaffold 生成的 *ArchitectureTest 在标准 Maven 项目上 mvn test -Dtest='*Architecture*' 可编译运行
+          test_type: integration
+        - id: AC-692-03
+          criteria: 故意引入违规代码（domain 包 public 字段）后对应规则测试失败
+          test_type: integration
+        - id: AC-692-04
+          criteria: 无违规时全部规则测试通过；生成类名以 ArchitectureTest 结尾可被 Gate 6 发现
+          test_type: integration
+        - id: AC-692-05
+          criteria: 文档说明模板 A/B 启用判据（有无独立 domain 包、有无 port/inbound+outbound）
+          test_type: unit
+        - id: AC-692-06
+          criteria: 每条片段带机器可识别规则编号（形如 RXX 的 // rule 行注释）与 @ArchTest 字段，ARCH-06 可解析
+          test_type: unit
