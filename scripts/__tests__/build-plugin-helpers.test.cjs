@@ -106,7 +106,7 @@ describe('AC-631-03: the CLI rejects a bad platform without doing any work', () 
   });
 });
 
-describe('AC-631-04: existence-predicate contract is documented (principles error cleanup)', () => {
+describe('existence-predicate contract is documented (principles error cleanup)', () => {
   it('isDirectory documents missing-path false vs other-FS-error throw', () => {
     let src;
     try {
@@ -128,7 +128,7 @@ describe('AC-631-04: existence-predicate contract is documented (principles erro
   });
 });
 
-describe('AC-631-05: a path beneath a non-directory ancestor is absent (ENOTDIR)', () => {
+describe('a path beneath a non-directory ancestor is absent (ENOTDIR)', () => {
   it('isDirectory returns false, not a throw, for ENOTDIR', () => {
     const dir = makeTempDir();
     const file = path.join(dir, 'plain-file');
@@ -149,7 +149,7 @@ describe('AC-631-05: a path beneath a non-directory ancestor is absent (ENOTDIR)
   });
 });
 
-describe('AC-631-06: non-absence stat errors throw with context and cause', () => {
+describe('non-absence stat errors throw with context and cause', () => {
   it('isDirectory throws for ERR_INVALID_ARG_VALUE (NUL byte), not false', () => {
     const r = runEsm(`
       try {
