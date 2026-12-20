@@ -154,3 +154,11 @@ describe('main error classification (batch 39)', () => {
     expect(isNoEvidenceError(new Error('plain'))).toBe(false);
   });
 });
+
+describe('CCN baseline standing is self-consistent (full regen)', () => {
+  it('records exactly the functions over the warn threshold', () => {
+    const b = require(path.resolve(__dirname, '..', '..', '.ccn-baseline.json'));
+    const over5 = Object.entries(b.entries).filter(([, ccn]) => ccn > 5);
+    expect(b.standing).toBe(over5.length);
+  });
+});
