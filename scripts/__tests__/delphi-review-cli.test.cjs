@@ -263,3 +263,21 @@ describe('AC-796-04: no silent clamp of invalid threshold', () => {
     expect(r.error).toMatch(/threshold_percent/);
   });
 });
+
+describe('delphi-review-cli extracted vote helpers (CCN paydown)', () => {
+  it('classifies approved/error votes and seat failures exactly', () => {
+    const { isApprovedVote, isErrorVote, seatFailure } = require('../delphi-review-cli.cjs');
+    expect(isApprovedVote({ verdict: 'APPROVED' })).toBe(true);
+    expect(isApprovedVote({ verdict: 'APPROVED', error: true })).toBe(false);
+    expect(isApprovedVote(null)).toBe(false);
+    expect(isErrorVote(null)).toBe(true);
+    expect(isErrorVote({ verdict: 'APPROVED' })).toBe(false);
+    expect(isErrorVote({ error: true })).toBe(true);
+    expect(seatFailure({ error: new Error('launch failed') })).toEqual({ message: 'launch failed' });
+    expect(seatFailure({ error: new Error('') })).toEqual({ message: '' });
+    expect(seatFailure({ error: {} })).toEqual({ message: undefined });
+    expect(seatFailure({ status: null })).toEqual({ message: 'watchdog timeout' });
+    expect(seatFailure({ status: 3 })).toEqual({ message: 'seat exited 3' });
+    expect(seatFailure({ status: 0 })).toBeNull();
+  });
+});

@@ -31,10 +31,18 @@ const RUNNER = path.join(__dirname, 'delphi-external-review.cjs');
  * A seat with an error / no verdict is NOT counted as APPROVED — it is an
  * error vote (AC-2), which can only lower the approval ratio.
  */
+function isApprovedVote(r) {
+  return Boolean(r && r.verdict === 'APPROVED' && !r.error);
+}
+
+function isErrorVote(r) {
+  return !r || Boolean(r.error) || !r.verdict;
+}
+
 function aggregateVerdicts(results, thresholdPercent) {
   const list = Array.isArray(results) ? results : [];
-  const approved = list.filter(r => r && r.verdict === 'APPROVED' && !r.error).length;
-  const errors = list.filter(r => !r || r.error || !r.verdict).length;
+  const approved = list.filter(isApprovedVote).length;
+  const errors = list.filter(isErrorVote).length;
   const total = list.length;
   const percent = total === 0 ? 0 : (approved / total) * 100;
   return {
@@ -89,7 +97,11 @@ function buildReviewReport(subject, aggregate, results) {
 }
 
 /** Run one seat via the single-seat runner, with a watchdog timeout (AC-2). */
-function defaultRunSeat(role, round, args, timeoutMs, spawn = spawnSync) {
+function seatError(role, message) {
+  return { expert_role: role, expert_id: { architecture: 'A', technical: 'B', feasibility: 'C' }[role], error: true, verdict: null, message };
+}
+
+function buildSeatFlags(role, round, args) {
   const flags = [
     RUNNER,
     '--expert', role,
@@ -104,23 +116,27 @@ function defaultRunSeat(role, round, args, timeoutMs, spawn = spawnSync) {
   // when the caller did not pass one, so a plain `delphi review` works.
   flags.push('--config', args.config || globalConfigPath(process.env));
   if (args.profile) flags.push('--profile', args.profile);
-  const r = spawn(process.execPath, flags, {
-    encoding: 'utf8',
-    timeout: timeoutMs,
-  });
-  if (r.error || r.status === null) {
-    // Watchdog fired (or the process could not start) -> error vote, not a hang.
-    return { expert_role: role, expert_id: { architecture: 'A', technical: 'B', feasibility: 'C' }[role], error: true, verdict: null, message: r.error ? r.error.message : 'watchdog timeout' };
-  }
+  return flags;
+}
+
+function seatFailure(r) {
+  if (r.error) return { message: r.error.message };
+  if (r.status === null) return { message: 'watchdog timeout' };
   // FC-03: a nonzero exit is an error vote even when stdout holds valid JSON —
   // a failed runner must never contribute an APPROVED vote to consensus.
-  if (r.status !== 0) {
-    return { expert_role: role, expert_id: { architecture: 'A', technical: 'B', feasibility: 'C' }[role], error: true, verdict: null, message: `seat exited ${r.status}` };
-  }
+  if (r.status !== 0) return { message: `seat exited ${r.status}` };
+  return null;
+}
+
+function defaultRunSeat(role, round, args, timeoutMs, spawn = spawnSync) {
+  const flags = buildSeatFlags(role, round, args);
+  const r = spawn(process.execPath, flags, { encoding: 'utf8', timeout: timeoutMs });
+  const failure = seatFailure(r);
+  if (failure) return seatError(role, failure.message);
   try {
     return JSON.parse(r.stdout);
   } catch {
-    return { expert_role: role, expert_id: { architecture: 'A', technical: 'B', feasibility: 'C' }[role], error: true, verdict: null, message: 'malformed seat output' };
+    return seatError(role, 'malformed seat output');
   }
 }
 
@@ -152,26 +168,34 @@ function cleanupPriorDir(dir) {
 }
 
 /** Run all seats across all rounds; returns {results, priorDir}. */
+function runOneRound(args, runSeat, timeoutMs, round) {
+  const roundResults = [];
+  for (const role of REVIEW_ROLES) {
+    roundResults.push(runSeat(role, round, args, timeoutMs));
+    const distinct = checkDistinctResolvedModels(roundResults);
+    if (!distinct.ok) return { roundResults, failed: true, error: distinct.error };
+  }
+  return { roundResults, failed: false };
+}
+
+function persistPriorRound(state, roundResults, round) {
+  // Assign before the write so cleanup owns the dir even if writePriorRound throws.
+  if (!state.priorDir) state.priorDir = createPriorDir();
+  state.args.otherExpertsFile = writePriorRound(state.priorDir, roundResults, round);
+}
+
 function runRounds(args, runSeat, timeoutMs) {
-  const results = [];
-  let priorDir = null;
+  const state = { results: [], priorDir: null, args };
   try {
     for (let round = 1; round <= args.rounds; round += 1) {
-      const roundResults = [];
-      for (const role of REVIEW_ROLES) {
-        roundResults.push(runSeat(role, round, args, timeoutMs));
-        const distinct = checkDistinctResolvedModels(roundResults);
-        if (!distinct.ok) return { results: results.concat(roundResults), error: distinct.error, priorDir };
-      }
-      results.push(...roundResults);
-      if (round < args.rounds) {
-        if (!priorDir) priorDir = createPriorDir();
-        args.otherExpertsFile = writePriorRound(priorDir, roundResults, round);
-      }
+      const { roundResults, failed, error } = runOneRound(args, runSeat, timeoutMs, round);
+      if (failed) return { results: state.results.concat(roundResults), error, priorDir: state.priorDir };
+      state.results.push(...roundResults);
+      if (round < args.rounds) persistPriorRound(state, roundResults, round);
     }
-    return { results, priorDir };
+    return { results: state.results, priorDir: state.priorDir };
   } catch (err) {
-    return { results, error: err.message, priorDir };
+    return { results: state.results, error: err.message, priorDir: state.priorDir };
   }
 }
 
@@ -187,26 +211,31 @@ function writeArtifacts(outDir, subject, aggregate, report, results) {
 }
 
 /** Validate config + subject before any seat runs; returns an error or null (pure). */
+function isClamped(config) {
+  return Boolean(config.warnings && config.warnings.includes('threshold_percent_clamped'));
+}
+
 function preflight(args, config, fileExists) {
   const strict = validateConsensusStrict(config.consensus || {});
   if (!strict.ok) return { error: strict.error, field: strict.field };
-  if (config.warnings && config.warnings.includes('threshold_percent_clamped')) {
-    return { error: 'consensus.threshold_percent was clamped; must be a number in [90, 100]', field: 'consensus.threshold_percent' };
-  }
+  if (isClamped(config)) return { error: 'consensus.threshold_percent was clamped; must be a number in [90, 100]', field: 'consensus.threshold_percent' };
   if (!fileExists(args.subject)) return { error: `subject file not found: ${args.subject}` };
   return { threshold: strict.value };
 }
 
 /** Finalize a completed run: persist artifacts and compute the exit verdict. */
+function writeIfRequested(run, args, deps, aggregate, report) {
+  if (deps.noWrite) return null;
+  // AC-3: --gate-mw + design mode must NOT write the walkthrough evidence.
+  return writeArtifacts(deps.outDir || process.cwd(), args.subject, aggregate, report, run.results);
+}
+
 function finalizeRun(run, args, deps, threshold) {
   if (run.error) return { exitCode: 1, error: run.error, results: run.results };
   const aggregate = aggregateVerdicts(run.results, threshold);
   const report = buildReviewReport(args.subject, aggregate, run.results);
-  if (!deps.noWrite) {
-    const writeErr = writeArtifacts(deps.outDir || process.cwd(), args.subject, aggregate, report, run.results);
-    // AC-3: --gate-mw + design mode must NOT write the walkthrough evidence.
-    if (writeErr) return { exitCode: 1, error: writeErr, aggregate };
-  }
+  const writeErr = writeIfRequested(run, args, deps, aggregate, report);
+  if (writeErr) return { exitCode: 1, error: writeErr, aggregate };
   // AC-2 / AC-1: unreached consensus or any error vote -> exit 2.
   return { exitCode: aggregate.consensus ? 0 : 2, aggregate, report, results: run.results };
 }
@@ -215,18 +244,27 @@ function finalizeRun(run, args, deps, threshold) {
  * Orchestrate a full review. `deps` allows tests to inject readConfig/runSeat.
  * Returns {exitCode, ...} rather than calling process.exit (AC-6 testability).
  */
+function defaultFileExists(p) {
+  return fs.existsSync(p);
+}
+
+function resolveDeps(deps, args) {
+  return {
+    config: deps.readConfig ? deps.readConfig(args) : readConfig(args.config, args.profile),
+    fileExists: deps.fileExists || defaultFileExists,
+    timeoutMs: deps.timeoutMs || DEFAULT_WATCHDOG_MS,
+    runSeat: deps.runSeat || defaultRunSeat,
+  };
+}
+
 function runDelphiReview(argv, deps = {}) {
   const parsed = parseReviewArgs(argv);
   if (!parsed.ok) return { exitCode: 1, error: parsed.error, field: parsed.field };
   const args = parsed.args;
-
-  const config = deps.readConfig ? deps.readConfig(args) : readConfig(args.config, args.profile);
-  const fileExists = deps.fileExists || ((p) => fs.existsSync(p));
-  const pre = preflight(args, config, fileExists);
+  const resolved = resolveDeps(deps, args);
+  const pre = preflight(args, resolved.config, resolved.fileExists);
   if (pre.error) return { exitCode: 1, error: pre.error, field: pre.field };
-  const timeoutMs = deps.timeoutMs || DEFAULT_WATCHDOG_MS;
-  const runSeat = deps.runSeat || defaultRunSeat;
-  const run = runRounds(args, runSeat, timeoutMs);
+  const run = runRounds(args, resolved.runSeat, resolved.timeoutMs);
   try {
     return finalizeRun(run, args, deps, pre.threshold);
   } finally {
@@ -236,6 +274,9 @@ function runDelphiReview(argv, deps = {}) {
 
 module.exports = {
   DEFAULT_WATCHDOG_MS,
+  isApprovedVote,
+  isErrorVote,
+  seatFailure,
   aggregateVerdicts,
   buildReviewReport,
   defaultRunSeat,
