@@ -34,9 +34,8 @@ function loadManifest() {
 }
 
 /** Render the shell projection text from the JS manifest (pure, no I/O). */
-function renderProjection() {
-  const { HOOK_FILES, GATE_FILES, MODULE_FILES, ADAPTER_COMMON, HOOKS_LIB } = loadManifest();
-  const lines = [];
+/** The generated-file banner and rationale comments (pure). */
+function renderHeader(lines) {
   lines.push('#!/bin/bash');
   lines.push('# GENERATED FILE — DO NOT EDIT.');
   lines.push('# Source of truth: src/npm-package/lib/deploy-manifest.js');
@@ -51,6 +50,12 @@ function renderProjection() {
   lines.push('# A linter checking this file alone cannot see that consumer, so each');
   lines.push('# declaration carries a scoped directive (#548). Generated, not hand-added.');
   lines.push('');
+}
+
+function renderProjection() {
+  const { HOOK_FILES, GATE_FILES, MODULE_FILES, ADAPTER_COMMON, HOOKS_LIB } = loadManifest();
+  const lines = [];
+  renderHeader(lines);
   lines.push('# 随 hook 部署到 hooks 目标目录的脚本（平铺，无子目录）。');
   lines.push('# Consumed by the sourcing parent, not here.');
   lines.push('# shellcheck disable=SC2034');
@@ -96,7 +101,14 @@ function renderProjection() {
 /** exit(1) with a stale message when the projection disagrees with the source. */
 function checkProjection() {
   const expected = renderProjection();
-  const actual = fs.existsSync(TARGET) ? fs.readFileSync(TARGET, 'utf8') : '';
+  let actual = '';
+  if (fs.existsSync(TARGET)) {
+    try {
+      actual = fs.readFileSync(TARGET, 'utf8');
+    } catch (err) {
+      throw new Error(`cannot read ${TARGET}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
+  }
   if (actual !== expected) {
     console.error('deploy-manifest.sh is STALE.');
     console.error('Run: node scripts/generate-deploy-manifest.cjs');

@@ -9,6 +9,7 @@ import path from 'path';
 import { spawnSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { copySkills } from './copy-skills.mjs';
+import { statSafely } from './lib/stat-absence.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -41,7 +42,12 @@ const EXPECTED_SKILLS = [
  * mutation dry run on a clean checkout.
  */
 function runNpmScript(dshDir, script) {
-  const result = spawnSync('npm', ['run', script], { stdio: 'inherit', cwd: dshDir, shell: true });
+  let result;
+  try {
+    result = spawnSync('npm', ['run', script], { stdio: 'inherit', cwd: dshDir, shell: true });
+  } catch (err) {
+    throw new Error(`cannot launch npm run ${script} in ${dshDir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
   if (result.status !== 0) {
     const detail = result.error ? `: ${result.error.message}` : '';
     console.error(`Error: \`npm run ${script}\` failed in ${dshDir}${detail}`);
@@ -80,9 +86,18 @@ function failWhen(problem, message) {
   process.exit(1);
 }
 
-/** True when `p` exists and is a directory. */
+/**
+ * True only when `p` exists and is a directory.
+ *
+ * Contract: an absent path returns `false` — including a path beneath a
+ * non-directory ancestor (ENOTDIR), which cannot exist. Other stat failures
+ * (permission denied, I/O error) throw with context rather than being silently
+ * reported as "absent" — callers use the result in `failWhen(...)` and should
+ * fail loudly on a real FS error.
+ */
 export function isDirectory(p) {
-  return fs.existsSync(p) && fs.statSync(p).isDirectory();
+  const st = statSafely(p);
+  return st ? st.isDirectory() : false;
 }
 
 /** Reject a missing or unknown platform before touching the filesystem. */
@@ -97,7 +112,12 @@ function validatePlatform(platform) {
 /** Remove every existing skill directory so the rebuild is idempotent. */
 function cleanSkillsTarget(skillsTarget) {
   if (!fs.existsSync(skillsTarget)) return;
-  const entries = fs.readdirSync(skillsTarget, { withFileTypes: true });
+  let entries;
+  try {
+    entries = fs.readdirSync(skillsTarget, { withFileTypes: true });
+  } catch (err) {
+    throw new Error(`cannot read skills target ${skillsTarget}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
   for (const entry of entries) {
     if (entry.isDirectory()) {
       fs.rmSync(path.join(skillsTarget, entry.name), { recursive: true, force: true });

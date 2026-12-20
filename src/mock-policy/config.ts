@@ -43,13 +43,21 @@ function findConfigPaths(root: string): { jsonPath: string; yamlPath: string } {
   };
 }
 
+async function readConfigFile(path: string): Promise<string> {
+  try {
+    return await readFile(path, 'utf-8');
+  } catch (err) {
+    throw new Error(`cannot read config ${path}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
 async function readJsonConfig(path: string): Promise<Record<string, unknown>> {
-  const content = await readFile(path, 'utf-8');
+  const content = await readConfigFile(path);
   return JSON.parse(content) as Record<string, unknown>;
 }
 
 async function readYamlConfig(path: string): Promise<Record<string, unknown>> {
-  const content = await readFile(path, 'utf-8');
+  const content = await readConfigFile(path);
   return load(content) as Record<string, unknown>;
 }
 

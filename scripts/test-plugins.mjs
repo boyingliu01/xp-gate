@@ -9,6 +9,7 @@
 import fs from 'fs';
 import path from 'path';
 import { spawnSync, execSync } from 'child_process';
+import { statSafely } from './lib/stat-absence.mjs';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -29,12 +30,16 @@ function fail(msg) {
   failCount++;
 }
 
+/** True only when `p` is a directory; absent path is false, other FS errors throw. */
 function dirExists(p) {
-  return fs.existsSync(p) && fs.statSync(p).isDirectory();
+  const st = statSafely(p);
+  return st ? st.isDirectory() : false;
 }
 
+/** True only when `p` is a file; absent path is false, other FS errors throw. */
 function fileExists(p) {
-  return fs.existsSync(p) && fs.statSync(p).isFile();
+  const st = statSafely(p);
+  return st ? st.isFile() : false;
 }
 
 function isExecutable(filePath) {

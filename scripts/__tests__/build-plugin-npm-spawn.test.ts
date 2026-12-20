@@ -27,9 +27,14 @@ import { fileURLToPath } from 'node:url';
 
 const REPO_ROOT = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const SCRIPT = path.join(REPO_ROOT, 'scripts', 'build-plugin.mjs');
+const STAT_MODULE = path.join(REPO_ROOT, 'scripts', 'lib', 'stat-absence.mjs');
 
 function scriptSource(): string {
-  return fs.readFileSync(SCRIPT, 'utf8');
+  try {
+    return fs.readFileSync(SCRIPT, 'utf8');
+  } catch (err) {
+    throw new Error(`cannot read build-plugin source ${SCRIPT}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 /**
@@ -82,5 +87,27 @@ describe('AC-624-02: a failed sub-step is reported under its own name', () => {
     // A null status with no explanation is what made this bug invisible; the
     // wrapper must print result.error when spawn failed outright.
     expect(scriptSource()).toContain('result.error');
+  });
+});
+
+describe('build-plugin IO error handling (principles error cleanup)', () => {
+  it('wraps spawnSync, statSync and readdirSync with contextual errors', () => {
+    const source = scriptSource();
+    // runNpmScript must catch a synchronous spawn failure with context.
+    expect(source).toMatch(/cannot launch npm run \$\{script\}/);
+    // isDirectory delegates to the shared statSafely; cleanSkillsTarget readdirSync is guarded.
+    expect(source).toMatch(/statSafely/);
+    expect(source).toMatch(/cannot read skills target \$\{skillsTarget\}/);
+    // Errors preserve the original cause (stack/cause) rather than flattening it.
+    expect(source).toMatch(/\{ cause: err \}/);
+    // Shared module uses a single statSync with throwIfNoEntry:false (no TOCTOU).
+    let statSource;
+    try {
+      statSource = fs.readFileSync(STAT_MODULE, 'utf8');
+    } catch (err) {
+      throw new Error(`cannot read stat module ${STAT_MODULE}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
+    expect(statSource).toMatch(/statSync\(p, \{ throwIfNoEntry: false \}\)/);
+    expect(statSource).toMatch(/isAbsenceError/);
   });
 });

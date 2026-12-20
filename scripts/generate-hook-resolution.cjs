@@ -20,15 +20,7 @@ const ROOT = path.resolve(__dirname, '..');
 const SOURCE = path.join(ROOT, 'src/npm-package/lib/hook-module-resolution.js');
 const TARGET = path.join(ROOT, 'githooks/hook-module-resolution.sh');
 
-function render() {
-  // Fresh require each run so --check and write always agree.
-  delete require.cache[require.resolve(SOURCE)];
-  const {
-    RESOLUTION_ORDER, GATE_RESOLUTION_ORDER, ADAPTER_DIR_ORDER, GATE_PROBE,
-    HOOK_RESOLUTION_SCHEMA,
-  } = require(SOURCE);
-
-  const lines = [];
+function renderHeader(lines) {
   lines.push('#!/bin/bash');
   lines.push('# GENERATED FILE — DO NOT EDIT.');
   lines.push('# Source of truth: src/npm-package/lib/hook-module-resolution.js');
@@ -45,6 +37,18 @@ function render() {
   lines.push('# (#548 -- the same false SC2034 used to block consumer repos that vendor');
   lines.push('# these hook modules). The directives are generated, not hand-added.');
   lines.push('');
+}
+
+function render() {
+  // Fresh require each run so --check and write always agree.
+  delete require.cache[require.resolve(SOURCE)];
+  const {
+    RESOLUTION_ORDER, GATE_RESOLUTION_ORDER, ADAPTER_DIR_ORDER, GATE_PROBE,
+    HOOK_RESOLUTION_SCHEMA,
+  } = require(SOURCE);
+
+  const lines = [];
+  renderHeader(lines);
   lines.push('# Probe file used to pick the gate tier.');
   lines.push('# Consumed by the sourcing parent, not here.');
   lines.push('# shellcheck disable=SC2034');
@@ -98,13 +102,18 @@ function render() {
  * traversal here leaves consumers nothing to re-implement: they call
  * `_hook_tier_dir <tier_id> <base_var>` and get the directory or an empty string.
  */
-function renderSchemaAndResolver(schemaVersion) {
+function renderSchemaBlock(schemaVersion) {
   return [
     '# ── Contract (schema ' + schemaVersion + ') ──────────────────────────────',
     '# Consumed by the sourcing parent, not here.',
     '# shellcheck disable=SC2034',
     `HOOK_RESOLUTION_SCHEMA=${schemaVersion}`,
     '',
+  ];
+}
+
+function renderTierDirFn() {
+  return [
     '# Resolve the directory for one tier of HOOK_ADAPTER_DIR_TIERS.',
     '#',
     '#   _hook_tier_dir <tier_id> <base_var>',
@@ -148,6 +157,11 @@ function renderSchemaAndResolver(schemaVersion) {
     '  return 0',
     '}',
     '',
+  ];
+}
+
+function renderSelfcheck() {
+  return [
     '# Load-time contract check. A projection whose syntax is valid and whose',
     '# function exists, but whose behaviour does not match what consumers call,',
     '# would otherwise blow up mid-push at whichever call site runs first —',
@@ -174,6 +188,10 @@ function renderSchemaAndResolver(schemaVersion) {
     '_hook_tier_dir_selfcheck || :',
     '',
   ];
+}
+
+function renderSchemaAndResolver(schemaVersion) {
+  return [...renderSchemaBlock(schemaVersion), ...renderTierDirFn(), ...renderSelfcheck()];
 }
 
 const expected = render();
