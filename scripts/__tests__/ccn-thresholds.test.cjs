@@ -174,3 +174,16 @@ describe('misc CCN paydown cleared files (batch 5)', () => {
     }
   });
 });
+
+describe('probe-timing CCN debt cleared (final)', () => {
+  it('all probe-timing functions are within the warn threshold', () => {
+    const b = require(path.resolve(__dirname, '..', '..', '.ccn-baseline.json'));
+    const entries = Object.entries(b.entries).filter(([k]) => k.startsWith('.perf-measure/probe-timing.cjs::'));
+    expect(entries.length).toBeGreaterThan(0);
+    for (const [key, ccn] of entries) expect(ccn, key).toBeLessThanOrEqual(5);
+  });
+  it('standing debt is zero — every production function within the ratchet', () => {
+    const b = require(path.resolve(__dirname, '..', '..', '.ccn-baseline.json'));
+    expect(b.standing).toBe(0);
+  });
+});

@@ -19,10 +19,6 @@
     "lastAnalyzed": "2026-10-31T07:31:43.881Z",
     "totalWarnings": 2
   },
-  ".perf-measure/probe-timing.cjs": {
-    "totalWarnings": 3,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
   "githooks/lib/layer-baseline.cjs": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
