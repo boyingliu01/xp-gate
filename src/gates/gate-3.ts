@@ -637,11 +637,6 @@ export function countCcnWarnings(csv: string): { warnings: number; analysed: boo
   return { warnings, analysed };
 }
 
-// ── CLI Entry Point ──
-// #909: the entry body is shared, so the scope cannot reach three of the
-// four gates again. See gate-scope.ts:runGateCli.
-if (process.argv.includes('--run')) runGateCli(runGate3);
-
 /**
  * PowerShell project complexity check using PSScriptAnalyzer.
  * Uses PSAvoid* rules as approximate complexity indicators.
@@ -664,9 +659,8 @@ function powerShellFiles(files: string[]): string[] {
  * file that does not exist -- reporting a clean run for code nobody looked at.
  */
 function analyzerCommand(files: string[]): string {
-  const fileList = files.map((f) => `'${f}'`).join(',');
-  return `Invoke-ScriptAnalyzer -Path ${fileList} -IncludeRule ${COMPLEXITY_RULES} `
-    + '-ErrorAction SilentlyContinue | ConvertTo-Json';
+  const fileList = files.map((f) => `'${f.replace(/'/g, "''")}'`).join(',');
+  return `ConvertTo-Json -InputObject @(& { foreach ($f in @(${fileList})) { Invoke-ScriptAnalyzer -Path $f -IncludeRule ${COMPLEXITY_RULES} -ErrorAction SilentlyContinue } }) -Depth 8`;
 }
 
 /** SKIP when the machine has no PowerShell at all. */
@@ -757,3 +751,12 @@ function reportAnalyzerFindings(
   recordAudit('gate-3', 'complexity', 'PASS', 0, startMs);
   return { status: 'PASS', messages, exitCode: 0 };
 }
+
+// ── CLI Entry Point ──
+// #909: the entry body is shared, so the scope cannot reach three of the
+// four gates again. See gate-scope.ts:runGateCli.
+// #WRC: keep this AFTER every module-level const/function. The PowerShell
+// constants above were declared below this call, so `--run` hit the TDZ before
+// the module finished evaluating and crashed with
+// "Cannot access 'POWERSHELL_EXTENSIONS' before initialization".
+if (process.argv.includes('--run')) runGateCli(runGate3);

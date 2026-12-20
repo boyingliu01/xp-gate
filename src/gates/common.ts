@@ -234,10 +234,24 @@ export function runPowerShellTool(
   if (!psInfo.available) {
     return { stdout: '', stderr: 'PowerShell not available', exitCode: -1, timedOut: false, truncated: false, argvTooLong: false };
   }
-  return runTool(psInfo.exe, ['-NoProfile', '-NonInteractive', '-Command', command], {
-    cwd: opts?.cwd,
-    timeoutMs: opts?.timeoutMs,
-  });
+  // A raw `-Command` string is passed through cmd.exe on Windows (needsShell is
+  // true there), which re-parses `|`, `&`, braces and quotes before PowerShell
+  // sees them. `-EncodedCommand` inflates a 52-file command past the 8191-byte
+  // cmd.exe ceiling. Write the script to a temp file instead: `-File` carries
+  // one safe path argument, no shell, no metacharacters, no length ceiling.
+  const script = path.join(os.tmpdir(), `xp-gate-ps-${process.pid}-${Date.now()}.ps1`);
+  fs.writeFileSync(script, command, 'utf8');
+  let result: ToolResult;
+  try {
+    result = runTool(psInfo.exe, ['-NoProfile', '-NonInteractive', '-File', script], {
+      cwd: opts?.cwd,
+      timeoutMs: opts?.timeoutMs,
+      shell: false,
+    });
+  } finally {
+    try { fs.unlinkSync(script); } catch { /* best-effort temp cleanup */ }
+  }
+  return result;
 }
 
 // ── Temp Directory ──
