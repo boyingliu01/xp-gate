@@ -87,24 +87,37 @@ setup() {
 # ============================================================================
 
 @test "AC-897-01: the audit classifies fail-open fixes from the WHOLE message, not the subject" {
-  # Measured when this was written: 120 recent commits contained 20 fail-open
-  # fixes, and NOT ONE named the phrase in its SUBJECT -- it lives in the body,
-  # where the reasoning is. A subject-only classifier found 0 of 20 and would
-  # have printed "0/0" forever, which is the "the check ran and saw nothing"
-  # failure this corpus exists to prevent.
-  run node "$RUNNER" --audit-corpus 120
-  # The audit reports on real history, so its exit code depends on the backlog.
-  # What must hold regardless is that it FOUND the family at all.
+  # The classifier must read the WHOLE message: measured when this was written,
+  # 120 recent commits held 20 fail-open fixes and NOT ONE named the phrase in
+  # its SUBJECT. A subject-only classifier found 0 of 20.
+  #
+  # The judgement is exercised through --self-test with synthetic messages, not
+  # real history. A history-based probe is inherently flaky: as the repo advances
+  # the fixed 120-commit window drifts, and once the fail-open fixes age out the
+  # audit prints "0/0" and this test fails for a reason unrelated to the
+  # classifier -- exactly the "check ran and saw nothing" failure the corpus
+  # exists to prevent. The self-test pins the predicate directly and is stable.
+  run node "$RUNNER" --self-test
+  [ "$status" -eq 0 ] || {
+    echo "the meta-gate self-test failed:"
+    printf '%s\n' "$output"
+    false
+  }
   case "$output" in
-    *"/0 fail-open fix(es)"*)
-      echo "the audit found no fail-open fix in 120 commits -- it is not reading bodies:"
-      printf '%s\n' "$output"
-      false
-      ;;
+    *"audit-body-signal: CAUGHT as expected"*) : ;;
+    *) echo "a fail-open signal in the BODY is not classified as a fix:"; printf '%s\n' "$output"; false ;;
   esac
   case "$output" in
-    *"fail-open fix(es)"*) : ;;
-    *) echo "the audit did not report a denominator:"; printf '%s\n' "$output"; false ;;
+    *"audit-subject-signal: CAUGHT as expected"*) : ;;
+    *) echo "a fail-open signal in the SUBJECT is not classified as a fix:"; printf '%s\n' "$output"; false ;;
+  esac
+  case "$output" in
+    *"audit-non-fix: SKIPPED as expected"*) : ;;
+    *) echo "a non-fix commit mentioning fail-open is wrongly classified:"; printf '%s\n' "$output"; false ;;
+  esac
+  case "$output" in
+    *"audit-no-signal: SKIPPED as expected"*) : ;;
+    *) echo "a fix without a fail-open signal is wrongly classified:"; printf '%s\n' "$output"; false ;;
   esac
 }
 
