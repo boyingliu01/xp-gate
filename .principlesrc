@@ -29,10 +29,15 @@
   },
   "overrides": [
     {
-      "paths": ["**/__tests__/**", "**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx"],
+      "paths": ["**/__tests__/**", "**/tests/**", "**/*.test.ts", "**/*.test.tsx", "**/*.test.mjs", "**/*.test.cjs", "**/*.spec.ts", "**/*.spec.tsx", "**/*.spec.mjs", "**/*.spec.cjs"],
       "rules": {
-        "clean-code.missing-error-handling": "warning",
-        "clean-code.code-duplication": "warning"
+        "clean-code.missing-error-handling": "info",
+        "clean-code.code-duplication": "info",
+        "clean-code.long-function": "info",
+        "clean-code.deep-nesting": "info",
+        "clean-code.many-exports": "info",
+        "clean-code.large-file": "info",
+        "clean-code.god-class": "info"
       }
     }
   ],
