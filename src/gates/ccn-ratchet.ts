@@ -46,16 +46,27 @@ const ANONYMOUS_NAMES = new Set(['(anonymous)', '(anon)']);
  * protected (the shell path warns on stderr) rather than silently grading as
  * if every function were new.
  */
+function isEntryMap(entries: unknown): boolean {
+  return Boolean(entries && typeof entries === 'object');
+}
+
+function isFiniteNumber(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
+function addBaselineEntries(parsed: unknown, out: Map<string, number>): void {
+  const entries = parsed && (parsed as { entries?: unknown }).entries;
+  if (!isEntryMap(entries)) return;
+  for (const [key, value] of Object.entries(entries as Record<string, unknown>)) {
+    if (isFiniteNumber(value)) out.set(key, value);
+  }
+}
+
 export function readBaseline(root: string): Map<string, number> {
   const out = new Map<string, number>();
   const file = path.join(root, '.ccn-baseline.json');
   try {
-    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
-    const entries = parsed && parsed.entries;
-    if (!entries || typeof entries !== 'object') return out;
-    for (const [key, value] of Object.entries(entries)) {
-      if (typeof value === 'number' && Number.isFinite(value)) out.set(key, value);
-    }
+    addBaselineEntries(JSON.parse(fs.readFileSync(file, 'utf8')), out);
   } catch {
     /* empty/unparseable baseline is reported by the caller, not here */
   }
@@ -96,17 +107,31 @@ export function countRatchetNames(rows: readonly RatchetRow[]): Map<string, numb
  * path, name, signature, start, end. Only numeric CCN rows count; an empty
  * result means UNVERIFIED, never a clean pass.
  */
+function parseCsvCell(v: string | undefined): string {
+  return (v ?? '').replace(/^"|"$/g, '');
+}
+
+function parseCcnText(cols: string[]): number | null {
+  const ccnText = cols[1]?.trim() ?? '';
+  return /^\d+$/.test(ccnText) ? parseInt(ccnText, 10) : null;
+}
+
+function parseRatchetRow(line: string): RatchetRow | null {
+  const cols = line.split(',');
+  if (cols.length < 7) return null;
+  const ccn = parseCcnText(cols);
+  if (ccn === null) return null;
+  const file = parseCsvCell(cols[6]).replace(/\\/g, '/');
+  const name = parseCsvCell(cols[7]);
+  const lineNo = parseInt(cols[9] ?? '0', 10) || 0;
+  return { key: '', name, ccn, file, line: lineNo };
+}
+
 export function parseRatchetRows(csv: string): RatchetRow[] {
   const rows: RatchetRow[] = [];
   for (const line of csv.split(/\r?\n/)) {
-    const cols = line.split(',');
-    if (cols.length < 7) continue;
-    const ccnText = cols[1]?.trim() ?? '';
-    if (!/^\d+$/.test(ccnText)) continue;
-    const file = (cols[6] ?? '').replace(/^"|"$/g, '').replace(/\\/g, '/');
-    const name = (cols[7] ?? '').replace(/^"|"$/g, '');
-    const lineNo = parseInt(cols[9] ?? '0', 10) || 0;
-    rows.push({ key: '', name, ccn: parseInt(ccnText, 10), file, line: lineNo });
+    const row = parseRatchetRow(line);
+    if (row) rows.push(row);
   }
   return rows;
 }
@@ -116,6 +141,54 @@ export function parseRatchetRows(csv: string): RatchetRow[] {
  * Returns one verdict per row, plus a single UNVERIFIED row when no row carried
  * a numeric CCN (a gate that graded nothing must not look clean).
  */
+function gradeAgainstRecorded(r: RatchetRow, recorded: number): RatchetVerdict {
+  if (r.ccn > recorded) {
+    return {
+      kind: 'BLOCK', name: r.name, ccn: r.ccn, baseline: recorded,
+      line: `BLOCK ${r.name} CCN=${r.ccn} baseline=${recorded} (ratchet: worse than recorded)`,
+    };
+  }
+  if (r.ccn < recorded) {
+    return {
+      kind: 'LOWER', name: r.name, ccn: r.ccn, baseline: recorded,
+      line: `LOWER ${r.name} CCN=${r.ccn} baseline=${recorded} (improved)`,
+    };
+  }
+  return {
+    kind: 'OK', name: r.name, ccn: r.ccn, baseline: recorded,
+    line: `OK ${r.name} CCN=${r.ccn} at baseline`,
+  };
+}
+
+function gradeAsNew(r: RatchetRow, warn: number, block: number): RatchetVerdict {
+  if (r.ccn > block) {
+    return {
+      kind: 'BLOCK', name: r.name, ccn: r.ccn,
+      line: `BLOCK ${r.name} CCN=${r.ccn} (${r.file} exceeds block threshold)`,
+    };
+  }
+  if (r.ccn > warn) {
+    return {
+      kind: 'WARN', name: r.name, ccn: r.ccn,
+      line: `WARN ${r.name} CCN=${r.ccn} (${r.file} new/over warn threshold)`,
+    };
+  }
+  return { kind: 'OK', name: r.name, ccn: r.ccn, line: `OK ${r.name} CCN=${r.ccn}` };
+}
+
+function gradeOneRow(
+  r: RatchetRow,
+  counts: Map<string, number>,
+  baseline: Map<string, number>,
+  warn: number,
+  block: number,
+): RatchetVerdict {
+  const key = ratchetKey(r.file, r.name, r.line, counts);
+  const recorded = baseline.get(key);
+  if (recorded !== undefined) return gradeAgainstRecorded(r, recorded);
+  return gradeAsNew(r, warn, block);
+}
+
 export function gradeRatchet(
   rows: readonly RatchetRow[],
   baseline: Map<string, number>,
@@ -126,39 +199,5 @@ export function gradeRatchet(
     return [{ kind: 'UNVERIFIED', name: '', ccn: 0, line: 'UNVERIFIED no parsable CCN row' }];
   }
   const counts = countRatchetNames(rows);
-  return rows.map((r) => {
-    const key = ratchetKey(r.file, r.name, r.line, counts);
-    const recorded = baseline.get(key);
-    if (recorded !== undefined) {
-      if (r.ccn > recorded) {
-        return {
-          kind: 'BLOCK', name: r.name, ccn: r.ccn, baseline: recorded,
-          line: `BLOCK ${r.name} CCN=${r.ccn} baseline=${recorded} (ratchet: worse than recorded)`,
-        };
-      }
-      if (r.ccn < recorded) {
-        return {
-          kind: 'LOWER', name: r.name, ccn: r.ccn, baseline: recorded,
-          line: `LOWER ${r.name} CCN=${r.ccn} baseline=${recorded} (improved)`,
-        };
-      }
-      return {
-        kind: 'OK', name: r.name, ccn: r.ccn, baseline: recorded,
-        line: `OK ${r.name} CCN=${r.ccn} at baseline`,
-      };
-    }
-    if (r.ccn > block) {
-      return {
-        kind: 'BLOCK', name: r.name, ccn: r.ccn,
-        line: `BLOCK ${r.name} CCN=${r.ccn} (${r.file} exceeds block threshold)`,
-      };
-    }
-    if (r.ccn > warn) {
-      return {
-        kind: 'WARN', name: r.name, ccn: r.ccn,
-        line: `WARN ${r.name} CCN=${r.ccn} (${r.file} new/over warn threshold)`,
-      };
-    }
-    return { kind: 'OK', name: r.name, ccn: r.ccn, line: `OK ${r.name} CCN=${r.ccn}` };
-  });
+  return rows.map((r) => gradeOneRow(r, counts, baseline, warn, block));
 }
