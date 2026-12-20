@@ -13,3 +13,14 @@ describe('gate-3 platformArgMax (#1050)', () => {
     expect(platformArgMax('linux')).toBeGreaterThan(8191);
   });
 });
+
+describe('platformArgMax helper extraction preserves verdicts (CCN paydown)', () => {
+  it('zero-arg default still returns a positive ceiling', () => {
+    expect(platformArgMax()).toBeGreaterThan(0);
+  });
+  it('getconf helper and win32 branch agree with the recorded contract', () => {
+    // The cmd.exe ceiling is always below the POSIX default; both paths stay finite.
+    expect(platformArgMax('win32')).toBeLessThan(platformArgMax('linux'));
+    expect(Number.isFinite(platformArgMax('win32'))).toBe(true);
+  });
+});

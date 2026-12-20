@@ -282,19 +282,24 @@ export function planLizardBatches(files: string[], budget: number): string[][] {
  */
 const CMD_EXE_ARG_MAX = 8191;
 
+/** Read ARG_MAX from getconf, or null when unavailable (pure-ish probe). */
+function getconfArgMax(): number | null {
+  try {
+    const out = spawnSync('getconf', ['ARG_MAX'], { encoding: 'utf8', timeout: 5000 });
+    const value = Number.parseInt(String(out.stdout ?? '').trim(), 10);
+    return Number.isFinite(value) && value > 0 ? value : null;
+  } catch {
+    // No `getconf` (minimal images): fall through to the assumption below.
+    return null;
+  }
+}
+
 export function platformArgMax(platform: string = process.platform): number {
   // #1050: on Windows the shell path is cmd.exe, not a POSIX shell. `getconf`
   // is unavailable there, so the old code fell through to ASSUMED_ARG_MAX
   // (2 MiB) and never batched. Return the cmd.exe ceiling directly.
   if (platform === 'win32') return CMD_EXE_ARG_MAX;
-  try {
-    const out = spawnSync('getconf', ['ARG_MAX'], { encoding: 'utf8', timeout: 5000 });
-    const value = Number.parseInt(String(out.stdout ?? '').trim(), 10);
-    if (Number.isFinite(value) && value > 0) return value;
-  } catch {
-    // No `getconf` (minimal images): fall through to the assumption below.
-  }
-  return ASSUMED_ARG_MAX;
+  return getconfArgMax() ?? ASSUMED_ARG_MAX;
 }
 
 /**
