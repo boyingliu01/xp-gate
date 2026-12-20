@@ -803,12 +803,12 @@ function checkArchitectureConfigPresent(projectRoot) {
   return 1;
 }
 
-function arch(args) {
+function arch(args, rootOverride) {
   const parsed = parseArchArgs(args);
   if (parsed.exit !== undefined) return Promise.resolve(parsed.exit);
   const config = parsed.config ?? null;
 
-  const projectRoot = findProjectRoot(process.cwd());
+  const projectRoot = findProjectRoot(rootOverride || process.cwd());
 
   // Only when no explicit --use-config/--config was given: an explicit path is
   // already validated below, and second-guessing it here would block a
@@ -835,6 +835,129 @@ function arch(args) {
 }
 
 const { generateLayerConfigs, checkLayerConfigs } = require('./layer-contract.js');
+const { normalizeViolations, parseToolOutput, checkVerdict, loadBaseline, saveBaseline, violationKey } = require('./layer-contract-check.js');
+
+/** Native tools for each supported language, with the contract config they read. */
+const LAYER_TOOLS = {
+  python: { cmd: 'lint-imports', config: '.importlinter' },
+  typescript: { cmd: 'depcruise', config: '.dependency-cruiser.js' },
+};
+
+/**
+ * `xp-gate arch check [--contract <file>] [--write-baseline] [root]` (#690 AC-4/5/6/7).
+ *
+ * AC-7: with no .layer-contract.yaml, fall back to the existing built-in scan.
+ * With a contract, run each declared language's tool (SKIP when unavailable —
+ * a missing tool must never report a clean result), normalize violations, and
+ * apply the ratchet: only NEW error-level violations block. `--write-baseline`
+ * re-records the current set. `deps` injects tool probing/running for tests.
+ */
+function archCheck(args = [], deps = {}) {
+  const writeBaseline = args.includes('--write-baseline');
+  const ci = args.indexOf('--contract');
+  const contractFile = ci >= 0 ? args[ci + 1] : '.layer-contract.yaml';
+  const positional = args.filter((a, i) => {
+    if (a.startsWith('--')) return false;
+    if (ci >= 0 && i === ci + 1) return false; // --contract value
+    if (i > 0 && (args[i - 1] === '--use-config' || args[i - 1] === '--config')) return false; // option value
+    return true;
+  });
+  const root = path.resolve(positional[0] || process.cwd());
+  const contractPath = path.resolve(root, contractFile);
+
+  // AC-7: no contract → unchanged behavior, scanning the requested root.
+  if (!fs.existsSync(contractPath)) {
+    console.log('[xp-gate arch check] no layer contract — falling back to built-in scan');
+    const forwarded = [];
+    for (let i = 0; i < args.length; i++) {
+      if ((args[i] === '--use-config' || args[i] === '--config') && i + 1 < args.length) {
+        forwarded.push(args[i], args[i + 1]);
+        i += 1;
+      }
+    }
+    return arch(forwarded, root);
+  }
+
+  let text;
+  try {
+    text = fs.readFileSync(contractPath, 'utf8');
+  } catch (err) {
+    console.error(`[xp-gate arch check] cannot read contract: ${err.message}`);
+    return Promise.resolve(1);
+  }
+  const { parseContract } = require('./layer-contract.js');
+  let contract;
+  try {
+    contract = parseContract(text);
+  } catch (err) {
+    console.error(`[xp-gate arch check] ${err.message}`);
+    return Promise.resolve(1);
+  }
+
+  // FC-02: the contract is the source of truth — its generated configs must be
+  // in sync before we trust them. A stale/hand-edited config fails closed.
+  const drifted = deps.checkDrift ? deps.checkDrift(root, text) : (checkLayerConfigs(root, text) !== 0);
+  if (drifted) {
+    console.error('[xp-gate arch check] generated configs are out of sync with the contract — run `xp-gate arch generate`');
+    return Promise.resolve(1);
+  }
+
+  const probe = deps.probe || ((cmd) => {
+    try { execFileSync(cmd, ['--version'], { stdio: 'ignore' }); return true; } catch { return false; }
+  });
+  const spawn = deps.spawnSync || spawnSync;
+  const runTool = deps.runTool || ((cmd, cfg) => {
+    const argv = cmd === 'depcruise'
+      ? ['--config', cfg, '--output-type', 'json', 'src']
+      : ['--config', cfg];
+    // Tools exit nonzero when they FIND violations — that is data, not a crash.
+    // spawnSync captures stdout regardless of exit code; parseToolOutput decides.
+    const res = spawn(cmd, argv, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    if (res.error) throw new Error(`${cmd} could not run: ${res.error.message}`);
+    return parseToolOutput(cmd, res.stdout || '', res.status || 0);
+  });
+
+  const all = [];
+  const skipped = [];
+  for (const lang of contract.languages) {
+    const tool = LAYER_TOOLS[lang];
+    if (!tool) { skipped.push(lang); continue; }
+    if (!probe(tool.cmd)) { skipped.push(lang); continue; }
+    let rows;
+    try {
+      rows = runTool(tool.cmd, path.join(root, tool.config));
+    } catch (err) {
+      console.error(`[xp-gate arch check] ${tool.cmd} failed: ${err.message}`);
+      return Promise.resolve(1);
+    }
+    all.push(...normalizeViolations(tool.cmd, rows, contract.severity));
+  }
+
+  const baselinePath = path.join(root, '.layer-contract-baseline.json');
+  if (writeBaseline) {
+    if (skipped.length) {
+      console.error(`[xp-gate arch check] refusing to rewrite baseline: tool(s) skipped: ${skipped.join(', ')}`);
+      return Promise.resolve(1);
+    }
+    try {
+      saveBaseline(baselinePath, all.map(violationKey));
+    } catch (err) {
+      console.error(`[xp-gate arch check] ${err.message}`);
+      return Promise.resolve(1);
+    }
+    console.log(`[xp-gate arch check] baseline recorded (${all.length} violation(s))`);
+    return Promise.resolve(0);
+  }
+
+  const baseline = loadBaseline(baselinePath);
+  const verdict = checkVerdict(all, baseline);
+  console.log(`[xp-gate arch check] ${verdict.report.total} violation(s), ${verdict.report.blocking} blocking, ${verdict.report.warnings} warning(s)`);
+  if (skipped.length) console.log(`[xp-gate arch check] SKIP (tool unavailable): ${skipped.join(', ')}`);
+  for (const v of verdict.blocking) console.error(`  BLOCK ${v.file}:${v.line} ${v.type} [${v.tool}]`);
+  for (const v of verdict.warnings) console.log(`  WARN ${v.file}:${v.line} ${v.type} [${v.tool}]`);
+  return Promise.resolve(verdict.blocking.length ? 1 : 0);
+}
+
 
 /**
  * `xp-gate arch generate [--check] [--contract <file>] [root]` (#690).
@@ -883,6 +1006,7 @@ function archGenerate(args = []) {
 module.exports = {
   arch,
   archGenerate,
+  archCheck,
   // Test seams (anti-noop verification needs to reach the resolution and
   // verdict layers without shelling out; see __tests__/arch.test.js).
   __internals: {

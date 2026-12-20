@@ -11479,3 +11479,15 @@ specification:
         - id: AC-690-03
           criteria: generate 写出 dependency-cruiser 的 forbidden 规则，禁止未声明的依赖方向
           test_type: unit
+        - id: AC-690-04
+          criteria: check 把不同工具输出归一为同一报告结构（含文件、行号、违规类型、severity）
+          test_type: unit
+        - id: AC-690-05
+          criteria: severity=warning 的违规不阻塞（exit 0）但出现在报告中；工具缺失报 SKIP 而非干净通过
+          test_type: unit
+        - id: AC-690-06
+          criteria: baseline 中已存违规不阻塞，新增违规阻塞（ratchet）；--write-baseline 重记基线
+          test_type: unit
+        - id: AC-690-07
+          criteria: 无 .layer-contract.yaml 时回退到现有 archlint 扫描行为，无回归
+          test_type: unit
