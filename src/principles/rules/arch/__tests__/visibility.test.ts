@@ -6,7 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { Rule, Violation } from '../../../types';
-import { domainFieldVisibilityRule, domainPublicSetterRule } from '../visibility';
+import { domainFieldVisibilityRule, domainPublicSetterRule, classFieldNames } from '../visibility';
 
 function adapterWithClasses(classes: Array<{ name: string; code?: string; line?: number }>) {
   return { extractClasses: () => classes };
@@ -81,5 +81,25 @@ describe('R22 — Domain 实体禁止 public setter', () => {
   it('AC-695-07: getter public String getStatus() 不误报', () => {
     const v = violationsOf(domainPublicSetterRule, DOMAIN, [{ name: 'Order', code: 'class Order { public String getStatus() { return status; } }' }]);
     expect(v).toEqual([]);
+  });
+});
+
+describe('visibility helper extraction edge cases (CCN paydown)', () => {
+  it('classFieldNames collects only class-body field names, not method locals', () => {
+    const code = `class Order {
+      private String id;
+      public int count = 0;
+      public String first, second;
+      void method() { int local = 1; return; }
+    }`;
+    expect(classFieldNames(code)).toEqual(['id', 'count', 'first', 'second']);
+  });
+  it('classFieldNames ignores annotations and method signatures', () => {
+    const code = `class E {
+      @JsonProperty("x") public String name;
+      public void setX(String x) {}
+      private static final int MAX = 3;
+    }`;
+    expect(classFieldNames(code)).toEqual(['name', 'MAX']);
   });
 });

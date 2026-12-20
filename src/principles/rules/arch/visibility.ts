@@ -44,40 +44,59 @@ function maskStringsAndComments(code: string): string {
 }
 
 /** Semicolon-terminated statements at class-body depth (1), not inside methods. */
+interface ScanState {
+  depth: number;
+  start: number;
+}
+
+/** Handle a brace char, returning true if it was one. */
+function noteDepthChange(c: string, i: number, state: ScanState): boolean {
+  if (c === '{') {
+    state.depth += 1;
+    // The first '{' opens the class body; begin statements after it.
+    if (state.depth === 1) state.start = i + 1;
+    return true;
+  }
+  if (c === '}') {
+    state.depth -= 1;
+    // A method/nested body just closed back to class level — begin the next
+    // statement here so the following field is not glued to the method text.
+    if (state.depth === 1) state.start = i + 1;
+    return true;
+  }
+  return false;
+}
+
+function scanClassLevelChar(c: string, i: number, state: ScanState, statements: string[], masked: string): void {
+  if (noteDepthChange(c, i, state)) return;
+  if (c === ';' && state.depth === 1) {
+    statements.push(masked.slice(state.start, i + 1));
+    state.start = i + 1;
+  }
+}
+
 function classLevelStatements(code: string): string[] {
   const masked = maskStringsAndComments(code);
   const statements: string[] = [];
-  let depth = 0;
-  let start = 0;
+  const state: ScanState = { depth: 0, start: 0 };
   for (let i = 0; i < masked.length; i += 1) {
-    const c = masked[i];
-    if (c === '{') {
-      depth += 1;
-      // The first '{' opens the class body; begin statements after it.
-      if (depth === 1) start = i + 1;
-    }
-    else if (c === '}') {
-      depth -= 1;
-      // A method/nested body just closed back to class level — begin the next
-      // statement here so the following field is not glued to the method text.
-      if (depth === 1) start = i + 1;
-    }
-    else if (c === ';' && depth === 1) {
-      statements.push(masked.slice(start, i + 1));
-      start = i + 1;
-    }
+    scanClassLevelChar(masked[i], i, state, statements, masked);
   }
   return statements;
 }
 
 /** A class-level statement is a field unless it is a method signature or statement keyword. */
+function isMethodSignature(s: string, eq: number, paren: number): boolean {
+  // A '(' before any initializer '=' means a method/constructor signature.
+  return paren >= 0 && (eq < 0 || paren < eq);
+}
+
 function isFieldStatement(stmt: string): boolean {
   const s = stmt.trim();
   if (!s.endsWith(';')) return false;
   const eq = s.indexOf('=');
   const paren = s.indexOf('(');
-  // A '(' before any initializer '=' means a method/constructor signature.
-  if (paren >= 0 && (eq < 0 || paren < eq)) return false;
+  if (isMethodSignature(s, eq, paren)) return false;
   if (/^(return|throw|if|for|while|switch|break|continue|assert)\b/.test(s)) return false;
   return true;
 }
@@ -101,6 +120,13 @@ function stripAnnotations(stmt: string): string {
 }
 
 /** Field names declared at class-body level (scope-aware; shared with R21 in ddd.ts). */
+function pushFieldNames(out: string[], decl: string): void {
+  for (const part of decl.split(',')) {
+    const name = part.trim().split(/\s+/)[0];
+    if (name) out.push(name);
+  }
+}
+
 export function classFieldNames(code: string): string[] {
   const out: string[] = [];
   for (const stmt of classLevelStatements(code)) {
@@ -110,10 +136,7 @@ export function classFieldNames(code: string): string[] {
     const rest = s.slice(mods.length).trim();
     const m = /^[\w<>[\],.$]+(?:\s*<[^>]*>)?\s+([\w\s,]+?)\s*(?:=|;)/.exec(rest);
     if (!m) continue;
-    for (const part of m[1].split(',')) {
-      const name = part.trim().split(/\s+/)[0];
-      if (name) out.push(name);
-    }
+    pushFieldNames(out, m[1]);
   }
   return out;
 }
@@ -136,6 +159,41 @@ function hasPublicSetter(code: string): boolean {
   return PUBLIC_SETTER.test(code);
 }
 
+interface VisibilityClass {
+  name?: string;
+  code?: string;
+  line?: number;
+}
+
+function isDetectableClass(cls: VisibilityClass, detect: (code: string) => boolean): boolean {
+  return typeof cls.code === 'string' && detect(cls.code);
+}
+
+function toVisibilityViolation(cls: VisibilityClass, file: string, ruleId: string, message: (name: string) => string, severity: Severity): Violation {
+  return {
+    file,
+    line: cls.line ?? 1,
+    ruleId,
+    message: message(cls.name || '?'),
+    severity,
+  };
+}
+
+function visibilityViolations(file: string, adapter: unknown, options: {
+  id: string;
+  configKey: 'domainFieldVisibility' | 'domainPublicSetter';
+  detect: (code: string) => boolean;
+  message: (name: string) => string;
+}): Violation[] {
+  const severity: Severity = readSeverity(getActiveConfig().rules.arch, options.configKey, 'error');
+  const segments = extractPackageSegments(file);
+  if (!containsRun(segments, DOMAIN_PACKAGE[0])) return [];
+  const classes = (adapter as { extractClasses?: () => VisibilityClass[] }).extractClasses?.() ?? [];
+  return classes
+    .filter((cls) => isDetectableClass(cls, options.detect))
+    .map((cls) => toVisibilityViolation(cls, file, options.id, options.message, severity));
+}
+
 function buildVisibilityRule(options: {
   id: string;
   name: string;
@@ -148,21 +206,7 @@ function buildVisibilityRule(options: {
     name: options.name,
     threshold: 0,
     severity: 'error',
-    check: (file: string, adapter: unknown): Violation[] => {
-      const severity: Severity = readSeverity(getActiveConfig().rules.arch, options.configKey, 'error');
-      const segments = extractPackageSegments(file);
-      if (!containsRun(segments, DOMAIN_PACKAGE[0])) return [];
-      const classes = (adapter as { extractClasses?: () => Array<{ name?: string; code?: string; line?: number }> }).extractClasses?.() ?? [];
-      return classes
-        .filter((cls) => typeof cls.code === 'string' && options.detect(cls.code))
-        .map((cls) => ({
-          file,
-          line: cls.line ?? 1,
-          ruleId: options.id,
-          message: options.message(cls.name || '?'),
-          severity,
-        }));
-    },
+    check: (file: string, adapter: unknown): Violation[] => visibilityViolations(file, adapter, options),
   };
 }
 
