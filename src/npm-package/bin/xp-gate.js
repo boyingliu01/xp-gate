@@ -16,7 +16,7 @@ const { migrate } = require('../lib/migrate.js');
 const { handleBaseline } = require('../lib/baseline.js');
 const { check } = require('../lib/check.js');
 const { principles } = require('../lib/principles.js');
-const { arch, archGenerate } = require('../lib/arch.js');
+const { arch, archGenerate, archCheck } = require('../lib/arch.js');
 const { upgrade } = require('../lib/upgrade.js');
 const { bootstrap } = require('../lib/bootstrap.js');
 const { updateHooks } = require('../lib/update-hooks.js');
@@ -403,9 +403,12 @@ const COMMANDS = {
         process.exitCode = code;
         return Promise.resolve();
       }
+      if (subargs[0] === 'check') {
+        return archCheck(subargs.slice(1)).then(code => process.exit(code));
+      }
       return arch(subargs).then(code => process.exit(code));
     },
-    usage: 'xp-gate arch [--use-config <path>] | xp-gate arch generate [--check] [--contract <file>] [root]'
+    usage: 'xp-gate arch [--use-config <path>] | xp-gate arch generate [--check] [--contract <file>] [root] | xp-gate arch check [--contract <file>] [--write-baseline] [root]'
   },
   'check-alignment': {
     description: 'Run test-specification alignment check (deterministic, no LLM)',
