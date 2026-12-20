@@ -11,6 +11,8 @@ import {
   controllerNamingRule,
   serviceNamingRule,
   repositoryNamingRule,
+  valueObjectFinalFieldsRule,
+  archNamingRules,
 } from '../naming';
 import { extractPackageSegments } from '../shared';
 
@@ -157,5 +159,50 @@ describe('包路径边界', () => {
     expect(violationsOf(controllerNamingRule, file, classes)).toEqual([]);
     expect(violationsOf(serviceNamingRule, file, classes)).toEqual([]);
     expect(violationsOf(repositoryNamingRule, file, classes)).toEqual([]);
+  });
+});
+
+describe('naming rule helper extraction (CCN paydown)', () => {
+  it('valueObjectFinalFieldsRule still flags non-final fields on Value/VO classes', () => {
+    const rule = valueObjectFinalFieldsRule;
+    const file = 'src/main/java/com/acme/domain/MoneyVO.java';
+    const adapter = {
+      extractClasses: () => [{
+        name: 'MoneyVO',
+        line: 4,
+        code: 'class MoneyVO { public int amount; }',
+      }],
+    };
+    const v = rule.check(file, adapter as never);
+    expect(v.length).toBe(1);
+    expect(v[0].message).toMatch(/non-final field/);
+  });
+  it('valueObjectFinalFieldsRule ignores non-Value classes', () => {
+    const rule = valueObjectFinalFieldsRule;
+    const file = 'src/main/java/com/acme/domain/Plain.java';
+    const adapter = {
+      extractClasses: () => [{ name: 'Plain', line: 1, code: 'class Plain { public int x; }' }],
+    };
+    expect(rule.check(file, adapter as never)).toEqual([]);
+  });
+});
+
+describe('enumNamingRule helper extraction (CCN paydown)', () => {
+  const enumRule = archNamingRules.find((r) => r.id === 'arch.enum-naming') as Rule;
+  it('skips enums in an enum/enums package', () => {
+    const adapter = { extractClasses: () => [], extractEnums: () => [{ name: 'Color', line: 1 }] };
+    expect(enumRule.check('src/main/java/com/acme/enums/Color.java', adapter as never)).toEqual([]);
+  });
+  it('flags enums outside an enum package that do not end with Enum', () => {
+    const adapter = { extractClasses: () => [], extractEnums: () => [
+      { name: 'Status', line: 2 }, { name: 'PriorityEnum', line: 3 },
+    ] };
+    const v = enumRule.check('src/main/java/com/acme/domain/Status.java', adapter as never);
+    expect(v).toHaveLength(1);
+    expect(v[0].message).toMatch(/must end with "Enum"/);
+  });
+  it('no extractEnums capability yields no finding', () => {
+    const adapter = { extractClasses: () => [] };
+    expect(enumRule.check('src/main/java/com/acme/domain/Status.java', adapter as never)).toEqual([]);
   });
 });

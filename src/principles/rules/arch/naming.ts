@@ -372,6 +372,12 @@ function hasNonFinalField(code: string): boolean {
   return false;
 }
 
+function isValueObjectWithNonFinalField(cls: unknown): boolean {
+  const c = cls as { name?: string; code?: string };
+  return typeof c.name === 'string' && /(Value|VO)$/.test(c.name)
+    && typeof c.code === 'string' && hasNonFinalField(c.code);
+}
+
 export const valueObjectFinalFieldsRule: Rule = {
   id: VALUE_OBJECT_FINAL_RULE_ID,
   name: 'Value Object Final Fields Rule (W08/W09)',
@@ -381,11 +387,7 @@ export const valueObjectFinalFieldsRule: Rule = {
     const pre = warningPreamble(file, VALUE_OBJECT_FINAL_RULE_ID, 'valueObjectFinalFields');
     if ('skipped' in pre) return [pre.skipped];
     return classesOf(adapter)
-      .filter((cls) => {
-        const c = cls as { name?: string; code?: string };
-        return typeof c.name === 'string' && /(Value|VO)$/.test(c.name)
-          && typeof c.code === 'string' && hasNonFinalField(c.code);
-      })
+      .filter(isValueObjectWithNonFinalField)
       .map((cls) => {
         const c = cls as { name?: string; line?: number };
         return {
@@ -408,6 +410,14 @@ export const valueObjectFinalFieldsRule: Rule = {
 const ENUM_NAMING_RULE_ID = 'arch.enum-naming';
 const ENUM_PACKAGES = [['enum'], ['enums']];
 
+function inEnumPackages(segments: string[]): boolean {
+  return ENUM_PACKAGES.some((wanted) => containsRun(segments, wanted));
+}
+
+function isMisnamedEnum(e: { name?: string }): boolean {
+  return typeof e.name === 'string' && !e.name.endsWith('Enum');
+}
+
 const enumNamingRule: Rule = {
   id: ENUM_NAMING_RULE_ID,
   name: 'Enum Naming Rule (W02)',
@@ -418,10 +428,9 @@ const enumNamingRule: Rule = {
     if ('skipped' in pre) return [pre.skipped];
     const extract = (adapter as { extractEnums?: () => Array<{ name?: string; line?: number }> }).extractEnums;
     if (typeof extract !== 'function') return [];
-    const inEnumPackage = ENUM_PACKAGES.some((wanted) => containsRun(pre.segments, wanted));
-    if (inEnumPackage) return [];
+    if (inEnumPackages(pre.segments)) return [];
     return extract.call(adapter)
-      .filter((e) => typeof e.name === 'string' && !e.name.endsWith('Enum'))
+      .filter(isMisnamedEnum)
       .map((e) => ({
         file,
         line: e.line ?? 1,
