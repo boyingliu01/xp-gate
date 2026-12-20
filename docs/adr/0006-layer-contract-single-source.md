@@ -26,10 +26,11 @@ reviewed and checked for sync.
 ## Decision
 
 `.layer-contract.yaml` is the single source of truth for layer definitions and
-permitted dependency directions. `architecture.yaml` is a compatibility alias:
-when a layer contract exists, it is authoritative; existing `architecture.yaml`
-`layers`/`allowedImports` remain readable as a fallback but are not a competing
-source. The hard-coded principles rules remain the default when neither exists,
+permitted dependency directions. `architecture.yaml` remains in place for the
+existing Gate 6 checker and is not a second authoritative source for the layer
+contract; once ARCH-03's `check` command lands, it will read the layer contract
+for directions and treat `architecture.yaml` as a legacy alias. Until then the
+hard-coded principles rules remain the default when no layer contract exists,
 per ADR 0002.
 
 Generated native configs are committed into the repository, and `xp-gate arch
