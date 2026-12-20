@@ -640,9 +640,14 @@ const PSSCRIPTANALYZER_SECURITY_RULES = [
  * a literal quote inside a single-quoted string by DOUBLING it -- the same rule as SQL --
  * so `a'b.ps1` becomes `'a''b.ps1'`.
  */
-function buildPSScriptAnalyzerCommand(psFiles: string[]): string {
+export function buildPSScriptAnalyzerCommand(psFiles: string[]): string {
   const fileList = psFiles.map(f => `'${f.replace(/'/g, "''")}'`).join(',');
-  return `Invoke-ScriptAnalyzer -Path ${fileList} -IncludeRule ${PSSCRIPTANALYZER_SECURITY_RULES} -ErrorAction SilentlyContinue | ConvertTo-Json`;
+  // `Invoke-ScriptAnalyzer -Path 'a.ps1','b.ps1'` cannot bind an Object[] to a
+  // String parameter on Windows PowerShell 5.1 / PSScriptAnalyzer 1.25.0, so the
+  // CLI gate degraded to WARN for every multi-file PowerShell change set.
+  // Iterate instead; each path stays a single quoted string and the results are
+  // still one JSON array.
+  return `ConvertTo-Json -InputObject @(& { foreach ($f in @(${fileList})) { Invoke-ScriptAnalyzer -Path $f -IncludeRule ${PSSCRIPTANALYZER_SECURITY_RULES} -ErrorAction SilentlyContinue } }) -Depth 8`;
 }
 
 function renderPowerShellFindings(
@@ -696,13 +701,14 @@ function runPowerShellSAST(
 
   messages.push('     Running PSScriptAnalyzer security rules...');
   const result = runPowerShellTool(ps, buildPSScriptAnalyzerCommand(psFiles), { cwd: input.cwd });
-  if (result.exitCode !== 0) return warnAnalyzerFailed(startMs, messages);
+  if (result.exitCode !== 0) return warnAnalyzerFailed(startMs, messages, result.stderr);
   return reportPowerShellFindings(parseAnalyzerOutput(result.stdout), startMs, messages);
 }
 
 /** WARN when the analyzer itself failed: a broken tool must not read as a clean repo. */
-function warnAnalyzerFailed(startMs: number, messages: string[]): GateOutput {
-  messages.push('     ⚠️  PSScriptAnalyzer security check failed, skipping');
+function warnAnalyzerFailed(startMs: number, messages: string[], stderr = ''): GateOutput {
+  const detail = stderr.trim().split('\n').slice(0, 2).join(' | ').slice(0, 400);
+  messages.push(`     ⚠️  PSScriptAnalyzer security check failed, skipping${detail ? `: ${detail}` : ''}`);
   recordAudit('gate-9', 'sast-security', 'WARN', 0, startMs);
   return { status: 'WARN', messages, exitCode: 0 };
 }

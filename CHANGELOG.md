@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.41.149.0] - 2026-12-21
+
+- Windows/PowerShell 门禁真实执行修复（由 windows-residual-cleaner 内部质量债驱动）：
+  - gate-3 的 CLI 入口移到所有模块级 const/function 之后，消除 `--all` 下
+    `Cannot access 'POWERSHELL_EXTENSIONS' before initialization` 的 TDZ 崩溃。
+  - gate-3/gate-9 的 PSScriptAnalyzer 命令改为 `foreach ($f in @(...))` 逐文件扫描，
+    修复 PS 5.1/PSSA 1.25.0 下 `-Path 'a.ps1','b.ps1'` 无法把 Object[] 绑定到 [string]
+    导致的安全/复杂度扫描静默降级；用 `ConvertTo-Json -InputObject @(...)` 保证空结果
+    输出 `[]` 而不是空流（空流被误判为 "unreadable output"）。
+  - `runPowerShellTool` 改为写临时脚本走 `-File` + `shell:false`，避开 cmd.exe 对
+    `|`/`&`/引号的二次解析与 8191 字节命令行上限；WARN 现在带上 analyzer 的 stderr。
+  - 新增 `wrc-quality-debt.test.ts` 三条回归测试钉住以上修复。
+
 ## [0.41.148.0] - 2026-12-20
 
 - #796：新增 external-only 三席评审 CLI（`xp-gate delphi review`），含纯校验函数、三席编排、多轮传播、共识聚合与证据写出；修复 7 个真实 bug。
