@@ -131,6 +131,10 @@ function emptyScopeReason(scope: GateScope): string {
  */
 type Verdict = { status: 'PASS' | 'FAIL' | 'WARN'; messages: string[]; warnings: number; exitCode: number };
 
+function blockLine(v: { line: string }): string {
+  return `   ${v.line}`;
+}
+
 /** Grade against .ccn-baseline.json, or null when no baseline is present. */
 function ratchetVerdict(rawOutput: string, cwd: string): Verdict | null {
   const baseline = readBaseline(cwd);
@@ -158,7 +162,7 @@ function ratchetVerdict(rawOutput: string, cwd: string): Verdict | null {
         rawOutput,
         '',
         `❌ BLOCKED - ${blocks.length} function(s) violate the CCN ratchet (worse than recorded or above block threshold).`,
-        ...blocks.map((v) => `   ${v.line}`),
+        ...blocks.map(blockLine),
       ],
       exitCode: 1,
       warnings: blocks.length,

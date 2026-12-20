@@ -14,6 +14,16 @@ const path = require('path');
 const SKIP = new Set(['node_modules', '.git', '.sprint-history', '.sprint-state', 'coverage', 'dist', 'lib']);
 const EXTS = new Set(['.ts', '.js', '.cjs', '.mjs', '.bats']);
 
+function handleWalkEntry(entry, dir, root, out) {
+  if (SKIP.has(entry.name)) return;
+  const full = path.join(dir, entry.name);
+  if (entry.isDirectory()) {
+    walk(full, root, out);
+  } else if (EXTS.has(path.extname(entry.name))) {
+    out.push(path.relative(root, full).split(path.sep).join('/'));
+  }
+}
+
 function walk(dir, root, out) {
   let entries;
   try {
@@ -22,13 +32,7 @@ function walk(dir, root, out) {
     return; // unreadable directory — the oracle falls back to what it can see
   }
   for (const entry of entries) {
-    if (SKIP.has(entry.name)) continue;
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      walk(full, root, out);
-    } else if (EXTS.has(path.extname(entry.name))) {
-      out.push(path.relative(root, full).split(path.sep).join('/'));
-    }
+    handleWalkEntry(entry, dir, root, out);
   }
 }
 

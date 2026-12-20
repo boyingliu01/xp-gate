@@ -162,3 +162,15 @@ describe('CCN baseline standing is self-consistent (full regen)', () => {
     expect(b.standing).toBe(over5.length);
   });
 });
+
+describe('misc CCN paydown cleared files (batch 5)', () => {
+  it('AC-CCN-BATCH5: ac-reference-guard, slo-panel, gate-3 helpers within threshold', () => {
+    const b = require(path.resolve(__dirname, '..', '..', '.ccn-baseline.json'));
+    const files = ['scripts/ac-reference-guard-files.cjs', 'dashboard/slo-panel.cjs', 'src/gates/gate-3.ts'];
+    for (const f of files) {
+      const entries = Object.entries(b.entries).filter(([key]) => key.startsWith(f + '::'));
+      expect(entries.length, f).toBeGreaterThan(0);
+      for (const [key, ccn] of entries) expect(ccn, key).toBeLessThanOrEqual(5);
+    }
+  });
+});
