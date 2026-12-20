@@ -120,21 +120,37 @@ function segmentsOf(path: string): string[] {
 }
 
 /** Resolve the most-specific layer: longest contiguous pattern, earliest position on tie. */
-export function layerOf(file: string, preset: LayerPreset): string | null {
-  const segs = segmentsOf(file);
-  type Hit = { layer: string; len: number; pos: number };
-  const hits: Hit[] = [];
-  for (const [layer, patterns] of Object.entries(preset.layers)) {
-    for (const pattern of patterns) {
-      const parts = segmentsOf(pattern);
-      for (let i = 0; i + parts.length <= segs.length; i++) {
-        if (parts.every((p, j) => segs[i + j] === p)) {
-          hits.push({ layer, len: parts.length, pos: i });
-          break; // first occurrence of this pattern is enough
-        }
-      }
+interface LayerHit {
+  layer: string;
+  len: number;
+  pos: number;
+}
+
+/** First position where `pattern` matches inside `segs`, or null (pure). */
+function matchingHit(layer: string, pattern: string, segs: string[]): LayerHit | null {
+  const parts = segmentsOf(pattern);
+  for (let i = 0; i + parts.length <= segs.length; i++) {
+    if (parts.every((p, j) => segs[i + j] === p)) {
+      return { layer, len: parts.length, pos: i }; // first occurrence is enough
     }
   }
+  return null;
+}
+
+/** Collect all layer hits for a file's segments (pure). */
+function collectHits(preset: LayerPreset, segs: string[]): LayerHit[] {
+  const hits: LayerHit[] = [];
+  for (const [layer, patterns] of Object.entries(preset.layers)) {
+    for (const pattern of patterns) {
+      const hit = matchingHit(layer, pattern, segs);
+      if (hit) hits.push(hit);
+    }
+  }
+  return hits;
+}
+
+export function layerOf(file: string, preset: LayerPreset): string | null {
+  const hits = collectHits(preset, segmentsOf(file));
   if (hits.length === 0) return null;
   hits.sort((a, b) => (b.len - a.len) || (a.pos - b.pos));
   return hits[0].layer;
@@ -146,6 +162,52 @@ function isAllowedExternal(imp: string, preset: LayerPreset): boolean {
   return preset.allowedImports.some((prefix) => imp.startsWith(prefix));
 }
 
+/** Short rule label for a preset (pure). */
+function violationType(preset: LayerPreset): string {
+  return preset.id === 'arch.r01' ? 'R01' : preset.id === 'arch.r04' ? 'R04' : 'R19';
+}
+
+/** Whether a from->to layer pair is allowed by the preset (pure). */
+function isAllowedDependency(preset: LayerPreset, from: string, to: string): boolean {
+  return preset.allowed.some(([a, b]) => a === from && b === to);
+}
+
+/** Verdict for an import whose target layer is absent or the same as source. */
+function sameLayerViolation(
+  preset: LayerPreset,
+  sourceFile: string,
+  type: string,
+  to: string | null,
+): Violation | null {
+  return preset.externalImports === 'whitelist' && !to
+    ? { file: sourceFile, line: 0, type, severity: preset.severity }
+    : null;
+}
+
+/** The violation one import produces, or null when it is legal (pure). */
+function violationForImport(
+  preset: LayerPreset,
+  sourceFile: string,
+  type: string,
+  from: string,
+  imp: string,
+): Violation | null {
+  if (isAllowedExternal(imp, preset)) return null;
+  const to = layerOf(imp, preset);
+  if (!to || to === from) return sameLayerViolation(preset, sourceFile, type, to);
+  return isAllowedDependency(preset, from, to)
+    ? null
+    : { file: sourceFile, line: 0, type, severity: preset.severity };
+}
+
+/** The source layer to evaluate, or null when this preset skips the file. */
+function sourceLayerOf(preset: LayerPreset, sourceFile: string, enabled: boolean): string | null {
+  if (!enabled) return null;
+  const from = layerOf(sourceFile, preset);
+  if (!from) return null;
+  return preset.sourceLayers && !preset.sourceLayers.includes(from) ? null : from;
+}
+
 /** Evaluate one source file's imports against a preset. Pure. `enabled` is per-run (AC-4). */
 export function evaluatePreset(
   preset: LayerPreset,
@@ -153,24 +215,13 @@ export function evaluatePreset(
   imports: string[],
   enabled: boolean = preset.enabled,
 ): Violation[] {
-  if (!enabled) return [];
-  const from = layerOf(sourceFile, preset);
+  const from = sourceLayerOf(preset, sourceFile, enabled);
   if (!from) return [];
-  if (preset.sourceLayers && !preset.sourceLayers.includes(from)) return [];
+  const type = violationType(preset);
   const violations: Violation[] = [];
-  const type = preset.id === 'arch.r01' ? 'R01' : preset.id === 'arch.r04' ? 'R04' : 'R19';
   for (const imp of imports) {
-    if (isAllowedExternal(imp, preset)) continue;
-    const to = layerOf(imp, preset);
-    if (!to || to === from) {
-      if (preset.externalImports === 'whitelist' && !to) {
-        violations.push({ file: sourceFile, line: 0, type, severity: preset.severity });
-      }
-      continue;
-    }
-    if (!preset.allowed.some(([a, b]) => a === from && b === to)) {
-      violations.push({ file: sourceFile, line: 0, type, severity: preset.severity });
-    }
+    const violation = violationForImport(preset, sourceFile, type, from, imp);
+    if (violation) violations.push(violation);
   }
   return violations;
 }

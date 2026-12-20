@@ -164,3 +164,19 @@ python_root_package: generated
     expect(rule!.to.path.some((p) => new RegExp(p).test('src/domain/repo.ts'))).toBe(false);
   });
 });
+
+describe('evaluatePreset helper extraction preserves verdicts', () => {
+  it('skips imports with no target layer and same-layer imports', () => {
+    // isAllowedExternal -> skip; no target -> skip (non-whitelist); same layer -> skip.
+    expect(evaluatePreset(R01_PRESET, 'src/domain/Entity.java', ['com.x.domain.Other'])).toHaveLength(0);
+    expect(evaluatePreset(R01_PRESET, 'src/domain/Entity.java', ['java.lang.String'])).toHaveLength(0);
+  });
+  it('R19 whitelist flags a non-whitelisted external import once', () => {
+    const v = evaluatePreset(R19_PRESET, 'src/application/service/Foo.java', ['org.springframework.jdbc.core.JdbcTemplate']);
+    expect(v).toHaveLength(1);
+    expect(v[0].type).toBe('R19');
+  });
+  it('layerOf picks the longest matching pattern', () => {
+    expect(layerOf('src/application/service/Foo.java', R19_PRESET)).toBe('application/service');
+  });
+});
