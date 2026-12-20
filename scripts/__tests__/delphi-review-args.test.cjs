@@ -133,3 +133,21 @@ describe('strict consensus wiring (AC-796-04)', () => {
     expect(r.stderr).toMatch(/threshold_percent/);
   });
 });
+
+describe('delphi-review-args extracted helpers (CCN paydown)', () => {
+  it('preserves threshold and model validation exactly', () => {
+    const { consensusThresholdRaw, invalidThresholdError, isValidModelEntry } = require('../delphi-review-args.cjs');
+    expect(consensusThresholdRaw({ threshold_percent: 95 })).toBe(95);
+    expect(consensusThresholdRaw({})).toBeUndefined();
+    expect(consensusThresholdRaw(null)).toBeUndefined();
+    expect(invalidThresholdError(90)).toBeNull();
+    expect(invalidThresholdError(100)).toBeNull();
+    expect(invalidThresholdError(95)).toBeNull();
+    expect(invalidThresholdError(89)).toMatch(/in \[90, 100\]/);
+    expect(invalidThresholdError('90')).toMatch(/must be a number/);
+    expect(isValidModelEntry({ resolved_model: 'm' })).toBe(true);
+    expect(isValidModelEntry({ resolved_model: '' })).toBe(false);
+    expect(isValidModelEntry({ resolved_model: 42 })).toBe(false);
+    expect(isValidModelEntry(null)).toBe(false);
+  });
+});
