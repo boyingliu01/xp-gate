@@ -1,0 +1,13 @@
+// rule: B-EVT
+// 领域事件必须继承基类 (ERROR) — 模板 B
+// 占位规则：默认不匹配任何类（allowEmptyShould 下恒真），不会误伤真实领域事件。启用时将 haveNameMatching 守卫去掉，并把 Object.class 换成项目的领域事件基类。
+// 被测包路径占位符：使用 ArchUnit 通配 ..domain.. / {{PKG}}.(*).. 等，无需改包名。
+import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.junit.ArchTest;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.*;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
+
+// 用法：将本字段复制到 *ArchitectureTest 类中（配合 @AnalyzeClasses(packages = "<你的根包>")）。
+@ArchTest
+public static final ArchRule B_EVT_event_extends_base =
+    classes().that().resideInAPackage("..domain.event..").and().haveNameMatching("__XP_GATE_PLACEHOLDER_DO_NOT_MATCH__").should().beAssignableTo(Object.class).allowEmptyShould(true);

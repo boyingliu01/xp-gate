@@ -1,0 +1,16 @@
+// rule: W06
+// Service 方法数 ≤ 30 (WARNING) — 模板 A
+// Service 类方法数上限；ArchUnit 1.3 无内置 API，scaffold 用自定义 ArchCondition。
+// 被测包路径占位符：使用 ArchUnit 通配 ..domain.. / {{PKG}}.(*).. 等，无需改包名。
+import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.junit.ArchTest;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.*;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
+
+// 用法：将本字段复制到 *ArchitectureTest 类中（配合 @AnalyzeClasses(packages = "<你的根包>")）。
+@ArchTest
+public static final ArchRule W06_service_method_count =
+    classes().that().resideInAPackage("..service..").should(new ArchCondition<JavaClass>("have at most 30 methods") {
+            @Override public void check(JavaClass c, ConditionEvents e) { int n = c.getMethods().size(); if (n > 30) e.add(SimpleConditionEvent.violated(c, c.getFullName() + " has " + n + " methods")); }
+            @Override public String getDescription() { return "have at most 30 methods"; }
+        }).allowEmptyShould(true);

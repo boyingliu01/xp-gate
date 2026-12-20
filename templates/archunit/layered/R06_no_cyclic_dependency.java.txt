@@ -1,0 +1,13 @@
+// rule: R06
+// 禁止循环依赖 (ERROR) — 模板 A
+// 包级禁止循环依赖（ArchUnit slices）。
+// 被测包路径占位符：使用 ArchUnit 通配 ..domain.. / {{PKG}}.(*).. 等，无需改包名。
+import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.junit.ArchTest;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.*;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
+
+// 用法：将本字段复制到 *ArchitectureTest 类中（配合 @AnalyzeClasses(packages = "<你的根包>")）。
+@ArchTest
+public static final ArchRule R06_no_cyclic_dependency =
+    slices().matching("{{PKG}}.(*)..").should().beFreeOfCycles().allowEmptyShould(true);

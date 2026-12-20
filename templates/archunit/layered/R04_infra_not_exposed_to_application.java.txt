@@ -1,0 +1,13 @@
+// rule: R04
+// Infra 实现不暴露给 Application (ERROR) — 模板 A
+// Application 只能依赖 Domain 抽象，不能直接依赖 Infrastructure 实现。
+// 被测包路径占位符：使用 ArchUnit 通配 ..domain.. / {{PKG}}.(*).. 等，无需改包名。
+import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.junit.ArchTest;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.*;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
+
+// 用法：将本字段复制到 *ArchitectureTest 类中（配合 @AnalyzeClasses(packages = "<你的根包>")）。
+@ArchTest
+public static final ArchRule R04_infra_not_exposed_to_application =
+    noClasses().that().resideInAPackage("..application..").should().dependOnClassesThat().resideInAPackage("..infrastructure..").allowEmptyShould(true);

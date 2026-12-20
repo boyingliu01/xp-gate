@@ -17,6 +17,7 @@ const { handleBaseline } = require('../lib/baseline.js');
 const { check } = require('../lib/check.js');
 const { principles } = require('../lib/principles.js');
 const { arch, archGenerate, archCheck } = require('../lib/arch.js');
+const { scaffoldArchUnit } = require('../lib/archunit-scaffold.js');
 const { upgrade } = require('../lib/upgrade.js');
 const { bootstrap } = require('../lib/bootstrap.js');
 const { updateHooks } = require('../lib/update-hooks.js');
@@ -406,9 +407,27 @@ const COMMANDS = {
       if (subargs[0] === 'check') {
         return archCheck(subargs.slice(1)).then(code => process.exit(code));
       }
+      if (subargs[0] === 'scaffold') {
+        const rest = subargs.slice(1);
+        const tFlag = rest.indexOf('--template');
+        const template = tFlag >= 0 ? (rest[tFlag + 1] || 'both') : 'both';
+        const pFlag = rest.indexOf('--package');
+        const packageName = pFlag >= 0 ? rest[pFlag + 1] : undefined;
+        const root = rest.find((a) => !a.startsWith('--') && a !== template && a !== packageName) || '.';
+        try {
+          const res = scaffoldArchUnit({ root, template, packageName, force: rest.includes('--force') });
+          console.log(`[xp-gate arch scaffold] package ${res.packageName}: wrote ${res.written.length} test class(es)` + (res.skipped.length ? `, skipped ${res.skipped.length} existing` : ''));
+          for (const f of res.written) console.log(`  ${f}`);
+          return Promise.resolve();
+        } catch (err) {
+          console.error(err.message);
+          process.exitCode = 1;
+          return Promise.resolve();
+        }
+      }
       return arch(subargs).then(code => process.exit(code));
     },
-    usage: 'xp-gate arch [--use-config <path>] | xp-gate arch generate [--check] [--contract <file>] [root] | xp-gate arch check [--contract <file>] [--write-baseline] [root]'
+    usage: 'xp-gate arch [--use-config <path>] | xp-gate arch generate [--check] [--contract <file>] [root] | xp-gate arch check [--contract <file>] [--write-baseline] [root] | xp-gate arch scaffold [--template layered|ddd|both] [--package <pkg>] [--force] [root]'
   },
   'check-alignment': {
     description: 'Run test-specification alignment check (deterministic, no LLM)',

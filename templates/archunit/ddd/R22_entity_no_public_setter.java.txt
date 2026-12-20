@@ -1,0 +1,16 @@
+// rule: R22
+// Entity 禁止 public setter (ERROR) — 模板 B
+// 仅 domain/model 类的 setter 不得为 public（自定义 ArchCondition，方法级，已按包范围限定）。
+// 被测包路径占位符：使用 ArchUnit 通配 ..domain.. / {{PKG}}.(*).. 等，无需改包名。
+import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.junit.ArchTest;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.*;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
+
+// 用法：将本字段复制到 *ArchitectureTest 类中（配合 @AnalyzeClasses(packages = "<你的根包>")）。
+@ArchTest
+public static final ArchRule R22_entity_no_public_setter =
+    noMethods().that().areDeclaredInClassesThat().resideInAPackage("..domain.model..").should(new ArchCondition<JavaMethod>("not be a public setter") {
+            @Override public void check(JavaMethod m, ConditionEvents e) { if (m.getName().startsWith("set") && m.getModifiers().contains(JavaModifier.PUBLIC)) e.add(SimpleConditionEvent.violated(m, m.getFullName() + " is a public setter")); }
+            @Override public String getDescription() { return "not be a public setter"; }
+        }).allowEmptyShould(true);
