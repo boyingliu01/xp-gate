@@ -273,13 +273,26 @@ export function planLizardBatches(files: string[], budget: number): string[][] {
  *
  * @returns the ceiling, or the assumed Linux default when it cannot be read
  */
-function platformArgMax(): number {
+/**
+ * cmd.exe's command-line ceiling (#1050). `spawnSync(..., { shell: true })`
+ * runs through cmd.exe on Windows, whose 8191-char limit is far below
+ * CreateProcess's 32767 — and far below the Linux ARG_MAX assumption. Reporting
+ * the Linux default here made lizard receive every file in one argv, fail with
+ * "The command line is too long", and surface as a WARN with no parsed results.
+ */
+const CMD_EXE_ARG_MAX = 8191;
+
+export function platformArgMax(platform: string = process.platform): number {
+  // #1050: on Windows the shell path is cmd.exe, not a POSIX shell. `getconf`
+  // is unavailable there, so the old code fell through to ASSUMED_ARG_MAX
+  // (2 MiB) and never batched. Return the cmd.exe ceiling directly.
+  if (platform === 'win32') return CMD_EXE_ARG_MAX;
   try {
     const out = spawnSync('getconf', ['ARG_MAX'], { encoding: 'utf8', timeout: 5000 });
     const value = Number.parseInt(String(out.stdout ?? '').trim(), 10);
     if (Number.isFinite(value) && value > 0) return value;
   } catch {
-    // No `getconf` (Windows, minimal images): fall through to the assumption below.
+    // No `getconf` (minimal images): fall through to the assumption below.
   }
   return ASSUMED_ARG_MAX;
 }

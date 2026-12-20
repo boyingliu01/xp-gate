@@ -334,3 +334,30 @@ jobs:
             node scripts/registry-sync-check.cjs || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # ─── Search-engine freshness (IndexNow) ─────────────────────────────────
+  #
+  # Bing re-crawls far slower than Google, which is why a release can ship yet
+  # the search result still shows a months-old version. IndexNow lets us push
+  # the changed URLs to Bing/Yandex/Seznam/Naver at publish time. Best effort:
+  # the script exits 0 when unconfigured, so a missing secret never blocks a
+  # release — but it says SKIP explicitly instead of pretending success.
+  notify-indexnow:
+    needs: [publish-cli]
+    if: needs.publish-cli.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Request re-crawl from Bing/Yandex/Seznam/Naver
+        env:
+          # IndexNow keys are public by design (hosted at /<key>.txt), so no
+          # repository secret is needed. The key file is committed in site/.
+          INDEXNOW_KEY: b51336e80fe5142e4894edfc483e145e
+          INDEXNOW_KEY_LOCATION: https://boyingliu01.github.io/xp-gate/b51336e80fe5142e4894edfc483e145e.txt
+          INDEXNOW_BASE_URL: https://boyingliu01.github.io/xp-gate/
+        run: node scripts/indexnow.cjs
