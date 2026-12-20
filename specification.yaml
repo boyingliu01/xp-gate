@@ -11462,3 +11462,20 @@ specification:
         - id: AC-796-06
           criteria: --rounds 非整数（如 3.5）报错而非截断；纯函数可在不触发 main() 下导入
           test_type: unit
+
+    # ============================================================
+    # REQ-690: Layer contract — single source of truth + native config generation (#690 first slice)
+    # ============================================================
+    - id: REQ-690
+      description: 一份 .layer-contract.yaml 声明层与允许依赖方向，xp-gate arch generate 生成各语言工具原生配置（issue #690 / ARCH-03）
+      priority: high
+      acceptance_criteria:
+        - id: AC-690-01
+          criteria: 契约可同时声明 TS 与 Python 的层定义，allowed_dependencies 引用未知层时校验失败
+          test_type: unit
+        - id: AC-690-02
+          criteria: generate 写出 import-linter 的 layers contract 配置，--check 可检测漂移
+          test_type: unit
+        - id: AC-690-03
+          criteria: generate 写出 dependency-cruiser 的 forbidden 规则，禁止未声明的依赖方向
+          test_type: unit

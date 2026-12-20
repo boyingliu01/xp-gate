@@ -16,7 +16,7 @@ const { migrate } = require('../lib/migrate.js');
 const { handleBaseline } = require('../lib/baseline.js');
 const { check } = require('../lib/check.js');
 const { principles } = require('../lib/principles.js');
-const { arch } = require('../lib/arch.js');
+const { arch, archGenerate } = require('../lib/arch.js');
 const { upgrade } = require('../lib/upgrade.js');
 const { bootstrap } = require('../lib/bootstrap.js');
 const { updateHooks } = require('../lib/update-hooks.js');
@@ -396,9 +396,16 @@ const COMMANDS = {
     usage: 'xp-gate principles <file_or_directory> [--format console|json|sarif]'
   },
   'arch': {
-    description: 'Run architecture validation (Gate 6 standalone; built-in rules, baseline ratchet when .architecture-baseline.json exists)',
-    run: subargs => arch(subargs).then(code => process.exit(code)),
-    usage: 'xp-gate arch [--use-config <path>]  (default: pinned local @archlinter/cli built-in rules; --use-config is the opt-in legacy config path)'
+    description: 'Run architecture validation (Gate 6 standalone; built-in rules, baseline ratchet). Subcommands: arch generate [--check] generates native tool configs from .layer-contract.yaml (#690)',
+    run: subargs => {
+      if (subargs[0] === 'generate') {
+        const code = archGenerate(subargs.slice(1));
+        process.exitCode = code;
+        return Promise.resolve();
+      }
+      return arch(subargs).then(code => process.exit(code));
+    },
+    usage: 'xp-gate arch [--use-config <path>] | xp-gate arch generate [--check] [--contract <file>] [root]'
   },
   'check-alignment': {
     description: 'Run test-specification alignment check (deterministic, no LLM)',

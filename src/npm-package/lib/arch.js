@@ -834,8 +834,55 @@ function arch(args) {
   return Promise.resolve(runBuiltinScan(projectRoot, resolved));
 }
 
+const { generateLayerConfigs, checkLayerConfigs } = require('./layer-contract.js');
+
+/**
+ * `xp-gate arch generate [--check] [--contract <file>] [root]` (#690).
+ * Reads .layer-contract.yaml, writes (or checks) native tool configs.
+ * Returns an exit code synchronously; caller turns it into process exit.
+ */
+function archGenerate(args = []) {
+  const check = args.includes('--check');
+  const ci = args.indexOf('--contract');
+  const contractFile = ci >= 0 ? args[ci + 1] : '.layer-contract.yaml';
+  const positional = args.filter((a, i) => !a.startsWith('--') && !(ci >= 0 && i === ci + 1));
+  const root = path.resolve(positional[0] || process.cwd());
+  const contractPath = path.resolve(root, contractFile);
+  if (!fs.existsSync(contractPath)) {
+    console.error(`[xp-gate arch generate] no layer contract: ${contractPath}`);
+    return 1;
+  }
+  let text;
+  try {
+    text = fs.readFileSync(contractPath, 'utf8');
+  } catch (err) {
+    console.error(`[xp-gate arch generate] cannot read contract: ${err.message}`);
+    return 1;
+  }
+  if (check) {
+    try {
+      const rc = checkLayerConfigs(root, text);
+      if (rc === 0) console.log('[xp-gate arch generate] generated configs in sync');
+      else console.error('[xp-gate arch generate] generated configs are stale — run `xp-gate arch generate`');
+      return rc;
+    } catch (err) {
+      console.error(`[xp-gate arch generate] ${err.message}`);
+      return 1;
+    }
+  }
+  try {
+    const paths = generateLayerConfigs(root, text);
+    console.log(`[xp-gate arch generate] wrote ${paths.length} config(s): ${paths.map((p) => path.basename(p)).join(', ')}`);
+    return 0;
+  } catch (err) {
+    console.error(`[xp-gate arch generate] ${err.message}`);
+    return 1;
+  }
+}
+
 module.exports = {
   arch,
+  archGenerate,
   // Test seams (anti-noop verification needs to reach the resolution and
   // verdict layers without shelling out; see __tests__/arch.test.js).
   __internals: {
