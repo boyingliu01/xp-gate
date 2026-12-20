@@ -56,6 +56,10 @@
     "type": "git",
     "url": "git+https://github.com/boyingliu01/xp-gate.git"
   },
+  "homepage": "https://boyingliu01.github.io/xp-gate/",
+  "bugs": {
+    "url": "https://github.com/boyingliu01/xp-gate/issues"
+  },
   "publishConfig": {
     "registry": "https://registry.npmjs.org",
     "access": "public"
