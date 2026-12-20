@@ -640,6 +640,35 @@ function tallyGateCodes(codes, preSkipped = 0) {
 }
 
 /**
+ * #1053: not-applicable gates were pasted on as a field AFTER tallyGateCodes,
+ * so the rendered line read "8 passed / 2 failed / 3 not-applicable / 10 total"
+ * — the buckets sum to 13 but total says 10. `total` is the whole population
+ * this run considered; not-applicable is a bucket in it, so include it.
+ */
+function tallyWithNotApplicable(codes, preSkipped = 0, notApplicableCount = 0) {
+  const tally = tallyGateCodes(codes, preSkipped);
+  return {
+    ...tally,
+    notApplicable: notApplicableCount,
+    total: tally.total + notApplicableCount,
+  };
+}
+
+/**
+ * #1051: TS gates report SKIP/WARN with exit code 0 (same as PASS) in
+ * `src/gates/verdict.ts`. A status file lets the checker recover the verdict
+ * the gate actually reached instead of reading a clean exit as a pass.
+ * `@param {string|undefined} status` the gate's written status, if any.
+ * @returns {number|string} an exit code or GATE_NOT_RUN sentinel.
+ */
+function verdictFromStatusFile(status) {
+  if (status === 'SKIP' || status === 'NOT_CHECKED') return GATE_NOT_RUN;
+  if (status === 'WARN') return GATE_WARN_EXIT;
+  if (status === 'BLOCK') return 1;
+  return 0; // PASS or no status file → fall back to the process exit code
+}
+
+/**
  * Run every standalone-invokable gate and report the result honestly.
  *
  * `preCommitOnly` entries are NOT invokable from the CLI: `runGate` prints
@@ -842,8 +871,7 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
   if (missingResults.length > 0) {
     console.log(`[xp-gate check --all] no result recorded for: ${missingResults.join(', ')} (counted as errors)`);
   }
-  const tally = tallyGateCodes(codes, 0);
-  const tallyWithNA = { ...tally, notApplicable: notApplicable.length };
+  const tallyWithNA = tallyWithNotApplicable(codes, 0, notApplicable.length);
 
   console.log(`[xp-gate check --all] ${formatGateTally(tallyWithNA)}`);
   if (notApplicable.length > 0) {
@@ -852,9 +880,9 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
         '(no staged diff in the full scenario)'
     );
   }
-  if (tally.skipped > 0) {
+  if (tallyWithNA.skipped > 0) {
     console.log(
-      `[xp-gate check --all] did not run: ${skipped.map(x => `${x.gate.id}`).join(', ') || tally.skipped} ` +
+      `[xp-gate check --all] did not run: ${skipped.map(x => `${x.gate.id}`).join(', ') || tallyWithNA.skipped} ` +
         '(see the reasons above)'
     );
   }
@@ -862,10 +890,39 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
   return 0;
 }
 
+/**
+ * #1051: run one gate and recover its real verdict. TS gates return 0 for
+ * PASS/SKIP/WARN (verdict.ts), so the exit code alone cannot tell "ran clean"
+ * from "skipped". We ask the gate to write its status to a temp file and use
+ * that when present; otherwise the process exit code is authoritative.
+ */
+async function runGateWithVerdict(gateId, target) {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const statusFile = path.join(os.tmpdir(), `xp-gate-status-${process.pid}-${gateId}.txt`);
+  const prev = process.env.XP_GATE_STATUS_FILE;
+  process.env.XP_GATE_STATUS_FILE = statusFile;
+  try {
+    const code = await runGate(gateId, target);
+    let status;
+    try { status = fs.readFileSync(statusFile, 'utf8').trim(); } catch { /* no status written */ }
+    try { fs.unlinkSync(statusFile); } catch { /* already gone */ }
+    if (status) {
+      const fromStatus = verdictFromStatusFile(status);
+      // SKIP/WARN/BLOCK from the status file override exit 0; PASS (0) falls
+      // through to the process exit code, which remains authoritative.
+      if (fromStatus !== 0) return fromStatus;
+    }
+    return code;
+  } finally {
+    if (prev === undefined) delete process.env.XP_GATE_STATUS_FILE;
+    else process.env.XP_GATE_STATUS_FILE = prev;
+  }
+}
+
 async function runGatesByIds(gateIds, target) {
-  let failures = 0;
-  let skipped = 0;
-  let ran = 0;
+  const codes = [];
   const resolvedGates = [];
   const unknown = [];
 
@@ -887,23 +944,23 @@ async function runGatesByIds(gateIds, target) {
   }
 
   for (const resolvedId of resolvedGates) {
-    // #618/#657: a NOT_RUN sentinel is a skip, not a pass and not a failure.
-    const code = await runGate(resolvedId, target);
-    if (code === GATE_NOT_RUN) skipped += 1;
-    else if (code !== 0) failures += 1;
-    ran += 1;
+    // #1051/#657: a NOT_RUN sentinel is a skip, not a pass and not a failure.
+    // TS gates report SKIP/WARN with exit 0 (verdict.ts), so read the status a
+    // gate wrote (if any) before trusting the process exit code.
+    const code = await runGateWithVerdict(resolvedId, target);
+    codes.push(code);
     console.log('');
   }
 
-  if (ran === 0) {
+  const tally = tallyGateCodes(codes);
+  if (tally.total === 0) {
     console.error(`[xp-gate check] No valid gates in --gates list: ${gateIds.join(',')}`);
     console.error('  Run: xp-gate check --list  to see available gates');
     return 1;
   }
 
-  const tally = { passed: ran - failures - skipped, failed: failures, warned: 0, skipped, total: ran };
   console.log(`[xp-gate check] ${formatGateTally(tally)}`);
-  return failures === 0 ? 0 : 1;
+  return tally.failed === 0 ? 0 : 1;
 }
 
 /**
@@ -1067,5 +1124,5 @@ module.exports = {
   runScenario, resolveGateToken, resolveScenarioGate, parseCheckArgs, gitChangedNames, readChangedFiles,
   check, checkAllGates, formatGateTally, runChangedBrief, fileExtension,
   printBriefSummary, normalizeGateExit, celebrateCleanRun,
-  tallyGateCodes, verdictLabel,
+  tallyGateCodes, tallyWithNotApplicable, verdictFromStatusFile, verdictLabel,
 };

@@ -20,6 +20,7 @@
  */
 import { enumerateTracked } from './enumerate-tracked';
 import path from 'path';
+import { writeFileSync } from 'fs';
 
 import { detectProjectLang } from './common';
 import { getChangedFiles } from './common-process';
@@ -126,7 +127,9 @@ export function scopedChangedFiles(cwd: string): string[] {
  * @param runGate the gate's own body, given the resolved input
  */
 export function runGateCli(
-  runGate: (input: { changedFiles: string[]; projectLang: string; cwd: string }) => { messages: string[]; exitCode: number },
+  runGate: (input: { changedFiles: string[]; projectLang: string; cwd: string }) => {
+    messages: string[]; exitCode: number; status?: string;
+  },
 ): void {
   const cwdIdx = process.argv.indexOf('--cwd');
   const cwd = cwdIdx >= 0 ? process.argv[cwdIdx + 1] : process.cwd();
@@ -134,5 +137,16 @@ export function runGateCli(
   const projectLang = detectProjectLang(cwd);
   const result = runGate({ changedFiles, projectLang, cwd });
   result.messages.forEach((m) => console.log(m));
+  // #1051: PASS/SKIP/WARN all exit 0 (verdict.ts). A status file lets the CLI
+  // recover the verdict the gate actually reached instead of reading a clean
+  // exit as a pass. Written only when the caller opts in via env var.
+  const statusFile = process.env.XP_GATE_STATUS_FILE;
+  if (statusFile && 'status' in result) {
+    try {
+      writeFileSync(statusFile, String(result.status), 'utf8');
+    } catch {
+      // A status file is advisory; the exit code remains authoritative.
+    }
+  }
   process.exit(result.exitCode);
 }
