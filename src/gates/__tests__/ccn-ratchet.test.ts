@@ -125,3 +125,44 @@ describe('REQ-936 CCN ratchet parity', () => {
     }
   });
 });
+
+describe('ccn-ratchet helper extraction edge cases (CCN paydown)', () => {
+  it('readBaseline ignores non-numeric and non-finite entries', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ccn-ratchet-'));
+    try {
+      fs.writeFileSync(path.join(dir, '.ccn-baseline.json'), JSON.stringify({
+        entries: { 'a::f': 7, 'a::g': '8', 'a::h': null, 'a::i': 9, 'a::j': 3.5 },
+      }));
+      const m = readBaseline(dir);
+      expect(m.get('a::f')).toBe(7);
+      expect(m.get('a::i')).toBe(9);
+      expect(m.get('a::j')).toBe(3.5);
+      expect(m.has('a::g')).toBe(false);
+      expect(m.has('a::h')).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('parseRatchetRows keeps only numeric CCN rows and normalizes paths', () => {
+    const csv = '9,7,x,x,x,x,"src\\a.ts","f",x,10,x\n9,abc,x,x,x,x,"src\\b.ts","g",x,11,x';
+    const rows = parseRatchetRows(csv);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ name: 'f', ccn: 7, file: 'src/a.ts', line: 10 });
+  });
+
+  it('gradeRatchet preserves all five verdict kinds', () => {
+    const rows = [
+      { key: '', name: 'worse', ccn: 8, file: 'a.ts', line: 1 },
+      { key: '', name: 'better', ccn: 3, file: 'a.ts', line: 2 },
+      { key: '', name: 'same', ccn: 5, file: 'a.ts', line: 3 },
+      { key: '', name: 'newBlock', ccn: 11, file: 'a.ts', line: 4 },
+      { key: '', name: 'newWarn', ccn: 7, file: 'a.ts', line: 5 },
+      { key: '', name: 'newOk', ccn: 2, file: 'a.ts', line: 6 },
+    ];
+    const baseline = new Map([['a.ts::worse', 5], ['a.ts::better', 5], ['a.ts::same', 5]]);
+    const verdicts = gradeRatchet(rows, baseline);
+    expect(verdicts.map(v => v.kind)).toEqual(['BLOCK', 'LOWER', 'OK', 'BLOCK', 'WARN', 'OK']);
+    expect(gradeRatchet([], baseline)[0].kind).toBe('UNVERIFIED');
+  });
+});
