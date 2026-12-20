@@ -37,11 +37,15 @@ const GATES = [
 ];
 
 function makeFixture() {
-  fs.rmSync(FIXTURE, { recursive: true, force: true });
-  fs.mkdirSync(FIXTURE, { recursive: true });
-  // Files that match NO gate's input filter.
-  fs.writeFileSync(path.join(FIXTURE, 'README.md'), '# fixture\n');
-  fs.writeFileSync(path.join(FIXTURE, 'data.json'), '{"a":1}\n');
+  try {
+    fs.rmSync(FIXTURE, { recursive: true, force: true });
+    fs.mkdirSync(FIXTURE, { recursive: true });
+    // Files that match NO gate's input filter.
+    fs.writeFileSync(path.join(FIXTURE, 'README.md'), '# fixture\n');
+    fs.writeFileSync(path.join(FIXTURE, 'data.json'), '{"a":1}\n');
+  } catch (err) {
+    throw new Error(`cannot prepare timing fixture at ${FIXTURE}: ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 /** Real-time CPU load %, from os.cpus() deltas over ~300ms. */
@@ -61,13 +65,21 @@ function cpuLoad() {
 
 function timeGate(gate) {
   const t0 = process.hrtime.bigint();
-  const r = spawnSync(
-    process.execPath,
-    [TSX_CLI, gate.entry, '--run', '--cwd', FIXTURE],
-    { encoding: 'utf-8', cwd: FIXTURE, timeout: 300000 }
-  );
+  let r;
+  try {
+    r = spawnSync(
+      process.execPath,
+      [TSX_CLI, gate.entry, '--run', '--cwd', FIXTURE],
+      { encoding: 'utf-8', cwd: FIXTURE, timeout: 300000 }
+    );
+  } catch (err) {
+    throw new Error(`cannot launch gate ${gate.name}: ${err instanceof Error ? err.message : String(err)}`);
+  }
   const t1 = process.hrtime.bigint();
-  return { ms: Number(t1 - t0) / 1e6, rc: r.status, out: (r.stdout || '') + (r.stderr || '') };
+  // A spawn error (timeout / launch / system) must not abort the whole benchmark,
+  // but its message must not hide the child's stdout/stderr either — keep both.
+  const out = (r.stdout || '') + (r.stderr || '');
+  return { ms: Number(t1 - t0) / 1e6, rc: r.status, out, spawnError: r.error ? r.error.message : null };
 }
 
 function median(xs) {
@@ -76,28 +88,27 @@ function median(xs) {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 
-function main() {
-  const rounds = +(process.argv[2] || 5);
-  const label = process.argv[3] || 'run';
+function recordSample(d, gate) {
+  const load = cpuLoad();
+  const res = timeGate(gate);
+  d.samples.push(Math.round(res.ms));
+  d.loads.push(load);
+  const m = res.out.match(/SKIPPED[^\n]*|WARN[^\n]*|PASSED[^\n]*|BLOCKED[^\n]*|Python:[^\n]*/);
+  d.verdicts.push({ rc: res.rc, verdict: (m ? m[0] : '?').trim().slice(0, 70) });
+  if (res.spawnError) d.errors.push(`${gate.name}: ${res.spawnError} (out: ${res.out.slice(0, 200)})`);
+}
 
-  if (!fs.existsSync(TSX_CLI)) { console.error('tsx CLI missing at ' + TSX_CLI); process.exit(1); }
-  makeFixture();
-
+function measureRounds(rounds) {
   const report = {};
-  for (const g of GATES) report[g.name] = { samples: [], loads: [], verdicts: [] };
-
+  for (const g of GATES) report[g.name] = { samples: [], loads: [], verdicts: [], errors: [] };
   for (let r = 0; r < rounds; r++) {
     const order = r % 2 === 0 ? GATES : [...GATES].reverse(); // ABBA
-    for (const g of order) {
-      const load = cpuLoad();
-      const res = timeGate(g);
-      report[g.name].samples.push(Math.round(res.ms));
-      report[g.name].loads.push(load);
-      const m = res.out.match(/SKIPPED[^\n]*|WARN[^\n]*|PASSED[^\n]*|BLOCKED[^\n]*|Python:[^\n]*/);
-      report[g.name].verdicts.push({ rc: res.rc, verdict: (m ? m[0] : '?').trim().slice(0, 70) });
-    }
+    for (const g of order) recordSample(report[g.name], g);
   }
+  return report;
+}
 
+function printReport(report, label) {
   console.log(`\n=== probe-timing [${label}] ===`);
   console.log('fixture:', FIXTURE, '(no gate-relevant input)');
   for (const g of GATES) {
@@ -108,8 +119,25 @@ function main() {
     console.log(`  min/median/max: ${Math.min(...d.samples)} / ${median(d.samples).toFixed(0)} / ${Math.max(...d.samples)}`);
     console.log(`  cpu load %   : ${d.loads.join(', ')}  (mean ${meanLoad.toFixed(1)})`);
     console.log(`  verdicts     : ${d.verdicts.map(v => `rc=${v.rc} ${v.verdict}`).join(' | ')}`);
+    if (d.errors.length) console.log(`  spawn errors : ${d.errors.join(' | ')}`);
   }
-  fs.writeFileSync(path.join(__dirname, `result-${label}.json`), JSON.stringify(report, null, 2));
+}
+
+function main() {
+  const rounds = +(process.argv[2] || 5);
+  const label = process.argv[3] || 'run';
+
+  if (!fs.existsSync(TSX_CLI)) { console.error('tsx CLI missing at ' + TSX_CLI); process.exit(1); }
+  makeFixture();
+
+  const report = measureRounds(rounds);
+  printReport(report, label);
+  const resultPath = path.join(__dirname, `result-${label}.json`);
+  try {
+    fs.writeFileSync(resultPath, JSON.stringify(report, null, 2));
+  } catch (err) {
+    throw new Error(`cannot write timing result to ${resultPath}: ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 main();
