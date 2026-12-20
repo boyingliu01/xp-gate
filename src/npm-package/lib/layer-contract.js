@@ -75,6 +75,11 @@ function parseContract(text) {
   if (languages.includes('python') && !pythonRootPackage) {
     throw new Error('python_root_package is required when python is in languages');
   }
+  // Optional enforcement-scope fields (#691 presets): a contract may restrict
+  // which source layers are checked and which external imports are allowed.
+  const sourceLayers = Array.isArray(doc.source_layers) ? doc.source_layers : [];
+  const allowedImports = Array.isArray(doc.allowed_imports) ? doc.allowed_imports : [];
+  const forbiddenImports = Array.isArray(doc.forbidden_imports) ? doc.forbidden_imports : [];
   return {
     version: doc.version || 1,
     layers,
@@ -82,6 +87,9 @@ function parseContract(text) {
     severity: doc.severity === 'warning' ? 'warning' : 'error',
     languages,
     python_root_package: pythonRootPackage,
+    source_layers: sourceLayers,
+    allowed_imports: allowedImports,
+    forbidden_imports: forbiddenImports,
   };
 }
 
@@ -93,8 +101,11 @@ function parseContract(text) {
 function disallowedPairs(contract) {
   const names = Object.keys(contract.layers);
   const allowed = new Set(contract.allowed_dependencies.map(([a, b]) => `${a}->${b}`));
+  const sourceScope = Array.isArray(contract.source_layers) && contract.source_layers.length ? new Set(contract.source_layers) : null;
   const out = [];
   for (const from of names) {
+    // #691: source_layers scopes a rule to specific source layers (R04 = application only).
+    if (sourceScope && !sourceScope.has(from)) continue;
     for (const to of names) {
       if (from !== to && !allowed.has(`${from}->${to}`)) out.push([from, to]);
     }
@@ -128,13 +139,59 @@ function generateImportLinter(contract) {
  * @param {object} contract parsed contract
  * @returns {string}
  */
+function escapeRegex(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+/**
+ * Build unanchored path-segment regexes from a layer's path globs.
+ * `src/infra/**` → `/(?:^|/)infra/`, matching both `src/infra/x.ts` and `infra/x.ts`.
+ * Used for from.path/to.path so generated rules work on real resolved TS paths.
+ */
+function layerPathPatterns(globs) {
+  const segs = new Set();
+  for (const g of globs) {
+    const p = containerOf(g).replace(/^\*\*\//, '').replace(/^\.\//, '').replace(/\/\*\*$/, '');
+    if (p) segs.add(p);
+  }
+  return [...segs].map((p) => `(?:^|/)${escapeRegex(p)}/`);
+}
+
+/**
+ * Build the whitelist pathNot regex: framework import prefixes (module names,
+ * anchored at start) OR project-layer path segments (unanchored, resolved paths).
+ */
+function allowlistPathNot(allowedImports, layersByGlob) {
+  const parts = [];
+  for (const prefix of allowedImports) parts.push(`^${escapeRegex(prefix)}`);
+  for (const globs of Object.values(layersByGlob)) {
+    for (const g of globs) {
+      const p = containerOf(g).replace(/^\*\*\//, '').replace(/^\.\//, '').replace(/\/\*\*$/, '');
+      if (p) parts.push(`(?:^|/)${escapeRegex(p)}/`);
+    }
+  }
+  return parts.length ? `(?:${parts.join('|')})` : '(?!)';
+}
+
 function generateDependencyCruiser(contract) {
   const rules = disallowedPairs(contract).map(([from, to]) => ({
     name: `no-${from}-to-${to}`,
     severity: contract.severity === 'warning' ? 'warn' : 'error',
-    from: { path: contract.layers[from].map((g) => `^${containerOf(g)}/`) },
-    to: { path: contract.layers[to].map((g) => `^${containerOf(g)}/`) },
+    from: { path: layerPathPatterns(contract.layers[from]) },
+    to: { path: layerPathPatterns(contract.layers[to]) },
   }));
+  // #691 R19: an allowed_imports whitelist forbids any import whose path is NOT
+  // in the allowlist, scoped to source_layers. dependency-cruiser's `pathNot`
+  // expresses "from these sources, everything outside is forbidden".
+  if (Array.isArray(contract.allowed_imports) && contract.allowed_imports.length
+      && Array.isArray(contract.source_layers) && contract.source_layers.length) {
+    const sourcePaths = [];
+    for (const layer of contract.source_layers) sourcePaths.push(...layerPathPatterns(contract.layers[layer] || [`${layer}/**`]));
+    rules.push({
+      name: 'no-disallowed-external-import',
+      severity: contract.severity === 'warning' ? 'warn' : 'error',
+      from: { path: sourcePaths },
+      to: { pathNot: allowlistPathNot(contract.allowed_imports, contract.layers) },
+    });
+  }
   return JS_HEADER + 'module.exports = ' + JSON.stringify({ forbidden: rules }, null, 2) + ';\n';
 }
 
