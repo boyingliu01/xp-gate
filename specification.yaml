@@ -11491,3 +11491,29 @@ specification:
         - id: AC-690-07
           criteria: 无 .layer-contract.yaml 时回退到现有 archlint 扫描行为，无回归
           test_type: unit
+
+    # ============================================================
+    # REQ-691: Layer-direction presets R01/R04/R19 (#691 ARCH-04)
+    # ============================================================
+    - id: REQ-691
+      description: ARCH-03 layer-contract 之上注册三条分层方向规则 R01/R04/R19，作为可独立启停的预设（issue #691）
+      priority: high
+      acceptance_criteria:
+        - id: AC-691-01
+          criteria: R01 — Interface→Application→Domain 与 Infrastructure→Domain 合法；Domain→Infrastructure 与 Infrastructure→Application 违规
+          test_type: unit
+        - id: AC-691-02
+          criteria: R04 — Application import Infrastructure 具体类违规；导入 Domain Repository 接口合法
+          test_type: unit
+        - id: AC-691-03
+          criteria: R19 — 通过纯 evaluatePreset 判定 application/service 仅可依赖 Domain/java.*/org.slf4j/Spring transaction+stereotype；JdbcTemplate 违规、Transactional 合法。Java 强制走纯 evaluator（#690 生成的 dependency-cruiser/import-linter 只覆盖 TS/Python；Java 的 ArchUnit 骨架由 ARCH-05 提供）
+          test_type: unit
+        - id: AC-691-04
+          criteria: 三条规则各自独立启停并出具独立报告
+          test_type: unit
+        - id: AC-691-05
+          criteria: 每条规则有 VT 正反用例（variant testing）
+          test_type: unit
+        - id: AC-691-06
+          criteria: 跨语言生效 — Java + TypeScript fixture 各自经纯 evaluatePreset 验证；TS 侧另经 #690 生成的 dependency-cruiser 配置验证（Java 侧由纯 evaluator + 未来 ARCH-05 ArchUnit 骨架承担）
+          test_type: unit
