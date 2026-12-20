@@ -59,17 +59,21 @@ function buildPayload(env) {
   };
 }
 
+function keyLocationError(location) {
+  try {
+    new URL(location);
+  } catch {
+    return 'INDEXNOW_KEY_LOCATION is not a valid URL';
+  }
+  return null;
+}
+
 function skipReason(env) {
   if (!env.INDEXNOW_KEY) return 'INDEXNOW_KEY is not set';
   if (!env.INDEXNOW_BASE_URL) return 'INDEXNOW_BASE_URL is not set';
   if (!env.INDEXNOW_KEY_LOCATION) return 'INDEXNOW_KEY_LOCATION is not set';
   if (!/^[0-9a-fA-F]{8,128}$/.test(env.INDEXNOW_KEY)) return 'INDEXNOW_KEY must be 8-128 hex characters';
-  try {
-    new URL(env.INDEXNOW_KEY_LOCATION);
-  } catch {
-    return 'INDEXNOW_KEY_LOCATION is not a valid URL';
-  }
-  return null;
+  return keyLocationError(env.INDEXNOW_KEY_LOCATION);
 }
 
 async function main() {
@@ -92,6 +96,11 @@ async function main() {
     return;
   }
 
+  await submitPayload(env, payload);
+}
+
+/** POST the payload and report the outcome; submission failures are non-fatal. */
+async function submitPayload(env, payload) {
   const endpoint = env.INDEXNOW_ENDPOINT || DEFAULT_ENDPOINT;
   try {
     const res = await fetch(endpoint, {

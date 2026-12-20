@@ -161,10 +161,12 @@ describe('path-scoped severity overrides (#806)', () => {
     expect(resolveSeverityForFile('clean-code.long-function', 'src/a.ts', 'error')).toBe('error');
   });
 
-  it('AC-806-10: the shipped config keeps production blocking and test files advisory', async () => {
-    // Pins the actual repository decision: four rules block production code,
-    // and the two that dominate test files are advisory there. If someone
-    // removes the overrides, test edits start blocking and this fails first.
+  it('AC-806-10: the shipped config keeps production blocking and test files at info', async () => {
+    // Pins the actual repository decision: rules block production code, but in
+    // test files the findings are informational only. This repo's policy is to
+    // focus on ERROR/WARNING as truly risky; INFO findings need no attention.
+    // A test-file finding is still REPORTED, never suppressed -- only its
+    // severity relaxes to info, so it drops out of Boy Scout's warning budget.
     // Explicit path, no process.chdir: vitest workers forbid chdir, and the
     // repo's own config is what this asserts.
     const repoConfig = join(__dirname, '..', '..', '..', '.principlesrc');
@@ -174,8 +176,26 @@ describe('path-scoped severity overrides (#806)', () => {
     expect(
       resolveSeverityForFile('clean-code.missing-error-handling', 'src/app/prod.ts', 'error')
     ).toBe('error');
-    expect(
-      resolveSeverityForFile('clean-code.missing-error-handling', 'src/app/__tests__/a.test.ts', 'error')
-    ).toBe('warning');
+    // Every ERROR/WARNING-severity clean-code rule relaxes to info in test paths.
+    const relaxedRules = [
+      'clean-code.missing-error-handling', 'clean-code.code-duplication',
+      'clean-code.long-function', 'clean-code.deep-nesting',
+      'clean-code.many-exports', 'clean-code.large-file', 'clean-code.god-class',
+    ];
+    // Every listed test layout is covered (the .spec.cjs case was once missing).
+    const testPaths = [
+      'src/app/__tests__/a.test.ts', 'src/app/tests/a.test.mjs',
+      'src/app/x.test.cjs', 'src/app/x.spec.ts', 'src/app/x.spec.tsx',
+      'src/app/x.spec.mjs', 'src/app/x.spec.cjs',
+    ];
+    for (const ruleId of relaxedRules) {
+      for (const testPath of testPaths) {
+        expect(resolveSeverityForFile(ruleId, testPath, 'error'), `${ruleId} @ ${testPath}`).toBe('info');
+      }
+    }
+    // Production paths keep the declared severity.
+    for (const ruleId of relaxedRules) {
+      expect(resolveSeverityForFile(ruleId, 'src/app/prod.ts', 'error'), ruleId).toBe('error');
+    }
   });
 });
