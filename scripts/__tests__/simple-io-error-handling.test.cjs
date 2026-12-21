@@ -87,3 +87,29 @@ describe('migrate / shared-utils IO error handling', () => {
     }
   });
 });
+
+describe('single-finding modules IO error handling', () => {
+  it('all 7 modules use contextualError for guarded IO', () => {
+    const files = [
+      'check-baseline.js', 'layer-baseline.cjs', 'sprint-init.js',
+      'ui-detector.ts', 'ui-review.ts', 'baseline.js', 'mirror-sync.js',
+    ];
+    for (const f of files) {
+      const src = fs.readFileSync(path.join(LIB, f), 'utf8');
+      expect(src, f).toMatch(/contextualError\(/);
+      expect(src, f).toMatch(/catch \(err\)/);
+    }
+  });
+  it('check-baseline writeBaselineFile throws with cause on write failure', () => {
+    const { writeBaselineFile } = require(path.join(LIB, 'check-baseline.js'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'baseline-bad-'));
+    const bad = path.join(dir, 'no-such-dir', 'b.json');
+    try {
+      let caught;
+      try { writeBaselineFile(bad, { version: 1, checks: {} }); } catch (err) { caught = err; }
+      expect(caught).toBeDefined();
+      expect(caught.message).toMatch(/cannot write baseline/);
+      expect(caught.cause).toBeDefined();
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+});

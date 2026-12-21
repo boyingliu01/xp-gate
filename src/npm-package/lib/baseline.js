@@ -11,6 +11,7 @@
  */
 
 const fs = require('fs');
+const { contextualError } = require('./io-error');
 const path = require('path');
 const { execSync } = require('child_process');
 
@@ -839,7 +840,10 @@ async function handleBaseline(subargs) {
       }
       let current = {};
       if (fs.existsSync(file)) {
-        const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+        let fileContent;
+        try { fileContent = fs.readFileSync(file, 'utf8'); }
+        catch (err) { throw contextualError(`cannot read ${file}`, err); }
+        const parsed = JSON.parse(fileContent);
         if (parsed && parsed.version === 1) current = parsed;
         else {
           console.error(`Existing baseline ${file} is legacy flat schema; refusing to overwrite it with a per-check baseline (would drop the other files' recorded warnings). Seed a per-check baseline with: xp-gate baseline update <check> <file> --counts-file <json> --force-new`);
@@ -851,7 +855,10 @@ async function handleBaseline(subargs) {
       let counts = {};
       const countsIdx = rest.indexOf('--counts-file');
       if (countsIdx !== -1 && rest[countsIdx + 1]) {
-        counts = JSON.parse(fs.readFileSync(rest[countsIdx + 1], 'utf8'));
+        let countsContent;
+        try { countsContent = fs.readFileSync(rest[countsIdx + 1], 'utf8'); }
+        catch (err) { throw contextualError(`cannot read ${rest[countsIdx + 1]}`, err); }
+        counts = JSON.parse(countsContent);
       } else if (current.checks && current.checks[checkId]) {
         counts = current.checks[checkId];
       }
