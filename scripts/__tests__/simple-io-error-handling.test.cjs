@@ -173,7 +173,7 @@ describe('reinstall spawn-site IO error handling (3 mirrors)', () => {
   const SDIR = (p) => path.join(ROOT, 'src', 'npm-package', 'plugins', p, 'skills', 'reinstall-xp-gate', 'scripts');
   it('coverage/hp-gate/mutation/probes guard spawnSync with try/catch + contextualError', () => {
     for (const p of PLATS) {
-      for (const f of ['coverage.mjs', 'hp-gate.mjs', 'mutation.mjs', 'lib/probes.mjs']) {
+      for (const f of ['coverage.mjs', 'hp-gate.mjs', 'mutation.mjs', 'lib/python-probe.mjs']) {
         const src = fs.readFileSync(path.join(SDIR(p), f), 'utf8');
         expect(src, `${p}/${f}`).toMatch(/contextualError\(/);
         expect(src, `${p}/${f}`).toMatch(/catch \(err\)/);
@@ -181,7 +181,7 @@ describe('reinstall spawn-site IO error handling (3 mirrors)', () => {
     }
   });
   it('the 3 platform mirrors stay byte-identical', () => {
-    for (const f of ['coverage.mjs', 'hp-gate.mjs', 'mutation.mjs', 'lib/probes.mjs']) {
+    for (const f of ['coverage.mjs', 'hp-gate.mjs', 'mutation.mjs', 'lib/python-probe.mjs']) {
       const d = PLATS.map((p) => require('node:crypto').createHash('md5').update(fs.readFileSync(path.join(SDIR(p), f), 'utf8')).digest('hex'));
       expect(new Set(d).size, f).toBe(1);
     }
@@ -337,5 +337,40 @@ describe('long-function extraction batch 2g preserves behavior', () => {
   it('check still exports check', () => {
     const { check } = require(path.join(LIB, 'check.js'));
     expect(typeof check).toBe('function');
+  });
+});
+
+describe('many-exports module split preserves API (reinstall mirrors)', () => {
+  const PLATS = ['claude-code', 'dsh', 'opencode'];
+  const LIBDIR = (p) => path.join(ROOT, 'src', 'npm-package', 'plugins', p, 'skills', 'reinstall-xp-gate', 'scripts', 'lib');
+  it('baseline.mjs still exposes the info helpers via re-export', async () => {
+    const { pathToFileURL } = require('node:url');
+    for (const p of PLATS) {
+      const mod = await import(pathToFileURL(path.join(LIBDIR(p), 'baseline.mjs')).href);
+      for (const name of ['xpGateInfo', 'configInfo', 'delphiInfo', 'doctorInfo', 'collectBaseline', 'writeBaseline']) {
+        expect(typeof mod[name], `${p}/baseline.${name}`).toBe('function');
+      }
+      // Regression: re-export alone does not create local bindings; collectBaseline
+      // must still be able to CALL the moved helpers by name.
+      const baseline = mod.collectBaseline();
+      expect(baseline.createdAt, `${p}/collectBaseline`).toBeTruthy();
+      expect(baseline.xpGate, `${p}/collectBaseline.xpGate`).toBeDefined();
+      expect(baseline.config, `${p}/collectBaseline.config`).toBeDefined();
+    }
+  }, 30000);
+  it('probes.mjs still exposes the extracted helpers via re-export', async () => {
+    const { pathToFileURL } = require('node:url');
+    for (const p of PLATS) {
+      const mod = await import(pathToFileURL(path.join(LIBDIR(p), 'probes.mjs')).href);
+      for (const name of ['pythonBin', 'pipShowVersion', 'pipLatest', 'fetchJsonVersion', 'pypiLatest', 'githubLatest', 'npmLatest']) {
+        expect(typeof mod[name], `${p}/probes.${name}`).toBe('function');
+      }
+    }
+  });
+  it('all new sub-modules are byte-identical across mirrors', () => {
+    for (const f of ['baseline-info.mjs', 'python-probe.mjs', 'registry-http.mjs']) {
+      const d = PLATS.map((p) => require('node:crypto').createHash('md5').update(fs.readFileSync(path.join(LIBDIR(p), f), 'utf8')).digest('hex'));
+      expect(new Set(d).size, f).toBe(1);
+    }
   });
 });
