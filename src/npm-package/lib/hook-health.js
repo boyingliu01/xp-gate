@@ -20,6 +20,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { contextualError } = require('./io-error');
 
 /**
  * Ask a bash binary whether it is a Windows bash rather than WSL.
@@ -34,7 +35,9 @@ const { spawnSync } = require('child_process');
  * @returns {boolean} true when it is a Windows bash
  */
 function isWindowsBash(bin) {
-  const probe = spawnSync(bin, ['-c', 'uname -s'], { encoding: 'utf8', timeout: 10000 });
+  let probe;
+  try { probe = spawnSync(bin, ['-c', 'uname -s'], { encoding: 'utf8', timeout: 10000 }); }
+  catch (err) { throw contextualError(`cannot probe bash ${bin}`, err); }
   if (probe.error || probe.status !== 0) return false;
   return /MINGW|MSYS|CYGWIN/i.test(String(probe.stdout || ''));
 }
@@ -75,7 +78,9 @@ function findBash() {
       if (fs.existsSync(c)) return c;
       continue;
     }
-    const probe = spawnSync(c, ['--version'], { encoding: 'utf8', timeout: 10000 });
+    let probe;
+    try { probe = spawnSync(c, ['--version'], { encoding: 'utf8', timeout: 10000 }); }
+    catch (err) { throw contextualError(`cannot probe bash ${c}`, err); }
     if (probe.error || probe.status !== 0) continue;
     if (process.platform === 'win32' && !isWindowsBash(c)) continue;
     return c;
@@ -123,10 +128,12 @@ function checkParseable(filePath, bashBin) {
   // Pass a POSIX path (#566). Git bash treats a backslash in its argv as an
   // escape, which silently collapsed every native Windows path into a
   // nonexistent one and reported healthy hooks as unparseable.
-  const res = spawnSync(bashBin, ['-n', toPosixPath(filePath)], {
-    encoding: 'utf8',
-    timeout: 30000,
-  });
+  let res;
+  try {
+    res = spawnSync(bashBin, ['-n', toPosixPath(filePath)], {
+      encoding: 'utf8', timeout: 30000,
+    });
+  } catch (err) { return { checked: false, ok: true, detail: `bash -n could not run: ${err.message}` }; }
   if (res.error) return { checked: false, ok: true, detail: `bash -n could not run: ${res.error.message}` };
   if (res.status === 0) return { checked: true, ok: true, detail: 'parses' };
   // bash reports the first syntax error it hits. Under CRLF that line number is

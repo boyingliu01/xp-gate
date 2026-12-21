@@ -187,3 +187,20 @@ describe('reinstall spawn-site IO error handling (3 mirrors)', () => {
     }
   });
 });
+
+describe('remaining module IO error handling', () => {
+  it('all modules use contextualError for guarded IO', () => {
+    const files = [
+      'update-hooks.js', 'test-alignment.ts', 'hook-health.js', 'gate-runner.js',
+    ];
+    for (const f of files) {
+      const src = fs.readFileSync(path.join(LIB, f), 'utf8');
+      expect(src, f).toMatch(/contextualError\(/);
+      expect(src, f).toMatch(/catch \(err\)/);
+    }
+    for (const f of ['check-mattpocock-license.cjs', 'generate-mirrors.cjs']) {
+      const src = fs.readFileSync(path.join(ROOT, 'src', 'npm-package', 'scripts', f), 'utf8');
+      expect(src, f).toMatch(/contextualError\(/);
+    }
+  });
+});

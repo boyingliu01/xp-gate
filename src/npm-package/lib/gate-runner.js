@@ -3,6 +3,7 @@
 // unrelated change to this file (#923).
 const { execSync, execFileSync, spawnSync } = require('node:child_process');
 const { enumerateTracked } = require('./enumerate-tracked.cjs');
+const { contextualError } = require('./io-error');
 
 /**
  * jscpd can emit a large report: the previous inline limit was 64 MB, and it was
@@ -1640,22 +1641,25 @@ function runBashGate(gateId, targetPath, opts = {}) {
   // on commit and SKIPPED (script_missing) under check --all. Point GATE_DIR at
   // the hooks root that holds this runner (runner lives in <hooks>/lib/).
   const hooksRoot = path.dirname(path.dirname(runner));
-  const ret = spawnSync(
-    bashCommand,
-    ['--noprofile', '--norc', '-c',
-      '. "$1"; xp_gate_context_prepare "$3" >/dev/null 2>&1; xp_gate_run_gate_entry "$2" "$3"',
-      'xp-gate', runner, String(gateId), cwd],
-    {
-      stdio: 'inherit',
-      cwd,
-      env: {
-        ...process.env,
-        GATE_DIR: hooksRoot,
-        ...scopeEnv,
-        ...(contextReady ? { XP_GATE_CONTEXT_READY: '1' } : {}),
-      },
-    }
-  );
+  let ret;
+  try {
+    ret = spawnSync(
+      bashCommand,
+      ['--noprofile', '--norc', '-c',
+        '. "$1"; xp_gate_context_prepare "$3" >/dev/null 2>&1; xp_gate_run_gate_entry "$2" "$3"',
+        'xp-gate', runner, String(gateId), cwd],
+      {
+        stdio: 'inherit',
+        cwd,
+        env: {
+          ...process.env,
+          GATE_DIR: hooksRoot,
+          ...scopeEnv,
+          ...(contextReady ? { XP_GATE_CONTEXT_READY: '1' } : {}),
+        },
+      }
+    );
+  } catch (err) { throw contextualError(`cannot run gate ${gateId}`, err); }
   // Remember that a context now exists, so the remaining gates reuse it.
   if (ret.status === 0) process.env.XP_GATE_CONTEXT_READY = '1';
   if (ret.status === null) return GATE_NOT_RUN;

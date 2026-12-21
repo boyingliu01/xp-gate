@@ -6,6 +6,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { GLOBAL_HOOKS_DIR, GLOBAL_ADAPTERS_DIR, GLOBAL_MODULES_DIR, CONFIG_DIR } = require('./shared-paths.js');
+const { contextualError } = require('./io-error');
 
 /**
  * Get the xp-gate package root directory (src/npm-package/).
@@ -66,7 +67,10 @@ function detectLocalModifications(srcDir, hooksDestDir, adaptersDestDir) {
   // Check adapters/*.sh
   const srcAdaptersDir = path.join(srcDir, 'adapters');
   if (fs.existsSync(srcAdaptersDir)) {
-    fs.readdirSync(srcAdaptersDir).forEach(f => {
+    let adapterFiles;
+    try { adapterFiles = fs.readdirSync(srcAdaptersDir); }
+    catch (err) { throw contextualError(`cannot list ${srcAdaptersDir}`, err); }
+    adapterFiles.forEach(f => {
       if (f.endsWith('.sh')) {
         const srcPath = path.join(srcAdaptersDir, f);
         const destPath = path.join(adaptersDestDir, 'adapters', f);
@@ -132,20 +136,22 @@ function atomicCopyFile(src, dest, dryRun, noBackup, label) {
     return true;
   }
 
-  // Ensure destination directory exists
-  const destDir = path.dirname(dest);
-  fs.mkdirSync(destDir, { recursive: true });
+  try {
+    // Ensure destination directory exists
+    const destDir = path.dirname(dest);
+    fs.mkdirSync(destDir, { recursive: true });
 
-  // Create backup if enabled
-  if (!noBackup && fs.existsSync(dest)) {
-    fs.copyFileSync(dest, `${dest}.bak`);
-  }
+    // Create backup if enabled
+    if (!noBackup && fs.existsSync(dest)) {
+      fs.copyFileSync(dest, `${dest}.bak`);
+    }
 
-  // Atomic write: temp file + rename
-  const tmpDest = `${dest}.tmp`;
-  fs.copyFileSync(src, tmpDest);
-  fs.renameSync(tmpDest, dest);
-  fs.chmodSync(dest, 0o755);
+    // Atomic write: temp file + rename
+    const tmpDest = `${dest}.tmp`;
+    fs.copyFileSync(src, tmpDest);
+    fs.renameSync(tmpDest, dest);
+    fs.chmodSync(dest, 0o755);
+  } catch (err) { throw contextualError(`cannot update ${label}`, err); }
   console.log(`  ✓ ${label}`);
   return true;
 }
@@ -205,7 +211,10 @@ function copyAdapters(srcDir, destDir, dryRun, noBackup) {
   // Copy adapters/*.sh
   const srcAdaptersDir = path.join(srcDir, 'adapters');
   if (fs.existsSync(srcAdaptersDir)) {
-    fs.readdirSync(srcAdaptersDir).forEach(f => {
+    let adapterFiles;
+    try { adapterFiles = fs.readdirSync(srcAdaptersDir); }
+    catch (err) { throw contextualError(`cannot list ${srcAdaptersDir}`, err); }
+    adapterFiles.forEach(f => {
       if (f.endsWith('.sh')) {
         const src = path.join(srcAdaptersDir, f);
         const dest = path.join(destDir, 'adapters', f);
@@ -224,7 +233,10 @@ function copyAdapters(srcDir, destDir, dryRun, noBackup) {
  */
 function copyGateScripts(srcDir, destDir, dryRun, noBackup) {
   if (!fs.existsSync(srcDir)) return;
-  fs.readdirSync(srcDir).forEach(f => {
+  let gateFiles;
+  try { gateFiles = fs.readdirSync(srcDir); }
+  catch (err) { throw contextualError(`cannot list gate scripts ${srcDir}`, err); }
+  gateFiles.forEach(f => {
     if (f.startsWith('gate-') && f.endsWith('.sh')) {
       const src = path.join(srcDir, f);
       const dest = path.join(destDir, f);
@@ -264,11 +276,17 @@ function copyModules(srcDir, modulesDestDir, dryRun, noBackup) {
     const srcDirPath = path.join(srcDir, module);
     if (!fs.existsSync(srcDirPath)) return;
     const destDirPath = path.join(modulesDestDir, module);
-    fs.mkdirSync(destDirPath, { recursive: true });
-    fs.readdirSync(srcDirPath).forEach(entry => {
+    let entries;
+    try {
+      fs.mkdirSync(destDirPath, { recursive: true });
+      entries = fs.readdirSync(srcDirPath);
+    } catch (err) { throw contextualError(`cannot prepare module ${module}`, err); }
+    entries.forEach(entry => {
       const srcEntry = path.join(srcDirPath, entry);
       const destEntry = path.join(destDirPath, entry);
-      const stats = fs.statSync(srcEntry);
+      let stats;
+      try { stats = fs.statSync(srcEntry); }
+      catch (err) { throw contextualError(`cannot stat ${srcEntry}`, err); }
       if (stats.isDirectory()) {
         copyRecursiveDir(srcEntry, destEntry, dryRun, noBackup, module);
       } else if (!dryRun) {
@@ -280,11 +298,18 @@ function copyModules(srcDir, modulesDestDir, dryRun, noBackup) {
 }
 
 function copyRecursiveDir(src, dest, dryRun, noBackup, label) {
-  fs.mkdirSync(dest, { recursive: true });
-  fs.readdirSync(src).forEach(entry => {
+  let entries;
+  try {
+    fs.mkdirSync(dest, { recursive: true });
+    entries = fs.readdirSync(src);
+  } catch (err) { throw contextualError(`cannot copy directory ${src} -> ${dest}`, err); }
+  entries.forEach(entry => {
     const srcEntry = path.join(src, entry);
     const destEntry = path.join(dest, entry);
-    if (fs.statSync(srcEntry).isDirectory()) {
+    let stats;
+    try { stats = fs.statSync(srcEntry); }
+    catch (err) { throw contextualError(`cannot stat ${srcEntry}`, err); }
+    if (stats.isDirectory()) {
       copyRecursiveDir(srcEntry, destEntry, dryRun, noBackup, label);
     } else {
       atomicCopyFile(srcEntry, destEntry, dryRun, noBackup, `${label}/${entry}`);
@@ -304,10 +329,12 @@ function resolveDirs(global) {
 }
 
 function ensureDirsExist(adaptersDestDir, hooksDestDir, modulesDestDir) {
-  fs.mkdirSync(hooksDestDir, { recursive: true });
-  fs.mkdirSync(adaptersDestDir, { recursive: true });
-  fs.mkdirSync(path.join(adaptersDestDir, 'adapters'), { recursive: true });
-  if (modulesDestDir) fs.mkdirSync(modulesDestDir, { recursive: true });
+  try {
+    fs.mkdirSync(hooksDestDir, { recursive: true });
+    fs.mkdirSync(adaptersDestDir, { recursive: true });
+    fs.mkdirSync(path.join(adaptersDestDir, 'adapters'), { recursive: true });
+    if (modulesDestDir) fs.mkdirSync(modulesDestDir, { recursive: true });
+  } catch (err) { throw contextualError('cannot create destination directories', err); }
 }
 
 function printUpdateHeader(opts) {

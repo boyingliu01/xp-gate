@@ -42,6 +42,7 @@
  */
 
 const fs = require('fs');
+const { contextualError } = require('../lib/io-error');
 const path = require('path');
 const crypto = require('crypto');
 const https = require('https');
@@ -166,8 +167,10 @@ async function fetchWithRetry(url, retries) {
 }
 
 function writeJson(filePath, obj) {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, `${JSON.stringify(obj, null, 2)}\n`, 'utf8');
+  try {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, `${JSON.stringify(obj, null, 2)}\n`, 'utf8');
+  } catch (err) { throw contextualError(`cannot write ${filePath}`, err); }
 }
 
 function handleForceCleanRoom() {

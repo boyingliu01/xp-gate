@@ -15,10 +15,6 @@
     "lastAnalyzed": "2026-11-20T14:42:46.813Z",
     "totalWarnings": 38
   },
-  "src/npm-package/lib/test-alignment.ts": {
-    "lastAnalyzed": "2026-10-31T07:31:43.881Z",
-    "totalWarnings": 2
-  },
   "plugins/dsh/src/client.test.ts": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
@@ -543,10 +539,6 @@
     "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/lib/hook-health.js": {
-    "totalWarnings": 3,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/lib/init-manifest.js": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
@@ -573,10 +565,6 @@
   },
   "src/npm-package/lib/tool-install.js": {
     "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/lib/update-hooks.js": {
-    "totalWarnings": 8,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/upgrade.js": {
@@ -707,14 +695,6 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/scripts/check-mattpocock-license.cjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/scripts/generate-mirrors.cjs": {
-    "totalWarnings": 4,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/principles/__tests__/analyze-read-failure.test.ts": {
     "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
@@ -754,9 +734,5 @@
   "src/npm-package/lib/check.js": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-16T01:45:59.969Z"
-  },
-  "src/npm-package/lib/gate-runner.js": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-16T01:45:59.970Z"
   }
 }

@@ -21,6 +21,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';
+import { contextualError } from './io-error.js';
 
 // ============================================================================
 // Types
@@ -802,7 +803,10 @@ export function parseTestFiles(testPaths: string[]): TestMap {
     // on Windows, so a `.bats` header ends its lines with `\r\n`; the `#`-block
     // matcher then stopped after the shebang and every such file parsed as
     // unannotated. Line-oriented regexes must see one line ending, not two.
-    const content = fs.readFileSync(testPath, 'utf8').replace(/\r\n/g, '\n');
+    let content;
+    try { content = fs.readFileSync(testPath, 'utf8'); }
+    catch (err) { throw contextualError(`cannot read test file ${testPath}`, err); }
+    content = content.replace(/\r\n/g, '\n');
     const parsed = parseOneTestFile(testPath, content, totalAssertionsObj);
     if (parsed.unsupported) unsupportedFiles.push(testPath);
     tests.push(...parsed.tests);
@@ -1299,7 +1303,9 @@ export function runFullAlignment(options: AlignmentOptions): TestAlignmentReport
   for (const dir of testDirs) {
     if (fs.existsSync(dir)) {
       const walkDir = (d: string) => {
-        const entries = fs.readdirSync(d, { withFileTypes: true });
+        let entries;
+        try { entries = fs.readdirSync(d, { withFileTypes: true }); }
+        catch (err) { throw contextualError(`cannot list test dir ${d}`, err); }
         for (const entry of entries) {
           const fullPath = path.join(d, entry.name);
           if (entry.isDirectory() && !SKIP_DIRS.has(entry.name)) {
