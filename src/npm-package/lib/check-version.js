@@ -180,6 +180,26 @@ function calcLagDays(publishedAt) {
  * @param {string} [pkgName] — defaults to dynamic package name
  * @returns {{ latest: string, publishedAt: string }|null}
  */
+/** Handle a completed registry response: validate, cache, resolve, enrich. */
+function handleRegistryResponse(statusCode, body, name, resolve) {
+  if (statusCode !== 200) return resolve(null); // non-200 → non-blocking
+  try {
+    const data = JSON.parse(body);
+    const latest = data && data.latest;
+    if (typeof latest !== 'string') return resolve(null);
+    // Capture the write target on the request's tick so an unrelated env change
+    // cannot redirect the async enrichment into another cache (#964).
+    const enrichTarget = cachePath();
+    writeCache(latest, '');
+    resolve({ latest, publishedAt: '' });
+    getVersionTime(name, latest).then(time => {
+      if (time) writeCache(latest, time, enrichTarget);
+    }).catch(() => {});
+  } catch {
+    resolve(null); // JSON parse failure
+  }
+}
+
 function getRemoteVersion(pkgName) {
   // check cache first
   const cached = readCache();
@@ -192,46 +212,7 @@ function getRemoteVersion(pkgName) {
     const req = https.get(url, { timeout: NETWORK_TIMEOUT_MS }, (res) => {
       let body = '';
       res.on('data', (chunk) => { body += chunk; });
-      res.on('end', () => {
-        if (res.statusCode !== 200) {
-          // non-200 → return null (non-blocking)
-          return resolve(null);
-        }
-        try {
-          const data = JSON.parse(body);
-          const latest = data && data.latest;
-          if (typeof latest !== 'string') {
-            // missing or non-string latest key
-            return resolve(null);
-          }
-          // Extract publishedAt from the version's time entry.
-          // We need to make a second request to get the time info.
-          // This is done via getVersionTime() which is an async helper.
-          // We resolve({latest, ''}) first and update the cache later
-          // with the publishedAt from getVersionTime().
-          // Written synchronously inside this response handler: the destination
-          // is resolved on the same tick the request completed, so no caller can
-          // change the environment between resolution and write. Only the ASYNC
-          // enrichment below needed an explicit target (#964).
-          let publishedAt = '';
-          writeCache(latest, publishedAt);
-          resolve({ latest, publishedAt });
-          // Fire-and-forget: fetch publishedAt asynchronously to update cache.
-          // The destination is captured HERE, not inside the callback: a
-          // write-back belongs to the request that started it, and resolving the
-          // path later lets an unrelated change of environment redirect the write
-          // into somebody else's cache (#964).
-          const enrichTarget = cachePath();
-          getVersionTime(name, latest).then(time => {
-            if (time) {
-              writeCache(latest, time, enrichTarget);
-            }
-          }).catch(() => {});
-        } catch {
-          // JSON parse failure
-          resolve(null);
-        }
-      });
+      res.on('end', () => handleRegistryResponse(res.statusCode, body, name, resolve));
     });
 
     req.on('error', () => {
