@@ -106,8 +106,9 @@ function spawnOpts(opts, defaultTimeout) {
 }
 
 export function run(cmd, args, opts = {}) {
+  const spawnOptions = spawnOpts(opts, 120000);
   let result;
-  try { result = spawnSync(cmd, args, spawnOpts(opts, 120000)); }
+  try { result = spawnSync(cmd, args, spawnOptions); }
   catch (err) { throw new Error(`cannot spawn ${cmd}: ${err instanceof Error ? err.message : String(err)}`, { cause: err }); }
   return checkSpawnResult(result, `cannot spawn ${cmd}`);
 }
@@ -177,8 +178,9 @@ export function runNpm(args, opts = {}) {
   if (!cli) {
     return { status: 127, stdout: '', stderr: 'npm-cli.js not found next to node' };
   }
+  const spawnOptions = spawnOpts(opts, 180000);
   let result;
-  try { result = spawnSync(process.execPath, [cli, ...args], spawnOpts(opts, 180000)); }
+  try { result = spawnSync(process.execPath, [cli, ...args], spawnOptions); }
   catch (err) { throw new Error(`cannot run npm: ${err instanceof Error ? err.message : String(err)}`, { cause: err }); }
   return checkSpawnResult(result, 'cannot run npm');
 }
