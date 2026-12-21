@@ -11722,3 +11722,23 @@ specification:
         - id: AC-802-05
           criteria: 多条违规报告不同行号
           test_type: unit
+
+    # ============================================================
+    # REQ-978: DSH Delphi 状态面板 (#978)
+    # ============================================================
+    - id: REQ-978
+      description: 在 DSH 中展示 Delphi 生效配置来源、三席、requested/resolved 路由证据与轮次状态（#978）
+      priority: medium
+      acceptance_criteria:
+        - id: AC-978-01
+          criteria: 状态快照报告配置来源与三个席位的 requested 模型；密钥不出现在快照中
+          test_type: unit
+        - id: AC-978-02
+          criteria: resolved 模型在无网关观测时标 unverified；有观测时标 verified 且记录证据来源；requested/resolved 不一致告警
+          test_type: unit
+        - id: AC-978-03
+          criteria: 重复/缺失模型、超时/缺席观测均告警且不显示为通过
+          test_type: unit
+        - id: AC-978-04
+          criteria: 存在证据时展示 verdict/consensus/commit/branch；无证据时明确标注未评审
+          test_type: unit

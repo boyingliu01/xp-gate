@@ -1,4 +1,5 @@
-import { writeFile } from "node:fs/promises"
+import { writeFile, readFile } from "node:fs/promises"
+import { existsSync } from "node:fs"
 import { createRequire } from "node:module"
 import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -29,6 +30,7 @@ import { resolveEvidenceDir } from "./evidence-target.js"
 import type { EvidenceFinding } from "./evidence.js"
 import { readGitContext } from "./git-context.js"
 import { claimSprintOwner, delphiGuardDecision, isCheckablePath, isEditTool } from "./hooks.js"
+import { buildDelphiStatus, type DelphiStatusInput } from "./delphi-status.js"
 import { PHASE_STATUSES, SPRINT_SUBCOMMANDS, buildSprintCommand } from "./sprint.js"
 import { createSkillProvider } from "./skill-provider.js"
 import type { ApiKeyResolver } from "./credentials.js"
@@ -620,6 +622,81 @@ export const Config = z.object({
     ),
 })
 
+/**
+ * #978: read-only Delphi status tool. Reports the effective seats/config source
+ * and the last review evidence, with secrets redacted and unresolved routing
+ * marked unverified. Never modifies config or the review.
+ */
+function delphiStatusTool(settings: DelphiSettingsLayer | undefined) {
+  return defineTool({
+    name: "delphi-status",
+    description:
+      "Show the current Delphi reviewer seats, config source, round/verdict status and gateway-observed routing. Never prints secrets or full review input; unresolved routing is marked unverified.",
+    parameters: {
+      cwd: { type: "string", description: "Project root (defaults to the session cwd)." },
+    },
+    output: { schema: { type: "string" }, render: renderText },
+    async execute(args, exec) {
+      const root = args.cwd ?? exec.agent?.session?.header?.cwd ?? process.cwd()
+      const fromSettings = seatsFromSettings(settings)
+      let input: DelphiStatusInput;
+      if (fromSettings) {
+        input = {
+          configSource: "settings",
+          seats: fromSettings.seats.map((s) => ({ role: s.role, model: s.model, maxTokens: s.maxTokens })),
+          apiKey: fromSettings.apiKeyExpression,
+          thresholdPercent: fromSettings.thresholdPercent,
+          maxRounds: fromSettings.maxRounds,
+        };
+      } else {
+        try {
+          const cfg = loadDelphiConfig(root)
+          input = {
+            configSource: "file",
+            activeProfile: cfg.provider,
+            seats: cfg.seats.map((s) => ({ role: s.role, model: s.model })),
+            apiKey: cfg.apiKey,
+            thresholdPercent: cfg.thresholdPercent,
+            maxRounds: cfg.maxRounds,
+            provider: cfg.provider,
+          };
+        } catch (error) {
+          input = { configSource: "none", seats: [] };
+          return formatDelphiStatus(buildDelphiStatus(input)) + `\nConfig: ${(error as Error).message}`;
+        }
+      }
+      const evidencePath = join(root, EVIDENCE_FILE)
+      if (existsSync(evidencePath)) {
+        try {
+          input = { ...input, evidence: JSON.parse(await readFile(evidencePath, "utf8")) };
+        } catch {
+          // Unreadable evidence stays absent — never shown as passed.
+        }
+      }
+      return formatDelphiStatus(buildDelphiStatus(input));
+    },
+  })
+}
+
+/** Render a status snapshot as bounded, secret-free text. */
+function formatDelphiStatus(status: ReturnType<typeof buildDelphiStatus>): string {
+  const lines = [
+    `Delphi status — config source: ${status.configSource}, active profile: ${status.activeProfile}`,
+    `  seats (${status.seats.length}):`,
+    ...status.seats.map((s) =>
+      `    ${s.role}: requested=${s.requestedModel || "(none)"}, resolved=${s.resolvedModel} (${s.resolvedVerified ? "gateway-verified" : "unverified"}), status=${s.status}`),
+    `  threshold: ${status.thresholdPercent ?? "?"}% / max rounds: ${status.maxRounds ?? "?"}`,
+    status.evidence
+      ? `  last review: verdict=${status.evidence.verdict}, ratio=${status.evidence.consensusRatio ?? "?"}, commit=${status.evidence.commit || "?"}`
+      : "  last review: none",
+  ];
+  if (status.warnings.length) {
+    lines.push("  warnings:");
+    for (const w of status.warnings) lines.push(`    - ${w}`);
+  }
+  return lines.join("\n");
+}
+
 export function apply(ctx: Context, config: unknown = {}): void {
   const cfg = config as Partial<XpGatePluginConfig>
   const shell = ctx.shell
@@ -650,6 +727,7 @@ export function apply(ctx: Context, config: unknown = {}): void {
   ctx.tools.register(gatePrinciplesTool(shell, dialect))
   ctx.tools.register(gateArchTool(shell, dialect))
   ctx.tools.register(delphiReviewTool(resolveApiKey, cfg.delphi))
+  ctx.tools.register(delphiStatusTool(cfg.delphi))
   ctx.tools.register(sprintTool(shell, dialect))
 
   // Publishing the 12 bundled skills is what makes them visible to the model.
