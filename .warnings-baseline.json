@@ -507,10 +507,6 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/lib/bootstrap.js": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/lib/gate-capability.js": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
@@ -678,9 +674,5 @@
   "src/principles/rules/__tests__/solid/lsp.test.ts": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/lib/check.js": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-16T01:45:59.969Z"
   }
 }

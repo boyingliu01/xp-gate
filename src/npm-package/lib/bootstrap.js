@@ -80,6 +80,30 @@ function verifyAfterInstall(toolName) {
   return false;
 }
 
+/** Print the missing-tools report. */
+function reportMissingTools(missing) {
+  console.log(`\nMissing tools (${missing.length}):`);
+  for (const mt of missing) {
+    console.log(`  ✗ ${mt.tool} — needed by ${mt.gates[0]}`);
+    console.log(`    Install: ${mt.installCmd}`);
+    if (mt.scriptPath) console.log(`    Script:  ${mt.scriptPath}`);
+  }
+}
+
+/** Install each missing tool (script first, inline fallback); return counts. */
+function installMissingTools(missing) {
+  let successCount = 0;
+  let failCount = 0;
+  for (const mt of missing) {
+    let ok = false;
+    if (mt.scriptPath) ok = installViaScript(mt);
+    if (!ok) ok = installViaInline(mt);
+    if (ok) { successCount++; verifyAfterInstall(mt.tool); }
+    else failCount++;
+  }
+  return { successCount, failCount };
+}
+
 function bootstrap(args) {
   const dryRun = args.includes('--dry-run');
   const verbose = args.includes('--verbose');
@@ -106,14 +130,7 @@ function bootstrap(args) {
     return 0;
   }
 
-  console.log(`\nMissing tools (${missing.length}):`);
-  for (const mt of missing) {
-    console.log(`  ✗ ${mt.tool} — needed by ${mt.gates[0]}`);
-    console.log(`    Install: ${mt.installCmd}`);
-    if (mt.scriptPath) {
-      console.log(`    Script:  ${mt.scriptPath}`);
-    }
-  }
+  reportMissingTools(missing);
 
   if (dryRun) {
     console.log('\nRun without --dry-run to install these tools.');
@@ -122,30 +139,7 @@ function bootstrap(args) {
 
   console.log('\nInstalling missing tools...');
 
-  let successCount = 0;
-  let failCount = 0;
-  const results = [];
-
-  for (const mt of missing) {
-    let ok = false;
-
-    if (mt.scriptPath) {
-      ok = installViaScript(mt);
-    }
-
-    if (!ok) {
-      ok = installViaInline(mt);
-    }
-
-    if (ok) {
-      successCount++;
-      verifyAfterInstall(mt.tool);
-    } else {
-      failCount++;
-    }
-
-    results.push({ tool: mt.tool, ok });
-  }
+  const { successCount, failCount } = installMissingTools(missing);
 
   console.log(`\nResults: ${successCount} installed, ${failCount} failed`);
 
