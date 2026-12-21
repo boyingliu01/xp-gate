@@ -674,11 +674,14 @@ elif [ -f ".xp-gate-config.json" ]; then
   fi
 fi
 
-# If no languages from override or config, detect from changed files
-if [ -z "$PROJECT_LANGS" ] && [ -z "$_CONFIG_LANGS" ]; then
+# #730: extension detection also runs when a config exists, so languages added
+# AFTER `xp-gate init` are gated incrementally. Only an explicit override is
+# authoritative and skips detection. Detection reads CHANGED_FILES (staged), so
+# unstaged files never change the gate's behaviour.
+: "${PROJECT_LANGS:=}"
+if [ -z "$PROJECT_LANGS" ] || [ -n "$_CONFIG_LANGS" ]; then
   # ---- Extension → language mapping ----
   # Extracts unique languages from changed file extensions
-  PROJECT_LANGS=""
   _detect_ext_lang() {
     for ext in "$@"; do
       if echo "$CHANGED_FILES" | grep -qE "\.${ext}$" 2>/dev/null; then
@@ -753,6 +756,16 @@ if [ -z "$PROJECT_LANGS" ] && [ -z "$_CONFIG_LANGS" ]; then
 
   # Trim leading space
   PROJECT_LANGS="${PROJECT_LANGS# }"
+
+  # #730: config langs + incrementally detected langs may overlap; dedupe.
+  _deduped_langs=""
+  for _lang_tok in $PROJECT_LANGS; do
+    case " $_deduped_langs " in
+      *" $_lang_tok "*) ;;
+      *) _deduped_langs="${_deduped_langs:+$_deduped_langs }$_lang_tok" ;;
+    esac
+  done
+  PROJECT_LANGS="$_deduped_langs"
 
   # ---- Fallback: manifest-based detection when no extension matches ----
   # #730: a multi-manifest project (package.json + pyproject.toml + go.mod)
