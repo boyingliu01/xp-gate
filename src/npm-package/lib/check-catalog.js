@@ -132,6 +132,26 @@ function canonicalize(value) {
  * - two consumers demanding different canonical options for the same consumed
  *   (check, mode) is an error (never pick one silently).
  */
+/** Validate the `consumes` dependency list of one catalogue entry. */
+function validateConsumes(consumes, id, catalog) {
+  if (!Array.isArray(consumes)) fail(`check "${id}": consumes must be an array`);
+  for (const [index, dependency] of consumes.entries()) {
+    const label = `check "${id}".consumes[${index}]`;
+    if (!isPlainObject(dependency)) fail(`${label}: must be an object`);
+    for (const key of Object.keys(dependency)) {
+      if (!CONSUMES_KEYS.includes(key)) fail(`${label}: unknown field "${key}"`);
+    }
+    if (typeof dependency.check !== 'string' || !dependency.check) fail(`${label}: check is required`);
+    if (!Object.prototype.hasOwnProperty.call(catalog, dependency.check)) {
+      fail(`${label}: unknown consumed check "${dependency.check}"`);
+    }
+    if ('mode' in dependency && !CONSUMES_MODES.includes(dependency.mode)) {
+      fail(`${label}: mode must be one of ${CONSUMES_MODES.join('|')}`);
+    }
+    if ('options' in dependency && !isPlainObject(dependency.options)) fail(`${label}: options must be an object`);
+  }
+}
+
 function validateCheckCatalog(catalog) {
   if (!isPlainObject(catalog)) fail('check catalogue must be an object');
   for (const [id, meta] of Object.entries(catalog)) {
@@ -151,26 +171,7 @@ function validateCheckCatalog(catalog) {
     if ('description' in meta && typeof meta.description !== 'string') {
       fail(`check "${id}": description must be a string`);
     }
-    if ('consumes' in meta) {
-      if (!Array.isArray(meta.consumes)) fail(`check "${id}": consumes must be an array`);
-      for (const [index, dependency] of meta.consumes.entries()) {
-        const label = `check "${id}".consumes[${index}]`;
-        if (!isPlainObject(dependency)) fail(`${label}: must be an object`);
-        for (const key of Object.keys(dependency)) {
-          if (!CONSUMES_KEYS.includes(key)) fail(`${label}: unknown field "${key}"`);
-        }
-        if (typeof dependency.check !== 'string' || !dependency.check) fail(`${label}: check is required`);
-        if (!Object.prototype.hasOwnProperty.call(catalog, dependency.check)) {
-          fail(`${label}: unknown consumed check "${dependency.check}"`);
-        }
-        if ('mode' in dependency && !CONSUMES_MODES.includes(dependency.mode)) {
-          fail(`${label}: mode must be one of ${CONSUMES_MODES.join('|')}`);
-        }
-        if ('options' in dependency) {
-          if (!isPlainObject(dependency.options)) fail(`${label}: options must be an object`);
-        }
-      }
-    }
+    if ('consumes' in meta) validateConsumes(meta.consumes, id, catalog);
   }
 
   const edges = new Map();

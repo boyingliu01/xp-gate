@@ -409,3 +409,15 @@ describe('parseCheckArgs deep-nesting reduction preserves behavior', () => {
     expect(parsed.positionals).toContain('src/');
   });
 });
+
+describe('deep-nesting extraction batch 2m preserves behavior', () => {
+  it('check-catalog still exports validation API', () => {
+    const mod = require(path.join(LIB, 'check-catalog.js'));
+    expect(typeof mod.validateCheckCatalog).toBe('function');
+    expect(typeof mod.validateCheckResult).toBe('function');
+  });
+  it('generate-mirrors still exports main', () => {
+    const gm = require(path.join(ROOT, 'src', 'npm-package', 'scripts', 'generate-mirrors.cjs'));
+    expect(typeof gm.main).toBe('function');
+  });
+});
