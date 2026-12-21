@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://boyingliu01.github.io/xp-gate/sitemap.xml
