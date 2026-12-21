@@ -18,47 +18,47 @@ const DELPHI_ROLES = ['architecture', 'technical', 'feasibility'];
 // rather than discovered as a silently-ignored binding later.
 const MODEL_ID_PATTERN = /^[A-Za-z0-9_.-]+$/;
 
-function parseSetupArgs(args) {
-  const models = {};
-  let scope = 'global';
-  let projectDir;
-  let uninstall = false;
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--uninstall') {
-      uninstall = true;
-    } else if (args[i] === '--model') {
-      const spec = args[++i];
-      const eq = typeof spec === 'string' ? spec.indexOf('=') : -1;
-      if (eq === -1) {
-        console.error(`[delphi-setup] ERROR: --model expects <role>=<modelId>, got "${spec}".`);
-        return { error: true };
-      }
-      const role = spec.slice(0, eq).trim();
-      const modelId = spec.slice(eq + 1).trim();
-      if (!DELPHI_ROLES.includes(role)) {
-        console.error(`[delphi-setup] ERROR: unknown expert role "${role}". Must be one of: ${DELPHI_ROLES.join(', ')}.`);
-        return { error: true };
-      }
-      if (modelId === '' || !MODEL_ID_PATTERN.test(modelId)) {
-        console.error(`[delphi-setup] ERROR: model id for ${role} must match [A-Za-z0-9_.-]+ (it becomes "[id](id)" in the agent frontmatter).`);
-        return { error: true };
-      }
-      models[role] = modelId;
-    } else if (args[i] === '--local') {
-      scope = 'local';
-    } else if (args[i] === '--global') {
-      scope = 'global';
-    } else if (args[i] === '--project') {
-      projectDir = args[++i];
-      if (typeof projectDir !== 'string' || projectDir.trim() === '') {
-        console.error('[delphi-setup] ERROR: --project expects a directory path.');
-        return { error: true };
-      }
-    } else {
-      console.error(`[delphi-setup] ERROR: unknown argument "${args[i]}".`);
-      return { error: true };
+/** Apply one delphi-setup arg to state; return args consumed, or -1 on error. */
+function applySetupArg(args, i, state) {
+  const arg = args[i];
+  if (arg === '--uninstall') { state.uninstall = true; return 1; }
+  if (arg === '--local') { state.scope = 'local'; return 1; }
+  if (arg === '--global') { state.scope = 'global'; return 1; }
+  if (arg === '--model') {
+    const spec = args[i + 1];
+    const eq = typeof spec === 'string' ? spec.indexOf('=') : -1;
+    if (eq === -1) { console.error(`[delphi-setup] ERROR: --model expects <role>=<modelId>, got "${spec}".`); return -1; }
+    const role = spec.slice(0, eq).trim();
+    const modelId = spec.slice(eq + 1).trim();
+    if (!DELPHI_ROLES.includes(role)) {
+      console.error(`[delphi-setup] ERROR: unknown expert role "${role}". Must be one of: ${DELPHI_ROLES.join(', ')}.`);
+      return -1;
     }
+    if (modelId === '' || !MODEL_ID_PATTERN.test(modelId)) {
+      console.error(`[delphi-setup] ERROR: model id for ${role} must match [A-Za-z0-9_.-]+ (it becomes "[id](id)" in the agent frontmatter).`);
+      return -1;
+    }
+    state.models[role] = modelId;
+    return 2;
   }
+  if (arg === '--project') {
+    const dir = args[i + 1];
+    if (typeof dir !== 'string' || dir.trim() === '') { console.error('[delphi-setup] ERROR: --project expects a directory path.'); return -1; }
+    state.projectDir = dir;
+    return 2;
+  }
+  console.error(`[delphi-setup] ERROR: unknown argument "${arg}".`);
+  return -1;
+}
+
+function parseSetupArgs(args) {
+  const state = { models: {}, scope: 'global', projectDir: undefined, uninstall: false };
+  for (let i = 0; i < args.length;) {
+    const consumed = applySetupArg(args, i, state);
+    if (consumed < 0) return { error: true };
+    i += consumed;
+  }
+  const { models, scope, projectDir, uninstall } = state;
 
   // #646: --uninstall is a different verb, not a modifier -- it removes the native
   // agents instead of rebinding them, so it must not demand --model.
