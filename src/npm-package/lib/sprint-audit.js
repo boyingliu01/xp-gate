@@ -71,19 +71,96 @@ function trulyCompleted(completedPhases, lookup) {
   return completedPhases.filter((n) => lookup[n] && lookup[n].status === 'completed');
 }
 
-async function handleSprintAudit(args = []) {
-  if (args.includes('--help')) {
-    console.log('Usage: xp-gate sprint-audit [options]');
-    console.log('');
-    console.log('Options:');
-    console.log('  --dir <path>   Project directory (default: cwd)');
-    console.log('  --json         Output as JSON instead of human-readable');
-    console.log('');
-    console.log('Runs final sprint completeness audit at Phase 6 CLOSE.');
-    console.log('Checks phase coverage, time records, artifact records,');
-    console.log('and state consistency.');
-    return 0;
+/** Run the four sprint completeness checks; return collected findings. */
+function runSprintChecks(state, projectDir) {
+  const warnings = [];
+  const errors = [];
+  const phaseHistory = Array.isArray(state.phase_history) ? state.phase_history : [];
+  const historyLookup = {};
+  for (const entry of phaseHistory) historyLookup[entry.phase] = entry;
+
+  // Check 1: Phase coverage
+  const { completedPhases, missingPhases, incompletePhases } = classifyPhases(historyLookup);
+
+  // Check 2: Time records for completed phases
+  const donePhases = trulyCompleted(completedPhases, historyLookup);
+  for (const phaseNum of donePhases) {
+    const entry = historyLookup[phaseNum];
+    if (entry.duration_seconds == null || entry.duration_seconds === 0) {
+      warnings.push(`Phase ${phaseNum} (${PHASE_NAMES[phaseNum]}) completed but has no duration recorded`);
+    }
   }
+
+  // Check 3: Artifact records
+  const outputsDir = path.join(projectDir, '.sprint-state', 'phase-outputs');
+  for (const phaseNum of donePhases) {
+    const summaryFile = path.join(outputsDir, `phase-${phaseNum}-summary.md`);
+    if (!fs.existsSync(summaryFile)) {
+      warnings.push(`Phase ${phaseNum} summary missing: .sprint-state/phase-outputs/phase-${phaseNum}-summary.md`);
+    }
+  }
+
+  // Check 4: State consistency
+  if (phaseHistory.length > 0) {
+    const lastEntry = phaseHistory[phaseHistory.length - 1];
+    if (state.phase !== undefined && state.phase !== lastEntry.phase) {
+      errors.push(`State inconsistency: sprint-state.phase=${state.phase} but phase_history last entry is phase ${lastEntry.phase}`);
+    }
+  }
+  return { warnings, errors, completedPhases, missingPhases, incompletePhases };
+}
+
+/** Print sprint-audit usage. */
+function printSprintAuditHelp() {
+  console.log('Usage: xp-gate sprint-audit [options]');
+  console.log('');
+  console.log('Options:');
+  console.log('  --dir <path>   Project directory (default: cwd)');
+  console.log('  --json         Output as JSON instead of human-readable');
+  console.log('');
+  console.log('Runs final sprint completeness audit at Phase 6 CLOSE.');
+  console.log('Checks phase coverage, time records, artifact records,');
+  console.log('and state consistency.');
+}
+
+/** Read and parse sprint-state.json; null on read/parse/validation failure (already reported). */
+function readSprintStateForAudit(stateFile, jsonFlag) {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+    // `JSON.parse('null')` is valid but not a usable state — validate object shape
+    // so an invalid state gets the same FAIL diagnostic as a parse failure.
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('sprint-state.json must contain a JSON object');
+    }
+    return parsed;
+  } catch (err) {
+    const result = { verdict: 'FAIL', errors: [`Failed to parse sprint-state.json: ${err.message}`] };
+    if (jsonFlag) console.log(JSON.stringify(result, null, 2));
+    else console.error(`❌ ${result.errors[0]}`);
+    return null;
+  }
+}
+
+/** Determine verdict and build the audit result object. */
+function buildSprintAuditResult(state, checks) {
+  const { warnings, errors, completedPhases, missingPhases, incompletePhases } = checks;
+  const completedCount = completedPhases.length;
+  let verdict;
+  if (errors.length > 0 || completedCount < 4) verdict = 'FAIL';
+  else if (completedCount >= 6 && errors.length === 0) verdict = 'PASS';
+  else verdict = 'PASS_WITH_WARNINGS';
+  return {
+    sprint_id: state.id || 'unknown',
+    branch: state.isolation?.branch || 'unknown',
+    coverage: { completed: completedCount, total: 6, pct: Math.round((completedCount / 6) * 100) },
+    missing_phases: missingPhases.map(p => ({ phase: p, name: PHASE_NAMES[p] || `Phase ${p}` })),
+    incomplete_phases: incompletePhases,
+    warnings, errors, verdict,
+  };
+}
+
+async function handleSprintAudit(args = []) {
+  if (args.includes('--help')) { printSprintAuditHelp(); return 0; }
 
   const dirIdx = args.indexOf('--dir');
   const projectDir = dirIdx >= 0 ? args[dirIdx + 1] : process.cwd();
@@ -101,90 +178,13 @@ async function handleSprintAudit(args = []) {
     return 0;
   }
 
-  let state;
-  try {
-    state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-  } catch (err) {
-    const result = {
-      verdict: 'FAIL',
-      errors: [`Failed to parse sprint-state.json: ${err.message}`],
-    };
-    if (jsonFlag) {
-      console.log(JSON.stringify(result, null, 2));
-    } else {
-      console.error(`❌ ${result.errors[0]}`);
-    }
-    return 1;
-  }
+  const state = readSprintStateForAudit(stateFile, jsonFlag);
+  if (state === null) return 1;
 
   // ── Run checks ──
-  const warnings = [];
-  const errors = [];
-  const phaseHistory = Array.isArray(state.phase_history) ? state.phase_history : [];
+  const { warnings, errors, completedPhases, missingPhases, incompletePhases } = runSprintChecks(state, projectDir);
 
-  // Build lookup
-  const historyLookup = {};
-  for (const entry of phaseHistory) {
-    historyLookup[entry.phase] = entry;
-  }
-
-  // Check 1: Phase coverage
-  const { completedPhases, missingPhases, incompletePhases } = classifyPhases(historyLookup);
-
-  // Check 2: Time records for completed phases
-  const donePhases = trulyCompleted(completedPhases, historyLookup);
-  for (const phaseNum of donePhases) {
-    const entry = historyLookup[phaseNum];
-    if (entry.duration_seconds == null || entry.duration_seconds === 0) {
-      warnings.push(`Phase ${phaseNum} (${PHASE_NAMES[phaseNum]}) completed but has no duration recorded`);
-    }
-  }
-
-  // Check 3: Artifact records (phase-{N}-summary.md)
-  const outputsDir = path.join(projectDir, '.sprint-state', 'phase-outputs');
-  for (const phaseNum of donePhases) {
-    const summaryFile = path.join(outputsDir, `phase-${phaseNum}-summary.md`);
-    if (!fs.existsSync(summaryFile)) {
-      warnings.push(`Phase ${phaseNum} summary missing: .sprint-state/phase-outputs/phase-${phaseNum}-summary.md`);
-    }
-  }
-
-  // Check 4: State consistency — phase field vs phase_history last entry
-  if (phaseHistory.length > 0) {
-    const lastEntry = phaseHistory[phaseHistory.length - 1];
-    if (state.phase !== undefined && state.phase !== lastEntry.phase) {
-      errors.push(
-        `State inconsistency: sprint-state.phase=${state.phase} but phase_history last entry is phase ${lastEntry.phase}`
-      );
-    }
-  }
-
-  // ── Determine verdict ──
-  const completedCount = completedPhases.length;
-  let verdict;
-  if (errors.length > 0 || completedCount < 4) {
-    verdict = 'FAIL';
-  } else if (completedCount >= 6 && errors.length === 0) {
-    verdict = 'PASS';
-  } else {
-    verdict = 'PASS_WITH_WARNINGS';
-  }
-
-  // ── Build result ──
-  const result = {
-    sprint_id: state.id || 'unknown',
-    branch: state.isolation?.branch || 'unknown',
-    coverage: {
-      completed: completedCount,
-      total: 6,
-      pct: Math.round((completedCount / 6) * 100),
-    },
-    missing_phases: missingPhases.map(p => ({ phase: p, name: PHASE_NAMES[p] || `Phase ${p}` })),
-    incomplete_phases: incompletePhases,
-    warnings,
-    errors,
-    verdict,
-  };
+  const result = buildSprintAuditResult(state, { warnings, errors, completedPhases, missingPhases, incompletePhases });
 
   // ── Persist report (latest overwrites — expected behavior) ──
   const reportPath = path.join(projectDir, '.sprint-state', 'audit-report.json');
@@ -203,7 +203,7 @@ async function handleSprintAudit(args = []) {
   }
 
   // Exit code: FAIL → 1, others → 0
-  return verdict === 'FAIL' ? 1 : 0;
+  return result.verdict === 'FAIL' ? 1 : 0;
 }
 
 /**

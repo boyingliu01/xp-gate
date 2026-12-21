@@ -562,3 +562,10 @@ describe('long-function extraction batch 2w preserves behavior', () => {
     expect(Array.isArray(plan.nodes)).toBe(true);
   });
 });
+
+describe('handleSprintAudit deep extraction preserves behavior', () => {
+  it('sprint-audit still exports handleSprintAudit', () => {
+    const mod = require(path.join(LIB, 'sprint-audit.js'));
+    expect(typeof mod.handleSprintAudit).toBe('function');
+  });
+});
