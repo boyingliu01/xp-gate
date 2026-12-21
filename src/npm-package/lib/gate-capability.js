@@ -80,32 +80,16 @@ function deriveCapability(rows, runnerRegistry) {
     const isPreCommit = row.hook === 'pre-commit';
     const isCliOnly = row.hook === 'cli';
 
-    // CLI-only gates (#S0): they have an `xp-gate` subcommand and no hook at all.
-    //
-    // Given their OWN branch rather than falling through `!isPreCommit`. That branch's
-    // comment and its capabilities describe PUSH semantics ("runs on git push; no
-    // xp-gate subcommand"), so a CLI gate riding on it would be labelled with a reason
-    // that is the opposite of the truth. The registry gained three such rows
-    // (python-health, test-layers, pbt), which until now existed only in
-    // gate-runner.js and could not be named by anything that reads the registry.
+    // CLI-only gates (#S0): own branch, not `!isPreCommit` — that branch describes
+    // PUSH semantics ("runs on git push"), the opposite of a CLI gate's truth.
     if (isCliOnly) {
       const hasSubcommand = Boolean(runnerRegistry && runnerRegistry[String(row.number)]);
-      return {
-        gate: row.number,
-        slug: row.name,
-        hook: row.hook,
-        impl: row.impl,
-        capability: hasSubcommand ? CAPABILITY.RUNNABLE : CAPABILITY.UNREACHABLE,
-        reason: hasSubcommand ? null : 'declared as cli-only with no CLI runner registered',
-      };
+      return capabilityResult(row, hasSubcommand ? CAPABILITY.RUNNABLE : CAPABILITY.UNREACHABLE,
+        hasSubcommand ? null : 'declared as cli-only with no CLI runner registered');
     }
 
-    // Pre-push gates are NOT "hook-only". They run outside a hook like any gate
-    // -- `git push` invokes them -- they simply have no `xp-gate` subcommand. The
-    // first version of this module called them hook-only and explained the
-    // difference in a reason string, which is exactly the kind of conflation the
-    // module exists to remove: a closed enum whose `--json` output is wrong on six
-    // of twenty entries is worse than no enum, because a machine reads it.
+    // Pre-push gates are NOT hook-only: git push invokes them, but no xp-gate
+    // subcommand exists. The old hook-only label made --json wrong on 6/20 entries.
     if (!isPreCommit) {
       const runnerGate = runnerRegistry ? runnerRegistry[String(row.number)] : null;
       // `prePushOnly` descriptors register a push gate in the runner so the
