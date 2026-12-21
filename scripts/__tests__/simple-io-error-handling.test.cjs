@@ -578,3 +578,10 @@ describe('gate-audit runCli deep extraction preserves behavior', () => {
     expect(typeof mod.sanitizeDurationMs).toBe('function');
   });
 });
+
+describe('archCheck deep extraction preserves behavior', () => {
+  it('arch still exports archCheck', () => {
+    const mod = require(path.join(LIB, 'arch.js'));
+    expect(typeof mod.archCheck).toBe('function');
+  });
+});
