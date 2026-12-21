@@ -569,3 +569,12 @@ describe('handleSprintAudit deep extraction preserves behavior', () => {
     expect(typeof mod.handleSprintAudit).toBe('function');
   });
 });
+
+describe('gate-audit runCli deep extraction preserves behavior', () => {
+  it('gate-audit still exports runCli deps', async () => {
+    const { pathToFileURL } = require('node:url');
+    const mod = await import(pathToFileURL(path.join(LIB, 'gate-audit.ts')).href);
+    expect(typeof mod.parseCliOptions).toBe('function');
+    expect(typeof mod.sanitizeDurationMs).toBe('function');
+  });
+});
