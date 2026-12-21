@@ -74,6 +74,11 @@ function readExportedFindings(file) {
  * @param {{check: string, mode: string, target?: string, run: Function}} input
  * @returns {Promise<object>}
  */
+/** Build a check result object with sensible defaults. */
+function mkResult(check, mode, status, duration, detail, extra = {}) {
+  return { check, mode, status, errors: 0, warnings: 0, findings: [], duration_ms: duration, detail, ...extra };
+}
+
 async function runGateAsCheck(input) {
   const { check, mode, target } = input;
   if (typeof input.run !== 'function') {
@@ -86,85 +91,42 @@ async function runGateAsCheck(input) {
     code = await input.run(target, { scope });
   } catch (error) {
     const message = error && error.message ? error.message : String(error);
-    return {
-      check,
-      mode,
-      status: 'error',
-      errors: 0,
-      warnings: 0,
-      findings: [],
-      duration_ms: Date.now() - started,
-      detail: `gate threw: ${message}`,
-    };
+    return mkResult(check, mode, 'error', Date.now() - started, `gate threw: ${message}`);
   }
   let duration = Date.now() - started;
-  // Incremental fallback contract (design AC-11): an incremental run that
-  // cannot produce a trustworthy verdict (gate exit 2 = checker unavailable /
-  // no incremental cache) is retried in the SAME execution with the full
-  // implementation, and the result detail records `fallback=full: <reason>`.
-  // Never silently narrows scope and never turns failure into a pass.
+  // AC-11: incremental exit 2 (no trustworthy verdict) retries full in the same
+  // execution, recording `fallback=full` — never narrows scope or fakes a pass.
   let fallbackDetail = '';
   if (mode === 'incremental' && code === 2) {
     try {
       code = await input.run(target, { scope: 'all' });
     } catch (error) {
       const message = error && error.message ? error.message : String(error);
-      return {
-        check,
-        mode,
-        status: 'error',
-        errors: 0,
-        warnings: 0,
-        findings: [],
-        duration_ms: Date.now() - started,
-        detail: `fallback=full: incremental gate threw: ${message}`,
-      };
+      return mkResult(check, mode, 'error', Date.now() - started, `fallback=full: incremental gate threw: ${message}`);
     }
     duration = Date.now() - started;
     fallbackDetail = 'fallback=full: incremental mode unavailable (gate exit 2)';
   }
   const decorate = (detail) => (fallbackDetail ? `${fallbackDetail}; ${detail}` : detail);
   if (code === GATE_NOT_RUN) {
-    return {
-      check, mode, status: 'not_applicable', errors: 0, warnings: 0, findings: [],
-      duration_ms: duration, detail: decorate('gate returned NOT_RUN (did not run)'),
-    };
+    return mkResult(check, mode, 'not_applicable', duration, decorate('gate returned NOT_RUN (did not run)'));
   }
   if (code === 0) {
-    return {
-      check, mode, status: 'clean', errors: 0, warnings: 0, findings: [],
-      duration_ms: duration, detail: decorate('gate passed'),
-    };
+    return mkResult(check, mode, 'clean', duration, decorate('gate passed'));
   }
   if (code === 3 || code === 1) {
     const exported = readExportedFindings(input.findingsFile);
     if (exported) {
       const errors = exported.filter((f) => f.severity === 'error').length;
       const warnings = exported.filter((f) => f.severity === 'warning').length;
-      return {
-        check, mode, status: 'findings', errors, warnings,
-        findings: exported,
-        duration_ms: duration,
-        detail: decorate(code === 3 ? 'gate reported warnings (exit 3)' : 'gate reported failure (exit 1)'),
-      };
+      return mkResult(check, mode, 'findings', duration, decorate(code === 3 ? 'gate reported warnings (exit 3)' : 'gate reported failure (exit 1)'), { errors, warnings, findings: exported });
     }
     if (code === 3) {
-      return {
-        check, mode, status: 'findings', errors: 0, warnings: 1,
-        findings: [{ file: synthesizeFindingFile(check), severity: 'warning', message: 'gate reported WARN (exit 3)' }],
-        duration_ms: duration, detail: decorate('gate reported warnings (exit 3)'),
-      };
+      return mkResult(check, mode, 'findings', duration, decorate('gate reported warnings (exit 3)'), { warnings: 1, findings: [{ file: synthesizeFindingFile(check), severity: 'warning', message: 'gate reported WARN (exit 3)' }] });
     }
-    return {
-      check, mode, status: 'findings', errors: 1, warnings: 0,
-      findings: [{ file: synthesizeFindingFile(check), severity: 'error', message: 'gate reported failure (exit 1)' }],
-      duration_ms: duration, detail: decorate('gate reported failure (exit 1)'),
-    };
+    return mkResult(check, mode, 'findings', duration, decorate('gate reported failure (exit 1)'), { errors: 1, findings: [{ file: synthesizeFindingFile(check), severity: 'error', message: 'gate reported failure (exit 1)' }] });
   }
-  return {
-    check, mode, status: 'error', errors: 0, warnings: 0, findings: [],
-    duration_ms: duration, detail: decorate(`gate exited with code ${code}`),
-  };
+  return mkResult(check, mode, 'error', duration, decorate(`gate exited with code ${code}`));
 }
 
 module.exports = { runGateAsCheck, synthesizeFindingFile, readExportedFindings };

@@ -197,60 +197,58 @@ function handleForceCleanRoom() {
   process.exit(EXIT_PASS);
 }
 
+/** Fetch the license over the network (unless offline), refreshing the cache. */
+async function tryFetchLicense(offline, refresh) {
+  if (offline) { console.error('[license-check] --offline: skipping network fetch'); return { text: null, source: null }; }
+  if (refresh) console.error('[license-check] --refresh: re-fetching license from network');
+  try {
+    const text = await fetchWithRetry(LICENSE_URL);
+    // Refresh the offline cache on every successful network fetch.
+    try {
+      fs.mkdirSync(path.dirname(CACHE_PATH), { recursive: true });
+      fs.writeFileSync(CACHE_PATH, text, 'utf8');
+      console.error(`[license-check] offline cache updated: ${CACHE_PATH}`);
+    } catch (cacheErr) {
+      console.error(`[license-check] WARN: failed to update offline cache: ${cacheErr.message}`);
+    }
+    return { text, source: 'network' };
+  } catch (netErr) {
+    console.error(`[license-check] network unavailable: ${netErr.message}`);
+    return { text: null, source: null };
+  }
+}
+
+/** Read the offline license cache; null on read failure (with warning). */
+function readLicenseCache() {
+  try { return fs.readFileSync(CACHE_PATH, 'utf8'); }
+  catch (err) { console.error(`[license-check] WARN: could not read offline cache: ${err.message}`); return null; }
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const offline = args.includes('--offline');
   const refresh = args.includes('--refresh');
 
-  if (args.includes('--force-clean-room')) {
-    handleForceCleanRoom();
-    return;
-  }
+  if (args.includes('--force-clean-room')) { handleForceCleanRoom(); return; }
 
-  let text = null;
-  let source = null;
-
-  if (offline) {
-    console.error('[license-check] --offline: skipping network fetch');
-  } else {
-    if (refresh) console.error('[license-check] --refresh: re-fetching license from network');
-    try {
-      text = await fetchWithRetry(LICENSE_URL);
-      source = 'network';
-      // Refresh the offline cache on every successful network fetch.
-      try {
-        fs.mkdirSync(path.dirname(CACHE_PATH), { recursive: true });
-        fs.writeFileSync(CACHE_PATH, text, 'utf8');
-        console.error(`[license-check] offline cache updated: ${CACHE_PATH}`);
-      } catch (cacheErr) {
-        console.error(`[license-check] WARN: failed to update offline cache: ${cacheErr.message}`);
-      }
-    } catch (netErr) {
-      console.error(`[license-check] network unavailable: ${netErr.message}`);
-    }
-  }
+  const fetched = await tryFetchLicense(offline, refresh);
+  let text = fetched.text;
+  let source = fetched.source;
 
   if (text === null && fs.existsSync(CACHE_PATH)) {
-    text = fs.readFileSync(CACHE_PATH, 'utf8');
-    source = 'cache';
-    console.error(`[license-check] using offline cache: ${CACHE_PATH}`);
+    const cached = readLicenseCache();
+    if (cached !== null) { text = cached; source = 'cache'; console.error(`[license-check] using offline cache: ${CACHE_PATH}`); }
   }
 
   const checkedAt = new Date().toISOString();
 
   if (text === null) {
     writeJson(VERDICT_PATH, {
-      verdict: 'FAIL',
-      license_type: null,
-      sha256: null,
-      checked_at: checkedAt,
-      source: 'none',
+      verdict: 'FAIL', license_type: null, sha256: null, checked_at: checkedAt, source: 'none',
       error: 'license missing: network fetch failed and no offline cache available',
     });
-    console.error('[license-check] ERROR: mattpocock/skills LICENSE could not be obtained (network failed, no cache).');
-    console.error('[license-check] This is a publish blocker (design §6 C0 license gate).');
-    console.error('[license-check] Mitigation: start a clean-room rewrite of the 4 built-in skills from the functional spec,');
-    console.error('[license-check]   or run `npm run license-check -- --force-clean-room` to record the clean-room rewrite path for this publish.');
+    console.error('[license-check] ERROR: LICENSE unavailable (network failed, no cache) — publish blocker (§6 C0).');
+    console.error('[license-check] Mitigation: clean-room rewrite, or `npm run license-check -- --force-clean-room`.');
     process.exit(EXIT_MISSING);
   }
 
@@ -259,31 +257,18 @@ async function main() {
 
   if (!result.valid) {
     writeJson(VERDICT_PATH, {
-      verdict: 'FAIL',
-      license_type: result.licenseType,
-      sha256: digest,
-      checked_at: checkedAt,
-      source,
-      reason: result.reason,
+      verdict: 'FAIL', license_type: result.licenseType, sha256: digest, checked_at: checkedAt, source, reason: result.reason,
     });
-    console.error(`[license-check] FAIL: ${result.reason}`);
-    console.error(`[license-check] sha256: ${digest} (source: ${source})`);
-    console.error('[license-check] The license is NOT a compliant MIT license — verbatim redistribution of the skills is prohibited.');
-    console.error('[license-check] Mitigation: run `npm run license-check -- --force-clean-room` to record the clean-room rewrite path.');
+    console.error(`[license-check] FAIL: ${result.reason} — NOT compliant MIT; verbatim redistribution prohibited.`);
+    console.error(`[license-check] sha256: ${digest} (source: ${source}); mitigation: --force-clean-room.`);
     process.exit(EXIT_FAIL);
   }
 
   writeJson(VERDICT_PATH, {
-    verdict: 'PASS',
-    license_type: 'MIT',
-    sha256: digest,
-    checked_at: checkedAt,
-    source,
+    verdict: 'PASS', license_type: 'MIT', sha256: digest, checked_at: checkedAt, source,
   });
   console.error(`[license-check] PASS: MIT License confirmed (${result.reason})`);
-  console.error(`[license-check] sha256: ${digest}`);
-  console.error(`[license-check] source: ${source}`);
-  console.error(`[license-check] verdict written: ${VERDICT_PATH}`);
+  console.error(`[license-check] sha256: ${digest}; source: ${source}; verdict: ${VERDICT_PATH}`);
   process.exit(EXIT_PASS);
 }
 
