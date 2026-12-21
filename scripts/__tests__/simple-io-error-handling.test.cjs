@@ -318,3 +318,13 @@ describe('long-function extraction batch 2e preserves behavior', () => {
     expect(typeof mod.buildSloReport).toBe('function');
   });
 });
+
+describe('long-function extraction batch 2f preserves behavior', () => {
+  it('refactored modules expose their behavior', () => {
+    const gr = require(path.join(LIB, 'gate-runner.js'));
+    expect(typeof gr.runGate).toBe('function');
+    expect(typeof gr.runBashGate).toBe('function');
+    const up = require(path.join(LIB, 'upgrade.js'));
+    expect(typeof up.upgrade).toBe('function');
+  });
+});
