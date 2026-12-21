@@ -987,120 +987,82 @@ function parseBatsTests(testPath: string, content: string, totalAssertionsObj: {
 // Step 3: verifyAlignment()
 // ============================================================================
 
+/** Collect coverage sets from tests and spec for alignment rules. */
+function collectAlignmentCoverage(specMap: SpecificationMap, testMap: TestMap) {
+  const coveredReqIds = new Set<string>();
+  const coveredAcIds = new Set<string>();
+  let testsWithIntent = 0;
+  // File-level intent, so per-group blocks can inherit it (Rule 3).
+  const intentByFile = new Map<string, string>();
+  for (const test of testMap.tests) {
+    if (test.intent && !intentByFile.has(test.file)) intentByFile.set(test.file, test.intent);
+  }
+  for (const test of testMap.tests) {
+    if (test.requirementId) coveredReqIds.add(test.requirementId);
+    for (const acId of test.covers) coveredAcIds.add(acId);
+    if (test.intent && test.intent.trim().length > 0) testsWithIntent++;
+  }
+  const allReqIds = new Set<string>();
+  const allAcIds = new Set<string>();
+  for (const req of specMap.requirements) {
+    allReqIds.add(req.id);
+    for (const acId of req.acceptanceCriteria) allAcIds.add(acId);
+  }
+  return { coveredReqIds, coveredAcIds, testsWithIntent, intentByFile, allReqIds, allAcIds };
+}
+
+/** Rules 1-2: every REQ has a test; every AC has coverage. */
+function checkSpecCoverageRules(specMap: SpecificationMap, coveredReqIds: Set<string>, coveredAcIds: Set<string>, allReqIds: Set<string>, allAcIds: Set<string>, issues: AlignmentIssue[]): void {
+  // "Has a test" = named in @test OR one of its ACs covered. A file pinning
+  // AC-718-01..03 under @test REQ-439 really does test REQ-718 — reporting it
+  // untested while its criteria are covered is contradictory.
+  const reqsWithCoveredAc = new Set<string>();
+  for (const req of specMap.requirements) {
+    if (req.acceptanceCriteria.some(ac => coveredAcIds.has(ac))) reqsWithCoveredAc.add(req.id);
+  }
+  for (const reqId of allReqIds) {
+    if (!coveredReqIds.has(reqId) && !reqsWithCoveredAc.has(reqId)) {
+      issues.push({ type: 'MISSING_REQUIREMENT_TEST', severity: 'critical', requirementId: reqId, message: `Requirement ${reqId} has no associated test` });
+    }
+  }
+  for (const acId of allAcIds) {
+    if (!coveredAcIds.has(acId)) {
+      const parentReq = specMap.requirements.find(r => r.acceptanceCriteria.includes(acId));
+      issues.push({ type: 'UNCOVERED_ACCEPTANCE_CRITERIA', severity: 'major', acId, requirementId: parentReq?.id, message: `Acceptance criterion ${acId} is not covered by any test` });
+    }
+  }
+}
+
+/** Rules 3+5: every test has @intent (inheritable from file) and >= 2 assertions. */
+function checkTestAnnotationRules(testMap: TestMap, intentByFile: Map<string, string>, issues: AlignmentIssue[]): void {
+  // Rule 3: a per-group block inside a file whose HEADER states intent inherits
+  // it — no need to repeat the sentence on every describe.
+  for (const test of testMap.tests) {
+    if (!test.intent || test.intent.trim().length === 0) {
+      const inherited = intentByFile.get(test.file);
+      if (inherited && inherited.trim().length > 0) continue;
+      issues.push({ type: 'MISSING_INTENT', severity: 'major', testId: test.name, message: `Test "${test.name}" in ${test.file} is missing @intent annotation` });
+    }
+  }
+  // Rule 5: separate loop — an inherited intent must NOT suppress assertion checks.
+  for (const test of testMap.tests) {
+    if (test.assertions < 2) {
+      issues.push({ type: 'INSUFFICIENT_ASSERTIONS', severity: 'minor', testId: test.name, message: `Test "${test.name}" has only ${test.assertions} assertion(s) — consider adding more` });
+    }
+  }
+}
+
 export function verifyAlignment(
   specMap: SpecificationMap,
   testMap: TestMap,
 ): AlignmentReport {
   const issues: AlignmentIssue[] = [];
-
-  // Build coverage data
-  const coveredReqIds = new Set<string>();
-  const coveredAcIds = new Set<string>();
-  let testsWithIntent = 0;
-
-  // The file-level intent, so per-group blocks can inherit it (see Rule 3).
-  const intentByFile = new Map<string, string>();
-  for (const test of testMap.tests) {
-    if (test.intent && !intentByFile.has(test.file)) {
-      intentByFile.set(test.file, test.intent);
-    }
-  }
-
-  for (const test of testMap.tests) {
-    if (test.requirementId) {
-      coveredReqIds.add(test.requirementId);
-    }
-    for (const acId of test.covers) {
-      coveredAcIds.add(acId);
-    }
-    if (test.intent && test.intent.trim().length > 0) {
-      testsWithIntent++;
-    }
-  }
-
-  // Collect all requirement IDs and acceptance criteria IDs from spec
-  const allReqIds = new Set<string>();
-  const allAcIds = new Set<string>();
+  const { coveredReqIds, coveredAcIds, testsWithIntent, intentByFile, allReqIds, allAcIds } = collectAlignmentCoverage(specMap, testMap);
   const totalEdgeCases = 0;
 
-  for (const req of specMap.requirements) {
-    allReqIds.add(req.id);
-    for (const acId of req.acceptanceCriteria) {
-      allAcIds.add(acId);
-    }
-  }
-
-  // Rule 1: Each REQ must have a test (Critical)
-  //
-  // "Has a test" is satisfied either by naming the REQ in `@test` OR by covering
-  // one of its acceptance criteria. A file that pins AC-718-01..03 under a
-  // broader `@test REQ-439` really does test REQ-718; reporting the requirement
-  // as untested while its criteria are covered is contradictory, and it punished
-  // exactly the annotation style this repo uses for follow-up issues.
-  const reqsWithCoveredAc = new Set<string>();
-  for (const req of specMap.requirements) {
-    if (req.acceptanceCriteria.some(ac => coveredAcIds.has(ac))) {
-      reqsWithCoveredAc.add(req.id);
-    }
-  }
-  for (const reqId of allReqIds) {
-    if (!coveredReqIds.has(reqId) && !reqsWithCoveredAc.has(reqId)) {
-      issues.push({
-        type: 'MISSING_REQUIREMENT_TEST',
-        severity: 'critical',
-        requirementId: reqId,
-        message: `Requirement ${reqId} has no associated test`,
-      });
-    }
-  }
-
-  // Rule 2: Each AC must have assertion coverage (Major)
-  for (const acId of allAcIds) {
-    if (!coveredAcIds.has(acId)) {
-      // Find which requirement this AC belongs to
-      const parentReq = specMap.requirements.find(r => r.acceptanceCriteria.includes(acId));
-      issues.push({
-        type: 'UNCOVERED_ACCEPTANCE_CRITERIA',
-        severity: 'major',
-        acId,
-        requirementId: parentReq?.id,
-        message: `Acceptance criterion ${acId} is not covered by any test`,
-      });
-    }
-  }
-
-  // Rule 3: Each test must have @intent (Major)
-  //
-  // A per-group `@test` / `@covers` block inside a file whose HEADER already
-  // states the intent is not a missing annotation: the header annotates the
-  // file, and the inner blocks only narrow the AC. Reporting those cases
-  // demanded the same sentence be repeated on every `describe`.
-  for (const test of testMap.tests) {
-    if (!test.intent || test.intent.trim().length === 0) {
-      const inherited = intentByFile.get(test.file);
-      if (inherited && inherited.trim().length > 0) continue;
-      issues.push({
-        type: 'MISSING_INTENT',
-        severity: 'major',
-        testId: test.name,
-        message: `Test "${test.name}" in ${test.file} is missing @intent annotation`,
-      });
-    }
-  }
-
-  // Rule 4: Each edge case should have a test (Minor) — not blocking in score
-
-  // Rule 5: Each test needs >= 2 assertions (Minor)
-  for (const test of testMap.tests) {
-    if (test.assertions < 2) {
-      issues.push({
-        type: 'INSUFFICIENT_ASSERTIONS',
-        severity: 'minor',
-        testId: test.name,
-        message: `Test "${test.name}" has only ${test.assertions} assertion(s) — consider adding more`,
-      });
-    }
-  }
+  // Rules 1-5: spec-coverage and test-annotation checks
+  checkSpecCoverageRules(specMap, coveredReqIds, coveredAcIds, allReqIds, allAcIds, issues);
+  checkTestAnnotationRules(testMap, intentByFile, issues);
 
   const coverage: CoverageReport = {
     requirementsCovered: coveredReqIds.size,
