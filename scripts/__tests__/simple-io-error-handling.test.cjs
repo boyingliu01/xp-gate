@@ -113,3 +113,23 @@ describe('single-finding modules IO error handling', () => {
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
 });
+
+describe('install-skill / delphi-setup IO error handling', () => {
+  it('install-skill.js guards bundledSkills/backup/config IO', () => {
+    const src = fs.readFileSync(path.join(LIB, 'install-skill.js'), 'utf8');
+    expect(src).toMatch(/cannot list bundled skills/);
+    expect(src).toMatch(/cannot back up/);
+    expect(src).toMatch(/cannot create config dir/);
+    expect(src).toMatch(/cannot write config/);
+    expect((src.match(/contextualError\(/g) || []).length).toBeGreaterThanOrEqual(4);
+  });
+  it('delphi-setup.js guards unlink/read/write/mkdir IO', () => {
+    const src = fs.readFileSync(path.join(LIB, 'delphi-setup.js'), 'utf8');
+    expect(src).toMatch(/cannot remove/);
+    expect(src).toMatch(/cannot read template/);
+    expect(src).toMatch(/cannot back up/);
+    expect(src).toMatch(/cannot create/);
+    expect(src).toMatch(/cannot write/);
+    expect((src.match(/contextualError\(/g) || []).length).toBeGreaterThanOrEqual(5);
+  });
+});

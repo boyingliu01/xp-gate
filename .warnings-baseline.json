@@ -527,10 +527,6 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/lib/delphi-setup.js": {
-    "totalWarnings": 5,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/lib/detect-deps.js": {
     "totalWarnings": 3,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
@@ -553,10 +549,6 @@
   },
   "src/npm-package/lib/init-manifest.js": {
     "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/lib/install-skill.js": {
-    "totalWarnings": 5,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/retro.js": {
