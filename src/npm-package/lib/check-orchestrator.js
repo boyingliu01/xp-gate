@@ -96,6 +96,69 @@ function mergeOptions(target, incoming, label) {
  * @param {{scenario: string, config?: object, catalog?: object}} options
  * @returns {{scenario: string, nodes: Array<object>}}
  */
+/** Mutable state shared by the plan-building helpers. */
+function createPlanState(config) {
+  return { nodes: new Map(), queue: [], config };
+}
+
+/** Get-or-create a (check,mode) node; enforce single-gate binding. */
+function ensurePlanNode(state, check, mode, gate) {
+  const { nodes, queue, config } = state;
+  const key = keyOf(check, mode);
+  let node = nodes.get(key);
+  if (node) {
+    if (gate && node.gate && gate !== node.gate) {
+      fail(`plan: (check,mode) "${key}" is bound to both gate "${node.gate}" and "${gate}"`);
+    }
+    if (gate && !node.gate) node.gate = gate;
+    return node;
+  }
+  const fromConfig = config && config.checks && config.checks[check] && config.checks[check].options;
+  const options = fromConfig ? deepClone(fromConfig) : {};
+  node = { key, check, mode, gate: gate || null, options, dependsOn: [] };
+  nodes.set(key, node);
+  queue.push(node);
+  return node;
+}
+
+/** Expand each node's `consumes` into dependency edges. */
+function expandPlanDependencies(state, catalog) {
+  for (let index = 0; index < state.queue.length; index += 1) {
+    const node = state.queue[index];
+    const meta = catalog[node.check];
+    for (const dependency of meta.consumes || []) {
+      const dependencyMode = dependency.mode === undefined || dependency.mode === 'same' ? node.mode : dependency.mode;
+      const target = ensurePlanNode(state, dependency.check, dependencyMode, null);
+      if (!node.dependsOn.includes(target.key)) node.dependsOn.push(target.key);
+      if (dependency.options !== undefined) {
+        target.options = mergeOptions(target.options, deepClone(dependency.options), `${node.key} consumes ${target.key}`);
+      }
+    }
+  }
+}
+
+/** Topologically order plan nodes (DFS post-order), detecting cycles. */
+function topoSortPlan(state) {
+  const { nodes, queue } = state;
+  const ordered = [];
+  const seen = new Map();
+  function visit(node) {
+    const status = seen.get(node.key);
+    if (status === 2) return;
+    if (status === 1) fail(`plan dependency cycle involving "${node.key}"`);
+    seen.set(node.key, 1);
+    for (const dependencyKey of node.dependsOn) {
+      const dependency = nodes.get(dependencyKey);
+      if (!dependency) fail(`plan: missing dependency node "${dependencyKey}" for "${node.key}"`);
+      visit(dependency);
+    }
+    seen.set(node.key, 2);
+    ordered.push(node);
+  }
+  for (const node of queue) visit(node);
+  return ordered;
+}
+
 function buildCheckPlan(options = {}) {
   const { scenario, config, catalog = DEFAULT_CHECK_CATALOG } = options;
   validateCheckCatalog(catalog);
@@ -111,65 +174,10 @@ function buildCheckPlan(options = {}) {
     fail(`unknown scenario "${scenario}" (expected all, pre-commit, pre-push)`);
   }
 
-  const nodes = new Map();
-  const queue = [];
-
-  function baseOptions(check) {
-    const fromConfig = config && config.checks && config.checks[check] && config.checks[check].options;
-    return fromConfig ? deepClone(fromConfig) : {};
-  }
-
-  function ensure(check, mode, gate) {
-    const key = keyOf(check, mode);
-    let node = nodes.get(key);
-    if (node) {
-      if (gate && node.gate && gate !== node.gate) {
-        fail(`plan: (check,mode) "${key}" is bound to both gate "${node.gate}" and "${gate}"`);
-      }
-      if (gate && !node.gate) node.gate = gate;
-      return node;
-    }
-    node = { key, check, mode, gate: gate || null, options: baseOptions(check), dependsOn: [] };
-    nodes.set(key, node);
-    queue.push(node);
-    return node;
-  }
-
-  for (const entry of entries) ensure(entry.check, entry.mode, entry.gate || null);
-
-  for (let index = 0; index < queue.length; index += 1) {
-    const node = queue[index];
-    const meta = catalog[node.check];
-    for (const dependency of meta.consumes || []) {
-      const dependencyMode = dependency.mode === undefined || dependency.mode === 'same'
-        ? node.mode
-        : dependency.mode;
-      const target = ensure(dependency.check, dependencyMode, null);
-      if (!node.dependsOn.includes(target.key)) node.dependsOn.push(target.key);
-      if (dependency.options !== undefined) {
-        target.options = mergeOptions(target.options, deepClone(dependency.options), `${node.key} consumes ${target.key}`);
-      }
-    }
-  }
-
-  const ordered = [];
-  const state = new Map();
-  function visit(node) {
-    const seen = state.get(node.key);
-    if (seen === 2) return;
-    if (seen === 1) fail(`plan dependency cycle involving "${node.key}"`);
-    state.set(node.key, 1);
-    for (const dependencyKey of node.dependsOn) {
-      const dependency = nodes.get(dependencyKey);
-      if (!dependency) fail(`plan: missing dependency node "${dependencyKey}" for "${node.key}"`);
-      visit(dependency);
-    }
-    state.set(node.key, 2);
-    ordered.push(node);
-  }
-  for (const node of queue) visit(node);
-
-  return { scenario, nodes: ordered };
+  const state = createPlanState(config);
+  for (const entry of entries) ensurePlanNode(state, entry.check, entry.mode, entry.gate || null);
+  expandPlanDependencies(state, catalog);
+  return { scenario, nodes: topoSortPlan(state) };
 }
 
 function safeFileName(key) {

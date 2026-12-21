@@ -162,6 +162,45 @@ function uninstallDelphiAgents(scope, projectDir) {
   return 0;
 }
 
+/** Rebind every template; return null when any template is invalid. */
+function rebindTemplates(templatesDir, models) {
+  const rebound = {};
+  for (const role of DELPHI_ROLES) {
+    const templatePath = path.join(templatesDir, `delphi-${role}.md`);
+    if (!fs.existsSync(templatePath)) {
+      console.error(`[delphi-setup] ERROR: bundled template missing: ${templatePath} — reinstall xp-gate.`);
+      return null;
+    }
+    let templateBody;
+    try { templateBody = fs.readFileSync(templatePath, 'utf8'); }
+    catch (err) { throw contextualError(`cannot read template ${templatePath}`, err); }
+    const body = rebindTemplate(templateBody, models[role]);
+    if (body === null) {
+      console.error(`[delphi-setup] ERROR: bundled template for ${role} has no model binding line to replace.`);
+      return null;
+    }
+    rebound[role] = body;
+  }
+  return rebound;
+}
+
+/** Back up existing agent files before the first write (#414 R1 FC-04). */
+function backupExistingAgents(targetDir) {
+  const backupDir = path.join(CONFIG_DIR, 'backup', `delphi-setup-${Date.now()}`);
+  const backedUp = [];
+  for (const role of DELPHI_ROLES) {
+    const targetPath = path.join(targetDir, `delphi-${role}.md`);
+    if (fs.existsSync(targetPath)) {
+      try {
+        fs.mkdirSync(backupDir, { recursive: true });
+        fs.copyFileSync(targetPath, path.join(backupDir, `delphi-${role}.md`));
+      } catch (err) { throw contextualError(`cannot back up ${targetPath}`, err); }
+      backedUp.push(role);
+    }
+  }
+  if (backedUp.length > 0) console.log(`  backed up existing agents -> ${backupDir} (${backedUp.join(', ')})`);
+}
+
 async function delphiSetup(args) {
   const parsed = parseSetupArgs(args || []);
   if (parsed.error) return 1;
@@ -187,42 +226,13 @@ async function delphiSetup(args) {
 
   // Validate every template BEFORE writing anything: a half-rebound set would
   // leave the registry with a mix of old and new bindings on next session load.
-  const rebound = {};
-  for (const role of DELPHI_ROLES) {
-    const templatePath = path.join(templatesDir, `delphi-${role}.md`);
-    if (!fs.existsSync(templatePath)) {
-      console.error(`[delphi-setup] ERROR: bundled template missing: ${templatePath} — reinstall xp-gate.`);
-      return 1;
-    }
-    let templateBody;
-    try { templateBody = fs.readFileSync(templatePath, 'utf8'); }
-    catch (err) { throw contextualError(`cannot read template ${templatePath}`, err); }
-    const body = rebindTemplate(templateBody, models[role]);
-    if (body === null) {
-      console.error(`[delphi-setup] ERROR: bundled template for ${role} has no model binding line to replace.`);
-      return 1;
-    }
-    rebound[role] = body;
-  }
+  const rebound = rebindTemplates(templatesDir, models);
+  if (rebound === null) return 1;
 
   // Back up existing agents before the first write (#414 R1 FC-04): this is
   // the repair path, and a repair without a rollback is just a second way to
   // lose a working binding.
-  const backupDir = path.join(CONFIG_DIR, 'backup', `delphi-setup-${Date.now()}`);
-  const backedUp = [];
-  for (const role of DELPHI_ROLES) {
-    const targetPath = path.join(targetDir, `delphi-${role}.md`);
-    if (fs.existsSync(targetPath)) {
-      try {
-        fs.mkdirSync(backupDir, { recursive: true });
-        fs.copyFileSync(targetPath, path.join(backupDir, `delphi-${role}.md`));
-      } catch (err) { throw contextualError(`cannot back up ${targetPath}`, err); }
-      backedUp.push(role);
-    }
-  }
-  if (backedUp.length > 0) {
-    console.log(`  backed up existing agents -> ${backupDir} (${backedUp.join(', ')})`);
-  }
+  backupExistingAgents(targetDir);
 
   try { fs.mkdirSync(targetDir, { recursive: true }); }
   catch (err) { throw contextualError(`cannot create ${targetDir}`, err); }
