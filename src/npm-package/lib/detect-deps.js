@@ -359,6 +359,21 @@ function probeWindowsBash() {
 // Candidate list + probe loop split out for behavior tests: a fake spawner can
 // simulate the WSL stub (echoes Linux / drops $1) vs an MSYS bash without any
 // real interpreter on PATH (Delphi walkthrough R1, MN-06).
+/** True when a `where bash` result is a WSL launcher stub (not a real Git bash). */
+function isWslStub(p) {
+  // Normalize separators: forward slashes / mixed case / non-C drive otherwise
+  // slip a stub past the filter and back into the cold-launch stall.
+  const norm = p.replace(/\//g, '\\');
+  // AppX aliases: SystemApps\Microsoft.WSL_* and per-user WindowsApps\bash.exe.
+  // A user install merely NAMED ...\WindowsApps\... (not under Microsoft\) stays.
+  if (/\\windowsapps\\bash\.exe$/i.test(norm)
+    && (/\\systemapps\\/i.test(norm) || /\\appdata\\local\\microsoft\\windowsapps\\/i.test(norm))) return true;
+  // System32/Sysnative/SysWOW64\bash.exe are the WSL stubs (where reports either).
+  return /\\windows\\system32\\bash\.exe$/i.test(norm)
+    || /\\windows\\sysnative\\bash\.exe$/i.test(norm)
+    || /\\windows\\syswow64\\bash\.exe$/i.test(norm);
+}
+
 function resolveWindowsBashCandidates(spawnProbe, whereExecSync) {
   const _execSync = whereExecSync || execSync;
   const candidates = [];
@@ -386,22 +401,7 @@ function resolveWindowsBashCandidates(spawnProbe, whereExecSync) {
       // launch costs seconds (see above). WindowsApps\bash.exe is the same
       // WSL stub family (it just errors differently when WSL is absent).
       if (!p) continue;
-      // Match on normalized separators: forward slashes, mixed case, or a
-      // non-C drive would otherwise slip a WSL stub past the filter and back
-      // into the multi-second cold-launch stall.
-      const norm = p.replace(/\//g, '\\');
-      // The WSL launcher appears as System32/Sysnative/SysWOW64\bash.exe, the
-      // AppX alias <Windows>\SystemApps\Microsoft.WSL_*\bash.exe, and the
-      // per-user AppX execution alias ...\AppData\Local\Microsoft\WindowsApps\
-      // bash.exe. A user's own install merely NAMED ...\WindowsApps\... (not
-      // under Microsoft\) is NOT the stub and stays in the list.
-      if (/\\windowsapps\\bash\.exe$/i.test(norm)
-        && (/\\systemapps\\/i.test(norm) || /\\appdata\\local\\microsoft\\windowsapps\\/i.test(norm))) continue;
-      // The WSL stub lives in the matching-arch System32 view: 64-bit
-      // C:\Windows\System32\bash.exe AND the 32-bit emulation redirect target
-      // C:\Windows\SysWOW64\bash.exe (where reports either depending on the
-      // bitness of the caller).
-      if (/\\windows\\system32\\bash\.exe$/i.test(norm) || /\\windows\\sysnative\\bash\.exe$/i.test(norm) || /\\windows\\syswow64\\bash\.exe$/i.test(norm)) continue;
+      if (isWslStub(p)) continue;
       if (!candidates.includes(p)) candidates.push(p);
     }
   } catch { /* where unavailable */ }

@@ -40,38 +40,22 @@ export const HMR_ENTRY = 'hmr';
  *   `startedAt` and `pluginMtime` are epoch milliseconds.
  * @returns {{verdict: LoadVerdict, detail: string}}
  */
-export function pluginLoadVerdict({ startedAt, pluginMtime, hmrEnabled }) {
-  const rows = [
+/** The ordered verdict cases for plugin load state. */
+function verdictRows({ startedAt, pluginMtime, hmrEnabled }) {
+  return [
     {
       applies: () => !startedAt || !pluginMtime,
-      verdict: () => ({
-        verdict: 'unknown',
-        detail: '无法确定进程启动时间或插件写入时间，请人工确认',
-      }),
+      verdict: () => ({ verdict: 'unknown', detail: '无法确定进程启动时间或插件写入时间，请人工确认' }),
     },
     {
-      // The plugin predates the process, so the process read these exact files
-      // when it booted. This is the only case that can be asserted offline.
+      // The plugin predates the process: the process read these exact files at boot.
       applies: () => pluginMtime <= startedAt,
-      verdict: () => ({
-        verdict: 'loaded',
-        detail: '插件写入早于进程启动，运行中的版本就是磁盘上的版本',
-      }),
+      verdict: () => ({ verdict: 'loaded', detail: '插件写入早于进程启动，运行中的版本就是磁盘上的版本' }),
     },
     {
-      // Newer than the process with HMR on. This does NOT mean it was picked up.
-      //
-      // Measured 2026-12-07: `dsh plugin add` upgraded the package on disk, HMR
-      // was enabled, and the running plugin still reported the OLD version --
-      // `dsh-hmr` only reloads on a profile RECOMPOSITION, and the docs are
-      // explicit: "manifest 通知仅在有序的 `dsh.profile.bundles` 列表变化时触发
-      // 重载". `dsh plugin add` bumps a version without touching that list, so
-      // nothing recomposed and nothing reloaded.
-      //
-      // The earlier revision reported this case as PASS with a comfortable
-      // "usually no restart needed" -- which is exactly the false confidence
-      // this project keeps hunting. It is now a WARN: the file changed after
-      // the process started and we did NOT observe a reload.
+      // Newer than process + HMR: dsh-hmr only reloads on profile RECOMPOSITION;
+      // `dsh plugin add` bumps a version without recomposing, so nothing reloaded.
+      // Earlier revisions reported PASS here — the false confidence we keep hunting.
       applies: () => hmrEnabled,
       verdict: () => ({
         verdict: 'hot-swappable',
@@ -80,15 +64,15 @@ export function pluginLoadVerdict({ startedAt, pluginMtime, hmrEnabled }) {
       }),
     },
     {
-      // Newer than the process and no HMR: nothing will load it but a restart.
+      // Newer than process, no HMR: nothing loads it but a restart.
       applies: () => true,
-      verdict: () => ({
-        verdict: 'stale-needs-restart',
-        detail: '插件晚于进程启动且 HMR 未启用，需重启 DSH 才会加载',
-      }),
+      verdict: () => ({ verdict: 'stale-needs-restart', detail: '插件晚于进程启动且 HMR 未启用，需重启 DSH 才会加载' }),
     },
   ];
-  const row = rows.find((r) => r.applies());
+}
+
+export function pluginLoadVerdict(input) {
+  const row = verdictRows(input).find((r) => r.applies());
   return row.verdict();
 }
 
