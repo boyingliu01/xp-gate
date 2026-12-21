@@ -593,3 +593,15 @@ describe('buildReport deep extraction preserves behavior', () => {
     expect(typeof mod.buildSloReport).toBe('function');
   });
 });
+
+describe('evaluateGatePolicy deep extraction preserves behavior', () => {
+  it('gate-policy still exports evaluateGatePolicy', () => {
+    const mod = require(path.join(LIB, 'gate-policy.js'));
+    expect(typeof mod.evaluateGatePolicy).toBe('function');
+  });
+  it('evaluateGatePolicy still handles scenario=all', () => {
+    const { evaluateGatePolicy } = require(path.join(LIB, 'gate-policy.js'));
+    const r = evaluateGatePolicy({ scenario: 'all', plan: { nodes: [] } });
+    expect(r.gating).toBe(false);
+  });
+});

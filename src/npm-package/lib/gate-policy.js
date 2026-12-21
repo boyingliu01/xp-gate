@@ -183,24 +183,99 @@ function collectBoyScoutFailures(result, gateName, baselines, changedSet, gateFa
   }
 }
 
-function evaluateGatePolicy(input = {}) {
-  const { scenario, plan, results = {}, config, changedFiles, baselines = {} } = input;
-  if (!isPlainObject(plan) || !Array.isArray(plan.nodes)) fail('evaluateGatePolicy needs a plan object');
-  if (scenario === 'all') {
-    return { scenario, gating: false, exitCode: 0, gates: {}, failures: [] };
+/** Evaluate each node of one gate; return whether all nodes were not-applicable. */
+function evaluateGateNodes(nodes, results, policy, gateName, baselines, changedSet, legacyBaseline, gateFailures) {
+  let allNotApplicable = nodes.length > 0;
+  for (const node of nodes) {
+    const result = results[node.key];
+    if (result.status !== 'not_applicable') allNotApplicable = false;
+    if (result.status === 'error' || result.status === 'tool_missing') {
+      gateFailures.push({ code: result.status, check: result.check, detail: result.detail });
+      continue;
+    }
+    if (result.status === 'not_applicable') continue;
+    if (result.errors > 0) gateFailures.push({ code: 'errors', check: result.check, detail: `check "${result.check}" reported ${result.errors} error(s)` });
+    if (policy.boyScout && !legacyBaseline && result.status !== 'error' && result.status !== 'tool_missing') {
+      collectBoyScoutFailures(result, gateName, baselines, changedSet, gateFailures);
+    }
+    for (const [thresholdCheck, threshold] of Object.entries(policy.thresholds || {})) {
+      if (thresholdCheck !== result.check) continue;
+      const outcome = evaluateThreshold(threshold, result, result.check);
+      if (outcome) gateFailures.push({ code: outcome.code, check: result.check, detail: outcome.detail });
+    }
   }
-  if (scenario !== 'pre-commit' && scenario !== 'pre-push') {
-    fail(`unknown scenario "${scenario}"`);
+  return allNotApplicable;
+}
+
+/** Compare a gate-aggregate legacy baseline against summed warnings on changed files. */
+function collectLegacyBaselineFailures(nodes, results, changedSet, legacyBaseline, gateFailures) {
+  const aggregate = {};
+  for (const node of nodes) {
+    const result = results[node.key];
+    if (['error', 'tool_missing', 'not_applicable'].includes(result.status)) continue;
+    for (const [sourcePath, count] of Object.entries(warningCountsByFile(result))) {
+      aggregate[sourcePath] = (aggregate[sourcePath] || 0) + count;
+    }
   }
+  for (const [sourcePath, count] of Object.entries(aggregate)) {
+    if (!changedSet.has(sourcePath)) continue;
+    const baselineCount = legacyBaseline[sourcePath] || 0;
+    if (count > baselineCount) {
+      gateFailures.push({
+        code: 'boyscout_warning_increase', check: 'gate-aggregate', file: sourcePath,
+        warnings: count, baseline: baselineCount,
+        detail: `gate warnings on ${sourcePath} rose to ${count} (baseline ${baselineCount})`,
+      });
+    }
+  }
+}
+
+/** Validate policy input; return the changedFiles Set (or null). */
+function validatePolicyInput(scenario, config, changedFiles) {
+  if (scenario !== 'pre-commit' && scenario !== 'pre-push') fail(`unknown scenario "${scenario}"`);
   if (!isPlainObject(config)) fail('gate policy requires config');
-  if (changedFiles !== undefined && typeof changedFiles === 'string') {
-    fail('changedFiles must be a collection of paths, not a string');
-  }
+  if (changedFiles !== undefined && typeof changedFiles === 'string') fail('changedFiles must be a collection of paths, not a string');
   if (changedFiles === undefined) {
     const hasBoyScout = Object.values(config.gates || {}).some((gate) => gate && gate.policy && gate.policy.boyScout);
     if (hasBoyScout) fail('Boy Scout policy requires changedFiles');
   }
-  const changedSet = changedFiles === undefined ? null : new Set(changedFiles);
+  return changedFiles === undefined ? null : new Set(changedFiles);
+}
+
+/** Evaluate one gate's policy; return status + policy + failures. */
+function evaluateOneGate(gateName, config, plan, results, baselines, changedSet) {
+  const gateConfig = config.gates && config.gates[gateName];
+  if (!gateConfig || !gateConfig.policy) fail(`unknown gate "${gateName}"`);
+  const policy = gateConfig.policy;
+  if (!['block', 'warn', 'report'].includes(policy.blocking)) fail(`gate "${gateName}" policy.blocking must be block|warn|report`);
+  const nodes = plan.nodes.filter((node) => node.gate === gateName);
+  const gateFailures = [];
+  let allNotApplicable = nodes.length > 0;
+  let legacyBaseline = null;
+  if (policy.boyScout) {
+    if (changedSet === null) fail(`gate "${gateName}" has boyScout but no changedFiles`);
+    const snapshot = baselines[gateName];
+    if (!snapshot) fail(`gate "${gateName}" has boyScout but no baseline snapshot`);
+    if (snapshot.kind === 'legacy') legacyBaseline = snapshot.files;
+    else if (snapshot.kind === 'per-check') legacyBaseline = null;
+    else fail(`gate "${gateName}" baseline snapshot has unknown kind`);
+  }
+  allNotApplicable = evaluateGateNodes(nodes, results, policy, gateName, baselines, changedSet, legacyBaseline, gateFailures);
+  if (policy.boyScout && legacyBaseline) collectLegacyBaselineFailures(nodes, results, changedSet, legacyBaseline, gateFailures);
+  let status = 'PASS';
+  if (gateFailures.length > 0) {
+    if (policy.blocking === 'block') status = 'FAIL';
+    else if (policy.blocking === 'warn') status = 'WARN';
+    else status = 'REPORT';
+  } else if (allNotApplicable) status = 'SKIP';
+  return { status, policy, gateFailures };
+}
+
+function evaluateGatePolicy(input = {}) {
+  const { scenario, plan, results = {}, config, changedFiles, baselines = {} } = input;
+  if (!isPlainObject(plan) || !Array.isArray(plan.nodes)) fail('evaluateGatePolicy needs a plan object');
+  if (scenario === 'all') return { scenario, gating: false, exitCode: 0, gates: {}, failures: [] };
+  const changedSet = validatePolicyInput(scenario, config, changedFiles);
 
   for (const node of plan.nodes) {
     if (!(node.key in results)) fail(`missing check result for "${node.key}"`);
@@ -211,92 +286,7 @@ function evaluateGatePolicy(input = {}) {
   const gateNames = [...new Set(plan.nodes.map((node) => node.gate).filter(Boolean))];
 
   for (const gateName of gateNames) {
-    const gateConfig = config.gates && config.gates[gateName];
-    if (!gateConfig || !gateConfig.policy) fail(`unknown gate "${gateName}"`);
-    const policy = gateConfig.policy;
-    if (!['block', 'warn', 'report'].includes(policy.blocking)) {
-      fail(`gate "${gateName}" policy.blocking must be block|warn|report`);
-    }
-    const nodes = plan.nodes.filter((node) => node.gate === gateName);
-    const gateFailures = [];
-    let allNotApplicable = nodes.length > 0;
-    let legacyBaseline = null;
-
-    if (policy.boyScout) {
-      if (changedSet === null) fail(`gate "${gateName}" has boyScout but no changedFiles`);
-      const snapshot = baselines[gateName];
-      if (!snapshot) fail(`gate "${gateName}" has boyScout but no baseline snapshot`);
-      if (snapshot.kind === 'legacy') legacyBaseline = snapshot.files;
-      else if (snapshot.kind === 'per-check') legacyBaseline = null;
-      else fail(`gate "${gateName}" baseline snapshot has unknown kind`);
-    }
-
-    for (const node of nodes) {
-      const result = results[node.key];
-      if (result.status !== 'not_applicable') allNotApplicable = false;
-
-      if (result.status === 'error' || result.status === 'tool_missing') {
-        gateFailures.push({ code: result.status, check: result.check, detail: result.detail });
-        continue;
-      }
-      if (result.status === 'not_applicable') continue;
-
-      if (result.errors > 0) {
-        gateFailures.push({
-          code: 'errors',
-          check: result.check,
-          detail: `check "${result.check}" reported ${result.errors} error(s)`,
-        });
-      }
-
-      if (policy.boyScout && !legacyBaseline && result.status !== 'error' && result.status !== 'tool_missing') {
-        collectBoyScoutFailures(result, gateName, baselines, changedSet, gateFailures);
-      }
-
-      for (const [thresholdCheck, threshold] of Object.entries(policy.thresholds || {})) {
-        if (thresholdCheck !== result.check) continue;
-        const outcome = evaluateThreshold(threshold, result, result.check);
-        if (outcome) {
-          gateFailures.push({ code: outcome.code, check: result.check, detail: outcome.detail });
-        }
-      }
-    }
-
-    if (policy.boyScout && legacyBaseline) {
-      // Legacy flat baseline is gate-aggregate: sum warnings of every check
-      // bound to this gate on changed files and compare per file.
-      const aggregate = {};
-      for (const node of nodes) {
-        const result = results[node.key];
-        if (['error', 'tool_missing', 'not_applicable'].includes(result.status)) continue;
-        for (const [sourcePath, count] of Object.entries(warningCountsByFile(result))) {
-          aggregate[sourcePath] = (aggregate[sourcePath] || 0) + count;
-        }
-      }
-      for (const [sourcePath, count] of Object.entries(aggregate)) {
-        if (!changedSet.has(sourcePath)) continue;
-        const baselineCount = legacyBaseline[sourcePath] || 0;
-        if (count > baselineCount) {
-          gateFailures.push({
-            code: 'boyscout_warning_increase',
-            check: 'gate-aggregate',
-            file: sourcePath,
-            warnings: count,
-            baseline: baselineCount,
-            detail: `gate warnings on ${sourcePath} rose to ${count} (baseline ${baselineCount})`,
-          });
-        }
-      }
-    }
-
-    let status = 'PASS';
-    if (gateFailures.length > 0) {
-      if (policy.blocking === 'block') status = 'FAIL';
-      else if (policy.blocking === 'warn') status = 'WARN';
-      else status = 'REPORT';
-    } else if (allNotApplicable) {
-      status = 'SKIP';
-    }
+    const { status, policy, gateFailures } = evaluateOneGate(gateName, config, plan, results, baselines, changedSet);
     gates[gateName] = { status, blocking: policy.blocking, failures: gateFailures };
     for (const failure of gateFailures) failures.push({ gate: gateName, ...failure });
     if (status === 'FAIL') failures.push({ gate: gateName, code: 'gate_blocked' });
