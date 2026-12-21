@@ -23,10 +23,6 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
-  "plugins/dsh/src/delphi-config.ts": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
   "plugins/dsh/src/delphi.test.ts": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
@@ -584,10 +580,6 @@
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/plugins/dsh/src/delphi-config-global-fallback.test.ts": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/dsh/src/delphi-config.ts": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },

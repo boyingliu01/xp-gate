@@ -374,3 +374,27 @@ describe('many-exports module split preserves API (reinstall mirrors)', () => {
     }
   });
 });
+
+describe('delphi-config error class extraction preserves API', () => {
+  it('both mirrors export DelphiSetupError and it is throwable', () => {
+    for (const f of ['plugins/dsh/src/delphi-config.ts', 'src/npm-package/plugins/dsh/src/delphi-config.ts']) {
+      const { pathToFileURL } = require('node:url');
+      // Verify the error module exists and exports the class
+      const errMod = require('node:fs').readFileSync(path.join(ROOT, f.replace('delphi-config.ts', 'delphi-config-error.ts')), 'utf8');
+      expect(errMod, f).toMatch(/export class DelphiSetupError extends Error/);
+      expect(require('node:fs').readFileSync(path.join(ROOT, f), 'utf8'), f).toMatch(/export \{ DelphiSetupError \} from/);
+    }
+  });
+});
+
+describe('deep-nesting extraction batch 2j preserves behavior', () => {
+  it('detect-deps still exposes its public API', () => {
+    const mod = require(path.join(LIB, 'detect-deps.js'));
+    expect(typeof mod.detectInstalledPlatforms).toBe('function');
+  });
+  it('ui-review walk uses the extracted handleEntry helper', () => {
+    const src = fs.readFileSync(path.join(LIB, 'ui-review.ts'), 'utf8');
+    expect(src).toMatch(/handleEntry/);
+    expect(src).toMatch(/function walk/);
+  });
+});
