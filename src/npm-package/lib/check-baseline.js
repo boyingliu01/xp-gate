@@ -14,6 +14,7 @@
  */
 
 const fs = require('node:fs');
+const { contextualError } = require('./io-error');
 
 class CheckBaselineError extends Error {
   constructor(message) {
@@ -64,8 +65,10 @@ function writeBaselineFile(file, baseline) {
     fail('baseline must be {version: 1, checks: {...}}');
   }
   const tmp = `${file}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, `${JSON.stringify(baseline, null, 2)}\n`);
-  fs.renameSync(tmp, file);
+  try {
+    fs.writeFileSync(tmp, `${JSON.stringify(baseline, null, 2)}\n`);
+    fs.renameSync(tmp, file);
+  } catch (err) { throw contextualError(`cannot write baseline ${file}`, err); }
   return baseline;
 }
 

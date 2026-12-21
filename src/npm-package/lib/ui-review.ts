@@ -1,4 +1,5 @@
 import { execSync } from 'child_process';
+import { contextualError } from './io-error.js';
 import { writeFileSync, readdirSync, statSync } from 'fs';
 import { join, relative, extname } from 'path';
 import { collectUiMatches, parseRenamedFile } from './ui-detector';
@@ -85,7 +86,9 @@ export function buildUiReviewResult(matchedFiles: string[], now: Date = new Date
 }
 
 export function writeUiReviewResult(result: UiReviewResult, repoRoot: string = process.cwd()): void {
-  writeFileSync(join(repoRoot, RESULT_FILE), JSON.stringify(result, null, 2) + '\n', 'utf8');
+  const target = join(repoRoot, RESULT_FILE);
+  try { writeFileSync(target, JSON.stringify(result, null, 2) + '\n', 'utf8'); }
+  catch (err) { throw contextualError(`cannot write ${target}`, err); }
 }
 
 function getCurrentCommit(): string {

@@ -22,6 +22,7 @@
 'use strict';
 
 const fs = require('fs');
+const { contextualError } = require('./io-error');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { SprintStateManager } = require('./sprint-state-manager');
@@ -298,7 +299,10 @@ function isRetroFile(name) {
 
 /** The newest `sprint-*` entry in the history directory, or null. */
 function newestHistoryEntry(historyDir) {
-  const entries = fs.readdirSync(historyDir).filter((f) => f.startsWith('sprint-')).sort().reverse();
+  let entries;
+  try { entries = fs.readdirSync(historyDir); }
+  catch (err) { throw contextualError(`cannot list history ${historyDir}`, err); }
+  entries = entries.filter((f) => f.startsWith('sprint-')).sort().reverse();
   return entries[0] || null;
 }
 

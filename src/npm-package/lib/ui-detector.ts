@@ -1,4 +1,5 @@
 import { spawnSync } from 'child_process';
+import { contextualError } from './io-error.js';
 import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 
@@ -61,7 +62,9 @@ function matchGlob(filePath: string, pattern: string): boolean {
 export function loadUiGateIgnore(repoRoot: string = process.cwd()): string[] {
   const ignorePath = join(repoRoot, '.ui-gate-ignore');
   if (!existsSync(ignorePath)) return [];
-  const content = readFileSync(ignorePath, 'utf8');
+  let content;
+  try { content = readFileSync(ignorePath, 'utf8'); }
+  catch (err) { throw contextualError(`cannot read ${ignorePath}`, err); }
   return content
     .split('\n')
     .map(line => line.trim())
@@ -210,21 +213,21 @@ function processOutput(input: string, repoRoot: string): void {
     .map(parseRenamedFile)
     .filter((f) => f.length > 0);
   const result = collectUiMatches(files, repoRoot);
-    
+
   console.log(JSON.stringify(result, null, 2));
   process.exit(result.isUiSprint ? 0 : 1);
 }
 
 function runCheckBranch(_repoRoot: string): void {
   const result = detectUiSprint('HEAD');
-    
+
   console.log(JSON.stringify(result, null, 2));
   process.exit(result.isUiSprint ? 0 : 1);
 }
 
 function runDefault(_repoRoot: string): void {
   const result = detectUiSprint();
-    
+
   console.log(JSON.stringify(result, null, 2));
   process.exit(result.isUiSprint ? 0 : 1);
 }

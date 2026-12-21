@@ -26,6 +26,7 @@
 'use strict';
 
 const fs = require('fs');
+const { contextualError } = require('./io-error');
 
 const SEVERITY_EXIT_UNREADABLE = 4;
 
@@ -42,7 +43,9 @@ function toKey(entry) {
 
 /** Read and validate the ledger. Throws when it cannot be used. */
 function readLedger(path) {
-  const raw = fs.readFileSync(path, 'utf8');
+  let raw;
+  try { raw = fs.readFileSync(path, 'utf8'); }
+  catch (err) { throw contextualError(`cannot read ledger ${path}`, err); }
   const parsed = JSON.parse(raw);
   const accepted = Array.isArray(parsed.accepted) ? parsed.accepted : [];
   return new Set(accepted.map(toKey).filter(Boolean));

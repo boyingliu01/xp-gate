@@ -27,6 +27,7 @@
 'use strict';
 
 const fs = require('fs');
+const { contextualError } = require('./io-error');
 const path = require('path');
 // Module reference, not a destructure. A load-time copy binds the function once,
 // so a later spy on the module property never reaches it -- which is exactly how
@@ -420,8 +421,11 @@ function diffTrees(root, canonical, mirror, options = {}) {
   const differing = [];
   for (const rel of canonicalFiles) {
     if (!mirrorSet.has(rel)) continue;
-    const a = fs.readFileSync(path.join(root, canonical, rel));
-    const b = fs.readFileSync(path.join(root, mirror, rel));
+    let a, b;
+    try {
+      a = fs.readFileSync(path.join(root, canonical, rel));
+      b = fs.readFileSync(path.join(root, mirror, rel));
+    } catch (err) { throw contextualError(`cannot compare ${rel}`, err); }
     if (!a.equals(b)) differing.push(rel);
   }
 
