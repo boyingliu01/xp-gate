@@ -19,6 +19,7 @@ import { archDependencyRules } from './arch/dependency';
 import { archInjectionRules } from './arch/injection';
 import { archVisibilityRules } from './arch/visibility';
 import { archDddRules } from './arch/ddd';
+import { csharpCastAuditRule } from './arch/csharp-cast-audit';
 
 // The individual rule objects are re-exported from `./exports` so that this
 // module stays a pure aggregator. Both halves are part of the module's public
@@ -42,7 +43,7 @@ const CLEAN_CODE_RULES: Rule[] = [
 const SOLID_RULES: Rule[] = [srpRule, ocpRule, lspRule, ispRule, dipRule];
 
 /** Architecture rules: package naming (#694) + dependency direction (#699). */
-const ARCH_RULES: Rule[] = archNamingRules.concat(archDependencyRules, archInjectionRules, archVisibilityRules, archDddRules);
+const ARCH_RULES: Rule[] = archNamingRules.concat(archDependencyRules, archInjectionRules, archVisibilityRules, archDddRules, [csharpCastAuditRule]);
 
 export function getAllPrincipleRules(): Rule[] {
   return [...CLEAN_CODE_RULES, ...SOLID_RULES, ...ARCH_RULES];

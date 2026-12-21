@@ -11699,3 +11699,26 @@ specification:
         - id: AC-994-04
           criteria: claimSprintOwner 合并写入 owner 字段且不丢失 CLI 字段；无 state 时为 no-op
           test_type: unit
+
+    # ============================================================
+    # REQ-802: C# explicit numeric cast audit (#802)
+    # ============================================================
+    - id: REQ-802
+      description: C# 显式数值强转零告警，新增静态强转审计（无符号→装不下的有符号、窄化截断、可为负→无符号）（#802）
+      priority: medium
+      acceptance_criteria:
+        - id: AC-802-01
+          criteria: 三条危险模式（uint→int、int→byte、int→uint）各报一条
+          test_type: unit
+        - id: AC-802-02
+          criteria: 放宽、同类型、checked、位掩码、常量均自动放行
+          test_type: unit
+        - id: AC-802-03
+          criteria: 参数声明、数组类型、泛型类型零误报
+          test_type: unit
+        - id: AC-802-04
+          criteria: 豁免注释必须带理由（无理由仍报、有理由放行）
+          test_type: unit
+        - id: AC-802-05
+          criteria: 多条违规报告不同行号
+          test_type: unit

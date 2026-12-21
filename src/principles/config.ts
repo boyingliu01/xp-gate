@@ -88,6 +88,7 @@ interface PrinciplesConfig {
       'domainFieldVisibility': RuleConfig;
       'domainPublicSetter': RuleConfig;
       'domainIdentifier': RuleConfig;
+      'csharpCastAudit': RuleConfig;
     };
   };
   output?: {
@@ -200,7 +201,9 @@ const DEFAULT_ARCH_RULES = {
   domainFieldVisibility: { enabled: true, severity: 'error' },
   domainPublicSetter: { enabled: true, severity: 'error' },
   // ARCH-11 R21 (#698): ERROR — Domain entity must declare an identifier.
-  domainIdentifier: { enabled: true, severity: 'error' }
+  domainIdentifier: { enabled: true, severity: 'error' },
+  // #802: C# explicit numeric cast audit — WARNING by design.
+  csharpCastAudit: { enabled: true, severity: 'warning' }
 } satisfies PrinciplesConfig['rules']['arch'];
 
 /**

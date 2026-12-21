@@ -24,3 +24,4 @@ export { ispRule } from './solid/isp';
 export { dipRule } from './solid/dip';
 export { archNamingRules } from './arch/naming';
 export { archDependencyRules } from './arch/dependency';
+export { csharpCastAuditRule } from './arch/csharp-cast-audit';
