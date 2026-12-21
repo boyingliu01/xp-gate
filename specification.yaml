@@ -11742,3 +11742,33 @@ specification:
         - id: AC-978-04
           criteria: 存在证据时展示 verdict/consensus/commit/branch；无证据时明确标注未评审
           test_type: unit
+
+    # ============================================================
+    # REQ-1092/1093: Gate 13 TS subdir discovery + Gate 6 PowerShell arm
+    # ============================================================
+    - id: REQ-1092
+      description: Gate 13 TypeScript compiler_check_command 只认仓库根 tsconfig，monorepo 子目录恒 SKIP（#1092）
+      priority: high
+      acceptance_criteria:
+        - id: AC-1092-01
+          criteria: 仓库根无 tsconfig 但子目录有（maxdepth 2）时，compiler_check_command 返回在子目录执行 tsc 的命令
+          test_type: unit
+        - id: AC-1092-02
+          criteria: 仓库根有 tsconfig 时行为不变（命令不含 cd）
+          test_type: unit
+        - id: AC-1092-03
+          criteria: 无任何 tsconfig 时返回空（SKIP，不发明命令）
+          test_type: unit
+    - id: REQ-1093
+      description: Gate 6 无 PowerShell 架构臂，architecture.yaml 的 powershell.layers 未被强制（#1093）
+      priority: high
+      acceptance_criteria:
+        - id: AC-1093-01
+          criteria: 发现约定路径 tools/Test-PowerShellArchitecture.ps1 的架构检查器
+          test_type: unit
+        - id: AC-1093-02
+          criteria: 无检查器时返回空（诚实 SKIP，非通过）
+          test_type: unit
+        - id: AC-1093-03
+          criteria: architecture.yaml 中 powershell.checker 配置键覆盖约定路径
+          test_type: unit
