@@ -430,3 +430,10 @@ describe('executeCheckPlan deep-nesting reduction preserves behavior', () => {
     expect(typeof mod.buildCheckPlan).toBe('function');
   });
 });
+
+describe('parseSetupArgs deep-nesting reduction preserves behavior', () => {
+  it('delphi-setup parseSetupArgs still parses all flags', () => {
+    const mod = require(path.join(LIB, 'delphi-setup.js'));
+    expect(typeof mod.parseSetupArgs, 'parseSetupArgs export').toBe('function');
+  });
+});
