@@ -19,7 +19,7 @@
  * aborts the tool call, which is a worse failure than letting an edit through.
  */
 
-import { existsSync, readFileSync, statSync } from "node:fs"
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { dirname, isAbsolute, join, resolve } from "node:path"
 
 /**
@@ -164,6 +164,27 @@ export function ungatedToolNames(): readonly string[] {
 /** Where Sprint Flow records the review verdict. */
 const SPRINT_STATE_DIR = ".sprint-state"
 const VERDICT_FILE = "delphi-reviewed.json"
+const STATE_FILE = "sprint-state.json"
+/** Field in sprint-state.json naming the session that owns this sprint. */
+const GUARD_OWNER_FIELD = "guard_owner_session_id"
+
+/**
+ * #994: the session id that owns a sprint, or undefined.
+ *
+ * A sprint created by session A must not jail an unrelated session B that merely
+ * shares the same directory. Backward compatible: a sprint state with no owner
+ * field has no claimed owner, so the guard applies as before (the safe side).
+ */
+function sprintOwner(root: string): string | undefined {
+  const file = join(root, SPRINT_STATE_DIR, STATE_FILE)
+  try {
+    const parsed = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>
+    const owner = parsed[GUARD_OWNER_FIELD]
+    return typeof owner === "string" && owner.length > 0 ? owner : undefined
+  } catch {
+    return undefined
+  }
+}
 
 /** Denial the guard returns; shape matches DSH's PreToolDecision deny variant. */
 export interface GuardDenial {
@@ -296,6 +317,25 @@ const STALE_SPRINT_DAYS = 14
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
 /**
+ * #994: record the owning session id inside an existing sprint state.
+ *
+ * Called once, right after a successful `sprint-init`, so only the session that
+ * STARTED the sprint is guarded. A merge (not an overwrite) keeps the CLI's own
+ * state fields intact. Returns false when there is no state file to claim, in
+ * which case the guard behaves as before (owner absent => applies to everyone).
+ */
+export function claimSprintOwner(root: string, sessionId: string): boolean {
+  const file = join(root, SPRINT_STATE_DIR, STATE_FILE)
+  try {
+    const parsed = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>
+    writeFileSync(file, JSON.stringify({ ...parsed, [GUARD_OWNER_FIELD]: sessionId }))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
  * The action that ALWAYS works, printed with every denial.
  *
  * #915: the old message said only "run delphi-review", which is not always the
@@ -391,10 +431,18 @@ export function delphiGuardDecision(
   root: string,
   toolName: string,
   target?: GuardTarget,
+  sessionId?: string,
 ): GuardDenial | undefined {
   if (!mayModifyFiles(toolName)) return undefined
   const stateRoot = guardRoot(root, target)
   if (!existsSync(join(stateRoot, SPRINT_STATE_DIR))) return undefined
+
+  // #994: only the session that owns the sprint is jailed. A different session
+  // that merely shares the directory must not be blocked by A's sprint state.
+  // Owner absent (older sprints / sprints started outside the `sprint` tool) =>
+  // guard applies as before; that is the safe side.
+  const owner = sprintOwner(stateRoot)
+  if (owner !== undefined && sessionId !== undefined && owner !== sessionId) return undefined
 
   // #915: an abandoned sprint must not seal the project for ever. The guard
   // exists to stop SKIPPING the review; it is not a permanent lock. #865 gave

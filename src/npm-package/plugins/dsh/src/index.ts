@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises"
 import { createRequire } from "node:module"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { defineTool } from "@deepseek-ai/dsh-tools"
@@ -28,7 +28,7 @@ import { buildEvidence } from "./evidence.js"
 import { resolveEvidenceDir } from "./evidence-target.js"
 import type { EvidenceFinding } from "./evidence.js"
 import { readGitContext } from "./git-context.js"
-import { delphiGuardDecision, isCheckablePath, isEditTool } from "./hooks.js"
+import { claimSprintOwner, delphiGuardDecision, isCheckablePath, isEditTool } from "./hooks.js"
 import { PHASE_STATUSES, SPRINT_SUBCOMMANDS, buildSprintCommand } from "./sprint.js"
 import { createSkillProvider } from "./skill-provider.js"
 import type { ApiKeyResolver } from "./credentials.js"
@@ -530,9 +530,27 @@ function sprintTool(shell: Context["shell"], dialect: ShellDialect) {
       // #914 start-failure path is about the gate tools, and re-deriving a
       // sprint command under another dialect would need its own design.
       const command = buildSprintCommand(args.subcommand, args, dialect)
-      return runXpGate(shell, exec.signal, command, cwd, DEFAULT_TIMEOUT_MS)
+      const output = await runXpGate(shell, exec.signal, command, cwd, DEFAULT_TIMEOUT_MS)
+      claimSprintOwnerAfterInit(args.subcommand, args.dir, cwd, exec.agent?.id)
+      return output
     },
   })
+}
+
+/**
+ * #994: after a successful sprint-init, record THIS session as the sprint's owner
+ * so the guard only jails this session — an unrelated session sharing the directory
+ * must not be blocked. Best-effort: no state file => guard keeps owner-absent behaviour.
+ */
+function claimSprintOwnerAfterInit(
+  subcommand: string,
+  dir: string | undefined,
+  cwd: string,
+  sessionId: string | symbol | number | undefined,
+): void {
+  if (subcommand !== "sprint-init" || sessionId === undefined) return
+  const stateDir = dir ? resolve(cwd, dir) : cwd
+  claimSprintOwner(stateDir, String(sessionId))
 }
 
 /** Plugin configuration. */
@@ -693,8 +711,9 @@ function registerHooks(
       // session cwd alone let one sprint block another (and let one APPROVED verdict
       // authorise writes anywhere). See guardRoot in hooks.ts.
       const target = { path: writtenPath(exec.arguments) }
+      const sessionId = exec.agent?.id
       // Deny before dispatch so the edit never reaches the filesystem.
-      return delphiGuardDecision(cwd, exec.name, target) ?? next()
+      return delphiGuardDecision(cwd, exec.name, target, sessionId === undefined ? undefined : String(sessionId)) ?? next()
     })
   }
   if (cfg.principlesCheck !== "off") {
