@@ -80,6 +80,80 @@ function resolveScenarioGate(gateRunner, checkId) {
   return null;
 }
 
+/** Set scenario-gate env (selectors, scope, shared results, findings file); return saved values. */
+function selectScenarioGateEnv(checkId, mode, options, sharedResultEnv) {
+  const saved = {};
+  saved.coverageOpt = process.env.XP_GATE_GATE5_COVERAGE;
+  if (checkId === 'tests' && options && options.coverage === true) process.env.XP_GATE_GATE5_COVERAGE = '1';
+  else delete process.env.XP_GATE_GATE5_COVERAGE;
+  saved.name = sharedResultEnv && sharedResultEnv.name ? sharedResultEnv.name : null;
+  saved.prev = saved.name ? process.env[saved.name] : undefined;
+  if (saved.name) process.env[saved.name] = sharedResultEnv.file;
+  saved.sharedMap = process.env.XP_GATE_SHARED_RESULTS;
+  if (sharedResultEnv && sharedResultEnv.map && Object.keys(sharedResultEnv.map).length > 0) {
+    process.env.XP_GATE_SHARED_RESULTS = JSON.stringify(sharedResultEnv.map);
+  } else {
+    delete process.env.XP_GATE_SHARED_RESULTS;
+  }
+  saved.gateScope = process.env.GATE_SCOPE;
+  process.env.GATE_SCOPE = mode === 'full' ? 'all' : 'diff';
+  saved.selector = process.env.XP_GATE_GATE1_CHECK;
+  if (checkId === 'eslint' || checkId === 'tsc') process.env.XP_GATE_GATE1_CHECK = checkId;
+  else delete process.env.XP_GATE_GATE1_CHECK;
+  saved.g5Selector = process.env.XP_GATE_GATE5_CHECK;
+  if (checkId === 'tests' || checkId === 'coverage') process.env.XP_GATE_GATE5_CHECK = checkId;
+  else delete process.env.XP_GATE_GATE5_CHECK;
+  saved.findings = process.env.XP_GATE_FINDINGS_FILE;
+  saved.findingsFile = path.join(os.tmpdir(), `xp-gate-findings-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
+  process.env.XP_GATE_FINDINGS_FILE = saved.findingsFile;
+  return saved;
+}
+
+/** Restore scenario-gate env saved by selectScenarioGateEnv. */
+function restoreScenarioGateEnv(saved, findingsFile) {
+  if (saved.selector === undefined) delete process.env.XP_GATE_GATE1_CHECK;
+  else process.env.XP_GATE_GATE1_CHECK = saved.selector;
+  if (saved.g5Selector === undefined) delete process.env.XP_GATE_GATE5_CHECK;
+  else process.env.XP_GATE_GATE5_CHECK = saved.g5Selector;
+  if (saved.findings === undefined) delete process.env.XP_GATE_FINDINGS_FILE;
+  else process.env.XP_GATE_FINDINGS_FILE = saved.findings;
+  if (saved.sharedMap === undefined) delete process.env.XP_GATE_SHARED_RESULTS;
+  else process.env.XP_GATE_SHARED_RESULTS = saved.sharedMap;
+  if (saved.gateScope === undefined) delete process.env.GATE_SCOPE;
+  else process.env.GATE_SCOPE = saved.gateScope;
+  if (saved.coverageOpt === undefined) delete process.env.XP_GATE_GATE5_COVERAGE;
+  else process.env.XP_GATE_GATE5_COVERAGE = saved.coverageOpt;
+  try { fs.unlinkSync(findingsFile); } catch { /* absent is fine */ }
+  if (saved.name) {
+    if (saved.prev === undefined) delete process.env[saved.name];
+    else process.env[saved.name] = saved.prev;
+  }
+}
+
+/** Run one scenario gate: pre-push hook for push-only gates, else the normal runner. */
+function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
+  if (gate.prePushOnly) {
+    // Push-only gates have no subcommand; the pre-push hook runs the selected gate
+    // when XP_GATE_PREPUSH_GATE is set. Give it a real ref line (empty stdin makes
+    // context-bound gates stand down as a false clean — review CI-02).
+    const { spawnSync, execFileSync } = require('node:child_process');
+    const hook = path.join(pathArg, 'githooks', 'pre-push');
+    const branch = (() => { try { return execFileSync('git', ['branch', '--show-current'], { cwd: pathArg, encoding: 'utf8' }).trim() || 'sprint'; } catch { return 'sprint'; } })();
+    const headSha = (() => { try { return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: pathArg, encoding: 'utf8' }).trim(); } catch { return ''; } })();
+    const refLine = headSha ? `refs/heads/${branch} ${headSha} refs/heads/${branch} ${'0'.repeat(40)}
+` : '';
+    const e = { ...process.env, XP_GATE_PREPUSH_GATE: String(gate.id) };
+    delete e.XP_STAGED_ACM;
+    delete e.XP_GATE_STAGED_A; delete e.XP_GATE_STAGED_D; delete e.XP_GATE_STAGED_M;
+    const ret = spawnSync('bash', [hook], { cwd: pathArg, stdio: 'inherit', env: e, input: refLine });
+    return ret.status === null ? 2 : ret.status;
+  }
+  const inv = gateRunner.describeGateInvocation(gate.id);
+  return inv && inv.needsHookContext
+    ? gateRunner.runBashGate(gate.id, t)
+    : gateRunner.runGate(gate.id, t, opts || {});
+}
+
 async function runScenario(scenario, target) {
   const { runGateAsCheck } = require('./check-runner.js');
   const gateRunner = require('./gate-runner.js');
@@ -193,101 +267,18 @@ async function runScenario(scenario, target) {
       if (!gate) {
         return { check: checkId, mode, status: 'error', errors: 0, warnings: 0, findings: [], duration_ms: 0, detail: `no gate for check ${checkId}` };
       }
-      // consumes options (e.g. coverage -> tests {coverage:true}) must reach the
-      // gate body, otherwise the coverage arm has no report to read (review CI-01).
-      const previousCoverageOpt = process.env.XP_GATE_GATE5_COVERAGE;
-      if (checkId === 'tests' && options && options.coverage === true) process.env.XP_GATE_GATE5_COVERAGE = '1';
-      else delete process.env.XP_GATE_GATE5_COVERAGE;
-      const previous = sharedResultEnv && sharedResultEnv.name ? process.env[sharedResultEnv.name] : undefined;
-      if (sharedResultEnv && sharedResultEnv.name) process.env[sharedResultEnv.name] = sharedResultEnv.file;
-      // Generic shared-result map for every declared dependency (not only tsc).
-      const previousSharedMap = process.env.XP_GATE_SHARED_RESULTS;
-      if (sharedResultEnv && sharedResultEnv.map && Object.keys(sharedResultEnv.map).length > 0) {
-        process.env.XP_GATE_SHARED_RESULTS = JSON.stringify(sharedResultEnv.map);
-      } else {
-        delete process.env.XP_GATE_SHARED_RESULTS;
-      }
-      // Scenario mode must reach hook-context gate bodies too: GATE_SCOPE is the
-      // documented env of the bash gates (buildPreamble sets it), so export it
-      // for incremental/full calls instead of dropping the mode (FIX FC-05).
-      const previousGateScope = process.env.GATE_SCOPE;
-      process.env.GATE_SCOPE = mode === 'full' ? 'all' : 'diff';
-      // Tool-level selector: gate-1 packs eslint + tsc; a scenario entry names
-      // one of them, so the gate runs only that sub-check for this call.
-      const previousSelector = process.env.XP_GATE_GATE1_CHECK;
-      if (checkId === 'eslint' || checkId === 'tsc') process.env.XP_GATE_GATE1_CHECK = checkId;
-      else delete process.env.XP_GATE_GATE1_CHECK;
-      // gate-5 packs tests + coverage; a scenario entry names one of them.
-      const previousG5Selector = process.env.XP_GATE_GATE5_CHECK;
-      if (checkId === 'tests' || checkId === 'coverage') process.env.XP_GATE_GATE5_CHECK = checkId;
-      else delete process.env.XP_GATE_GATE5_CHECK;
-      // Gate may export real file-level findings to this file (e.g. eslint JSON);
-      // the adapter reads it so Boy Scout compares real changed-file warnings.
-      const findingsFile = path.join(os.tmpdir(), `xp-gate-findings-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
-      const previousFindings = process.env.XP_GATE_FINDINGS_FILE;
-      process.env.XP_GATE_FINDINGS_FILE = findingsFile;
+      const ctx = selectScenarioGateEnv(checkId, mode, options, sharedResultEnv);
+      const findingsFile = ctx.findingsFile;
       try {
         return await runGateAsCheck({
           check: checkId,
           mode,
           target: pathArg,
           findingsFile,
-          run: (t, opts) => {
-            if (gate.prePushOnly) {
-              // Push-only gates have no standalone subcommand; their body is the
-              // pre-push hook, which runs one selected gate when
-              // XP_GATE_PREPUSH_GATE is set (three-layer model scenario runner).
-              const { spawnSync } = require('node:child_process');
-              const hook = path.join(pathArg, 'githooks', 'pre-push');
-              // Give the hook a real ref line: with empty stdin PUSHED_FILES stays
-              // empty and context-bound gates stand down (exit 0), which the
-              // adapter would read as clean (review CI-02). A new-branch line
-              // (remote sha zero) makes the hook compare HEAD against the base
-              // branch, the same set a real push of this branch computes.
-              const { execFileSync } = require('node:child_process');
-              const headSha = (() => {
-                try { return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: pathArg, encoding: 'utf8' }).trim(); } catch { return ''; }
-              })();
-              const refLine = headSha
-                ? `refs/heads/${(() => { try { return execFileSync('git', ['branch', '--show-current'], { cwd: pathArg, encoding: 'utf8' }).trim() || 'sprint'; } catch { return 'sprint'; } })()} ${headSha} refs/heads/${(() => { try { return execFileSync('git', ['branch', '--show-current'], { cwd: pathArg, encoding: 'utf8' }).trim() || 'sprint'; } catch { return 'sprint'; } })()} ${'0'.repeat(40)}\n`
-                : '';
-              const ret = spawnSync('bash', [hook], {
-                cwd: pathArg,
-                stdio: 'inherit',
-                env: (() => {
-                  const e = { ...process.env, XP_GATE_PREPUSH_GATE: String(gate.id) };
-                  delete e.XP_STAGED_ACM;
-                  delete e.XP_GATE_STAGED_A; delete e.XP_GATE_STAGED_D; delete e.XP_GATE_STAGED_M;
-                  return e;
-                })(),
-                input: refLine,
-              });
-              return ret.status === null ? 2 : ret.status;
-            }
-            const inv = gateRunner.describeGateInvocation(gate.id);
-            return inv && inv.needsHookContext
-              ? gateRunner.runBashGate(gate.id, t)
-              : gateRunner.runGate(gate.id, t, opts || {});
-          },
+          run: (t, opts) => runScenarioGate(gate, gateRunner, pathArg, t, opts),
         });
       } finally {
-        if (previousSelector === undefined) delete process.env.XP_GATE_GATE1_CHECK;
-        else process.env.XP_GATE_GATE1_CHECK = previousSelector;
-        if (previousG5Selector === undefined) delete process.env.XP_GATE_GATE5_CHECK;
-        else process.env.XP_GATE_GATE5_CHECK = previousG5Selector;
-        if (previousFindings === undefined) delete process.env.XP_GATE_FINDINGS_FILE;
-        else process.env.XP_GATE_FINDINGS_FILE = previousFindings;
-        if (previousSharedMap === undefined) delete process.env.XP_GATE_SHARED_RESULTS;
-        else process.env.XP_GATE_SHARED_RESULTS = previousSharedMap;
-        if (previousGateScope === undefined) delete process.env.GATE_SCOPE;
-        else process.env.GATE_SCOPE = previousGateScope;
-        if (previousCoverageOpt === undefined) delete process.env.XP_GATE_GATE5_COVERAGE;
-        else process.env.XP_GATE_GATE5_COVERAGE = previousCoverageOpt;
-        try { fs.unlinkSync(findingsFile); } catch { /* absent is fine */ }
-        if (sharedResultEnv) {
-          if (previous === undefined) delete process.env[sharedResultEnv.name];
-          else process.env[sharedResultEnv.name] = previous;
-        }
+        restoreScenarioGateEnv(ctx, findingsFile);
       }
     },
   });
