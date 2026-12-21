@@ -40,6 +40,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { contextualError } from './lib/io-error.mjs';
 
 import { effectivePath } from './lib/proc.mjs';
 import { listFiles } from './lib/util.mjs';
@@ -82,12 +83,12 @@ const ENV = { ...process.env, PATH: effectivePath() };
  * rather than a constant so the tool and the verdict cannot disagree.
  */
 function lizardCsv(files) {
-  const r = spawnSync('lizard', ['--csv', '-l', 'javascript', '-C', String(CCN_THRESHOLD), ...files], {
-    encoding: 'utf8',
-    env: ENV,
-    timeout: 120000,
-    maxBuffer: 32 * 1024 * 1024,
-  });
+  let r;
+  try {
+    r = spawnSync('lizard', ['--csv', '-l', 'javascript', '-C', String(CCN_THRESHOLD), ...files], {
+      encoding: 'utf8', env: ENV, timeout: 120000, maxBuffer: 32 * 1024 * 1024,
+    });
+  } catch (err) { return { error: contextualError('cannot run lizard', err).message }; }
   const failure = describeSpawnFailure(r);
   return failure ? { error: failure } : { csv: String(r.stdout || '') };
 }
@@ -112,7 +113,9 @@ function firstLine(text) {
 function syntaxErrors(files) {
   const out = [];
   for (const file of files) {
-    const r = spawnSync(process.execPath, ['--check', file], { encoding: 'utf8', env: ENV, timeout: 30000 });
+    let r;
+    try { r = spawnSync(process.execPath, ['--check', file], { encoding: 'utf8', env: ENV, timeout: 30000 }); }
+    catch (err) { out.push({ file: path.relative(root, file), error: contextualError('cannot check syntax', err).message }); continue; }
     if (r.status !== 0) {
       out.push({ file: path.relative(root, file), error: String(r.stderr || '').split(/\r?\n/).find(Boolean) || 'parse error' });
     }

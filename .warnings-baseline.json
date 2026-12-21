@@ -583,23 +583,7 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/coverage.mjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/hp-gate.mjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/lib/pluginload.mjs": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/lib/probes.mjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/mutation.mjs": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
@@ -633,22 +617,6 @@
   },
   "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/tests/source-checkout.test.mjs": {
     "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/coverage.mjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/hp-gate.mjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/lib/probes.mjs": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/mutation.mjs": {
-    "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/tests/agents.test.mjs": {
@@ -691,23 +659,7 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/coverage.mjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/hp-gate.mjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/lib/pluginload.mjs": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/lib/probes.mjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/mutation.mjs": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },

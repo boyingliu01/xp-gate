@@ -26,6 +26,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { contextualError } from './lib/io-error.mjs';
 
 import { parseFailCount } from './lib/testreport.mjs';
 import { MUTATIONS } from './lib/mutations.mjs';
@@ -44,14 +45,15 @@ function runSuite() {
   // Node's test runner expands a glob on Windows but NOT on Linux -- CI caught
   // this as "Could not find '.../tests/*.test.mjs'". Listing the files removes
   // the dependency on who does the expanding.
-  const files = fs.readdirSync(path.join(root, 'tests'))
-    .filter((f) => f.endsWith('.test.mjs'))
-    .map((f) => path.join('tests', f));
-  const r = spawnSync(process.execPath, ['--test', ...files], {
-    cwd: root,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  });
+  let files, r;
+  try {
+    files = fs.readdirSync(path.join(root, 'tests'))
+      .filter((f) => f.endsWith('.test.mjs'))
+      .map((f) => path.join('tests', f));
+    r = spawnSync(process.execPath, ['--test', ...files], {
+      cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
+    });
+  } catch (err) { throw contextualError('cannot run test suite', err); }
   const out = `${r.stdout || ''}${r.stderr || ''}`;
   // -1 signals "could not read a count" (see lib/testreport.mjs). Treating that
   // as 0 would report a crashed runner as a surviving mutation; treating it as
