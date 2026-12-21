@@ -152,28 +152,23 @@ function validateConsumes(consumes, id, catalog) {
   }
 }
 
-function validateCheckCatalog(catalog) {
-  if (!isPlainObject(catalog)) fail('check catalogue must be an object');
-  for (const [id, meta] of Object.entries(catalog)) {
-    if (!isPlainObject(meta)) fail(`check "${id}": catalogue entry must be an object`);
-    for (const key of Object.keys(meta)) {
-      if (!CHECK_CATALOG_KEYS.includes(key)) fail(`check "${id}": unknown field "${key}"`);
-    }
-    if (!Array.isArray(meta.modes)) fail(`check "${id}": modes must be an array`);
-    for (const mode of meta.modes) {
-      if (!CHECK_MODES.includes(mode)) fail(`check "${id}": unknown mode "${mode}"`);
-    }
-    for (const required of CHECK_MODES) {
-      if (!meta.modes.includes(required)) {
-        fail(`check "${id}": must implement both incremental and full (missing "${required}")`);
-      }
-    }
-    if ('description' in meta && typeof meta.description !== 'string') {
-      fail(`check "${id}": description must be a string`);
-    }
-    if ('consumes' in meta) validateConsumes(meta.consumes, id, catalog);
+/** Validate one catalogue entry's shape, modes and consumes. */
+function validateCatalogEntry(id, meta, catalog) {
+  if (!isPlainObject(meta)) fail(`check "${id}": catalogue entry must be an object`);
+  for (const key of Object.keys(meta)) {
+    if (!CHECK_CATALOG_KEYS.includes(key)) fail(`check "${id}": unknown field "${key}"`);
   }
+  if (!Array.isArray(meta.modes)) fail(`check "${id}": modes must be an array`);
+  for (const mode of meta.modes) if (!CHECK_MODES.includes(mode)) fail(`check "${id}": unknown mode "${mode}"`);
+  for (const required of CHECK_MODES) {
+    if (!meta.modes.includes(required)) fail(`check "${id}": must implement both incremental and full (missing "${required}")`);
+  }
+  if ('description' in meta && typeof meta.description !== 'string') fail(`check "${id}": description must be a string`);
+  if ('consumes' in meta) validateConsumes(meta.consumes, id, catalog);
+}
 
+/** Build the dependency edges and track option-variant consumers. */
+function buildCatalogEdges(catalog) {
   const edges = new Map();
   const optionSeen = new Map();
   for (const [id, meta] of Object.entries(catalog)) {
@@ -199,6 +194,15 @@ function validateCheckCatalog(catalog) {
       edges.set(from, list);
     }
   }
+
+  return { edges, optionSeen };
+}
+
+function validateCheckCatalog(catalog) {
+  if (!isPlainObject(catalog)) fail('check catalogue must be an object');
+  for (const [id, meta] of Object.entries(catalog)) validateCatalogEntry(id, meta, catalog);
+
+  const { edges, optionSeen } = buildCatalogEdges(catalog);
 
   for (const [targetKey, seen] of optionSeen) {
     if (seen.size > 1) {

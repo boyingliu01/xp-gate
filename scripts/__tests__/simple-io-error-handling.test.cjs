@@ -480,3 +480,19 @@ describe('long-function extraction batch 2r preserves behavior', () => {
     expect(s.topFailures).toEqual([{ reason: 'x', count: 1 }]);
   });
 });
+
+describe('long-function extraction batch 2s preserves behavior', () => {
+  it('check-catalog still exports validation API', () => {
+    const mod = require(path.join(LIB, 'check-catalog.js'));
+    expect(typeof mod.validateCheckCatalog).toBe('function');
+  });
+  it('validateCheckCatalog still validates a good catalog', () => {
+    const { validateCheckCatalog } = require(path.join(LIB, 'check-catalog.js'));
+    const good = { a: { modes: ['incremental', 'full'] } };
+    expect(validateCheckCatalog(good)).toBe(good);
+  });
+  it('generate-mirrors still exports main', () => {
+    const gm = require(path.join(ROOT, 'src', 'npm-package', 'scripts', 'generate-mirrors.cjs'));
+    expect(typeof gm.main).toBe('function');
+  });
+});
