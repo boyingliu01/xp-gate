@@ -513,3 +513,22 @@ describe('long-function extraction batch 2t preserves behavior', () => {
     expect(typeof validateCheckConfig).toBe('function');
   });
 });
+
+describe('long-function extraction batch 2u preserves behavior', () => {
+  it('check-runner still exports runGateAsCheck', async () => {
+    const { pathToFileURL } = require('node:url');
+    const mod = await import(pathToFileURL(path.join(LIB, 'check-runner.js')).href);
+    expect(typeof mod.runGateAsCheck).toBe('function');
+  });
+  it('mkResult-backed runGateAsCheck returns consistent result shape', async () => {
+    const { pathToFileURL } = require('node:url');
+    const { runGateAsCheck } = await import(pathToFileURL(path.join(LIB, 'check-runner.js')).href);
+    const r = await runGateAsCheck({ check: 'x', mode: 'full', target: '.', run: async () => 0 });
+    expect(r.status).toBe('clean');
+    expect(r.check).toBe('x');
+    expect(r.errors).toBe(0);
+    expect(r.warnings).toBe(0);
+    expect(Array.isArray(r.findings)).toBe(true);
+    expect(typeof r.duration_ms).toBe('number');
+  });
+});
