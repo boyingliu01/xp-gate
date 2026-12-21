@@ -242,6 +242,33 @@ function assertNonNegativeInteger(value, label) {
  * are never a pass. Findings counts must match the listed findings so a gate
  * cannot judge a summary that disagrees with the evidence.
  */
+/** Validate the findings array and count severities. */
+function validateFindings(findings) {
+  let errorCount = 0;
+  let warningCount = 0;
+  for (const [index, finding] of findings.entries()) {
+    const label = `check result: findings[${index}]`;
+    if (!isPlainObject(finding)) failResult(`${label} must be an object`);
+    for (const key of Object.keys(finding)) {
+      if (!FINDING_KEYS.includes(key)) failResult(`${label}: unknown field "${key}"`);
+    }
+    if (typeof finding.file !== 'string' || !finding.file) failResult(`${label}.file must be a non-empty string`);
+    if (finding.severity !== 'error' && finding.severity !== 'warning') {
+      failResult(`${label}.severity must be error or warning`);
+    }
+    if (typeof finding.message !== 'string') failResult(`${label}.message must be a string`);
+    for (const key of ['line', 'column']) {
+      if (key in finding && (!Number.isInteger(finding[key]) || finding[key] < 1)) {
+        failResult(`${label}.${key} must be a positive integer`);
+      }
+    }
+    if ('rule' in finding && typeof finding.rule !== 'string') failResult(`${label}.rule must be a string`);
+    if (finding.severity === 'error') errorCount += 1;
+    else warningCount += 1;
+  }
+  return { errorCount, warningCount };
+}
+
 function validateCheckResult(result, options = {}) {
   if (!isPlainObject(result)) failResult('check result must be an object');
   for (const key of Object.keys(result)) {
@@ -264,28 +291,7 @@ function validateCheckResult(result, options = {}) {
   assertNonNegativeInteger(result.errors, 'check result: errors');
   assertNonNegativeInteger(result.warnings, 'check result: warnings');
   if (!Array.isArray(result.findings)) failResult('check result: findings must be an array');
-  let errorCount = 0;
-  let warningCount = 0;
-  for (const [index, finding] of result.findings.entries()) {
-    const label = `check result: findings[${index}]`;
-    if (!isPlainObject(finding)) failResult(`${label} must be an object`);
-    for (const key of Object.keys(finding)) {
-      if (!FINDING_KEYS.includes(key)) failResult(`${label}: unknown field "${key}"`);
-    }
-    if (typeof finding.file !== 'string' || !finding.file) failResult(`${label}.file must be a non-empty string`);
-    if (finding.severity !== 'error' && finding.severity !== 'warning') {
-      failResult(`${label}.severity must be error or warning`);
-    }
-    if (typeof finding.message !== 'string') failResult(`${label}.message must be a string`);
-    for (const key of ['line', 'column']) {
-      if (key in finding && (!Number.isInteger(finding[key]) || finding[key] < 1)) {
-        failResult(`${label}.${key} must be a positive integer`);
-      }
-    }
-    if ('rule' in finding && typeof finding.rule !== 'string') failResult(`${label}.rule must be a string`);
-    if (finding.severity === 'error') errorCount += 1;
-    else warningCount += 1;
-  }
+  const { errorCount, warningCount } = validateFindings(result.findings);
   if (result.errors !== errorCount) failResult('check result: errors does not match error findings');
   if (result.warnings !== warningCount) failResult('check result: warnings does not match warning findings');
   if (result.status === 'clean' && errorCount + warningCount > 0) {

@@ -262,3 +262,28 @@ describe('long-function extraction batch 2b preserves behavior', () => {
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
 });
+
+describe('long-function extraction batch 2c preserves behavior', () => {
+  it('refactored modules still export their public functions', () => {
+    const checks = [
+      ['check-catalog.js', ['validateCheckResult']],
+      ['detect-deps.js', ['resolveWindowsBashCandidates']],
+    ];
+    for (const [f, exports] of checks) {
+      const mod = require(path.join(LIB, f));
+      for (const name of exports) expect(typeof mod[name], `${f}.${name}`).toBe('function');
+    }
+  });
+  it('pluginLoadVerdict behaves identically across 3 mirrors', async () => {
+    const { pathToFileURL } = require('node:url');
+    const plats = ['claude-code', 'dsh', 'opencode'];
+    for (const p of plats) {
+      const f = path.join(ROOT, 'src', 'npm-package', 'plugins', p, 'skills', 'reinstall-xp-gate', 'scripts', 'lib', 'pluginload.mjs');
+      const mod = await import(pathToFileURL(f).href);
+      expect(mod.pluginLoadVerdict({ startedAt: 0, pluginMtime: 0, hmrEnabled: false }).verdict).toBe('unknown');
+      expect(mod.pluginLoadVerdict({ startedAt: 200, pluginMtime: 100, hmrEnabled: false }).verdict).toBe('loaded');
+      expect(mod.pluginLoadVerdict({ startedAt: 100, pluginMtime: 200, hmrEnabled: true }).verdict).toBe('hot-swappable');
+      expect(mod.pluginLoadVerdict({ startedAt: 100, pluginMtime: 200, hmrEnabled: false }).verdict).toBe('stale-needs-restart');
+    }
+  });
+});
