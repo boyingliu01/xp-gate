@@ -239,6 +239,23 @@ function parseArtifact(file) {
  * @param {{headCommit?: string, boyScout?: {files: number, warnings: number}}} [ctx]
  * @returns {Array<object>}
  */
+/** Build one coverage row for a gate spec from its quality-status entry. */
+function rowForSpec(spec, gates) {
+  // Look the gate up by its OWN report key, derived from the registry (#738).
+  const entry = gates[reportKey({ name: spec.slug, number: spec.gate })];
+  const row = {
+    gate: spec.gate,
+    name: GATE_DISPLAY_NAME[spec.slug] || spec.slug,
+    evidence: EVIDENCE_BY_NAME[spec.slug] || spec.impl,
+  };
+  if (!entry) { row.status = STATUS.SKIP; row.reason = missingGateReason(spec); return row; }
+  const raw = String(entry.status || '').toUpperCase();
+  if (raw === 'FAIL') { row.status = STATUS.FAIL; row.debt = entry.message || 'gate reported failure'; return row; }
+  if (raw === 'SKIP') { row.status = STATUS.SKIP; row.reason = entry.reason || 'not-applicable'; return row; }
+  row.status = STATUS.PASS;
+  return row;
+}
+
 function buildCoverageRows(artifact, ctx) {
   const context = ctx || {};
   const gates = (artifact && artifact.gates) || {};
@@ -246,37 +263,7 @@ function buildCoverageRows(artifact, ctx) {
   const table = gateTable();
   const byNumber = gateByNumber();
 
-  return table.map((spec) => {
-    // Look the gate up by its OWN report key, derived from the registry. The
-    // deleted swap table used to translate between two numberings here; there
-    // was only ever one numbering (#738).
-    const entry = gates[reportKey({ name: spec.slug, number: spec.gate })];
-    const row = {
-      gate: spec.gate,
-      name: GATE_DISPLAY_NAME[spec.slug] || spec.slug,
-      evidence: EVIDENCE_BY_NAME[spec.slug] || spec.impl,
-    };
-
-    if (!entry) {
-      row.status = STATUS.SKIP;
-      row.reason = missingGateReason(spec);
-      return row;
-    }
-
-    const raw = String(entry.status || '').toUpperCase();
-    if (raw === 'FAIL') {
-      row.status = STATUS.FAIL;
-      row.debt = entry.message || 'gate reported failure';
-      return row;
-    }
-    if (raw === 'SKIP') {
-      row.status = STATUS.SKIP;
-      row.reason = entry.reason || 'not-applicable';
-      return row;
-    }
-    row.status = STATUS.PASS;
-    return row;
-  }).map((row) => {
+  return table.map((spec) => rowForSpec(spec, gates)).map((row) => {
     // Boy Scout debt is invisible in the gate status: Gate 6 reports PASS because
     // it "did not increase" while warnings sit in the baseline.
     if (row.gate === BOY_SCOUT_GATE && context.boyScout && context.boyScout.warnings > 0) {
@@ -611,6 +598,30 @@ function readDebtBreakdown(repoRoot, files) {
 }
 
 /** CLI entry. */
+/** Emit gate-coverage output (JSON or text) and return the exit code. */
+function emitCoverageOutput(rows, args, ctx) {
+  const { stale, headCommit, artifact, file, coverageThreshold } = ctx;
+  const strict = args.includes('--strict');
+  if (args.includes('--json')) {
+    process.stdout.write(`${JSON.stringify({
+      schemaVersion: '1.0', stale,
+      artifactCommit: artifact ? artifact.commit : null,
+      headCommit: headCommit || null,
+      artifactFile: file,
+      summary: rows.reduce((acc, r) => { acc[r.status] = (acc[r.status] || 0) + 1; return acc; }, {}),
+      coverageThreshold, gates: rows,
+    }, null, 2)}\n`);
+    return exitCodeFor(rows, { strict });
+  }
+  const shown = args.includes('--debt')
+    ? rows.filter((r) => r.status === STATUS.DEBT || r.status === STATUS.FAIL)
+    : rows;
+  process.stdout.write(`${renderGateCoverage(shown, {
+    stale, headCommit, artifactCommit: artifact ? artifact.commit : null, coverageThreshold,
+  })}\n`);
+  return exitCodeFor(rows, { strict });
+}
+
 function main(argv, deps) {
   const args = argv || [];
   const ctx = deps || {};
@@ -641,30 +652,7 @@ function main(argv, deps) {
   });
   const coverageThreshold = readCoverageThresholdConflict(repoRoot);
 
-  if (args.includes('--json')) {
-    process.stdout.write(`${JSON.stringify({
-      schemaVersion: '1.0',
-      stale,
-      artifactCommit: artifact ? artifact.commit : null,
-      headCommit: headCommit || null,
-      artifactFile: file,
-      summary: rows.reduce((acc, r) => { acc[r.status] = (acc[r.status] || 0) + 1; return acc; }, {}),
-      coverageThreshold,
-      gates: rows,
-    }, null, 2)}\n`);
-    return exitCodeFor(rows, { strict: args.includes('--strict') });
-  }
-
-  const shown = args.includes('--debt')
-    ? rows.filter((r) => r.status === STATUS.DEBT || r.status === STATUS.FAIL)
-    : rows;
-  process.stdout.write(`${renderGateCoverage(shown, {
-    stale,
-    headCommit,
-    artifactCommit: artifact ? artifact.commit : null,
-    coverageThreshold,
-  })}\n`);
-  return exitCodeFor(rows, { strict: args.includes('--strict') });
+  return emitCoverageOutput(rows, args, { stale, headCommit, artifact, file, coverageThreshold });
 }
 
 module.exports = {

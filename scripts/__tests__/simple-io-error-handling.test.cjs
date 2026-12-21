@@ -287,3 +287,20 @@ describe('long-function extraction batch 2c preserves behavior', () => {
     }
   });
 });
+
+describe('long-function extraction batch 2d preserves behavior', () => {
+  it('aggregateByGate still buckets entries correctly', async () => {
+    const { pathToFileURL } = require('node:url');
+    const f = path.join(LIB, 'gate-audit.ts');
+    const { aggregateByGate } = await import(pathToFileURL(f).href);
+    const buckets = aggregateByGate([
+      { gate_id: 'g1', passed: true, gate_status: 'PASS', duration_ms: 10, issues_found: 0 },
+      { gate_id: 'g1', passed: true, gate_status: 'SKIP', duration_ms: 5, issues_found: 0 },
+      { gate_id: 'g2', passed: false, gate_status: 'FAIL', duration_ms: 20, issues_found: 2 },
+    ]);
+    expect(buckets.get('g1').total).toBe(2);
+    expect(buckets.get('g1').verified).toBe(1);
+    expect(buckets.get('g1').skipped).toBe(1);
+    expect(buckets.get('g2').issues).toBe(2);
+  });
+});
