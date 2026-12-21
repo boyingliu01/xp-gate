@@ -11662,3 +11662,20 @@ specification:
         - id: AC-700-05
           criteria: gate-6-entry.sh 与 src/npm-package/hooks/gate-entries/gate-6-entry.sh 同步
           test_type: unit
+
+    # ============================================================
+    # REQ-730: incremental language registration after init (#730)
+    # ============================================================
+    - id: REQ-730-INC
+      description: init 写入语言注册后，commit/push 增量合并变更集中的新语言（#730 剩余缺口）
+      priority: low
+      acceptance_criteria:
+        - id: AC-730-INC-01
+          criteria: config 已有 typescript 且暂存 .cs 时，gate-0 注册 typescript + csharp
+          test_type: unit
+        - id: AC-730-INC-02
+          criteria: config 与变更集语言重叠时去重（typescript 只出现一次）
+          test_type: unit
+        - id: AC-730-INC-03
+          criteria: config 已有 typescript 且暂存 .go 时，注册 typescript + go
+          test_type: unit
