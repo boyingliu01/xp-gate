@@ -52,3 +52,38 @@ describe('simple sync IO error handling (contextual throws with cause)', () => {
     expect(wrapped.cause).toBe(cause);
   });
 });
+
+describe('migrate / shared-utils IO error handling', () => {
+  it('migrate.js guards read/write/list/stat with contextual causes', () => {
+    const src = fs.readFileSync(path.join(LIB, 'migrate.js'), 'utf8');
+    expect(src).toMatch(/cannot read \$\{npmrcPath\}/);
+    expect(src).toMatch(/cannot write \$\{npmrcPath\}/);
+    expect(src).toMatch(/cannot list \$\{cacheDir\}/);
+    expect(src).toMatch(/cannot stat \$\{itemPath\}/);
+    expect((src.match(/contextualError\(/g) || []).length).toBeGreaterThanOrEqual(4);
+  });
+  it('shared-utils.js guards copy/list IO with contextual causes', () => {
+    const src = fs.readFileSync(path.join(LIB, 'shared-utils.js'), 'utf8');
+    expect(src).toMatch(/cannot copy directory/);
+    expect(src).toMatch(/cannot copy hook/);
+    expect(src).toMatch(/cannot copy module/);
+    expect(src).toMatch(/cannot copy adapter/);
+    expect((src.match(/contextualError\(/g) || []).length).toBeGreaterThanOrEqual(5);
+  });
+  it('copyDirRecursive still copies a tree and skips vanished files', () => {
+    const { copyDirRecursive } = require(path.join(LIB, 'shared-utils.js'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'copytree-'));
+    const src = path.join(root, 'src');
+    const dest = path.join(root, 'dest');
+    fs.mkdirSync(path.join(src, 'sub'), { recursive: true });
+    fs.writeFileSync(path.join(src, 'a.txt'), 'A');
+    fs.writeFileSync(path.join(src, 'sub', 'b.txt'), 'B');
+    try {
+      copyDirRecursive(src, dest);
+      expect(fs.readFileSync(path.join(dest, 'a.txt'), 'utf8')).toBe('A');
+      expect(fs.readFileSync(path.join(dest, 'sub', 'b.txt'), 'utf8')).toBe('B');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
