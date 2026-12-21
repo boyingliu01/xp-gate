@@ -10,6 +10,7 @@ const fs = require('fs');
 const { nativeAgentDeploymentIsWanted, CHANNEL_ENV } = require('./delphi-channel.js');
 const path = require('path');
 const { HOME_DIR, CONFIG_DIR } = require('./shared-paths.js');
+const { contextualError } = require('./io-error');
 
 const DELPHI_ROLES = ['architecture', 'technical', 'feasibility'];
 // Mirrors QODER_MODEL_BINDING in init.js: the model id must survive
@@ -138,7 +139,8 @@ function uninstallDelphiAgents(scope, projectDir) {
   for (const role of DELPHI_ROLES) {
     const targetPath = path.join(targetDir, `delphi-${role}.md`);
     if (fs.existsSync(targetPath)) {
-      fs.unlinkSync(targetPath);
+      try { fs.unlinkSync(targetPath); }
+      catch (err) { throw contextualError(`cannot remove ${targetPath}`, err); }
       removed.push(`delphi-${role}.md`);
     } else {
       absent.push(`delphi-${role}.md`);
@@ -192,7 +194,10 @@ async function delphiSetup(args) {
       console.error(`[delphi-setup] ERROR: bundled template missing: ${templatePath} — reinstall xp-gate.`);
       return 1;
     }
-    const body = rebindTemplate(fs.readFileSync(templatePath, 'utf8'), models[role]);
+    let templateBody;
+    try { templateBody = fs.readFileSync(templatePath, 'utf8'); }
+    catch (err) { throw contextualError(`cannot read template ${templatePath}`, err); }
+    const body = rebindTemplate(templateBody, models[role]);
     if (body === null) {
       console.error(`[delphi-setup] ERROR: bundled template for ${role} has no model binding line to replace.`);
       return 1;
@@ -208,8 +213,10 @@ async function delphiSetup(args) {
   for (const role of DELPHI_ROLES) {
     const targetPath = path.join(targetDir, `delphi-${role}.md`);
     if (fs.existsSync(targetPath)) {
-      fs.mkdirSync(backupDir, { recursive: true });
-      fs.copyFileSync(targetPath, path.join(backupDir, `delphi-${role}.md`));
+      try {
+        fs.mkdirSync(backupDir, { recursive: true });
+        fs.copyFileSync(targetPath, path.join(backupDir, `delphi-${role}.md`));
+      } catch (err) { throw contextualError(`cannot back up ${targetPath}`, err); }
       backedUp.push(role);
     }
   }
@@ -217,10 +224,12 @@ async function delphiSetup(args) {
     console.log(`  backed up existing agents -> ${backupDir} (${backedUp.join(', ')})`);
   }
 
-  fs.mkdirSync(targetDir, { recursive: true });
+  try { fs.mkdirSync(targetDir, { recursive: true }); }
+  catch (err) { throw contextualError(`cannot create ${targetDir}`, err); }
   for (const role of DELPHI_ROLES) {
     const targetPath = path.join(targetDir, `delphi-${role}.md`);
-    fs.writeFileSync(targetPath, rebound[role]);
+    try { fs.writeFileSync(targetPath, rebound[role]); }
+    catch (err) { throw contextualError(`cannot write ${targetPath}`, err); }
     console.log(`  delphi-${role} -> ${targetPath} (model: ${models[role]})`);
   }
 

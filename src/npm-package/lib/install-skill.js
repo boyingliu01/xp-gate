@@ -4,6 +4,7 @@ const { checkDeps, detectInstalledPlatforms, getSkillsDirs } = require('./detect
 const { rollback } = require('./rollback.js');
 const { CONFIG_DIR, detectPlatform } = require('./shared-paths.js');
 const { copyDirRecursive } = require('./shared-utils');
+const { contextualError } = require('./io-error');
 
 /**
  * The skills directory for the platform `detectPlatform()` selects.
@@ -78,8 +79,10 @@ function getCliVersion() {
 // by updating the package rather than by pulling a mismatched copy off GitHub.
 function bundledSkills() {
   if (!fs.existsSync(BUNDLED_SKILLS_DIR)) return [];
-  return fs
-    .readdirSync(BUNDLED_SKILLS_DIR, { withFileTypes: true })
+  let entries;
+  try { entries = fs.readdirSync(BUNDLED_SKILLS_DIR, { withFileTypes: true }); }
+  catch (err) { throw contextualError(`cannot list bundled skills ${BUNDLED_SKILLS_DIR}`, err); }
+  return entries
     .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(BUNDLED_SKILLS_DIR, entry.name, 'SKILL.md')))
     .map((entry) => entry.name);
 }
@@ -176,10 +179,12 @@ function checkDuplicateInstall(targetDir, force) {
 
 function backupExisting(targetDir, installId, backupDir) {
   if (fs.existsSync(targetDir)) {
-    fs.mkdirSync(backupDir, { recursive: true });
-    copyDirRecursive(targetDir, backupDir);
-    // CRITICAL: remove original BEFORE fresh install so old reference/ files don't leak through
-    fs.rmSync(targetDir, { recursive: true, force: true });
+    try {
+      fs.mkdirSync(backupDir, { recursive: true });
+      copyDirRecursive(targetDir, backupDir);
+      // CRITICAL: remove original BEFORE fresh install so old reference/ files don't leak
+      fs.rmSync(targetDir, { recursive: true, force: true });
+    } catch (err) { throw contextualError(`cannot back up ${targetDir}`, err); }
   }
 }
 
@@ -212,7 +217,8 @@ async function performInstall(name, targetDir, verbose) {
 }
 
 function ensureConfigDir() {
-  fs.mkdirSync(CONFIG_DIR, { recursive: true });
+  try { fs.mkdirSync(CONFIG_DIR, { recursive: true }); }
+  catch (err) { throw contextualError(`cannot create config dir ${CONFIG_DIR}`, err); }
 }
 
 function getConfig() {
@@ -229,7 +235,8 @@ function updateConfig(updates) {
   const configFile = path.join(CONFIG_DIR, 'xp-gate.json');
   const config = getConfig();
   Object.assign(config, updates);
-  fs.writeFileSync(configFile, JSON.stringify(config, null, 2));
+  try { fs.writeFileSync(configFile, JSON.stringify(config, null, 2)); }
+  catch (err) { throw contextualError(`cannot write config ${configFile}`, err); }
 }
 
 
