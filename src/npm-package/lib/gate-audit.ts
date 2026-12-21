@@ -305,60 +305,31 @@ export function findSkipPassedViolations(entries: GateAuditEntry[]): SkipPassedV
 export function aggregateByGate(entries: GateAuditEntry[]): Map<string, GateBucket> {
   const buckets = new Map<string, GateBucket>();
 
-  for (const e of entries) {
-    // Tolerate malformed/legacy rows: a missing gate_id would otherwise create
-    // an `undefined` bucket key (and crash the sort comparing it to a string).
-    const gateId = typeof e.gate_id === 'string' && e.gate_id ? e.gate_id : 'unknown';
-    const b = buckets.get(gateId) ?? { total: 0, passed: 0, ms: 0, issues: 0, anomaly_count: 0, skipped: 0, verified: 0 };
-    b.total += 1;
-    if (e.passed) b.passed += 1;
-    // `passed` cannot tell a pass from a skip (both are true). Count the real
-    // verdict alongside it rather than redefining `passed`, which the retry
-    // streak and every historical metric already depend on.
-    //
-    // Absent status is UNKNOWN, not verified. Legacy rows predate the field;
-    // counting them as verified would reproduce the defect this field exists to
-    // fix, just in the other direction.
-    if (e.gate_status === 'SKIP') {
-      b.skipped += 1;
-    } else if (e.gate_status === 'PASS' || e.gate_status === 'WARN') {
-      b.verified += 1;
-    }
-    // Issue #370: exclude anomalous durations from ms aggregation. REQ-B: a
-    // null duration is the honest sibling of that flag — deliberately not
-    // measurable, so it stays out of the sums (and out of the denominator).
-    //
-    // The flag alone is not enough. It was introduced AFTER the field it
-    // guards, so rows written before it carry a raw value with no marker:
-    // measured 397 such rows (gate-1: 191, gate-11: 206, 2026-07-20 to
-    // 2026-10-19) whose duration_ms is an absolute epoch timestamp rather than a
-    // duration. They summed into a "gate-1 average 5842895372 ms" — a number no
-    // reader can act on and which silently destroys the one table the
-    // `audit --stats` command exists to produce.
-    //
-    // So apply the same plausibility bound the anomaly detector uses, rather
-    // than trusting a marker a legacy row was never written with.
-    if (e.duration_anomaly === true) {
-      b.anomaly_count += 1;
-    } else if (
-      typeof e.duration_ms === 'number'
-      && Number.isFinite(e.duration_ms)
-      && e.duration_ms >= 0
-      && e.duration_ms <= MAX_PLAUSIBLE_DURATION_MS
-    ) {
-      b.ms += e.duration_ms;
-    } else if (typeof e.duration_ms === 'number') {
-      // Present but implausible: counted so the exclusion is visible, never
-      // summed.
-      b.anomaly_count += 1;
-    }
-    // A malformed/legacy row with a non-numeric issues_found must not turn
-    // the whole gate's average into NaN.
-    b.issues += Number.isFinite(e.issues_found) ? e.issues_found : 0;
-    buckets.set(gateId, b);
-  }
-
+  for (const e of entries) accumulateGateBucket(buckets, e);
   return buckets;
+}
+
+/** Add one audit entry to its gate bucket (tolerating malformed/legacy rows). */
+function accumulateGateBucket(buckets: Map<string, GateBucket>, e: GateAuditEntry): void {
+  // A missing gate_id would create an `undefined` key and crash the sort.
+  const gateId = typeof e.gate_id === 'string' && e.gate_id ? e.gate_id : 'unknown';
+  const b = buckets.get(gateId) ?? { total: 0, passed: 0, ms: 0, issues: 0, anomaly_count: 0, skipped: 0, verified: 0 };
+  b.total += 1;
+  if (e.passed) b.passed += 1;
+  // `passed` cannot tell a pass from a skip; count the real verdict separately.
+  // Absent status is UNKNOWN, not verified (legacy rows predate the field).
+  if (e.gate_status === 'SKIP') b.skipped += 1;
+  else if (e.gate_status === 'PASS' || e.gate_status === 'WARN') b.verified += 1;
+  // #370/#REQ-B: exclude anomalous/null durations. Rows written before the
+  // anomaly flag (397 measured) carry epoch timestamps in duration_ms, so use a
+  // plausibility bound rather than trusting a marker a legacy row never had.
+  if (e.duration_anomaly === true) b.anomaly_count += 1;
+  else if (typeof e.duration_ms === 'number' && Number.isFinite(e.duration_ms)
+    && e.duration_ms >= 0 && e.duration_ms <= MAX_PLAUSIBLE_DURATION_MS) b.ms += e.duration_ms;
+  else if (typeof e.duration_ms === 'number') b.anomaly_count += 1;
+  // A non-numeric issues_found must not turn the average into NaN.
+  b.issues += Number.isFinite(e.issues_found) ? e.issues_found : 0;
+  buckets.set(gateId, b);
 }
 
 /**
