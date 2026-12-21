@@ -4,6 +4,7 @@ import { HOME, packageDir, runNpm, gitConfig, xpJson } from './proc.mjs';
 import { discoverSkillRoots, nativeDelphiAgents } from './agents.mjs';
 import { bundledSkills } from './skills.mjs';
 import { isFile, readJson, stamp, writeJson } from './util.mjs';
+import { contextualError } from './io-error.mjs';
 
 /** Files in `~/.config/xp-gate` that are USER configuration, not install state. */
 const USER_CONFIG_FILES = ['.delphi-config.json', 'xp-gate.json'];
@@ -18,8 +19,37 @@ export function runsRoot() {
 
 export function makeRunDir() {
   const dir = path.join(runsRoot(), stamp());
-  fs.mkdirSync(dir, { recursive: true });
+  try { fs.mkdirSync(dir, { recursive: true }); }
+  catch (err) { throw contextualError(`cannot create run dir ${dir}`, err); }
   return dir;
+}
+
+/**
+ * The newest run directory that still holds a copy of `name`, or ''.
+ *
+ * Needed because a reinstall can crash BETWEEN uninstall and install (observed
+ * 2026-12-04: `ENOENT lstat` in the residue step). `--purge` has already deleted
+ * `~/.config/xp-gate` by then, so the NEXT snapshot finds nothing to copy and
+ * the config is unrecoverable -- each retry re-creates the loss rather than
+ * repairing it. Falling back to the most recent surviving snapshot breaks that
+ * self-destruct loop.
+ */
+export function newestSnapshotOf(name) {
+  let dirs = [];
+  try {
+    dirs = fs.readdirSync(runsRoot(), { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name)
+      .sort()          // timestamps sort lexicographically
+      .reverse();
+  } catch {
+    return '';
+  }
+  for (const d of dirs) {
+    const candidate = path.join(runsRoot(), d, name);
+    if (isFile(candidate)) return candidate;
+  }
+  return '';
 }
 
 /** 只复制用户配置，不复制 xp-gate 生成的安装状态。 */
@@ -27,9 +57,18 @@ export function snapshotConfig(runDir) {
   const copied = [];
   for (const name of USER_CONFIG_FILES) {
     const src = path.join(cfgDir(), name);
-    if (!isFile(src)) continue;
-    fs.copyFileSync(src, path.join(runDir, name));
-    copied.push(name);
+    if (isFile(src)) {
+      fs.copyFileSync(src, path.join(runDir, name));
+      copied.push(name);
+      continue;
+    }
+    // Missing now, but a previous run may have kept it -- restore that instead
+    // of silently proceeding with a snapshot that cannot recover the config.
+    const fallback = newestSnapshotOf(name);
+    if (fallback) {
+      fs.copyFileSync(fallback, path.join(runDir, name));
+      copied.push(`${name} (from ${path.basename(path.dirname(fallback))})`);
+    }
   }
   return copied;
 }

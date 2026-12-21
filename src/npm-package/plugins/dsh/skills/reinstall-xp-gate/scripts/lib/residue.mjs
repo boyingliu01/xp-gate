@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { contextualError } from './io-error.mjs';
 import path from 'node:path';
 import { hashTree, isDir, isFile, listFiles, rmrf } from './util.mjs';
 
@@ -36,10 +37,12 @@ export function backupThenRemove(abs, runDir, label, isFileEntry = false) {
   if (!fs.existsSync(abs)) return false;
 
   const dest = path.join(runDir, 'residue', label);
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  if (isFileEntry) fs.copyFileSync(abs, dest);
-  else fs.cpSync(abs, dest, { recursive: true, force: true });
-  rmrf(abs);
+  try {
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    if (isFileEntry) fs.copyFileSync(abs, dest);
+    else fs.cpSync(abs, dest, { recursive: true, force: true });
+    rmrf(abs);
+  } catch (err) { throw contextualError(`cannot back up residue ${abs}`, err); }
   return true;
 }
 

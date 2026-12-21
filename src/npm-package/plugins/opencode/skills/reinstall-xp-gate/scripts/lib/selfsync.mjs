@@ -3,6 +3,7 @@ import path from 'node:path';
 import { HOME } from './proc.mjs';
 import { copyTree, isDir, isFile, pruneBackups, sameTree, stamp } from './util.mjs';
 import { cmpVersion } from './version.mjs';
+import { contextualError } from './io-error.mjs';
 
 const SKILL_NAME = 'reinstall-xp-gate';
 
@@ -33,7 +34,8 @@ function skillVersion(dir) {
   if (!isDir(dir) || !isFile(path.join(dir, 'SKILL.md'))) return null;
   const versionFile = path.join(dir, 'VERSION');
   if (!isFile(versionFile)) return '';
-  return fs.readFileSync(versionFile, 'utf8').trim();
+  try { return fs.readFileSync(versionFile, 'utf8').trim(); }
+  catch (err) { throw contextualError(`cannot read ${versionFile}`, err); }
 }
 
 export function backupDirFor(agent) {

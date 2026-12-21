@@ -591,32 +591,12 @@
     "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/lib/baseline.mjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/lib/fs-tree.mjs": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/lib/gatecheck.mjs": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/lib/json-file.mjs": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/lib/pluginload.mjs": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/lib/probes.mjs": {
     "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/lib/selfsync.mjs": {
-    "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/scripts/mutation.mjs": {
@@ -663,31 +643,7 @@
     "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/lib/baseline.mjs": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/lib/fs-tree.mjs": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/lib/gatecheck.mjs": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/lib/json-file.mjs": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/lib/probes.mjs": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/lib/residue.mjs": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/scripts/lib/selfsync.mjs": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
@@ -743,32 +699,12 @@
     "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/lib/baseline.mjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/lib/fs-tree.mjs": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/lib/gatecheck.mjs": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/lib/json-file.mjs": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/lib/pluginload.mjs": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/lib/probes.mjs": {
     "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/lib/selfsync.mjs": {
-    "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/scripts/mutation.mjs": {

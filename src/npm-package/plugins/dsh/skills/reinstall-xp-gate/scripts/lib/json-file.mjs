@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { contextualError } from './io-error.mjs';
 
 /**
  * Small value helpers: reading and writing JSON files, timestamps, NUL cleanup.
@@ -17,8 +18,10 @@ export function readJson(p) {
 }
 
 export function writeJson(p, value) {
-  fs.mkdirSync(path.dirname(p), { recursive: true });
-  fs.writeFileSync(p, `${JSON.stringify(value, null, 2)}\n`);
+  try {
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, `${JSON.stringify(value, null, 2)}\n`);
+  } catch (err) { throw contextualError(`cannot write JSON ${p}`, err); }
 }
 
 export function stamp(date = new Date()) {

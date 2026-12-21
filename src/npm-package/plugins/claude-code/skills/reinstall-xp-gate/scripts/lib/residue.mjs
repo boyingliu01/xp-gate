@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { contextualError } from './io-error.mjs';
 import path from 'node:path';
 import { hashTree, isDir, isFile, listFiles, rmrf } from './util.mjs';
 
@@ -15,23 +16,33 @@ const XP_GATE_MARKER = /xp-gate/i;
  * 东西能拦住，而这里每个分支都在删用户文件。
  */
 export function backupThenRemove(abs, runDir, label, isFileEntry = false) {
-  // The target may already be gone by the time we get here.
+  // The path may already be gone by the time we get here (#906).
   //
-  // Measured 2026-12-04: `reinstall --apply` scanned the residue set, then ran
-  // `uninstall --purge`, which deleted the same skill copies; the backup step
-  // then crashed with `ENOENT lstat ~/.claude/skills/admin-template-guidelines`
-  // and aborted the whole reinstall BETWEEN uninstall and install -- leaving the
-  // CLI present but the config purged and skills half-removed.
+  //  SCANS the residue set, then runs `uninstall --purge`,
+  // which deletes many of those same skill copies, and only then walks the
+  // snapshot. The snapshot is static: entries describe a disk state that the
+  // purge changed. Measured on 0.41.65 and 0.41.72, the walk died with
   //
-  // Nothing is left to back up or delete in that case, so the correct action is
-  // to skip, not to throw. The caller still logs the count it *attempted*.
+  //     ENOENT: no such file or directory, lstat
+  //       .../opencode/skills/admin-template-guidelines
+  //
+  // BETWEEN uninstall and install, leaving the machine with the CLI shim present,
+  // the config purged and the skills half-removed -- the worst half-state this
+  // script can produce.
+  //
+  // Nothing is left to back up or delete, so returning false is the honest answer:
+  // the caller logs how many it ATTEMPTED, and no evidence was lost because there
+  // was nothing there. Throwing here would abort a destructive sequence over work
+  // that a previous step already finished.
   if (!fs.existsSync(abs)) return false;
 
   const dest = path.join(runDir, 'residue', label);
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  if (isFileEntry) fs.copyFileSync(abs, dest);
-  else fs.cpSync(abs, dest, { recursive: true, force: true });
-  rmrf(abs);
+  try {
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    if (isFileEntry) fs.copyFileSync(abs, dest);
+    else fs.cpSync(abs, dest, { recursive: true, force: true });
+    rmrf(abs);
+  } catch (err) { throw contextualError(`cannot back up residue ${abs}`, err); }
   return true;
 }
 

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { contextualError } from './io-error.mjs';
 
 /**
  * Filesystem primitives: existence, tree listing, hashing, copying.
@@ -102,7 +103,9 @@ export function rmrf(p) {
 }
 
 export function copyTree(src, dest) {
-  rmrf(dest);
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.cpSync(src, dest, { recursive: true, force: true });
+  try {
+    rmrf(dest);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.cpSync(src, dest, { recursive: true, force: true });
+  } catch (err) { throw contextualError(`cannot copy tree ${src} -> ${dest}`, err); }
 }

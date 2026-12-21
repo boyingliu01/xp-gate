@@ -4,6 +4,7 @@ import { HOME, packageDir, runNpm, gitConfig, xpJson } from './proc.mjs';
 import { discoverSkillRoots, nativeDelphiAgents } from './agents.mjs';
 import { bundledSkills } from './skills.mjs';
 import { isFile, readJson, stamp, writeJson } from './util.mjs';
+import { contextualError } from './io-error.mjs';
 
 /** Files in `~/.config/xp-gate` that are USER configuration, not install state. */
 const USER_CONFIG_FILES = ['.delphi-config.json', 'xp-gate.json'];
@@ -18,7 +19,8 @@ export function runsRoot() {
 
 export function makeRunDir() {
   const dir = path.join(runsRoot(), stamp());
-  fs.mkdirSync(dir, { recursive: true });
+  try { fs.mkdirSync(dir, { recursive: true }); }
+  catch (err) { throw contextualError(`cannot create run dir ${dir}`, err); }
   return dir;
 }
 

@@ -133,3 +133,37 @@ describe('install-skill / delphi-setup IO error handling', () => {
     expect((src.match(/contextualError\(/g) || []).length).toBeGreaterThanOrEqual(5);
   });
 });
+
+describe('reinstall-xp-gate sync IO error handling (3 mirrors)', () => {
+  const PLATS = ['claude-code', 'dsh', 'opencode'];
+  const REINSTALL_LIB = (p) => path.join(ROOT, 'src', 'npm-package', 'plugins', p, 'skills', 'reinstall-xp-gate', 'scripts', 'lib');
+  it('all 5 helpers + residue use the shared contextualError helper', () => {
+    for (const p of PLATS) {
+      for (const f of ['baseline.mjs', 'fs-tree.mjs', 'gatecheck.mjs', 'json-file.mjs', 'selfsync.mjs', 'residue.mjs']) {
+        const src = fs.readFileSync(path.join(REINSTALL_LIB(p), f), 'utf8');
+        expect(src, `${p}/${f}`).toMatch(/contextualError\(/);
+      }
+    }
+  });
+  it('the 3 platform mirrors stay byte-identical', () => {
+    for (const f of ['baseline.mjs', 'fs-tree.mjs', 'gatecheck.mjs', 'json-file.mjs', 'selfsync.mjs', 'residue.mjs', 'io-error.mjs']) {
+      const d = PLATS.map((p) => require('node:crypto').createHash('md5').update(fs.readFileSync(path.join(REINSTALL_LIB(p), f), 'utf8')).digest('hex'));
+      expect(new Set(d).size, f).toBe(1);
+    }
+  });
+  it('writeJson throws with cause on a write failure', async () => {
+    const { pathToFileURL } = require('node:url');
+    const mod = await import(pathToFileURL(path.join(REINSTALL_LIB('claude-code'), 'json-file.mjs')).href);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'json-bad-'));
+    const blocker = path.join(dir, 'blocker');
+    fs.writeFileSync(blocker, 'not a dir');
+    const bad = path.join(blocker, 'x.json'); // parent is a file -> mkdirSync throws ENOTDIR
+    try {
+      let caught;
+      try { mod.writeJson(bad, { a: 1 }); } catch (err) { caught = err; }
+      expect(caught).toBeDefined();
+      expect(caught.message).toMatch(/cannot write JSON/);
+      expect(caught.cause).toBeDefined();
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+});
