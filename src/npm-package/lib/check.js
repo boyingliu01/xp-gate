@@ -370,32 +370,26 @@ const VALUE_FLAGS = {
  * @returns {{all: boolean, list: boolean, gateIds: string[]|null, changed: boolean,
  *   brief: boolean, positionals: string[], pathArg: string|null, gateNumber: string|null}}
  */
+/** Apply one CLI arg to flags/positionals; return how many args it consumed. */
+function applyCheckArg(args, i, flags, posArgs) {
+  const arg = args[i];
+  const boolField = BOOLEAN_FLAGS[arg];
+  if (boolField) { flags[boolField] = true; return 1; }
+  if (VALUE_FLAGS[arg] && i + 1 < args.length) { flags[VALUE_FLAGS[arg]] = args[i + 1]; return 2; }
+  if (arg.startsWith('--scenario=')) { flags.scenario = arg.slice('--scenario='.length); return 1; }
+  if (arg === '--gates' && i + 1 < args.length) { flags.gateIds = splitGateIds(args[i + 1]); return 2; }
+  if (arg.startsWith('--gates=')) { flags.gateIds = splitGateIds(arg.slice('--gates='.length)); return 1; }
+  posArgs.push(arg);
+  return 1;
+}
+
 function parseCheckArgs(args) {
   const flags = { all: false, list: false, gateIds: null, changed: false, brief: false, allowExec: false, scenario: null };
   const posArgs = [];
   let i = 0;
   while (i < args.length) {
-    const arg = args[i];
-    const boolField = BOOLEAN_FLAGS[arg];
-    if (boolField) {
-      flags[boolField] = true;
-      i += 1;
-    } else if (VALUE_FLAGS[arg] && i + 1 < args.length) {
-      flags[VALUE_FLAGS[arg]] = args[i + 1];
-      i += 2;
-    } else if (arg.startsWith('--scenario=')) {
-      flags.scenario = arg.slice('--scenario='.length);
-      i += 1;
-    } else if (arg === '--gates' && i + 1 < args.length) {
-      flags.gateIds = splitGateIds(args[i + 1]);
-      i += 2;
-    } else if (arg.startsWith('--gates=')) {
-      flags.gateIds = splitGateIds(arg.slice('--gates='.length));
-      i += 1;
-    } else {
-      posArgs.push(arg);
-      i += 1;
-    }
+    const consumed = applyCheckArg(args, i, flags, posArgs);
+    i += consumed;
   }
   const rawTarget = posArgs[0] || null;
   // Try to resolve positional as a gate alias/number

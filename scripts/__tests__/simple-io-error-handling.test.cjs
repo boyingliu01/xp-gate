@@ -398,3 +398,14 @@ describe('deep-nesting extraction batch 2j preserves behavior', () => {
     expect(src).toMatch(/function walk/);
   });
 });
+
+describe('parseCheckArgs deep-nesting reduction preserves behavior', () => {
+  it('parseCheckArgs still parses flags, values and positionals', () => {
+    const { parseCheckArgs } = require(path.join(LIB, 'check.js'));
+    const parsed = parseCheckArgs(['--all', '--gates', 'version,4', 'src/', '--scenario=pre-commit']);
+    expect(parsed.all).toBe(true);
+    expect(Array.isArray(parsed.gateIds)).toBe(true);
+    expect(parsed.scenario).toBe('pre-commit');
+    expect(parsed.positionals).toContain('src/');
+  });
+});
