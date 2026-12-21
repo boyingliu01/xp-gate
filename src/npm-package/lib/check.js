@@ -154,22 +154,15 @@ function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
     : gateRunner.runGate(gate.id, t, opts || {});
 }
 
-async function runScenario(scenario, target) {
-  const { runGateAsCheck } = require('./check-runner.js');
-  const gateRunner = require('./gate-runner.js');
-  const pathArg = target || process.cwd();
-  // Boy Scout policy needs the changed-file set. Stage diff first; fall back to
-  // worktree-vs-HEAD so a local `check --scenario` outside a commit still works.
+/** Resolve changed files + per-status name lists for a scenario (git, cached). */
+function createChangeSetResolver(pathArg, scenario) {
   const { spawnSync: spRun } = require('node:child_process');
   const gitRun = (args) => {
     const r = spRun('git', args, { cwd: pathArg, encoding: 'utf8' });
     return r.status === 0 ? r.stdout.split('\n').filter(Boolean) : [];
   };
   // Single source for the pre-push range: base-branch merge-base, else upstream,
-  // else HEAD~1, else the root commit's tree (review arch CI-02: changedFiles
-  // and the status-split lists must use the SAME range).
-  // Lazy: only a pre-push run needs the pushed range (review MC-04: pre-commit
-  // and --all must not pay up to six git spawns for an unused range).
+  // else HEAD~1, else root. Lazy: only pre-push pays the git spawns (MC-04).
   let prePushRangeCache = null;
   const prePushRange = () => {
     if (prePushRangeCache) return prePushRangeCache;
@@ -194,13 +187,102 @@ async function runScenario(scenario, target) {
     diffNamesCache.set(filter, names);
     return names;
   };
+  // Boy Scout needs the changed-file set: staged diff first, worktree-vs-HEAD fallback.
   const changedFiles = (() => {
     if (scenario === 'pre-push') return diffNames('ACM');
     const staged = gitRun(['diff', '--cached', '--name-only', '--diff-filter=ACM']);
     if (staged.length > 0) return staged;
-    // Worktree-vs-HEAD so a local `check --scenario` outside a commit still works.
     return gitRun(['diff', 'HEAD', '--name-only', '--diff-filter=ACM']);
   })();
+  return { changedFiles, diffNames };
+}
+
+/** Set/clear the staged handoff env for the scenario (32767-char cap with degrade). */
+function setupScenarioStagedEnv(scenario, changedFiles, diffNames) {
+  if (scenario !== 'pre-push') {
+    // Non-pre-push judge the staged index; an ambient XP_STAGED_ACM must not leak.
+    delete process.env.XP_STAGED_ACM;
+    for (const letter of ['A', 'D', 'M']) delete process.env[`XP_GATE_STAGED_${letter}`];
+    return;
+  }
+  // #809: env var capped at 32767 chars (Windows limit); over the cap degrade as
+  // a whole and warn (FC-02). Set-but-empty means "explicitly no pushed changes"
+  // (FC-03), not a fallback to the staged index.
+  const stagedList = changedFiles.join('\n');
+  const tooLong = stagedList.length > 32767;
+  if (tooLong) {
+    delete process.env.XP_STAGED_ACM;
+    console.error('[xp-gate check --scenario pre-push] change list exceeds the Windows 32767-char env limit; gate bodies fall back to the staged index (degraded)');
+  } else {
+    process.env.XP_STAGED_ACM = stagedList;
+  }
+  // Status-split lists for A/D/M gates, derived from the same pushed range (FC-01).
+  // One-set invariant (MA-03/CI-01): if ANY list overflows, withdraw the WHOLE
+  // handoff — never a mix of pushed A/M and staged D in one gate-5 run.
+  let anyListTooLong = false;
+  for (const letter of ['A', 'D', 'M']) {
+    if (diffNames(letter).join('\n').length > 32767) anyListTooLong = true;
+  }
+  if (tooLong || anyListTooLong) {
+    for (const letter of ['A', 'D', 'M']) delete process.env[`XP_GATE_STAGED_${letter}`];
+    if (anyListTooLong) {
+      delete process.env.XP_STAGED_ACM;
+      console.error('[xp-gate check --scenario pre-push] a status list exceeds the 32767-char env limit; whole change-set handoff withdrawn, gate bodies fall back to the staged index (degraded)');
+    }
+  } else {
+    for (const letter of ['A', 'D', 'M']) {
+      process.env[`XP_GATE_STAGED_${letter}`] = diffNames(letter).join('\n');
+    }
+  }
+}
+
+/** Build the scenario runner closure (env isolate + gate dispatch). */
+function makeScenarioRunner(gateRunner, pathArg, runGateAsCheck) {
+  return async ({ check: checkId, mode, sharedResultEnv, options }) => {
+    const gate = resolveScenarioGate(gateRunner, checkId);
+    if (!gate) return { check: checkId, mode, status: 'error', errors: 0, warnings: 0, findings: [], duration_ms: 0, detail: `no gate for check ${checkId}` };
+    const ctx = selectScenarioGateEnv(checkId, mode, options, sharedResultEnv);
+    const findingsFile = ctx.findingsFile;
+    try {
+      return await runGateAsCheck({
+        check: checkId, mode, target: pathArg, findingsFile,
+        run: (t, opts) => runScenarioGate(gate, gateRunner, pathArg, t, opts),
+      });
+    } finally {
+      restoreScenarioGateEnv(ctx, findingsFile);
+    }
+  };
+}
+
+/** Report pre-commit/pre-push gates not in this scenario as "not run, not a pass". */
+function reportNotInScenarioGates(scenario, result, gateRunner) {
+  try {
+    const { loadRegistry, parseRegistry } = require('./gate-identity.js');
+    // Derive scenario gates from the registry hook column (config-derived, S6).
+    const rows = parseRegistry(loadRegistry().text);
+    const scenarioHook = scenario === 'pre-push' ? 'pre-push' : 'pre-commit';
+    const plannedGates = new Set();
+    for (const key of Object.keys(result.results || {})) {
+      const g = resolveScenarioGate(gateRunner, key.split('/')[0]);
+      if (g) plannedGates.add(String(g.id));
+    }
+    const missing = [];
+    for (const row of rows) {
+      if (row.hook !== scenarioHook || row.hook === 'cli') continue;
+      if (plannedGates.has(String(row.number))) continue;
+      missing.push(String(row.number));
+    }
+    if (missing.length > 0) console.log(`[xp-gate check --scenario ${scenario}] not-in-scenario (not run, not a pass): ${missing.join(', ')}`);
+  } catch {
+    /* gate identity unavailable: the scenario run itself already decided */
+  }
+}
+
+async function runScenario(scenario, target) {
+  const { runGateAsCheck } = require('./check-runner.js');
+  const gateRunner = require('./gate-runner.js');
+  const pathArg = target || process.cwd();
+  const { changedFiles, diffNames } = createChangeSetResolver(pathArg, scenario);
   // The bash gate bodies build CHANGED_FILES from git diff --cached unless
   // XP_STAGED_ACM is set. In the pre-push scenario the staged index is the
   // WRONG set (the pushed commits are), so hand the scenario's own change set
@@ -210,77 +292,12 @@ async function runScenario(scenario, target) {
   for (const letter of ['A', 'D', 'M']) prevStagedList[letter] = process.env[`XP_GATE_STAGED_${letter}`];
   let result;
   try {
-  if (scenario !== 'pre-push') {
-    // Non-pre-push scenarios judge the staged index; an ambient XP_STAGED_ACM
-    // from the caller's shell must not leak into the gate bodies (restored in
-    // the finally block) (review MC-03).
-    delete process.env.XP_STAGED_ACM;
-    for (const letter of ['A', 'D', 'M']) delete process.env[`XP_GATE_STAGED_${letter}`];
-  }
-  if (scenario === 'pre-push') {
-    // #809: one env var is capped at 32767 chars (Windows hard limit; gate-0's
-    // export_staged_acm_cache applies the same cap on every platform so the
-    // handoff cannot be silently dropped midway). Over the cap we drop the
-    // handoff and warn (review FC-02).
-    const stagedList = changedFiles.join('\n');
-    const tooLong = stagedList.length > 32767;
-    if (tooLong) {
-      // Over the env cap: degrade as a whole (status lists below are dropped
-      // too), and say so.
-      delete process.env.XP_STAGED_ACM;
-      console.error('[xp-gate check --scenario pre-push] change list exceeds the Windows 32767-char env limit; gate bodies fall back to the staged index (degraded)');
-    } else {
-      // Includes the empty list: set-but-empty means "explicitly no pushed
-      // changes" — NOT a fallback to the staged index (review FC-03).
-      process.env.XP_STAGED_ACM = stagedList;
-    }
-    // status-split lists for gates that filter by A/D/M (gate-5, gate-6):
-    // derived from the same pushed range as `changedFiles` (review FC-01).
-    // When the ACM handoff was dropped (degraded), the status lists are dropped
-    // too: gate bodies must judge ONE set — the staged fallback — not a mix of
-    // pushed A/D/M lists and staged ACM (review MA-03).
-    // One-set invariant (review MA-03/CI-01): if ANY status list overflows the
-    // env cap, the WHOLE handoff is withdrawn — never a mix of pushed A/M and
-    // staged D inside one gate-5 run.
-    let anyListTooLong = false;
-    for (const letter of ['A', 'D', 'M']) {
-      if (diffNames(letter).join('\n').length > 32767) anyListTooLong = true;
-    }
-    if (tooLong || anyListTooLong) {
-      for (const letter of ['A', 'D', 'M']) delete process.env[`XP_GATE_STAGED_${letter}`];
-      if (anyListTooLong) {
-        delete process.env.XP_STAGED_ACM;
-        console.error('[xp-gate check --scenario pre-push] a status list exceeds the 32767-char env limit; whole change-set handoff withdrawn, gate bodies fall back to the staged index (degraded)');
-      }
-    } else {
-      for (const letter of ['A', 'D', 'M']) {
-        process.env[`XP_GATE_STAGED_${letter}`] = diffNames(letter).join('\n');
-      }
-    }
-  }
+  setupScenarioStagedEnv(scenario, changedFiles, diffNames);
   result = await runCheckScenario({
     scenario,
     repoRoot: pathArg,
     changedFiles,
-    runner: async ({ check: checkId, mode, sharedResultEnv, options }) => {
-      const gate = resolveScenarioGate(gateRunner, checkId);
-      if (!gate) {
-        return { check: checkId, mode, status: 'error', errors: 0, warnings: 0, findings: [], duration_ms: 0, detail: `no gate for check ${checkId}` };
-      }
-      const ctx = selectScenarioGateEnv(checkId, mode, options, sharedResultEnv);
-      const findingsFile = ctx.findingsFile;
-      try {
-        return await runGateAsCheck({
-          check: checkId,
-          mode,
-          target: pathArg,
-          findingsFile,
-          run: (t, opts) => runScenarioGate(gate, gateRunner, pathArg, t, opts),
-        });
-      } finally {
-        restoreScenarioGateEnv(ctx, findingsFile);
-      }
-    },
+    runner: makeScenarioRunner(gateRunner, pathArg, runGateAsCheck),
   });
   } finally {
     if (previousStagedAcm === undefined) delete process.env.XP_STAGED_ACM;
@@ -294,32 +311,7 @@ async function runScenario(scenario, target) {
   // Audit contract (AC-7): an unexecuted gate must have a reason. Name every
   // pre-commit gate whose check is not part of this scenario so "did not run"
   // is explicit and never mistaken for a pass.
-  try {
-    const { loadRegistry, parseRegistry } = require('./gate-identity.js');
-    // Derive "gates belonging to this scenario" from the registry's hook column:
-    // pre-commit scenario covers hook=pre-commit rows, pre-push covers hook=pre-push.
-    // Avoids the GATE_SCOPES side block here (S6: scope table → config-derived).
-    const rows = parseRegistry(loadRegistry().text);
-    const scenarioHook = scenario === 'pre-push' ? 'pre-push' : 'pre-commit';
-    const plannedGates = new Set();
-    for (const key of Object.keys(result.results || {})) {
-      const checkId = key.split('/')[0];
-      const g = resolveScenarioGate(gateRunner, checkId);
-      if (g) plannedGates.add(String(g.id));
-    }
-    const missing = [];
-    for (const row of rows) {
-      if (row.hook !== scenarioHook) continue;
-      if (row.hook === 'cli') continue;
-      if (plannedGates.has(String(row.number))) continue;
-      missing.push(String(row.number));
-    }
-    if (missing.length > 0) {
-      console.log(`[xp-gate check --scenario ${scenario}] not-in-scenario (not run, not a pass): ${missing.join(', ')}`);
-    }
-  } catch {
-    /* gate identity unavailable: the scenario run itself already decided */
-  }
+  reportNotInScenarioGates(scenario, result, gateRunner);
   return result.exitCode;
 }
 
