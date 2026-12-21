@@ -806,6 +806,43 @@ async function diffBaseline() {
  * @param {string[]} subargs CLI sub-arguments
  * @returns {Promise<number>} exit code
  */
+/** Handle `baseline update <check-id> [file] [--counts-file <json>]`. */
+async function updateBaselineCommand(rest) {
+  // Three-layer model: only an explicit command writes the Boy Scout baseline;
+  // checks/runs only read. Uses gate-policy's per-check schema (version 1).
+  const { updateBaselineForCheck, writeBaselineFile } = require('./check-baseline.js');
+  const checkId = rest[0];
+  const file = rest[1] || getBaselineFile();
+  if (!checkId) { console.error('Usage: xp-gate baseline update <check-id> [baseline-file]'); return 1; }
+  let current = {};
+  if (fs.existsSync(file)) {
+    let fileContent;
+    try { fileContent = fs.readFileSync(file, 'utf8'); }
+    catch (err) { throw contextualError(`cannot read ${file}`, err); }
+    const parsed = JSON.parse(fileContent);
+    if (parsed && parsed.version === 1) current = parsed;
+    else {
+      console.error(`Existing baseline ${file} is legacy flat schema; refusing to overwrite it with a per-check baseline (would drop the other files' recorded warnings). Seed a per-check baseline with: xp-gate baseline update <check> <file> --counts-file <json> --force-new`);
+      return 1;
+    }
+  }
+  // Prefer --counts-file JSON, else keep existing counts for this check.
+  let counts = {};
+  const countsIdx = rest.indexOf('--counts-file');
+  if (countsIdx !== -1 && rest[countsIdx + 1]) {
+    let countsContent;
+    try { countsContent = fs.readFileSync(rest[countsIdx + 1], 'utf8'); }
+    catch (err) { throw contextualError(`cannot read ${rest[countsIdx + 1]}`, err); }
+    counts = JSON.parse(countsContent);
+  } else if (current.checks && current.checks[checkId]) {
+    counts = current.checks[checkId];
+  }
+  const next = updateBaselineForCheck(current, checkId, counts);
+  writeBaselineFile(file, next);
+  console.log(`✅ Baseline updated for check "${checkId}" — ${file}`);
+  return 0;
+}
+
 async function handleBaseline(subargs) {
   const { tool, rest } = parseArgs(subargs);
 
@@ -826,47 +863,8 @@ async function handleBaseline(subargs) {
     case 'diff':
       return diffBaseline();
 
-    case 'update': {
-      // Explicit per-check baseline update (three-layer model): only an
-      // explicit command writes the Boy Scout baseline; checks and runs only
-      // read a snapshot. Uses the same per-check schema as gate-policy's
-      // loadBaselineFile (new schema) when available.
-      const { updateBaselineForCheck, writeBaselineFile } = require('./check-baseline.js');
-      const checkId = rest[0];
-      const file = rest[1] || getBaselineFile();
-      if (!checkId) {
-        console.error('Usage: xp-gate baseline update <check-id> [baseline-file]');
-        return 1;
-      }
-      let current = {};
-      if (fs.existsSync(file)) {
-        let fileContent;
-        try { fileContent = fs.readFileSync(file, 'utf8'); }
-        catch (err) { throw contextualError(`cannot read ${file}`, err); }
-        const parsed = JSON.parse(fileContent);
-        if (parsed && parsed.version === 1) current = parsed;
-        else {
-          console.error(`Existing baseline ${file} is legacy flat schema; refusing to overwrite it with a per-check baseline (would drop the other files' recorded warnings). Seed a per-check baseline with: xp-gate baseline update <check> <file> --counts-file <json> --force-new`);
-          return 1;
-        }
-      }
-      // Prefer the check's baseline counts passed as JSON via --counts-file, or
-      // read existing counts for the check and keep them (no scan).
-      let counts = {};
-      const countsIdx = rest.indexOf('--counts-file');
-      if (countsIdx !== -1 && rest[countsIdx + 1]) {
-        let countsContent;
-        try { countsContent = fs.readFileSync(rest[countsIdx + 1], 'utf8'); }
-        catch (err) { throw contextualError(`cannot read ${rest[countsIdx + 1]}`, err); }
-        counts = JSON.parse(countsContent);
-      } else if (current.checks && current.checks[checkId]) {
-        counts = current.checks[checkId];
-      }
-      const next = updateBaselineForCheck(current, checkId, counts);
-      writeBaselineFile(file, next);
-      console.log(`✅ Baseline updated for check "${checkId}" — ${file}`);
-      return 0;
-    }
+    case 'update':
+      return updateBaselineCommand(rest);
 
     case 'help':
     case '--help':
