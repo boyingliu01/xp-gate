@@ -125,6 +125,35 @@ function dispatchSync(tree, hooks) {
   return 0;
 }
 
+/** Lazily load the sync hooks; null on failure (error already reported). */
+function loadSyncHooks() {
+  try {
+    // Required lazily: sync-package-content.js runs its own main at require-time
+    // when invoked directly; eager import would make every caller pay for discovery.
+    const mod = require('./sync-package-content.js');
+    return { syncAdapters: mod.syncAdapters, syncModules: mod.syncModules, syncSkills: mod.syncSkills, syncHooks: mod.syncHooks };
+  } catch (error) {
+    process.stderr.write(`[generate-mirrors] cannot load sync-package-content.js: ${error.message}\n`);
+    return null;
+  }
+}
+
+/** Verify a generated tree produced files; return count, or -1 on failure. */
+function verifyGenerated(tree, produced) {
+  if (!produced) {
+    process.stderr.write(`[generate-mirrors] ERROR: sync for ${tree.mirror}/ reported nothing copied\n`);
+    return -1;
+  }
+  const mirrorDir = tree.mirror === 'hooks/lib'
+    ? path.join(PKG_ROOT, 'hooks', 'lib') : path.join(PKG_ROOT, tree.mirror);
+  const files = countFiles(mirrorDir);
+  if (files === 0) {
+    process.stderr.write(`[generate-mirrors] ERROR: ${tree.mirror}/ generated 0 files from ${tree.canonical}\n`);
+    return -1;
+  }
+  return files;
+}
+
 function main(argv = process.argv.slice(2)) {
   const silent = quiet(argv);
   const say = (message) => {
@@ -139,25 +168,8 @@ function main(argv = process.argv.slice(2)) {
   // ships without the files it promises is worse than a loud warning.
   const REQUIRED = 'adapters';
   const failures = [];
-  let syncSkillsHook;
-  let syncAdaptersHook;
-  let syncModulesHook;
-  let syncHooksHook;
-
-  try {
-    // Required lazily: sync-package-content.js runs its own main at require-time
-    // when invoked directly, and the eager import would make every caller pay for
-    // the skills/plugin discovery even when only the adapters mirror is wanted.
-    const mod = require('./sync-package-content.js');
-    syncAdaptersHook = mod.syncAdapters;
-    syncModulesHook = mod.syncModules;
-    syncSkillsHook = mod.syncSkills;
-    syncHooksHook = mod.syncHooks;
-  } catch (error) {
-    process.stderr.write(`[generate-mirrors] cannot load sync-package-content.js: ${error.message}\n`);
-    return 1;
-  }
-  const hooks = { syncAdapters: syncAdaptersHook, syncModules: syncModulesHook, syncSkills: syncSkillsHook, syncHooks: syncHooksHook };
+  const hooks = loadSyncHooks();
+  if (!hooks) return 1;
 
   for (const tree of GENERATED_TREES) {
     if (!fs.existsSync(tree.canonical)) {
@@ -175,19 +187,8 @@ function main(argv = process.argv.slice(2)) {
       return 1;
     }
 
-    if (!produced) {
-      process.stderr.write(`[generate-mirrors] ERROR: sync for ${tree.mirror}/ reported nothing copied\n`);
-      return 1;
-    }
-
-    const mirrorDir = tree.mirror === 'hooks/lib'
-      ? path.join(PKG_ROOT, 'hooks', 'lib')
-      : path.join(PKG_ROOT, tree.mirror);
-    const files = countFiles(mirrorDir);
-    if (files === 0) {
-      process.stderr.write(`[generate-mirrors] ERROR: ${tree.mirror}/ generated 0 files from ${tree.canonical}\n`);
-      return 1;
-    }
+    const files = verifyGenerated(tree, produced);
+    if (files < 0) return 1;
     say(`[generate-mirrors] ${tree.mirror}/ (${files} files)`);
   }
 
