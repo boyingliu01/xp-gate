@@ -172,6 +172,58 @@ function validatePolicy(policy, label) {
  * @param {{knownChecks?: object}} [options] - check id -> implemented modes
  * @returns {object} the same config (for chaining)
  */
+/** Validate one scenario entry and record its (check,mode)->gate binding. */
+function validateScenarioEntry(entry, index, scenarioName, knownChecks, gates, seenPair, gateChecks) {
+  const label = `config.scenarios.${scenarioName}[${index}]`;
+    assertObject(entry, label);
+    for (const key of Object.keys(entry)) {
+      if (!SCENARIO_ENTRY_KEYS.includes(key)) fail(`${label}: unknown field "${key}"`);
+    }
+    for (const key of SCENARIO_ENTRY_KEYS) {
+      if (typeof entry[key] !== 'string' || !entry[key]) fail(`${label}.${key} is required`);
+    }
+    if (!Object.prototype.hasOwnProperty.call(knownChecks, entry.check)) {
+      fail(`${label}.check: unknown check "${entry.check}"`);
+    }
+    const modes = knownChecks[entry.check];
+    if (!Array.isArray(modes)) fail(`knownChecks["${entry.check}"] must list modes`);
+    if (!modes.includes(entry.mode)) {
+      fail(`${label}.mode: check "${entry.check}" does not implement "${entry.mode}"`);
+    }
+    if (!gates || !Object.prototype.hasOwnProperty.call(gates, entry.gate)) {
+      fail(`${label}.gate: unknown gate "${entry.gate}"`);
+    }
+    const pair = `${entry.check}\u0000${entry.mode}`;
+    if (seenPair.has(pair) && seenPair.get(pair) !== entry.gate) {
+      fail(`${label}: (check,mode) "${entry.check}/${entry.mode}" is bound to both "${seenPair.get(pair)}" and "${entry.gate}"`);
+    }
+    seenPair.set(pair, entry.gate);
+    if (!gateChecks.has(entry.gate)) gateChecks.set(entry.gate, new Set());
+    gateChecks.get(entry.gate).add(entry.check);
+}
+
+/** Validate the config.checks section. */
+function validateChecksSection(checks, knownChecks) {
+  assertObject(checks, 'config.checks');
+  for (const [id, entry] of Object.entries(checks)) {
+    if (!Object.prototype.hasOwnProperty.call(knownChecks, id)) fail(`config.checks: unknown check "${id}"`);
+    assertObject(entry, `config.checks.${id}`);
+    for (const key of Object.keys(entry)) if (key !== 'options') fail(`config.checks.${id}: unknown field "${key}"`);
+    if ('options' in entry) assertObject(entry.options, `config.checks.${id}.options`);
+  }
+}
+
+/** Validate the config.gates section. */
+function validateGatesSection(gates) {
+  assertObject(gates, 'config.gates');
+  for (const [name, gate] of Object.entries(gates)) {
+    assertObject(gate, `config.gates.${name}`);
+    for (const key of Object.keys(gate)) if (key !== 'policy') fail(`config.gates.${name}: unknown field "${key}"`);
+    if (!('policy' in gate)) fail(`config.gates.${name}.policy is required`);
+    validatePolicy(gate.policy, `config.gates.${name}.policy`);
+  }
+}
+
 function validateCheckConfig(config, options = {}) {
   const knownChecks = options.knownChecks || DEFAULT_CHECK_MODES;
   assertObject(config, 'check config');
@@ -182,32 +234,9 @@ function validateCheckConfig(config, options = {}) {
     fail(`config.version must be ${CONFIG_VERSION}, got ${JSON.stringify(config.version)}`);
   }
 
-  if ('checks' in config) {
-    assertObject(config.checks, 'config.checks');
-    for (const [id, entry] of Object.entries(config.checks)) {
-      if (!Object.prototype.hasOwnProperty.call(knownChecks, id)) {
-        fail(`config.checks: unknown check "${id}"`);
-      }
-      assertObject(entry, `config.checks.${id}`);
-      for (const key of Object.keys(entry)) {
-        if (key !== 'options') fail(`config.checks.${id}: unknown field "${key}"`);
-      }
-      if ('options' in entry) assertObject(entry.options, `config.checks.${id}.options`);
-    }
-  }
-
+  if ('checks' in config) validateChecksSection(config.checks, knownChecks);
   const gates = config.gates;
-  if (gates !== undefined) {
-    assertObject(gates, 'config.gates');
-    for (const [name, gate] of Object.entries(gates)) {
-      assertObject(gate, `config.gates.${name}`);
-      for (const key of Object.keys(gate)) {
-        if (key !== 'policy') fail(`config.gates.${name}: unknown field "${key}"`);
-      }
-      if (!('policy' in gate)) fail(`config.gates.${name}.policy is required`);
-      validatePolicy(gate.policy, `config.gates.${name}.policy`);
-    }
-  }
+  if (gates !== undefined) validateGatesSection(gates);
 
   if (!isPlainObject(config.scenarios)) fail('config.scenarios must be an object');
   for (const name of Object.keys(config.scenarios)) {
@@ -223,34 +252,7 @@ function validateCheckConfig(config, options = {}) {
 
     const gateChecks = new Map();
     const seenPair = new Map();
-    list.forEach((entry, index) => {
-      const label = `config.scenarios.${scenarioName}[${index}]`;
-      assertObject(entry, label);
-      for (const key of Object.keys(entry)) {
-        if (!SCENARIO_ENTRY_KEYS.includes(key)) fail(`${label}: unknown field "${key}"`);
-      }
-      for (const key of SCENARIO_ENTRY_KEYS) {
-        if (typeof entry[key] !== 'string' || !entry[key]) fail(`${label}.${key} is required`);
-      }
-      if (!Object.prototype.hasOwnProperty.call(knownChecks, entry.check)) {
-        fail(`${label}.check: unknown check "${entry.check}"`);
-      }
-      const modes = knownChecks[entry.check];
-      if (!Array.isArray(modes)) fail(`knownChecks["${entry.check}"] must list modes`);
-      if (!modes.includes(entry.mode)) {
-        fail(`${label}.mode: check "${entry.check}" does not implement "${entry.mode}"`);
-      }
-      if (!gates || !Object.prototype.hasOwnProperty.call(gates, entry.gate)) {
-        fail(`${label}.gate: unknown gate "${entry.gate}"`);
-      }
-      const pair = `${entry.check}\u0000${entry.mode}`;
-      if (seenPair.has(pair) && seenPair.get(pair) !== entry.gate) {
-        fail(`${label}: (check,mode) "${entry.check}/${entry.mode}" is bound to both "${seenPair.get(pair)}" and "${entry.gate}"`);
-      }
-      seenPair.set(pair, entry.gate);
-      if (!gateChecks.has(entry.gate)) gateChecks.set(entry.gate, new Set());
-      gateChecks.get(entry.gate).add(entry.check);
-    });
+    list.forEach((entry, index) => validateScenarioEntry(entry, index, scenarioName, knownChecks, gates, seenPair, gateChecks));
 
     for (const [gateName, checkSet] of gateChecks) {
       const thresholds = gates[gateName].policy.thresholds;
