@@ -1261,6 +1261,35 @@ gate13_change_set_matches() {
 #
 # Returns 0 when a checker was chosen, 1 when this change set has nothing for the
 # declared one, 2 when no adapter declares a checker at all.
+# #1063: when PROJECT_LANGS is empty (e.g. `check --all` on a clean tree), infer
+# languages from build manifests so a compiled-language repo still gets its
+# declared compile-time checker. Build files are the authority for what a repo
+# IS; changed-file extensions only say what a commit TOUCHED.
+gate13_infer_langs_from_build_files() {
+  local langs=""
+  [ -f pom.xml ] && langs="$langs java"
+  if [ -f build.gradle ] || [ -f build.gradle.kts ]; then
+    if find . -path ./target -prune -o -name '*.kt' -type f -print 2>/dev/null | head -1 | grep -q .; then
+      langs="$langs kotlin"
+    else
+      langs="$langs java"
+    fi
+  fi
+  [ -f go.mod ] && langs="$langs go"
+  [ -f Cargo.toml ] && langs="$langs rust"
+  if find . -maxdepth 2 -name '*.csproj' -type f -print 2>/dev/null | head -1 | grep -q .; then
+    langs="$langs csharp"
+  fi
+  if [ -f package.json ] && [ -f tsconfig.json ]; then
+    langs="$langs typescript"
+  fi
+  if [ -f pyproject.toml ] || [ -f setup.py ]; then
+    langs="$langs python"
+  fi
+  # Normalize whitespace.
+  printf '%s' "$langs" | tr ' ' '\n' | grep -v '^$' | tr '\n' ' '
+}
+
 gate13_resolve_declared_checker() {
   local lang path cmd inputs
   GATE13_DECLARED_CMD=""
@@ -1279,7 +1308,13 @@ gate13_resolve_declared_checker() {
     return 0
   fi
 
-  for lang in ${PROJECT_LANGS:-}; do
+  local _g13_langs="${PROJECT_LANGS:-}"
+  if [ -z "$_g13_langs" ]; then
+    # #1063: `check --all` on a clean tree has no changed-file language context.
+    # Infer from build manifests so compiled-language repos still get checked.
+    _g13_langs=$(gate13_infer_langs_from_build_files)
+  fi
+  for lang in $_g13_langs; do
     path=$(gate13_adapter_path "$lang") || continue
     [ -n "$path" ] && [ -f "$path" ] || continue
     # Subshell per adapter: sourcing one defines run_lint and friends, and the

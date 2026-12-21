@@ -11597,3 +11597,20 @@ specification:
         - id: AC-693-06
           criteria: 四态 PASS/DEBT/SKIP/FAIL 与 gate-coverage 语义一致
           test_type: unit
+
+    # ============================================================
+    # REQ-1063: Gate 13 check --all compiled-language language inference
+    # ============================================================
+    - id: REQ-1063
+      description: check --all 无暂存变更时 PROJECT_LANGS 为空导致 Gate 13 对编译型语言仓库仍 SKIP（#1063）
+      priority: high
+      acceptance_criteria:
+        - id: AC-1063-01
+          criteria: PROJECT_LANGS 为空时从构建文件（pom.xml/build.gradle/go.mod/Cargo.toml/csproj/package.json+tsconfig）推断语言；无构建文件时诚实返回空
+          test_type: unit
+        - id: AC-1063-02
+          criteria: pom.xml 的 Java 仓库在 PROJECT_LANGS 为空、CHANGED_FILES 为空时 gate13_resolve_declared_checker 找到 javac checker（rc=0）
+          test_type: unit
+        - id: AC-1063-03
+          criteria: build.gradle.kts + .kt 源文件推断为 kotlin
+          test_type: unit
