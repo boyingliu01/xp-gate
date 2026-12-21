@@ -104,16 +104,29 @@ function groupRounds(entries) {
  * @param {Array<object>} entries journal records
  * @returns {object} see AC-670-59..62
  */
-function computeReworkStats(entries) {
-  const list = Array.isArray(entries) ? entries : [];
-  const totals = list.length;
-  const failures = list.filter((e) => e.passed === false).length;
-  const passes = totals - failures;
+/** Summarize plausible durations, excluding anomalous/implausible records. */
+function computeDurationStats(list) {
+  // Two guards: honour duration_anomaly AND reject implausible magnitudes. Measured
+  // 391 flagged + 6 unflagged epoch values (up to 1.78e12) that left the mean at
+  // 1.3e9 ms. Generous 1-hour ceiling: real long runs are conceivable, epoch isn't.
+  const MAX_PLAUSIBLE_DURATION_MS = 60 * 60 * 1000;
+  const isPlausible = (e) => typeof e.duration_ms === 'number'
+    && Number.isFinite(e.duration_ms) && e.duration_ms >= 0
+    && e.duration_ms <= MAX_PLAUSIBLE_DURATION_MS && e.duration_anomaly !== true;
+  const sane = list.filter(isPlausible);
+  if (sane.length === 0) return null;
+  return {
+    medianMs: median(sane.map((e) => e.duration_ms)),
+    meanMs: Math.round(mean(sane.map((e) => e.duration_ms))),
+    samples: sane.length,
+    // Every record that did NOT contribute, flagged or implausible; reporting only
+    // the flagged count would understate the exclusion.
+    excludedAnomalies: list.filter((e) => typeof e.duration_ms === 'number' && !isPlausible(e)).length,
+  };
+}
 
-  // ── Failures by reason ────────────────────────────────────────────────────
-  // Unlabelled failures are bucketed, never dropped: dropping them would lower
-  // the failure count and push the first-pass rate UP, which is the optimistic
-  // direction and therefore the dangerous one.
+/** Count failures by reason (unlabelled bucketed, never dropped). */
+function topFailureReasons(list) {
   const byReason = new Map();
   for (const entry of list) {
     if (entry.passed !== false) continue;
@@ -121,9 +134,18 @@ function computeReworkStats(entries) {
     const key = raw === '' ? UNATTRIBUTED : raw;
     byReason.set(key, (byReason.get(key) || 0) + 1);
   }
-  const topFailures = [...byReason.entries()]
+  return [...byReason.entries()]
     .map(([reason, count]) => ({ reason, count }))
     .sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
+}
+
+function computeReworkStats(entries) {
+  const list = Array.isArray(entries) ? entries : [];
+  const totals = list.length;
+  const failures = list.filter((e) => e.passed === false).length;
+  const passes = totals - failures;
+
+  const topFailures = topFailureReasons(list);
 
   // ── Durations ─────────────────────────────────────────────────────────────
   // Two independent guards, because the flag alone is not enough:
@@ -137,24 +159,7 @@ function computeReworkStats(entries) {
   // The ceiling is deliberately generous (1 hour): a real gate run that long is
   // pathological but conceivable, while an epoch stamp is ~1.78e12 and cannot be
   // mistaken for anything else.
-  const MAX_PLAUSIBLE_DURATION_MS = 60 * 60 * 1000;
-  const isPlausible = (e) => typeof e.duration_ms === 'number'
-    && Number.isFinite(e.duration_ms)
-    && e.duration_ms >= 0
-    && e.duration_ms <= MAX_PLAUSIBLE_DURATION_MS
-    && e.duration_anomaly !== true;
-  const sane = list.filter(isPlausible);
-  const duration = sane.length > 0
-    ? {
-      medianMs: median(sane.map((e) => e.duration_ms)),
-      meanMs: Math.round(mean(sane.map((e) => e.duration_ms))),
-      samples: sane.length,
-      // Every record that did NOT contribute -- flagged or implausible. Reporting
-      // only the flagged count would understate the exclusion and make the
-      // sample size look closer to the record count than it is.
-      excludedAnomalies: list.filter((e) => typeof e.duration_ms === 'number' && !isPlausible(e)).length,
-    }
-    : null;
+  const duration = computeDurationStats(list);
 
   // ── Rounds ────────────────────────────────────────────────────────────────
   const rounds = groupRounds(list);

@@ -39,81 +39,45 @@ function getProjectHooksDir() {
 function detectLocalModifications(srcDir, hooksDestDir, adaptersDestDir) {
   const modified = [];
 
-  // Check hook files — the list is the manifest's, so a hook that gets installed
-  // is also a hook whose local modifications get detected (REQ-DEPLOY-001).
+  // The hook list is the manifest's — a hook that gets installed is also one whose
+  // local modifications get detected (REQ-DEPLOY-001).
   require('./deploy-manifest.js').HOOK_FILES.forEach(hook => {
-    const srcPath = path.join(srcDir, 'hooks', hook);
-    const destPath = path.join(hooksDestDir, hook);
-    if (fs.existsSync(destPath) && fs.existsSync(srcPath)) {
-      const srcContent = fs.readFileSync(srcPath, 'utf8');
-      const destContent = fs.readFileSync(destPath, 'utf8');
-      if (srcContent !== destContent) {
-        modified.push(hook);
-      }
-    }
+    pushIfModified(path.join(srcDir, 'hooks', hook), path.join(hooksDestDir, hook), hook, modified);
   });
+  pushIfModified(path.join(srcDir, 'adapter-common.sh'), path.join(adaptersDestDir, 'adapter-common.sh'), 'adapter-common.sh', modified);
 
-  // Check adapter-common.sh
-  const adapterCommonSrc = path.join(srcDir, 'adapter-common.sh');
-  const adapterCommonDest = path.join(adaptersDestDir, 'adapter-common.sh');
-  if (fs.existsSync(adapterCommonDest) && fs.existsSync(adapterCommonSrc)) {
-    const srcContent = fs.readFileSync(adapterCommonSrc, 'utf8');
-    const destContent = fs.readFileSync(adapterCommonDest, 'utf8');
-    if (srcContent !== destContent) {
-      modified.push('adapter-common.sh');
-    }
-  }
-
-  // Check adapters/*.sh
   const srcAdaptersDir = path.join(srcDir, 'adapters');
   if (fs.existsSync(srcAdaptersDir)) {
     let adapterFiles;
     try { adapterFiles = fs.readdirSync(srcAdaptersDir); }
     catch (err) { throw contextualError(`cannot list ${srcAdaptersDir}`, err); }
-    adapterFiles.forEach(f => {
-      if (f.endsWith('.sh')) {
-        const srcPath = path.join(srcAdaptersDir, f);
-        const destPath = path.join(adaptersDestDir, 'adapters', f);
-        if (fs.existsSync(destPath) && fs.existsSync(srcPath)) {
-          const srcContent = fs.readFileSync(srcPath, 'utf8');
-          const destContent = fs.readFileSync(destPath, 'utf8');
-          if (srcContent !== destContent) {
-            modified.push(`adapters/${f}`);
-          }
-        }
-      }
-    });
-  }
-
-  // Check gate-*.sh scripts
-  if (fs.existsSync(srcDir)) {
-    fs.readdirSync(srcDir).forEach(f => {
-      if (f.startsWith('gate-') && f.endsWith('.sh')) {
-        const srcPath = path.join(srcDir, f);
-        const destPath = path.join(adaptersDestDir, f);
-        if (fs.existsSync(destPath) && fs.existsSync(srcPath)) {
-          const srcContent = fs.readFileSync(srcPath, 'utf8');
-          const destContent = fs.readFileSync(destPath, 'utf8');
-          if (srcContent !== destContent) {
-            modified.push(f);
-          }
-        }
-      }
-    });
-  }
-
-  // Check sprint-gate.sh in the hooks directory (Gate MS resolves it there)
-  const sprintGateSrc = path.join(srcDir, 'sprint-gate.sh');
-  const sprintGateDest = path.join(hooksDestDir, 'sprint-gate.sh');
-  if (fs.existsSync(sprintGateDest) && fs.existsSync(sprintGateSrc)) {
-    const srcContent = fs.readFileSync(sprintGateSrc, 'utf8');
-    const destContent = fs.readFileSync(sprintGateDest, 'utf8');
-    if (srcContent !== destContent) {
-      modified.push('sprint-gate.sh');
+    for (const f of adapterFiles) {
+      if (f.endsWith('.sh')) pushIfModified(path.join(srcAdaptersDir, f), path.join(adaptersDestDir, 'adapters', f), `adapters/${f}`, modified);
     }
   }
 
+  if (fs.existsSync(srcDir)) {
+    for (const f of fs.readdirSync(srcDir)) {
+      if (f.startsWith('gate-') && f.endsWith('.sh')) pushIfModified(path.join(srcDir, f), path.join(adaptersDestDir, f), f, modified);
+    }
+  }
+
+  // Gate MS resolves sprint-gate.sh in the hooks directory.
+  pushIfModified(path.join(srcDir, 'sprint-gate.sh'), path.join(hooksDestDir, 'sprint-gate.sh'), 'sprint-gate.sh', modified);
+
   return modified;
+}
+
+/** Push `label` into `modified` when both files exist and their contents differ. */
+function pushIfModified(srcPath, destPath, label, modified) {
+  if (!fs.existsSync(destPath) || !fs.existsSync(srcPath)) return;
+  let srcContent;
+  let destContent;
+  try {
+    srcContent = fs.readFileSync(srcPath, 'utf8');
+    destContent = fs.readFileSync(destPath, 'utf8');
+  } catch (err) { throw contextualError(`cannot compare ${label}`, err); }
+  if (srcContent !== destContent) modified.push(label);
 }
 
 /**
