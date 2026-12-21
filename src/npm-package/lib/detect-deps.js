@@ -474,49 +474,28 @@ function checkBash() {
     };
   }
   try {
-    // Try 'bash' first (works on Linux/macOS and when Git Bash is in PATH)
-    const result = execSync('bash --version', {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe']
-    });
-    const versionMatch = result.match(/version\s+([^\s]+)/);
-    return {
-      ok: true,
-      path: 'bash',
-      version: versionMatch ? versionMatch[1] : 'unknown'
-    };
-  } catch (e) {
-    // POSIX fallback: common absolute locations
-    const bashPaths = [
-      '/bin/bash',
-      '/usr/bin/bash',
-      '/usr/local/bin/bash',
-    ];
-
-    for (const bashPath of bashPaths) {
-      try {
-        const result = execSync(`"${bashPath}" --version`, {
-          encoding: 'utf8',
-          stdio: ['ignore', 'pipe', 'pipe']
-        });
-        const versionMatch = result.match(/version\s+([^\s]+)/);
-        return {
-          ok: true,
-          path: bashPath,
-          version: versionMatch ? versionMatch[1] : 'unknown'
-        };
-      } catch {
-        // Try next path
-      }
-    }
-
-    // Windows is handled above; this fallback only runs on POSIX now.
-
-    return {
-      ok: false,
-      message: 'bash not found. Please install bash and ensure it is in PATH.'
-    };
+    return versionResult('bash', execSync('bash --version', EXEC_OPTS));
+  } catch {
+    return posixBashFallback();
   }
+}
+
+const EXEC_OPTS = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] };
+
+/** Build an ok result from a `bash --version` output, or unknown when unparseable. */
+function versionResult(bashPath, result) {
+  const versionMatch = result.match(/version\s+([^\s]+)/);
+  return { ok: true, path: bashPath, version: versionMatch ? versionMatch[1] : 'unknown' };
+}
+
+/** Try common absolute bash locations on POSIX. */
+function posixBashFallback() {
+  for (const bashPath of ['/bin/bash', '/usr/bin/bash', '/usr/local/bin/bash']) {
+    try {
+      return versionResult(bashPath, execSync(`"${bashPath}" --version`, EXEC_OPTS));
+    } catch { /* try next path */ }
+  }
+  return { ok: false, message: 'bash not found. Please install bash and ensure it is in PATH.' };
 }
 
 /**

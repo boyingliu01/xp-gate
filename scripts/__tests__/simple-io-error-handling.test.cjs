@@ -304,3 +304,17 @@ describe('long-function extraction batch 2d preserves behavior', () => {
     expect(buckets.get('g2').issues).toBe(2);
   });
 });
+
+describe('long-function extraction batch 2e preserves behavior', () => {
+  it('checkBash still returns a bash result', () => {
+    const { checkBash } = require(path.join(LIB, 'detect-deps.js'));
+    const r = checkBash();
+    expect(typeof r.ok).toBe('boolean');
+    if (r.ok) expect(typeof r.path).toBe('string');
+  });
+  it('retro still exports handleRetro and buildSloReport', () => {
+    const mod = require(path.join(LIB, 'retro.js'));
+    expect(typeof mod.handleRetro).toBe('function');
+    expect(typeof mod.buildSloReport).toBe('function');
+  });
+});
