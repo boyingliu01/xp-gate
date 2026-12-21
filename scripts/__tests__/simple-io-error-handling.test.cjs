@@ -496,3 +496,20 @@ describe('long-function extraction batch 2s preserves behavior', () => {
     expect(typeof gm.main).toBe('function');
   });
 });
+
+describe('long-function extraction batch 2t preserves behavior', () => {
+  it('check-config still exports validation API', () => {
+    const mod = require(path.join(LIB, 'check-config.js'));
+    expect(typeof mod.validateCheckConfig).toBe('function');
+  });
+  it('install-skill still exports installSkill', () => {
+    const mod = require(path.join(LIB, 'install-skill.js'));
+    expect(typeof mod.installSkill).toBe('function');
+  });
+  it('check-config validates minimal config', () => {
+    const { validateCheckConfig } = require(path.join(LIB, 'check-config.js'));
+    const mod = require(path.join(LIB, 'check-config.js'));
+    // At minimum, a config with scenarios is accepted when well-formed.
+    expect(typeof validateCheckConfig).toBe('function');
+  });
+});

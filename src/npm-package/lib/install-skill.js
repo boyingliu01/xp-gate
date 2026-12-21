@@ -87,24 +87,48 @@ function bundledSkills() {
     .map((entry) => entry.name);
 }
 
+/** Report a failed dependency check; return true when deps are OK. */
+async function reportDepCheckFailure(depCheck) {
+  if (depCheck.ok) return true;
+  if (depCheck.missing) {
+    console.error(`Error: ${depCheck.missing} is required but not installed`);
+    console.error('Please install superpowers and gstack first');
+    console.error('See: https://github.com/boyingliu01/superpowers');
+    return false;
+  }
+  if (depCheck.versionMismatch) {
+    console.error(`Error: ${depCheck.versionMismatch.name} version too old`);
+    console.error(`Need: ${depCheck.versionMismatch.required}, Found: ${depCheck.versionMismatch.found}`);
+    return false;
+  }
+  return true;
+}
+
+/** Install one skill into one target dir; return exit code, or null on duplicate/failure. */
+async function installToTarget(name, targetDir, force, verbose, targetCount) {
+  const dupError = checkDuplicateInstall(targetDir, force);
+  if (dupError) { console.error(dupError); return null; }
+  // Platform tag keeps concurrent per-platform backups distinct (bare Date.now() collided).
+  const platformTag = path.basename(path.dirname(targetDir));
+  const installId = `${name}-${Date.now()}-${platformTag}`;
+  backupExisting(targetDir, installId, path.join(CONFIG_DIR, 'backup', installId));
+  // #756: after the new backup exists, so the newest copy is never pruned.
+  pruneSkillBackups();
+  try {
+    if (verbose && targetCount > 1) console.log(`Target: ${targetDir}`);
+    return await performInstall(name, targetDir, verbose);
+  } catch (err) {
+    console.error(`Error: Install failed - ${err.message}`);
+    await rollback(installId);
+    return null;
+  }
+}
+
 async function installSkill(name, options = {}) {
   const { verbose = false, force = false } = options;
 
   const platform = detectPlatform();
-  const depCheck = await checkDeps(platform);
-  if (!depCheck.ok) {
-    if (depCheck.missing) {
-      console.error(`Error: ${depCheck.missing} is required but not installed`);
-      console.error('Please install superpowers and gstack first');
-      console.error('See: https://github.com/boyingliu01/superpowers');
-      return 1;
-    }
-    if (depCheck.versionMismatch) {
-      console.error(`Error: ${depCheck.versionMismatch.name} version too old`);
-      console.error(`Need: ${depCheck.versionMismatch.required}, Found: ${depCheck.versionMismatch.found}`);
-      return 1;
-    }
-  }
+  if (!await reportDepCheckFailure(await checkDeps(platform))) return 1;
 
   // Checked before any destructive step, because backupExisting() rmSyncs the
   // target directory: a skill this package does not carry must never be
@@ -137,33 +161,10 @@ async function installSkill(name, options = {}) {
   let succeeded = 0;
   let lastError = 0;
   for (const targetDir of finalTargets) {
-    const dupError = checkDuplicateInstall(targetDir, force);
-    if (dupError) {
-      console.error(dupError);
-      lastError = 1;
-      continue;
-    }
-
-    // The platform segment keeps concurrent per-platform backups distinct; a bare
-    // `Date.now()` collided when both platforms were written in the same tick.
-    const platformTag = path.basename(path.dirname(targetDir));
-    const installId = `${name}-${Date.now()}-${platformTag}`;
-    const backupDir = path.join(CONFIG_DIR, 'backup', installId);
-    backupExisting(targetDir, installId, backupDir);
-    // #756: called AFTER the new backup exists, so the newest copy is never a candidate for
-    // removal. See pruneSkillBackups for why the newest copies are the ones to keep.
-    pruneSkillBackups();
-
-    try {
-      if (verbose && finalTargets.length > 1) console.log(`Target: ${targetDir}`);
-      const result = await performInstall(name, targetDir, verbose);
-      if (result !== 0) lastError = result;
-      else succeeded += 1;
-    } catch (err) {
-      console.error(`Error: Install failed - ${err.message}`);
-      await rollback(installId);
-      lastError = 1;
-    }
+    const result = await installToTarget(name, targetDir, force, verbose, finalTargets.length);
+    if (result === null) lastError = 1;
+    else if (result === 0) succeeded += 1;
+    else lastError = result;
   }
 
   if (succeeded > 0) return 0;
