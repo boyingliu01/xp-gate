@@ -852,47 +852,88 @@ const LAYER_TOOLS = {
  * apply the ratchet: only NEW error-level violations block. `--write-baseline`
  * re-records the current set. `deps` injects tool probing/running for tests.
  */
-function archCheck(args = [], deps = {}) {
+/** Parse arch-check args into writeBaseline/root/contractPath. */
+function parseArchCheckArgs(args) {
   const writeBaseline = args.includes('--write-baseline');
   const ci = args.indexOf('--contract');
   const contractFile = ci >= 0 ? args[ci + 1] : '.layer-contract.yaml';
   const positional = args.filter((a, i) => {
     if (a.startsWith('--')) return false;
-    if (ci >= 0 && i === ci + 1) return false; // --contract value
-    if (i > 0 && (args[i - 1] === '--use-config' || args[i - 1] === '--config')) return false; // option value
+    if (ci >= 0 && i === ci + 1) return false;
+    if (i > 0 && (args[i - 1] === '--use-config' || args[i - 1] === '--config')) return false;
     return true;
   });
   const root = path.resolve(positional[0] || process.cwd());
-  const contractPath = path.resolve(root, contractFile);
+  return { writeBaseline, root, contractPath: path.resolve(root, contractFile) };
+}
 
-  // AC-7: no contract → unchanged behavior, scanning the requested root.
-  if (!fs.existsSync(contractPath)) {
-    console.log('[xp-gate arch check] no layer contract — falling back to built-in scan');
-    const forwarded = [];
-    for (let i = 0; i < args.length; i++) {
-      if ((args[i] === '--use-config' || args[i] === '--config') && i + 1 < args.length) {
-        forwarded.push(args[i], args[i + 1]);
-        i += 1;
-      }
-    }
-    return arch(forwarded, root);
-  }
-
+/** Read and parse the layer contract; null on failure (already reported). */
+function loadLayerContract(contractPath) {
   let text;
-  try {
-    text = fs.readFileSync(contractPath, 'utf8');
-  } catch (err) {
-    console.error(`[xp-gate arch check] cannot read contract: ${err.message}`);
-    return Promise.resolve(1);
-  }
+  try { text = fs.readFileSync(contractPath, 'utf8'); }
+  catch (err) { console.error(`[xp-gate arch check] cannot read contract: ${err.message}`); return null; }
   const { parseContract } = require('./layer-contract.js');
   let contract;
-  try {
-    contract = parseContract(text);
-  } catch (err) {
-    console.error(`[xp-gate arch check] ${err.message}`);
-    return Promise.resolve(1);
+  try { contract = parseContract(text); }
+  catch (err) { console.error(`[xp-gate arch check] ${err.message}`); return null; }
+  return { text, contract };
+}
+
+/** Resolve the probe/runTool functions from deps or defaults. */
+function resolveArchTools(deps, root) {
+  const probe = deps.probe || ((cmd) => {
+    try { execFileSync(cmd, ['--version'], { stdio: 'ignore' }); return true; } catch { return false; }
+  });
+  const spawn = deps.spawnSync || spawnSync;
+  const runTool = deps.runTool || ((cmd, cfg) => {
+    const argv = cmd === 'depcruise' ? ['--config', cfg, '--output-type', 'json', 'src'] : ['--config', cfg];
+    // Tools exit nonzero when they FIND violations — data, not a crash; spawnSync
+    // captures stdout regardless of exit code; parseToolOutput decides.
+    const res = spawn(cmd, argv, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    if (res.error) throw new Error(`${cmd} could not run: ${res.error.message}`);
+    return parseToolOutput(cmd, res.stdout || '', res.status || 0);
+  });
+  return { probe, runTool };
+}
+
+/** Run layer tools for all contract languages; null on tool failure. */
+function runLayerScan(contract, probe, runTool, root) {
+  const all = [];
+  const skipped = [];
+  for (const lang of contract.languages) {
+    const tool = LAYER_TOOLS[lang];
+    if (!tool) { skipped.push(lang); continue; }
+    if (!probe(tool.cmd)) { skipped.push(lang); continue; }
+    let rows;
+    try { rows = runTool(tool.cmd, path.join(root, tool.config)); }
+    catch (err) { console.error(`[xp-gate arch check] ${tool.cmd} failed: ${err.message}`); return null; }
+    all.push(...normalizeViolations(tool.cmd, rows, contract.severity));
   }
+  return { all, skipped };
+}
+
+/** No layer contract: forward --use-config/--config to the built-in scan. */
+function fallbackArchScan(args, root) {
+  console.log('[xp-gate arch check] no layer contract — falling back to built-in scan');
+  const forwarded = [];
+  for (let i = 0; i < args.length; i++) {
+    if ((args[i] === '--use-config' || args[i] === '--config') && i + 1 < args.length) {
+      forwarded.push(args[i], args[i + 1]);
+      i += 1;
+    }
+  }
+  return arch(forwarded, root);
+}
+
+function archCheck(args = [], deps = {}) {
+  const { writeBaseline, root, contractPath } = parseArchCheckArgs(args);
+
+  // AC-7: no contract → unchanged behavior, scanning the requested root.
+  if (!fs.existsSync(contractPath)) return fallbackArchScan(args, root);
+
+  const loaded = loadLayerContract(contractPath);
+  if (loaded === null) return Promise.resolve(1);
+  const { text, contract } = loaded;
 
   // FC-02: the contract is the source of truth — its generated configs must be
   // in sync before we trust them. A stale/hand-edited config fails closed.
@@ -902,36 +943,10 @@ function archCheck(args = [], deps = {}) {
     return Promise.resolve(1);
   }
 
-  const probe = deps.probe || ((cmd) => {
-    try { execFileSync(cmd, ['--version'], { stdio: 'ignore' }); return true; } catch { return false; }
-  });
-  const spawn = deps.spawnSync || spawnSync;
-  const runTool = deps.runTool || ((cmd, cfg) => {
-    const argv = cmd === 'depcruise'
-      ? ['--config', cfg, '--output-type', 'json', 'src']
-      : ['--config', cfg];
-    // Tools exit nonzero when they FIND violations — that is data, not a crash.
-    // spawnSync captures stdout regardless of exit code; parseToolOutput decides.
-    const res = spawn(cmd, argv, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-    if (res.error) throw new Error(`${cmd} could not run: ${res.error.message}`);
-    return parseToolOutput(cmd, res.stdout || '', res.status || 0);
-  });
-
-  const all = [];
-  const skipped = [];
-  for (const lang of contract.languages) {
-    const tool = LAYER_TOOLS[lang];
-    if (!tool) { skipped.push(lang); continue; }
-    if (!probe(tool.cmd)) { skipped.push(lang); continue; }
-    let rows;
-    try {
-      rows = runTool(tool.cmd, path.join(root, tool.config));
-    } catch (err) {
-      console.error(`[xp-gate arch check] ${tool.cmd} failed: ${err.message}`);
-      return Promise.resolve(1);
-    }
-    all.push(...normalizeViolations(tool.cmd, rows, contract.severity));
-  }
+  const { probe, runTool } = resolveArchTools(deps, root);
+  const scan = runLayerScan(contract, probe, runTool, root);
+  if (scan === null) return Promise.resolve(1);
+  const { all, skipped } = scan;
 
   const baselinePath = path.join(root, '.layer-contract-baseline.json');
   if (writeBaseline) {
