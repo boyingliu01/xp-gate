@@ -7,6 +7,44 @@ _xp_pl="${BASH_SOURCE[0]%/*}/../lib/project-lang.sh"
 if [ -f "$_xp_pl" ]; then . "$_xp_pl"; fi
 unset _xp_pl
 
+# ARCH-15 (#1093): discover the PowerShell architecture checker. Convention:
+# tools/Test-PowerShellArchitecture.ps1, or `powershell.checker` in architecture.yaml.
+# Echoes the checker path, or nothing when absent. Extracted for direct testing.
+# shellcheck disable=SC2329
+_gate6_powershell_arch_checker() {
+  local cfg=""
+  if [ -f "architecture.yaml" ]; then
+    # #1093 review: `checker:` must be scoped to the `powershell:` section, not
+    # the first checker anywhere in the file. Track the current top-level
+    # section by indentation; accept `checker:` only while inside powershell:.
+    cfg=$(awk '
+      /^[[:space:]]*$/ { next }
+      /^[^[:space:]]/ {
+        # top-level key: is it the powershell section?
+        section = ($0 ~ /^powershell:[[:space:]]*$/) ? 1 : 0
+        next
+      }
+      section && $1 == "checker:" {
+        v = $0
+        sub(/^[[:space:]]*checker:[[:space:]]*/, "", v)
+        # strip optional surrounding quotes
+        gsub(/^["'"'"']|["'"'"']$/, "", v)
+        print v
+        exit
+      }
+    ' architecture.yaml 2>/dev/null)
+  fi
+  if [ -n "$cfg" ] && [ -f "$cfg" ]; then
+    printf '%s' "$cfg"
+    return 0
+  fi
+  if [ -f "tools/Test-PowerShellArchitecture.ps1" ]; then
+    printf '%s' "tools/Test-PowerShellArchitecture.ps1"
+    return 0
+  fi
+  return 0
+}
+
 # ARCH-15 (#700): whether this Kotlin project declares Konsist in a build file.
 # Consulted by the Kotlin arm; extracted so the detection is directly testable.
 # shellcheck disable=SC2329
@@ -874,6 +912,50 @@ CSARCHPROJ
           if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
             GATE_6_REASON_BY_LANG["$CURRENT_LANG"]="architecture_not_configured"
           fi
+        fi
+        ;;
+      "powershell")
+        # #1093 ARCH-15: PowerShell architecture via a repo-provided checker
+        # (convention tools/Test-PowerShellArchitecture.ps1 or architecture.yaml
+        # powershell.checker). Gate 6 runs it and judges by exit code.
+        _ps_arch_checker=$(_gate6_powershell_arch_checker)
+        if [ -n "$_ps_arch_checker" ]; then
+          _ps_exe=""
+          if command -v pwsh >/dev/null 2>&1; then
+            _ps_exe="pwsh"
+          elif command -v powershell.exe >/dev/null 2>&1; then
+            _ps_exe="powershell.exe"
+          elif command -v powershell >/dev/null 2>&1; then
+            _ps_exe="powershell"
+          fi
+          if [ -z "$_ps_exe" ]; then
+            echo "     ⚠️  PowerShell architecture checker found but no pwsh/powershell runtime available"
+            if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
+              GATE_6_REASON_BY_LANG["$CURRENT_LANG"]="architecture_tool_missing"
+            fi
+            xp_gate_detail_append GATE_6_DETAIL "architecture_skipped: powershell checker found but no runtime"
+          else
+            echo "     Running PowerShell architecture checker: $_ps_arch_checker"
+            "$_ps_exe" -NoProfile -File "$_ps_arch_checker" 2>&1 | tail -20
+            _ps_arch_rc="${PIPESTATUS[0]}"
+            if [ "$_ps_arch_rc" -ne 0 ]; then
+              echo "❌ BLOCKED - PowerShell architecture check failed (exit $_ps_arch_rc)"
+              if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
+                GATE_6_REASON_BY_LANG["$CURRENT_LANG"]="architecture_tests_failed"
+              fi
+              GATE_6_STATUS="FAIL"
+              GATE_6_DETAIL="powershell architecture checker failed"
+              return 1
+            fi
+            echo "     ✅ PowerShell architecture validation completed."
+            GATE_6_DETAIL="powershell architecture checker passed"
+          fi
+        else
+          echo "     ⏭️  SKIPPED - PowerShell architecture (no checker configured)"
+          if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
+            GATE_6_REASON_BY_LANG["$CURRENT_LANG"]="architecture_not_configured"
+          fi
+          xp_gate_detail_append GATE_6_DETAIL "architecture_skipped: powershell checker not configured"
         fi
         ;;
       "kotlin")

@@ -77,24 +77,50 @@ _run_local_tool() {
 # the gate record SKIP with a reason. Inventing a command here would be the
 # exact defect this file exists to prevent: a verdict the gate did not compute.
 #
+# Single-quote a path safely for eval: everything is literal except an embedded
+# single quote, which is written as the standard '\'' sequence. Covers spaces,
+# $, backticks, double quotes and backslashes (#1092 review FC-03).
+_xp_gate_shell_quote() {
+  printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+}
+
 # Uses tsc directly (not `npx tsc`) because a gate must never install what it
 # was asked to detect.
 compiler_check_command() {
-  [ -f tsconfig.json ] || return 0
+  # #1092: Gate 1 discovers tsconfig.json up to 2 levels down (monorepo layout,
+  # e.g. ui/tsconfig.json with no root config). Gate 13 must do the same, or the
+  # same project is checked by Gate 1 and SKIPped by Gate 13. Keep the root case
+  # first so plain projects are unchanged.
+  local tsdir="."
+  if [ ! -f tsconfig.json ]; then
+    local cand
+    cand=$(find . -maxdepth 2 -name tsconfig.json -not -path './node_modules/*' -not -path './.git/*' 2>/dev/null | head -1)
+    [ -n "$cand" ] || return 0
+    tsdir=$(dirname "$cand")
+  fi
+  # Resolve tsdir to an ABSOLUTE path: the tsc path must remain valid after the
+  # emitted `cd` (#1092 review). A repo-root-relative path like ./ui/node_modules
+  # would resolve to ui/ui/node_modules once the command changes directory.
+  local tsdir_abs
+  tsdir_abs=$(cd "$tsdir" 2>/dev/null && pwd) || return 0
   # --skipLibCheck matches Gate 1's typecheck (lib/typecheck.sh): without it a
   # third-party .d.ts shipped with a TS version newer than the project's is a
   # hard Gate 13 BLOCK on a file the project does not own.
-  if [ -x node_modules/.bin/tsc ]; then
-    printf "%s" "node_modules/.bin/tsc --noEmit --skipLibCheck"
+  local tsc=""
+  if [ -x "$tsdir_abs/node_modules/.bin/tsc" ]; then
+    tsc="$tsdir_abs/node_modules/.bin/tsc"
+  elif [ -x node_modules/.bin/tsc ]; then
+    tsc="$(pwd)/node_modules/.bin/tsc"
+  elif command -v tsc >/dev/null 2>&1; then
+    tsc="$(command -v tsc)"
+  else
+    # A tsconfig with no tsc anywhere: say nothing, so the gate reports SKIP
+    # rather than PASS. "Could not check" must never read as "checked".
     return 0
   fi
-  if command -v tsc >/dev/null 2>&1; then
-    printf "%s" "tsc --noEmit --skipLibCheck"
-    return 0
-  fi
-  # A tsconfig with no tsc anywhere: say nothing, so the gate reports SKIP
-  # rather than PASS. "Could not check" must never read as "checked".
-  return 0
+  # -p pins the discovered tsconfig so no `cd` is needed; both paths are
+  # shell-escaped so even $/quotes/backslashes in a valid path stay literal.
+  printf "%s" "$(_xp_gate_shell_quote "$tsc") --noEmit --skipLibCheck -p $(_xp_gate_shell_quote "$tsdir_abs/tsconfig.json")"
 }
 
 # What the declared checker above READS, as an ERE over changed-file paths.
