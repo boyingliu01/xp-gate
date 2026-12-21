@@ -446,3 +446,16 @@ describe('gate-capability dedup preserves behavior', () => {
     }
   });
 });
+
+describe('evaluateGatePolicy deep-nesting reduction preserves behavior', () => {
+  it('gate-policy still exports evaluateGatePolicy', () => {
+    const mod = require(path.join(LIB, 'gate-policy.js'));
+    expect(typeof mod.evaluateGatePolicy).toBe('function');
+  });
+  it('evaluateGatePolicy still evaluates scenario=all as ungated', () => {
+    const { evaluateGatePolicy } = require(path.join(LIB, 'gate-policy.js'));
+    const r = evaluateGatePolicy({ scenario: 'all', plan: { nodes: [] } });
+    expect(r.gating).toBe(false);
+    expect(r.exitCode).toBe(0);
+  });
+});

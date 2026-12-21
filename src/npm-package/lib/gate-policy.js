@@ -163,6 +163,26 @@ function evaluateThreshold(threshold, result, checkId) {
  * @param {object} [input.baselines] - gate name -> loadBaselineFile() result
  * @returns {{scenario: string, gating: boolean, exitCode: number, gates: object, failures: Array<object>}}
  */
+/** Push a failure for each changed file whose warning count rose above baseline. */
+function collectBoyScoutFailures(result, gateName, baselines, changedSet, gateFailures) {
+  const counts = warningCountsByFile(result);
+  const baselineCounts = (baselines[gateName].checks[result.check] || {});
+  for (const [sourcePath, count] of Object.entries(counts)) {
+    if (!changedSet.has(sourcePath)) continue;
+    const baselineCount = baselineCounts[sourcePath] || 0;
+    if (count > baselineCount) {
+      gateFailures.push({
+        code: 'boyscout_warning_increase',
+        check: result.check,
+        file: sourcePath,
+        warnings: count,
+        baseline: baselineCount,
+        detail: `check "${result.check}" warnings on ${sourcePath} rose to ${count} (baseline ${baselineCount})`,
+      });
+    }
+  }
+}
+
 function evaluateGatePolicy(input = {}) {
   const { scenario, plan, results = {}, config, changedFiles, baselines = {} } = input;
   if (!isPlainObject(plan) || !Array.isArray(plan.nodes)) fail('evaluateGatePolicy needs a plan object');
@@ -230,22 +250,7 @@ function evaluateGatePolicy(input = {}) {
       }
 
       if (policy.boyScout && !legacyBaseline && result.status !== 'error' && result.status !== 'tool_missing') {
-        const counts = warningCountsByFile(result);
-        const baselineCounts = (baselines[gateName].checks[result.check] || {});
-        for (const [sourcePath, count] of Object.entries(counts)) {
-          if (!changedSet.has(sourcePath)) continue;
-          const baselineCount = baselineCounts[sourcePath] || 0;
-          if (count > baselineCount) {
-            gateFailures.push({
-              code: 'boyscout_warning_increase',
-              check: result.check,
-              file: sourcePath,
-              warnings: count,
-              baseline: baselineCount,
-              detail: `check "${result.check}" warnings on ${sourcePath} rose to ${count} (baseline ${baselineCount})`,
-            });
-          }
-        }
+        collectBoyScoutFailures(result, gateName, baselines, changedSet, gateFailures);
       }
 
       for (const [thresholdCheck, threshold] of Object.entries(policy.thresholds || {})) {
