@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync, appendFileSync } from 'fs';
 import { join } from 'path';
+import { contextualError } from './io-error.js';
 
 export interface AuditEntry {
   timestamp: string;
@@ -20,9 +21,13 @@ export function appendAuditEntry(entry: Omit<AuditEntry, 'gate_count'>, repoRoot
   const logPath = join(repoRoot, AUDIT_LOG_FILE);
   const existing = readAllEntries(logPath);
   const gate_count = countRecentBypasses(existing, entry.bypass_type, entry.timestamp);
-  
+
   const fullEntry: AuditEntry = { ...entry, gate_count };
-  appendFileSync(logPath, JSON.stringify(fullEntry) + '\n', 'utf8');
+  try {
+    appendFileSync(logPath, JSON.stringify(fullEntry) + '\n', 'utf8');
+  } catch (err) {
+    throw contextualError(`cannot append audit log ${logPath}`, err);
+  }
 
   trimLog(logPath);
   return fullEntry;
@@ -30,9 +35,18 @@ export function appendAuditEntry(entry: Omit<AuditEntry, 'gate_count'>, repoRoot
 
 export function readAllEntries(logPath: string = join(process.cwd(), AUDIT_LOG_FILE)): AuditEntry[] {
   if (!existsSync(logPath)) return [];
-  const content = readFileSync(logPath, 'utf8').trim();
+  let content: string;
+  try {
+    content = readFileSync(logPath, 'utf8').trim();
+  } catch (err) {
+    throw contextualError(`cannot read audit log ${logPath}`, err);
+  }
   if (!content) return [];
-  return content.split('\n').map(line => JSON.parse(line) as AuditEntry);
+  try {
+    return content.split('\n').map(line => JSON.parse(line) as AuditEntry);
+  } catch (err) {
+    throw contextualError(`cannot parse audit log ${logPath}`, err);
+  }
 }
 
 export function countBypassesInWindow(entries: AuditEntry[], bypassType: string, windowDays: number = ROLLING_WINDOW_DAYS): number {
@@ -74,6 +88,10 @@ function trimLog(logPath: string): void {
   const entries = readAllEntries(logPath);
   if (entries.length > MAX_ENTRIES) {
     const trimmed = entries.slice(-MAX_ENTRIES);
-    writeFileSync(logPath, trimmed.map(e => JSON.stringify(e)).join('\n') + '\n', 'utf8');
+    try {
+      writeFileSync(logPath, trimmed.map(e => JSON.stringify(e)).join('\n') + '\n', 'utf8');
+    } catch (err) {
+      throw contextualError(`cannot trim audit log ${logPath}`, err);
+    }
   }
 }
