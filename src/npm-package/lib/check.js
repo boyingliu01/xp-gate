@@ -570,6 +570,54 @@ async function checkAllGates(target, opts = {}) {
  * applies no gate policy, so the exit code is always 0 and the output lists
  * every check's outcome.
  */
+/** Set the sub-check selector/shared-result env; return saved values for restore. */
+function selectGateEnv(checkId, options, sharedResultEnv) {
+  const saved = {};
+  saved.g1 = process.env.XP_GATE_GATE1_CHECK;
+  if (checkId === 'eslint' || checkId === 'tsc') process.env.XP_GATE_GATE1_CHECK = checkId;
+  else delete process.env.XP_GATE_GATE1_CHECK;
+  saved.g5 = process.env.XP_GATE_GATE5_CHECK;
+  if (checkId === 'tests' || checkId === 'coverage') process.env.XP_GATE_GATE5_CHECK = checkId;
+  else delete process.env.XP_GATE_GATE5_CHECK;
+  saved.cov = process.env.XP_GATE_GATE5_COVERAGE;
+  if (checkId === 'tests' && options && options.coverage === true) process.env.XP_GATE_GATE5_COVERAGE = '1';
+  else delete process.env.XP_GATE_GATE5_COVERAGE;
+  saved.name = sharedResultEnv && sharedResultEnv.name ? sharedResultEnv.name : null;
+  saved.prev = saved.name ? process.env[saved.name] : undefined;
+  if (saved.name) process.env[saved.name] = sharedResultEnv.file;
+  saved.sharedMap = process.env.XP_GATE_SHARED_RESULTS;
+  if (sharedResultEnv && sharedResultEnv.map && Object.keys(sharedResultEnv.map).length > 0) {
+    process.env.XP_GATE_SHARED_RESULTS = JSON.stringify(sharedResultEnv.map);
+  }
+  return saved;
+}
+
+/** Restore env values saved by selectGateEnv. */
+function restoreGateEnv(saved) {
+  if (saved.name) {
+    if (saved.prev === undefined) delete process.env[saved.name];
+    else process.env[saved.name] = saved.prev;
+  }
+  if (saved.sharedMap === undefined) delete process.env.XP_GATE_SHARED_RESULTS;
+  else process.env.XP_GATE_SHARED_RESULTS = saved.sharedMap;
+  if (saved.g1 === undefined) delete process.env.XP_GATE_GATE1_CHECK;
+  else process.env.XP_GATE_GATE1_CHECK = saved.g1;
+  if (saved.g5 === undefined) delete process.env.XP_GATE_GATE5_CHECK;
+  else process.env.XP_GATE_GATE5_CHECK = saved.g5;
+  if (saved.cov === undefined) delete process.env.XP_GATE_GATE5_COVERAGE;
+  else process.env.XP_GATE_GATE5_COVERAGE = saved.cov;
+}
+
+/** Map a gate exit code to a check result object. */
+function gateCodeToResult(checkId, mode, gateId, code, duration) {
+  const base = { check: checkId, mode, duration_ms: duration };
+  if (code === GATE_NOT_RUN) return { ...base, status: 'not_applicable', errors: 0, warnings: 0, findings: [], detail: 'gate returned NOT_RUN' };
+  if (code === 0) return { ...base, status: 'clean', errors: 0, warnings: 0, findings: [], detail: 'gate passed' };
+  if (code === 3) return { ...base, status: 'findings', errors: 0, warnings: 1, findings: [{ file: `.xp-gate/result/${gateId}`, severity: 'warning', message: 'gate reported WARN (exit 3)' }], detail: 'gate warned' };
+  if (code === 1) return { ...base, status: 'findings', errors: 1, warnings: 0, findings: [{ file: `.xp-gate/result/${gateId}`, severity: 'error', message: 'gate reported failure (exit 1)' }], detail: 'gate failed' };
+  return { ...base, status: 'error', errors: 0, warnings: 0, findings: [], detail: `gate exited with code ${code}` };
+}
+
 async function checkAllGatesViaOrchestrator(target, opts = {}) {
   const { getAllGates, runBashGate, runGate, GATE_NOT_RUN } = require('./gate-runner.js');
   const { loadGateScopes, loadRegistry } = require('./gate-identity.js');
@@ -656,66 +704,25 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
     if (!gate) {
       throw new Error(`gate-backed check ${checkId} disappeared from the registry`);
     }
-    // selector env so the shared gate body runs only this sub-check
-    const prevG1Sel = process.env.XP_GATE_GATE1_CHECK;
-    if (checkId === 'eslint' || checkId === 'tsc') process.env.XP_GATE_GATE1_CHECK = checkId;
-    else delete process.env.XP_GATE_GATE1_CHECK;
-    const prevG5Sel = process.env.XP_GATE_GATE5_CHECK;
-    if (checkId === 'tests' || checkId === 'coverage') process.env.XP_GATE_GATE5_CHECK = checkId;
-    else delete process.env.XP_GATE_GATE5_CHECK;
-    const prevCov = process.env.XP_GATE_GATE5_COVERAGE;
-    if (checkId === 'tests' && options && options.coverage === true) process.env.XP_GATE_GATE5_COVERAGE = '1';
-    else delete process.env.XP_GATE_GATE5_COVERAGE;
+    const savedEnv = selectGateEnv(checkId, options, sharedResultEnv);
     const gateInv = gateRunnerLib().describeGateInvocation(gate.id);
     if (gateInv && gateInv.needsHookContext) console.log(`━━━ Gate ${gate.id}: ${gate.name} ━━━`);
-    const envName = sharedResultEnv && sharedResultEnv.name ? sharedResultEnv.name : null;
-    const previous = envName ? process.env[envName] : undefined;
-    if (envName) process.env[envName] = sharedResultEnv.file;
-    const previousSharedMap = process.env.XP_GATE_SHARED_RESULTS;
-    if (sharedResultEnv && sharedResultEnv.map && Object.keys(sharedResultEnv.map).length > 0) {
-      process.env.XP_GATE_SHARED_RESULTS = JSON.stringify(sharedResultEnv.map);
-    }
     const t0 = Date.now();
     let code;
     try {
+      // The bash gate path must receive the SAME scope as the non-bash one —
+      // a clean tree reading as "no changed code files" is the SKIP this removes.
       const inv = gateRunnerLib().describeGateInvocation(gate.id);
-      // The bash gate path must receive the SAME scope as the non-bash one.
-      // Without it the gate body builds its change set from `git diff --cached`
-      // (gate-context.sh) and a clean tree reads as "no changed code files in
-      // this run (scope: diff)" — the very SKIP this issue family exists to remove.
       code = inv && inv.needsHookContext
         ? runBashGate(gate.id, target, { scope: mode === 'full' ? 'all' : 'diff' })
         : await runGate(gate.id, target, { scope: mode === 'full' ? 'all' : 'diff' });
     } finally {
-      if (envName) {
-        if (previous === undefined) delete process.env[envName];
-        else process.env[envName] = previous;
-      }
-      if (previousSharedMap === undefined) delete process.env.XP_GATE_SHARED_RESULTS;
-      else process.env.XP_GATE_SHARED_RESULTS = previousSharedMap;
-      if (prevG1Sel === undefined) delete process.env.XP_GATE_GATE1_CHECK;
-      else process.env.XP_GATE_GATE1_CHECK = prevG1Sel;
-      if (prevG5Sel === undefined) delete process.env.XP_GATE_GATE5_CHECK;
-      else process.env.XP_GATE_GATE5_CHECK = prevG5Sel;
-      if (prevCov === undefined) delete process.env.XP_GATE_GATE5_COVERAGE;
-      else process.env.XP_GATE_GATE5_COVERAGE = prevCov;
+      restoreGateEnv(savedEnv);
     }
     const duration = Date.now() - t0;
-    // The result's check id MUST be the catalog key the orchestrator planned
-    // (`checkId`), not the gate id: validateCheckResult enforces equality and a
-    // mismatch silently drops the gate from the tally (review CI-01).
-    let result;
-    if (code === GATE_NOT_RUN) {
-      result = { check: checkId, mode, status: 'not_applicable', errors: 0, warnings: 0, findings: [], duration_ms: duration, detail: 'gate returned NOT_RUN' };
-    } else if (code === 0) {
-      result = { check: checkId, mode, status: 'clean', errors: 0, warnings: 0, findings: [], duration_ms: duration, detail: 'gate passed' };
-    } else if (code === 3) {
-      result = { check: checkId, mode, status: 'findings', errors: 0, warnings: 1, findings: [{ file: `.xp-gate/result/${gate.id}`, severity: 'warning', message: 'gate reported WARN (exit 3)' }], duration_ms: duration, detail: 'gate warned' };
-    } else if (code === 1) {
-      result = { check: checkId, mode, status: 'findings', errors: 1, warnings: 0, findings: [{ file: `.xp-gate/result/${gate.id}`, severity: 'error', message: 'gate reported failure (exit 1)' }], duration_ms: duration, detail: 'gate failed' };
-    } else {
-      result = { check: checkId, mode, status: 'error', errors: 0, warnings: 0, findings: [], duration_ms: duration, detail: `gate exited with code ${code}` };
-    }
+    // The result's check id MUST be the catalog key (`checkId`), not the gate id:
+    // validateCheckResult enforces equality and a mismatch drops it from the tally.
+    const result = gateCodeToResult(checkId, mode, gate.id, code, duration);
     validateCheckResult(result);
     return result;
   };
