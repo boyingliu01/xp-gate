@@ -961,11 +961,7 @@
       "AC-689-09"
     ],
     "src/npm-package/lib/test-alignment.ts": [
-      "AC-002-02",
-      "AC-TDD-001-01",
-      "AC-TDD-001-14",
-      "AC-X-01",
-      "AC-X-999999999"
+      "AC-002-02"
     ],
     "src/npm-package/lib/update-hooks.js": [
       "AC-265-01",
