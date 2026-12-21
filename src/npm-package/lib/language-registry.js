@@ -69,14 +69,14 @@ const LANGUAGE_REGISTRY = {
     extensions: ['py'],
     configFiles: ['pyproject.toml', 'setup.py', 'requirements.txt', 'Pipfile'],
     tools: [
-      tool('mypy', 'mypy --version', ['Gate 1 (Code Quality)'], 'pip install mypy', false),
+      tool('mypy', 'mypy --version', ['Gate 1 (Code Quality)'], 'pip install --upgrade mypy', false),
       {
         name: 'ruff',
         checkCmd: 'ruff --version',
         install: {
-          darwin: 'pip install ruff',
-          linux: 'pip install ruff',
-          win32: 'pip install ruff',
+          darwin: 'pip install --upgrade ruff',
+          linux: 'pip install --upgrade ruff',
+          win32: 'pip install --upgrade ruff',
         },
         optional: true, // fallback to flake8
         gates: ['Gate 1 (Code Quality)'],
@@ -85,16 +85,16 @@ const LANGUAGE_REGISTRY = {
         name: 'flake8',
         checkCmd: 'flake8 --version',
         install: {
-          darwin: 'pip install flake8',
-          linux: 'pip install flake8',
-          win32: 'pip install flake8',
+          darwin: 'pip install --upgrade flake8',
+          linux: 'pip install --upgrade flake8',
+          win32: 'pip install --upgrade flake8',
         },
         optional: true, // fallback if no ruff
         gates: ['Gate 1 (Code Quality)'],
       },
-      tool('pytest', 'pytest --version', ['Gate 5 (Tests + Coverage)'], 'pip install pytest', false),
-      tool('black', 'black --version', ['Gate 1 (Code Formatting)'], 'pip install black', true),
-      tool('import-linter', 'lint-imports --version', ['Gate 4 (Architecture)'], 'pip install import-linter', true),
+      tool('pytest', 'pytest --version', ['Gate 5 (Tests + Coverage)'], 'pip install --upgrade pytest', false),
+      tool('black', 'black --version', ['Gate 1 (Code Formatting)'], 'pip install --upgrade black', true),
+      tool('import-linter', 'lint-imports --version', ['Gate 4 (Architecture)'], 'pip install --upgrade import-linter', true),
     ],
   },
 
