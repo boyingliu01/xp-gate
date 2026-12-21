@@ -5,6 +5,7 @@ import path from 'node:path';
 import { run } from './proc.mjs';
 import { rmrf } from './util.mjs';
 import { verdictOf } from './verdict.mjs';
+import { contextualError } from './io-error.mjs';
 
 /**
  * Gray-box gate verification: prove the gates actually block, not just that
@@ -98,11 +99,14 @@ function launcher() {
 }
 
 function tmpRepo() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xgr-gate-'));
+  let dir;
+  try {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xgr-gate-'));
+    fs.writeFileSync(path.join(dir, 'README.md'), '# fixture\n');
+  } catch (err) { throw contextualError('cannot create fixture repo', err); }
   run('git', ['init', '-q'], { cwd: dir });
   run('git', ['config', 'user.email', 'audit@localhost'], { cwd: dir });
   run('git', ['config', 'user.name', 'audit'], { cwd: dir });
-  fs.writeFileSync(path.join(dir, 'README.md'), '# fixture\n');
   return dir;
 }
 
