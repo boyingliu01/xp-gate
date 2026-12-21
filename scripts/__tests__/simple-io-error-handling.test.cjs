@@ -437,3 +437,12 @@ describe('parseSetupArgs deep-nesting reduction preserves behavior', () => {
     expect(typeof mod.parseSetupArgs, 'parseSetupArgs export').toBe('function');
   });
 });
+
+describe('gate-capability dedup preserves behavior', () => {
+  it('gate-capability still exports its capability report API', () => {
+    const mod = require(path.join(LIB, 'gate-capability.js'));
+    for (const n of ['deriveCapability', 'capabilityMatrix', 'capabilityOf', 'deriveGateTable']) {
+      expect(typeof mod[n], n).toBe('function');
+    }
+  });
+});

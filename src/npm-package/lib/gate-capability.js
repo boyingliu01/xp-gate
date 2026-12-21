@@ -70,6 +70,11 @@ const ALL_CAPABILITIES = Object.freeze(Object.values(CAPABILITY));
  * @param {Map<string, object>} runnerRegistry the runner's per-gate declarations
  * @returns {Array<{gate: string, slug: string, hook: string, impl: string, capability: string, reason: string|null}>}
  */
+/** Build a capability result row from a registry descriptor. */
+function capabilityResult(row, capability, reason) {
+  return { gate: row.number, slug: row.name, hook: row.hook, impl: row.impl, capability, reason };
+}
+
 function deriveCapability(rows, runnerRegistry) {
   return rows.map((row) => {
     const isPreCommit = row.hook === 'pre-commit';
@@ -107,14 +112,8 @@ function deriveCapability(rows, runnerRegistry) {
       // scenario layer can resolve/execute it, but it still has no standalone
       // `xp-gate` subcommand — keep reporting push-only (never runnable).
       const hasSubcommand = Boolean(runnerGate && !runnerGate.prePushOnly);
-      return {
-        gate: row.number,
-        slug: row.name,
-        hook: row.hook,
-        impl: row.impl,
-        capability: hasSubcommand ? CAPABILITY.RUNNABLE : CAPABILITY.PUSH_ONLY,
-        reason: hasSubcommand ? null : 'runs on git push; no xp-gate subcommand is registered for it',
-      };
+      return capabilityResult(row, hasSubcommand ? CAPABILITY.RUNNABLE : CAPABILITY.PUSH_ONLY,
+        hasSubcommand ? null : 'runs on git push; no xp-gate subcommand is registered for it');
     }
 
     const runnerGate = runnerRegistry ? runnerRegistry[String(row.number)] : null;
@@ -123,35 +122,16 @@ function deriveCapability(rows, runnerRegistry) {
       // Registered in the hook but unknown to the runner: a definition fault, not
       // a capability. Reporting `commit-only` here would hide a gate that runs at
       // commit time but that the CLI cannot even name.
-      return {
-        gate: row.number,
-        slug: row.name,
-        hook: row.hook,
-        impl: row.impl,
-        capability: CAPABILITY.UNREACHABLE,
-        reason: 'declared in the registry with no CLI runner registered for it',
-      };
+      return capabilityResult(row, CAPABILITY.UNREACHABLE,
+        'declared in the registry with no CLI runner registered for it');
     }
 
     if (runnerGate.preCommitOnly) {
-      return {
-        gate: row.number,
-        slug: row.name,
-        hook: row.hook,
-        impl: row.impl,
-        capability: CAPABILITY.COMMIT_ONLY,
-        reason: runnerGate.reason || 'needs the git-staged set, which exists only during git commit',
-      };
+      return capabilityResult(row, CAPABILITY.COMMIT_ONLY,
+        runnerGate.reason || 'needs the git-staged set, which exists only during git commit');
     }
 
-    return {
-      gate: row.number,
-      slug: row.name,
-      hook: row.hook,
-      impl: row.impl,
-      capability: CAPABILITY.RUNNABLE,
-      reason: null,
-    };
+    return capabilityResult(row, CAPABILITY.RUNNABLE, null);
   });
 }
 
