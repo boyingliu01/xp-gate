@@ -1,4 +1,5 @@
 import { runNpm, which, run } from './proc.mjs';
+import { contextualError } from './io-error.mjs';
 import { semverOf } from './version.mjs';
 
 /**
@@ -301,7 +302,10 @@ export function pythonBin(whichImpl = which) {
 export function pipShowVersion(pkg, findPython = pythonBin, spawn = run) {
   const py = findPython();
   if (!py) return '';
-  return versionField(spawn(py, ['-m', 'pip', 'show', pkg], { timeout: 30000 }));
+  let result;
+  try { result = spawn(py, ['-m', 'pip', 'show', pkg], { timeout: 30000 }); }
+  catch (err) { throw contextualError(`cannot query pip for ${pkg}`, err); }
+  return versionField(result);
 }
 
 /** The `Version:` value of a `pip show` result, or '' when it did not answer. */

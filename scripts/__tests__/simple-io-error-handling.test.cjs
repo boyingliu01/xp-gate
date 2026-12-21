@@ -167,3 +167,23 @@ describe('reinstall-xp-gate sync IO error handling (3 mirrors)', () => {
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
 });
+
+describe('reinstall spawn-site IO error handling (3 mirrors)', () => {
+  const PLATS = ['claude-code', 'dsh', 'opencode'];
+  const SDIR = (p) => path.join(ROOT, 'src', 'npm-package', 'plugins', p, 'skills', 'reinstall-xp-gate', 'scripts');
+  it('coverage/hp-gate/mutation/probes guard spawnSync with try/catch + contextualError', () => {
+    for (const p of PLATS) {
+      for (const f of ['coverage.mjs', 'hp-gate.mjs', 'mutation.mjs', 'lib/probes.mjs']) {
+        const src = fs.readFileSync(path.join(SDIR(p), f), 'utf8');
+        expect(src, `${p}/${f}`).toMatch(/contextualError\(/);
+        expect(src, `${p}/${f}`).toMatch(/catch \(err\)/);
+      }
+    }
+  });
+  it('the 3 platform mirrors stay byte-identical', () => {
+    for (const f of ['coverage.mjs', 'hp-gate.mjs', 'mutation.mjs', 'lib/probes.mjs']) {
+      const d = PLATS.map((p) => require('node:crypto').createHash('md5').update(fs.readFileSync(path.join(SDIR(p), f), 'utf8')).digest('hex'));
+      expect(new Set(d).size, f).toBe(1);
+    }
+  });
+});

@@ -26,6 +26,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { contextualError } from './lib/io-error.mjs';
 
 const LINE_FLOOR = 80;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -91,14 +92,15 @@ export function meanOf(rows) {
 
 /** Run the suite with coverage and return the parsed rows. */
 function collect() {
-  const files = fs.readdirSync(path.join(root, 'tests'))
-    .filter((f) => f.endsWith('.test.mjs'))
-    .map((f) => path.join('tests', f));
-  const r = spawnSync(process.execPath, ['--experimental-test-coverage', '--test', ...files], {
-    cwd: root,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  });
+  let files, r;
+  try {
+    files = fs.readdirSync(path.join(root, 'tests'))
+      .filter((f) => f.endsWith('.test.mjs'))
+      .map((f) => path.join('tests', f));
+    r = spawnSync(process.execPath, ['--experimental-test-coverage', '--test', ...files], {
+      cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
+    });
+  } catch (err) { throw contextualError('cannot run coverage suite', err); }
   const out = `${r.stdout || ''}${r.stderr || ''}`;
   return { rows: reportLines(out).map(fileRow).filter(Boolean), exitCode: r.status, out };
 }
@@ -119,8 +121,10 @@ function main() {
   // a committed artefact, and the gate reads `total` anyway.
   const summary = { total: meanOf(rows), ...Object.fromEntries(rows.map((r) => [r.file, istanbulEntry(r)])) };
 
-  fs.mkdirSync(path.join(root, 'coverage'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'coverage', 'coverage-summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
+  try {
+    fs.mkdirSync(path.join(root, 'coverage'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'coverage', 'coverage-summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
+  } catch (err) { throw contextualError('cannot write coverage summary', err); }
 
   if (process.argv.includes('--json')) {
     console.log(JSON.stringify({ total: summary.total.lines.pct, worst, files: rows.length }, null, 2));
