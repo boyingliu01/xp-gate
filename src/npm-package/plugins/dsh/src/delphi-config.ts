@@ -55,8 +55,8 @@ export interface ResolvedDelphiConfig {
   readonly provider: string
 }
 
-/** Raised when config on disk cannot be turned into a usable review setup. */
-export class DelphiSetupError extends Error {}
+import { DelphiSetupError } from './delphi-config-error.js'
+export { DelphiSetupError } from './delphi-config-error.js'
 
 /**
  * Delphi's documented defaults, applied when the config omits a consensus setting.
