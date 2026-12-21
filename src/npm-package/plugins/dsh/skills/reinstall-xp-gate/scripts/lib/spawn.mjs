@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { checkSpawnResult } from './spawn-result.mjs';
 import { spawnSync } from 'node:child_process';
 import { isFile, stripNul } from './util.mjs';
 import {
@@ -105,7 +106,11 @@ function spawnOpts(opts, defaultTimeout) {
 }
 
 export function run(cmd, args, opts = {}) {
-  return spawnSync(cmd, args, spawnOpts(opts, 120000));
+  const spawnOptions = spawnOpts(opts, 120000);
+  let result;
+  try { result = spawnSync(cmd, args, spawnOptions); }
+  catch (err) { throw new Error(`cannot spawn ${cmd}: ${err instanceof Error ? err.message : String(err)}`, { cause: err }); }
+  return checkSpawnResult(result, `cannot spawn ${cmd}`);
 }
 
 /**
@@ -116,13 +121,17 @@ export function probe(cmdPath, args, opts = {}) {
   if (!isWindowsShim(cmdPath)) return run(cmdPath, args, opts);
   const env = opts.env ?? envWithPath();
   const line = `"${cmdPath}" ${args.map((a) => `"${a}"`).join(' ')}`;
-  return spawnSync(comspecOf(env), ['/d', '/s', '/c', `"${line}"`], {
-    windowsVerbatimArguments: true,
-    timeout: opts.timeout ?? 15000,
-    encoding: 'utf8',
-    maxBuffer: 8 * 1024 * 1024,
-    env,
-  });
+  let result;
+  try {
+    result = spawnSync(comspecOf(env), ['/d', '/s', '/c', `"${line}"`], {
+      windowsVerbatimArguments: true,
+      timeout: opts.timeout ?? 15000,
+      encoding: 'utf8',
+      maxBuffer: 8 * 1024 * 1024,
+      env,
+    });
+  } catch (err) { throw new Error(`cannot probe ${cmdPath}: ${err instanceof Error ? err.message : String(err)}`, { cause: err }); }
+  return checkSpawnResult(result, `cannot probe ${cmdPath}`);
 }
 
 export function which(tool) {
@@ -169,13 +178,20 @@ export function runNpm(args, opts = {}) {
   if (!cli) {
     return { status: 127, stdout: '', stderr: 'npm-cli.js not found next to node' };
   }
-  return spawnSync(process.execPath, [cli, ...args], spawnOpts(opts, 180000));
+  const spawnOptions = spawnOpts(opts, 180000);
+  let result;
+  try { result = spawnSync(process.execPath, [cli, ...args], spawnOptions); }
+  catch (err) { throw new Error(`cannot run npm: ${err instanceof Error ? err.message : String(err)}`, { cause: err }); }
+  return checkSpawnResult(result, 'cannot run npm');
 }
 
 /** The raw `Path` value of one registry environment key, or ''. */
 function readRegPath(key) {
   if (!isFile(WIN_REG)) return '';
-  const r = spawnSync(WIN_REG, ['query', key, '/v', 'Path'], { encoding: 'utf8', timeout: PROBE_TIMEOUT_MS });
+  let r;
+  try { r = spawnSync(WIN_REG, ['query', key, '/v', 'Path'], { encoding: 'utf8', timeout: PROBE_TIMEOUT_MS }); }
+  catch (err) { throw new Error(`cannot read registry path: ${err instanceof Error ? err.message : String(err)}`, { cause: err }); }
+  r = checkSpawnResult(r, 'cannot read registry path');
   if (r.status !== 0) return '';
   return parseRegPathLine(r.stdout);
 }
