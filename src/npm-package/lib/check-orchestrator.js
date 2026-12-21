@@ -249,6 +249,43 @@ function sharedEnvFor(node, runDir) {
   return {};
 }
 
+/** Collect dependency results and detect any that block the consumer. */
+function collectDependencies(node, results, key) {
+  const dependencies = {};
+  let dependencyFailure = null;
+  for (const dependencyKey of node.dependsOn || []) {
+    const dependencyResult = results[dependencyKey];
+    if (!dependencyResult) fail(`plan order error: dependency "${dependencyKey}" missing for "${key}"`);
+    dependencies[dependencyKey] = dependencyResult;
+    if (dependencyResult.status === 'error' || dependencyResult.status === 'tool_missing') {
+      dependencyFailure = { status: 'error', detail: `dependency ${dependencyKey} returned ${dependencyResult.status}; consumer not executed` };
+    } else if (!dependencyFailure && dependencyResult.status === 'not_applicable') {
+      dependencyFailure = { status: 'not_applicable', detail: `dependency ${dependencyKey} was not applicable; consumer not executed` };
+    }
+  }
+  return { dependencies, dependencyFailure };
+}
+
+/** Invoke a check runner and validate/synthesize its result. */
+async function invokeRunner(node, runner, dependencies, runDir, now, start) {
+  try {
+    const raw = await runner({
+      check: node.check, mode: node.mode,
+      options: deepClone(node.options || {}), dependencies, runDir,
+      // Shared-result contract: downstream gates read XP_GATE_TSC_RESULT via env.
+      ...sharedEnvFor(node, runDir),
+    });
+    return validateCheckResult(raw, { check: node.check, mode: node.mode });
+  } catch (error) {
+    const invalid = error instanceof CheckResultError;
+    const message = error && error.message ? error.message : String(error);
+    const result = synthesized(node.check, node.mode, 'error',
+      `${invalid ? 'invalid check result: ' : 'check runner failed: '}${message}`, now() - start);
+    validateCheckResult(result, { check: node.check, mode: node.mode });
+    return result;
+  }
+}
+
 async function executeCheckPlan(plan, runner, options = {}) {
   if (!isPlainObject(plan) || !Array.isArray(plan.nodes)) fail('executeCheckPlan needs a plan object');
   if (typeof runner !== 'function') fail('executeCheckPlan needs a runner function');
@@ -266,24 +303,7 @@ async function executeCheckPlan(plan, runner, options = {}) {
     for (const node of plan.nodes) {
       const key = node.key || keyOf(node.check, node.mode);
       const start = now();
-      const dependencies = {};
-      let dependencyFailure = null;
-      for (const dependencyKey of node.dependsOn || []) {
-        const dependencyResult = results[dependencyKey];
-        if (!dependencyResult) fail(`plan order error: dependency "${dependencyKey}" missing for "${key}"`);
-        dependencies[dependencyKey] = dependencyResult;
-        if (dependencyResult.status === 'error' || dependencyResult.status === 'tool_missing') {
-          dependencyFailure = {
-            status: 'error',
-            detail: `dependency ${dependencyKey} returned ${dependencyResult.status}; consumer not executed`,
-          };
-        } else if (!dependencyFailure && dependencyResult.status === 'not_applicable') {
-          dependencyFailure = {
-            status: 'not_applicable',
-            detail: `dependency ${dependencyKey} was not applicable; consumer not executed`,
-          };
-        }
-      }
+      const { dependencies, dependencyFailure } = collectDependencies(node, results, key);
 
       let result;
       if (dependencyFailure) {
@@ -292,32 +312,7 @@ async function executeCheckPlan(plan, runner, options = {}) {
         validateCheckResult(result, { check: node.check, mode: node.mode });
       } else {
         invocations[key] = 1;
-        try {
-          const raw = await runner({
-            check: node.check,
-            mode: node.mode,
-            options: deepClone(node.options || {}),
-            dependencies,
-            runDir,
-            // Shared-result contract: a run's results are handed to downstream
-            // gate bodies through an environment variable. `tsc` consumers
-            // (build-integrity, compiler-strictness, gate-1 typecheck) read
-            // XP_GATE_TSC_RESULT so the same run compiles at most once.
-            ...sharedEnvFor(node, runDir),
-          });
-          result = validateCheckResult(raw, { check: node.check, mode: node.mode });
-        } catch (error) {
-          const invalid = error instanceof CheckResultError;
-          const message = error && error.message ? error.message : String(error);
-          result = synthesized(
-            node.check,
-            node.mode,
-            'error',
-            `${invalid ? 'invalid check result: ' : 'check runner failed: '}${message}`,
-            now() - start,
-          );
-          validateCheckResult(result, { check: node.check, mode: node.mode });
-        }
+        result = await invokeRunner(node, runner, dependencies, runDir, now, start);
       }
 
       results[key] = result;

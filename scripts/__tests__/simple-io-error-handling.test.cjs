@@ -421,3 +421,12 @@ describe('deep-nesting extraction batch 2m preserves behavior', () => {
     expect(typeof gm.main).toBe('function');
   });
 });
+
+describe('executeCheckPlan deep-nesting reduction preserves behavior', () => {
+  it('check-orchestrator still exports plan execution API', async () => {
+    const { pathToFileURL } = require('node:url');
+    const mod = await import(pathToFileURL(path.join(LIB, 'check-orchestrator.js')).href);
+    expect(typeof mod.executeCheckPlan).toBe('function');
+    expect(typeof mod.buildCheckPlan).toBe('function');
+  });
+});
