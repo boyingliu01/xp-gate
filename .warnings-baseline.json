@@ -563,10 +563,6 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/lib/migrate.js": {
-    "totalWarnings": 3,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/lib/mirror-sync.js": {
     "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
@@ -581,10 +577,6 @@
   },
   "src/npm-package/lib/runtime-journal.js": {
     "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/lib/shared-utils.js": {
-    "totalWarnings": 3,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/sprint-audit.js": {

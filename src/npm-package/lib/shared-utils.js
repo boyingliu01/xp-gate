@@ -4,6 +4,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { contextualError } = require('./io-error');
 
 /**
  * Recursively copy a directory.
@@ -23,8 +24,11 @@ const path = require('path');
  * disk errors still surface, because those are real failures.
  */
 function copyDirRecursive(src, dest) {
-  fs.mkdirSync(dest, { recursive: true });
-  const entries = fs.readdirSync(src, { withFileTypes: true });
+  let entries;
+  try {
+    fs.mkdirSync(dest, { recursive: true });
+    entries = fs.readdirSync(src, { withFileTypes: true });
+  } catch (err) { throw contextualError(`cannot copy directory ${src} -> ${dest}`, err); }
   for (const entry of entries) {
     const srcPath = path.join(src, entry.name);
     const destPath = path.join(dest, entry.name);
@@ -75,8 +79,10 @@ function copyHooks(srcDir, destDir) {
     const src = path.join(srcDir, 'hooks', hook);
     const dest = path.join(destDir, hook);
     if (fs.existsSync(src)) {
-      fs.copyFileSync(src, dest);
-      fs.chmodSync(dest, 0o755);
+      try {
+        fs.copyFileSync(src, dest);
+        fs.chmodSync(dest, 0o755);
+      } catch (err) { throw contextualError(`cannot copy hook ${hook}`, err); }
     }
   });
 
@@ -98,11 +104,13 @@ function copyHooks(srcDir, destDir) {
     const src = path.join(srcDir, 'hooks', rel);
     if (!fs.existsSync(src)) return;
     const dest = path.join(destDir, rel);
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.copyFileSync(src, dest);
-    // Only executables need the bit; a .ps1/.cjs/.py helper does not, but setting
-    // it is harmless and keeps shell modules runnable the way they were before.
-    fs.chmodSync(dest, 0o755);
+    try {
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.copyFileSync(src, dest);
+      // Only executables need the bit; a .ps1/.cjs/.py helper does not, but
+      // setting it is harmless and keeps shell modules runnable as before.
+      fs.chmodSync(dest, 0o755);
+    } catch (err) { throw contextualError(`cannot copy module ${rel}`, err); }
   });
 }
 
@@ -122,15 +130,22 @@ function copyAdapters(srcDir, destDir) {
     copyDirRecursive(libSrc, path.join(destDir, 'lib'));
   }
   if (fs.existsSync(adaptersDir)) {
-    fs.readdirSync(adaptersDir).forEach(f => {
+    let adapterFiles;
+    try { adapterFiles = fs.readdirSync(adaptersDir); }
+    catch (err) { throw contextualError(`cannot list ${adaptersDir}`, err); }
+    adapterFiles.forEach(f => {
       if (f.endsWith('.sh')) {
-        fs.copyFileSync(path.join(adaptersDir, f), path.join(destDir, f));
+        try { fs.copyFileSync(path.join(adaptersDir, f), path.join(destDir, f)); }
+        catch (err) { throw contextualError(`cannot copy adapter ${f}`, err); }
       }
     });
   }
   const githooksDir = path.resolve(srcDir, '..', '..', 'githooks');
   if (fs.existsSync(githooksDir)) {
-    fs.readdirSync(githooksDir).forEach(f => {
+    let gateFiles;
+    try { gateFiles = fs.readdirSync(githooksDir); }
+    catch (err) { throw contextualError(`cannot list ${githooksDir}`, err); }
+    gateFiles.forEach(f => {
       if ((f.startsWith('gate-') || f === 'sprint-gate.sh') && f.endsWith('.sh')) {
         fs.copyFileSync(path.join(githooksDir, f), path.join(destDir, f));
       }

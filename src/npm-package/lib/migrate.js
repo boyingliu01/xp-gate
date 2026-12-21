@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { contextualError } = require('./io-error');
 
 // Cross-platform home directory resolution (matches other modules pattern)
 const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
@@ -22,7 +23,9 @@ function cleanNpmrc({ npmrcPath, dryRun }) {
     return { changed: false, removedCount: 0 };
   }
 
-  const content = fs.readFileSync(npmrcPath, 'utf8');
+  let content;
+  try { content = fs.readFileSync(npmrcPath, 'utf8'); }
+  catch (err) { throw contextualError(`cannot read ${npmrcPath}`, err); }
   const lines = content.split('\n');
   const linesToRemove = [];
   const keptLines = [];
@@ -54,7 +57,8 @@ function cleanNpmrc({ npmrcPath, dryRun }) {
   }
 
   const newContent = keptLines.join('\n');
-  fs.writeFileSync(npmrcPath, newContent, 'utf8');
+  try { fs.writeFileSync(npmrcPath, newContent, 'utf8'); }
+  catch (err) { throw contextualError(`cannot write ${npmrcPath}`, err); }
   console.log('  Cleaned successfully.');
   return { changed: true, removedCount: linesToRemove.length };
 }
@@ -65,7 +69,9 @@ function checkCacheDir({ cacheDir, dryRun }) {
     return;
   }
 
-  const items = fs.readdirSync(cacheDir);
+  let items;
+  try { items = fs.readdirSync(cacheDir); }
+  catch (err) { throw contextualError(`cannot list ${cacheDir}`, err); }
   if (items.length === 0) {
     console.log('  Cache directory exists but is empty.');
     return;
@@ -74,7 +80,9 @@ function checkCacheDir({ cacheDir, dryRun }) {
   console.log(`  Found ${items.length} cached file(s) from old installation.`);
   for (const item of items) {
     const itemPath = path.join(cacheDir, item);
-    const stat = fs.statSync(itemPath);
+    let stat;
+    try { stat = fs.statSync(itemPath); }
+    catch (err) { throw contextualError(`cannot stat ${itemPath}`, err); }
     const size = stat.isFile() ? `(${formatSize(stat.size)})` : '(directory)';
     console.log(`    - ${item} ${size}`);
   }
@@ -86,7 +94,9 @@ function checkCacheDir({ cacheDir, dryRun }) {
 }
 
 function printSummary(removedCount, cacheDir, wasDryRun) {
-  const hasCacheItems = fs.existsSync(cacheDir) && fs.readdirSync(cacheDir).length > 0;
+  let hasCacheItems = false;
+  try { hasCacheItems = fs.existsSync(cacheDir) && fs.readdirSync(cacheDir).length > 0; }
+  catch (err) { throw contextualError(`cannot list ${cacheDir}`, err); }
   const removedLabel = removedCount > 0 ? `${removedCount} GitHub Packages line(s) ${wasDryRun ? 'would be ' : ''}removed` : 'No changes needed';
   console.log('');
   console.log('Migration Summary:');
