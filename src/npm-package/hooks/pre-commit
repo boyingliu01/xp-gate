@@ -944,6 +944,10 @@ classify_coverage_reason() {
     # archlint / import-linter / arch-go / Java arch tests exist as concepts but
     # this repo carries no config for the language, so nothing was measured.
     architecture_not_configured)  echo "tool_missing" ;;
+    # ARCH-06 (#693): uncovered ERROR rules were measured and failed (unknown
+    # to the coverage classifier), while an exemption is an explicit waiver.
+    architecture_rules_uncovered) echo "unknown" ;;
+    architecture_coverage_unavailable) echo "unknown" ;;
     # Gate 4's checker ran but crashed. Not covered, not "tool missing" — the
     # measurement was attempted and failed, so the honest answer is unknown.
     checker_execution_error)      echo "unknown" ;;

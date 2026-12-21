@@ -6,6 +6,62 @@
 _xp_pl="${BASH_SOURCE[0]%/*}/../lib/project-lang.sh"
 if [ -f "$_xp_pl" ]; then . "$_xp_pl"; fi
 unset _xp_pl
+
+# ARCH-06 (#693): compute the ArchUnit 33-rule coverage matrix from the project's
+# test sources. The coverage module is the single source of truth and returns a
+# four-state verdict (PASS/DEBT/SKIP/FAIL) aligned with gate-coverage (#636).
+# Sets GATE_6_COV_STATUS / GATE_6_COV_REASON / GATE_6_ARCH_COVERAGE_JSON globals.
+# shellcheck disable=SC2329
+_gate6_arch_coverage() {
+  GATE_6_COV_STATUS=""
+  GATE_6_COV_REASON=""
+  GATE_6_ARCH_COVERAGE_JSON=""
+  local _mod="${XP_GATE_ARCH_COVERAGE_MODULE:-}"
+  if [ -z "$_mod" ]; then
+    _mod="${BASH_SOURCE[0]%/*}/../../src/npm-package/lib/arch-coverage.js"
+    [ -f "$_mod" ] || _mod="${BASH_SOURCE[0]%/*}/../../lib/arch-coverage.js"
+  fi
+  [ -f "$_mod" ] || {
+    # FC-02: no coverage module means coverage was NOT measured — fail closed.
+    GATE_6_COV_STATUS="SKIP"
+    GATE_6_COV_REASON="architecture_coverage_unavailable"
+    return 0
+  }
+  local _json
+  _json=$(node -e '
+    const { computeArchCoverage, toJson } = require(process.argv[1]);
+    process.stdout.write(JSON.stringify(toJson(computeArchCoverage(process.argv[2]))));
+  ' "$_mod" "." 2>/dev/null) || {
+    GATE_6_COV_STATUS="SKIP"
+    GATE_6_COV_REASON="architecture_coverage_unavailable"
+    return 0
+  }
+  [ -n "$_json" ] || {
+    GATE_6_COV_STATUS="SKIP"
+    GATE_6_COV_REASON="architecture_coverage_unavailable"
+    return 0
+  }
+  GATE_6_ARCH_COVERAGE_JSON="$_json"
+  printf '%s' "$_json" | node -e '
+    const d = JSON.parse(require("fs").readFileSync(0, "utf8"));
+    console.log("     java architecture rules: " + d.covered + "/" + d.total + " covered (error " + d.errorCovered + "/" + d.errorTotal + ")");
+    if ((d.missing || []).length) console.log("       missing: " + d.missing.join(" "));
+    if ((d.errorMissing || []).length) console.log("       uncovered ERROR: " + d.errorMissing.join(" "));
+    if (d.status === "DEBT") console.log("       exemption: .architecture-skip present");
+    if (!d.hasTests) console.log("       no ArchUnit tests found (SKIP — not a pass)");
+  ' 2>/dev/null || true
+  GATE_6_COV_STATUS=$(printf '%s' "$_json" | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0,"utf8")).status)' 2>/dev/null)
+  GATE_6_COV_REASON=$(printf '%s' "$_json" | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0,"utf8")).reason || "")' 2>/dev/null)
+  # FC-05: validate the parsed status; anything other than the four known
+  # states is a computation failure and must not read as a clean pass.
+  case "${GATE_6_COV_STATUS:-}" in
+    PASS|DEBT|SKIP|FAIL) ;;
+    *)
+      GATE_6_COV_STATUS="SKIP"
+      GATE_6_COV_REASON="architecture_coverage_unavailable"
+      ;;
+  esac
+}
 # ============================================================================
 # gate-6 entry — extracted from pre-commit by scripts/extract-gates.cjs
 #
@@ -620,13 +676,60 @@ JAVAARCHROOTS
             return 1
           fi
           echo "     ✅ Java architecture validation completed."
+          # ARCH-06 (#693): measure the 33-rule coverage matrix. Uncovered ERROR
+          # rules must not read as a clean pass.
+          _gate6_arch_coverage
+          case "${GATE_6_COV_STATUS:-}" in
+            FAIL)
+              echo "❌ BLOCKED - Java architecture rules incomplete (uncovered ERROR rules)"
+              echo "   ${GATE_6_COV_REASON:-architecture_rules_uncovered}"
+              if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
+                GATE_6_REASON_BY_LANG["$CURRENT_LANG"]="${GATE_6_COV_REASON:-architecture_rules_uncovered}"
+              fi
+              GATE_6_DETAIL="$GATE_6_ARCH_COVERAGE_JSON"
+              GATE_6_STATUS="FAIL"
+              return 1
+              ;;
+            DEBT)
+              # .architecture-skip exemption: recorded as DEBT, never a silent pass.
+              echo "     ⚠️  Architecture coverage incomplete — DEBT (.architecture-skip exemption)"
+              if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
+                GATE_6_REASON_BY_LANG["$CURRENT_LANG"]="${GATE_6_COV_REASON:-architecture_skip_exemption}"
+              fi
+              GATE_6_DETAIL="$GATE_6_ARCH_COVERAGE_JSON"
+              ;;
+            SKIP)
+              # FC-02: coverage could not be computed (module missing / node
+              # failure). This must never read as a clean pass — record the
+              # reason so Gate 6 stays non-PASS.
+              echo "     ⚠️  Architecture coverage unavailable — not a clean pass"
+              if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
+                GATE_6_REASON_BY_LANG["$CURRENT_LANG"]="${GATE_6_COV_REASON:-architecture_coverage_unavailable}"
+              fi
+              GATE_6_DETAIL="$GATE_6_ARCH_COVERAGE_JSON"
+              ;;
+            PASS)
+              GATE_6_DETAIL="$GATE_6_ARCH_COVERAGE_JSON"
+              ;;
+            *)
+              # FC-05: unknown status — fail closed, never a clean pass.
+              echo "     ⚠️  Architecture coverage status unrecognized — not a clean pass"
+              if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
+                GATE_6_REASON_BY_LANG["$CURRENT_LANG"]="architecture_coverage_unavailable"
+              fi
+              GATE_6_DETAIL="$GATE_6_ARCH_COVERAGE_JSON"
+              ;;
+          esac
         else
           echo "     ℹ️  No *Architecture* test sources found under */src/test/java - skipping"
           echo "     ⏭️  SKIPPED - Architecture validation (no tests)"
-          GATE_6_DETAIL="architecture_skipped: no architecture tests in this project"
+          # AC-5: no tests is NOT a pass — measure coverage (returns SKIP) so the
+          # matrix and reason are recorded rather than silently green.
+          _gate6_arch_coverage
+          GATE_6_DETAIL="$GATE_6_ARCH_COVERAGE_JSON"
           # #537: no test files means Java architecture was NOT measured.
           if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
-            GATE_6_REASON_BY_LANG["$CURRENT_LANG"]="architecture_not_configured"
+            GATE_6_REASON_BY_LANG["$CURRENT_LANG"]="${GATE_6_COV_REASON:-architecture_not_configured}"
           fi
         fi
         ;;
