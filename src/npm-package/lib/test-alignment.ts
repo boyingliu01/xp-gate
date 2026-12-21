@@ -183,6 +183,47 @@ const SKIP_DIRS = new Set([
 // parseSpecification() — regex-based extraction for specification.yaml
 // ============================================================================
 
+/** Parse REQ blocks into requirements with their AC ids. */
+function parseRequirements(blocks: string[], blockPrefix: string): Requirement[] {
+  const requirements: Requirement[] = [];
+  for (let i = 1; i < blocks.length; i++) {
+    const fullBlock = blockPrefix + blocks[i]!;
+    const reqMatch = fullBlock.match(/- id: (REQ-[\w-]+)/);
+    if (!reqMatch) continue;
+    const reqId = reqMatch[1]!;
+    const acRegex = /- id: (AC-[\w-]+)/g;
+    const acIds: string[] = [];
+    let acMatch: RegExpExecArray | null;
+    while ((acMatch = acRegex.exec(fullBlock)) !== null) acIds.push(acMatch[1]!);
+    requirements.push({ id: reqId, acceptanceCriteria: acIds });
+  }
+  return requirements;
+}
+
+/** Parse the design_decisions section. */
+function parseDesignDecisions(content: string): DesignDecision[] {
+  const designDecisions: DesignDecision[] = [];
+  const ddRegex = /- id: ([\w-]+)/g;
+  const ddSection = content.match(/design_decisions:\n([\s\S]*?)(?=\n[^\s#-])/);
+  if (ddSection) {
+    let ddMatch: RegExpExecArray | null;
+    while ((ddMatch = ddRegex.exec(ddSection[1]!)) !== null) designDecisions.push({ id: ddMatch[1]! });
+  }
+  return designDecisions;
+}
+
+/** Parse the api_contracts section. */
+function parseApiContracts(content: string): ApiContract[] {
+  const apiContracts: ApiContract[] = [];
+  const apiRegex = /- endpoint: (.+)/g;
+  const apiSection = content.match(/api_contracts:\n([\s\S]*?)(?=\n[^\s#-])/);
+  if (apiSection) {
+    let apiMatch: RegExpExecArray | null;
+    while ((apiMatch = apiRegex.exec(apiSection[1]!)) !== null) apiContracts.push({ endpoint: apiMatch[1]!.trim() });
+  }
+  return apiContracts;
+}
+
 export function parseSpecification(specPath: string): SpecificationMap {
   if (!fs.existsSync(specPath)) {
     throw new Error(`Specification file not found: ${specPath}`);
@@ -198,49 +239,9 @@ export function parseSpecification(specPath: string): SpecificationMap {
 
   const blocks = content.split(splitDelimiter);
 
-  const requirements: Requirement[] = [];
-
-  for (let i = 1; i < blocks.length; i++) {
-    const fullBlock = blockPrefix + blocks[i]!;
-
-    const reqMatch = fullBlock.match(/- id: (REQ-[\w-]+)/);
-    if (!reqMatch) continue;
-
-    const reqId = reqMatch[1]!;
-
-    // Extract AC IDs: deeply indented "- id: AC-XXX-XX"
-    const acRegex = /- id: (AC-[\w-]+)/g;
-    const acIds: string[] = [];
-    let acMatch: RegExpExecArray | null;
-    while ((acMatch = acRegex.exec(fullBlock)) !== null) {
-      acIds.push(acMatch[1]!);
-    }
-
-    requirements.push({
-      id: reqId,
-      acceptanceCriteria: acIds,
-    });
-  }
-
-  const designDecisions: DesignDecision[] = [];
-  const ddRegex = /- id: ([\w-]+)/g;
-  const ddSection = content.match(/design_decisions:\n([\s\S]*?)(?=\n[^\s#-])/);
-  if (ddSection) {
-    let ddMatch: RegExpExecArray | null;
-    while ((ddMatch = ddRegex.exec(ddSection[1]!)) !== null) {
-      designDecisions.push({ id: ddMatch[1]! });
-    }
-  }
-
-  const apiContracts: ApiContract[] = [];
-  const apiRegex = /- endpoint: (.+)/g;
-  const apiSection = content.match(/api_contracts:\n([\s\S]*?)(?=\n[^\s#-])/);
-  if (apiSection) {
-    let apiMatch: RegExpExecArray | null;
-    while ((apiMatch = apiRegex.exec(apiSection[1]!)) !== null) {
-      apiContracts.push({ endpoint: apiMatch[1]!.trim() });
-    }
-  }
+  const requirements = parseRequirements(blocks, blockPrefix);
+  const designDecisions = parseDesignDecisions(content);
+  const apiContracts = parseApiContracts(content);
 
   return { requirements, designDecisions, apiContracts };
 }
@@ -1125,62 +1126,32 @@ export function verifyAlignment(
 // Uses real avgAssertions from testMap — no hardcoded placeholder
 // ============================================================================
 
+/** Compute the five weighted dimension scores. */
+function computeDimensionScores(coverage: CoverageReport, testMap: { totalTests: number; totalAssertions: number }, weights: { requirementCoverage: number; acCoverage: number; testIntent: number; edgeCaseCoverage: number; dataValidity: number }): number[] {
+  const reqCoverageScore = coverage.requirementsTotal > 0
+    ? (coverage.requirementsCovered / coverage.requirementsTotal) * weights.requirementCoverage : 0;
+  const acCoverageScore = coverage.acTotal > 0
+    ? (coverage.acCovered / coverage.acTotal) * weights.acCoverage : weights.acCoverage; // no ACs → full
+  const intentScore = coverage.testsTotal > 0
+    ? (coverage.testsWithIntent / coverage.testsTotal) * weights.testIntent : 0;
+  const edgeCaseScore = coverage.edgeCasesTotal > 0
+    ? (coverage.edgeCasesCovered / coverage.edgeCasesTotal) * weights.edgeCaseCoverage : weights.edgeCaseCoverage;
+  const avgAssertions = testMap.totalTests > 0 ? testMap.totalAssertions / testMap.totalTests : 0;
+  let dataValidityScore = 0;
+  if (avgAssertions >= 5) dataValidityScore = weights.dataValidity;
+  else if (avgAssertions >= 3) dataValidityScore = weights.dataValidity * 0.75;
+  else if (avgAssertions >= 1) dataValidityScore = weights.dataValidity * 0.5;
+  return [reqCoverageScore, acCoverageScore, intentScore, edgeCaseScore, dataValidityScore];
+}
+
 export function calculateScore(
   issues: AlignmentIssue[],
   coverage: CoverageReport,
   testMap: { totalTests: number; totalAssertions: number },
 ): number {
-  // Weighted dimensions
-  const weights = {
-    requirementCoverage: 30,
-    acCoverage: 25,
-    testIntent: 20,
-    edgeCaseCoverage: 15,
-    dataValidity: 10,
-  };
-
-  // Requirement coverage score
-  let reqCoverageScore = 0;
-  if (coverage.requirementsTotal > 0) {
-    reqCoverageScore = (coverage.requirementsCovered / coverage.requirementsTotal) * weights.requirementCoverage;
-  }
-
-  // AC coverage score
-  let acCoverageScore = 0;
-  if (coverage.acTotal > 0) {
-    acCoverageScore = (coverage.acCovered / coverage.acTotal) * weights.acCoverage;
-  } else {
-    // No ACs → full score (nothing to cover)
-    acCoverageScore = weights.acCoverage;
-  }
-
-  // Test intent score
-  let intentScore = 0;
-  if (coverage.testsTotal > 0) {
-    intentScore = (coverage.testsWithIntent / coverage.testsTotal) * weights.testIntent;
-  }
-
-  // Edge case coverage (stub — no edge case tracking in v1)
-  const edgeCaseScore = (coverage.edgeCasesTotal > 0)
-    ? (coverage.edgeCasesCovered / coverage.edgeCasesTotal) * weights.edgeCaseCoverage
-    : weights.edgeCaseCoverage; // full score if no edge cases tracked
-
-  // Data validity: use real avgAssertions from testMap
-  const avgAssertions = testMap.totalTests > 0
-    ? testMap.totalAssertions / testMap.totalTests
-    : 0;
-  let dataValidityScore = 0;
-  if (avgAssertions >= 5) {
-    dataValidityScore = weights.dataValidity; // full score
-  } else if (avgAssertions >= 3) {
-    dataValidityScore = weights.dataValidity * 0.75;
-  } else if (avgAssertions >= 1) {
-    dataValidityScore = weights.dataValidity * 0.5;
-  } else {
-    dataValidityScore = 0;
-  }
-
-  let score = reqCoverageScore + acCoverageScore + intentScore + edgeCaseScore + dataValidityScore;
+  const weights = { requirementCoverage: 30, acCoverage: 25, testIntent: 20, edgeCaseCoverage: 15, dataValidity: 10 };
+  const dimensionScores = computeDimensionScores(coverage, testMap, weights);
+  let score = dimensionScores.reduce((sum, part) => sum + part, 0);
 
   // Penalize for issues
   for (const issue of issues) {
@@ -1267,6 +1238,54 @@ export interface AlignmentOptions {
   outputPath?: string;
 }
 
+/** Build a BLOCKED alignment report for a spec parse failure. */
+function blockedAlignmentReport(headCommit: string | undefined, error: string): TestAlignmentReportFile {
+  return {
+    alignment_status: 'BLOCKED', phase: 0, score: 0,
+    head_commit: headCommit || 'unknown', spec_hash: '',
+    timestamp: new Date().toISOString(), misaligned_tests: [],
+    anti_pattern_detected: false, errors: [error],
+  };
+}
+
+/** Recursively collect test files from the given directories. */
+function collectTestFiles(testDirs: string[]): string[] {
+  const testFiles: string[] = [];
+  const walkDir = (d: string) => {
+    let entries;
+    try { entries = fs.readdirSync(d, { withFileTypes: true }); }
+    catch (err) { throw contextualError(`cannot list test dir ${d}`, err); }
+    for (const entry of entries) {
+      const fullPath = path.join(d, entry.name);
+      if (entry.isDirectory() && !SKIP_DIRS.has(entry.name)) walkDir(fullPath);
+      else if (entry.isFile() && isTestFileName(entry.name)) testFiles.push(fullPath);
+    }
+  };
+  for (const dir of testDirs) if (fs.existsSync(dir)) walkDir(dir);
+  return testFiles;
+}
+
+/** Build the final alignment report from verification results. */
+function buildAlignmentReport(alignmentReport: AlignmentReport, score: number, testMap: TestMap, headCommit: string | undefined, specHash: string): TestAlignmentReportFile {
+  const unsupportedErrors = testMap.unsupportedFiles.map(
+    file => `Test file not parsed (no parser for ${path.extname(file)}): ${file}`,
+  );
+  // A project whose ONLY test files are unparsed would otherwise be a confident
+  // verdict about nothing. Unparsed files make the score untrustworthy and block PASS.
+  const noParsedTestsAtAll = testMap.totalTests === 0 && testMap.unsupportedFiles.length > 0;
+  const canPass = score >= 80 && testMap.unsupportedFiles.length === 0;
+  return {
+    alignment_status: canPass ? 'PASS' : 'FAIL', phase: canPass ? 2 : 1, score,
+    head_commit: headCommit || 'unknown', spec_hash: specHash, timestamp: new Date().toISOString(),
+    misaligned_tests: alignmentReport.issues.map(issue => ({
+      test_name: issue.testId || 'unknown',
+      spec_requirement: issue.requirementId || 'unknown',
+      gap: issue.message,
+    })),
+    anti_pattern_detected: noParsedTestsAtAll, errors: unsupportedErrors,
+  };
+}
+
 export function runFullAlignment(options: AlignmentOptions): TestAlignmentReportFile {
   // Default to the repo root rather than a hard-coded list of top-level test
   // directories. The old list (`tests`, `test`, `__tests__`, `src/__tests__`)
@@ -1282,42 +1301,14 @@ export function runFullAlignment(options: AlignmentOptions): TestAlignmentReport
   try {
     spec = parseSpecification(specPath);
   } catch (e) {
-    return {
-      alignment_status: 'BLOCKED',
-      phase: 0,
-      score: 0,
-      head_commit: headCommit || 'unknown',
-      spec_hash: '',
-      timestamp: new Date().toISOString(),
-      misaligned_tests: [],
-      anti_pattern_detected: false,
-      errors: [`Failed to parse specification: ${e instanceof Error ? e.message : String(e)}`],
-    };
+    return blockedAlignmentReport(headCommit, `Failed to parse specification: ${e instanceof Error ? e.message : String(e)}`);
   }
 
   const specContent = fs.readFileSync(specPath, 'utf8');
   const specHash = crypto.createHash('sha256').update(specContent).digest('hex');
 
   // Step 2: Collect test files
-  const testFiles: string[] = [];
-  for (const dir of testDirs) {
-    if (fs.existsSync(dir)) {
-      const walkDir = (d: string) => {
-        let entries;
-        try { entries = fs.readdirSync(d, { withFileTypes: true }); }
-        catch (err) { throw contextualError(`cannot list test dir ${d}`, err); }
-        for (const entry of entries) {
-          const fullPath = path.join(d, entry.name);
-          if (entry.isDirectory() && !SKIP_DIRS.has(entry.name)) {
-            walkDir(fullPath);
-          } else if (entry.isFile() && isTestFileName(entry.name)) {
-            testFiles.push(fullPath);
-          }
-        }
-      };
-      walkDir(dir);
-    }
-  }
+  const testFiles = collectTestFiles(testDirs);
 
   // Step 3: Parse tests
   const testMap = parseTestFiles(testFiles);
@@ -1330,31 +1321,7 @@ export function runFullAlignment(options: AlignmentOptions): TestAlignmentReport
   // leave the report looking complete. Without this, `totalTests: 0` from a
   // pure-Java project is indistinguishable from "this project has no tests",
   // and the score is computed over an empty set while the status reads "ran".
-  const unsupportedErrors = testMap.unsupportedFiles.map(
-    file => `Test file not parsed (no parser for ${path.extname(file)}): ${file}`,
-  );
-  // A project whose ONLY test files are unparsed is the worst case: the report
-  // would otherwise be a confident verdict about nothing at all.
-  const noParsedTestsAtAll = testMap.totalTests === 0 && testMap.unsupportedFiles.length > 0;
-  // Unparsed files make the score untrustworthy even when it happens to be
-  // high, so they block PASS rather than merely being annotated.
-  const canPass = score >= 80 && testMap.unsupportedFiles.length === 0;
-
-  const report: TestAlignmentReportFile = {
-    alignment_status: canPass ? 'PASS' : 'FAIL',
-    phase: canPass ? 2 : 1,
-    score,
-    head_commit: headCommit || 'unknown',
-    spec_hash: specHash,
-    timestamp: new Date().toISOString(),
-    misaligned_tests: alignmentReport.issues.map(issue => ({
-      test_name: issue.testId || 'unknown',
-      spec_requirement: issue.requirementId || 'unknown',
-      gap: issue.message,
-    })),
-    anti_pattern_detected: noParsedTestsAtAll,
-    errors: unsupportedErrors,
-  };
+  const report = buildAlignmentReport(alignmentReport, score, testMap, headCommit, specHash);
 
   // Step 5: Write output. A failure is recorded on `report.errors` by writeReport
   // rather than thrown — the caller still gets the analysis it just paid for.
