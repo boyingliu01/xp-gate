@@ -47,22 +47,19 @@ export function getFallbackFileList(): string[] {
     const UI_EXTENSIONS = new Set(['.ts', '.html', '.css', '.scss', '.tsx', '.vue', '.svelte']);
     const results: string[] = [];
 
+    function handleEntry(entry: string, dir: string, depth: number) {
+      if (entry === 'node_modules' || entry === '.git') return;
+      const fullPath = join(dir, entry);
+      try {
+        const st = statSync(fullPath);
+        if (st.isDirectory()) walk(fullPath, depth + 1);
+        else if (st.isFile() && UI_EXTENSIONS.has(extname(entry))) results.push(relative(process.cwd(), fullPath));
+      } catch { /* skip inaccessible entries */ }
+    }
     function walk(dir: string, depth: number) {
       if (depth > 3) return;
       try {
-        const entries = readdirSync(dir);
-        for (const entry of entries) {
-          if (entry === 'node_modules' || entry === '.git') continue;
-          const fullPath = join(dir, entry);
-          try {
-            const st = statSync(fullPath);
-            if (st.isDirectory()) {
-              walk(fullPath, depth + 1);
-            } else if (st.isFile() && UI_EXTENSIONS.has(extname(entry))) {
-              results.push(relative(process.cwd(), fullPath));
-            }
-          } catch { /* skip inaccessible entries */ }
-        }
+        for (const entry of readdirSync(dir)) handleEntry(entry, dir, depth);
       } catch { /* skip inaccessible directories */ }
     }
 
