@@ -386,3 +386,15 @@ describe('delphi-config error class extraction preserves API', () => {
     }
   });
 });
+
+describe('deep-nesting extraction batch 2j preserves behavior', () => {
+  it('detect-deps still exposes its public API', () => {
+    const mod = require(path.join(LIB, 'detect-deps.js'));
+    expect(typeof mod.detectInstalledPlatforms).toBe('function');
+  });
+  it('ui-review walk uses the extracted handleEntry helper', () => {
+    const src = fs.readFileSync(path.join(LIB, 'ui-review.ts'), 'utf8');
+    expect(src).toMatch(/handleEntry/);
+    expect(src).toMatch(/function walk/);
+  });
+});

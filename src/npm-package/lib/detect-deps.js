@@ -195,6 +195,17 @@ function getVersion(execPath, execOpts, nullRedir) {
   }
 }
 
+/** Locate tool .exe files under per-user Python installs. */
+function pythonScriptPaths(localAppData, toolName) {
+  const pythonBase = path.join(localAppData, 'Programs', 'Python');
+  if (!fs.existsSync(pythonBase)) return [];
+  try {
+    return fs.readdirSync(pythonBase)
+      .filter((entry) => entry.startsWith('Python'))
+      .map((entry) => path.join(pythonBase, entry, 'Scripts', `${toolName}.exe`));
+  } catch { return []; }
+}
+
 function getLocalFallbackPaths(toolName, isWindows) {
   const home = os.homedir();
   const paths = [path.join(home, '.local', 'bin', toolName)];
@@ -206,16 +217,7 @@ function getLocalFallbackPaths(toolName, isWindows) {
       path.join(appData, 'npm', `${toolName}.cmd`),
       path.join(home, '.local', 'bin', `${toolName}.exe`),
     );
-    const pythonBase = path.join(localAppData, 'Programs', 'Python');
-    if (fs.existsSync(pythonBase)) {
-      try {
-        for (const entry of fs.readdirSync(pythonBase)) {
-          if (entry.startsWith('Python')) {
-            paths.push(path.join(pythonBase, entry, 'Scripts', `${toolName}.exe`));
-          }
-        }
-      } catch { /* readdir failed, skip */ }
-    }
+    paths.push(...pythonScriptPaths(localAppData, toolName));
   }
 
   return paths;
