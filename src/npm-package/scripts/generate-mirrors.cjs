@@ -96,6 +96,35 @@ function countFiles(dir) {
   return total;
 }
 
+/** Report a missing REQUIRED canonical tree (a defect in the checkout). */
+function reportMissingRequired(tree) {
+  process.stderr.write(
+    `[generate-mirrors] CANNOT GENERATE: canonical tree missing: ${tree.canonical}\n`
+      + '  The package would build without its adapters. Refusing to continue '
+      + 'silently -- a package missing the files it ships is the failure this\n'
+      + '  generator exists to prevent.\n',
+  );
+  return 1;
+}
+
+/** Warn about a missing best-effort canonical tree (allowed in partial checkouts). */
+function reportMissingOptional(tree) {
+  process.stderr.write(
+    `[generate-mirrors] WARNING: canonical tree missing, skipping ${tree.mirror}/: ${tree.canonical}\n`
+      + '  The published package would be missing these files. This is tolerated '
+      + 'only because `prepare` runs on installs from partial checkouts.\n',
+  );
+}
+
+/** Run the sync hook for one tree; return the number of items produced. */
+function dispatchSync(tree, hooks) {
+  if (tree.sync === 'adapters') { hooks.syncAdapters(); return 1; }
+  if (tree.sync === 'hooks') { hooks.syncHooks(); return 1; }
+  if (tree.sync === 'module') return hooks.syncModules(tree.mirror);
+  if (tree.sync === 'skills') { hooks.syncSkills(); return 1; }
+  return 0;
+}
+
 function main(argv = process.argv.slice(2)) {
   const silent = quiet(argv);
   const say = (message) => {
@@ -128,42 +157,19 @@ function main(argv = process.argv.slice(2)) {
     process.stderr.write(`[generate-mirrors] cannot load sync-package-content.js: ${error.message}\n`);
     return 1;
   }
+  const hooks = { syncAdapters: syncAdaptersHook, syncModules: syncModulesHook, syncSkills: syncSkillsHook, syncHooks: syncHooksHook };
 
   for (const tree of GENERATED_TREES) {
     if (!fs.existsSync(tree.canonical)) {
-      if (tree.mirror === REQUIRED) {
-        process.stderr.write(
-          `[generate-mirrors] CANNOT GENERATE: canonical tree missing: ${tree.canonical}\n`
-            + '  The package would build without its adapters. Refusing to continue '
-            + 'silently -- a package missing the files it ships is the failure this\n'
-            + '  generator exists to prevent.\n',
-        );
-        return 1;
-      }
-      process.stderr.write(
-        `[generate-mirrors] WARNING: canonical tree missing, skipping ${tree.mirror}/: ${tree.canonical}\n`
-          + '  The published package would be missing these files. This is tolerated '
-          + 'only because `prepare` runs on installs from partial checkouts.\n',
-      );
+      if (tree.mirror === REQUIRED) return reportMissingRequired(tree);
+      reportMissingOptional(tree);
       failures.push(tree.mirror);
       continue;
     }
 
     let produced = 0;
     try {
-      if (tree.sync === 'adapters') {
-        syncAdaptersHook();
-        produced = 1;
-      } else if (tree.sync === 'hooks') {
-        // syncHooks copies githooks/* plus the whole githooks/lib/ subtree.
-        syncHooksHook();
-        produced = 1;
-      } else if (tree.sync === 'module') {
-        produced = syncModulesHook(tree.mirror);
-      } else if (tree.sync === 'skills') {
-        syncSkillsHook();
-        produced = 1;
-      }
+      produced = dispatchSync(tree, hooks);
     } catch (error) {
       process.stderr.write(`[generate-mirrors] ERROR generating ${tree.mirror}/: ${error.message}\n`);
       return 1;
