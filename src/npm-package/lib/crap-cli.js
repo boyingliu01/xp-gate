@@ -211,6 +211,19 @@ function render(report, opts) {
   return lines.join('\n');
 }
 
+/** Report a missing coverage artifact with both accepted generators. @returns false when absent */
+function reportMissingCoverage(coveragePath) {
+  if (fs.existsSync(coveragePath)) return true;
+  // #858: name the artifact that WOULD have been accepted — both runners are read.
+  console.error(`✗ No coverage artifact at ${coveragePath}`);
+  console.error('  Generate one with either runner:');
+  console.error('    npx vitest run --coverage                              -> coverage/coverage-final.json');
+  console.error('    node --test --experimental-test-coverage               -> coverage/coverage-summary.json');
+  console.error('  Both formats are read; pass either one with --coverage <file>.');
+  console.error('  (Without it every function is unmeasured, which is not a ranking.)');
+  return false;
+}
+
 async function handleCrap(argv) {
   const opts = parseArgs(argv);
 
@@ -234,20 +247,7 @@ async function handleCrap(argv) {
   // 10.5 s (36.3 s on another run) and produced 9070 CSV rows that were discarded one line
   // later. A missing coverage file is the MOST COMMON first-use path, so the wait landed
   // on exactly the users with the least idea what was happening.
-  if (!fs.existsSync(opts.coverage)) {
-    // #858: name the artifact that WOULD have been accepted. A user on Node's own
-    // runner is told "npx vitest run --coverage" and reasonably concludes CRAP
-    // needs vitest — but the file `node --test --experimental-test-coverage`
-    // writes is one this tool now reads. Only suggesting vitest turned a format
-    // gap into a "you picked the wrong test runner" answer.
-    console.error(`✗ No coverage artifact at ${opts.coverage}`);
-    console.error('  Generate one with either runner:');
-    console.error('    npx vitest run --coverage                              -> coverage/coverage-final.json');
-    console.error('    node --test --experimental-test-coverage               -> coverage/coverage-summary.json');
-    console.error('  Both formats are read; pass either one with --coverage <file>.');
-    console.error('  (Without it every function is unmeasured, which is not a ranking.)');
-    return 1;
-  }
+  if (!reportMissingCoverage(opts.coverage)) return 1;
 
   const csv = runLizard(opts.paths);
   if (csv === null) {

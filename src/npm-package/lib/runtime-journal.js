@@ -95,48 +95,18 @@ function parseDays(argv, fallback) {
  * @param {string[]} argv
  * @returns {number} exit code (always 0)
  */
-function handleRuntimeJournal(argv) {
-  const args = argv || [];
-  const json = args.includes('--json');
-  const days = parseDays(args, DEFAULT_DAYS);
-  const now = Date.now();
-  const sinceMs = now - days * 24 * 60 * 60 * 1000;
-
-  const explicitDir = (() => {
-    const idx = args.indexOf('--sessions-dir');
-    return idx === -1 ? null : args[idx + 1];
-  })();
-
-  const root = explicitDir
-    ? (discoverSessionDirs(explicitDir).length ? explicitDir : null)
-    : pickSessionRoot(sessionRootCandidates(process.cwd()));
-
-  if (!root) {
-    // NOT MEASURABLE rather than a zero report: a zero that means "no data"
-    // reads as "no problem", the false-green that #636 set out to remove.
-    if (json) {
-      process.stdout.write(`${JSON.stringify({ measurable: false, reason: 'no session journals found', days }, null, 2)}\n`);
-    } else {
-      process.stdout.write('Runtime efficiency: NOT MEASURABLE (no session journals found)\n');
-      process.stdout.write('Hint: set DSH_SESSIONS_DIR, or pass --sessions-dir <path>.\n');
-    }
-    return 0;
-  }
-
-  const report = analyseSessions(discoverSessionDirs(root), { sinceMs, untilMs: now });
-
+function reportNoJournals(json, days) {
+  // NOT MEASURABLE rather than a zero report: a zero that means "no data"
+  // reads as "no problem", the false-green that #636 set out to remove.
   if (json) {
-    const payload = {
-      measurable: report.toolCalls > 0,
-      days,
-      window: { from: new Date(sinceMs).toISOString(), to: new Date(now).toISOString() },
-      sessionsDir: root,
-      ...report,
-    };
-    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
-    return 0;
+    process.stdout.write(`${JSON.stringify({ measurable: false, reason: 'no session journals found', days }, null, 2)}\n`);
+  } else {
+    process.stdout.write('Runtime efficiency: NOT MEASURABLE (no session journals found)\n');
+    process.stdout.write('Hint: set DSH_SESSIONS_DIR, or pass --sessions-dir <path>.\n');
   }
+}
 
+function writeTextReport(days, root, report) {
   process.stdout.write(`Runtime efficiency — last ${days} day(s)\n`);
   process.stdout.write(`Sessions: ${root}\n`);
   const slots = summariseForSlot(report);
@@ -144,6 +114,36 @@ function handleRuntimeJournal(argv) {
   if (report.toolCalls > 0) {
     process.stdout.write(`  measured ${report.toolCalls} tool call(s), median ${report.toolMedianMs} ms\n`);
   }
+}
+
+function handleRuntimeJournal(argv) {
+  const args = argv || [];
+  const json = args.includes('--json');
+  const days = parseDays(args, DEFAULT_DAYS);
+  const now = Date.now();
+  const sinceMs = now - days * 24 * 60 * 60 * 1000;
+
+  const idx = args.indexOf('--sessions-dir');
+  const explicitDir = idx === -1 ? null : args[idx + 1];
+  const root = explicitDir
+    ? (discoverSessionDirs(explicitDir).length ? explicitDir : null)
+    : pickSessionRoot(sessionRootCandidates(process.cwd()));
+
+  if (!root) { reportNoJournals(json, days); return 0; }
+
+  const report = analyseSessions(discoverSessionDirs(root), { sinceMs, untilMs: now });
+
+  if (json) {
+    const payload = {
+      measurable: report.toolCalls > 0, days,
+      window: { from: new Date(sinceMs).toISOString(), to: new Date(now).toISOString() },
+      sessionsDir: root, ...report,
+    };
+    process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+    return 0;
+  }
+
+  writeTextReport(days, root, report);
   return 0;
 }
 

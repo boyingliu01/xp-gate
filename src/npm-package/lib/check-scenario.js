@@ -58,6 +58,30 @@ function fail(message) {
  * @param {Function} [options.now]
  * @returns {Promise<object>} execution + policy result
  */
+/** Resolve per-gate Boy Scout baselines and validate changedFiles presence. */
+function collectBoyScoutBaselines(plan, config, scenario, options, repoRoot) {
+  const baselines = { ...(options.baselines || {}) };
+  if (scenario === 'all' || config === undefined) return baselines;
+  const gateNames = [...new Set(plan.nodes.map((node) => node.gate).filter(Boolean))];
+  for (const gateName of gateNames) {
+    const gate = config.gates && config.gates[gateName];
+    const policy = gate && gate.policy;
+    if (!policy || !policy.boyScout) continue;
+    if (!(gateName in baselines)) {
+      if (typeof policy.baseline !== 'string' || !policy.baseline.trim()) {
+        throw new GatePolicyError(`gate "${gateName}" has boyScout but no baseline path`);
+      }
+      const baselinePath = path.isAbsolute(policy.baseline)
+        ? policy.baseline : path.resolve(repoRoot, policy.baseline);
+      baselines[gateName] = loadBaselineFile(baselinePath);
+    }
+    if (options.changedFiles === undefined) {
+      throw new GatePolicyError(`gate "${gateName}" has boyScout but no changedFiles`);
+    }
+  }
+  return baselines;
+}
+
 async function runCheckScenario(options = {}) {
   const { scenario, catalog = DEFAULT_CHECK_CATALOG, runner, repoRoot = process.cwd() } = options;
   if (typeof runner !== 'function') fail('runCheckScenario needs a runner function');
@@ -76,27 +100,7 @@ async function runCheckScenario(options = {}) {
 
   const plan = buildCheckPlan({ scenario, config, catalog });
 
-  const baselines = { ...(options.baselines || {}) };
-  if (scenario !== 'all' && config !== undefined) {
-    const gateNames = [...new Set(plan.nodes.map((node) => node.gate).filter(Boolean))];
-    for (const gateName of gateNames) {
-      const gate = config.gates && config.gates[gateName];
-      const policy = gate && gate.policy;
-      if (!policy || !policy.boyScout) continue;
-      if (!(gateName in baselines)) {
-        if (typeof policy.baseline !== 'string' || !policy.baseline.trim()) {
-          throw new GatePolicyError(`gate "${gateName}" has boyScout but no baseline path`);
-        }
-        const baselinePath = path.isAbsolute(policy.baseline)
-          ? policy.baseline
-          : path.resolve(repoRoot, policy.baseline);
-        baselines[gateName] = loadBaselineFile(baselinePath);
-      }
-      if (options.changedFiles === undefined) {
-        throw new GatePolicyError(`gate "${gateName}" has boyScout but no changedFiles`);
-      }
-    }
-  }
+  const baselines = collectBoyScoutBaselines(plan, config, scenario, options, repoRoot);
 
   const execution = await executeCheckPlan(plan, runner, {
     runDir: options.runDir,
