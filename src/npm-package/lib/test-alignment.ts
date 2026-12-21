@@ -416,79 +416,47 @@ function countAssertions(content: string): number {
  * Skips single/double quoted strings, backtick template literals, and line/block
  * comments so braces inside them do not throw off matching.
  */
+type LexState = { inLineComment: boolean; inBlockComment: boolean; inSingle: boolean; inDouble: boolean; inTemplate: boolean };
+
+/** Advance comment/string lexer state; return chars consumed (>0) or -1 for a code char. */
+function advanceLexState(s: LexState, c: string, n: string): number {
+  if (s.inLineComment) { if (c === '\n') s.inLineComment = false; return 1; }
+  if (s.inBlockComment) { if (c === '*' && n === '/') { s.inBlockComment = false; return 2; } return 1; }
+  if (s.inSingle) { if (c === '\\') return 2; if (c === '\'') s.inSingle = false; return 1; }
+  if (s.inDouble) { if (c === '\\') return 2; if (c === '"') s.inDouble = false; return 1; }
+  if (s.inTemplate) { if (c === '\\') return 2; if (c === '`') s.inTemplate = false; return 1; }
+  if (c === '/' && n === '/') { s.inLineComment = true; return 2; }
+  if (c === '/' && n === '*') { s.inBlockComment = true; return 2; }
+  if (c === '\'') { s.inSingle = true; return 1; }
+  if (c === '"') { s.inDouble = true; return 1; }
+  if (c === '`') { s.inTemplate = true; return 1; }
+  return -1;
+}
+
 function extractCallbackBody(content: string, callbackStart: number): string {
   // Find the opening brace of the callback body after `() => {` / `function() {`.
+  const state: LexState = { inLineComment: false, inBlockComment: false, inSingle: false, inDouble: false, inTemplate: false };
   let i = callbackStart;
-  let inLineComment = false;
-  let inBlockComment = false;
-  let inSingle = false;
-  let inDouble = false;
-  let inTemplate = false;
   let depth = 0;
   let started = false;
   let openIdx = -1;
-
   while (i < content.length) {
     const c = content[i];
     const n = content[i + 1];
-
-    if (inLineComment) {
-      if (c === '\n') inLineComment = false;
-      i++;
-      continue;
-    }
-    if (inBlockComment) {
-      if (c === '*' && n === '/') { inBlockComment = false; i += 2; continue; }
-      i++;
-      continue;
-    }
-    if (inSingle) {
-      if (c === '\\') { i += 2; continue; }
-      if (c === '\'') inSingle = false;
-      i++;
-      continue;
-    }
-    if (inDouble) {
-      if (c === '\\') { i += 2; continue; }
-      if (c === '"') inDouble = false;
-      i++;
-      continue;
-    }
-    if (inTemplate) {
-      if (c === '\\') { i += 2; continue; }
-      if (c === '`') inTemplate = false;
-      // Template `${}` interpolation can contain braces; treat interpolation
-      // content conservatively by not toggling depth on braces inside it.
-      i++;
-      continue;
-    }
-
-    if (c === '/' && n === '/') { inLineComment = true; i += 2; continue; }
-    if (c === '/' && n === '*') { inBlockComment = true; i += 2; continue; }
-    if (c === '\'') { inSingle = true; i++; continue; }
-    if (c === '"') { inDouble = true; i++; continue; }
-    if (c === '`') { inTemplate = true; i++; continue; }
-
+    const consumed = advanceLexState(state, c, n);
+    if (consumed > 0) { i += consumed; continue; }
     if (c === '{') {
-      if (!started) { started = true; openIdx = i; depth = 1; }
-      else depth++;
-      i++;
-      continue;
+      if (!started) { started = true; openIdx = i; depth = 1; } else depth++;
+      i++; continue;
     }
     if (c === '}') {
       depth--;
-      if (depth === 0) {
-        return content.slice(openIdx, i + 1);
-      }
-      i++;
-      continue;
+      if (depth === 0) return content.slice(openIdx, i + 1);
+      i++; continue;
     }
-
     i++;
   }
-
-  // No balanced body found — the declaration had no callback body (e.g. a
-  // `test.todo('name');` line). Return an empty body so it counts 0 assertions.
+  // No balanced body found (e.g. `test.todo('name');`) — return empty body.
   return '';
 }
 
