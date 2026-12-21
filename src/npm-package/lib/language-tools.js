@@ -365,6 +365,7 @@ module.exports = {
   handleDetectLanguages,
   handleCheckTools,
   handleInstallTools,
+  applyPlanActions,
   planToolRepairs,
   describeAction,
   statusOfRow,
@@ -952,6 +953,22 @@ if (conflicting.length) {
  * command counts as a failure rather than being skipped silently: the tool stays
  * broken either way, and only one of those tells the reader.
  */
+/**
+ * #1071: a pip install can silently upgrade transitive dependencies and break
+ * unrelated installed packages. After a successful pip install, run `pip check`
+ * and WARN if the environment now has conflicting dependencies. Non-fatal: the
+ * gate tool itself installed fine; the warning tells the operator the machine's
+ * other Python packages may have been disturbed.
+ */
+function warnOnPipConflicts(command, run) {
+  if (!/\bpip3?\s+install\b/.test(command)) return;
+  const check = run('pip check') || { status: 1 };
+  if (check.status === 0) return;
+  const detail = (check.stdout || check.error || '').trim();
+  console.log('  ⚠️  pip dependency conflict detected after install — unrelated Python packages may be affected.');
+  if (detail) console.log(`     ${detail.split('\n')[0]}`);
+}
+
 function applyPlanActions(actions, io) {
   const { run, removeFile } = io;
   let failed = 0;
@@ -972,6 +989,8 @@ function applyPlanActions(actions, io) {
   if (result.status !== 0) {
     failed += 1;
     console.log(`FAILED ${action.tool} (exit ${result.status})`);
+  } else {
+    warnOnPipConflicts(action.command, run);
   }
 }
 

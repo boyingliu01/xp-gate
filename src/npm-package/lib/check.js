@@ -509,23 +509,23 @@ function celebrateCleanRun(target) {
 }
 
 async function runDefaultChecks(target) {
-  let failures = 0;
-  let ran = 0;
+  // #1072: the default path used to count ANY non-zero exit as a failure, so
+  // Gate 6's honest NOT_CHECKED (exit 4) made `check <path>` exit 1 while the
+  // pre-commit hook it previews passed. Reuse the same tally as --all / --gates
+  // so the third state is non-blocking but visible.
+  const codes = [];
 
   console.log('━━━ Gate 4: Principles ━━━');
-  const principlesCode = await principles([target]);
-  if (principlesCode !== 0) failures += 1;
-  ran += 1;
+  codes.push(await principles([target]));
 
   console.log('━━━ Gate 6: Architecture ━━━');
-  const archCode = await arch([]);
-  if (archCode !== 0) failures += 1;
-  ran += 1;
+  codes.push(await arch([]));
 
   console.log('');
-  console.log(`[xp-gate check] ${ran - failures}/${ran} gate(s) passed`);
-  if (failures === 0) celebrateCleanRun(target);
-  return failures === 0 ? 0 : 1;
+  const tally = tallyGateCodes(codes);
+  console.log(`[xp-gate check] ${formatGateTally(tally)}`);
+  if (codes.every((c) => c === 0)) celebrateCleanRun(target);
+  return tally.failed === 0 ? 0 : 1;
 }
 
 /**
@@ -1125,4 +1125,5 @@ module.exports = {
   check, checkAllGates, formatGateTally, runChangedBrief, fileExtension,
   printBriefSummary, normalizeGateExit, celebrateCleanRun,
   tallyGateCodes, tallyWithNotApplicable, verdictFromStatusFile, verdictLabel,
+  runDefaultChecks,
 };

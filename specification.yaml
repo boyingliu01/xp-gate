@@ -11614,3 +11614,31 @@ specification:
         - id: AC-1063-03
           criteria: build.gradle.kts + .kt 源文件推断为 kotlin
           test_type: unit
+
+    # ============================================================
+    # REQ-1072/1070/1071: check + install-tools bug group 3
+    # ============================================================
+    - id: REQ-1072
+      description: check <path> 默认路径未接入 tally 改造，NOT_CHECKED(exit 4) 被误判为失败（#1072）
+      priority: high
+      acceptance_criteria:
+        - id: AC-1072-01
+          criteria: runDefaultChecks 复用 tallyGateCodes/formatGateTally；NOT_CHECKED 不计入 failed，exit 0 表示无失败
+          test_type: unit
+        - id: AC-1072-02
+          criteria: 真实失败(exit 1)仍计为 failed 且 exit 1
+          test_type: unit
+    - id: REQ-1070
+      description: install-tools 的 pip 安装命令缺 --upgrade，outdated 工具实际未升级（#1070）
+      priority: high
+      acceptance_criteria:
+        - id: AC-1070-01
+          criteria: detect-deps.js 与 language-registry.js 中所有 pip install 命令均带 --upgrade 或 -U
+          test_type: unit
+    - id: REQ-1071
+      description: pip install 无版本约束会破坏无关包且无警告（#1071）
+      priority: high
+      acceptance_criteria:
+        - id: AC-1071-01
+          criteria: pip 安装成功后执行 pip check；有冲突时输出 WARN；非 pip 安装不执行 pip check
+          test_type: unit

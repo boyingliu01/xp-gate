@@ -204,7 +204,8 @@ describe('REQ-871 the notice is reachable from the real CLI', () => {
           const r = runCli(['check', '.'], { home, cwd: proj, tty: true });
 
           expect(r.status, 'fixture must actually fail a gate').not.toBe(0);
-          expect(r.stdout).toMatch(/\d+\/\d+ gate\(s\) passed/);
+          // #1072: the default path now uses formatGateTally (same as --all/--gates).
+          expect(r.stdout).toMatch(/\d+ passed .*\d+ total/);
           expect(r.stdout).not.toContain(NOTICE_MARK);
         } finally {
           cleanup(proj);
