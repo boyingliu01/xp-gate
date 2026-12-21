@@ -511,10 +511,6 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/lib/audit-log.ts": {
-    "totalWarnings": 3,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/lib/bootstrap.js": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
@@ -583,10 +579,6 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/lib/rollback.js": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/lib/runtime-journal.js": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
@@ -612,10 +604,6 @@
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/ui-review.ts": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/lib/uninstall-skill.js": {
     "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
