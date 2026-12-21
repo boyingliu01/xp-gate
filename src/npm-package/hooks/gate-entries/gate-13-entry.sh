@@ -474,6 +474,7 @@ generate_quality_report() {
   "gateTimings": {${GATE_TIMINGS_JSON}},
   "coverageMatrix": {${COVERAGE_MATRIX_JSON}},
   "coverageWarnings": [${COVERAGE_WARNINGS_JSON}],
+  "architectureCoverage": ${GATE_6_ARCH_COVERAGE_JSON:-null},
   "gates": {
     "gate0_version_consistency": {
       "name": "Version Consistency",

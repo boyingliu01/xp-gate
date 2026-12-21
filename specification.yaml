@@ -11571,3 +11571,29 @@ specification:
         - id: AC-692-06
           criteria: 每条片段带机器可识别规则编号（形如 RXX 的 // rule 行注释）与 @ArchTest 字段，ARCH-06 可解析
           test_type: unit
+
+    # ============================================================
+    # REQ-693: Gate 6 33-rule coverage matrix (#693 ARCH-06)
+    # ============================================================
+    - id: REQ-693
+      description: Gate 6 输出 33 条规则覆盖矩阵，未覆盖 ERROR 规则不得静默 PASS（#693 ARCH-06，依赖 #692）
+      priority: high
+      acceptance_criteria:
+        - id: AC-693-01
+          criteria: 解析 ArchUnit 测试源码的 // rule 标记与 @ArchTest 字段，正确统计给定 fixture 的规则覆盖数
+          test_type: unit
+        - id: AC-693-02
+          criteria: 覆盖矩阵出现在 quality report（机器可读 architectureCoverage JSON + 人可读 missing/uncovered ERROR 行）
+          test_type: unit
+        - id: AC-693-03
+          criteria: ERROR 规则未全覆盖且无豁免时 Gate 6 status ≠ PASS（FAIL）
+          test_type: unit
+        - id: AC-693-04
+          criteria: 存在 .architecture-skip 时按 DEBT 豁免且 reason=architecture_skip_exemption 可区分
+          test_type: unit
+        - id: AC-693-05
+          criteria: 无 ArchUnit 测试时 reason=architecture_not_configured 且不被当作通过（SKIP）
+          test_type: unit
+        - id: AC-693-06
+          criteria: 四态 PASS/DEBT/SKIP/FAIL 与 gate-coverage 语义一致
+          test_type: unit

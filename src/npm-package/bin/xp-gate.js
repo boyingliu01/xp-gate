@@ -17,6 +17,7 @@ const { handleBaseline } = require('../lib/baseline.js');
 const { check } = require('../lib/check.js');
 const { principles } = require('../lib/principles.js');
 const { arch, archGenerate, archCheck } = require('../lib/arch.js');
+const { runCoverageCli } = require('../lib/arch-coverage.js');
 const { scaffoldArchUnit } = require('../lib/archunit-scaffold.js');
 const { upgrade } = require('../lib/upgrade.js');
 const { bootstrap } = require('../lib/bootstrap.js');
@@ -407,6 +408,11 @@ const COMMANDS = {
       if (subargs[0] === 'check') {
         return archCheck(subargs.slice(1)).then(code => process.exit(code));
       }
+      if (subargs[0] === 'coverage') {
+        const code = runCoverageCli(subargs.slice(1));
+        process.exitCode = code;
+        return Promise.resolve();
+      }
       if (subargs[0] === 'scaffold') {
         const rest = subargs.slice(1);
         const tFlag = rest.indexOf('--template');
@@ -427,7 +433,7 @@ const COMMANDS = {
       }
       return arch(subargs).then(code => process.exit(code));
     },
-    usage: 'xp-gate arch [--use-config <path>] | xp-gate arch generate [--check] [--contract <file>] [root] | xp-gate arch check [--contract <file>] [--write-baseline] [root] | xp-gate arch scaffold [--template layered|ddd|both] [--package <pkg>] [--force] [root]'
+    usage: 'xp-gate arch [--use-config <path>] | xp-gate arch generate [--check] [--contract <file>] [root] | xp-gate arch check [--contract <file>] [--write-baseline] [root] | xp-gate arch coverage [--json] [root] | xp-gate arch scaffold [--template layered|ddd|both] [--package <pkg>] [--force] [root]'
   },
   'check-alignment': {
     description: 'Run test-specification alignment check (deterministic, no LLM)',
