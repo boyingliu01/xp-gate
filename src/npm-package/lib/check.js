@@ -601,6 +601,109 @@ function gateCodeToResult(checkId, mode, gateId, code, duration) {
   return { ...base, status: 'error', errors: 0, warnings: 0, findings: [], detail: `gate exited with code ${code}` };
 }
 
+/** Classify gates into executed / not-applicable / skipped for the full scenario. */
+function classifyFullScenarioGates(allGates, scopes, allowExec) {
+  const executed = [];
+  const notApplicable = [];
+  const skipped = [];
+  for (const gate of allGates) {
+    const entry = scopes.get(String(gate.id));
+    const full = entry ? entry.full : 'all';
+    // Push-only gates run on git push only; no standalone full-scenario body.
+    if (gate.prePushOnly) { skipped.push({ gate, why: 'push-only gate; runs on git push (pre-push hook)' }); continue; }
+    if (full === 'none') { skipped.push({ gate, why: 'does not run in the full scenario' }); continue; }
+    if (full === 'n/a') { notApplicable.push({ gate, why: 'the full scenario has no staged diff for it to read' }); continue; }
+    if (full === 'all *' && !allowExec) { skipped.push({ gate, why: 'executes project code; requires --allow-exec' }); continue; }
+    executed.push(gate);
+  }
+  return { executed, notApplicable, skipped };
+}
+
+/** Build the tool-level check catalogue for --all (one check per executing gate). */
+function buildAllGateCatalog(executed) {
+  // ONE id vocabulary for --all: every catalog key is the tool-level check id.
+  const PRIMARY_CHECK_FOR_GATE = {
+    '0': 'version-consistency', '1': 'tsc', '2': 'duplicate-code', '3': 'complexity',
+    '4': 'principles', '5': 'tests', '6': 'architecture', '7': 'iac-security',
+    '8': 'secret-scanning', '9': 'build-integrity', '10': 'sast', '11': 'sprint-flow',
+    '12': 'file-hygiene', '12b': 'mirror-parity', '12c': 'probe-discipline',
+    '13': 'compiler-strictness', 'M': 'mutation', 'ML': 'mock-layering', 'UI': 'ui-sprint',
+    'MW': 'code-walkthrough', 'S': 'prepush-sprint', 'MP': 'mirror-parity-hook',
+  };
+  const CATALOG_CONSUMES = {
+    'build-integrity': [{ check: 'tsc', mode: 'same' }],
+    'compiler-strictness': [{ check: 'tsc', mode: 'same' }],
+  };
+  const catalog = {};
+  const checkIdForGate = (gateId) => PRIMARY_CHECK_FOR_GATE[String(gateId)] || String(gateId);
+  for (const gate of executed) {
+    const checkId = checkIdForGate(gate.id);
+    const meta = { modes: ['incremental', 'full'] };
+    if (CATALOG_CONSUMES[checkId]) meta.consumes = CATALOG_CONSUMES[checkId];
+    catalog[checkId] = meta;
+  }
+  // Gate 1 = eslint + tsc, gate 5 = tests + coverage: each sub-check needs its
+  // own catalog entry so the selector env runs the right arm (CI-01).
+  if (executed.some(g => String(g.id) === '1')) catalog.eslint = { modes: ['incremental', 'full'] };
+  if (executed.some(g => String(g.id) === '5')) {
+    catalog.coverage = { modes: ['incremental', 'full'], consumes: [{ check: 'tests', mode: 'same', options: { coverage: true } }] };
+  }
+  return { catalog, checkIdForGate };
+}
+
+/** Tally and report --all results (missing results counted as errors, never skipped). */
+function reportAllGateResults(results, catalog, notApplicable, skipped) {
+  const codes = [];
+  const missingResults = [];
+  // Derive counted keys from the catalog (not a second hardcoded list) so
+  // eslint/coverage sub-checks stay in step with the runner (MC-01).
+  for (const key of Object.keys(catalog)) {
+    const result = results[`${key}/full`];
+    if (!result) { missingResults.push(key); codes.push(2); continue; }
+    if (result.status === 'clean') codes.push(0);
+    else if (result.status === 'not_applicable') codes.push(GATE_NOT_RUN);
+    else if (result.status === 'findings') codes.push(result.errors > 0 ? 1 : 3);
+    else codes.push(2);
+  }
+  if (missingResults.length > 0) console.log(`[xp-gate check --all] no result recorded for: ${missingResults.join(', ')} (counted as errors)`);
+  const tallyWithNA = tallyWithNotApplicable(codes, 0, notApplicable.length);
+  console.log(`[xp-gate check --all] ${formatGateTally(tallyWithNA)}`);
+  if (notApplicable.length > 0) console.log(`[xp-gate check --all] not applicable here: ${notApplicable.map(n => `${n.gate.id}`).join(', ')} (no staged diff in the full scenario)`);
+  if (tallyWithNA.skipped > 0) console.log(`[xp-gate check --all] did not run: ${skipped.map(x => `${x.gate.id}`).join(', ') || tallyWithNA.skipped} (see the reasons above)`);
+}
+
+/** Build the --all runner: resolve gate from check id, run with env isolation. */
+function makeAllGateRunner(allGates, checkIdForGate, target) {
+  const EXTRA_CHECK_GATE = { eslint: '1', coverage: '5' };
+  const { runBashGate, runGate } = require('./gate-runner.js');
+  const { validateCheckResult } = require('./check-catalog.js');
+  return async ({ check: checkId, mode, sharedResultEnv, options }) => {
+    const gate = allGates.find(g => String(g.id) === String(checkId))
+      || allGates.find(g => checkIdForGate(g.id) === String(checkId))
+      || (EXTRA_CHECK_GATE[checkId] ? allGates.find(g => String(g.id) === EXTRA_CHECK_GATE[checkId]) : undefined);
+    if (!gate) throw new Error(`gate-backed check ${checkId} disappeared from the registry`);
+    const savedEnv = selectGateEnv(checkId, options, sharedResultEnv);
+    const gateInv = gateRunnerLib().describeGateInvocation(gate.id);
+    if (gateInv && gateInv.needsHookContext) console.log(`━━━ Gate ${gate.id}: ${gate.name} ━━━`);
+    const t0 = Date.now();
+    let code;
+    try {
+      // Bash gate must receive the SAME scope as non-bash, else a clean tree
+      // reads as "no changed files" — the SKIP this removes.
+      const inv = gateRunnerLib().describeGateInvocation(gate.id);
+      code = inv && inv.needsHookContext
+        ? runBashGate(gate.id, target, { scope: mode === 'full' ? 'all' : 'diff' })
+        : await runGate(gate.id, target, { scope: mode === 'full' ? 'all' : 'diff' });
+    } finally { restoreGateEnv(savedEnv); }
+    const duration = Date.now() - t0;
+    // Result's check id MUST be the catalog key (`checkId`) — validateCheckResult
+    // enforces equality and a mismatch drops it from the tally.
+    const result = gateCodeToResult(checkId, mode, gate.id, code, duration);
+    validateCheckResult(result);
+    return result;
+  };
+}
+
 async function checkAllGatesViaOrchestrator(target, opts = {}) {
   const { getAllGates, runBashGate, runGate, GATE_NOT_RUN } = require('./gate-runner.js');
   const { loadGateScopes, loadRegistry } = require('./gate-identity.js');
@@ -614,139 +717,14 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
     scopes = new Map();
   }
 
-  const executed = [];
-  const notApplicable = [];
-  const skipped = [];
+  const { executed, notApplicable, skipped } = classifyFullScenarioGates(allGates, scopes, opts.allowExec);
 
-  for (const gate of allGates) {
-    const entry = scopes.get(String(gate.id));
-    const full = entry ? entry.full : 'all';
-    // Push-only gates have no standalone body (pre-push hook only); they cannot
-    // run in the CLI full scenario and must not appear as "not applicable".
-    if (gate.prePushOnly) { skipped.push({ gate, why: 'push-only gate; runs on git push (pre-push hook)' }); continue; }
-    if (full === 'none') { skipped.push({ gate, why: 'does not run in the full scenario' }); continue; }
-    if (full === 'n/a') {
-      notApplicable.push({ gate, why: 'the full scenario has no staged diff for it to read' });
-      continue;
-    }
-    if (full === 'all *' && !opts.allowExec) {
-      skipped.push({ gate, why: 'executes project code; requires --allow-exec' });
-      continue;
-    }
-    executed.push(gate);
-  }
-
-  // Gate-backed check catalogue for the orchestrator: one check per executing
-  // gate. A gate that implements a shared tool-level check under the scenario
-  // vocabulary (gate 1 = eslint + tsc, gate 5 = tests/coverage, M = mutation)
-  // is listed under that check id so the shared-result env (XP_GATE_TSC_RESULT)
-  // applies to --all too: otherwise --all would key tsc by gate id "1"/"9"/"13"
-  // and every consumer would compile again (FIX FC-07).
-  // ONE id vocabulary for --all: every catalog key is the tool-level check id.
-  // Gates that are not a named check keep their gate id as the check id.
-  const PRIMARY_CHECK_FOR_GATE = {
-    '0': 'version-consistency', '1': 'tsc', '2': 'duplicate-code', '3': 'complexity',
-    '4': 'principles', '5': 'tests', '6': 'architecture', '7': 'iac-security',
-    '8': 'secret-scanning', '9': 'build-integrity', '10': 'sast', '11': 'sprint-flow',
-    '12': 'file-hygiene', '12b': 'mirror-parity', '12c': 'probe-discipline',
-    '13': 'compiler-strictness', 'M': 'mutation', 'ML': 'mock-layering', 'UI': 'ui-sprint',
-    'MW': 'code-walkthrough', 'S': 'prepush-sprint', 'MP': 'mirror-parity-hook',
-  };
-  // consumes edges mirror the scenario catalogue so the orchestrator passes the
-  // shared result (XP_GATE_TSC_RESULT) to the consumers in --all too, compiling
-  // tsc once (review FC-01 / design AC-10 for --all).
-  const CATALOG_CONSUMES = {
-    'build-integrity': [{ check: 'tsc', mode: 'same' }],
-    'compiler-strictness': [{ check: 'tsc', mode: 'same' }],
-  };
-  const catalog = {};
-  const checkIdForGate = (gateId) => PRIMARY_CHECK_FOR_GATE[String(gateId)] || String(gateId);
-  for (const gate of executed) {
-    const checkId = checkIdForGate(gate.id);
-    const meta = { modes: ['incremental', 'full'] };
-    if (CATALOG_CONSUMES[checkId]) meta.consumes = CATALOG_CONSUMES[checkId];
-    catalog[checkId] = meta;
-  }
-  // gate-1 implements TWO tool-level checks (eslint + tsc) and gate-5 two
-  // (tests + coverage). In --all each must appear as its own check with the
-  // corresponding selector, or mapping gate 1 to tsc loses the eslint arm
-  // (review CI-01). They run through the same gate body with the selector env.
-  if (executed.some((g) => String(g.id) === '1')) {
-    catalog.eslint = { modes: ['incremental', 'full'] };
-  }
-  if (executed.some((g) => String(g.id) === '5')) {
-    catalog.coverage = { modes: ['incremental', 'full'] };
-    catalog.coverage.consumes = [{ check: 'tests', mode: 'same', options: { coverage: true } }];
-  }
-
-  const EXTRA_CHECK_GATE = { eslint: '1', coverage: '5' };
-  const runner = async ({ check: checkId, mode, sharedResultEnv, options }) => {
-    const gate = allGates.find((g) => String(g.id) === String(checkId))
-      || allGates.find((g) => checkIdForGate(g.id) === String(checkId))
-      || (EXTRA_CHECK_GATE[checkId] ? allGates.find((g) => String(g.id) === EXTRA_CHECK_GATE[checkId]) : undefined);
-    if (!gate) {
-      throw new Error(`gate-backed check ${checkId} disappeared from the registry`);
-    }
-    const savedEnv = selectGateEnv(checkId, options, sharedResultEnv);
-    const gateInv = gateRunnerLib().describeGateInvocation(gate.id);
-    if (gateInv && gateInv.needsHookContext) console.log(`━━━ Gate ${gate.id}: ${gate.name} ━━━`);
-    const t0 = Date.now();
-    let code;
-    try {
-      // The bash gate path must receive the SAME scope as the non-bash one —
-      // a clean tree reading as "no changed code files" is the SKIP this removes.
-      const inv = gateRunnerLib().describeGateInvocation(gate.id);
-      code = inv && inv.needsHookContext
-        ? runBashGate(gate.id, target, { scope: mode === 'full' ? 'all' : 'diff' })
-        : await runGate(gate.id, target, { scope: mode === 'full' ? 'all' : 'diff' });
-    } finally {
-      restoreGateEnv(savedEnv);
-    }
-    const duration = Date.now() - t0;
-    // The result's check id MUST be the catalog key (`checkId`), not the gate id:
-    // validateCheckResult enforces equality and a mismatch drops it from the tally.
-    const result = gateCodeToResult(checkId, mode, gate.id, code, duration);
-    validateCheckResult(result);
-    return result;
-  };
+  const { catalog, checkIdForGate } = buildAllGateCatalog(executed);
+  const runner = makeAllGateRunner(allGates, checkIdForGate, target);
 
   const execution = await runCheckScenario({ scenario: 'all', catalog, runner });
 
-  const codes = [];
-  const missingResults = [];
-  // Every executed gate's PRIMARY check AND the extra sub-checks added above
-  // are counted; a missing result is an explicit error row, never skipped
-  // silently (review CI-02).
-  // Every catalog key the plan contains is a check to tally: deriving from the
-  // catalog (not a second hardcoded list) keeps sub-checks like eslint/coverage
-  // in step with what the runner actually executed (review MC-01).
-  const countedKeys = Object.keys(catalog);
-  for (const key of countedKeys) {
-    const result = execution.results[`${key}/full`];
-    if (!result) { missingResults.push(key); codes.push(2); continue; }
-    if (result.status === 'clean') codes.push(0);
-    else if (result.status === 'not_applicable') codes.push(GATE_NOT_RUN);
-    else if (result.status === 'findings') codes.push(result.errors > 0 ? 1 : 3);
-    else codes.push(2);
-  }
-  if (missingResults.length > 0) {
-    console.log(`[xp-gate check --all] no result recorded for: ${missingResults.join(', ')} (counted as errors)`);
-  }
-  const tallyWithNA = tallyWithNotApplicable(codes, 0, notApplicable.length);
-
-  console.log(`[xp-gate check --all] ${formatGateTally(tallyWithNA)}`);
-  if (notApplicable.length > 0) {
-    console.log(
-      `[xp-gate check --all] not applicable here: ${notApplicable.map(n => `${n.gate.id}`).join(', ')} ` +
-        '(no staged diff in the full scenario)'
-    );
-  }
-  if (tallyWithNA.skipped > 0) {
-    console.log(
-      `[xp-gate check --all] did not run: ${skipped.map(x => `${x.gate.id}`).join(', ') || tallyWithNA.skipped} ` +
-        '(see the reasons above)'
-    );
-  }
+  reportAllGateResults(execution.results, catalog, notApplicable, skipped);
   // Report-only: no gate policy, exit 0 regardless of findings.
   return 0;
 }
