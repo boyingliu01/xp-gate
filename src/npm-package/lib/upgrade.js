@@ -94,51 +94,49 @@ async function handleApplyMode(result, pkgName) {
     });
     clearCache();
     console.log(`\u2713 Upgraded to v${result.remote}`);
-
-    // #969: the new version may ship a LARGER dependency manifest, and
-    // `installModuleRuntimeDeps` only ever ran during `init`. Without this, an upgrade
-    // that adds a package leaves `node_modules` short and the next gate that imports it
-    // dies on ERR_MODULE_NOT_FOUND -- which pre-push reports as PUSH BLOCKED, pointing
-    // at the code rather than at the install.
-    try {
-      const { installModuleRuntimeDeps, moduleDepsReport } = require('./init.js');
-      const configDir = GLOBAL_CONFIG_DIR();
-      if (fs.existsSync(configDir)) {
-        installModuleRuntimeDeps(configDir);
-        const report = moduleDepsReport(configDir);
-        if (!report.ok) console.warn(`  \u26a0\ufe0f  ${report.message}`);
-      }
-    } catch (err) {
-      // Never fail the upgrade over this: the upgrade itself succeeded, and `doctor`
-      // reports the drift on its next run.
-      console.warn(`  \u26a0\ufe0f  could not refresh module runtime deps (${err.message})`);
-    }
-
-    // Also check for and update the local OpenCode plugin if installed.
-    await upgradeOpenCodePlugin();
-
-    // Update all installed skills to match the newly upgraded package (#332)
-    try {
-      const { updateSkill } = require('./update-skill.js');
-      await updateSkill(null, { all: true, verbose: false });
-    } catch {
-      // Non-blocking: skill update failure should never break the main upgrade flow.
-    }
-
+    await postUpgradeRefresh();
     return 0;
   } catch (err) {
-    const msg = err.message || '';
-    if (msg.includes('EACCES') || msg.includes('permission') || msg.includes('EPERM')) {
-      console.error(`Permission denied. Try: sudo npm install -g ${pkgName}`);
-    } else if (msg.includes('ETIMEDOUT')) {
-      console.error('npm install timed out. Check your network and try again.');
-      console.error(`  Retry: npm install -g ${pkgName}@latest`);
-    } else {
-      console.error('Upgrade failed:');
-      console.error(`  ${msg}`);
-      console.error(`  Retry manually: npm install -g ${pkgName}@latest`);
-    }
+    reportUpgradeError(err, pkgName);
     return 1;
+  }
+}
+
+/** Refresh module deps + plugins + skills after a successful upgrade (all non-blocking). */
+async function postUpgradeRefresh() {
+  // #969: the new version may ship a larger dependency manifest; installModuleRuntimeDeps
+  // only ran during init. Never fail the upgrade over this — doctor reports drift later.
+  try {
+    const { installModuleRuntimeDeps, moduleDepsReport } = require('./init.js');
+    const configDir = GLOBAL_CONFIG_DIR();
+    if (fs.existsSync(configDir)) {
+      installModuleRuntimeDeps(configDir);
+      const report = moduleDepsReport(configDir);
+      if (!report.ok) console.warn(`  \u26a0\ufe0f  ${report.message}`);
+    }
+  } catch (err) {
+    console.warn(`  \u26a0\ufe0f  could not refresh module runtime deps (${err.message})`);
+  }
+  await upgradeOpenCodePlugin();
+  // #332: update all installed skills; failure is non-blocking.
+  try {
+    const { updateSkill } = require('./update-skill.js');
+    await updateSkill(null, { all: true, verbose: false });
+  } catch { /* non-blocking */ }
+}
+
+/** Print an actionable upgrade error message. */
+function reportUpgradeError(err, pkgName) {
+  const msg = err.message || '';
+  if (msg.includes('EACCES') || msg.includes('permission') || msg.includes('EPERM')) {
+    console.error(`Permission denied. Try: sudo npm install -g ${pkgName}`);
+  } else if (msg.includes('ETIMEDOUT')) {
+    console.error('npm install timed out. Check your network and try again.');
+    console.error(`  Retry: npm install -g ${pkgName}@latest`);
+  } else {
+    console.error('Upgrade failed:');
+    console.error(`  ${msg}`);
+    console.error(`  Retry manually: npm install -g ${pkgName}@latest`);
   }
 }
 

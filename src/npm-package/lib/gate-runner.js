@@ -665,36 +665,30 @@ function runTsGate(gateModule, targetPath, opts = {}) {
   const { command, args: commandArgs, viaNpx } = resolveTsxInvocation(args, { cwd: targetCwd });
   try {
     const result = spawnSync(command, commandArgs, {
-      stdio: 'inherit',
-      cwd: targetCwd,
-      timeout: TS_GATE_TIMEOUT_MS,
-      // #820: without this the module cannot distinguish `--all` (scan the tree)
-      // from a commit (scan the index), and on a clean tree it scanned nothing.
+      stdio: 'inherit', cwd: targetCwd, timeout: TS_GATE_TIMEOUT_MS,
+      // #820: without this the module cannot distinguish --all from a commit.
       env: buildTsGateEnv(opts, process.env),
     });
-    if (result.error) {
-      // #952: a TIMEOUT is not a failure. Calling it one claims a verdict that was
-      // never reached -- and the reader has no way to tell "your code broke this
-      // gate" from "the clock ran out". GATE_NOT_CHECKED_EXIT is the same code
-      // `check` already buckets separately, so the tally says "not checked" instead
-      // of counting an unmade judgement as a made one.
-      const timedOut = result.error.code === 'ETIMEDOUT';
-      if (timedOut) {
-        console.error(
-          `Gate ${gateModule}: TIMED OUT after ${TS_GATE_TIMEOUT_MS}ms (${viaNpx ? 'npx fallback' : 'local cli'}).`
-            + ' No verdict was reached — this is NOT a failure and NOT a pass.',
-        );
-        console.error('  Raise the budget for a large tree: XP_GATE_TS_TIMEOUT_MS=600000');
-        return GATE_NOT_CHECKED_EXIT;
-      }
-      console.error(`Gate ${gateModule}: failed to run tsx (${viaNpx ? 'npx fallback' : 'local cli'}): ${result.error.message}`);
-      return 1;
-    }
-    return result.status === null ? 1 : result.status;
+    return interpretTsGateResult(result, gateModule, viaNpx);
   } catch (err) {
     console.error(`Gate ${gateModule}: could not spawn tsx (${viaNpx ? 'npx fallback' : 'local cli'}): ${err.message}`);
     return 1;
   }
+}
+
+/** Map a tsx spawn result to an exit code (TIMEOUT → NOT CHECKED, not FAIL). */
+function interpretTsGateResult(result, gateModule, viaNpx) {
+  if (result.error) {
+    // #952: a TIMEOUT is not a failure — no verdict was reached.
+    if (result.error.code === 'ETIMEDOUT') {
+      console.error(`Gate ${gateModule}: TIMED OUT after ${TS_GATE_TIMEOUT_MS}ms (${viaNpx ? 'npx fallback' : 'local cli'}). No verdict was reached — this is NOT a failure and NOT a pass.`);
+      console.error('  Raise the budget for a large tree: XP_GATE_TS_TIMEOUT_MS=600000');
+      return GATE_NOT_CHECKED_EXIT;
+    }
+    console.error(`Gate ${gateModule}: failed to run tsx (${viaNpx ? 'npx fallback' : 'local cli'}): ${result.error.message}`);
+    return 1;
+  }
+  return result.status === null ? 1 : result.status;
 }
 
 function findTsGateEntry(gateModule) {
