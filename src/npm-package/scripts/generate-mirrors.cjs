@@ -51,6 +51,7 @@
 'use strict';
 
 const fs = require('node:fs');
+const { contextualError } = require('../lib/io-error');
 const path = require('node:path');
 
 const PKG_ROOT = path.resolve(__dirname, '..');
@@ -82,7 +83,10 @@ function countFiles(dir) {
   if (!fs.existsSync(dir)) return 0;
   let total = 0;
   const walk = (current) => {
-    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+    let entries;
+    try { entries = fs.readdirSync(current, { withFileTypes: true }); }
+    catch (err) { throw contextualError(`cannot list ${current}`, err); }
+    for (const entry of entries) {
       const full = path.join(current, entry.name);
       if (entry.isDirectory()) walk(full);
       else if (entry.isFile()) total += 1;
