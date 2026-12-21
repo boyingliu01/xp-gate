@@ -11642,3 +11642,23 @@ specification:
         - id: AC-1071-01
           criteria: pip 安装成功后执行 pip check；有冲突时输出 WARN；非 pip 安装不执行 pip check
           test_type: unit
+
+    # ============================================================
+    # REQ-700: Kotlin Konsist architecture check (#700 ARCH-15)
+    # ============================================================
+    - id: REQ-700
+      description: Kotlin 接入 Konsist，Gate 6 对声明了 Konsist 的 Kotlin 项目执行架构测试（#700 ARCH-15）
+      priority: medium
+      acceptance_criteria:
+        - id: AC-700-01
+          criteria: 从 build.gradle(.kts)/pom.xml 检测 Konsist 依赖（com.lemonappdev:konsist）
+          test_type: unit
+        - id: AC-700-02
+          criteria: 未声明 Konsist 的 Kotlin 项目行为不变（SKIP，不误报）
+          test_type: unit
+        - id: AC-700-04
+          criteria: 提供层间依赖方向 + 命名约定两类 Konsist 测试片段
+          test_type: unit
+        - id: AC-700-05
+          criteria: gate-6-entry.sh 与 src/npm-package/hooks/gate-entries/gate-6-entry.sh 同步
+          test_type: unit

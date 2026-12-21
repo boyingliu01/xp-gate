@@ -7,6 +7,83 @@ _xp_pl="${BASH_SOURCE[0]%/*}/../lib/project-lang.sh"
 if [ -f "$_xp_pl" ]; then . "$_xp_pl"; fi
 unset _xp_pl
 
+# ARCH-15 (#700): whether this Kotlin project declares Konsist in a build file.
+# Consulted by the Kotlin arm; extracted so the detection is directly testable.
+# shellcheck disable=SC2329
+_gate6_kotlin_konsist_declared() {
+  local cfg
+  for cfg in build.gradle.kts build.gradle pom.xml; do
+    [ -f "$cfg" ] || continue
+    if grep -qiE 'konsist|com\.lemonappdev' "$cfg" 2>/dev/null; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+# ARCH-15 (#700): run Konsist architecture tests for a Kotlin project.
+# Sets GATE6_KOTLIN_VERDICT (PASS/FAIL/SKIP) and GATE6_KOTLIN_REASON, and prints
+# the human-readable lines. Extracted from the case arm so the verdict logic is
+# directly testable with stubbed build runners.
+# shellcheck disable=SC2329
+_gate6_kotlin_konsist_check() {
+  GATE6_KOTLIN_VERDICT="SKIP"
+  GATE6_KOTLIN_REASON=""
+  if ! _gate6_kotlin_konsist_declared; then
+    GATE6_KOTLIN_REASON="architecture_not_configured"
+    echo "     ⏭️  SKIPPED - Architecture validation (Konsist not declared for kotlin)"
+    return 0
+  fi
+  local _ktest
+  local _konsist_test_hit=0
+  while IFS= read -r _ktest; do
+    [ -n "$_ktest" ] || continue
+    _konsist_test_hit=1
+    break
+  done <<KONSLISTTESTS
+$(find . -path ./build -prune -o -path ./target -prune -o -name '*Architecture*Test.kt' -type f -print 2>/dev/null)
+KONSLISTTESTS
+  if [ "$_konsist_test_hit" -eq 0 ]; then
+    GATE6_KOTLIN_REASON="architecture_not_configured"
+    echo "     ⏭️  SKIPPED - Konsist declared but no *Architecture*Test.kt found"
+    return 0
+  fi
+  echo "     Running Kotlin architecture tests (Konsist)..."
+  local _konsist_rc=0
+  local _konsist_ran=0
+  if [ -x "./gradlew" ]; then
+    _konsist_ran=1
+    ./gradlew test --tests '*Architecture*' 2>&1 | tail -20
+    _konsist_rc="${PIPESTATUS[0]}"
+  elif command -v gradle >/dev/null 2>&1; then
+    _konsist_ran=1
+    gradle test --tests '*Architecture*' 2>&1 | tail -20
+    _konsist_rc="${PIPESTATUS[0]}"
+  # #700: a pom.xml alone does NOT prove a runner exists. Require an executable
+  # mvnw or a resolvable mvn, otherwise `mvn` exits 127 and a missing toolchain
+  # would be reported as a failed test (FAIL) instead of an honest SKIP.
+  elif [ -x "./mvnw" ] || command -v mvn >/dev/null 2>&1; then
+    _konsist_ran=1
+    local _kmvn="mvn"
+    [ -x "./mvnw" ] && _kmvn="./mvnw"
+    "$_kmvn" -q test -Dtest='*Architecture*' 2>&1 | tail -20
+    _konsist_rc="${PIPESTATUS[0]}"
+  fi
+  if [ "$_konsist_ran" -eq 0 ]; then
+    GATE6_KOTLIN_REASON="architecture_tool_missing"
+    echo "     ⚠️  Konsist declared but no build runner (gradlew/gradle/mvn) available"
+    return 0
+  fi
+  if [ "$_konsist_rc" -ne 0 ]; then
+    GATE6_KOTLIN_VERDICT="FAIL"
+    GATE6_KOTLIN_REASON="architecture_tests_failed"
+    echo "❌ BLOCKED - Kotlin architecture (Konsist) test(s) failed (exit $_konsist_rc)"
+    return 0
+  fi
+  GATE6_KOTLIN_VERDICT="PASS"
+  echo "     ✅ Kotlin architecture validation completed (Konsist)."
+}
+
 # ARCH-06 (#693): compute the ArchUnit 33-rule coverage matrix from the project's
 # test sources. The coverage module is the single source of truth and returns a
 # four-state verdict (PASS/DEBT/SKIP/FAIL) aligned with gate-coverage (#636).
@@ -798,6 +875,30 @@ CSARCHPROJ
             GATE_6_REASON_BY_LANG["$CURRENT_LANG"]="architecture_not_configured"
           fi
         fi
+        ;;
+      "kotlin")
+        # #700 ARCH-15: Kotlin architecture via Konsist. The verdict logic lives
+        # in _gate6_kotlin_konsist_check (testable); this arm maps it to Gate 6.
+        _gate6_kotlin_konsist_check
+        case "$GATE6_KOTLIN_VERDICT" in
+          FAIL)
+            if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
+              GATE_6_REASON_BY_LANG["$CURRENT_LANG"]="${GATE6_KOTLIN_REASON:-architecture_tests_failed}"
+            fi
+            GATE_6_DETAIL="konsist: architecture tests failed"
+            GATE_6_STATUS="FAIL"
+            return 1
+            ;;
+          PASS)
+            GATE_6_DETAIL="konsist: architecture tests passed"
+            ;;
+          SKIP)
+            if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
+              GATE_6_REASON_BY_LANG["$CURRENT_LANG"]="${GATE6_KOTLIN_REASON:-architecture_not_configured}"
+            fi
+            xp_gate_detail_append GATE_6_DETAIL "architecture_skipped: kotlin ${GATE6_KOTLIN_REASON:-architecture_not_configured}"
+            ;;
+        esac
         ;;
       *)
         echo "     ⏭️  SKIPPED - Architecture validation (not configured for $CURRENT_LANG)"

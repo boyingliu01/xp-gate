@@ -1,0 +1,23 @@
+// Konsist naming-convention rule (Kotlin equivalent of R10-R12/W02-W05).
+// Copy into src/test/kotlin/<pkg>/<Name>ArchitectureTest.kt.
+import com.lemonappdev.konsist.api.Konsist
+import com.lemonappdev.konsist.api.verify.assertTrue
+import org.junit.jupiter.api.Test
+
+class NamingArchitectureTest {
+    @Test
+    fun `classes in controller package end with Controller`() {
+        Konsist.scopeFromProject()
+            .classes()
+            .filter { it.resideInPackage("..controller..") }
+            .assertTrue { it.name.endsWith("Controller") }
+    }
+
+    @Test
+    fun `classes in service package end with Service or ServiceImpl`() {
+        Konsist.scopeFromProject()
+            .classes()
+            .filter { it.resideInPackage("..service..") }
+            .assertTrue { it.name.endsWith("Service") || it.name.endsWith("ServiceImpl") }
+    }
+}
