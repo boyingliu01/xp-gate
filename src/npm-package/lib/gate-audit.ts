@@ -577,58 +577,51 @@ export function rotateIfNeeded(logPath: string): void {
   archiveCurrent(logPath);
 }
 
+/** Build an audit entry from CLI opts and persist it (staging for pre-commit). */
+function recordAuditEntry(opts: Record<string, string>): void {
+  // Writer-side backstop: never persist an implausible duration (epoch-sized
+  // `end - 0`, unit error). Caller-supplied reason wins; else a rejected number
+  // is recorded as null + poisoned_start_ms.
+  const rawDuration = opts['duration-ms'] === 'null' ? null : parseInt(opts['duration-ms'] || '0', 10);
+  const durationCheck = sanitizeDurationMs(rawDuration);
+  const durationReason = opts['duration-reason'] || durationCheck.duration_reason;
+  const entry: GateAuditEntry = {
+    timestamp: new Date().toISOString(),
+    gate_id: opts['gate-id'] || 'unknown',
+    gate_name: opts['gate-name'] || 'unknown',
+    passed: opts['passed'] === 'true',
+    issues_found: parseInt(opts['issues-found'] || '0', 10),
+    duration_ms: durationCheck.duration_ms,
+    trigger: (opts['trigger'] as 'commit' | 'push' | 'manual') || 'manual',
+    repo_path: process.cwd(),
+    // Pre-commit runs before the commit object exists (rev-parse HEAD = parent);
+    // an explicit --commit-hash wins, else fall back to HEAD.
+    commit_hash: resolveCommitHash(opts),
+    ...(opts['duration-anomaly'] === 'true' ? { duration_anomaly: true } : {}),
+    ...(durationReason ? { duration_reason: durationReason as 'poisoned_start_ms' | 'clock_skew' } : {}),
+    ...(opts['detail'] ? { detail: opts['detail'] } : {}),
+    ...(opts['failure-reason'] ? { failure_reason: String(opts['failure-reason']).slice(0, 300) } : {}),
+    ...(opts['attempt'] ? { attempt: Number.parseInt(String(opts['attempt']), 10) || 1 } : {}),
+    ...(opts['quarantined'] === 'true' ? { quarantined: true } : {}),
+    ...(opts['gate-status'] ? { gate_status: String(opts['gate-status']).slice(0, 20) } : {}),
+  };
+  // Pre-commit (trigger=commit) stages for a commit that does not exist yet: blank
+  // commit_hash until post-commit stamps the real one (avoids the off-by-one).
+  if (entry.trigger === 'commit' && !opts['commit-hash']) {
+    entry.commit_hash = '';
+    stageAuditEntry(entry);
+  } else {
+    appendAuditEntry(entry);
+  }
+}
+
 function runCli(): void {
   const args = process.argv.slice(2);
   const command = args[0];
 
   if (command === 'record') {
     const opts = parseCliOptions(args.slice(1));
-    // Writer-side backstop: never persist an implausible duration (epoch-sized
-    // `end - 0`, unit error). Any caller-supplied reason wins; otherwise a
-    // rejected number is recorded as null + poisoned_start_ms.
-    const rawDuration = opts['duration-ms'] === 'null' ? null : parseInt(opts['duration-ms'] || '0', 10);
-    const durationCheck = sanitizeDurationMs(rawDuration);
-    const durationReason = opts['duration-reason'] || durationCheck.duration_reason;
-    const entry: GateAuditEntry = {
-      timestamp: new Date().toISOString(),
-      gate_id: opts['gate-id'] || 'unknown',
-      gate_name: opts['gate-name'] || 'unknown',
-      passed: opts['passed'] === 'true',
-      issues_found: parseInt(opts['issues-found'] || '0', 10),
-      duration_ms: durationCheck.duration_ms,
-      trigger: (opts['trigger'] as 'commit' | 'push' | 'manual') || 'manual',
-      repo_path: process.cwd(),
-      // Pre-commit runs BEFORE the commit object exists, so `git rev-parse HEAD`
-      // here resolves the PARENT. resolveCommitHash lets an explicit
-      // --commit-hash win and falls back to HEAD otherwise.
-      commit_hash: resolveCommitHash(opts),
-      // Issue #370: only set when explicitly flagged (omit field otherwise)
-      ...(opts['duration-anomaly'] === 'true' ? { duration_anomaly: true } : {}),
-      // REQ-B: why the duration is null — never guess a number for it.
-      ...(durationReason ? { duration_reason: durationReason as 'poisoned_start_ms' | 'clock_skew' } : {}),
-      // #507: only set when provided (omit field otherwise)
-      ...(opts['detail'] ? { detail: opts['detail'] } : {}),
-      // #651: only set when provided, so successful records stay byte-identical.
-      ...(opts['failure-reason'] ? { failure_reason: String(opts['failure-reason']).slice(0, 300) } : {}),
-      // #603: only set when provided, so single-attempt records stay byte-identical
-      // to what earlier versions wrote.
-      ...(opts['attempt'] ? { attempt: Number.parseInt(String(opts['attempt']), 10) || 1 } : {}),
-      ...(opts['quarantined'] === 'true' ? { quarantined: true } : {}),
-      // Only set when provided, so records from callers that do not supply it
-      // stay byte-identical. `passed` cannot separate a pass from a skip; this
-      // carries the verdict the gate actually reached.
-      ...(opts['gate-status'] ? { gate_status: String(opts['gate-status']).slice(0, 20) } : {}),
-    };
-    // Pre-commit (trigger=commit) is staging for a commit that does not exist
-    // yet: park it in the pending sidecar so post-commit can stamp the real
-    // hash. Its commit_hash is deliberately blank until then — stamping the
-    // parent here is exactly the off-by-one we are removing.
-    if (entry.trigger === 'commit' && !opts['commit-hash']) {
-      entry.commit_hash = '';
-      stageAuditEntry(entry);
-    } else {
-      appendAuditEntry(entry);
-    }
+    recordAuditEntry(opts);
   } else if (command === 'flush-pending') {
     // Called by post-commit with the now-real HEAD.
     const opts = parseCliOptions(args.slice(1));
