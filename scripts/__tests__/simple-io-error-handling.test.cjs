@@ -543,3 +543,22 @@ describe('long-function extraction batch 2v preserves behavior', () => {
     expect(typeof mod.runBashGate).toBe('function');
   });
 });
+
+describe('long-function extraction batch 2w preserves behavior', () => {
+  it('modules still export their APIs', () => {
+    const co = require(path.join(LIB, 'check-orchestrator.js'));
+    expect(typeof co.buildCheckPlan).toBe('function');
+    expect(typeof co.executeCheckPlan).toBe('function');
+  });
+  it('delphi-setup still exports parseSetupArgs', () => {
+    const mod = require(path.join(LIB, 'delphi-setup.js'));
+    expect(typeof mod.parseSetupArgs).toBe('function');
+    expect(typeof mod.delphiSetup).toBe('function');
+  });
+  it('check-orchestrator buildCheckPlan still builds a plan', async () => {
+    const { pathToFileURL } = require('node:url');
+    const { buildCheckPlan } = await import(pathToFileURL(path.join(LIB, 'check-orchestrator.js')).href);
+    const plan = buildCheckPlan({ scenario: 'all' });
+    expect(Array.isArray(plan.nodes)).toBe(true);
+  });
+});

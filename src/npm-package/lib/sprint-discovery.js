@@ -169,63 +169,47 @@ function dedupeById(results) {
   return Array.from(deduped.values());
 }
 
+/** Scan .worktrees/sprint/ for active sprints. */
+function scanSprintWorktrees(worktreeBase) {
+  let entries = [];
+  try {
+    if (fs.existsSync(worktreeBase)) entries = fs.readdirSync(worktreeBase, { withFileTypes: true });
+  } catch { /* EACCES — skip worktree scanning */ }
+  const results = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const sprintDir = path.join(worktreeBase, entry.name);
+    const state = readSprintState(sprintDir);
+    if (!state || !state.id) continue; // skip corrupted/anonymous sprints
+    const worktreeExists = checkWorktreeExists(sprintDir);
+    // Completed/in_progress/running sprints with deleted worktrees are orphans.
+    if ((state.status === 'completed' || state.status === 'in_progress' || state.status === 'running') && !worktreeExists) continue;
+    results.push({ state, sourcePath: path.join(sprintDir, '.sprint-state', 'sprint-state.json'), worktreeExists });
+  }
+  return results;
+}
+
+/** Build a result from the local .sprint-state/, or null if not a valid active sprint. */
+function localSprintResult(dir) {
+  const localState = readSprintState(dir);
+  if (!localState || !localState.id) return null;
+  const localWorktreePath = localState.isolation?.worktree_path;
+  const localWorktreeExists = localWorktreePath ? checkWorktreeExists(localWorktreePath) : false;
+  // Only filter as orphan if sprint explicitly references a now-deleted worktree.
+  if (localWorktreePath && !localWorktreeExists) return null;
+  return { state: localState, sourcePath: path.join(dir, '.sprint-state', 'sprint-state.json'), worktreeExists: localWorktreeExists };
+}
+
 function discoverActiveSprints(dir) {
   const gitRoot = findGitRoot(dir);
   const results = [];
 
   // ── 1. Scan .worktrees/sprint/ subdirectories ──
-  if (gitRoot) {
-    const worktreeBase = path.join(gitRoot, '.worktrees', 'sprint');
-    let entries = [];
-    try {
-      if (fs.existsSync(worktreeBase)) {
-        entries = fs.readdirSync(worktreeBase, { withFileTypes: true });
-      }
-    } catch {
-      // EACCES or other error — skip worktree scanning
-      entries = [];
-    }
-
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-
-      const sprintDir = path.join(worktreeBase, entry.name);
-      const state = readSprintState(sprintDir);
-      if (!state || !state.id) continue; // skip corrupted or anonymous sprints
-
-      const worktreeExists = checkWorktreeExists(sprintDir);
-
-      // Filter: completed sprints with deleted worktrees are orphans
-      if (state.status === 'completed' && !worktreeExists) continue;
-
-      // Filter: in_progress sprints with deleted worktrees are stale orphans
-      if ((state.status === 'in_progress' || state.status === 'running') && !worktreeExists) continue;
-
-      results.push({
-        state,
-        sourcePath: path.join(sprintDir, '.sprint-state', 'sprint-state.json'),
-        worktreeExists,
-      });
-    }
-  }
+  if (gitRoot) results.push(...scanSprintWorktrees(path.join(gitRoot, '.worktrees', 'sprint')));
 
   // ── 2. Fallback: read from the original dir's .sprint-state/ ──
-  const localState = readSprintState(dir);
-  if (localState && localState.id) {
-    const localWorktreePath = localState.isolation?.worktree_path;
-    const localWorktreeExists = localWorktreePath ? checkWorktreeExists(localWorktreePath) : false;
-
-    // Only filter as orphan if sprint explicitly references a worktree
-    // that no longer exists. If no worktree_path at all, assume valid.
-    const hasExplicitWorktree = !!localWorktreePath;
-    if (!hasExplicitWorktree || localWorktreeExists) {
-      results.push({
-        state: localState,
-        sourcePath: path.join(dir, '.sprint-state', 'sprint-state.json'),
-        worktreeExists: localWorktreeExists,
-      });
-    }
-  }
+  const local = localSprintResult(dir);
+  if (local) results.push(local);
 
   // ── 3. Deduplicate by state.id ──
   const dedupedEntries = dedupeById(results);
