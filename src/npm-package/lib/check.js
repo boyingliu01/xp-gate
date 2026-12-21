@@ -420,6 +420,32 @@ function normalizeGateExit(verdict) {
   return typeof verdict === 'number' ? verdict : 0;
 }
 
+/** Print the `xp-gate check` usage block. */
+function printCheckUsage() {
+  console.error('Usage: xp-gate check <file_or_directory|gate-or-alias> [options]');
+  console.error('');
+  console.error('Options:');
+  console.error('  --gates <ids>    Run specific gates (comma-separated IDs or aliases, e.g. "version,4,secrets")');
+  console.error('  --all             Run all invokable gates (full checks, report-only, exit 0)');
+  console.error('  --scenario <name> Run a configured scenario (pre-commit | pre-push) through the gate-policy layer');
+  console.error('  --changed --brief Fast: run only the gates the current diff can trip, one-screen summary');
+  console.error('  --list            List all available gates');
+  console.error('');
+  console.error('Available Gates:');
+  console.error('  0/version    1/lint         2/duplicates   3/complexity');
+  console.error('  4/principles 5/tests        6/architecture 7/iac');
+  console.error('  8/secrets    9/sast         10/build       11/sprint');
+  console.error('');
+  console.error('Examples:');
+  console.error('  xp-gate check src/                              # Default: principles + architecture');
+  console.error('  xp-gate check 3                                 # Run Gate 3 (Complexity)');
+  console.error('  xp-gate check secrets                           # Run Gate 8 via alias');
+  console.error('  xp-gate check . --gates version,4,secrets       # Run gates 0, 4, and 8');
+  console.error('  xp-gate check . --all                           # Run all invokable gates');
+  console.error('  xp-gate check . --changed --brief               # Fast: only what this diff trips');
+  console.error('  xp-gate check --list                            # List available gates');
+}
+
 async function check(args) {
   const opts = parseCheckArgs(args);
 
@@ -450,31 +476,7 @@ async function check(args) {
   if (opts.all) return checkAllGates(opts.pathArg, { allowExec: opts.allowExec });
   if (opts.gateIds && opts.gateIds.length > 0) return runGatesByIds(opts.gateIds, opts.pathArg);
 
-  if (!opts.pathArg) {
-    console.error('Usage: xp-gate check <file_or_directory|gate-or-alias> [options]');
-    console.error('');
-    console.error('Options:');
-    console.error('  --gates <ids>    Run specific gates (comma-separated IDs or aliases, e.g. "version,4,secrets")');
-    console.error('  --all             Run all invokable gates (full checks, report-only, exit 0)');
-    console.error('  --scenario <name> Run a configured scenario (pre-commit | pre-push) through the gate-policy layer');
-    console.error('  --changed --brief Fast: run only the gates the current diff can trip, one-screen summary');
-    console.error('  --list            List all available gates');
-    console.error('');
-    console.error('Available Gates:');
-    console.error('  0/version    1/lint         2/duplicates   3/complexity');
-    console.error('  4/principles 5/tests        6/architecture 7/iac');
-    console.error('  8/secrets    9/sast         10/build       11/sprint');
-    console.error('');
-    console.error('Examples:');
-    console.error('  xp-gate check src/                              # Default: principles + architecture');
-    console.error('  xp-gate check 3                                 # Run Gate 3 (Complexity)');
-    console.error('  xp-gate check secrets                           # Run Gate 8 via alias');
-    console.error('  xp-gate check . --gates version,4,secrets       # Run gates 0, 4, and 8');
-    console.error('  xp-gate check . --all                           # Run all invokable gates');
-    console.error('  xp-gate check . --changed --brief               # Fast: only what this diff trips');
-    console.error('  xp-gate check --list                            # List available gates');
-    return 1;
-  }
+  if (!opts.pathArg) { printCheckUsage(); return 1; }
 
   return runDefaultChecks(opts.pathArg);
 }

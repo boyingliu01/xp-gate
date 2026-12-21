@@ -328,3 +328,14 @@ describe('long-function extraction batch 2f preserves behavior', () => {
     expect(typeof up.upgrade).toBe('function');
   });
 });
+
+describe('long-function extraction batch 2g preserves behavior', () => {
+  it('bootstrap still exports bootstrap', () => {
+    const { bootstrap } = require(path.join(LIB, 'bootstrap.js'));
+    expect(typeof bootstrap).toBe('function');
+  });
+  it('check still exports check', () => {
+    const { check } = require(path.join(LIB, 'check.js'));
+    expect(typeof check).toBe('function');
+  });
+});
