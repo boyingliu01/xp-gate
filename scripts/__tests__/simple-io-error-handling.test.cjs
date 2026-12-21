@@ -532,3 +532,14 @@ describe('long-function extraction batch 2u preserves behavior', () => {
     expect(typeof r.duration_ms).toBe('number');
   });
 });
+
+describe('long-function extraction batch 2v preserves behavior', () => {
+  it('baseline still exports handleBaseline', () => {
+    const mod = require(path.join(LIB, 'baseline.js'));
+    expect(typeof mod.handleBaseline).toBe('function');
+  });
+  it('gate-runner still exports runBashGate', () => {
+    const mod = require(path.join(LIB, 'gate-runner.js'));
+    expect(typeof mod.runBashGate).toBe('function');
+  });
+});

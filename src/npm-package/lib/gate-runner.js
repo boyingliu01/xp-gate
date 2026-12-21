@@ -1592,6 +1592,19 @@ function getAllGates() {
  * @param {string} targetPath project directory
  * @returns {number} 0 on pass, non-zero on failure, GATE_NOT_RUN when no body exists
  */
+/** Build the env for a bash gate run (context-ready, scope, GATE_DIR). */
+function buildBashGateEnv(runner, allMode, allModeFiles) {
+  // AC-970-18: context is built ONCE per --all run; later gates inherit the env
+  // flag and short-circuit. XP_STAGED_ACM carries the whole tree under --all so
+  // preCommitOnly gates see files, not an empty diff.
+  const contextReady = process.env.XP_GATE_CONTEXT_READY === '1';
+  const scopeEnv = allMode ? { XP_GATE_SCOPE: 'all', XP_STAGED_ACM: allModeFiles } : {};
+  // #984: gate-13 resolves its adapter via $GATE_DIR, so point it at the hooks root
+  // that holds this runner (otherwise it PASSES on commit but SKIPs under --all).
+  const hooksRoot = path.dirname(path.dirname(runner));
+  return { ...process.env, GATE_DIR: hooksRoot, ...scopeEnv, ...(contextReady ? { XP_GATE_CONTEXT_READY: '1' } : {}) };
+}
+
 function runBashGate(gateId, targetPath, opts = {}) {
   const cwd = targetPath ? path.resolve(targetPath) : process.cwd();
   // Scope, same contract as the TS gate path (`runGate` / `runGateAdapter`):
@@ -1616,42 +1629,15 @@ function runBashGate(gateId, targetPath, opts = {}) {
     console.log('⚠️  This gate requires bash to run shell scripts.');
     return GATE_NOT_RUN;
   }
-  // AC-970-18: the context is built ONCE for the whole `--all` run, not once per
-  // gate. runBashGate is called in a loop, so it cannot build it itself without
-  // repeating the walk N times -- and two builds can see two different trees, which
-  // would let gates in one run judge different file sets.
-  //
-  // The first call prepares and exports; every later call inherits XP_GATE_CONTEXT_READY
-  // through the environment and the runner short-circuits.
-  const contextReady = process.env.XP_GATE_CONTEXT_READY === '1';
-  // `XP_STAGED_ACM` is the injection point gate-context.sh already reads
-  // (RAW_CHANGED_FILES="${XP_STAGED_ACM:-$(git diff --cached ...)}"). Under
-  // --all it carries the whole tracked tree so a `preCommitOnly` gate body sees
-  // files instead of an empty diff. Under diff it is not set: the hook path's
-  // staged-diff behaviour is unchanged.
-  const scopeEnv = allMode ? { XP_GATE_SCOPE: 'all', XP_STAGED_ACM: allModeFiles } : {};
-  // #984 root 3: gate-13's entry resolves its adapter via `$GATE_DIR/...`.
-  // runGate set GATE_DIR (#660) but runBashGate did not, so the same gate PASSED
-  // on commit and SKIPPED (script_missing) under check --all. Point GATE_DIR at
-  // the hooks root that holds this runner (runner lives in <hooks>/lib/).
-  const hooksRoot = path.dirname(path.dirname(runner));
   let ret;
   try {
+    const env = buildBashGateEnv(runner, allMode, allModeFiles);
     ret = spawnSync(
       bashCommand,
       ['--noprofile', '--norc', '-c',
         '. "$1"; xp_gate_context_prepare "$3" >/dev/null 2>&1; xp_gate_run_gate_entry "$2" "$3"',
         'xp-gate', runner, String(gateId), cwd],
-      {
-        stdio: 'inherit',
-        cwd,
-        env: {
-          ...process.env,
-          GATE_DIR: hooksRoot,
-          ...scopeEnv,
-          ...(contextReady ? { XP_GATE_CONTEXT_READY: '1' } : {}),
-        },
-      }
+      { stdio: 'inherit', cwd, env }
     );
   } catch (err) { throw contextualError(`cannot run gate ${gateId}`, err); }
   // Remember that a context now exists, so the remaining gates reuse it.
