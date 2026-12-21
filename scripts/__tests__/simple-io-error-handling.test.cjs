@@ -224,3 +224,41 @@ describe('long-function extraction preserves behavior', () => {
     expect(parseDays(['--days', '7'])).toBe(7);
   });
 });
+
+describe('long-function extraction batch 2b preserves behavior', () => {
+  it('refactored modules still export their public functions', () => {
+    const checks = [
+      ['gate-policy.js', ['evaluateGatePolicy']],
+      ['init-manifest.js', ['generateGlobalManifest']],
+      ['tool-install.js', ['installTool']],
+      ['mirror-sync.js', ['handleSyncMirrors']],
+    ];
+    for (const [f, exports] of checks) {
+      const mod = require(path.join(LIB, f));
+      for (const name of exports) expect(typeof mod[name], `${f}.${name}`).toBe('function');
+    }
+  });
+  it('loadBaselineFile rejects unsupported baseline versions', () => {
+    const { loadBaselineFile } = require(path.join(LIB, 'gate-policy.js'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'policy-ver-'));
+    const f = path.join(dir, 'b.json');
+    fs.writeFileSync(f, JSON.stringify({ version: 2, checks: {} }));
+    try {
+      let caught;
+      try { loadBaselineFile(f); } catch (err) { caught = err; }
+      expect(caught).toBeDefined();
+      expect(caught.message).toMatch(/version must be 1/);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+  it('loadBaselineFile still parses a per-check baseline', () => {
+    const { loadBaselineFile } = require(path.join(LIB, 'gate-policy.js'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'policy-base-'));
+    const f = path.join(dir, 'b.json');
+    fs.writeFileSync(f, JSON.stringify({ version: 1, checks: { gate1: { 'a.js': 2 } } }));
+    try {
+      const parsed = loadBaselineFile(f);
+      expect(parsed.kind).toBe('per-check');
+      expect(parsed.checks.gate1['a.js']).toBe(2);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+});

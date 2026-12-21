@@ -46,10 +46,10 @@ function checkTool(toolName, checkCmd) {
   const isWindows = process.platform === 'win32';
   const shell = isWindows ? 'cmd.exe' : '/bin/sh';
   const nullRedir = isWindows ? '2>nul' : '2>/dev/null';
-  const execOpts = { 
-    encoding: 'utf8', 
-    stdio: ['ignore', 'pipe', 'pipe'], 
-    shell, 
+  const execOpts = {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    shell,
     timeout: TOOL_PROBE_TIMEOUT_MS,
   };
 
@@ -110,15 +110,7 @@ function installTool(toolDef) {
   // `'add' is not recognized as an internal or external command` on every Java
   // machine, and on POSIX actually shell it. Report the guidance and start no
   // process (#689 review, found by Delphi Round 1).
-  if (toolDef.detectBy === 'build-file') {
-    const guidance = toolDef.install[process.platform] || toolDef.install.linux || '';
-    return {
-      success: false,
-      message:
-        `${toolDef.name} is a build-file library, not a CLI: no install command is runnable. ` +
-        `Add it manually -- ${guidance}`,
-    };
-  }
+  if (toolDef.detectBy === 'build-file') return buildFileGuidance(toolDef);
 
   const platform = process.platform;
   const installCmd = toolDef.install[platform] || toolDef.install.linux;
@@ -129,29 +121,33 @@ function installTool(toolDef) {
 
   const isWindows = platform === 'win32';
   const shell = isWindows ? 'cmd.exe' : '/bin/sh';
-  const execOpts = { 
-    encoding: 'utf8', 
-    stdio: 'inherit', 
-    shell, 
+  const execOpts = {
+    encoding: 'utf8',
+    stdio: 'inherit',
+    shell,
     timeout: INSTALL_TIMEOUT_MS,
   };
 
+  return runInstallCommand(toolDef, installCmd, execOpts);
+}
+
+/** Build-file libraries have no runnable installer; report the human guidance. */
+function buildFileGuidance(toolDef) {
+  const guidance = toolDef.install[process.platform] || toolDef.install.linux || '';
+  return {
+    success: false,
+    message: `${toolDef.name} is a build-file library, not a CLI: no install command is runnable. Add it manually -- ${guidance}`,
+  };
+}
+
+/**
+ * Execute an installer command. `toolDef` is a module-level literal (GATE_CLI_TOOLS /
+ * LANGUAGE_REGISTRY), never argv/config/network — a shell string from trusted source.
+ * nosemgrep suppressed at the call site so a future execSync is not silently covered.
+ */
+function runInstallCommand(toolDef, installCmd, execOpts) {
   try {
     console.log(`Installing ${toolDef.name}: ${installCmd}`);
-    // semgrep javascript.lang.security.detect-child-process flags this as a
-    // command injection through `toolDef`, and the flag is CORRECT ABOUT THE
-    // SHAPE: the string reaches a shell. What makes it safe is where the string
-    // comes from, which a taint analysis cannot see across the call boundary.
-    //
-    // `toolDef` is one entry of GATE_CLI_TOOLS or LANGUAGE_REGISTRY in
-    // language-tools.js -- module-level literals in this repository, with no
-    // path from argv, config or the network. The only way to influence it is to
-    // edit the source and ship a new version, at which point there is no attacker
-    // and no victim.
-    //
-    // Suppressed at the call site rather than by relaxing the rule: the next
-    // `execSync` in this file may well be the real thing, and a file-wide ignore
-    // would hide it.
     // nosemgrep: javascript.lang.security.detect-child-process.detect-child-process
     execSync(installCmd, execOpts);
     return { success: true, message: `${toolDef.name} installed successfully` };

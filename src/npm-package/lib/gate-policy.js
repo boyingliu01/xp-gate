@@ -54,6 +54,23 @@ function isNonNegativeInteger(value) {
  * @param {string} file
  * @returns {{kind: 'per-check'|'legacy', checks?: object, files?: object}}
  */
+/** Validate and normalize a per-check `checks` object. */
+function validatePerCheckChecks(checksObj, file) {
+  if (!isPlainObject(checksObj)) fail(`baseline ${file}: checks must be an object`);
+  const checks = {};
+  for (const [checkId, counts] of Object.entries(checksObj)) {
+    if (!isPlainObject(counts)) fail(`baseline ${file}: checks.${checkId} must be an object`);
+    checks[checkId] = {};
+    for (const [sourcePath, count] of Object.entries(counts)) {
+      if (!isNonNegativeInteger(count)) {
+        fail(`baseline ${file}: checks.${checkId}.${sourcePath} must be a non-negative integer`);
+      }
+      checks[checkId][sourcePath] = count;
+    }
+  }
+  return checks;
+}
+
 function loadBaselineFile(file) {
   if (typeof file !== 'string' || !file.trim()) fail('baseline path must be a non-empty string');
   let text;
@@ -79,19 +96,7 @@ function loadBaselineFile(file) {
 
   if ('version' in parsed) {
     if (parsed.version !== 1) fail(`baseline ${file}: version must be 1`);
-    if (!isPlainObject(parsed.checks)) fail(`baseline ${file}: checks must be an object`);
-    const checks = {};
-    for (const [checkId, counts] of Object.entries(parsed.checks)) {
-      if (!isPlainObject(counts)) fail(`baseline ${file}: checks.${checkId} must be an object`);
-      checks[checkId] = {};
-      for (const [sourcePath, count] of Object.entries(counts)) {
-        if (!isNonNegativeInteger(count)) {
-          fail(`baseline ${file}: checks.${checkId}.${sourcePath} must be a non-negative integer`);
-        }
-        checks[checkId][sourcePath] = count;
-      }
-    }
-    return { kind: 'per-check', checks };
+    return { kind: 'per-check', checks: validatePerCheckChecks(parsed.checks, file) };
   }
 
   const files = {};

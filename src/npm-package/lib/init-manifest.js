@@ -101,6 +101,23 @@ function generateManifest(srcDir, projectRoot) {
   return manifest;
 }
 
+/** Record every deployed hook, module and adapter in the manifest. */
+function recordDeployedFiles(manifest, hooksRoot, adaptersRoot) {
+  // REQ-DEPLOY-001: hooks come from the manifest list, not a hand-kept copy.
+  require('./deploy-manifest.js').HOOK_FILES.forEach(hook => {
+    recordFile(manifest, `hooks/${hook}`, path.join(hooksRoot, hook));
+  });
+  // #837: gate bodies and lib modules were deployed but never recorded, so the
+  // uninstaller left them behind. MODULE_FILES names every one of them.
+  require('./deploy-manifest.js').MODULE_FILES.forEach(rel => {
+    recordFile(manifest, `hooks/${rel}`, path.join(hooksRoot, rel));
+  });
+  recordFile(manifest, 'adapters/adapter-common.sh', path.join(adaptersRoot, 'adapter-common.sh'));
+  for (const f of listAdapters(adaptersRoot)) {
+    if (f !== 'adapter-common.sh') recordFile(manifest, `adapters/${f}`, path.join(adaptersRoot, f));
+  }
+}
+
 function generateGlobalManifest(srcDir) {
   const manifest = {
     version: 1,
@@ -119,29 +136,7 @@ function generateGlobalManifest(srcDir) {
   const hooksRoot = srcDir ? path.join(srcDir, 'hooks') : GLOBAL_HOOKS_DIR;
   const adaptersRoot = srcDir ? path.join(srcDir, 'adapters') : GLOBAL_ADAPTERS_DIR;
 
-  // Global hooks (same manifest list as above, REQ-DEPLOY-001)
-  require('./deploy-manifest.js').HOOK_FILES.forEach(hook => {
-    recordFile(manifest, `hooks/${hook}`, path.join(hooksRoot, hook));
-  });
-
-  // #837: the gate bodies and lib modules. Deployed but never recorded, so the
-  // uninstaller -- which decides ownership from THIS manifest -- reported them as
-  // "not xp-gate's files" and left them behind. Measured on a clean global install:
-  // 42 files under hooks/ unrecorded, including all 17 gate bodies.
-  //
-  // MODULE_FILES names every one of them, and lists `lib/` file by file precisely
-  // so a new module cannot slip out unnoticed. It was never iterated here.
-  require('./deploy-manifest.js').MODULE_FILES.forEach(rel => {
-    recordFile(manifest, `hooks/${rel}`, path.join(hooksRoot, rel));
-  });
-
-  // adapter-common.sh and the per-language adapters
-  recordFile(manifest, 'adapters/adapter-common.sh', path.join(adaptersRoot, 'adapter-common.sh'));
-  for (const f of listAdapters(adaptersRoot)) {
-    if (f !== 'adapter-common.sh') {
-      recordFile(manifest, `adapters/${f}`, path.join(adaptersRoot, f));
-    }
-  }
+  recordDeployedFiles(manifest, hooksRoot, adaptersRoot);
 
   // git config
   manifest.gitConfig = {

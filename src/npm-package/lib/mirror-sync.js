@@ -535,6 +535,36 @@ function syncMirrors(root, pairs, options = {}) {
  * @param {{root?: string}} [options]
  * @returns {number} exit code (0 when in sync / repaired; 1 when drift remains after a dry run)
  */
+/** Report zero mirror pairs as NOT MEASURABLE (never a silent pass). */
+function reportNoMirrorPairs(root) {
+  const broken = assertPairsResolved(root);
+  process.stdout.write(broken
+    ? `sync-mirrors: NOT MEASURABLE\n  ${broken}\n`
+    : 'sync-mirrors: NOT MEASURABLE (no mirror pairs found — is this the xp-gate repo?)\n');
+  return 1;
+}
+
+/** Print the per-pair drift table and the write/prune verdict. */
+function reportTextDiff(before, result, write) {
+  for (const entry of before) {
+    const status = entry.diff.inSync ? 'IN SYNC' : 'DRIFT  ';
+    process.stdout.write(`  ${status}  ${entry.pair}\n`);
+    if (!entry.diff.inSync) {
+      if (entry.diff.missing.length) process.stdout.write(`             missing: ${entry.diff.missing.slice(0, 5).join(', ')}\n`);
+      if (entry.diff.differing.length) process.stdout.write(`             differing: ${entry.diff.differing.slice(0, 5).join(', ')}\n`);
+      if (entry.diff.extra.length) process.stdout.write(`             extra: ${entry.diff.extra.slice(0, 5).join(', ')}\n`);
+    }
+  }
+  if (result.copied.length === 0 && result.cleaned.length === 0) {
+    process.stdout.write('All mirrors in sync.\n');
+    return 0;
+  }
+  const verb = write ? 'Wrote' : 'Would write';
+  process.stdout.write(`${verb} ${result.copied.length} file(s), prune ${result.cleaned.length}.\n`);
+  if (!write) { process.stdout.write('Re-run with --write to apply.\n'); return 1; }
+  return 0;
+}
+
 function handleSyncMirrors(argv, options = {}) {
   const args = argv || [];
   const write = args.includes('--write');
@@ -542,19 +572,7 @@ function handleSyncMirrors(argv, options = {}) {
   const root = options.root || process.cwd();
 
   const pairs = collectMirrorPairs(root);
-  if (pairs.length === 0) {
-    // Not silently "all in sync": zero pairs means nothing was checked, and an
-    // empty verdict must never read as a passing one. The message distinguishes
-    // "wrong directory" from "the generator broke", because the second is a real
-    // defect in a checkout and the first is a typing mistake.
-    const broken = assertPairsResolved(root);
-    process.stdout.write(
-      broken
-        ? `sync-mirrors: NOT MEASURABLE\n  ${broken}\n`
-        : 'sync-mirrors: NOT MEASURABLE (no mirror pairs found — is this the xp-gate repo?)\n'
-    );
-    return 1;
-  }
+  if (pairs.length === 0) return reportNoMirrorPairs(root);
 
   const before = pairs.map((pair) => ({
     pair: `${pair.canonical} -> ${pair.mirror}`,
@@ -569,25 +587,7 @@ function handleSyncMirrors(argv, options = {}) {
       `${JSON.stringify({ root, write, driftedBefore: drifted.length, ...result }, null, 2)}\n`
     );
   } else {
-    for (const entry of before) {
-      const status = entry.diff.inSync ? 'IN SYNC' : 'DRIFT  ';
-      process.stdout.write(`  ${status}  ${entry.pair}\n`);
-      if (!entry.diff.inSync) {
-        if (entry.diff.missing.length) process.stdout.write(`             missing: ${entry.diff.missing.slice(0, 5).join(', ')}\n`);
-        if (entry.diff.differing.length) process.stdout.write(`             differing: ${entry.diff.differing.slice(0, 5).join(', ')}\n`);
-        if (entry.diff.extra.length) process.stdout.write(`             extra: ${entry.diff.extra.slice(0, 5).join(', ')}\n`);
-      }
-    }
-    if (result.copied.length === 0 && result.cleaned.length === 0) {
-      process.stdout.write('All mirrors in sync.\n');
-      return 0;
-    }
-    const verb = write ? 'Wrote' : 'Would write';
-    process.stdout.write(`${verb} ${result.copied.length} file(s), prune ${result.cleaned.length}.\n`);
-    if (!write) {
-      process.stdout.write('Re-run with --write to apply.\n');
-      return 1;
-    }
+    return reportTextDiff(before, result, write);
   }
 
   return write ? 0 : drifted.length > 0 ? 1 : 0;
