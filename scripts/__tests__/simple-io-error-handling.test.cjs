@@ -585,3 +585,11 @@ describe('archCheck deep extraction preserves behavior', () => {
     expect(typeof mod.archCheck).toBe('function');
   });
 });
+
+describe('buildReport deep extraction preserves behavior', () => {
+  it('retro still exports handleRetro and buildSloReport', () => {
+    const mod = require(path.join(LIB, 'retro.js'));
+    expect(typeof mod.handleRetro).toBe('function');
+    expect(typeof mod.buildSloReport).toBe('function');
+  });
+});

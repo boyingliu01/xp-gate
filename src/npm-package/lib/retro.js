@@ -296,33 +296,21 @@ function countGuardRuns(audit) {
   return audit.filter((e) => /worktree.?guard|file.?loss/i.test(String(e.event || e.gate_id || ''))).length;
 }
 
-function buildReport(opts) {
-  const { days, commits, audit, quality, sprints, gateMRuns = [] } = opts;
-  const now = new Date();
-  const start = new Date(now.getTime() - days * 86400000);
+/** Build the Activity Summary section lines. */
+function buildActivitySection(commits, audit, sprints) {
   const L = [];
-
-  L.push('# Sprint Engineering Retrospective');
-  L.push('');
-  L.push(`Period: ${start.toISOString().slice(0, 10)} to ${now.toISOString().slice(0, 10)}`);
-  L.push('');
-
-  // Activity Summary
   L.push('## Activity Summary');
   const gateEntries = audit.filter(e => e.gate_id);
   const passed = gateEntries.filter(e => e.passed).length;
   const measurable = gateEntries.filter(isUsableDuration);
   const excluded = gateEntries.length - measurable.length;
   const nullDurations = gateEntries.filter(e => e.duration_ms === null).length;
-  const avgMs = measurable.length > 0
-    ? Math.round(measurable.reduce((s, e) => s + e.duration_ms, 0) / measurable.length)
-    : 0;
+  const avgMs = measurable.length > 0 ? Math.round(measurable.reduce((s, e) => s + e.duration_ms, 0) / measurable.length) : 0;
   L.push(`- Total commits in window: ${commits.length}`);
   L.push(`- Sprint transitions recorded: ${sprints.length}`);
   L.push(`- Gate pass rate: ${gateEntries.length > 0 ? ((passed / gateEntries.length) * 100).toFixed(1) : '0.0'}% (${gateEntries.length} gates total, ${gateEntries.length - passed} failed)`);
   if (measurable.length > 0) {
-    // p50 alongside the mean: with a long tail the mean is the least useful
-    // statistic, and "avg gate duration: 2.2e12ms" was the visible symptom.
+    // p50 alongside the mean: with a long tail the mean is least useful.
     const sorted = measurable.map(e => e.duration_ms).sort((a, b) => a - b);
     const p50 = sorted[Math.floor(sorted.length / 2)];
     L.push(`- Avg gate duration: ${avgMs}ms, p50 ${p50}ms over ${measurable.length} measurable gate(s) (${excluded} excluded${nullDurations ? `, ${nullDurations} recorded null` : ''})`);
@@ -330,16 +318,18 @@ function buildReport(opts) {
     L.push(`- Avg gate duration: no measurable samples (${excluded} of ${gateEntries.length} excluded as null or anomalous)`);
   }
   L.push('');
+  return L;
+}
 
-  // SLO panel (#609, guide §15)
+/** Build the SLO Dashboard section lines. */
+function buildSloSection(audit, gateEntries) {
+  const L = [];
   L.push('## SLO Dashboard (#609)');
   const sloRows = evaluateAll(deriveSloMeasurements(audit, computeFlakyStats(gateEntries)));
   const sloCounts = summariseStates(sloRows);
   L.push(`- ${sloCounts.PASS} PASS / ${sloCounts.MISS} MISS / ${sloCounts.UNKNOWN} UNKNOWN of ${sloCounts.total}`);
   if (sloCounts.UNKNOWN === sloCounts.total) {
-    // Print the distinction explicitly. An all-UNKNOWN panel is the normal state
-    // for a journal that never recorded attempts, and calling that "0% healthy"
-    // would be the same defect the panel exists to prevent.
+    // An all-UNKNOWN panel is normal for a journal with no attempt records.
     L.push('- All six UNKNOWN: the journal holds no attempt-level records for this window.');
     L.push('  That is "not measured", not "nothing wrong" -- see each row source.');
   }
@@ -351,19 +341,19 @@ function buildReport(opts) {
     if (r.state === 'MISS') L.push(`    ${r.reason}`);
   }
   L.push('');
+  return L;
+}
 
-  // Flaky-test governance (#603)
+/** Build the Test Stability section lines. */
+function buildStabilitySection(gateEntries, now) {
+  const L = [];
   L.push('## Test Stability (#603)');
   const flaky = computeFlakyStats(gateEntries);
   if (!flaky.measurable) {
-    // Say "not measured" rather than "0%". A journal with no re-runs cannot
-    // distinguish a stable suite from an unmeasured one, and printing 0% would
-    // claim the former.
     L.push(`⚠️  NOT MEASURABLE — ${flaky.reason}`);
   } else {
     L.push(`- First-pass rate: ${flaky.firstPassRate}% (${flaky.firstPasses}/${flaky.firstAttempts} first attempts)`);
     L.push(`- Flaky recoveries: ${flaky.flakyRecoveries} of ${flaky.totalRuns} run(s) passed only on re-run (${flaky.flakyRate}%)`);
-    // The pass rate above counts re-run successes, so state the gap explicitly.
     L.push(`- Note: the gate pass rate above counts re-run successes; first-pass rate is the honest number.`);
   }
   const quarantineEntries = parseQuarantine(path.join(process.cwd(), '.flaky-quarantine.yaml'));
@@ -371,13 +361,16 @@ function buildReport(opts) {
     const violations = findPolicyViolations(quarantineEntries, now);
     L.push(`- Quarantined tests: ${quarantineEntries.length} (${violations.length} policy violation(s))`);
     for (const v of violations) {
-      // An expired entry is a permanent deletion wearing a quarantine badge.
       L.push(`  - ${v.rule}: ${v.entry.test} (owner ${v.entry.owner || 'unassigned'}, expiry ${v.entry.expiry || 'none'})`);
     }
   }
   L.push('');
+  return L;
+}
 
-  // Rework Rate Trend (#369)
+/** Build the Rework Rate Trend section lines. */
+function buildReworkSection(sprints) {
+  const L = [];
   L.push('## Rework Rate Trend (#369)');
   const withRate = sprints.filter(s => s.metrics && s.metrics.rework_rate != null);
   if (withRate.length === 0) {
@@ -387,18 +380,18 @@ function buildReport(opts) {
     L.push('|--------|-------------|-------------|---------------|');
     for (const s of withRate) {
       const pct = (s.metrics.rework_rate * 100).toFixed(1);
-      const fix = s.metrics.total_sprint_commits != null
-        ? Math.round(s.metrics.rework_rate * s.metrics.total_sprint_commits)
-        : '?';
+      const fix = s.metrics.total_sprint_commits != null ? Math.round(s.metrics.rework_rate * s.metrics.total_sprint_commits) : '?';
       L.push(`| ${s.id || 'unknown'} | ${pct}% | ${fix} | ${s.metrics.total_sprint_commits ?? '?'} |`);
-      if (s.metrics.rework_rate > 0.30) {
-        L.push(`⚠️ Sprint ${s.id || 'unknown'}: ${pct}% rework — exceeds 30% threshold`);
-      }
+      if (s.metrics.rework_rate > 0.30) L.push(`⚠️ Sprint ${s.id || 'unknown'}: ${pct}% rework — exceeds 30% threshold`);
     }
   }
   L.push('');
+  return L;
+}
 
-  // Evidence Skip Exposure (§8.4)
+/** Build the Evidence Skip Exposure section lines. */
+function buildEvidenceSkipSection(audit) {
+  const L = [];
   L.push('## Evidence Skip Exposure (§8.4)');
   const skipped = audit.filter(e => e.event === 'evidence_skipped');
   if (skipped.length === 0) {
@@ -406,21 +399,46 @@ function buildReport(opts) {
   } else {
     L.push('| Phase | Reason | Timestamp |');
     L.push('|-------|--------|-----------|');
-    for (const e of skipped) {
-      L.push(`| ${e.phase || '?'} | ${e.reason || '?'} | ${(e.timestamp || '').slice(0, 19)} |`);
-    }
+    for (const e of skipped) L.push(`| ${e.phase || '?'} | ${e.reason || '?'} | ${(e.timestamp || '').slice(0, 19)} |`);
     const bySprint = {};
     for (const e of skipped) {
       const k = e.sprint_id || 'unknown';
       bySprint[k] = (bySprint[k] || 0) + 1;
     }
     for (const [sid, count] of Object.entries(bySprint)) {
-      if (count > 2) {
-        L.push(`⚠️ Sprint ${sid} used skip ${count} times`);
-      }
+      if (count > 2) L.push(`⚠️ Sprint ${sid} used skip ${count} times`);
     }
   }
   L.push('');
+  return L;
+}
+
+function buildReport(opts) {
+  const { days, commits, audit, quality, sprints, gateMRuns = [] } = opts;
+  const now = new Date();
+  const start = new Date(now.getTime() - days * 86400000);
+  const L = [];
+  const gateEntries = audit.filter(e => e.gate_id);
+
+  L.push('# Sprint Engineering Retrospective');
+  L.push('');
+  L.push(`Period: ${start.toISOString().slice(0, 10)} to ${now.toISOString().slice(0, 10)}`);
+  L.push('');
+
+  // Activity Summary
+  L.push(...buildActivitySection(commits, audit, sprints));
+
+  // SLO panel (#609, guide §15)
+  L.push(...buildSloSection(audit, gateEntries));
+
+  // Flaky-test governance (#603)
+  L.push(...buildStabilitySection(gateEntries, now));
+
+  // Rework Rate Trend (#369)
+  L.push(...buildReworkSection(sprints));
+
+  // Evidence Skip Exposure (§8.4)
+  L.push(...buildEvidenceSkipSection(audit));
 
   // Gate M (Mutation Testing) — #404 P1-3
   L.push(...buildGateMSection(gateMRuns));
