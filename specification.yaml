@@ -11679,3 +11679,23 @@ specification:
         - id: AC-730-INC-03
           criteria: config 已有 typescript 且暂存 .go 时，注册 typescript + go
           test_type: unit
+
+    # ============================================================
+    # REQ-994: sprint guard session ownership (#994)
+    # ============================================================
+    - id: REQ-994
+      description: 共享 workspace 中 sprint guard 只应约束拥有该 sprint 的会话，不得因同目录的其他会话而全面互锁（#994）
+      priority: high
+      acceptance_criteria:
+        - id: AC-994-01
+          criteria: 拥有者会话在无 delphi-reviewed.json 时仍被 deny
+          test_type: unit
+        - id: AC-994-02
+          criteria: 不同 session id 的会话在共享目录中不被 deny
+          test_type: unit
+        - id: AC-994-03
+          criteria: state 无 owner 字段时保持向后兼容（对所有会话生效）
+          test_type: unit
+        - id: AC-994-04
+          criteria: claimSprintOwner 合并写入 owner 字段且不丢失 CLI 字段；无 state 时为 no-op
+          test_type: unit
