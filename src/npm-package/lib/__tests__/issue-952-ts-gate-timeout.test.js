@@ -17,7 +17,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const RUNNER = path.join(__dirname, '..', 'gate-runner.js');
-const CHECK = path.join(__dirname, '..', 'check.js');
+const CHECK = path.join(__dirname, '..', 'check-tally.js');
 
 /** The runner's source, for assertions about defaults and wording. */
 function runnerSource() {
@@ -47,7 +47,7 @@ describe('#952 the TS gate timeout', () => {
     expect(src).toMatch(/return GATE_NOT_CHECKED_EXIT/);
   })
 
-  it('AC-952-03: the NOT_CHECKED code matches the one check.js buckets', () => {
+  it('AC-952-03: the NOT_CHECKED code matches the one check-tally.js buckets', () => {
     // Two definitions cannot drift: the number is a contract between the runner and
     // the tally, so a change on one side without the other would be a silent one.
     const runnerValue = Number(runnerSource().match(/const GATE_NOT_CHECKED_EXIT = (\d+);/)[1]);
