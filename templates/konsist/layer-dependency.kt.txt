@@ -1,0 +1,28 @@
+// Konsist layer-dependency rule (Kotlin equivalent of R01/R04/R19).
+// Copy into src/test/kotlin/<pkg>/<Name>ArchitectureTest.kt.
+// Requires com.lemonappdev:konsist in build.gradle(.kts) test dependencies.
+import com.lemonappdev.konsist.api.Konsist
+import com.lemonappdev.konsist.api.verify.assertTrue
+import org.junit.jupiter.api.Test
+
+class LayerDependencyArchitectureTest {
+    @Test
+    fun `domain classes do not depend on infrastructure`() {
+        Konsist.scopeFromProject()
+            .classes()
+            .filter { it.resideInPackage("..domain..") }
+            .assertTrue { cls ->
+                cls.dependencies().none { dep -> dep.resideInPackage("..infrastructure..") }
+            }
+    }
+
+    @Test
+    fun `application classes do not depend on interface layer`() {
+        Konsist.scopeFromProject()
+            .classes()
+            .filter { it.resideInPackage("..application..") }
+            .assertTrue { cls ->
+                cls.dependencies().none { dep -> dep.resideInPackage("..interface..") }
+            }
+    }
+}
