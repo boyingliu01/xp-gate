@@ -520,16 +520,17 @@ function extractJavaTestBody(content: string, methodIndex: number): string {
   return extractCallbackBody(content, braceIdx);
 }
 
-function pushTestWithCovers(
-  tests: TestCase[],
-  testPath: string,
-  name: string,
-  reqId: string,
-  intent: string | undefined,
-  fileContent: string,
-  bodyContent: string,
-  totalAssertionsRef: { value: number },
-) {
+function pushTestWithCovers(input: {
+  tests: TestCase[]
+  testPath: string
+  name: string
+  reqId: string
+  intent: string | undefined
+  fileContent: string
+  bodyContent: string
+  totalAssertionsRef: { value: number }
+}) {
+  const { tests, testPath, name, reqId, intent, fileContent, bodyContent, totalAssertionsRef } = input
   const coversRegex = /@covers\s+(.+)/g;
   const covers: string[] = [];
   let coversMatch: RegExpExecArray | null;
@@ -664,7 +665,7 @@ function parsePythonTests(testPath: string, content: string, totalAssertionsObj:
   let m: RegExpExecArray | null;
   while ((m = pattern.exec(content)) !== null) {
     const body = extractPythonTestBody(content, m.index + m[0].lastIndexOf('def '));
-    pushTestWithCovers(out, testPath, m[4]!, m[2]!, m[3]?.trim(), content, body, totalAssertionsObj);
+    pushTestWithCovers({ tests: out, testPath, name: m[4]!, reqId: m[2]!, intent: m[3]?.trim(), fileContent: content, bodyContent: body, totalAssertionsRef: totalAssertionsObj });
   }
   return out;
 }
@@ -679,7 +680,7 @@ function parseGoTests(testPath: string, content: string, totalAssertionsObj: { v
     const intentMatch = block.match(/\/\/ @intent\s+(.+)/);
     const funcStart = m.index + m[0].lastIndexOf('func ');
     const body = extractGoTestBody(content, funcStart);
-    pushTestWithCovers(out, testPath, m[3]!, m[2]!, intentMatch?.[1]?.trim(), content, body, totalAssertionsObj);
+    pushTestWithCovers({ tests: out, testPath, name: m[3]!, reqId: m[2]!, intent: intentMatch?.[1]?.trim(), fileContent: content, bodyContent: body, totalAssertionsRef: totalAssertionsObj });
   }
   return out;
 }
@@ -712,10 +713,10 @@ function parseJavaTests(testPath: string, content: string, totalAssertionsObj: {
     const intentMatch = docBlock.match(/@intent\s+(.+)/);
     const methodStart = afterDoc + testAnnotation.index! + afterAnnotation.indexOf(nameMatch[1]!);
     const body = extractJavaTestBody(content, methodStart);
-    pushTestWithCovers(
-      out, testPath, nameMatch[1]!, reqMatch[1]!, intentMatch?.[1]?.trim(),
-      content, body, totalAssertionsObj,
-    );
+    pushTestWithCovers({
+      tests: out, testPath, name: nameMatch[1]!, reqId: reqMatch[1]!, intent: intentMatch?.[1]?.trim(),
+      fileContent: content, bodyContent: body, totalAssertionsRef: totalAssertionsObj,
+    });
   }
   return out;
 }

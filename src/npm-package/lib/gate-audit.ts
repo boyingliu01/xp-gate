@@ -11,8 +11,6 @@ import {
   appendFileSync,
   writeFileSync,
   readFileSync,
-  renameSync,
-  statSync,
   chmodSync,
   rmSync,
 } from 'fs';
