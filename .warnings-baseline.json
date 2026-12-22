@@ -136,7 +136,7 @@
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/init.test.js": {
-    "totalWarnings": 18,
+    "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/install-skill-full-dir.test.js": {
