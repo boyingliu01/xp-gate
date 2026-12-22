@@ -1,0 +1,22 @@
+{"path": "src/principles/rules/__tests__/clean-code/many-exports.test.ts", "tier": "A", "rationale": "no mocks; pure rule-function tests with real fixtures"}
+{"path": "src/npm-package/lib/__tests__/rollback.test.js", "tier": "A", "rationale": "real tmp dirs; only console spies"}
+{"path": "src/build-integrity/__tests__/orchestrator.test.ts", "tier": "A", "rationale": "real temp dirs; minimal boundary mocks"}
+{"path": "src/npm-package/lib/__tests__/mirror-sync.test.js", "tier": "A", "rationale": "real files; no mocks"}
+{"path": "src/principles/__tests__/baseline.test.ts", "tier": "A", "rationale": "real fs fixtures; boundary-only mocks"}
+{"path": "src/mock-policy/__tests__/config.test.ts", "tier": "A", "rationale": "boundary fs mocks only"}
+{"path": "plugins/opencode/__tests__/run-command.test.ts", "tier": "A", "rationale": "minimal mocks; real logic"}
+{"path": "src/npm-package/lib/__tests__/sprint-audit.test.js", "tier": "A", "rationale": "density comes from console spies only; real fixtures"}
+{"path": "src/npm-package/lib/__tests__/doctor.test.js", "tier": "A", "rationale": "real temp HOME; console spies"}
+{"path": "src/npm-package/lib/__tests__/update-hooks.test.js", "tier": "A", "rationale": "real temp project; console/process.cwd spies"}
+{"path": "src/mutation/__tests__/pitest-gradle-availability.test.ts", "tier": "B", "rationale": "mocks fs/child_process (external boundaries); asserts isAvailable() behavior"}
+{"path": "src/gates/__tests__/gate-8.test.ts", "tier": "B", "rationale": "mocks spawnSync/fs (external tool); asserts gate verdicts"}
+{"path": "src/mutation/__tests__/detect-ai-test.test.ts", "tier": "B", "rationale": "mocks fs/promises only; pure functions"}
+{"path": "src/gates/__tests__/common-process.test.ts", "tier": "B", "rationale": "mocks child_process; asserts runTool/isToolAvailable behavior"}
+{"path": "src/npm-package/lib/__tests__/ui-review.test.ts", "tier": "B", "rationale": "mocks execSync (git boundary); asserts parsing"}
+{"path": "src/mutation/__tests__/pitest-runner.test.ts", "tier": "B", "rationale": "mocks child_process/fs; asserts runner behavior"}
+{"path": "src/mutation/__tests__/go-mutant-runner.test.ts", "tier": "B", "rationale": "mocks child_process; asserts runner behavior"}
+{"path": "src/mutation/__tests__/gremlins-runner.test.ts", "tier": "B", "rationale": "mocks child_process; asserts runner behavior"}
+{"path": "src/principles/__tests__/boy-scout-integration.test.ts", "tier": "C", "rationale": "named integration but mocks own ../analyzer + fs"}
+{"path": "src/principles/__tests__/boy-scout-init-baseline.test.ts", "tier": "C", "rationale": "mocks own ../analyzer + fs; 43% of assertions are mock calls"}
+{"path": "src/npm-package/lib/__tests__/update-skill.test.js", "tier": "C", "rationale": "require.cache-injects install-skill delegate; 53% of assertions are mock calls"}
+{"path": "src/mutation/__tests__/update-baseline.test.ts", "tier": "C", "rationale": "fs mocked; 47% of assertions are mock calls"}
