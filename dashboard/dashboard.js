@@ -76,8 +76,8 @@ function averageScore(history) {
  */
 function scoreClass(score) {
   if (score === null) return 'skip';
-  if (score >= 8) return 'pass';
-  if (score >= 5) return 'skip';
+  if (score >= PASS_SCORE_MIN) return 'pass';
+  if (score >= SKIP_SCORE_MIN) return 'skip';
   return 'fail';
 }
 
@@ -148,9 +148,9 @@ function renderScoreChart(history) {
         borderColor: '#3b82f6',
         backgroundColor: 'rgba(59, 130, 246, 0.1)',
         fill: true,
-        tension: 0.3,
-        pointRadius: 4,
-        pointHoverRadius: 6
+        tension: CHART_TENSION,
+        pointRadius: LINE_POINT_RADIUS,
+        pointHoverRadius: LINE_POINT_HOVER_RADIUS
       }]
     },
     options: chartOptions({ min: 0, max: 10, ticks: { stepSize: 2 } }),
@@ -203,12 +203,39 @@ function passRateFor(history, gateKey) {
 }
 
 /** Colour tiers for a pass rate: green at 90%+, amber at 50%+, red below. */
+/** Score-class thresholds: pass at 8+, skip at 5+, otherwise fail. */
+const PASS_SCORE_MIN = 8;
+const SKIP_SCORE_MIN = 5;
+/** Chart styling shared by the line and bar charts. */
+const CHART_TENSION = 0.3;
+const LINE_POINT_RADIUS = 4;
+const LINE_POINT_HOVER_RADIUS = 6;
+const BAR_BORDER_RADIUS = 4;
+/** Pass-rate tiers (green at 90%+, amber at 50%+). */
+const PASS_RATE_GREEN_MIN = 90;
+const PASS_RATE_AMBER_MIN = 50;
+/** Rows shown in the PDF score-history table. */
+const HISTORY_WINDOW_ROWS = 20;
+/** PDF layout values (points). */
+const PDF_TITLE_FONT_SIZE = 20;
+const PDF_TITLE_Y = 22;
+const PDF_BODY_FONT_SIZE = 12;
+const PDF_GENERATED_Y = 32;
+const PDF_SUMMARY_Y = 40;
+const PDF_GATE_TABLE_Y = 50;
+const PDF_SCORE_HISTORY_GAP = 10;
+const PDF_SCORE_TABLE_GAP = 5;
+const PDF_TABLE_FONT_SIZE = 9;
+const PDF_HEAD_FILL_RED = 59;
+const PDF_HEAD_FILL_GREEN = 130;
+const PDF_HEAD_FILL_BLUE = 246;
+
 /** Left margin (pt) of every text line in the PDF report. */
 const PDF_LEFT_MARGIN = 14;
 
 const PASS_RATE_TIERS = [
-  { min: 90, fill: 'rgba(34,197,94,0.7)', stroke: '#22c55e' },
-  { min: 50, fill: 'rgba(234,179,8,0.7)', stroke: '#eab308' },
+  { min: PASS_RATE_GREEN_MIN, fill: 'rgba(34,197,94,0.7)', stroke: '#22c55e' },
+  { min: PASS_RATE_AMBER_MIN, fill: 'rgba(234,179,8,0.7)', stroke: '#eab308' },
   { min: -Infinity, fill: 'rgba(239,68,68,0.7)', stroke: '#ef4444' },
 ];
 
@@ -235,7 +262,7 @@ function gatePassRateChartConfig(passRates) {
         backgroundColor: passRates.map(r => passRateTier(r).fill),
         borderColor: passRates.map(r => passRateTier(r).stroke),
         borderWidth: 1,
-        borderRadius: 4
+        borderRadius: BAR_BORDER_RADIUS
       }]
     },
     options: chartOptions({ min: 0, max: 100, ticks: { callback: v => v + '%' } }),
@@ -263,7 +290,7 @@ function metricsDataset(label, color, values) {
     borderColor: color,
     backgroundColor: `${color}1a`,
     fill: false,
-    tension: 0.3,
+    tension: CHART_TENSION,
     yAxisID: 'y',
   };
 }
@@ -352,7 +379,7 @@ function pdfGateRows(latest) {
 
 /** The last 20 score rows for the PDF score-history table. */
 function pdfScoreRows(history) {
-  return history.slice(-20).map(h => [
+  return history.slice(-HISTORY_WINDOW_ROWS).map(h => [
     new Date(h.timestamp).toLocaleDateString(),
     typeof h.score === 'number' ? String(h.score) : 'N/A',
     h.passed + '/' + (h.effectiveTotal ?? h.total) + ' gates'
@@ -363,8 +390,8 @@ function pdfScoreRows(history) {
 function pdfTableStyles() {
   return {
     theme: 'grid',
-    headStyles: { fillColor: [59, 130, 246] },
-    styles: { fontSize: 9 },
+    headStyles: { fillColor: [PDF_HEAD_FILL_RED, PDF_HEAD_FILL_GREEN, PDF_HEAD_FILL_BLUE] },
+    styles: { fontSize: PDF_TABLE_FONT_SIZE },
   };
 }
 
@@ -381,27 +408,27 @@ async function exportPDF() {
   const latest = history[history.length - 1];
   const { avgText, latestText } = pdfScoreSummary(history);
 
-  doc.setFontSize(20);
-  doc.text('XP-Gate Quality Report', PDF_LEFT_MARGIN, 22);
+  doc.setFontSize(PDF_TITLE_FONT_SIZE);
+  doc.text('XP-Gate Quality Report', PDF_LEFT_MARGIN, PDF_TITLE_Y);
 
-  doc.setFontSize(12);
-  doc.text(`Generated: ${new Date().toLocaleDateString()}`, PDF_LEFT_MARGIN, 32);
-  doc.text(`Total Runs: ${history.length} | Avg Score: ${avgText} | Latest: ${latestText}`, PDF_LEFT_MARGIN, 40);
+  doc.setFontSize(PDF_BODY_FONT_SIZE);
+  doc.text(`Generated: ${new Date().toLocaleDateString()}`, PDF_LEFT_MARGIN, PDF_GENERATED_Y);
+  doc.text(`Total Runs: ${history.length} | Avg Score: ${avgText} | Latest: ${latestText}`, PDF_LEFT_MARGIN, PDF_SUMMARY_Y);
 
   // Same labels and same "which report key matches this label" lookup as the
   // pass-rate chart, so both reuse the shared table and findGateKey.
   autoTable(doc, {
-    startY: 50,
+    startY: PDF_GATE_TABLE_Y,
     head: [['Gate', 'Status']],
     body: pdfGateRows(latest),
     ...pdfTableStyles(),
   });
 
-  const finalY = doc.lastAutoTable.finalY + 10;
+  const finalY = doc.lastAutoTable.finalY + PDF_SCORE_HISTORY_GAP;
   doc.text('Score History', PDF_LEFT_MARGIN, finalY);
 
   autoTable(doc, {
-    startY: finalY + 5,
+    startY: finalY + PDF_SCORE_TABLE_GAP,
     head: [['Date', 'Score', 'Gates']],
     body: pdfScoreRows(history),
     ...pdfTableStyles(),

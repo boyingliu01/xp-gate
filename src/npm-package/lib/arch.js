@@ -1,9 +1,9 @@
 'use strict';
 
 const { spawnSync, execFileSync } = require('child_process');
+const { GATE_NOT_CHECKED_EXIT } = require('./gate-exit-codes.js');
 const fs = require('fs');
 const path = require('path');
-
 // #447: `xp-gate arch` used to shell out to
 //   npx -y @archlinter/cli scan . --config architecture.yaml
 // which failed twice over: `-y` pulls whatever the registry serves (version
@@ -30,8 +30,10 @@ const BLOCKING_SEVERITIES = new Set(['high', 'critical']);
 const MEBIBYTE = 1024 * 1024;
 const MAX_OUTPUT_MIB = 64;
 const MAX_OUTPUT_BYTES = MAX_OUTPUT_MIB * MEBIBYTE;
-const BLOCKING_PREVIEW_LIMIT = 10;
 
+const ARCHLINT_TIMEOUT_MS = 10000;
+const ARCHLINT_MAX_BUFFER_MIB = 8;
+const BLOCKING_PREVIEW_LIMIT = 10;
 /**
  * Source extensions counted when measuring how much of a project a scan covered.
  *
@@ -318,8 +320,8 @@ function architectureCsprojFiles(projectRoot) {
     tracked = execFileSync('git', ['ls-files', '*.csproj'], {
       cwd: projectRoot,
       encoding: 'utf8',
-      timeout: 10000,
-      maxBuffer: 8 * 1024 * 1024,
+      timeout: ARCHLINT_TIMEOUT_MS,
+      maxBuffer: ARCHLINT_MAX_BUFFER_MIB * MEBIBYTE,
     });
   } catch {
     // Not a git checkout, or git is unavailable: no evidence either way. Reporting
@@ -385,8 +387,8 @@ function trackedCsprojExists(projectRoot) {
     const out = execFileSync('git', ['ls-files', '*.csproj', '--', ':!*Tests*'], {
       cwd: projectRoot,
       encoding: 'utf8',
-      timeout: 10000,
-      maxBuffer: 8 * 1024 * 1024,
+      timeout: ARCHLINT_TIMEOUT_MS,
+      maxBuffer: ARCHLINT_MAX_BUFFER_MIB * MEBIBYTE,
     });
     return out.trim().length > 0;
   } catch {
@@ -691,7 +693,7 @@ function zeroToleranceVerdict(verdict, scanStatus, projectRoot) {
     console.log('   This is the same verdict the pre-commit hook reaches for languages archlint');
     console.log('   has no detector for. Do not read it as a pass.');
     printDotnetCapabilityNote(projectRoot);
-    return 4;
+    return GATE_NOT_CHECKED_EXIT;
   }
   console.log(`✅ arch: no high/critical architecture findings (zero-tolerance mode; ${verdict.total} finding(s) reported)`);
   return 0;
@@ -889,7 +891,7 @@ function resolveArchTools(deps, root) {
     const argv = cmd === 'depcruise' ? ['--config', cfg, '--output-type', 'json', 'src'] : ['--config', cfg];
     // Tools exit nonzero when they FIND violations — data, not a crash; spawnSync
     // captures stdout regardless of exit code; parseToolOutput decides.
-    const res = spawn(cmd, argv, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const res = spawn(cmd, argv, { cwd: root, encoding: 'utf8', maxBuffer: MAX_OUTPUT_BYTES });
     if (res.error) throw new Error(`${cmd} could not run: ${res.error.message}`);
     return parseToolOutput(cmd, res.stdout || '', res.status || 0);
   });

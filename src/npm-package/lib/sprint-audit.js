@@ -18,6 +18,10 @@
 
 'use strict';
 
+/** Total phases in a sprint, and the minimum completed phases for a non-FAIL verdict. */
+const TOTAL_PHASES = 6;
+const MIN_COMPLETED_PHASES = 4;
+
 const fs = require('fs');
 const path = require('path');
 const { PHASE_NAMES } = require('./phase-transition');
@@ -42,7 +46,7 @@ function classifyPhases(lookup) {
   const missingPhases = [];
   const incompletePhases = [];
 
-  for (let i = 1; i <= 6; i++) {
+  for (let i = 1; i <= TOTAL_PHASES; i++) {
     const entry = lookup[i];
     if (!entry) {
       missingPhases.push(i);
@@ -146,13 +150,13 @@ function buildSprintAuditResult(state, checks) {
   const { warnings, errors, completedPhases, missingPhases, incompletePhases } = checks;
   const completedCount = completedPhases.length;
   let verdict;
-  if (errors.length > 0 || completedCount < 4) verdict = 'FAIL';
-  else if (completedCount >= 6 && errors.length === 0) verdict = 'PASS';
+  if (errors.length > 0 || completedCount < MIN_COMPLETED_PHASES) verdict = 'FAIL';
+  else if (completedCount >= TOTAL_PHASES && errors.length === 0) verdict = 'PASS';
   else verdict = 'PASS_WITH_WARNINGS';
   return {
     sprint_id: state.id || 'unknown',
     branch: state.isolation?.branch || 'unknown',
-    coverage: { completed: completedCount, total: 6, pct: Math.round((completedCount / 6) * 100) },
+    coverage: { completed: completedCount, total: TOTAL_PHASES, pct: Math.round((completedCount / TOTAL_PHASES) * 100) },
     missing_phases: missingPhases.map(p => ({ phase: p, name: PHASE_NAMES[p] || `Phase ${p}` })),
     incomplete_phases: incompletePhases,
     warnings, errors, verdict,
@@ -223,7 +227,7 @@ function printHumanReadable(result, state) {
   lines.push('');
   lines.push('  Phase History:');
 
-  for (let i = 1; i <= 6; i++) {
+  for (let i = 1; i <= TOTAL_PHASES; i++) {
     const entry = result.incomplete_phases.find(p => p.phase === i);
     const missing = result.missing_phases.find(p => p.phase === i);
     const name = (PHASE_NAMES[i] || `Phase ${i}`).padEnd(10);

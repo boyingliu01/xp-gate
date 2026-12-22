@@ -100,25 +100,25 @@ export interface MatchOutcome {
 }
 
 /** Identifiers shorter than this are noise (`if`, `for`, common locals). */
-const MIN_KEYWORD_LEN = 4
+const MIN_KEYWORD_LEN = 4;
 
 /** Jaccard overlap at or above this on the SAME path means "the same finding". */
-const SAME_ITEM_JACCARD = 0.5
+const SAME_ITEM_JACCARD = 0.5;
 
 /** Dice overlap that marks a no-keyword-overlap restatement of one defect. */
-const REPHRASE_DICE = 0.75
+const REPHRASE_DICE = 0.75;
 
 /** Below two keywords, overlap carries no information. */
 const MIN_KEYWORDS_FOR_MATCHING = 2
 
 /** Near-identical wording across a MOVED path names the same defect. */
-const CROSS_PATH_DICE = 0.9
+const CROSS_PATH_DICE = 0.9;
 
 /** Lower edge of the "uncertain" band: below the same-item bar, above noise. */
-const UNCERTAIN_JACCARD = 0.4
+const UNCERTAIN_JACCARD = 0.4;
 
 /** Lower edge of the uncertain Dice band. */
-const UNCERTAIN_DICE = 0.65
+const UNCERTAIN_DICE = 0.65;
 
 /** Width of the zero-padded numeric suffix in an id, e.g. `TC-01`. */
 const ID_PAD = 2

@@ -7,6 +7,12 @@ const { execSync } = require('child_process');
 // home-relative path segments and resolve them through getSkillsDirs() instead,
 // so nothing in this module freezes the home directory at require() time.
 const { detectPlatform } = require('./shared-paths.js');
+/** Timeouts for external probes (ms). */
+const TOOL_CHECK_TIMEOUT_MS = 15000;
+const SHORT_PROBE_TIMEOUT_MS = 5000;
+const GIT_CLONE_TIMEOUT_MS = 120000;
+/** SemVer comparison considers major.minor.patch. */
+const VERSION_PART_COUNT = 3;
 
 const REQUIRED_DEPS = [
   { name: 'superpowers', repo: 'obra/superpowers', minVersion: '1.0.0' },
@@ -141,7 +147,7 @@ function checkCliTool(toolName) {
   const isWindows = process.platform === 'win32';
   const shell = isWindows ? 'cmd.exe' : '/bin/sh';
   const nullRedir = isWindows ? '2>nul' : '2>/dev/null';
-  const execOpts = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], shell, timeout: 15000 };
+  const execOpts = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], shell, timeout: TOOL_CHECK_TIMEOUT_MS };
 
   // Step 1: Locate tool in PATH using platform-native resolver
   // `where` (Windows) / `which` (Unix) — more reliable than exec-based detection
@@ -149,7 +155,7 @@ function checkCliTool(toolName) {
     const locator = isWindows ? 'where' : 'which';
     const locatorResult = execSync(`${locator} ${toolName}`, {
       ...execOpts,
-      timeout: 5000,
+      timeout: SHORT_PROBE_TIMEOUT_MS,
     });
     const resolvedPath = locatorResult.trim().split('\n')[0].trim();
     if (resolvedPath) {
@@ -411,7 +417,7 @@ function resolveWindowsBashCandidates(spawnProbe, whereExecSync) {
     try {
       const r = spawnProbe(candidate, ['-c', 'echo "[$1]"; uname -s', 'sh', 'XPGATE_ARGV_PROBE'], {
         encoding: 'utf8',
-        timeout: 5000,
+        timeout: SHORT_PROBE_TIMEOUT_MS,
         windowsHide: true,
       });
       const out = String((r && r.stdout) || '');
@@ -447,7 +453,7 @@ function checkBashVersion(spawnProbe, winBash) {
     // and checkBash sits outside probeWindowsBash's local spawnSync binding
     // — a bare spawnSync here is a ReferenceError swallowed by the catch,
     // which used to pin the detail line at "unknown" forever.
-    const result = spawnProbe(winBash, ['-c', 'uname -s; bash --version', 'sh'], { encoding: 'utf8', timeout: 5000 });
+    const result = spawnProbe(winBash, ['-c', 'uname -s; bash --version', 'sh'], { encoding: 'utf8', timeout: SHORT_PROBE_TIMEOUT_MS });
     const out = String((result && result.stdout) || '').trim();
     // Keep the field in the same shape checkEnv prints for every other tool
     // ("GNU bash, version X.Y.Z(...)"): doctor prefixes "GNU bash, version ",
@@ -548,7 +554,7 @@ function runGitClone(repoUrl, destPath) {
   const result = cp.spawnSync(
     'git',
     ['clone', '--depth', '1', repoUrl, destPath],
-    { stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000, shell: false }
+    { stdio: ['ignore', 'pipe', 'pipe'], timeout: GIT_CLONE_TIMEOUT_MS, shell: false }
   );
   if (result.status === 0) return;
   const stderr = String(result.stderr ?? '').trim();
@@ -656,7 +662,7 @@ function compareVersions(a, b) {
   const partsA = a.split('.').map(Number);
   const partsB = b.split('.').map(Number);
 
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < VERSION_PART_COUNT; i++) {
     const partA = partsA[i] || 0;
     const partB = partsB[i] || 0;
     if (partA > partB) return 1;

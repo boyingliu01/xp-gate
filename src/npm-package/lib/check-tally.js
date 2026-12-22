@@ -38,7 +38,7 @@ function formatGateTally(tally) {
  * several places. This constant is the CLI's half of that contract; #908 is what
  * happens when only one side knows about it.
  */
-const GATE_WARN_EXIT = 3;
+const { GATE_WARN_EXIT, GATE_NOT_CHECKED_EXIT } = require('./gate-exit-codes.js');
 
 /**
  * The exit code a shell gate returns when it could not check the project.
@@ -52,7 +52,6 @@ const GATE_WARN_EXIT = 3;
  * GATE_WARN_EXIT would let an unverified gate hide inside the warning count, and
  * sharing the PASS code is the bug #830 fixed.
  */
-const GATE_NOT_CHECKED_EXIT = 4;
 
 /**
  * Count gate exit codes into the four verdicts the shell layer recognises.
