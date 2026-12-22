@@ -9,7 +9,7 @@
   },
   "src/npm-package/lib/__tests__/doctor.test.js": {
     "lastAnalyzed": "2026-11-20T14:42:46.813Z",
-    "totalWarnings": 2
+    "totalWarnings": 1
   },
   "plugins/dsh/src/delphi-config-global-fallback.test.ts": {
     "totalWarnings": 1,
@@ -68,10 +68,6 @@
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/npm-package/lib/__tests__/detect-deps.test.js": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "src/npm-package/lib/__tests__/doctor-delphi.test.js": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
@@ -176,10 +172,6 @@
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/principles/rules/__tests__/clean-code/many-exports.test.ts": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/principles/rules/__tests__/solid/lsp.test.ts": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   }

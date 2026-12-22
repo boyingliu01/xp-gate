@@ -24,6 +24,42 @@ function bundledSkillDir() {
   return path.join(repoRoot(), 'src', 'npm-package', 'skills', 'delphi-review');
 }
 
+/** Build a Delphi config with the standard gw provider and the given seat models. */
+function delphiConfig({ profile = 'default', models = {} } = {}) {
+  return {
+    active_profile: profile,
+    profiles: {
+      [profile]: {
+        providers: { gw: { base_url: 'https://gw.example/v1', api_key: 'k' } },
+        experts: {
+          architecture: { provider: 'gw', model: models.architecture ?? 'model-a' },
+          technical: { provider: 'gw', model: models.technical ?? 'model-b' },
+          feasibility: { provider: 'gw', model: models.feasibility ?? 'model-c' },
+        },
+      },
+    },
+  };
+}
+
+/** Write a Delphi config fixture and return its path. */
+function writeDelphiConfig(configPath, options) {
+  writeText(configPath, JSON.stringify(delphiConfig(options)));
+  return configPath;
+}
+
+/** Run doctorDelphi while capturing console.log output. */
+async function runDoctorDelphi(options) {
+  const logs = [];
+  const logSpy = vi.spyOn(console, 'log').mockImplementation((...args) => logs.push(args.join(' ')));
+  try {
+    const { doctorDelphi } = require('../doctor');
+    const code = await doctorDelphi(options);
+    return { code, logs, output: logs.join('\n') };
+  } finally {
+    logSpy.mockRestore();
+  }
+}
+
 describe('doctor delphi (#414 REQ-3/REQ-6)', () => {
   let tmpDirs;
   let tmpHome;
@@ -68,22 +104,7 @@ describe('doctor delphi (#414 REQ-3/REQ-6)', () => {
   }
 
   function writeConfig(configPath) {
-    writeText(configPath, JSON.stringify({
-      active_profile: 'default',
-      profiles: {
-        default: {
-          providers: {
-            gw: { base_url: 'https://gw.example/v1', api_key: 'k' },
-          },
-          experts: {
-            architecture: { provider: 'gw', model: 'model-a' },
-            technical: { provider: 'gw', model: 'model-b' },
-            feasibility: { provider: 'gw', model: 'model-c' },
-          },
-        },
-      },
-    }));
-    return configPath;
+    return writeDelphiConfig(configPath);
   }
 
   it('a fully healthy environment PASSes every check and exits 0', async () => {
@@ -107,30 +128,14 @@ describe('doctor delphi (#414 REQ-3/REQ-6)', () => {
     healthyHome();
     const installed = path.join(tmpHome, '.qoder', 'skills', 'delphi-review', 'SKILL.md');
     appendText(installed, '\ndrifted line\n');
-    const logs = [];
-    const logSpy = vi.spyOn(console, 'log').mockImplementation((...args) => logs.push(args.join(' ')));
-    const { doctorDelphi } = require('../doctor');
-    await doctorDelphi({ projectDir: tmpHome, configPath: path.join(tmpHome, 'absent.json'), npmLatest: null });
-    logSpy.mockRestore();
-    expect(logs.join('\n')).toMatch(/install-skill|reinstall/i);
+    const { output } = await runDoctorDelphi({ projectDir: tmpHome, configPath: path.join(tmpHome, 'absent.json'), npmLatest: null });
+    expect(output).toMatch(/install-skill|reinstall/i);
   });
 
   it('a duplicate-model config FAILs instead of promising a review that will BLOCK', async () => {
     healthyHome();
     const configPath = path.join(tmpHome, '.delphi-config.json');
-    writeText(configPath, JSON.stringify({
-      active_profile: 'default',
-      profiles: {
-        default: {
-          providers: { gw: { base_url: 'https://gw.example/v1', api_key: 'k' } },
-          experts: {
-            architecture: { provider: 'gw', model: 'same' },
-            technical: { provider: 'gw', model: 'same' },
-            feasibility: { provider: 'gw', model: 'model-c' },
-          },
-        },
-      },
-    }));
+    writeDelphiConfig(configPath, { models: { architecture: 'same', technical: 'same' } });
     const { doctorDelphi } = require('../doctor');
     const code = await doctorDelphi({ projectDir: tmpHome, configPath, npmLatest: null });
     expect(code).toBe(1);
@@ -147,27 +152,11 @@ describe('doctor delphi (#414 REQ-3/REQ-6)', () => {
     ensureDir(path.dirname(globalPath));
     writeConfig(globalPath);
     const configPath = path.join(tmpHome, '.delphi-config.json');
-    writeText(configPath, JSON.stringify({
-      active_profile: 'default',
-      profiles: {
-        default: {
-          providers: { gw: { base_url: 'https://gw.example/v1', api_key: 'k' } },
-          experts: {
-            architecture: { provider: 'gw', model: 'other-a' },
-            technical: { provider: 'gw', model: 'model-b' },
-            feasibility: { provider: 'gw', model: 'model-c' },
-          },
-        },
-      },
-    }));
-    const logs = [];
-    const logSpy = vi.spyOn(console, 'log').mockImplementation((...args) => logs.push(args.join(' ')));
-    const { doctorDelphi } = require('../doctor');
-    const code = await doctorDelphi({ projectDir: tmpHome, configPath, globalConfigPath: globalPath, npmLatest: null });
-    logSpy.mockRestore();
+    writeDelphiConfig(configPath, { models: { architecture: 'other-a' } });
+    const { code, output } = await runDoctorDelphi({ projectDir: tmpHome, configPath, globalConfigPath: globalPath, npmLatest: null });
     // A warning, not a failure: an intentional per-project override is legal.
     expect(code).toBe(0);
-    expect(logs.join('\n')).toMatch(/shadow/i);
+    expect(output).toMatch(/shadow/i);
   });
 
   it('#541 a project config with seats identical to the global one does not warn', async () => {
@@ -176,23 +165,15 @@ describe('doctor delphi (#414 REQ-3/REQ-6)', () => {
     ensureDir(path.dirname(globalPath));
     writeConfig(globalPath);
     const configPath = writeConfig(path.join(tmpHome, '.delphi-config.json'));
-    const logs = [];
-    const logSpy = vi.spyOn(console, 'log').mockImplementation((...args) => logs.push(args.join(' ')));
-    const { doctorDelphi } = require('../doctor');
-    const code = await doctorDelphi({ projectDir: tmpHome, configPath, globalConfigPath: globalPath, npmLatest: null });
-    logSpy.mockRestore();
+    const { code, output } = await runDoctorDelphi({ projectDir: tmpHome, configPath, globalConfigPath: globalPath, npmLatest: null });
     expect(code).toBe(0);
-    expect(logs.join('\n')).not.toMatch(/shadow/i);
+    expect(output).not.toMatch(/shadow/i);
   });
 
   it('a missing config FAILs with the copy-the-example hint', async () => {
     healthyHome();
-    const logs = [];
-    const logSpy = vi.spyOn(console, 'log').mockImplementation((...args) => logs.push(args.join(' ')));
-    const { doctorDelphi } = require('../doctor');
-    await doctorDelphi({ projectDir: tmpHome, configPath: path.join(tmpHome, 'absent.json'), npmLatest: null });
-    logSpy.mockRestore();
-    expect(logs.join('\n')).toMatch(/\.delphi-config\.json/);
+    const { output } = await runDoctorDelphi({ projectDir: tmpHome, configPath: path.join(tmpHome, 'absent.json'), npmLatest: null });
+    expect(output).toMatch(/\.delphi-config\.json/);
   });
 
   it('npmLatest=null skips the version check without failing the run', async () => {
@@ -211,12 +192,7 @@ describe('doctor delphi (#414 REQ-3/REQ-6)', () => {
   it('#574 hosted (non local-*) seats are reported as a WARN, not a failure', async () => {
     healthyHome();
     const configPath = writeConfig(path.join(tmpHome, '.delphi-config.json'));
-    const logs = [];
-    const logSpy = vi.spyOn(console, 'log').mockImplementation((...args) => logs.push(args.join(' ')));
-    const { doctorDelphi } = require('../doctor');
-    const code = await doctorDelphi({ projectDir: tmpHome, configPath, npmLatest: null });
-    logSpy.mockRestore();
-    const output = logs.join('\n');
+    const { code, output } = await runDoctorDelphi({ projectDir: tmpHome, configPath, npmLatest: null });
     expect(code).toBe(0);
     expect(output).toMatch(/local-model guard/i);
     expect(output).toMatch(/model-a|model-b|model-c/);
@@ -225,25 +201,12 @@ describe('doctor delphi (#414 REQ-3/REQ-6)', () => {
   it('#574 three local-* seats PASS the local-model guard', async () => {
     healthyHome();
     const configPath = path.join(tmpHome, '.delphi-config.json');
-    writeText(configPath, JSON.stringify({
-      active_profile: 'local',
-      profiles: {
-        local: {
-          providers: { gw: { base_url: 'https://gw.example/v1', api_key: 'k' } },
-          experts: {
-            architecture: { provider: 'gw', model: 'local-deepseek-v4-flash' },
-            technical: { provider: 'gw', model: 'local-qwen3.8-flash' },
-            feasibility: { provider: 'gw', model: 'local-qwen3.8-27b' },
-          },
-        },
-      },
-    }));
-    const logs = [];
-    const logSpy = vi.spyOn(console, 'log').mockImplementation((...args) => logs.push(args.join(' ')));
-    const { doctorDelphi } = require('../doctor');
-    const code = await doctorDelphi({ projectDir: tmpHome, configPath, npmLatest: null });
-    logSpy.mockRestore();
-    const output = logs.join('\n');
+    writeDelphiConfig(configPath, { profile: 'local', models: {
+      architecture: 'local-deepseek-v4-flash',
+      technical: 'local-qwen3.8-flash',
+      feasibility: 'local-qwen3.8-27b',
+    } });
+    const { code, output } = await runDoctorDelphi({ projectDir: tmpHome, configPath, npmLatest: null });
     expect(code).toBe(0);
     expect(output).toMatch(/local-model guard/i);
     expect(output).toMatch(/all 3 seats are local-\*/i);
@@ -317,12 +280,8 @@ describe('doctor delphi (#414 REQ-3/REQ-6)', () => {
     healthyHome();
     const emptyBundle = fs.mkdtempSync(path.join(require('os').tmpdir(), 'doctor-empty-bundle-'));
     try {
-      const logs = [];
-      const logSpy = vi.spyOn(console, 'log').mockImplementation((...args) => logs.push(args.join(' ')));
-      const { doctorDelphi } = require('../doctor');
       const configPath = writeConfig(path.join(tmpHome, '.delphi-config.json'));
-      const code = await doctorDelphi({ projectDir: tmpHome, configPath, npmLatest: null, bundledSkillDir: emptyBundle });
-      logSpy.mockRestore();
+      const { code, logs } = await runDoctorDelphi({ projectDir: tmpHome, configPath, npmLatest: null, bundledSkillDir: emptyBundle });
       expect(code).toBe(1);
       const parityLine = logs.find((l) => l.includes('Delphi skill install parity'));
       expect(parityLine).toContain('missing or empty');
@@ -367,22 +326,7 @@ describe('doctor delphi #684 global config fallback', () => {
   // Local copy: the suite above keeps its own writeConfig inside its describe
   // scope, so this block cannot reach it.
   function writeConfig(configPath) {
-    writeText(configPath, JSON.stringify({
-      active_profile: 'default',
-      profiles: {
-        default: {
-          providers: {
-            gw: { base_url: 'https://gw.example/v1', api_key: 'k' },
-          },
-          experts: {
-            architecture: { provider: 'gw', model: 'model-a' },
-            technical: { provider: 'gw', model: 'model-b' },
-            feasibility: { provider: 'gw', model: 'model-c' },
-          },
-        },
-      },
-    }));
-    return configPath;
+    return writeDelphiConfig(configPath);
   }
 
   function writeGlobalConfig() {
@@ -391,20 +335,12 @@ describe('doctor delphi #684 global config fallback', () => {
     return writeConfig(path.join(dir, '.delphi-config.json'));
   }
 
-  function captureLogs() {
-    const logs = [];
-    const spy = vi.spyOn(console, 'log').mockImplementation((...args) => logs.push(args.join(' ')));
-    return { logs, restore: () => spy.mockRestore() };
-  }
 
   it('AC-721-01: a valid global config with no project copy PASSes instead of failing', async () => {
     const globalPath = writeGlobalConfig();
     const project = path.join(tmpHome, 'a-project-with-no-config');
     ensureDir(project);
-    const { logs, restore } = captureLogs();
-    const { doctorDelphi } = require('../doctor');
-    await doctorDelphi({ projectDir: project, globalConfigPath: globalPath, npmLatest: null });
-    restore();
+    const { logs } = await runDoctorDelphi({ projectDir: project, globalConfigPath: globalPath, npmLatest: null });
     const cfgLine = logs.find((l) => l.includes('Delphi config'));
     expect(cfgLine).toBeDefined();
     expect(cfgLine).not.toMatch(/FAIL/);
@@ -414,14 +350,11 @@ describe('doctor delphi #684 global config fallback', () => {
   it('AC-721-02: no config in either scope still FAILs (fallback must not mask a broken install)', async () => {
     const project = path.join(tmpHome, 'bare-project');
     ensureDir(project);
-    const { logs, restore } = captureLogs();
-    const { doctorDelphi } = require('../doctor');
-    const code = await doctorDelphi({
+    const { code, logs } = await runDoctorDelphi({
       projectDir: project,
       globalConfigPath: path.join(tmpHome, 'no-such-global.json'),
       npmLatest: null,
     });
-    restore();
     expect(code).toBe(1);
     // The rendered line carries a ✗ marker, not the literal word FAIL.
     const cfgLine = logs.find((l) => l.includes('Delphi config (.delphi-config.json)'));
@@ -435,10 +368,7 @@ describe('doctor delphi #684 global config fallback', () => {
     const project = path.join(tmpHome, 'project-with-own-config');
     ensureDir(project);
     const localPath = writeConfig(path.join(project, '.delphi-config.json'));
-    const { logs, restore } = captureLogs();
-    const { doctorDelphi } = require('../doctor');
-    await doctorDelphi({ projectDir: project, globalConfigPath: globalPath, npmLatest: null });
-    restore();
+    const { logs } = await runDoctorDelphi({ projectDir: project, globalConfigPath: globalPath, npmLatest: null });
     const cfgLine = logs.find((l) => l.includes('Delphi config'));
     expect(cfgLine).toBeDefined();
     expect(cfgLine).toContain(localPath);
@@ -502,11 +432,6 @@ describe('doctor delphi #725 multi-platform skill parity', () => {
     }
   }
 
-  function captureResults() {
-    const lines = [];
-    const spy = vi.spyOn(console, 'log').mockImplementation((...args) => lines.push(args.join(' ')));
-    return { lines, spy };
-  }
 
   /**
    * @test REQ-725 Multi-platform skill parity
@@ -524,10 +449,7 @@ describe('doctor delphi #725 multi-platform skill parity', () => {
     ensureDir(path.join(tmpHome, '.config', 'xp-gate'));
     writeText(path.join(tmpHome, '.config', 'xp-gate', 'xp-gate.json'), JSON.stringify({ installedSkills: {} }));
 
-    const { doctorDelphi } = require('../doctor');
-    const { lines, spy } = captureResults();
-    await doctorDelphi({ skipLatestProbe: true });
-    spy.mockRestore();
+    const { logs: lines } = await runDoctorDelphi({ skipLatestProbe: true });
 
     const parity = lines.filter((l) => /parity/i.test(l)).join('\n');
     expect(parity, 'a stale second-platform copy must be reported').toMatch(/✗/);
@@ -546,10 +468,7 @@ describe('doctor delphi #725 multi-platform skill parity', () => {
     ensureDir(path.join(tmpHome, '.config', 'xp-gate'));
     writeText(path.join(tmpHome, '.config', 'xp-gate', 'xp-gate.json'), JSON.stringify({ installedSkills: {} }));
 
-    const { doctorDelphi } = require('../doctor');
-    const { lines, spy } = captureResults();
-    await doctorDelphi({ skipLatestProbe: true });
-    spy.mockRestore();
+    const { logs: lines } = await runDoctorDelphi({ skipLatestProbe: true });
 
     const parity = lines.filter((l) => /parity/i.test(l)).join('\n');
     expect(parity).toMatch(/✓/);
@@ -571,10 +490,7 @@ describe('doctor delphi #725 multi-platform skill parity', () => {
     ensureDir(path.join(tmpHome, '.config', 'xp-gate'));
     writeText(path.join(tmpHome, '.config', 'xp-gate', 'xp-gate.json'), JSON.stringify({ installedSkills: {} }));
 
-    const { doctorDelphi } = require('../doctor');
-    const { lines, spy } = captureResults();
-    await doctorDelphi({ skipLatestProbe: true });
-    spy.mockRestore();
+    const { logs: lines } = await runDoctorDelphi({ skipLatestProbe: true });
 
     const parity = lines.filter((l) => /parity/i.test(l)).join('\n');
     expect(parity, 'a stale dsh copy must be reported').toMatch(/✗/);
@@ -595,10 +511,7 @@ describe('doctor delphi #725 multi-platform skill parity', () => {
     ensureDir(path.join(tmpHome, '.config', 'xp-gate'));
     writeText(path.join(tmpHome, '.config', 'xp-gate', 'xp-gate.json'), JSON.stringify({ installedSkills: {} }));
 
-    const { doctorDelphi } = require('../doctor');
-    const { lines, spy } = captureResults();
-    await doctorDelphi({ skipLatestProbe: true });
-    spy.mockRestore();
+    const { logs: lines } = await runDoctorDelphi({ skipLatestProbe: true });
 
     const parity = lines.filter((l) => /parity/i.test(l)).join('\n');
     expect(parity, 'a deployed dsh copy must be found and verified').toMatch(/✓/);
