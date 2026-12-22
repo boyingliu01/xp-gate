@@ -2,6 +2,14 @@ import path from 'node:path';
 import { checkSpawnResult } from './spawn-result.mjs';
 import { spawnSync } from 'node:child_process';
 import { isFile, stripNul } from './util.mjs';
+/** Spawn budgets (ms) and buffer caps (bytes) — named so callers can reason about them. */
+const DEFAULT_TIMEOUT_MS = 120000;
+const NPM_TIMEOUT_MS = 180000;
+const WIN_PROBE_TIMEOUT_MS = 15000;
+const MAX_BUFFER_BYTES = 32 * 1024 * 1024;
+const PROBE_MAX_BUFFER_BYTES = 8 * 1024 * 1024;
+const SHELL_CMD_NOT_FOUND_STATUS = 127; // POSIX sh: 127 = command not found
+
 import {
   comspecOf,
   isWindowsShim,
@@ -100,13 +108,13 @@ function spawnOpts(opts, defaultTimeout) {
     timeout: opts.timeout ?? defaultTimeout,
     stdio: opts.stdio,
     encoding: opts.stdio ? undefined : 'utf8',
-    maxBuffer: 32 * 1024 * 1024,
+    maxBuffer: MAX_BUFFER_BYTES,
     env: opts.env ?? envWithPath(),
   };
 }
 
 export function run(cmd, args, opts = {}) {
-  const spawnOptions = spawnOpts(opts, 120000);
+  const spawnOptions = spawnOpts(opts, DEFAULT_TIMEOUT_MS);
   let result;
   try { result = spawnSync(cmd, args, spawnOptions); }
   catch (err) { throw new Error(`cannot spawn ${cmd}: ${err instanceof Error ? err.message : String(err)}`, { cause: err }); }
@@ -125,9 +133,9 @@ export function probe(cmdPath, args, opts = {}) {
   try {
     result = spawnSync(comspecOf(env), ['/d', '/s', '/c', `"${line}"`], {
       windowsVerbatimArguments: true,
-      timeout: opts.timeout ?? 15000,
+      timeout: opts.timeout ?? WIN_PROBE_TIMEOUT_MS,
       encoding: 'utf8',
-      maxBuffer: 8 * 1024 * 1024,
+      maxBuffer: PROBE_MAX_BUFFER_BYTES,
       env,
     });
   } catch (err) { throw new Error(`cannot probe ${cmdPath}: ${err instanceof Error ? err.message : String(err)}`, { cause: err }); }
@@ -176,9 +184,9 @@ export function npmCli() {
 export function runNpm(args, opts = {}) {
   const cli = npmCli();
   if (!cli) {
-    return { status: 127, stdout: '', stderr: 'npm-cli.js not found next to node' };
+    return { status: SHELL_CMD_NOT_FOUND_STATUS, stdout: '', stderr: 'npm-cli.js not found next to node' };
   }
-  const spawnOptions = spawnOpts(opts, 180000);
+  const spawnOptions = spawnOpts(opts, NPM_TIMEOUT_MS);
   let result;
   try { result = spawnSync(process.execPath, [cli, ...args], spawnOptions); }
   catch (err) { throw new Error(`cannot run npm: ${err instanceof Error ? err.message : String(err)}`, { cause: err }); }

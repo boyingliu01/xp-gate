@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { HOME, packageDir, runNpm, gitConfig, xpJson } from './proc.mjs';
+import { HOME, packageDir, runNpm, xpJson } from './proc.mjs';
 import { discoverSkillRoots, nativeDelphiAgents } from './agents.mjs';
 import { bundledSkills } from './skills.mjs';
 import { isFile, readJson, stamp, writeJson } from './util.mjs';

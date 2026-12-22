@@ -1,6 +1,5 @@
 import path from 'node:path';
 import { HOME } from './proc.mjs';
-import { isDir } from './util.mjs';
 
 /**
  * Turning a skills directory into a human label, and back into the agent's home.
