@@ -15,6 +15,28 @@ async function writeFixture(file: string, content: string): Promise<void> {
 }
 
 
+const TSCONFIG = JSON.stringify({
+  compilerOptions: {
+    target: 'ES2020',
+    module: 'commonjs',
+    strict: true,
+    noEmit: true,
+  },
+  include: ['*.ts'],
+});
+
+/** Remove a fixture dir, retrying while a child process may still hold a handle. */
+async function removeFixtureDir(dir: string): Promise<void> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      await fs.rm(dir, { recursive: true, force: true });
+      break;
+    } catch {
+      if (attempt < 4) await new Promise(r => setTimeout(r, 500 * (attempt + 1)));
+    }
+  }
+}
+
 // Increase test timeout for subprocess calls (tsc, npm pack)
 vi.setConfig({ testTimeout: 30000 });
 
@@ -127,14 +149,7 @@ describe('runTscCheck', () => {
 
   afterEach(async () => {
     // Windows may hold a file lock from tsc subprocess; retry with backoff
-    for (let attempt = 0; attempt < 5; attempt++) {
-      try {
-        await fs.rm(tmpDir, { recursive: true, force: true });
-        break;
-      } catch {
-        if (attempt < 4) await new Promise(r => setTimeout(r, 500 * (attempt + 1)));
-      }
-    }
+    await removeFixtureDir(tmpDir);
   });
 
   it('returns skip when no tsconfig.json exists', async () => {
@@ -176,15 +191,7 @@ describe('runTscCheck', () => {
 
   it('returns pass when tsc exits 0', async () => {
     // Create a minimal valid TypeScript project
-    await writeFixture(path.join(tmpDir, 'tsconfig.json'), JSON.stringify({
-        compilerOptions: {
-          target: 'ES2020',
-          module: 'commonjs',
-          strict: true,
-          noEmit: true,
-        },
-        include: ['*.ts'],
-      }));
+    await writeFixture(path.join(tmpDir, 'tsconfig.json'), TSCONFIG);
 
     await writeFixture(path.join(tmpDir, 'valid.ts'), 'const x: number = 42;\nconsole.log(x);\n');
 
@@ -195,15 +202,7 @@ describe('runTscCheck', () => {
 
   it('returns fail when tsc exits non-zero', async () => {
     // Create a TypeScript project with type errors
-    await writeFixture(path.join(tmpDir, 'tsconfig.json'), JSON.stringify({
-        compilerOptions: {
-          target: 'ES2020',
-          module: 'commonjs',
-          strict: true,
-          noEmit: true,
-        },
-        include: ['*.ts'],
-      }));
+    await writeFixture(path.join(tmpDir, 'tsconfig.json'), TSCONFIG);
 
     await writeFixture(path.join(tmpDir, 'invalid.ts'), 'const x: number = "string";\n');
 
@@ -215,15 +214,7 @@ describe('runTscCheck', () => {
 
   it('returns skip when tsc times out', async () => {
     // Create a large TypeScript project that will timeout
-    await writeFixture(path.join(tmpDir, 'tsconfig.json'), JSON.stringify({
-        compilerOptions: {
-          target: 'ES2020',
-          module: 'commonjs',
-          strict: true,
-          noEmit: true,
-        },
-        include: ['*.ts'],
-      }));
+    await writeFixture(path.join(tmpDir, 'tsconfig.json'), TSCONFIG);
 
     // Create many files to slow down tsc
     for (let i = 0; i < 100; i++) {
@@ -255,14 +246,7 @@ describe('runPackCheck', () => {
   });
 
   afterEach(async () => {
-    for (let attempt = 0; attempt < 5; attempt++) {
-      try {
-        await fs.rm(tmpDir, { recursive: true, force: true });
-        break;
-      } catch {
-        if (attempt < 4) await new Promise(r => setTimeout(r, 500 * (attempt + 1)));
-      }
-    }
+    await removeFixtureDir(tmpDir);
   });
 
   it('returns skip when no package.json exists', async () => {

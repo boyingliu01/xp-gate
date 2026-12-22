@@ -10,6 +10,7 @@ import { spawn, spawnSync, type ChildProcess } from 'child_process';
 import { writeFileSync, mkdirSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import type { RunMutationOptions } from '../runners/types';
 
 /** Create a fixture directory, naming the path when it fails. */
 function ensureDir(dir: string): void {
@@ -71,6 +72,43 @@ function makeChildDouble(): {
   };
 }
 
+/** A child double that fires its event(s) automatically after `delay` ms. */
+function makeAutoChild(options: {
+  closeCode?: number | null;
+  error?: Error;
+  stderr?: string;
+  delay?: number;
+}): ChildProcess {
+  const { closeCode, error, stderr, delay = 10 } = options;
+  let stderrCb: ((d: Buffer) => void) | null = null;
+  const child = {
+    stdout: { on: vi.fn() },
+    stderr: { on: vi.fn((_event: string, cb: (d: Buffer) => void) => { stderrCb = cb; }) },
+    on: vi.fn((event: string, cb: (arg: never) => void) => {
+      if (event === 'error' && error) setTimeout(() => cb(error as never), delay);
+      if (event === 'close' && closeCode !== undefined) {
+        setTimeout(() => {
+          if (stderr && stderrCb) stderrCb(Buffer.from(stderr));
+          cb(closeCode as never);
+        }, delay);
+      }
+    }),
+    kill: vi.fn(),
+    killed: false,
+  };
+  return child as unknown as ChildProcess;
+}
+
+/** Queue a spawnSync result for the npx stryker --version probe. */
+function mockSpawnSyncStatus(status: number): void {
+  vi.mocked(spawnSync).mockReturnValue({
+    status,
+    output: [],
+    pid: 0,
+    signal: null,
+  } as unknown as ReturnType<typeof spawnSync>);
+}
+
 /** Let the shared spawn helper install its listeners before a test fires them. */
 async function untilClose(): Promise<void> {
   await new Promise((r) => setImmediate(r));
@@ -103,6 +141,17 @@ describe('StrykerRunner', () => {
     StrykerRunner = (await import('../runners/stryker-runner')).StrykerRunner;
   });
 
+  /** Run StrykerRunner with the standard options (src/a.ts, 60 s, tmpDir). */
+  function runStryker(overrides: Partial<RunMutationOptions> = {}) {
+    const runner = new StrykerRunner();
+    return runner.run({
+      files: ['src/a.ts'],
+      timeoutMs: 60000,
+      cwd: tmpDir,
+      ...overrides,
+    });
+  }
+
   // ── name and extensions ──────────────────────────────────────────────────────
 
   describe('name and extensions', () => {
@@ -124,12 +173,7 @@ describe('StrykerRunner', () => {
 
   describe('isAvailable', () => {
     it('should return true when npx stryker is available (exit 0)', async () => {
-      vi.mocked(spawnSync).mockReturnValue({
-        status: 0,
-        output: [],
-        pid: 0,
-        signal: null,
-      } as unknown as ReturnType<typeof spawnSync>);
+      mockSpawnSyncStatus(0);
 
       const runner = new StrykerRunner();
       const result = await runner.isAvailable();
@@ -142,12 +186,7 @@ describe('StrykerRunner', () => {
     });
 
     it('should return false when npx stryker is not installed (non-zero exit)', async () => {
-      vi.mocked(spawnSync).mockReturnValue({
-        status: 1,
-        output: [],
-        pid: 0,
-        signal: null,
-      } as unknown as ReturnType<typeof spawnSync>);
+      mockSpawnSyncStatus(1);
 
       const runner = new StrykerRunner();
       const result = await runner.isAvailable();
@@ -174,12 +213,7 @@ describe('StrykerRunner', () => {
 
       writeStrykerFixtures(tmpDir, { score: 75, mutants: 40, killed: 30, survived: 10 });
 
-      const runner = new StrykerRunner();
-      const promise = runner.run({
-        files: ['src/a.ts', 'src/b.tsx'],
-        timeoutMs: 60000,
-        cwd: tmpDir,
-      });
+      const promise = runStryker({ files: ['src/a.ts', 'src/b.tsx'] });
 
       await untilClose();
       fireClose!(0);
@@ -220,12 +254,7 @@ describe('StrykerRunner', () => {
       const { child: mockChild, fireClose } = makeChildDouble();
       vi.mocked(spawn).mockReturnValue(mockChild);
 
-      const runner = new StrykerRunner();
-      const promise = runner.run({
-        files: ['src/a.ts'],
-        timeoutMs: 60000,
-        cwd: tmpDir,
-      });
+      const promise = runStryker();
 
       fireClose!(0);
       await promise;
@@ -238,46 +267,18 @@ describe('StrykerRunner', () => {
     });
 
     it('should return timedOut=true when child is killed (close code null)', async () => {
-      const mockChild = {
-        stdout: { on: vi.fn() },
-        stderr: { on: vi.fn() },
-        on: vi.fn((event: string, cb: (code: number | null) => void) => {
-          if (event === 'close') setTimeout(() => cb(null), 10);
-        }),
-        kill: vi.fn(),
-        killed: false,
-      };
-      vi.mocked(spawn).mockReturnValue(mockChild as unknown as ChildProcess);
+      vi.mocked(spawn).mockReturnValue(makeAutoChild({ closeCode: null }));
 
-      const runner = new StrykerRunner();
-      const result = await runner.run({
-        files: ['src/a.ts'],
-        timeoutMs: 100,
-        cwd: tmpDir,
-      });
+      const result = await runStryker({ timeoutMs: 100 });
 
       expect(result.timedOut).toBe(true);
       expect(result.report).toBeNull();
     });
 
     it('should return error when spawn fails (error event)', async () => {
-      const mockChild = {
-        stdout: { on: vi.fn() },
-        stderr: { on: vi.fn() },
-        on: vi.fn((event: string, cb: (err: Error) => void) => {
-          if (event === 'error') setTimeout(() => cb(new Error('spawn ENOENT')), 10);
-        }),
-        kill: vi.fn(),
-        killed: false,
-      };
-      vi.mocked(spawn).mockReturnValue(mockChild as unknown as ChildProcess);
+      vi.mocked(spawn).mockReturnValue(makeAutoChild({ error: new Error('spawn ENOENT') }));
 
-      const runner = new StrykerRunner();
-      const result = await runner.run({
-        files: ['src/a.ts'],
-        timeoutMs: 60000,
-        cwd: tmpDir,
-      });
+      const result = await runStryker();
 
       expect(result.report).toBeNull();
       expect(result.timedOut).toBe(false);
@@ -285,26 +286,7 @@ describe('StrykerRunner', () => {
     });
 
     it('should include stderr as error on non-zero exit code', async () => {
-      let stderrCb: ((d: Buffer) => void) | null = null;
-      const mockChild = {
-        stdout: { on: vi.fn() },
-        stderr: {
-          on: vi.fn((_event: string, cb: (d: Buffer) => void) => {
-            stderrCb = cb;
-          }),
-        },
-        on: vi.fn((event: string, cb: (code: number) => void) => {
-          if (event === 'close') {
-            setTimeout(() => {
-              if (stderrCb) stderrCb(Buffer.from('mutation score below threshold'));
-              cb(1);
-            }, 10);
-          }
-        }),
-        kill: vi.fn(),
-        killed: false,
-      };
-      vi.mocked(spawn).mockReturnValue(mockChild as unknown as ChildProcess);
+      vi.mocked(spawn).mockReturnValue(makeAutoChild({ closeCode: 1, stderr: 'mutation score below threshold' }));
 
       writeFixture(join(tmpDir, '.stryker-report.json'), JSON.stringify({
         mutationScore: 40,
@@ -313,12 +295,7 @@ describe('StrykerRunner', () => {
         nrOfSurvivedMutants: 30,
       }));
 
-      const runner = new StrykerRunner();
-      const result = await runner.run({
-        files: ['src/a.ts'],
-        timeoutMs: 60000,
-        cwd: tmpDir,
-      });
+      const result = await runStryker();
 
       expect(result.timedOut).toBe(false);
       expect(result.report).not.toBeNull();
@@ -327,23 +304,9 @@ describe('StrykerRunner', () => {
     });
 
     it('should return null report when .stryker-report.json does not exist', async () => {
-      const mockChild = {
-        stdout: { on: vi.fn() },
-        stderr: { on: vi.fn() },
-        on: vi.fn((event: string, cb: (code: number) => void) => {
-          if (event === 'close') setTimeout(() => cb(0), 10);
-        }),
-        kill: vi.fn(),
-        killed: false,
-      };
-      vi.mocked(spawn).mockReturnValue(mockChild as unknown as ChildProcess);
+      vi.mocked(spawn).mockReturnValue(makeAutoChild({ closeCode: 0 }));
 
-      const runner = new StrykerRunner();
-      const result = await runner.run({
-        files: ['src/a.ts'],
-        timeoutMs: 60000,
-        cwd: tmpDir,
-      });
+      const result = await runStryker();
 
       expect(result.report).toBeNull();
       expect(result.timedOut).toBe(false);
@@ -364,12 +327,7 @@ describe('StrykerRunner', () => {
         nrOfSurvivedMutants: 12,
       }));
 
-      const runner = new StrykerRunner();
-      const promise = runner.run({
-        files: ['src/a.ts'],
-        timeoutMs: 60000,
-        cwd: tmpDir,
-      });
+      const promise = runStryker();
 
       await untilClose();
       fireClose!(0);
@@ -388,12 +346,7 @@ describe('StrykerRunner', () => {
 
       writeFixture(join(tmpDir, '.stryker-report.json'), 'not valid json {{{');
 
-      const runner = new StrykerRunner();
-      const promise = runner.run({
-        files: ['src/a.ts'],
-        timeoutMs: 60000,
-        cwd: tmpDir,
-      });
+      const promise = runStryker();
 
       await untilClose();
       fireClose!(0);
@@ -410,12 +363,7 @@ describe('StrykerRunner', () => {
         someOtherField: 'value',
       }));
 
-      const runner = new StrykerRunner();
-      const promise = runner.run({
-        files: ['src/a.ts'],
-        timeoutMs: 60000,
-        cwd: tmpDir,
-      });
+      const promise = runStryker();
 
       await untilClose();
       fireClose!(0);
@@ -455,12 +403,7 @@ describe('StrykerRunner', () => {
         },
       }));
 
-      const runner = new StrykerRunner();
-      const promise = runner.run({
-        files: ['src/a.ts', 'src/b.tsx'],
-        timeoutMs: 60000,
-        cwd: tmpDir,
-      });
+      const promise = runStryker({ files: ['src/a.ts', 'src/b.tsx'] });
 
       await untilClose();
       fireClose!(0);
@@ -514,8 +457,7 @@ describe('StrykerRunner', () => {
       } catch (err) {
         throw new Error(`fixture failed: ${err instanceof Error ? err.message : String(err)}`);
       }
-      const runner = new StrykerRunner();
-      const promise = runner.run({ files: ['src/a.ts'], timeoutMs: 60000, cwd: tmpDir });
+      const promise = runStryker();
       await untilClose();
       fireClose!(0);
       return promise;
@@ -589,8 +531,7 @@ describe('StrykerRunner', () => {
       const files = ['src/a.ts', 'src/b.tsx', 'src/c.ts']
       writeFixture(join(tmpDir, '.stryker-report.json'), JSON.stringify(reportCovering(files)))
 
-      const runner = new StrykerRunner()
-      const promise = runner.run({ files, timeoutMs: 60000, cwd: tmpDir })
+      const promise = runStryker({ files })
       await untilClose()
       fireClose!(0)
       await promise
@@ -609,8 +550,7 @@ describe('StrykerRunner', () => {
       writeFixture(join(tmpDir, 'stryker.prepush.conf.json'), '{}')
       writeFixture(join(tmpDir, '.stryker-report.json'), JSON.stringify(reportCovering(['src/a.ts'])))
 
-      const runner = new StrykerRunner()
-      const promise = runner.run({ files: ['src/a.ts'], timeoutMs: 60000, cwd: tmpDir })
+      const promise = runStryker()
       await untilClose()
       fireClose!(0)
       await promise
@@ -645,8 +585,7 @@ describe('StrykerRunner', () => {
         throw new Error(`could not write stryker fixtures: ${err instanceof Error ? err.message : String(err)}`);
       }
 
-      const runner = new StrykerRunner();
-      const promise = runner.run({ files: ['src/a.ts', 'src/b.ts'], timeoutMs: 60000, cwd: tmpDir });
+      const promise = runStryker({ files: ['src/a.ts', 'src/b.ts'] });
       await untilClose();
       fireClose!(0);
       const result = await promise;

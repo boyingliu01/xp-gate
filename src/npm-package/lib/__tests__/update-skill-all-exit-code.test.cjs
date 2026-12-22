@@ -33,18 +33,16 @@ const { test } = require('node:test');
  * A return value rather than a throw, because that is the shape the defect hides
  * behind: a stub that threw would exercise the `catch` and prove nothing.
  */
-function withRefusingInstall() {
+/** Stub `install-skill.js` with the given exports and load update-skill fresh. */
+function withInstallStub(installExports) {
   const installPath = require.resolve('../install-skill.js');
   const updatePath = require.resolve('../update-skill.js');
   const original = require.cache[installPath];
-
   require.cache[installPath] = {
     id: installPath,
     filename: installPath,
     loaded: true,
-    exports: {
-      installSkill: async () => 1,
-    },
+    exports: installExports,
   };
   delete require.cache[updatePath];
   return {
@@ -57,24 +55,17 @@ function withRefusingInstall() {
   };
 }
 
+function withRefusingInstall() {
+  return withInstallStub({ installSkill: async () => 1 });
+}
+
 /** Run `fn` with `installSkill` stubbed to return `code`, restoring afterwards. */
 async function withInstallReturning(code, fn) {
-  const installPath = require.resolve('../install-skill.js');
-  const updatePath = require.resolve('../update-skill.js');
-  const original = require.cache[installPath];
-  require.cache[installPath] = {
-    id: installPath,
-    filename: installPath,
-    loaded: true,
-    exports: { installSkill: async () => code },
-  };
-  delete require.cache[updatePath];
+  const { mod, restore } = withInstallStub({ installSkill: async () => code });
   try {
-    return await fn(require(updatePath));
+    return await fn(mod);
   } finally {
-    if (original) require.cache[installPath] = original;
-    else delete require.cache[installPath];
-    delete require.cache[updatePath];
+    restore();
   }
 }
 
