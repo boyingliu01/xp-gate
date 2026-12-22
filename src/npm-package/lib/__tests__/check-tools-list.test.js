@@ -21,6 +21,13 @@ const path = require('path');
 const { handleCheckTools } = require('../language-tools.js');
 const { capture, auditRow: row, tmpProject, writeFixture } = require('./tool-audit-fixtures.js');
 
+/** Run check-tools with `--json --flat` against the injected audit rows. */
+function checkJson(rows, dir) {
+  return capture(() =>
+    handleCheckTools(['--json', '--flat'], { projectRoot: dir, audit: () => rows, languages: [] }),
+  );
+}
+
 describe('check-tools: the list itself', () => {
   /**
    * @test REQ-TOOLS-010
@@ -57,9 +64,7 @@ describe('check-tools: the list itself', () => {
         optional: true,
       }),
     ];
-    const { out } = await capture(() =>
-      handleCheckTools(['--json', '--flat'], { projectRoot: dir, audit: () => rows, languages: [] }),
-    );
+    const { out } = await checkJson(rows, dir);
     const t = JSON.parse(out).tools.find((x) => x.name === 'psscriptanalyzer');
     expect(t.status).toBe('missing');
     expect(t.reason).toMatch(/no output/i);
@@ -79,9 +84,7 @@ describe('check-tools: the list itself', () => {
         distinctRealPaths: ['/home/u/.local/bin/hadolint', '/home/u/.npm-global/bin/hadolint'],
       }),
     ];
-    const { out } = await capture(() =>
-      handleCheckTools(['--json', '--flat'], { projectRoot: dir, audit: () => rows, languages: [] }),
-    );
+    const { out } = await checkJson(rows, dir);
     const t = JSON.parse(out).tools.find((x) => x.name === 'hadolint');
     expect(t.duplicated).toBe(true);
     expect(t.paths).toHaveLength(2);
@@ -101,9 +104,7 @@ describe('check-tools: the list itself', () => {
       row('gone1', { available: false, currency: 'missing', installedVersion: null }),
       row('unk1', { currency: 'unknown', outdated: null, latestVersion: null }),
     ];
-    const { out } = await capture(() =>
-      handleCheckTools(['--json', '--flat'], { projectRoot: dir, audit: () => rows, languages: [] }),
-    );
+    const { out } = await checkJson(rows, dir);
     const s = JSON.parse(out).summary;
     expect(s.missing).toBe(1);
     expect(s.duplicated).toBe(1);
@@ -146,9 +147,7 @@ describe('check-tools: the list itself', () => {
   it('does not fail the command for a missing OPTIONAL tool, but still lists it', async () => {
     const dir = tmpProject();
     const rows = [row('terraform', { available: false, currency: 'missing', installedVersion: null, optional: true })];
-    const { code, out } = await capture(() =>
-      handleCheckTools(['--json', '--flat'], { projectRoot: dir, audit: () => rows, languages: [] }),
-    );
+    const { code, out } = await checkJson(rows, dir);
     expect(code).toBe(0);
     expect(JSON.parse(out).tools).toHaveLength(1);
   });

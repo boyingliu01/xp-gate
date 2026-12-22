@@ -512,6 +512,21 @@ describe('runGateM3 — end-to-end gate runner', () => {
     removeTree(tmpDir);
   });
 
+  /** Write a payment integration test fixture and return its absolute path. */
+  function writePaymentTest(bodyLines: string[]): string {
+    const testFile = join(tmpDir, 'src', '__tests__', 'payment.integration.test.ts');
+    writeFixture(testFile, [
+      "import Stripe from 'stripe';",
+      '',
+      "describe('payment', () => {",
+      "  it('should create charge', async () => {",
+      ...bodyLines,
+      '  });',
+      '});',
+    ].join('\n'));
+    return testFile;
+  }
+
   it('returns skip when no test files changed', async () => {
     const result = await runGateM3(['src/services/user.ts', 'src/utils/email.ts'], tmpDir);
     expect(result.status).toBe('skip');
@@ -520,18 +535,11 @@ describe('runGateM3 — end-to-end gate runner', () => {
   });
 
   it('detects mock violations for integration test with unmocked external deps', async () => {
-    const testFile = join(tmpDir, 'src/__tests__/payment.integration.test.ts');
-    writeFixture(testFile, [
-      "import Stripe from 'stripe';",
-      '',
-      "describe('payment', () => {",
-      "  it('should create charge', async () => {",
+    const testFile = writePaymentTest([
       "    const stripe = new Stripe('sk_test');",
       '    const charge = await stripe.charges.create({ amount: 1000 });',
       '    expect(charge.id).toBeDefined();',
-      '  });',
-      '});',
-    ].join('\n'));
+    ]);
 
     const result = await runGateM3([testFile], tmpDir);
 
@@ -598,17 +606,10 @@ describe('runGateM3 — end-to-end gate runner', () => {
 
   it('handles multiple test files of mixed layers', async () => {
     // Integration test with unmocked external; uses vitest globals
-    const intTest = join(tmpDir, 'src/__tests__/payment.integration.test.ts');
-    writeFixture(intTest, [
-      "import Stripe from 'stripe';",
-      '',
-      "describe('payment', () => {",
-      "  it('should create charge', async () => {",
+    const intTest = writePaymentTest([
       "    const stripe = new Stripe('sk_test');",
       '    await stripe.charges.create({ amount: 1000 });',
-      '  });',
-      '});',
-    ].join('\n'));
+    ]);
 
     // Unit test with mock on internal — allowed under lenient policy
     // Uses vitest globals, no explicit vitest import
@@ -643,17 +644,10 @@ describe('runGateM3 — end-to-end gate runner', () => {
     const errorConfig = join(tmpDir, '.mockpolicyrc');
     writeFixture(errorConfig, JSON.stringify({ severity: 'error' }));
 
-    const testFile = join(tmpDir, 'src/__tests__/payment.integration.test.ts');
-    writeFixture(testFile, [
-      "import Stripe from 'stripe';",
-      '',
-      "describe('payment', () => {",
-      "  it('should create charge', async () => {",
+    const testFile = writePaymentTest([
       "    const stripe = new Stripe('sk_test');",
       '    await stripe.charges.create({ amount: 1000 });',
-      '  });',
-      '});',
-    ].join('\n'));
+    ]);
 
     const result = await runGateM3([testFile], tmpDir);
 

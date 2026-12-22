@@ -21,6 +21,31 @@ const SYNC_BUDGET_MS = 120000;
 
 const { checkDocsDrift, checkAdapterDrift } = require('../sync-package-content');
 
+/** Run the sync script and require exit 0, printing its output on failure. */
+function runSyncExpectOk(worktreePath) {
+  const result = runSyncScript(worktreePath);
+  if (result.status !== 0) {
+    console.error('sync stderr:', result.stderr?.toString() || '(empty)');
+    console.error('sync stdout:', result.stdout?.toString() || '(empty)');
+  }
+  expect(result.status).toBe(0, 'sync script should exit with status 0');
+  return result;
+}
+
+/** Run the sync script in `worktreePath` and return the spawnSync result. */
+function runSyncScript(worktreePath) {
+  const syncScript = path.join(worktreePath, 'src', 'npm-package', 'scripts', 'sync-package-content.js');
+  try {
+    return spawnSync(process.execPath, [syncScript], {
+      cwd: worktreePath,
+      stdio: 'pipe',
+      timeout: SYNC_BUDGET_MS,
+    });
+  } catch (err) {
+    throw new Error(`cannot run the sync script in ${worktreePath}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
 function createTempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'drift-test-'));
 }
@@ -410,7 +435,6 @@ describe('syncHooks', () => {
   const PKG_ROOT = path.join(WORKTREE_PATH, 'src', 'npm-package');
   const HOOKS_DIR = path.join(PKG_ROOT, 'hooks');
   const syncScript = path.join(WORKTREE_PATH, 'src', 'npm-package', 'scripts', 'sync-package-content.js');
-  const nodeExe = process.execPath;
 
   /**
    * Lay out just enough of the repo shape inside the temp root for the sync script
@@ -448,11 +472,7 @@ describe('syncHooks', () => {
   // Ensure hooks are re-synced once before tests run; share the result.
   let syncOk = false;
   beforeAll(() => {
-    const result = spawnSync(nodeExe, [syncScript], {
-      cwd: WORKTREE_PATH,
-      stdio: 'pipe',
-      timeout: SYNC_BUDGET_MS,
-    });
+    const result = runSyncScript(WORKTREE_PATH);
     syncOk = result.status === 0;
     if (!syncOk) {
       // Distinguish "ran and failed" from "never got to run": the latter is an
@@ -519,11 +539,7 @@ describe('syncHooks', () => {
     fs.mkdirSync(canonicalCache, { recursive: true });
     fs.writeFileSync(path.join(canonicalCache, 'probe.cpython-312.pyc'), 'bytecode');
 
-    const result = spawnSync(nodeExe, [syncScript], {
-      cwd: WORKTREE_PATH,
-      stdio: 'pipe',
-      timeout: SYNC_BUDGET_MS,
-    });
+    const result = runSyncScript(WORKTREE_PATH);
 
     expect(result.status, 'sync script must exit 0').toBe(0);
     expect(
@@ -537,11 +553,7 @@ describe('syncHooks', () => {
     fs.mkdirSync(path.dirname(staleFile), { recursive: true });
     fs.writeFileSync(staleFile, 'stale');
 
-    const result = spawnSync(nodeExe, [syncScript], {
-      cwd: WORKTREE_PATH,
-      stdio: 'pipe',
-      timeout: SYNC_BUDGET_MS,
-    });
+    const result = runSyncScript(WORKTREE_PATH);
 
     expect(result.status).toBe(0, 'sync script must exit 0');
     expect(fs.existsSync(staleFile), 'stale generated hook library must be removed').toBe(false);
@@ -705,30 +717,12 @@ describe('sync-package-content subprocess invocation', () => {
    * read from src/npm-package/adapters/ while sync tests temporarily delete it.
    */
   afterAll(() => {
-    const syncScript = path.join(WORKTREE_PATH, 'src', 'npm-package', 'scripts', 'sync-package-content.js');
-    spawnSync(process.execPath, [syncScript], {
-      cwd: WORKTREE_PATH,
-      stdio: 'pipe',
-    });
+    runSyncScript(WORKTREE_PATH);
   });
 
   it('sync-package-content.js copies skills from repo to package', () => {
-    const syncScript = path.join(WORKTREE_PATH, 'src', 'npm-package', 'scripts', 'sync-package-content.js');
-    const nodeExe = process.execPath;
-
     // Run sync as subprocess (overwrites existing files — no need to delete first)
-    const result = spawnSync(nodeExe, [syncScript], {
-      cwd: WORKTREE_PATH,
-      stdio: 'pipe',
-      timeout: SYNC_BUDGET_MS,
-    });
-
-    if (result.status !== 0) {
-      console.error('sync stderr:', result.stderr?.toString() || '(empty)');
-      console.error('sync stdout:', result.stdout?.toString() || '(empty)');
-    }
-
-    expect(result.status).toBe(0, 'sync script should exit with status 0');
+    runSyncExpectOk(WORKTREE_PATH);
 
     // Verify skills were copied from repo to package
     for (const skillName of CORE_SKILLS) {
@@ -749,21 +743,7 @@ describe('sync-package-content subprocess invocation', () => {
   }, 10000);
 
   it('sync-package-content.js copies plugins from repo to package', () => {
-    const syncScript = path.join(WORKTREE_PATH, 'src', 'npm-package', 'scripts', 'sync-package-content.js');
-    const nodeExe = process.execPath;
-
-    const result = spawnSync(nodeExe, [syncScript], {
-      cwd: WORKTREE_PATH,
-      stdio: 'pipe',
-      timeout: SYNC_BUDGET_MS,
-    });
-
-    if (result.status !== 0) {
-      console.error('sync stderr:', result.stderr?.toString() || '(empty)');
-      console.error('sync stdout:', result.stdout?.toString() || '(empty)');
-    }
-
-    expect(result.status).toBe(0, 'sync script should exit with status 0');
+    runSyncExpectOk(WORKTREE_PATH);
 
     // Verify plugin manifests were copied
     const plugins = ['claude-code', 'opencode', 'qoder'];
@@ -777,21 +757,7 @@ describe('sync-package-content subprocess invocation', () => {
   }, 10000);
 
   it('sync-package-content.js copies adapters from githooks to package', () => {
-    const syncScript = path.join(WORKTREE_PATH, 'src', 'npm-package', 'scripts', 'sync-package-content.js');
-    const nodeExe = process.execPath;
-
-    const result = spawnSync(nodeExe, [syncScript], {
-      cwd: WORKTREE_PATH,
-      stdio: 'pipe',
-      timeout: SYNC_BUDGET_MS,
-    });
-
-    if (result.status !== 0) {
-      console.error('sync stderr:', result.stderr?.toString() || '(empty)');
-      console.error('sync stdout:', result.stdout?.toString() || '(empty)');
-    }
-
-    expect(result.status).toBe(0, 'sync script should exit with status 0');
+    runSyncExpectOk(WORKTREE_PATH);
 
     // Verify adapters directory exists and has files
     const adaptersDir = path.join(PKG_ROOT, 'adapters');
@@ -803,27 +769,13 @@ describe('sync-package-content subprocess invocation', () => {
   }, 10000);
 
   it('sync-package-content.js runs without modifying package.json dependencies (zero-install)', () => {
-    const syncScript = path.join(WORKTREE_PATH, 'src', 'npm-package', 'scripts', 'sync-package-content.js');
-    const nodeExe = process.execPath;
-
     const pkgJsonPath = path.join(PKG_ROOT, 'package.json');
     const pkgJsonBefore = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
 
     // Zero-install: dependencies should be empty (or undefined if key missing)
     expect(Object.keys(pkgJsonBefore.dependencies || {}).length).toBe(0, 'dependencies should be empty');
 
-    const result = spawnSync(nodeExe, [syncScript], {
-      cwd: WORKTREE_PATH,
-      stdio: 'pipe',
-      timeout: SYNC_BUDGET_MS,
-    });
-
-    if (result.status !== 0) {
-      console.error('sync stderr:', result.stderr?.toString() || '(empty)');
-      console.error('sync stdout:', result.stdout?.toString() || '(empty)');
-    }
-
-    expect(result.status).toBe(0, 'sync script should exit with status 0');
+    runSyncExpectOk(WORKTREE_PATH);
 
     // Verify package.json dependencies remained empty
     const pkgJsonAfter = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));

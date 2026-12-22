@@ -51,6 +51,12 @@ describe('next-sprint', () => {
     }
   }
 
+  /** Load next-sprint fresh and return handleNextSprint. */
+  function loadHandleNextSprint() {
+    delete require.cache[require.resolve('../next-sprint')];
+    return require('../next-sprint').handleNextSprint;
+  }
+
   function mockGhCli(issues) {
     const { execSync } = require('child_process');
     vi.spyOn(require('child_process'), 'execSync').mockImplementation((cmd) => {
@@ -163,19 +169,12 @@ describe('next-sprint', () => {
   describe('handleNextSprint', () => {
     it('outputs remaining issues in table format', async () => {
       createState();
-      const { execSync } = require('child_process');
-      vi.spyOn(require('child_process'), 'execSync').mockImplementation((cmd) => {
-        if (cmd.includes('gh issue list')) {
-          return JSON.stringify([
+      mockGhCli([
             { number: 1, title: 'Implement login', labels: [{ name: 'feature' }], createdAt: '2026-06-30T00:00:00Z' },
             { number: 2, title: 'Implement logout', labels: [{ name: 'bug' }], createdAt: '2026-06-30T00:00:00Z' },
             { number: 3, title: 'Implement signup', labels: [{ name: 'enhancement' }], createdAt: '2026-06-30T00:00:00Z' },
-          ]);
-        }
-        return '';
-      });
-      delete require.cache[require.resolve('../next-sprint')];
-      const { handleNextSprint } = require('../next-sprint');
+      ]);
+      const handleNextSprint = loadHandleNextSprint();
       const result = await handleNextSprint(['--dir', tmpDir]);
       expect(result).toBe(0);
       expect(consoleSpy).toHaveBeenCalled();
@@ -186,16 +185,10 @@ describe('next-sprint', () => {
 
     it('outputs JSON when --json flag', async () => {
       createState();
-      vi.spyOn(require('child_process'), 'execSync').mockImplementation((cmd) => {
-        if (cmd.includes('gh issue list')) {
-          return JSON.stringify([
+      mockGhCli([
             { number: 1, title: 'Implement login', labels: [], createdAt: '2026-06-30T00:00:00Z' },
-          ]);
-        }
-        return '';
-      });
-      delete require.cache[require.resolve('../next-sprint')];
-      const { handleNextSprint } = require('../next-sprint');
+      ]);
+      const handleNextSprint = loadHandleNextSprint();
       const result = await handleNextSprint(['--json', '--dir', tmpDir]);
       expect(result).toBe(0);
       const output = consoleSpy.mock.calls.map(c => c[0]).join('\n');
@@ -206,16 +199,10 @@ describe('next-sprint', () => {
 
     it('outputs plan when --plan flag', async () => {
       createState();
-      vi.spyOn(require('child_process'), 'execSync').mockImplementation((cmd) => {
-        if (cmd.includes('gh issue list')) {
-          return JSON.stringify([
+      mockGhCli([
             { number: 5, title: 'Implement password reset', labels: [], createdAt: '2026-06-30T00:00:00Z' },
-          ]);
-        }
-        return '';
-      });
-      delete require.cache[require.resolve('../next-sprint')];
-      const { handleNextSprint } = require('../next-sprint');
+      ]);
+      const handleNextSprint = loadHandleNextSprint();
       const result = await handleNextSprint(['--plan', '--dir', tmpDir]);
       expect(result).toBe(0);
       const output = consoleSpy.mock.calls.map(c => c[0]).join('\n');
@@ -226,8 +213,7 @@ describe('next-sprint', () => {
       vi.spyOn(require('child_process'), 'execSync').mockImplementation(() => {
         throw new Error('gh: command not found');
       });
-      delete require.cache[require.resolve('../next-sprint')];
-      const { handleNextSprint } = require('../next-sprint');
+      const handleNextSprint = loadHandleNextSprint();
       const result = await handleNextSprint(['--dir', tmpDir]);
       expect(result).toBe(1);
     });
