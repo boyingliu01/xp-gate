@@ -21,7 +21,11 @@ const PKG_DIR = path.join(REPO_ROOT, 'src', 'npm-package');
 const PKG_JSON = path.join(PKG_DIR, 'package.json');
 
 function readPkg() {
-  return JSON.parse(fs.readFileSync(PKG_JSON, 'utf8'));
+  try {
+    return JSON.parse(fs.readFileSync(PKG_JSON, 'utf8'));
+  } catch (err) {
+    throw new Error(`cannot read ${PKG_JSON}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 describe('#DSH-018 the npm main package is a valid DSH bundle', () => {

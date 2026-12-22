@@ -72,7 +72,12 @@ function cliGateIds() {
  * rather than a gate.
  */
 function prepushDrivenIds() {
-  const text = fs.readFileSync(PRE_PUSH, 'utf8');
+  let text;
+  try {
+    text = fs.readFileSync(PRE_PUSH, 'utf8');
+  } catch (err) {
+    throw new Error(`cannot read ${PRE_PUSH}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
   const ids = [...text.matchAll(/\{'id': '([A-Z]+)', 'name':/g)].map((m) => m[1]);
   return [...new Set(ids)];
 }

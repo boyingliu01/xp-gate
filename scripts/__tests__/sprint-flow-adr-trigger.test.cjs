@@ -32,7 +32,11 @@ const ADR_DIR = 'docs/adr';
 
 function read(rel) {
   const p = resolve(ROOT, rel);
-  return existsSync(p) ? readFileSync(p, 'utf8') : null;
+  try {
+    return existsSync(p) ? readFileSync(p, 'utf8') : null;
+  } catch (err) {
+    throw new Error(`cannot read ${rel}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 describe('Phase 2 DESIGN treats an ADR as a deliverable, not a suggestion', () => {

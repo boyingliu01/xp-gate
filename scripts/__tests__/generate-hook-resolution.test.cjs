@@ -23,7 +23,11 @@ const GENERATOR = path.join(REPO_ROOT, 'scripts', 'generate-hook-resolution.cjs'
 const JS_SOURCE = path.join(REPO_ROOT, 'src', 'npm-package', 'lib', 'hook-module-resolution.js');
 
 function readTarget() {
-  return fs.existsSync(TARGET) ? fs.readFileSync(TARGET, 'utf8') : '';
+  try {
+    return fs.existsSync(TARGET) ? fs.readFileSync(TARGET, 'utf8') : '';
+  } catch (err) {
+    throw new Error(`cannot read ${TARGET}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 describe('REQ-RESOLVE-003 生成器单一来源', () => {

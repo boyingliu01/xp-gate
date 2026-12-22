@@ -76,8 +76,14 @@ describe('AC-433-01: hook mirror parity (githooks ↔ npm mirrors, byte-level)',
     const mirror = path.join(ROOT, mirrorRel);
     expect(fs.existsSync(canon)).toBe(true);
     expect(fs.existsSync(mirror)).toBe(true);
-    const a = fs.readFileSync(canon);
-    const b = fs.readFileSync(mirror);
+    let a;
+    let b;
+    try {
+      a = fs.readFileSync(canon);
+      b = fs.readFileSync(mirror);
+    } catch (err) {
+      throw new Error(`cannot read ${canonRel}/${mirrorRel}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
     if (!a.equals(b)) {
       return `byte drift: ${canonRel} != ${mirrorRel}`;
     }
