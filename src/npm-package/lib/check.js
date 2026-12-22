@@ -33,6 +33,16 @@ function gateRunnerLib() {
  * shared TypeScript check that gate-1/9/13 consume, coverage is gate 5's
  * coverage half, mutation is gate M).
  */
+/** Windows command-line length ceiling for list arguments. */
+const MAX_COMMAND_LINE_LENGTH = 32767;
+/** Exit codes reported by gate scripts. */
+const GATE_WARN_EXIT_CODE = 3;
+const GATE_FAIL_EXIT_CODE = 1;
+const GATE_ERROR_EXIT_CODE = 2;
+/** Widths of the gate-id and description columns in the gate-list table. */
+const GATE_ID_COL_WIDTH = 4;
+const GATE_DESC_COL_WIDTH = 40;
+
 const CHECK_TO_GATE = {
   // Tool-level checks mapped to the gate that implements them. The explicit
   // table is the contract: resolveScenarioGate falls back to it, not to the
@@ -209,7 +219,7 @@ function setupScenarioStagedEnv(scenario, changedFiles, diffNames) {
   // a whole and warn (FC-02). Set-but-empty means "explicitly no pushed changes"
   // (FC-03), not a fallback to the staged index.
   const stagedList = changedFiles.join('\n');
-  const tooLong = stagedList.length > 32767;
+  const tooLong = stagedList.length > MAX_COMMAND_LINE_LENGTH;
   if (tooLong) {
     delete process.env.XP_STAGED_ACM;
     console.error('[xp-gate check --scenario pre-push] change list exceeds the Windows 32767-char env limit; gate bodies fall back to the staged index (degraded)');
@@ -221,7 +231,7 @@ function setupScenarioStagedEnv(scenario, changedFiles, diffNames) {
   // handoff — never a mix of pushed A/M and staged D in one gate-5 run.
   let anyListTooLong = false;
   for (const letter of ['A', 'D', 'M']) {
-    if (diffNames(letter).join('\n').length > 32767) anyListTooLong = true;
+    if (diffNames(letter).join('\n').length > MAX_COMMAND_LINE_LENGTH) anyListTooLong = true;
   }
   if (tooLong || anyListTooLong) {
     for (const letter of ['A', 'D', 'M']) delete process.env[`XP_GATE_STAGED_${letter}`];
@@ -596,8 +606,8 @@ function gateCodeToResult(checkId, mode, gateId, code, duration) {
   const base = { check: checkId, mode, duration_ms: duration };
   if (code === GATE_NOT_RUN) return { ...base, status: 'not_applicable', errors: 0, warnings: 0, findings: [], detail: 'gate returned NOT_RUN' };
   if (code === 0) return { ...base, status: 'clean', errors: 0, warnings: 0, findings: [], detail: 'gate passed' };
-  if (code === 3) return { ...base, status: 'findings', errors: 0, warnings: 1, findings: [{ file: `.xp-gate/result/${gateId}`, severity: 'warning', message: 'gate reported WARN (exit 3)' }], detail: 'gate warned' };
-  if (code === 1) return { ...base, status: 'findings', errors: 1, warnings: 0, findings: [{ file: `.xp-gate/result/${gateId}`, severity: 'error', message: 'gate reported failure (exit 1)' }], detail: 'gate failed' };
+  if (code === GATE_WARN_EXIT_CODE) return { ...base, status: 'findings', errors: 0, warnings: 1, findings: [{ file: `.xp-gate/result/${gateId}`, severity: 'warning', message: 'gate reported WARN (exit 3)' }], detail: 'gate warned' };
+  if (code === GATE_FAIL_EXIT_CODE) return { ...base, status: 'findings', errors: 1, warnings: 0, findings: [{ file: `.xp-gate/result/${gateId}`, severity: 'error', message: 'gate reported failure (exit 1)' }], detail: 'gate failed' };
   return { ...base, status: 'error', errors: 0, warnings: 0, findings: [], detail: `gate exited with code ${code}` };
 }
 
@@ -662,7 +672,7 @@ function reportAllGateResults(results, catalog, notApplicable, skipped) {
     if (!result) { missingResults.push(key); codes.push(2); continue; }
     if (result.status === 'clean') codes.push(0);
     else if (result.status === 'not_applicable') codes.push(GATE_NOT_RUN);
-    else if (result.status === 'findings') codes.push(result.errors > 0 ? 1 : 3);
+    else if (result.status === 'findings') codes.push(result.errors > 0 ? GATE_FAIL_EXIT_CODE : GATE_WARN_EXIT_CODE);
     else codes.push(2);
   }
   if (missingResults.length > 0) console.log(`[xp-gate check --all] no result recorded for: ${missingResults.join(', ')} (counted as errors)`);
@@ -968,12 +978,12 @@ function listGates() {
   console.log('│ Gate │ Name                         │ Aliases                      │ CLI      │ Description                              │');
   console.log('├──────┼──────────────────────────────┼──────────────────────────────┼──────────┼──────────────────────────────────────────┤');
   for (const gate of allGates) {
-    const id = gate.id.padEnd(4);
+    const id = gate.id.padEnd(GATE_ID_COL_WIDTH);
     const name = gate.name.slice(0, GATE_NAME_COL_WIDTH).padEnd(GATE_NAME_COL_WIDTH);
     const aliases = (gate.aliases || []).join(', ').slice(0, GATE_NAME_COL_WIDTH).padEnd(GATE_NAME_COL_WIDTH);
     const inv = require('./gate-runner.js').describeGateInvocation(gate.id);
     const cli = inv && inv.needsHookContext ? 'commit' : (inv && inv.prePushOnly ? 'push' : 'check');
-    const desc = gate.description.slice(0, 40).padEnd(40);
+    const desc = gate.description.slice(0, GATE_DESC_COL_WIDTH).padEnd(GATE_DESC_COL_WIDTH);
     console.log(`│ ${id} │ ${name} │ ${aliases} │ ${cli.padEnd(8)} │ ${desc} │`);
   }
   console.log('└──────┴──────────────────────────────┴──────────────────────────────┴──────────┴──────────────────────────────────────────┘');

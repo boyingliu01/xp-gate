@@ -17,6 +17,16 @@
 //   5 Gate-SecurityCheck  secret-scanning, sast, iac-security
 //   6 Gate-RegressiveTest tests-coverage
 //   tail                  architecture, principles
+/** How far above a Gate 13 body its opening banner may sit. */
+const MAX_BANNER_WALK_BACK = 200;
+/** Column widths for the gate listing. */
+const GATE_KEY_WIDTH = 4;
+const GATE_SPAN_WIDTH = 12;
+const GATE_TEXT_WIDTH = 58;
+/** Drift reporting: minimum differing lines before printing, and snippet width. */
+const DRIFT_MIN_LINES = 8;
+const DRIFT_SNIPPET_WIDTH = 70;
+
 const fs = require('fs');
 const path = require('path');
 
@@ -53,7 +63,7 @@ const starts = findGateBanners(lines);
     }
     // A gate 13 assignment can never sit before the previous gate's body, so a
     // long walk-back means the layout changed and the assumption is void.
-    if (g13Assign - i > 200) break;
+    if (g13Assign - i > MAX_BANNER_WALK_BACK) break;
   }
   if (banner < 0) {
     console.error('FATAL: Gate 13 has no opening banner above its body');
@@ -105,7 +115,7 @@ for (const s of sections) {
 console.log('=== sections detected ===');
 for (const s of sections) {
   const span = s.start + 1 + '-' + (s.end + 1);
-  console.log('gate ' + String(s.key).padEnd(4) + ' ' + span.padEnd(12) + ' (' + (s.end - s.start + 1) + ' lines) ' + s.text.slice(0, 58));
+  console.log('gate ' + String(s.key).padEnd(GATE_KEY_WIDTH) + ' ' + span.padEnd(GATE_SPAN_WIDTH) + ' (' + (s.end - s.start + 1) + ' lines) ' + s.text.slice(0, GATE_TEXT_WIDTH));
 }
 
 const regionStart = sections[0].start;
@@ -172,13 +182,13 @@ let drift = 0;
 for (const [l, n] of cb) {
   const m = ca.get(l) || 0;
   if (m !== n) {
-    if (drift < 8) console.error('DRIFT: ' + JSON.stringify(l.slice(0, 70)) + ' before=' + n + ' after=' + m);
+    if (drift < DRIFT_MIN_LINES) console.error('DRIFT: ' + JSON.stringify(l.slice(0, DRIFT_SNIPPET_WIDTH)) + ' before=' + n + ' after=' + m);
     drift++;
   }
 }
 for (const [l, n] of ca) {
   if (!cb.has(l)) {
-    if (drift < 8) console.error('DRIFT(new): ' + JSON.stringify(l.slice(0, 70)) + ' after=' + n);
+    if (drift < DRIFT_MIN_LINES) console.error('DRIFT(new): ' + JSON.stringify(l.slice(0, DRIFT_SNIPPET_WIDTH)) + ' after=' + n);
     drift++;
   }
 }

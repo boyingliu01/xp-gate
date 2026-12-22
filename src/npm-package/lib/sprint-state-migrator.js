@@ -14,18 +14,26 @@ const path = require('path');
 /**
  * Legacy phase number → v1 phase mapping
  */
+/** v1 phase numbers (1-based), named so the legacy map reads as phases. */
+const PHASE_PREP = 1;
+const PHASE_DESIGN = 2;
+const PHASE_BUILD = 3;
+const PHASE_VERIFY = 4;
+const PHASE_SHIP = 5;
+const PHASE_CLOSE = 6;
+
 const LEGACY_PHASE_MAP = {
-  '-1': { phase: 1, phase_name: 'PREP' },
-  '-0.5': { phase: 1, phase_name: 'PREP' },
-  '0': { phase: 2, phase_name: 'DESIGN' },
-  '1': { phase: 2, phase_name: 'DESIGN' },
-  '2': { phase: 3, phase_name: 'BUILD' },
-  '3': { phase: 4, phase_name: 'VERIFY' },
-  '4': { phase: 4, phase_name: 'VERIFY' },
-  '5': { phase: 5, phase_name: 'SHIP' },
-  '6': { phase: 5, phase_name: 'SHIP' },
-  '7': { phase: 6, phase_name: 'CLOSE' },
-  '8': { phase: 6, phase_name: 'CLOSE' },
+  '-1': { phase: PHASE_PREP, phase_name: 'PREP' },
+  '-0.5': { phase: PHASE_PREP, phase_name: 'PREP' },
+  '0': { phase: PHASE_DESIGN, phase_name: 'DESIGN' },
+  '1': { phase: PHASE_DESIGN, phase_name: 'DESIGN' },
+  '2': { phase: PHASE_BUILD, phase_name: 'BUILD' },
+  '3': { phase: PHASE_VERIFY, phase_name: 'VERIFY' },
+  '4': { phase: PHASE_VERIFY, phase_name: 'VERIFY' },
+  '5': { phase: PHASE_SHIP, phase_name: 'SHIP' },
+  '6': { phase: PHASE_SHIP, phase_name: 'SHIP' },
+  '7': { phase: PHASE_CLOSE, phase_name: 'CLOSE' },
+  '8': { phase: PHASE_CLOSE, phase_name: 'CLOSE' },
 };
 
 const PHASE_NAMES = ['PREP', 'DESIGN', 'BUILD', 'VERIFY', 'SHIP', 'CLOSE'];
@@ -114,7 +122,7 @@ function normalizePhaseEntry(entry, warnings) {
   if (!entry.phase_name && entry.name) {
     entry.phase_name = entry.name;
   }
-  if (!entry.phase_name && entry.phase >= 1 && entry.phase <= 6) {
+  if (!entry.phase_name && entry.phase >= PHASE_PREP && entry.phase <= PHASE_CLOSE) {
     entry.phase_name = PHASE_NAMES[entry.phase - 1];
   }
   if (!entry.name && entry.phase_name) {
