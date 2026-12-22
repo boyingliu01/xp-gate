@@ -29,6 +29,32 @@ function listDirs(root) {
  * afterEach waited for a pending setImmediate, the other did not) -- which is
  * exactly how a teardown race starts. The stricter teardown wins here.
  */
+/** Load install-skill fresh and run it for the given skill name/options. */
+async function runInstall(name, opts) {
+  const { installSkill } = require('../install-skill');
+  return opts === undefined ? installSkill(name) : installSkill(name, opts);
+}
+
+let restoreDepsStub = null;
+
+/** Stub detect-deps so checkDeps() reports success; restoreDepsStub undoes it. */
+function stubDepsOk() {
+  if (restoreDepsStub) return;
+  const detectPath = require.resolve('../detect-deps.js');
+  const detect = require(detectPath);
+  const original = detect.checkDeps;
+  detect.checkDeps = async () => ({ ok: true });
+  restoreDepsStub = () => {
+    detect.checkDeps = original;
+    restoreDepsStub = null;
+  };
+}
+
+/** Restore checkDeps() on the real detect-deps module, if stubbed. */
+function restoreDeps() {
+  if (restoreDepsStub) restoreDepsStub();
+}
+
 function makeHomeFixture(prefix) {
   const handle = { tmpHome: null, originalHome: null };
   const MODULES = ['../install-skill', '../detect-deps', '../shared-paths', '../rollback'];
@@ -50,6 +76,7 @@ function makeHomeFixture(prefix) {
 
   handle.afterEach = async () => {
     await new Promise((resolve) => setImmediate(resolve));
+    restoreDeps();
     process.env.HOME = handle.originalHome;
     vi.restoreAllMocks();
     if (fs.existsSync(handle.tmpHome)) {
@@ -83,8 +110,7 @@ describe('install-skill', () => {
   }
 
   it('returns 1 + error when superpowers dep is missing', async () => {
-    const { installSkill } = require('../install-skill');
-    const result = await installSkill('sprint-flow');
+    const result = await runInstall('sprint-flow');
     expect(result).toBe(1);
     expect(console.error).toHaveBeenCalledWith(
       expect.stringContaining('superpowers is required')
@@ -95,8 +121,7 @@ describe('install-skill', () => {
     const dir = path.join(skillsDir(), 'superpowers');
     writeText(path.join(dir, 'package.json'), JSON.stringify({ version: '2.0.0' }));
 
-    const { installSkill } = require('../install-skill');
-    const result = await installSkill('sprint-flow');
+    const result = await runInstall('sprint-flow');
     expect(result).toBe(1);
     expect(console.error).toHaveBeenCalledWith(
       expect.stringContaining('gstack is required')
@@ -109,8 +134,7 @@ describe('install-skill', () => {
       writeText(path.join(dir, 'package.json'), JSON.stringify({ version: '0.5.0' }));
     });
 
-    const { installSkill } = require('../install-skill');
-    const result = await installSkill('sprint-flow');
+    const result = await runInstall('sprint-flow');
     expect(result).toBe(1);
     expect(console.error).toHaveBeenCalledWith(
       expect.stringContaining('version too old')
@@ -119,8 +143,7 @@ describe('install-skill', () => {
 
   it('returns 1 + Unknown skill error for a name the bundle does not carry', async () => {
     setupValidDeps();
-    const { installSkill } = require('../install-skill');
-    const result = await installSkill('not-a-real-skill');
+    const result = await runInstall('not-a-real-skill');
     expect(result).toBe(1);
     expect(console.error).toHaveBeenCalledWith('Error: Unknown skill: not-a-real-skill');
   });
@@ -146,8 +169,7 @@ describe('install-skill', () => {
     const target = path.join(skillsDir(), 'removed-in-this-version');
     writeText(path.join(target, 'SKILL.md'), 'keep me');
 
-    const { installSkill } = require('../install-skill');
-    const result = await installSkill('removed-in-this-version');
+    const result = await runInstall('removed-in-this-version');
 
     expect(result).toBe(1);
     expect(readText(path.join(target, 'SKILL.md'))).toBe('keep me');
@@ -156,8 +178,7 @@ describe('install-skill', () => {
   it('returns 0 and installs the bundled skill when install succeeds', async () => {
     setupValidDeps();
 
-    const { installSkill } = require('../install-skill');
-    const result = await installSkill('sprint-flow');
+    const result = await runInstall('sprint-flow');
 
     expect(result).toBe(0);
     const installedFile = path.join(skillsDir(), 'sprint-flow', 'SKILL.md');
@@ -192,8 +213,7 @@ describe('install-skill', () => {
     const target = path.join(skillsDir(), 'sprint-flow');
     writeText(path.join(target, 'SKILL.md'), 'existing');
 
-    const { installSkill } = require('../install-skill');
-    const result = await installSkill('sprint-flow');
+    const result = await runInstall('sprint-flow');
 
     expect(result).toBe(1);
     expect(console.error).toHaveBeenCalledWith('Error: sprint-flow is already installed\nUse --force to overwrite');
@@ -204,8 +224,7 @@ describe('install-skill', () => {
     const target = path.join(skillsDir(), 'sprint-flow');
     writeText(path.join(target, 'OLD.md'), 'old-content');
 
-    const { installSkill } = require('../install-skill');
-    const result = await installSkill('sprint-flow', { force: true });
+    const result = await runInstall('sprint-flow', { force: true });
 
     expect(result).toBe(0);
     const skillMd = path.join(target, 'SKILL.md');
@@ -254,8 +273,7 @@ describe('install-skill', () => {
     setupValidDeps();
     writeText(path.join(configDir(), 'xp-gate.json'), '{not-valid-json');
 
-    const { installSkill } = require('../install-skill');
-    const result = await installSkill('sprint-flow');
+    const result = await runInstall('sprint-flow');
     expect(result).toBe(0);
   });
 });
@@ -297,19 +315,9 @@ describe('install-skill #713 CLI version reporting', () => {
     // module object cannot intercept it. Inject a stub into the require cache
     // BEFORE install-skill loads -- the deps gate runs ahead of the name check,
     // and this test measures version reporting, not dependency probing.
-    const detectPath = require.resolve('../detect-deps.js');
-    require.cache[detectPath] = {
-      id: detectPath,
-      filename: detectPath,
-      loaded: true,
-      exports: {
-        ...require('../detect-deps.js'),
-        checkDeps: async () => ({ ok: true }),
-      },
-    };
+    stubDepsOk();
 
-    const { installSkill } = require('../install-skill');
-    const code = await installSkill('definitely-not-a-bundled-skill', { force: true });
+    const code = await runInstall('definitely-not-a-bundled-skill', { force: true });
     expect(code).toBe(1);
 
     const said = console.error.mock.calls.map((c) => c.join(' ')).join('\n');
@@ -335,19 +343,9 @@ describe('install-skill #713 CLI version reporting', () => {
       writeText(path.join(root, SKILL, 'SKILL.md'), '# stale copy\n');
     }
 
-    const detectPath = require.resolve('../detect-deps.js');
-    require.cache[detectPath] = {
-      id: detectPath,
-      filename: detectPath,
-      loaded: true,
-      exports: {
-        ...require('../detect-deps.js'),
-        checkDeps: async () => ({ ok: true }),
-      },
-    };
+    stubDepsOk();
 
-    const { installSkill } = require('../install-skill');
-    const code = await installSkill(SKILL, { force: true });
+    const code = await runInstall(SKILL, { force: true });
     expect(code).toBe(0);
 
     // Both copies must now carry the shipped content, not the stale fixture.
@@ -371,19 +369,9 @@ describe('install-skill #713 CLI version reporting', () => {
     writeText(qoderSkills, 'not a directory');
     writeText(path.join(opencodeSkills, SKILL, 'SKILL.md'), '# stale copy\n');
 
-    const detectPath = require.resolve('../detect-deps.js');
-    require.cache[detectPath] = {
-      id: detectPath,
-      filename: detectPath,
-      loaded: true,
-      exports: {
-        ...require('../detect-deps.js'),
-        checkDeps: async () => ({ ok: true }),
-      },
-    };
+    stubDepsOk();
 
-    const { installSkill } = require('../install-skill');
-    const code = await installSkill(SKILL, { force: true });
+    const code = await runInstall(SKILL, { force: true });
 
     // The readable platform must still have been written.
     const healthy = path.join(opencodeSkills, SKILL, 'SKILL.md');

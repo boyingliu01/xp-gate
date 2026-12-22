@@ -26,6 +26,11 @@ import { describe, it, expect } from 'vitest';
 import { dipRule } from '../rules/solid/dip';
 import type { Adapter } from '../types';
 
+/** Join the lines of a single-method Java class fixture, closing method + class. */
+function oneMethodClass(...lines: string[]): string {
+  return [...lines, '  }', '}'].join('\n');
+}
+
 /** Minimal adapter stub: `extractClasses` is all the DIP rule consumes. */
 function adapterWith(code: string, line = 1): Adapter {
   return { extractClasses: () => [{ code, line }] } as unknown as Adapter;
@@ -33,7 +38,7 @@ function adapterWith(code: string, line = 1): Adapter {
 
 describe('solid.dip recognises composition roots (#627)', () => {
   it('AC-670-29: Spring @Configuration/@Bean wiring is not a violation', () => {
-    const body = [
+    const body = oneMethodClass(
       '@Configuration',                       // 0
       'public class DemoDataSourceConfig {',  // 1
       '  @Bean(destroyMethod = "close")',     // 2
@@ -41,48 +46,40 @@ describe('solid.dip recognises composition roots (#627)', () => {
       '    DruidDataSource ds = new DruidDataSource();', // 4  <- assembly, not a smell
       '    ds.setUrl(cfg.url());',
       '    return ds;',
-      '  }',
-      '}',
-    ].join('\n');
+    );
 
     const violations = dipRule.check('src/DemoDataSourceConfig.java', adapterWith(body));
     expect(violations).toHaveLength(0);
   });
 
   it('AC-670-30: a static factory / framework init() is not a violation', () => {
-    const factoryBody = [
+    const factoryBody = oneMethodClass(
       'public class PlanCollectorFactory {',
       '  public static Assembly assemble(Config c, Clock k) {',
       '    PlanCache cache = new PlanCache(c, k);',
       '    ExplainSidecar sidecar = new ExplainSidecar(c);',
       '    return new Assembly(cache, sidecar);',
-      '  }',
-      '}',
-    ].join('\n');
+    );
     expect(dipRule.check('src/PlanCollectorFactory.java', adapterWith(factoryBody))).toHaveLength(0);
 
     // A framework entry point that assembles in init() is the same shape as a
     // factory: the framework constructed the object, and init() is where wiring
     // belongs.
-    const filterBody = [
+    const filterBody = oneMethodClass(
       'public class WhaleAuditFilter extends FilterAdapter {',
       '  public void init(FilterConfig cfg) {',
       '    this.store = new AuditStore(cfg);',
-      '  }',
-      '}',
-    ].join('\n');
+    );
     expect(dipRule.check('src/WhaleAuditFilter.java', adapterWith(filterBody))).toHaveLength(0);
   });
 
   it('AC-670-31: a `new` inside ordinary business logic is still a violation', () => {
-    const body = [
+    const body = oneMethodClass(
       'public class OrderService {',
       '  public Receipt charge(Order o) {',
       '    PaymentGateway gw = new StripeGateway(apiKey);', // <- bypassed injection
       '    return gw.charge(o);',
-      '  }',
-      '}',
-    ].join('\n');
+    );
 
     const violations = dipRule.check('src/OrderService.java', adapterWith(body));
     expect(violations).toHaveLength(1);
@@ -103,27 +100,23 @@ describe('solid.dip recognises composition roots (#627)', () => {
  */
 describe('solid.dip does not flag value-object construction (REQ-676)', () => {
   it('AC-676-01: a dynamic RegExp built from a runtime name is not a violation', () => {
-    const body = [
+    const body = oneMethodClass(
       'class NameMatcher {',
       '  score(body: string, name: string): boolean {',
       '    const re = new RegExp(`\\b${name}\\b`, "g");',
       '    return re.test(body);',
-      '  }',
-      '}',
-    ].join('\n');
+    );
 
     expect(dipRule.check('src/NameMatcher.ts', adapterWith(body))).toHaveLength(0);
   });
 
   it('AC-676-02: a genuine collaborator is still reported (anti-vacuity)', () => {
-    const body = [
+    const body = oneMethodClass(
       'class OrderService {',
       '  total(): number {',
       '    const repo = new OrderRepository();',
       '    return repo.sum();',
-      '  }',
-      '}',
-    ].join('\n');
+    );
 
     expect(dipRule.check('src/OrderService.ts', adapterWith(body))).toHaveLength(1);
   });

@@ -47,55 +47,53 @@ function fixture(deps, installed) {
   return dir;
 }
 
+/** Run `fn` (sync or async) with a temp CONFIG_DIR fixture, always removing it. */
+async function withFixture(deps, installed, fn) {
+  const dir = fixture(deps, installed);
+  try {
+    await fn(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 describe('#969 the install surface is checkable after an upgrade', () => {
-  it('AC-969-01: a dependency in the manifest but not on disk is reported by name', () => {
+  it('AC-969-01: a dependency in the manifest but not on disk is reported by name', async () => {
     // The measured case: manifest has smol-toml, node_modules has only js-yaml and zod.
-    const dir = fixture({ 'js-yaml': '^5.2.2', 'smol-toml': '^1.9.1', zod: '^4.4.3' }, ['js-yaml', 'zod']);
-    try {
-      const missing = missingModuleRuntimeDeps(dir);
-      expect(missing).toEqual(['smol-toml']);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
+    await withFixture({ 'js-yaml': '^5.2.2', 'smol-toml': '^1.9.1', zod: '^4.4.3' }, ['js-yaml', 'zod'], (dir) => {
+        const missing = missingModuleRuntimeDeps(dir);
+        expect(missing).toEqual(['smol-toml']);
+    });
   })
 
-  it('AC-969-02: a consistent install reports nothing missing (reverse judgement)', () => {
+  it('AC-969-02: a consistent install reports nothing missing (reverse judgement)', async () => {
     // Anti-vacuity: if the check always fired, it would be noise and get ignored.
     const deps = moduleRuntimeDeps();
-    const dir = fixture(deps, Object.keys(deps));
-    try {
-      expect(missingModuleRuntimeDeps(dir)).toEqual([]);
-      const report = moduleDepsReport(dir);
-      expect(report.ok).toBe(true);
-      expect(report.missing).toEqual([]);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
+    await withFixture(deps, Object.keys(deps), (dir) => {
+        expect(missingModuleRuntimeDeps(dir)).toEqual([]);
+        const report = moduleDepsReport(dir);
+        expect(report.ok).toBe(true);
+        expect(report.missing).toEqual([]);
+    });
   })
 
-  it('AC-969-03: a dependency missing from BOTH manifest and disk is also caught', () => {
+  it('AC-969-03: a dependency missing from BOTH manifest and disk is also caught', async () => {
     // An install predating a manifest entry entirely (the 0.41.117 shape): the package.json
     // there lists the OLD set, so comparing manifest-to-disk alone would say "fine".
-    const dir = fixture({ 'js-yaml': '^5.2.2' }, ['js-yaml']);
-    try {
-      // Derived from the code's own manifest, not from the fixture's package.json.
-      const missing = missingModuleRuntimeDeps(dir);
-      expect(missing).toContain('zod');
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
+    await withFixture({ 'js-yaml': '^5.2.2' }, ['js-yaml'], (dir) => {
+        // Derived from the code's own manifest, not from the fixture's package.json.
+        const missing = missingModuleRuntimeDeps(dir);
+        expect(missing).toContain('zod');
+    });
   })
 
-  it('AC-969-04: the report carries a remedy, not just a complaint', () => {
+  it('AC-969-04: the report carries a remedy, not just a complaint', async () => {
     // A doctor finding without the command that fixes it is a finding the reader has to
     // research while their pushes are blocked.
-    const dir = fixture({}, []);
-    try {
-      const report = moduleDepsReport(dir);
-      expect(report.ok).toBe(false);
-      expect(report.message).toMatch(/installModuleRuntimeDeps|doctor --fix|init/i);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
+    await withFixture({}, [], (dir) => {
+        const report = moduleDepsReport(dir);
+        expect(report.ok).toBe(false);
+        expect(report.message).toMatch(/installModuleRuntimeDeps|doctor --fix|init/i);
+    });
   })
 })
