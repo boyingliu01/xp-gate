@@ -93,17 +93,21 @@ function samePath(a, b) {
  * Build an ADAPTER_DIR holding the requested flat and nested modules.
  */
 function adapterTree(spec) {
-  const root = mkdtempSync(join(tmpdir(), 'xp-gate-parity-'));
-  const adapterDir = join(root, 'adapters');
-  mkdirSync(join(adapterDir, 'adapters'), { recursive: true });
-  // Empty PROJECT_GITHOOKS / SCRIPT_DIR tiers so only tiers 1-2 can answer.
-  mkdirSync(join(root, 'project'), { recursive: true });
-  mkdirSync(join(root, 'script'), { recursive: true });
-  for (const [name, sides] of Object.entries(spec)) {
-    if (sides.flat) writeFileSync(join(adapterDir, name), 'flat\n');
-    if (sides.nested) writeFileSync(join(adapterDir, 'adapters', name), 'nested\n');
+  try {
+    const root = mkdtempSync(join(tmpdir(), 'xp-gate-parity-'));
+    const adapterDir = join(root, 'adapters');
+    mkdirSync(join(adapterDir, 'adapters'), { recursive: true });
+    // Empty PROJECT_GITHOOKS / SCRIPT_DIR tiers so only tiers 1-2 can answer.
+    mkdirSync(join(root, 'project'), { recursive: true });
+    mkdirSync(join(root, 'script'), { recursive: true });
+    for (const [name, sides] of Object.entries(spec)) {
+      if (sides.flat) writeFileSync(join(adapterDir, name), 'flat\n');
+      if (sides.nested) writeFileSync(join(adapterDir, 'adapters', name), 'nested\n');
+    }
+    return { root, adapterDir };
+  } catch (err) {
+    throw new Error(`cannot build the adapter tree fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
-  return { root, adapterDir };
 }
 
 /**
@@ -125,24 +129,46 @@ const LAYOUTS = {
  * assumptions (AC-495-13's project-tier pair depends on this too).
  */
 function fourTierTree(layouts) {
-  const root = mkdtempSync(join(tmpdir(), 'xp-gate-parity4-'));
-  const t = {
-    root,
-    globalAdapters: join(root, 'global', 'adapters'),
-    projectGithooks: join(root, 'repo', 'githooks'),
-    scriptDir: join(root, 'installed', 'hooks'),
-  };
-  for (const dir of [t.globalAdapters, t.projectGithooks, t.scriptDir]) {
-    mkdirSync(join(dir, 'adapters'), { recursive: true });
-  }
-  for (const [name, places] of Object.entries(layouts)) {
-    for (const place of places) {
-      const file = LAYOUTS[place](t, name);
-      mkdirSync(join(file, '..'), { recursive: true });
-      writeFileSync(file, `${place}\n`);
+  try {
+    const root = mkdtempSync(join(tmpdir(), 'xp-gate-parity4-'));
+    const t = {
+      root,
+      globalAdapters: join(root, 'global', 'adapters'),
+      projectGithooks: join(root, 'repo', 'githooks'),
+      scriptDir: join(root, 'installed', 'hooks'),
+    };
+    for (const dir of [t.globalAdapters, t.projectGithooks, t.scriptDir]) {
+      mkdirSync(join(dir, 'adapters'), { recursive: true });
     }
+    for (const [name, places] of Object.entries(layouts)) {
+      for (const place of places) {
+        const file = LAYOUTS[place](t, name);
+        mkdirSync(join(file, '..'), { recursive: true });
+        writeFileSync(file, `${place}\n`);
+      }
+    }
+    return t;
+  } catch (err) {
+    throw new Error(`cannot build the four-tier tree fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
-  return t;
+}
+
+/** Run bash with a resolver script and return the spawn result, failing with context. */
+function runResolverScript(script, label) {
+  try {
+    const run = spawnSync(bashBin(), ['-c', script], { encoding: 'utf8' });
+    if (run.error) throw run.error;
+    return run;
+  } catch (err) {
+    throw new Error(`cannot run ${label}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+/** Pull one `PREFIX=value` line out of the resolver's stdout, asserting it exists. */
+function pickNamedLine(lines, stdout, prefix) {
+  const hit = lines.find((l) => l.startsWith(`${prefix}=`));
+  expect(hit, `bash printed no ${prefix}= line:\n${stdout}`).toBeDefined();
+  return hit ? hit.slice(prefix.length + 1) : '';
 }
 
 /**
@@ -185,14 +211,10 @@ function hookResolvesAll(blocks, resolverText, t, lang, gateModule) {
     // script ends with a newline, so "last line" is always the empty one.
     `echo "LANG=$(resolve_adapter_path ${lang} || true)"`,
   ].join('\n');
-  const run = spawnSync(bashBin(), ['-c', script], { encoding: 'utf8' });
+  const run = runResolverScript(script, 'the hook resolver');
   expect(run.status, `resolver run failed: ${run.stderr}`).toBe(0);
   const lines = run.stdout.split(/\r?\n/);
-  const named = (prefix) => {
-    const hit = lines.find((l) => l.startsWith(`${prefix}=`));
-    expect(hit, `bash printed no ${prefix}= line:\n${run.stdout}`).toBeDefined();
-    return hit ? hit.slice(prefix.length + 1) : '';
-  };
+  const named = (prefix) => pickNamedLine(lines, run.stdout, prefix);
   return {
     adapterDir: named('ADAPTER'),
     gateDir: named('GATE'),
@@ -213,7 +235,7 @@ function hookResolves(fnText, tree, lang) {
     fnText,
     `resolve_adapter_path ${lang}`,
   ].join('\n');
-  const run = spawnSync(bashBin(), ['-c', script], { encoding: 'utf8' });
+  const run = runResolverScript(script, 'the language resolver');
   expect(run.status, `resolver run failed: ${run.stderr}`).toBe(0);
   return run.stdout.trim();
 }

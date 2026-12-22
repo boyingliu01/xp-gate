@@ -98,9 +98,13 @@ languages: [python]
 `;
 
   function fixture() {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-check-'));
-    fs.writeFileSync(path.join(dir, '.layer-contract.yaml'), CONTRACT_YAML);
-    return dir;
+    try {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-check-'));
+      fs.writeFileSync(path.join(dir, '.layer-contract.yaml'), CONTRACT_YAML);
+      return dir;
+    } catch (err) {
+      throw new Error(`cannot build the layer contract fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
   }
 
   it('AC-690-05: warning violations exit 0 (do not block)', async () => {

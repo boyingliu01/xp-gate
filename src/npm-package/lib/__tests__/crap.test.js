@@ -183,9 +183,13 @@ describe('#858 readFileCoverage accepts Node coverage-summary.json', () => {
   });
 
   function writeCoverage(name, payload) {
-    const p = path.join(dir, name);
-    fs.writeFileSync(p, JSON.stringify(payload));
-    return p;
+    try {
+      const p = path.join(dir, name);
+      fs.writeFileSync(p, JSON.stringify(payload));
+      return p;
+    } catch (err) {
+      throw new Error(`cannot write the coverage fixture ${name}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
   }
 
   it('AC-858-01: reads node coverage-summary.json into per-file ratios', () => {
@@ -352,9 +356,13 @@ describe('#858 a basename-only summary still joins, and ambiguity is not guessed
   const lizard = (file, ccn = 8) => ({ file, name: 'f', ccn, line: 1 });
 
   function summaryFile(obj) {
-    const p = path.join(os.tmpdir(), `cov858b-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
-    fs.writeFileSync(p, JSON.stringify(obj));
-    return p;
+    try {
+      const p = path.join(os.tmpdir(), `cov858b-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
+      fs.writeFileSync(p, JSON.stringify(obj));
+      return p;
+    } catch (err) {
+      throw new Error(`cannot write the summary fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
   }
 
   it('AC-858-07: a basename key joins to a nested lizard path', () => {

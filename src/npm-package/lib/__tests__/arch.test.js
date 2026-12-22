@@ -80,25 +80,33 @@ function writeCleanSandbox({ withConfig = false } = {}) {
   // group runs `archlint init` and asserts the file appears, and pre-creating it
   // made init refuse to overwrite and exit non-zero (measured: that group went
   // from green to 1 failed | 34 passed when the config was written here always).
-  if (withConfig) {
+  try {
+    if (withConfig) {
+      fs.writeFileSync(
+        path.join(sandbox, '.archlint.yaml'),
+        ['rules:', '  code-clone:', '    severity: high', '  cyclic-dependency:', '    severity: high', ''].join(String.fromCharCode(10)),
+      );
+    }
+    fs.mkdirSync(path.join(sandbox, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(sandbox, 'src', 'a.js'), 'module.exports = { a: 1 };\n');
     fs.writeFileSync(
-      path.join(sandbox, '.archlint.yaml'),
-      ['rules:', '  code-clone:', '    severity: high', '  cyclic-dependency:', '    severity: high', ''].join(String.fromCharCode(10)),
+      path.join(sandbox, 'src', 'b.js'),
+      'const { a } = require("./a");\nmodule.exports = { b: a + 1 };\n',
     );
+  } catch (err) {
+    throw new Error(`cannot write the clean sandbox: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
-  fs.mkdirSync(path.join(sandbox, 'src'), { recursive: true });
-  fs.writeFileSync(path.join(sandbox, 'src', 'a.js'), 'module.exports = { a: 1 };\n');
-  fs.writeFileSync(
-    path.join(sandbox, 'src', 'b.js'),
-    'const { a } = require("./a");\nmodule.exports = { b: a + 1 };\n',
-  );
 }
 
 function plantHighClone() {
-  fs.mkdirSync(path.join(sandbox, 'src', 'domain'), { recursive: true });
-  fs.mkdirSync(path.join(sandbox, 'src', 'infrastructure'), { recursive: true });
-  fs.writeFileSync(path.join(sandbox, 'src', 'domain', 'user.js'), 'const u = 1;\n' + HIGH_CLONE_BLOCK);
-  fs.writeFileSync(path.join(sandbox, 'src', 'infrastructure', 'db.js'), 'const d = 2;\n' + HIGH_CLONE_BLOCK);
+  try {
+    fs.mkdirSync(path.join(sandbox, 'src', 'domain'), { recursive: true });
+    fs.mkdirSync(path.join(sandbox, 'src', 'infrastructure'), { recursive: true });
+    fs.writeFileSync(path.join(sandbox, 'src', 'domain', 'user.js'), 'const u = 1;\n' + HIGH_CLONE_BLOCK);
+    fs.writeFileSync(path.join(sandbox, 'src', 'infrastructure', 'db.js'), 'const d = 2;\n' + HIGH_CLONE_BLOCK);
+  } catch (err) {
+    throw new Error(`cannot plant the clone fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 /**
@@ -113,18 +121,29 @@ function runArchInChild(cwd, args) {
     `const { arch } = require(${JSON.stringify(archPath)});`,
     `arch(${JSON.stringify(args)}).then((code) => process.exit(code));`,
   ].join('\n');
-  const result = spawnSync(process.execPath, ['-e', script], {
-    cwd,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  return { status: result.status, stdout: result.stdout || '', stderr: result.stderr || '' };
+  try {
+    const result = spawnSync(process.execPath, ['-e', script], {
+      cwd,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    if (result.error) throw result.error;
+    return { status: result.status, stdout: result.stdout || '', stderr: result.stderr || '' };
+  } catch (err) {
+    throw new Error(`cannot run arch in a child process: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 /** Run the REAL pinned archlint (xp-gate's own dependency) inside a sandbox. */
 function runRealArchlint(args, cwd) {
-  const resolved = resolveArchlint(sandbox);
-  return spawnSync(process.execPath, [resolved.script, ...args], { cwd, encoding: 'utf8' });
+  try {
+    const resolved = resolveArchlint(sandbox);
+    const result = spawnSync(process.execPath, [resolved.script, ...args], { cwd, encoding: 'utf8' });
+    if (result.error) throw result.error;
+    return result;
+  } catch (err) {
+    throw new Error(`cannot run the pinned archlint: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 describe('findProjectRoot', () => {
@@ -145,18 +164,22 @@ describe('findProjectRoot', () => {
 
 describe('binEntryFromPackageDir', () => {
   function fakePackage(binValue, { writeEntry = true } = {}) {
-    const pkgDir = path.join(sandbox, 'node_modules', '@archlinter', 'cli');
-    fs.mkdirSync(pkgDir, { recursive: true });
-    fs.writeFileSync(
-      path.join(pkgDir, 'package.json'),
-      JSON.stringify({ name: '@archlinter/cli', version: '0.16.0', bin: binValue }),
-    );
-    if (writeEntry) {
-      const entryRel = typeof binValue === 'string' ? binValue : binValue.archlint;
-      fs.mkdirSync(path.dirname(path.join(pkgDir, entryRel)), { recursive: true });
-      fs.writeFileSync(path.join(pkgDir, entryRel), '// entry\n');
+    try {
+      const pkgDir = path.join(sandbox, 'node_modules', '@archlinter', 'cli');
+      fs.mkdirSync(pkgDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(pkgDir, 'package.json'),
+        JSON.stringify({ name: '@archlinter/cli', version: '0.16.0', bin: binValue }),
+      );
+      if (writeEntry) {
+        const entryRel = typeof binValue === 'string' ? binValue : binValue.archlint;
+        fs.mkdirSync(path.dirname(path.join(pkgDir, entryRel)), { recursive: true });
+        fs.writeFileSync(path.join(pkgDir, entryRel), '// entry\n');
+      }
+      return pkgDir;
+    } catch (err) {
+      throw new Error(`cannot build the fake archlinter package: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
     }
-    return pkgDir;
   }
 
   it('resolves the archlint JS entry from a bin map', () => {

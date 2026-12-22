@@ -29,9 +29,13 @@ describe('sprint-audit', () => {
   });
 
   function writeState(state) {
-    const stateDir = path.join(tmpDir, '.sprint-state');
-    fs.mkdirSync(stateDir, { recursive: true });
-    fs.writeFileSync(path.join(stateDir, 'sprint-state.json'), JSON.stringify(state));
+    try {
+      const stateDir = path.join(tmpDir, '.sprint-state');
+      fs.mkdirSync(stateDir, { recursive: true });
+      fs.writeFileSync(path.join(stateDir, 'sprint-state.json'), JSON.stringify(state));
+    } catch (err) {
+      throw new Error(`cannot write sprint state in ${tmpDir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
   }
 
   function makeState(overrides = {}) {

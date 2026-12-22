@@ -43,15 +43,23 @@ describe('delphi-setup --uninstall (#646)', () => {
   });
 
   function seedAgents(dir) {
-    fs.mkdirSync(dir, { recursive: true });
-    for (const role of ['architecture', 'technical', 'feasibility']) {
-      fs.writeFileSync(path.join(dir, `delphi-${role}.md`), `model: "[x](x)"\n`, 'utf8');
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      for (const role of ['architecture', 'technical', 'feasibility']) {
+        fs.writeFileSync(path.join(dir, `delphi-${role}.md`), `model: "[x](x)"\n`, 'utf8');
+      }
+    } catch (err) {
+      throw new Error(`cannot seed the delphi agents in ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
     }
   }
 
   function agentNames(dir) {
-    if (!fs.existsSync(dir)) return [];
-    return fs.readdirSync(dir).filter((f) => f.startsWith('delphi-')).sort();
+    try {
+      if (!fs.existsSync(dir)) return [];
+      return fs.readdirSync(dir).filter((f) => f.startsWith('delphi-')).sort();
+    } catch (err) {
+      throw new Error(`cannot list the delphi agents in ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
   }
 
   it('AC-646-03: removes all three user-level agents', async () => {
@@ -115,12 +123,16 @@ describe('delphi-setup --uninstall (#646)', () => {
     await delphiSetup(['--uninstall', '--global']);
 
     const cfgDir = path.join(tmpHome, '.config', 'xp-gate');
-    fs.mkdirSync(cfgDir, { recursive: true });
-    fs.writeFileSync(
-      path.join(cfgDir, '.delphi-config.json'),
-      JSON.stringify({ channels: ['external'] }),
-      'utf8',
-    );
+    try {
+      fs.mkdirSync(cfgDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(cfgDir, '.delphi-config.json'),
+        JSON.stringify({ channels: ['external'] }),
+        'utf8',
+      );
+    } catch (err) {
+      throw new Error(`cannot write the delphi config in ${cfgDir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
 
     const channel = require(path.join(REPO_ROOT, 'src/npm-package/lib/delphi-channel.js'));
     expect(channel.nativeAgentDeploymentIsWanted({ home: tmpHome })).toBe(false);
