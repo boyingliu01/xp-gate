@@ -26,6 +26,15 @@ const STATUS = Object.freeze({
 });
 
 const QUALITY_STATUS_DIR = path.join('.xp-gate', 'quality-status');
+/** Coverage fallback documented by the pre-commit guard (not a declared floor). */
+const DOCUMENTED_COVERAGE_FALLBACK = 80;
+/** Report column widths. */
+const GATE_ID_WIDTH = 4;
+const GATE_NAME_WIDTH = 25;
+const GATE_STATUS_WIDTH = 6;
+const GATE_DETAIL_WIDTH = 27;
+/** Timeout for the principles-analysis subprocess (ms). */
+const PRINCIPLES_ANALYSIS_TIMEOUT_MS = 180000;
 
 /**
  * The canonical gate table.
@@ -402,7 +411,7 @@ function readHookCoverageFloor(repoRoot) {
     // The runtime resolver writes `COVERAGE_THRESHOLD="$_rct_value"`, which the
     // numeric pattern above deliberately does not match. Any remaining numeric
     // assignment other than the documented 80 fallback is the real floor.
-    const nonFallback = matches.filter((value) => value !== 80);
+    const nonFallback = matches.filter((value) => value !== DOCUMENTED_COVERAGE_FALLBACK);
     if (nonFallback.length > 0) return nonFallback[nonFallback.length - 1];
 
     // Only the guard's fallback remains. The guard exists for a variable that
@@ -504,10 +513,10 @@ function renderGateCoverage(rows, opts) {
   lines.push('  Gate  Name                       Status  Debt / Reason                Evidence');
   lines.push('  ────  ─────────────────────────  ──────  ───────────────────────────  ────────────────────────');
   for (const row of rows) {
-    const id = String(row.gate).padStart(4);
-    const name = row.name.padEnd(25).slice(0, 25);
-    const status = row.status.padEnd(6);
-    const detail = String(row.debt || row.reason || '-').padEnd(27).slice(0, 27);
+    const id = String(row.gate).padStart(GATE_ID_WIDTH);
+    const name = row.name.padEnd(GATE_NAME_WIDTH).slice(0, GATE_NAME_WIDTH);
+    const status = row.status.padEnd(GATE_STATUS_WIDTH);
+    const detail = String(row.debt || row.reason || '-').padEnd(GATE_DETAIL_WIDTH).slice(0, GATE_DETAIL_WIDTH);
     const evidence = row.evidence || '-';
     lines.push(`  ${id}  ${name}  ${status}  ${detail}  ${evidence}`);
   }
@@ -576,7 +585,7 @@ function readDebtBreakdown(repoRoot, files) {
       [path.join(repoRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs'),
        path.join(repoRoot, 'src', 'principles', 'index.ts'),
        '--files', targets.join(' '), '--format', 'json'],
-      { cwd: repoRoot, encoding: 'utf8', timeout: 180000 },
+      { cwd: repoRoot, encoding: 'utf8', timeout: PRINCIPLES_ANALYSIS_TIMEOUT_MS },
     );
     const parsed = JSON.parse(raw);
     const rows = Object.entries(parsed.ruleResults || {}).map(([rule, v]) => ({
