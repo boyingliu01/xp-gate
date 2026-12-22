@@ -51,6 +51,14 @@ function copyFile(from, to) {
   }
 }
 
+function copyTree(from, to) {
+  try {
+    fs.cpSync(from, to, { recursive: true });
+  } catch (err) {
+    throw new Error(`cannot copy tree ${from} to ${to}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
 function writeText(file, text) {
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -76,6 +84,14 @@ function listDir(dir, options) {
   }
 }
 
+function statOf(file) {
+  try {
+    return fs.statSync(file);
+  } catch (err) {
+    throw new Error(`cannot stat ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
 function isFile(file) {
   try {
     return fs.statSync(file).isFile();
@@ -98,8 +114,10 @@ module.exports = {
   readBytes,
   appendText,
   copyFile,
+  copyTree,
   writeText,
   listDir,
+  statOf,
   isFile,
   removeFile,
   removeTree,

@@ -152,7 +152,7 @@
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/migrate.test.js": {
-    "totalWarnings": 11,
+    "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/next-sprint.test.js": {
@@ -160,7 +160,7 @@
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/phase-transition.test.js": {
-    "totalWarnings": 16,
+    "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/qoder-delphi-agents.test.js": {
