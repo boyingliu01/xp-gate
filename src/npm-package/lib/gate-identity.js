@@ -25,6 +25,10 @@
  */
 'use strict';
 
+/** Registry row shapes: legacy rows had 4 fields, current rows add `hook`. */
+const LEGACY_ROW_FIELD_COUNT = 4;
+const ROW_FIELD_COUNT = 5;
+
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -219,7 +223,7 @@ function parseRegistry(text) {
     const fields = match[1].split('|');
     // 4 fields = legacy row written before the `hook` column existed; it is a
     // pre-commit row by construction.
-    if (fields.length !== 4 && fields.length !== 5) {
+    if (fields.length !== LEGACY_ROW_FIELD_COUNT && fields.length !== ROW_FIELD_COUNT) {
       throw new Error(`gate-identity: registry row must have 4 or 5 fields, got ${fields.length}: ${line}`);
     }
     const [name, number, impl, blocks, hook = 'pre-commit'] = fields;
@@ -304,7 +308,7 @@ function parseGateScopes(text) {
     const match = line.match(/^"([^"]*)"$/);
     if (!match) throw new Error(`gate-identity: unparseable GATE_SCOPES row at line ${i + 1}: ${line}`);
     const fields = match[1].split('|');
-    if (fields.length !== 4) {
+    if (fields.length !== LEGACY_ROW_FIELD_COUNT) {
       throw new Error(
         `gate-identity: GATE_SCOPES row must be "id|commit|push|full", got ${fields.length} field(s): ${line}`,
       );

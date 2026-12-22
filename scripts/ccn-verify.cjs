@@ -11,6 +11,12 @@
  * comment explaining why a particular rescue exists moved with the code it explains.
  */
 
+/** lizard CSV columns: long_name (location), path, and the cognitive column. */
+const LOC_FIELD_INDEX = 5;
+const PATH_FIELD_INDEX = 6;
+const COGC_FIELD_INDEX = 11;
+const MIN_COG_FIELDS = 12;
+
 const path = require('path');
 const { SPAN_ARTEFACT_MAX_LINES, CCN_BLOCK_THRESHOLD, RESCUE_WINDOW_LINES } = require('./ccn-thresholds.cjs');
 const fs = require('fs');
@@ -327,8 +333,8 @@ function cognitiveOfRow(line) {
   if (!isDataRow(line)) return null;
   const f = parseCsvLine(line);
   // 11 fields is lizard's plain --csv; the 12th appears only with -Ecognitive.
-  if (f.length < 12) return null;
-  const cog = parseInt(f[11], 10);
+  if (f.length < MIN_COG_FIELDS) return null;
+  const cog = parseInt(f[COGC_FIELD_INDEX], 10);
   return Number.isFinite(cog) && cog >= 0 ? cog : null;
 }
 
@@ -356,7 +362,7 @@ function rewriteCsvRow(line, { srcPath, root, sourceLines, tally }) {
 function parseCsvRowIdentity(line, srcPath, root) {
   const f = parseCsvLine(line);
   const ccn = parseInt(f[1], 10);
-  const loc = f[5] || '';
+  const loc = f[LOC_FIELD_INDEX] || '';
   if (!Number.isFinite(ccn) || !loc.includes('@')) return null;
   const at = loc.split('@');
   const span = (at[1] || '').split('-');
@@ -367,7 +373,7 @@ function parseCsvRowIdentity(line, srcPath, root) {
     endNo: intOrZero(span[1]),
     // The CSV path field lizard prints is the path it was handed; resolve it
     // against the repo root so cached lines match the measured file.
-    rowPath: firstNonEmpty(f[6], path.relative(root, srcPath)),
+    rowPath: firstNonEmpty(f[PATH_FIELD_INDEX], path.relative(root, srcPath)),
   };
 }
 // Locate a function body by name via brace balance. Returns [startIdx, endIdx]

@@ -11,6 +11,12 @@
  *
  * Usage: node scripts/verify-gate-extraction.cjs <original-hook> <entries-dir>
  */
+/** How many following lines to compare when matching an extracted statement. */
+const SEARCH_WINDOW = 8;
+/** How many differing samples to print per report. */
+const SAMPLE_LIMIT = 12;
+const SNIPPET_WIDTH = 90;
+
 const fs = require('fs');
 const path = require('path');
 
@@ -69,7 +75,7 @@ for (const f of files) {
 let firstGate = -1;
 for (let i = 0; i < orig.length; i++) {
   if (/^# ={20,}\s*$/.test(orig[i])) {
-    for (let j = i + 1; j < Math.min(i + 8, orig.length); j++) {
+    for (let j = i + 1; j < Math.min(i + SEARCH_WINDOW, orig.length); j++) {
       if (/^# (GATE ?\d+|Gate 1[2][a-c]?)\b/i.test(orig[j])) { firstGate = i; break; }
       if (!/^#/.test(orig[j])) break;
     }
@@ -100,14 +106,14 @@ for (const [line, n] of origCounts) {
   const m = covered.get(line) || 0;
   if (m < n) {
     missing++;
-    if (missingSample.length < 12) missingSample.push({ line, need: n, have: m });
+    if (missingSample.length < SAMPLE_LIMIT) missingSample.push({ line, need: n, have: m });
   }
 }
 for (const [line, n] of covered) {
   const m = origCounts.get(line) || 0;
   if (n > m) {
     extra++;
-    if (extraSample.length < 12) extraSample.push({ line, have: n, orig: m });
+    if (extraSample.length < SAMPLE_LIMIT) extraSample.push({ line, have: n, orig: m });
   }
 }
 
@@ -116,12 +122,12 @@ console.log('entry    non-blank unique lines: ' + entryCounts.size);
 console.log('');
 if (missing) {
   console.log('MISSING from entries (' + missing + ' distinct lines):');
-  for (const s of missingSample) console.log('  need=' + s.need + ' have=' + s.have + '  ' + JSON.stringify(s.line.slice(0, 90)));
+  for (const s of missingSample) console.log('  need=' + s.need + ' have=' + s.have + '  ' + JSON.stringify(s.line.slice(0, SNIPPET_WIDTH)));
 }
 if (extra) {
   console.log('');
   console.log('EXTRA in entries (' + extra + ' distinct lines) - generated headers are expected here:');
-  for (const s of extraSample) console.log('  have=' + s.have + ' orig=' + s.orig + '  ' + JSON.stringify(s.line.slice(0, 90)));
+  for (const s of extraSample) console.log('  have=' + s.have + ' orig=' + s.orig + '  ' + JSON.stringify(s.line.slice(0, SNIPPET_WIDTH)));
 }
 if (!missing && !extra) console.log('EXACT MATCH: every source line appears exactly as often as in the original.');
 

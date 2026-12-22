@@ -21,6 +21,10 @@
  *
  * Usage: node scripts/wrap-gate-entries.cjs [entries-dir] [--dry-run]
  */
+/** Column widths for the wrap summary table. */
+const FILE_NAME_WIDTH = 24;
+const FN_NAME_WIDTH = 22;
+
 const fs = require('fs');
 const path = require('path');
 
@@ -108,9 +112,9 @@ function fnNameFor(file) {
 // subshell, and `return` there would unwind the gate body instead.
 const EXIT_PATTERNS = [
   // `exit N` as a whole statement.
-  /^(\s*)exit\s+([0-9]+)\s*$/,
+  /^(\s*)exit\s+(\d+)\s*$/,
   // `cmd || exit N` / `cmd && exit N` -- both legal with `return`.
-  /^(\s*.*(?:&&|\|\|)\s*)exit\s+([0-9]+)\s*$/,
+  /^(\s*.*(?:&&|\|\|)\s*)exit\s+(\d+)\s*$/,
 ];
 
 /** The `return N` replacement for one body line, or null when it stays as-is. */
@@ -188,7 +192,7 @@ for (const file of files) {
 console.log('=== wrap gate entries ===');
 for (const s of summary) {
   if (s.action === 'wrapped') {
-    console.log('  ' + s.file.padEnd(24) + s.fn.padEnd(22) + 'exits->return: ' + s.changes);
+    console.log('  ' + s.file.padEnd(FILE_NAME_WIDTH) + s.fn.padEnd(FN_NAME_WIDTH) + 'exits->return: ' + s.changes);
   } else {
     console.log('  ' + s.file.padEnd(24) + s.action);
   }

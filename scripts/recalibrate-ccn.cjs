@@ -32,6 +32,14 @@
  * Exit code: 0 when the run completed (with or without changes), 1 when it refused.
  */
 
+/** lizard output buffer cap and CSV column layout. */
+const MEBIBYTE = 1024 * 1024;
+const MAX_BUFFER_MIB = 32;
+const MAX_BUFFER_BYTES = MAX_BUFFER_MIB * MEBIBYTE;
+/** Rows shorter than 6 fields carry no address column to read. */
+const MIN_LIZARD_FIELDS = 6;
+const LOC_FIELD_INDEX = 5;
+
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
@@ -143,7 +151,7 @@ function lizardRows(root, file) {
     res = spawnSync('lizard', ['--csv', file], {
       cwd: root,
       encoding: 'utf8',
-      maxBuffer: 32 * 1024 * 1024,
+      maxBuffer: MAX_BUFFER_BYTES,
       timeout: 120_000,
     });
   } catch {
@@ -156,7 +164,7 @@ function lizardRows(root, file) {
     .split(/\r?\n/)
     .filter((l) => l.trim() !== '')
     .map(splitCsvRow)
-    .filter((r) => r.length > 5);
+    .filter((r) => r.length >= MIN_LIZARD_FIELDS);
 }
 
 /**
@@ -202,10 +210,11 @@ function splitCsvRow(line) {
  * silently skipped -- a measurement that returns {} and would recalibrate nothing.
  */
 function parseRowAddress(row) {
-  const loc = String(row[5] ?? '');
+  const loc = String(row[LOC_FIELD_INDEX] ?? '');
   const m = loc.match(/^(.+?)@(\d+)-(\d+)@/);
   if (!m) return { name: null, lineNo: 0, endNo: 0 };
-  return { name: m[1], lineNo: Number(m[2]), endNo: Number(m[3]) };
+  const [, name, lineNo, endNo] = m;
+  return { name, lineNo: Number(lineNo), endNo: Number(endNo) };
 }
 
 /** Classify one baseline entry: a raise, unmeasured, or neither (skip). */

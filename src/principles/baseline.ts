@@ -20,6 +20,11 @@ interface BaselineStorageConfig {
 type ToolValidator = (entry: BaselineEntry, file: string) => void;
 
 /** The per-tool counters a baseline entry can carry, in report order. */
+/** Default storage limits for the warnings baseline. */
+const MAX_BASELINE_SIZE = 10000;
+const LOAD_TIMEOUT_MS = 300000;
+const BATCH_SIZE = 50;
+
 const TOOL_KEYS = ['eslint', 'principles', 'ccn', 'ruff', 'golangci', 'shellcheck'] as const;
 type ToolKey = typeof TOOL_KEYS[number];
 
@@ -166,9 +171,9 @@ function filterBaselineWarnings(baseline: Record<string, BaselineEntry>, minWarn
 
 class BaselineStorage {
   private config: BaselineStorageConfig = {
-    maxSize: 10000,
-    timeoutMs: 300000, // 5 minutes
-    batchSize: 50
+    maxSize: MAX_BASELINE_SIZE,
+    timeoutMs: LOAD_TIMEOUT_MS, // 5 minutes
+    batchSize: BATCH_SIZE
   };
 
   constructor(config?: BaselineStorageConfig) {

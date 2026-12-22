@@ -31,6 +31,10 @@ export interface PythonHealthResult {
 
 // ── Python Tool Registry (sync with language-tools.js LANGUAGE_REGISTRY.python) ──
 
+/** Timeouts (ms) for probing a Python executable and its modules. */
+const VERSION_PROBE_TIMEOUT_MS = 3000;
+const MODULE_PROBE_TIMEOUT_MS = 5000;
+
 const PYTHON_REQUIRED_TOOLS = ['mypy', 'pytest'];
 const PYTHON_OPTIONAL_TOOLS = ['ruff', 'flake8', 'black'];
 
@@ -280,7 +284,7 @@ function resolveRealPython(exe: string): { exe: string; version: string } | null
  * that timed out or exited non-zero is not a Python this gate can use.
  */
 function versionOf(exePath: string): string | null {
-  const result = runTool(exePath, ['--version'], { timeoutMs: 3000 });
+  const result = runTool(exePath, ['--version'], { timeoutMs: VERSION_PROBE_TIMEOUT_MS });
   if (result.exitCode !== 0 || result.timedOut) return null;
   const banner = (result.stdout + result.stderr).trim().match(VERSION_BANNER);
   return banner ? banner[1] : null;
@@ -324,7 +328,7 @@ function compareAt(v: number, m: number): boolean | null {
 export function detectPip(pythonExe: string): { available: boolean; version: string } {
   if (!pythonExe) return { available: false, version: '' };
 
-  const result = runTool(pythonExe, ['-m', 'pip', '--version'], { timeoutMs: 5000 });
+  const result = runTool(pythonExe, ['-m', 'pip', '--version'], { timeoutMs: MODULE_PROBE_TIMEOUT_MS });
   if (result.exitCode !== 0) return { available: false, version: '' };
 
   const output = result.stdout.trim();
@@ -437,7 +441,7 @@ function versionFrom(result: { stdout: string; stderr: string }): string {
  */
 function versionViaInterpreter(name: string, pythonExe: string, cwd?: string): string | null {
   if (!pythonExe) return null;
-  const result = runTool(pythonExe, ['-m', name, '--version'], { timeoutMs: 5000, cwd });
+  const result = runTool(pythonExe, ['-m', name, '--version'], { timeoutMs: MODULE_PROBE_TIMEOUT_MS, cwd });
   return result.exitCode === 0 ? versionFrom(result) : null;
 }
 
@@ -458,7 +462,7 @@ function versionViaExecutable(name: string, cwd?: string): string | null {
   const tool = isToolAvailable(name, cwd);
   if (!tool.available) return null;
   const { cmd, args } = toolVersionInvocation(tool, name);
-  const result = runTool(cmd, args, { timeoutMs: 5000, cwd });
+  const result = runTool(cmd, args, { timeoutMs: MODULE_PROBE_TIMEOUT_MS, cwd });
   // The exit code decides, exactly as in `versionViaModule` above. Without it a tool that
   // crashed or timed out is reported "available" whenever a version-looking string reached
   // stdout or stderr -- and those are the runs whose banner is least trustworthy (review

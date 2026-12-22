@@ -1,3 +1,7 @@
+/** HTTP success status and milliseconds in a day. */
+const HTTP_OK = 200;
+const MS_PER_DAY = 86400000;
+
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
@@ -147,7 +151,7 @@ function getVersionTime(name, version) {
       let body = '';
       res.on('data', (chunk) => { body += chunk; });
       res.on('end', () => {
-        if (res.statusCode !== 200) return resolve(null);
+        if (res.statusCode !== HTTP_OK) return resolve(null);
         try {
           const data = JSON.parse(body);
           const time = data && data.time && data.time[version];
@@ -172,7 +176,7 @@ function calcLagDays(publishedAt) {
   if (!publishedAt) return 0;
   const published = new Date(publishedAt).getTime();
   if (isNaN(published)) return 0;
-  return Math.floor((Date.now() - published) / 86400000);
+  return Math.floor((Date.now() - published) / MS_PER_DAY);
 }
 
 /**
@@ -182,7 +186,7 @@ function calcLagDays(publishedAt) {
  */
 /** Handle a completed registry response: validate, cache, resolve, enrich. */
 function handleRegistryResponse(statusCode, body, name, resolve) {
-  if (statusCode !== 200) return resolve(null); // non-200 → non-blocking
+  if (statusCode !== HTTP_OK) return resolve(null); // non-200 → non-blocking
   try {
     const data = JSON.parse(body);
     const latest = data && data.latest;

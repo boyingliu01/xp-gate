@@ -49,7 +49,7 @@ export interface PowerShellInfo {
 function probeToolPath(tool: string): ToolAvailability {
   const whichCmd = process.platform === 'win32' ? 'where' : 'which';
   try {
-    const pathCheck = spawnSync(whichCmd, [tool], { encoding: 'utf-8', timeout: 5000 });
+    const pathCheck = spawnSync(whichCmd, [tool], { encoding: 'utf-8', timeout: TOOL_LOCATE_TIMEOUT_MS });
     if (pathCheck.status === 0 && pathCheck.stdout.trim()) {
       return { available: true, path: pathCheck.stdout.trim().split('\n')[0], via: 'path' };
     }
@@ -102,7 +102,7 @@ function npxVersionSucceeds(tool: string, cwd?: string): boolean {
   try {
     const npxCheck = spawnSync('npx', ['--yes', tool, '--version'], {
       encoding: 'utf-8',
-      timeout: 15000,
+      timeout: PROBE_TIMEOUT_MS,
       shell: process.platform === 'win32',
       cwd,
     });
@@ -154,6 +154,11 @@ function probeCustomPath(tool: string): ToolAvailability | null {
  * Uses spawnSync (not execSync) to avoid shell injection.
  */
 /** The default budget a child process gets before it is killed. */
+/** Probe timeouts (ms) used when locating and running external tools. */
+const TOOL_LOCATE_TIMEOUT_MS = 5000;
+const PROBE_TIMEOUT_MS = 15000;
+const ANALYSIS_TIMEOUT_MS = 10000;
+
 const DEFAULT_TOOL_TIMEOUT_MS = 120_000;
 
 /**
@@ -175,7 +180,9 @@ const DEFAULT_TOOL_TIMEOUT_MS = 120_000;
  * maxBuffer makes every spawn fail immediately.
  */
 function resolveMaxOutputBytes(): number {
-  const DEFAULT_BYTES = 64 * 1024 * 1024;
+  const MEBIBYTE = 1024 * 1024;
+const DEFAULT_BYTES_MIB = 64;
+const DEFAULT_BYTES = DEFAULT_BYTES_MIB * MEBIBYTE;
   const raw = process.env.XP_GATE_MAX_OUTPUT_BYTES;
   if (!raw) return DEFAULT_BYTES;
   const parsed = Number.parseInt(raw, 10);
@@ -278,7 +285,7 @@ export function getChangedFiles(cwd?: string): string[] {
     const result = spawnSync('git', ['diff', '--cached', '--name-only', '--diff-filter=ACM'], {
       encoding: 'utf-8',
       cwd: cwd || process.cwd(),
-      timeout: 10000,
+      timeout: ANALYSIS_TIMEOUT_MS,
     });
     if (result.status !== 0) return [];
     return result.stdout
@@ -321,7 +328,7 @@ function whichCommand(): string {
  */
 function resolveOnPath(exe: string): string | null {
   try {
-    const check = spawnSync(whichCommand(), [exe], { encoding: 'utf-8', timeout: 5000 });
+    const check = spawnSync(whichCommand(), [exe], { encoding: 'utf-8', timeout: TOOL_LOCATE_TIMEOUT_MS });
     if (check.status !== 0 || !check.stdout.trim()) return null;
     return check.stdout.trim().split('\n')[0];
   } catch {

@@ -34,6 +34,9 @@ import type { CheckResult, Gate10Options, Gate10Result, Gate10Status, ImportChec
  * ═══════════════════════════════════════════════════════════════════════════════
  */
 
+/** tsc probe timeout, output snippet length and table separator width. */
+const TSC_PROBE_TIMEOUT_MS = 10000; const TRUNCATED_OUTPUT_CHARS = 2000; const SEPARATOR_WIDTH = 50;
+
 const execFileAsync = promisify(execFile);
 const SUPPORTED_MODULE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']);
 
@@ -87,11 +90,11 @@ const findTscBinary = (projectRoot: string): string | null => {
 
 function tscProbeInvocation(projectRoot: string, resolvedTsc: string | null) {
   return resolvedTsc
-    ? { cmd: process.execPath, args: [resolvedTsc, '--version'], opts: { cwd: projectRoot, timeout: 10000 } }
+    ? { cmd: process.execPath, args: [resolvedTsc, '--version'], opts: { cwd: projectRoot, timeout: TSC_PROBE_TIMEOUT_MS } }
     : {
       cmd: 'npx',
       args: ['tsc', '--version'],
-      opts: { cwd: projectRoot, timeout: 10000, shell: true, env: { ...process.env, PATH: process.env.PATH } },
+      opts: { cwd: projectRoot, timeout: TSC_PROBE_TIMEOUT_MS, shell: true, env: { ...process.env, PATH: process.env.PATH } },
     };
 }
 
@@ -125,7 +128,7 @@ function isTimeoutFailure(err: ExecFailure): boolean {
 
 function compileFailureMessage(err: ExecFailure): string {
   const output = (err.stdout || '') + (err.stderr || '');
-  const truncatedOutput = output.slice(0, 2000);
+  const truncatedOutput = output.slice(0, TRUNCATED_OUTPUT_CHARS);
   const errorMatches = output.match(/error TS\d+:/g);
   const errorCount = errorMatches ? errorMatches.length : 0;
   return errorCount > 0
@@ -950,7 +953,7 @@ Exit codes:
 function printGate10Result(result: Gate10Result): void {
   console.log('');
   console.log('Build Integrity Check (Gate 9)');
-  console.log('─'.repeat(50));
+  console.log('─'.repeat(SEPARATOR_WIDTH));
   console.log(
     `  tsc:     ${formatStatus(result.checks.tsc.status)}  ${result.checks.tsc.message.split('\n')[0]} (${result.checks.tsc.durationMs}ms)`
   );
@@ -960,7 +963,7 @@ function printGate10Result(result: Gate10Result): void {
   console.log(
     `  imports: ${formatStatus(result.checks.imports.status)}  ${result.checks.imports.message.split('\n')[0]} (${result.checks.imports.durationMs}ms)`
   );
-  console.log('─'.repeat(50));
+  console.log('─'.repeat(SEPARATOR_WIDTH));
   console.log(`  Overall: ${formatStatus(result.status)}`);
 
   if (result.errors.length > 0) {

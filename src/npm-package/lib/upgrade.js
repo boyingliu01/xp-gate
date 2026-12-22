@@ -1,3 +1,7 @@
+/** Timeouts (ms) for the npm upgrade and version probes. */
+const UPGRADE_TIMEOUT_MS = 120000;
+const VERSION_FETCH_TIMEOUT_MS = 10000;
+
 const fs = require('fs');
 const { execSync, spawn } = require('child_process');
 const { GLOBAL_CONFIG_DIR } = require('./doctor-constants.js');
@@ -83,7 +87,7 @@ async function handleApplyMode(result, pkgName) {
     const child = spawn('npm', ['install', '-g', `${pkgName}@${result.remote}`], {
       stdio: 'inherit',
       shell: true,
-      timeout: 120000,
+      timeout: UPGRADE_TIMEOUT_MS,
     });
     await new Promise((resolve, reject) => {
       child.on('close', (code) => {
@@ -159,7 +163,7 @@ async function upgradeOpenCodePlugin() {
     const child = spawn('npm', ['install', '-g', OPENCODE_PLUGIN + '@latest'], {
       stdio: 'pipe',
       shell: true,
-      timeout: 120000,
+      timeout: UPGRADE_TIMEOUT_MS,
     });
     const exitCode = await new Promise((resolve) => {
       child.on('close', (code) => resolve(code));
@@ -178,7 +182,7 @@ function hasOpenCodePlugin() {
     const child = spawn('npm', ['list', '-g', OPENCODE_PLUGIN, '--depth=0'], {
       stdio: 'pipe',
       shell: true,
-      timeout: 10000,
+      timeout: VERSION_FETCH_TIMEOUT_MS,
     });
     child.on('close', (code) => resolve(code === 0));
     child.on('error', () => resolve(false));
@@ -187,7 +191,7 @@ function hasOpenCodePlugin() {
 
 function execAsync(cmd) {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, { shell: true, stdio: 'pipe', timeout: 10000 });
+    const child = spawn(cmd, { shell: true, stdio: 'pipe', timeout: VERSION_FETCH_TIMEOUT_MS });
     let stdout = '', stderr = '';
     child.stdout.on('data', (d) => { stdout += d; });
     child.stderr.on('data', (d) => { stderr += d; });
