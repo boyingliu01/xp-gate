@@ -19,7 +19,7 @@ import os
 import sys
 import urllib.request
 
-from check_delphi_seat_probe import probe, seat_model, seat_verdict
+from check_delphi_seat_probe import probe, probe_one_seat, seat_model, seat_verdict
 
 from check_delphi_seat_policy import LOCAL_PREFIX, MODEL_ALLOWLIST, active_profile, seat_items
 

@@ -11803,3 +11803,14 @@ specification:
         - id: AC-1127-04
           criteria: set -e 下 ESLint 解析失败不会在 fail-closed 守卫前终止 shell
           test_type: unit
+
+    # ============================================================
+    # REQ-539-POC: Gate 5b mock-density decision-model PoC（#539）
+    # ============================================================
+    - id: REQ-539-POC
+      description: Gate 5b mock-density advisory 的 System One 决策模型离线回放 PoC（#539，负结论）
+      priority: low
+      acceptance_criteria:
+        - id: AC-539-POC-01
+          criteria: eval.py 可重跑，输出 grep 基线与决策模型的一致率/混淆矩阵/低置信占比；样本集保留三档标注
+          test_type: unit

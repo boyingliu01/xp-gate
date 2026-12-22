@@ -1,0 +1,384 @@
+{
+  "samples": 22,
+  "grep_agreement": 0.545,
+  "grep_per_tier": {
+    "A": 1.0,
+    "B": 0.25,
+    "C": 0.0
+  },
+  "grep_confusion": {
+    "A": {
+      "A": 10,
+      "B": 0,
+      "C": 0
+    },
+    "B": {
+      "A": 6,
+      "B": 2,
+      "C": 0
+    },
+    "C": {
+      "A": 4,
+      "B": 0,
+      "C": 0
+    }
+  },
+  "rows": [
+    {
+      "path": "src/principles/rules/__tests__/clean-code/many-exports.test.ts",
+      "label": "A",
+      "grep_density": 1.0,
+      "grep_mocks": 1,
+      "grep_lines": 97,
+      "grep_tier": "A",
+      "model_tier": "A",
+      "model_confidence": 0.501,
+      "model_probs": {
+        "A": 0.501,
+        "B": 0.256,
+        "C": 0.243
+      }
+    },
+    {
+      "path": "src/npm-package/lib/__tests__/rollback.test.js",
+      "label": "A",
+      "grep_density": 1.4,
+      "grep_mocks": 2,
+      "grep_lines": 138,
+      "grep_tier": "A",
+      "model_tier": "C",
+      "model_confidence": 0.407,
+      "model_probs": {
+        "A": 0.377,
+        "B": 0.216,
+        "C": 0.407
+      }
+    },
+    {
+      "path": "src/build-integrity/__tests__/orchestrator.test.ts",
+      "label": "A",
+      "grep_density": 1.2,
+      "grep_mocks": 3,
+      "grep_lines": 247,
+      "grep_tier": "A",
+      "model_tier": "A",
+      "model_confidence": 0.456,
+      "model_probs": {
+        "A": 0.456,
+        "B": 0.2,
+        "C": 0.344
+      }
+    },
+    {
+      "path": "src/npm-package/lib/__tests__/mirror-sync.test.js",
+      "label": "A",
+      "grep_density": 1.1,
+      "grep_mocks": 5,
+      "grep_lines": 466,
+      "grep_tier": "A",
+      "model_tier": "A",
+      "model_confidence": 0.461,
+      "model_probs": {
+        "A": 0.461,
+        "B": 0.228,
+        "C": 0.31
+      }
+    },
+    {
+      "path": "src/principles/__tests__/baseline.test.ts",
+      "label": "A",
+      "grep_density": 1.5,
+      "grep_mocks": 4,
+      "grep_lines": 275,
+      "grep_tier": "A",
+      "model_tier": "A",
+      "model_confidence": 0.524,
+      "model_probs": {
+        "A": 0.524,
+        "B": 0.292,
+        "C": 0.184
+      }
+    },
+    {
+      "path": "src/mock-policy/__tests__/config.test.ts",
+      "label": "A",
+      "grep_density": 1.7,
+      "grep_mocks": 4,
+      "grep_lines": 240,
+      "grep_tier": "A",
+      "model_tier": "A",
+      "model_confidence": 0.402,
+      "model_probs": {
+        "A": 0.402,
+        "B": 0.299,
+        "C": 0.299
+      }
+    },
+    {
+      "path": "plugins/opencode/__tests__/run-command.test.ts",
+      "label": "A",
+      "grep_density": 1.9,
+      "grep_mocks": 2,
+      "grep_lines": 107,
+      "grep_tier": "A",
+      "model_tier": "B",
+      "model_confidence": 0.392,
+      "model_probs": {
+        "A": 0.358,
+        "B": 0.392,
+        "C": 0.249
+      }
+    },
+    {
+      "path": "src/npm-package/lib/__tests__/sprint-audit.test.js",
+      "label": "A",
+      "grep_density": 20.1,
+      "grep_mocks": 33,
+      "grep_lines": 164,
+      "grep_tier": "A",
+      "model_tier": "A",
+      "model_confidence": 0.384,
+      "model_probs": {
+        "A": 0.384,
+        "B": 0.305,
+        "C": 0.312
+      }
+    },
+    {
+      "path": "src/npm-package/lib/__tests__/doctor.test.js",
+      "label": "A",
+      "grep_density": 2.3,
+      "grep_mocks": 24,
+      "grep_lines": 1031,
+      "grep_tier": "A",
+      "model_tier": "A",
+      "model_confidence": 0.431,
+      "model_probs": {
+        "A": 0.431,
+        "B": 0.236,
+        "C": 0.333
+      }
+    },
+    {
+      "path": "src/npm-package/lib/__tests__/update-hooks.test.js",
+      "label": "A",
+      "grep_density": 4.8,
+      "grep_mocks": 28,
+      "grep_lines": 581,
+      "grep_tier": "A",
+      "model_tier": "A",
+      "model_confidence": 0.427,
+      "model_probs": {
+        "A": 0.427,
+        "B": 0.2,
+        "C": 0.373
+      }
+    },
+    {
+      "path": "src/mutation/__tests__/pitest-gradle-availability.test.ts",
+      "label": "B",
+      "grep_density": 42.2,
+      "grep_mocks": 19,
+      "grep_lines": 45,
+      "grep_tier": "B",
+      "model_tier": "C",
+      "model_confidence": 0.418,
+      "model_probs": {
+        "A": 0.383,
+        "B": 0.198,
+        "C": 0.418
+      }
+    },
+    {
+      "path": "src/gates/__tests__/gate-8.test.ts",
+      "label": "B",
+      "grep_density": 31.9,
+      "grep_mocks": 22,
+      "grep_lines": 69,
+      "grep_tier": "B",
+      "model_tier": "A",
+      "model_confidence": 0.462,
+      "model_probs": {
+        "A": 0.462,
+        "B": 0.236,
+        "C": 0.302
+      }
+    },
+    {
+      "path": "src/mutation/__tests__/detect-ai-test.test.ts",
+      "label": "B",
+      "grep_density": 26.6,
+      "grep_mocks": 29,
+      "grep_lines": 109,
+      "grep_tier": "A",
+      "model_tier": "A",
+      "model_confidence": 0.463,
+      "model_probs": {
+        "A": 0.463,
+        "B": 0.229,
+        "C": 0.308
+      }
+    },
+    {
+      "path": "src/gates/__tests__/common-process.test.ts",
+      "label": "B",
+      "grep_density": 25.9,
+      "grep_mocks": 14,
+      "grep_lines": 54,
+      "grep_tier": "A",
+      "model_tier": "A",
+      "model_confidence": 0.509,
+      "model_probs": {
+        "A": 0.509,
+        "B": 0.304,
+        "C": 0.186
+      }
+    },
+    {
+      "path": "src/npm-package/lib/__tests__/ui-review.test.ts",
+      "label": "B",
+      "grep_density": 24.1,
+      "grep_mocks": 27,
+      "grep_lines": 112,
+      "grep_tier": "A",
+      "model_tier": "C",
+      "model_confidence": 0.481,
+      "model_probs": {
+        "A": 0.317,
+        "B": 0.202,
+        "C": 0.481
+      }
+    },
+    {
+      "path": "src/mutation/__tests__/pitest-runner.test.ts",
+      "label": "B",
+      "grep_density": 19.1,
+      "grep_mocks": 81,
+      "grep_lines": 425,
+      "grep_tier": "A",
+      "model_tier": "A",
+      "model_confidence": 0.5,
+      "model_probs": {
+        "A": 0.5,
+        "B": 0.171,
+        "C": 0.329
+      }
+    },
+    {
+      "path": "src/mutation/__tests__/go-mutant-runner.test.ts",
+      "label": "B",
+      "grep_density": 18.2,
+      "grep_mocks": 45,
+      "grep_lines": 247,
+      "grep_tier": "A",
+      "model_tier": "A",
+      "model_confidence": 0.521,
+      "model_probs": {
+        "A": 0.521,
+        "B": 0.222,
+        "C": 0.257
+      }
+    },
+    {
+      "path": "src/mutation/__tests__/gremlins-runner.test.ts",
+      "label": "B",
+      "grep_density": 17.9,
+      "grep_mocks": 24,
+      "grep_lines": 134,
+      "grep_tier": "A",
+      "model_tier": "A",
+      "model_confidence": 0.504,
+      "model_probs": {
+        "A": 0.504,
+        "B": 0.217,
+        "C": 0.279
+      }
+    },
+    {
+      "path": "src/principles/__tests__/boy-scout-integration.test.ts",
+      "label": "C",
+      "grep_density": 20.9,
+      "grep_mocks": 58,
+      "grep_lines": 278,
+      "grep_tier": "A",
+      "model_tier": "A",
+      "model_confidence": 0.399,
+      "model_probs": {
+        "A": 0.399,
+        "B": 0.358,
+        "C": 0.243
+      }
+    },
+    {
+      "path": "src/principles/__tests__/boy-scout-init-baseline.test.ts",
+      "label": "C",
+      "grep_density": 23.7,
+      "grep_mocks": 28,
+      "grep_lines": 118,
+      "grep_tier": "A",
+      "model_tier": "A",
+      "model_confidence": 0.453,
+      "model_probs": {
+        "A": 0.453,
+        "B": 0.336,
+        "C": 0.211
+      }
+    },
+    {
+      "path": "src/npm-package/lib/__tests__/update-skill.test.js",
+      "label": "C",
+      "grep_density": 3.9,
+      "grep_mocks": 18,
+      "grep_lines": 456,
+      "grep_tier": "A",
+      "model_tier": "C",
+      "model_confidence": 0.531,
+      "model_probs": {
+        "A": 0.186,
+        "B": 0.283,
+        "C": 0.531
+      }
+    },
+    {
+      "path": "src/mutation/__tests__/update-baseline.test.ts",
+      "label": "C",
+      "grep_density": 24.8,
+      "grep_mocks": 79,
+      "grep_lines": 319,
+      "grep_tier": "A",
+      "model_tier": "A",
+      "model_confidence": 0.529,
+      "model_probs": {
+        "A": 0.529,
+        "B": 0.254,
+        "C": 0.218
+      }
+    }
+  ],
+  "model_agreement": 0.409,
+  "model_per_tier": {
+    "A": 0.8,
+    "B": 0.0,
+    "C": 0.25
+  },
+  "model_confusion": {
+    "A": {
+      "A": 8,
+      "B": 1,
+      "C": 1
+    },
+    "B": {
+      "A": 6,
+      "B": 0,
+      "C": 2
+    },
+    "C": {
+      "A": 3,
+      "B": 0,
+      "C": 1
+    }
+  },
+  "model_low_confidence_share": 1.0,
+  "model_prototype_mode": "text",
+  "model_temperature": 0.1
+}

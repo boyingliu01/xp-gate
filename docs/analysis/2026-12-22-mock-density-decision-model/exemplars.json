@@ -1,0 +1,14 @@
+{
+  "A": [
+    "src/npm-package/lib/__tests__/delphi-setup.test.js",
+    "src/principles/__tests__/adapter-php.test.ts"
+  ],
+  "B": [
+    "src/gates/__tests__/gate-3.test.ts",
+    "src/principles/adapters/__tests__/swift.test.ts"
+  ],
+  "C": [
+    "src/principles/__tests__/boy-scout.test.ts",
+    "src/gates/__tests__/gate-7.test.ts"
+  ]
+}

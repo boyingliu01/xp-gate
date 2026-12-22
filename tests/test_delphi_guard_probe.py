@@ -42,15 +42,18 @@ def test_probe_one_seat_returns_false_on_auth_error(monkeypatch, capsys):
 # --- probe ----------------------------------------------------------------
 
 
-def test_probe_skips_without_api_key(monkeypatch, capsys):
+def test_probe_fails_without_api_key(monkeypatch, capsys):
+    """A probe that could not run is not a passing probe (fail-closed)."""
     monkeypatch.delenv("WHALECLOUD_API_KEY", raising=False)
-    assert guard.probe({}) is True
-    assert "PROBE SKIP" in capsys.readouterr().out
+    assert guard.probe({}) is False
+    out = capsys.readouterr().out
+    assert "PROBE FAIL" in out
+    assert "WHALECLOUD_API_KEY not set" in out
 
 
-def test_probe_skips_when_active_profile_unresolvable(monkeypatch, capsys):
+def test_probe_fails_when_active_profile_unresolvable(monkeypatch, capsys):
     monkeypatch.setenv("WHALECLOUD_API_KEY", "k")
-    assert guard.probe({"cfg": {"profiles": {}}}) is True
+    assert guard.probe({"cfg": {"profiles": {}}}) is False
     assert "no resolvable active profile" in capsys.readouterr().out
 
 
@@ -80,7 +83,9 @@ def test_probe_inherits_sole_provider(monkeypatch, capsys):
         seen["base"] = base
         return True
 
-    monkeypatch.setattr(guard, "probe_one_seat", fake)
+    import check_delphi_seat_probe as probe_mod
+
+    monkeypatch.setattr(probe_mod, "probe_one_seat", fake)
     cfg = {
         "active_profile": "p",
         "profiles": {
