@@ -5,7 +5,8 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { execSync } from 'child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'fs';
+import { existsSync } from 'fs';
+import { ensureDir, readText, removeTree, writeText } from './helpers/fs-fixture.js';
 import { join } from 'path';
 
 vi.mock('child_process', () => ({
@@ -15,18 +16,19 @@ vi.mock('child_process', () => ({
 const mockExecSync = vi.mocked(execSync);
 const TEST_DIR = join(process.cwd(), '.ui-review-test');
 
+
 describe('ui-review', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     if (existsSync(TEST_DIR)) {
-      rmSync(TEST_DIR, { recursive: true, force: true });
+      removeTree(TEST_DIR);
     }
-    mkdirSync(TEST_DIR, { recursive: true });
+    ensureDir(TEST_DIR);
   });
 
   afterEach(() => {
     if (existsSync(TEST_DIR)) {
-      rmSync(TEST_DIR, { recursive: true, force: true });
+      removeTree(TEST_DIR);
     }
   });
 
@@ -55,10 +57,10 @@ describe('ui-review', () => {
   it('should fall back to filesystem scan when git ls-files fails', async () => {
     // Set up a temp directory with known UI files for the filesystem walk
     const scanDir = join(TEST_DIR, 'scan-test');
-    mkdirSync(join(scanDir, 'views'), { recursive: true });
-    mkdirSync(join(scanDir, 'src'), { recursive: true });
-    existsSync(join(scanDir, 'views', 'index.html')) || require('fs').writeFileSync(join(scanDir, 'views', 'index.html'), '<html></html>');
-    require('fs').writeFileSync(join(scanDir, 'src', 'app.ts'), 'export const x = 1;');
+    ensureDir(join(scanDir, 'views'));
+    ensureDir(join(scanDir, 'src'));
+    if (!existsSync(join(scanDir, 'views', 'index.html'))) writeText(join(scanDir, 'views', 'index.html'), '<html></html>');
+    writeText(join(scanDir, 'src', 'app.ts'), 'export const x = 1;');
 
     const cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(scanDir);
     mockExecSync
@@ -126,7 +128,7 @@ describe('ui-review', () => {
       ui_changes_detected: ['views/index.html'],
     };
     writeUiReviewResult(result, TEST_DIR);
-    const parsed = JSON.parse(readFileSync(join(TEST_DIR, '.ui-gate-result.json'), 'utf8'));
+    const parsed = JSON.parse(readText(join(TEST_DIR, '.ui-gate-result.json')));
     expect(parsed.ui_changes_detected).toEqual(['views/index.html']);
   });
 });
