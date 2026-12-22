@@ -47,12 +47,17 @@ describe('#952 the TS gate timeout', () => {
     expect(src).toMatch(/return GATE_NOT_CHECKED_EXIT/);
   })
 
-  it('AC-952-03: the NOT_CHECKED code matches the one check-tally.js buckets', () => {
-    // Two definitions cannot drift: the number is a contract between the runner and
-    // the tally, so a change on one side without the other would be a silent one.
-    const runnerValue = Number(runnerSource().match(/const GATE_NOT_CHECKED_EXIT = (\d+);/)[1]);
-    const checkValue = Number(fs.readFileSync(CHECK, 'utf8').match(/const GATE_NOT_CHECKED_EXIT = (\d+);/)[1]);
-    expect(runnerValue).toBe(checkValue);
+  it('AC-952-03: the runner and the tally share one NOT_CHECKED code', () => {
+    // The number is a contract between the runner and the tally, so compare the
+    // runtime values each module actually exposes, not source text.
+    const shared = require(path.join(__dirname, '..', 'gate-exit-codes.js'));
+    const runner = require(RUNNER);
+    const tally = require(CHECK);
+    expect(runner.GATE_NOT_CHECKED_EXIT).toBe(shared.GATE_NOT_CHECKED_EXIT);
+    // check-tally re-exports the codes (check.js imports them from there), so the
+    // re-export is a public contract worth pinning alongside the shared module.
+    expect(tally.GATE_NOT_CHECKED_EXIT).toBe(shared.GATE_NOT_CHECKED_EXIT);
+    expect(tally.GATE_WARN_EXIT).toBe(shared.GATE_WARN_EXIT);
   })
 
   it('AC-952-04: the default is at least triple the slowest measurement', () => {

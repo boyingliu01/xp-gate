@@ -11,6 +11,16 @@
 
 'use strict';
 
+/** How many recent entries the retro report shows. */
+const RECENT_ENTRIES_LIMIT = 10;
+/** Percentiles reported for score trends. */
+const P10_QUANTILE = 0.1;
+const P90_QUANTILE = 0.9;
+/** Rework-rate alert threshold. */
+const REWORK_ALERT_THRESHOLD = 0.30;
+/** Milliseconds in one day. */
+const MS_PER_DAY = 86400000;
+
 const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
@@ -95,7 +105,7 @@ function readQualityHistory(dir) {
     .filter(l => l.trim())
     .map(l => { try { return JSON.parse(l); } catch { return null; } })
     .filter(Boolean);
-  return entries.slice(-10);
+  return entries.slice(-RECENT_ENTRIES_LIMIT);
 }
 
 /**
@@ -208,8 +218,8 @@ function buildGateMSection(runs) {
   if (s.measured.length > 0) {
     const scores = s.measured.map(r => r.score).sort((a, b) => a - b);
     const median = scores[Math.floor(scores.length / 2)];
-    const p10 = scores[Math.floor(scores.length * 0.1)];
-    const p90 = scores[Math.min(scores.length - 1, Math.floor(scores.length * 0.9))];
+    const p10 = scores[Math.floor(scores.length * P10_QUANTILE)];
+    const p90 = scores[Math.min(scores.length - 1, Math.floor(scores.length * P90_QUANTILE))];
     L.push(`- Mutation score over ${scores.length} measured run(s): median ${median.toFixed(1)}%, p10 ${p10.toFixed(1)}%, p90 ${p90.toFixed(1)}%`);
   } else {
     // Printing "median 0%" or omitting the line would both read as a healthy
@@ -382,7 +392,7 @@ function buildReworkSection(sprints) {
       const pct = (s.metrics.rework_rate * 100).toFixed(1);
       const fix = s.metrics.total_sprint_commits != null ? Math.round(s.metrics.rework_rate * s.metrics.total_sprint_commits) : '?';
       L.push(`| ${s.id || 'unknown'} | ${pct}% | ${fix} | ${s.metrics.total_sprint_commits ?? '?'} |`);
-      if (s.metrics.rework_rate > 0.30) L.push(`⚠️ Sprint ${s.id || 'unknown'}: ${pct}% rework — exceeds 30% threshold`);
+      if (s.metrics.rework_rate > REWORK_ALERT_THRESHOLD) L.push(`⚠️ Sprint ${s.id || 'unknown'}: ${pct}% rework — exceeds 30% threshold`);
     }
   }
   L.push('');
@@ -416,7 +426,7 @@ function buildEvidenceSkipSection(audit) {
 function buildReport(opts) {
   const { days, commits, audit, quality, sprints, gateMRuns = [] } = opts;
   const now = new Date();
-  const start = new Date(now.getTime() - days * 86400000);
+  const start = new Date(now.getTime() - days * MS_PER_DAY);
   const L = [];
   const gateEntries = audit.filter(e => e.gate_id);
 
@@ -495,7 +505,7 @@ function emitJsonRetro(ctx) {
   }
   const s = summariseGateM(gateMRuns);
   console.log(JSON.stringify({
-    period: { days, from: new Date(Date.now() - days * 86400000).toISOString(), to: new Date().toISOString() },
+    period: { days, from: new Date(Date.now() - days * MS_PER_DAY).toISOString(), to: new Date().toISOString() },
     total_commits: commits.length,
     gate_pass_rate: gateEntries.length > 0 ? passed / gateEntries.length : null,
     slo: { states: sloReport.states, metrics: sloReport.metrics },

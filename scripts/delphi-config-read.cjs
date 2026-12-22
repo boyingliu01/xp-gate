@@ -8,6 +8,10 @@
  * shared with the argument layer, and importing them back would close a cycle.
  */
 
+/** Defaults for the Delphi settings fields. */
+const DEFAULT_THRESHOLD_PERCENT = 90;
+const DEFAULT_MAX_ROUNDS = 5;
+
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -216,12 +220,12 @@ function reportUnknownSeatKeys(role, expert, warnings) {
  */
 function resolveConsensus(raw, warnings) {
   const threshold = clampConsensusSetting(raw.consensus?.threshold_percent, {
-    min: 90, max: Number.MAX_SAFE_INTEGER, fallback: 90, clamp: (n) => Math.max(90, n),
+    min: DEFAULT_THRESHOLD_PERCENT, max: Number.MAX_SAFE_INTEGER, fallback: DEFAULT_THRESHOLD_PERCENT, clamp: (n) => Math.max(DEFAULT_THRESHOLD_PERCENT, n),
   });
   if (threshold.clamped) warnings.push('threshold_percent_clamped');
 
   const rounds = clampConsensusSetting(raw.consensus?.max_review_rounds, {
-    min: 1, max: 5, fallback: 5, clamp: (n) => Math.min(5, Math.max(1, Math.trunc(n))),
+    min: 1, max: DEFAULT_MAX_ROUNDS, fallback: DEFAULT_MAX_ROUNDS, clamp: (n) => Math.min(DEFAULT_MAX_ROUNDS, Math.max(1, Math.trunc(n))),
   });
   if (rounds.clamped) warnings.push('max_review_rounds_clamped');
 

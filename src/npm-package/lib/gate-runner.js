@@ -378,13 +378,11 @@ const GATE_NOT_RUN = 'NOT_RUN';
 /**
  * Exit code meaning "ran, but reached no verdict" (#928).
  *
- * Defined here as well as in `check.js` because `check.js` requires this module;
- * importing it back would be a cycle. The two values are asserted equal by
- * `gate-not-checked-exit-parity.test.cjs`, so the duplication cannot drift -- the
- * number is a contract between the runner and the tally, not an implementation
- * detail of either.
+ * The number is a contract between the runner and the tally, so it lives in the
+ * neutral `gate-exit-codes.js` (imported here, in check-tally and in arch) rather
+ * than being duplicated beside each consumer.
  */
-const GATE_NOT_CHECKED_EXIT = 4;
+const { GATE_NOT_CHECKED_EXIT } = require('./gate-exit-codes.js');
 
 /**
  * Run a TypeScript gate module via npx tsx.
@@ -1736,4 +1734,4 @@ module.exports = {
   // written for never ran -- and the unit tests it defers to assert the pieces
   // separately, which is precisely the seam this case covers. Both are pure
   // string builders with no side effects, so exporting them costs nothing.
-  buildPreamble, buildFileSourceLines, buildTsGateEnv };
+  buildPreamble, buildFileSourceLines, buildTsGateEnv, GATE_NOT_CHECKED_EXIT };

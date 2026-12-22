@@ -17,6 +17,15 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
+/** Timing / measurement constants for the paired A/B harness. */
+const BUSY_WAIT_MS = 300;
+const CHILD_TIMEOUT_MS = 300000;
+const OUTPUT_SNIPPET_WIDTH = 55;
+const SIGINT_EXIT_CODE = 130;
+const SIGTERM_EXIT_CODE = 143;
+const DEFAULT_ROUNDS = 6;
+const MAX_LOAD_DIFF_PCT = 5;
+
 const REPO = path.resolve(__dirname, '..');
 const FIXTURE = path.join(REPO, '.perf-measure', 'fixture-no-input');
 const BASE_DIR = path.join(REPO, '.perf-measure', 'baseline-src');
@@ -146,7 +155,7 @@ function cpuLoad() {
   const snap = () => os.cpus().map((c) => ({ idle: c.times.idle, total: Object.values(c.times).reduce((x, y) => x + y, 0) }));
   const a = snap();
   const t0 = Date.now();
-  while (Date.now() - t0 < 300) { /* busy wait */ }
+  while (Date.now() - t0 < BUSY_WAIT_MS) { /* busy wait */ }
   const b = snap();
   let idle = 0, total = 0;
   b.forEach((c, i) => { idle += c.idle - a[i].idle; total += c.total - a[i].total; });
@@ -163,7 +172,7 @@ function cpuLoad() {
 function spawnGate(entry) {
   try {
     const r = spawnSync(process.execPath, [TSX_CLI, entry, '--run', '--cwd', FIXTURE], {
-      encoding: 'utf-8', cwd: FIXTURE, timeout: 300000,
+      encoding: 'utf-8', cwd: FIXTURE, timeout: CHILD_TIMEOUT_MS,
     });
     return { rc: r.status, out: (r.stdout || '') + (r.stderr || '') };
   } catch (err) {
@@ -198,7 +207,7 @@ function emptyResult() {
 /** Extract a comparable verdict word from a gate's output. */
 function verdictOf(out) {
   const m = out.match(/SKIPPED[^\n]*|WARN[^\n]*|PASSED[^\n]*|BLOCKED[^\n]*/);
-  return m ? m[0].trim().slice(0, 55) : '?';
+  return m ? m[0].trim().slice(0, OUTPUT_SNIPPET_WIDTH) : '?';
 }
 
 /** Run one round for one gate in both arms, in ABBA order. */
@@ -216,12 +225,12 @@ function runRound(arms, g, roundIndex, res) {
 /** Install the cleanup handlers that keep transient dirs out of the worktree. */
 function installCleanupHandlers() {
   process.on('exit', cleanupTransient);
-  process.on('SIGINT', () => { cleanupTransient(); process.exit(130); });
-  process.on('SIGTERM', () => { cleanupTransient(); process.exit(143); });
+  process.on('SIGINT', () => { cleanupTransient(); process.exit(SIGINT_EXIT_CODE); });
+  process.on('SIGTERM', () => { cleanupTransient(); process.exit(SIGTERM_EXIT_CODE); });
 }
 
 function main() {
-  const rounds = +(process.argv[2] || 6);
+  const rounds = +(process.argv[2] || DEFAULT_ROUNDS);
   prepareBaselineSources();
   makeFixture();
   // Whatever happens below (including a throw mid-measurement), the transient source copy
@@ -284,7 +293,7 @@ function printComparison(g, res, onInvalid) {
   const loadA = meanOf(A.load);
   const loadB = meanOf(B.load);
   const loadDiffPct = Math.abs(loadB - loadA) / Math.max(loadA, 1) * 100;
-  const valid = loadDiffPct <= 5;
+  const valid = loadDiffPct <= MAX_LOAD_DIFF_PCT;
   if (!valid) onInvalid();
 
   console.log(`\n--- ${g.name} ---`);

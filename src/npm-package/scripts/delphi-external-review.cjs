@@ -8,7 +8,7 @@ const os = require('os');
 // ── Node.js version check ──────────────────────────────────────────────
 function checkNodeVersion() {
   const major = parseInt(process.versions.node.split('.')[0]);
-  if (major < 18) {
+  if (major < MIN_NODE_MAJOR) {
     console.error(`[delphi-review] ERROR: Node.js >= 18 required (current: ${process.versions.node})`);
     process.exit(1);
   }
@@ -19,9 +19,10 @@ function checkNodeVersion() {
 const VALID_EXPERTS = ['architecture', 'technical', 'feasibility'];
 const VALID_MODES = ['design', 'code-walkthrough', 'requirements'];
 const DEFAULT_TIMEOUT_MS = 30000;
-
+const MIN_NODE_MAJOR = 18; const REVIEW_TEMPERATURE = 0.3;
+const HTTP_UNAUTHORIZED = 401; const HTTP_FORBIDDEN = 403;
+const HTTP_TOO_MANY_REQUESTS = 429; const HTTP_SERVER_ERROR = 500;
 // Shared by CLI --timeout-ms and provider timeout_ms validation.
-
 // Flag -> args key. `null` marks flags that take no value. Keeping this as data
 // means a new flag is one table row instead of one more switch arm (the switch
 // had grown to ten arms plus a special case for --timeout-ms).
@@ -581,7 +582,7 @@ function buildChatBody(model, systemPrompt, userPrompt) {
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt },
     ],
-    temperature: 0.3,
+    temperature: REVIEW_TEMPERATURE,
     // The JSON shape is asked for in the SYSTEM PROMPT, not via response_format: a
     // response_format forces the model to answer immediately, which the tool rounds below
     // make impossible (a tool call is not a JSON object).
@@ -590,7 +591,7 @@ function buildChatBody(model, systemPrompt, userPrompt) {
 
 /** Whether a response status is an authentication failure. */
 function isAuthFailure(response) {
-  return response.status === 401 || response.status === 403;
+  return response.status === HTTP_UNAUTHORIZED || response.status === HTTP_FORBIDDEN;
 }
 
 /**
@@ -608,10 +609,10 @@ async function classifyHttpResponse(response) {
   if (isAuthFailure(response)) {
     return { error: true, message: `Authentication failed (${response.status}). Check API key in .delphi-config.json.` };
   }
-  if (response.status === 429) {
+  if (response.status === HTTP_TOO_MANY_REQUESTS) {
     return await classifyRateLimitResponse(response);
   }
-  if (response.status >= 500) {
+  if (response.status >= HTTP_SERVER_ERROR) {
     return await classifyServerErrorResponse(response);
   }
   if (!response.ok) {
