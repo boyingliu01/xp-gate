@@ -38,9 +38,21 @@ function readBaseline(): Record<string, BaselineEntry> {
   }
   const entries = raw as Record<string, unknown>;
   // The on-disk shape has no wrapper object (boy-scout reads the top level as the
-  // file map); assert that here so a format change fails this test rather than
-  // scanning zero entries and passing.
-  expect(Object.keys(entries).length, 'the baseline must not be empty').toBeGreaterThan(0);
+  // file map). An EMPTY map is legitimate: it is the correct end state once every
+  // warning is cleared, and Boy Scout itself blocks a new/modified file whose
+  // warnings exceed its budget (0 when absent). What must not change is the
+  // shape -- a bare map of file -> entry, never a wrapper object or an array.
+  expect(Array.isArray(raw), 'the baseline must be a file -> entry map, not an array').toBe(false);
+  for (const [file, entry] of Object.entries(entries)) {
+    expect(
+      entry !== null && typeof entry === 'object' && !Array.isArray(entry),
+      `${file} must map to a baseline entry object`,
+    ).toBe(true);
+    const record = entry as Record<string, unknown>;
+    expect(typeof record.totalWarnings, `${file} totalWarnings must be a number`).toBe('number');
+    expect(Number.isFinite(record.totalWarnings), `${file} totalWarnings must be finite`).toBe(true);
+    expect(typeof record.lastAnalyzed, `${file} lastAnalyzed must be a string`).toBe('string');
+  }
   return entries as Record<string, BaselineEntry>;
 }
 
@@ -71,4 +83,5 @@ describe('the warnings baseline budgets only warnings that exist', () => {
       ).toBeLessThanOrEqual(current[file] ?? 0);
     }
   });
+
 });
