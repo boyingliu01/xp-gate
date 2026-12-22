@@ -9,40 +9,64 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
+const BUNDLED_SKILLS_DIR = path.join(__dirname, '..', '..', 'skills');
+
+/** Set HOME to a fresh temp dir and reset the doctor-tui module cache. */
+function setupFreshnessHome(prefix) {
+  const originalHome = process.env.HOME;
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  process.env.HOME = tmpHome;
+  vi.resetModules();
+  delete require.cache[require.resolve('../doctor-tui')];
+  delete require.cache[require.resolve('../shared-paths')];
+  return { originalHome, tmpHome };
+}
+
+function teardownFreshnessHome(originalHome, tmpHome) {
+  process.env.HOME = originalHome;
+  fs.rmSync(tmpHome, { recursive: true, force: true });
+}
+
+/** Install a test skill with the given SKILL.md content under `tmpHome`. */
+function installSkillAt(tmpHome, name, content) {
+  const dir = path.join(tmpHome, '.config', 'opencode', 'skills', name);
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), content);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`Failed to install test skill ${name}: ${reason}`, { cause: error });
+  }
+}
+
+/** Diagnose one installed skill and return its freshness check row. */
+function runFreshnessAt(name) {
+  const { diagnoseInstalledSkills } = require('../doctor-tui');
+  const checks = [];
+  const issues = diagnoseInstalledSkills({ installedSkills: { [name]: {} } }, checks);
+  // #755: the row now carries the platform it was read from, so this looks it up
+  // by suffix. The subject here is the freshness VERDICT, not the label.
+  return { issues, check: checks.find((c) => c.name.includes(`: ${name}`)) };
+}
+
 describe('doctor-tui skill freshness (#439)', () => {
   let tmpHome;
   let originalHome;
-  // Same dir doctor-tui resolves as PKG_DIR (path.dirname of lib/).
-  const bundledSkillsDir = path.join(__dirname, '..', '..', 'skills');
 
   beforeEach(() => {
-    originalHome = process.env.HOME;
-    tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-fresh-'));
-    process.env.HOME = tmpHome;
-    vi.resetModules();
-    delete require.cache[require.resolve('../doctor-tui')];
-    delete require.cache[require.resolve('../shared-paths')];
+    ({ originalHome, tmpHome } = setupFreshnessHome('xpgate-fresh-'));
   });
 
   afterEach(() => {
-    process.env.HOME = originalHome;
-    fs.rmSync(tmpHome, { recursive: true, force: true });
+    teardownFreshnessHome(originalHome, tmpHome);
   });
 
   // HOME has no platform marker, so detectPlatform() resolves to opencode.
-  function installSkill(name, content) {
-    const dir = path.join(tmpHome, '.config', 'opencode', 'skills', name);
-    try {
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, 'SKILL.md'), content);
-    } catch (err) {
-      throw new Error(`failed to install test skill ${name}: ${err && err.message}`);
-    }
-  }
+  const installSkill = (name, content) => installSkillAt(tmpHome, name, content);
 
   function readBundled(name) {
     try {
-      return fs.readFileSync(path.join(bundledSkillsDir, name, 'SKILL.md'), 'utf8');
+      return fs.readFileSync(path.join(BUNDLED_SKILLS_DIR, name, 'SKILL.md'), 'utf8');
     } catch (err) {
       throw new Error(`failed to read bundled skill ${name}: ${err && err.message}`);
     }
@@ -143,7 +167,7 @@ describe('doctor-tui skill freshness (#439)', () => {
   // now declare a version, making semver equality the primary freshness path.
   it('every bundled skill carries a version frontmatter', () => {
     const skills = fs
-      .readdirSync(bundledSkillsDir, { withFileTypes: true })
+      .readdirSync(BUNDLED_SKILLS_DIR, { withFileTypes: true })
       .filter((d) => d.isDirectory())
       .map((d) => d.name);
     // Sanity floor only: the substantive assertion below is that every bundled
@@ -152,7 +176,7 @@ describe('doctor-tui skill freshness (#439)', () => {
     // instead of a stale magic number (Delphi Round 1, finding A-Critical).
     expect(skills.length).toBeGreaterThanOrEqual(12);
     const missing = skills.filter((name) => {
-      const md = path.join(bundledSkillsDir, name, 'SKILL.md');
+      const md = path.join(BUNDLED_SKILLS_DIR, name, 'SKILL.md');
       return !/^version:\s*\d+\.\d+\.\d+/m.test(fs.readFileSync(md, 'utf8'));
     });
     expect(missing, `skills missing version frontmatter: ${missing.join(', ')}`).toEqual([]);
@@ -171,9 +195,6 @@ describe('doctor-tui installed skills enumerate the filesystem (#635)', () => {
   let tmpHome;
   let originalHome;
 
-  // Same dir doctor-tui resolves as PKG_DIR (path.dirname of lib/). Re-declared
-  // here because the outer describe's copy is scoped to that callback.
-  const bundledSkillsDir = path.join(__dirname, '..', '..', 'skills');
 
   // Every directory init deploys to. `.dsh` is the one detectPlatform() cannot
   // report, and the one that went unverified entirely.
@@ -184,17 +205,11 @@ describe('doctor-tui installed skills enumerate the filesystem (#635)', () => {
   ];
 
   beforeEach(() => {
-    originalHome = process.env.HOME;
-    tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-635-'));
-    process.env.HOME = tmpHome;
-    vi.resetModules();
-    delete require.cache[require.resolve('../doctor-tui')];
-    delete require.cache[require.resolve('../shared-paths')];
+    ({ originalHome, tmpHome } = setupFreshnessHome('xpgate-635-'));
   });
 
   afterEach(() => {
-    process.env.HOME = originalHome;
-    fs.rmSync(tmpHome, { recursive: true, force: true });
+    teardownFreshnessHome(originalHome, tmpHome);
   });
 
   /** Deploy a real bundled skill into one platform's skills dir. */
@@ -202,7 +217,7 @@ describe('doctor-tui installed skills enumerate the filesystem (#635)', () => {
     const dir = path.join(tmpHome, ...platformDirs, name);
     try {
       fs.mkdirSync(dir, { recursive: true });
-      const bundled = fs.readFileSync(path.join(bundledSkillsDir, name, 'SKILL.md'), 'utf8');
+      const bundled = fs.readFileSync(path.join(BUNDLED_SKILLS_DIR, name, 'SKILL.md'), 'utf8');
       fs.writeFileSync(path.join(dir, 'SKILL.md'), bundled);
     } catch (error) {
       // Naming the skill keeps a misplaced fixture from looking like a
@@ -329,20 +344,13 @@ describe('doctor-tui installed skills enumerate the filesystem (#635)', () => {
 describe('doctor-tui skill freshness #681 equal version, different content', () => {
   let tmpHome;
   let originalHome;
-  const bundledSkillsDir = path.join(__dirname, '..', '..', 'skills');
 
   beforeEach(() => {
-    originalHome = process.env.HOME;
-    tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-fresh681-'));
-    process.env.HOME = tmpHome;
-    vi.resetModules();
-    delete require.cache[require.resolve('../doctor-tui')];
-    delete require.cache[require.resolve('../shared-paths')];
+    ({ originalHome, tmpHome } = setupFreshnessHome('xpgate-fresh681-'));
   });
 
   afterEach(() => {
-    process.env.HOME = originalHome;
-    fs.rmSync(tmpHome, { recursive: true, force: true });
+    teardownFreshnessHome(originalHome, tmpHome);
     vi.restoreAllMocks();
   });
 
@@ -359,17 +367,10 @@ describe('doctor-tui skill freshness #681 equal version, different content', () 
     }
   }
 
-  function runFreshness(name) {
-    const { diagnoseInstalledSkills } = require('../doctor-tui');
-    const checks = [];
-    const issues = diagnoseInstalledSkills({ installedSkills: { [name]: {} } }, checks);
-    // #755: the row now carries the platform it was read from, so this looks it up
-    // by suffix. The subject here is the freshness VERDICT, not the label.
-    return { issues, check: checks.find((c) => c.name.includes(`: ${name}`)) };
-  }
+  const runFreshness = (name) => runFreshnessAt(name);
 
   it('AC-718-01: same version but a missing chapter is WARN, not "Up to date"', () => {
-    const bundled = fs.readFileSync(path.join(bundledSkillsDir, 'delphi-review', 'SKILL.md'), 'utf8');
+    const bundled = fs.readFileSync(path.join(BUNDLED_SKILLS_DIR, 'delphi-review', 'SKILL.md'), 'utf8');
     // Keep the frontmatter (version included), drop a large slice of the body.
     const idx = bundled.indexOf('\n---', 4);
     const head = bundled.slice(0, idx + 4);
@@ -385,7 +386,7 @@ describe('doctor-tui skill freshness #681 equal version, different content', () 
   });
 
   it('AC-718-02: same version and same content is still "Up to date" (no false alarm)', () => {
-    const bundled = fs.readFileSync(path.join(bundledSkillsDir, 'delphi-review', 'SKILL.md'), 'utf8');
+    const bundled = fs.readFileSync(path.join(BUNDLED_SKILLS_DIR, 'delphi-review', 'SKILL.md'), 'utf8');
     installSkill('delphi-review', bundled);
     const { issues, check } = runFreshness('delphi-review');
     expect(check.detail).toMatch(/Up to date/);
@@ -393,7 +394,7 @@ describe('doctor-tui skill freshness #681 equal version, different content', () 
   });
 
   it('AC-718-03: line endings alone still do not count as a difference', () => {
-    const bundled = fs.readFileSync(path.join(bundledSkillsDir, 'delphi-review', 'SKILL.md'), 'utf8');
+    const bundled = fs.readFileSync(path.join(BUNDLED_SKILLS_DIR, 'delphi-review', 'SKILL.md'), 'utf8');
     installSkill('delphi-review', bundled.replace(/\r\n/g, '\n').replace(/\n/g, '\r\n'));
     const { issues, check } = runFreshness('delphi-review');
     expect(check.detail).toMatch(/Up to date/);

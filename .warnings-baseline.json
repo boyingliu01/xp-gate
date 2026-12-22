@@ -31,17 +31,9 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
-  "src/npm-package/lib/__tests__/detect-deps.test.js": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
   "src/npm-package/lib/__tests__/doctor-spawn-capability.test.js": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "src/npm-package/lib/__tests__/doctor-tui-skill-freshness.test.js": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/gate-coverage-hook-floor.test.js": {
     "totalWarnings": 1,
@@ -75,10 +67,6 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/lib/__tests__/uninstall-global-residue.test.js": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/lib/__tests__/uninstall-skill.test.js": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
@@ -96,10 +84,6 @@
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/principles/__tests__/lint-baseline.test.ts": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/principles/adapters/__tests__/cpp.test.ts": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },

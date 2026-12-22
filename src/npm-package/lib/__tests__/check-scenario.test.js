@@ -40,6 +40,46 @@ function tempDir() {
   return dir;
 }
 
+/** The boy-scout scenario config shared by the baseline tests. */
+const BOY_SCOUT_CFG = {
+  version: 1,
+  gates: {
+    g: { policy: { blocking: 'block', boyScout: true, baseline: '.xp-gate/base.json' } },
+  },
+  scenarios: {
+    'pre-commit': [{ check: 'eslint', mode: 'incremental', gate: 'g' }],
+    'pre-push': [{ check: 'tsc', mode: 'full', gate: 'g' }],
+  },
+};
+
+/** The eslint+tsc catalog shared by the baseline tests. */
+const SCENARIO_CATALOG = { eslint: { modes: CHECK_MODES }, tsc: { modes: CHECK_MODES } };
+
+/** Run pre-commit against the boy-scout config with the given runner. */
+function runPreCommit(repo, runner, changedFiles) {
+  const args = {
+    scenario: 'pre-commit',
+    catalog: SCENARIO_CATALOG,
+    config: BOY_SCOUT_CFG,
+    repoRoot: repo,
+    runner,
+  };
+  if (changedFiles) args.changedFiles = changedFiles;
+  return runCheckScenario(args);
+}
+
+/** Run pre-commit against the boy-scout repo fixture with `count` warnings. */
+function runBoyScout(repo, count) {
+  return runCheckScenario({
+    scenario: 'pre-commit',
+    catalog: SCENARIO_CATALOG,
+    config: BOY_SCOUT_CFG,
+    repoRoot: repo,
+    changedFiles: ['src/a.ts'],
+    runner: async (args) => warningResult(args.check, args.mode, 'src/a.ts', count),
+  });
+}
+
 function hookConfig(policyOverrides = {}) {
   return {
     version: 1,
@@ -204,37 +244,11 @@ describe('REQ-CHECK-SCENARIO scenario service', () => {
   it('AC-CHECKSCENARIO-03: loads Boy Scout baseline from repo before execution and fails on a rise', async () => {
     const repo = tempDir();
     writeText(path.join(repo, '.xp-gate', 'base.json'), JSON.stringify({ 'src/a.ts': 2 }));
-    const cfg = {
-      version: 1,
-      gates: {
-        g: { policy: { blocking: 'block', boyScout: true, baseline: '.xp-gate/base.json' } },
-      },
-      scenarios: {
-        'pre-commit': [{ check: 'eslint', mode: 'incremental', gate: 'g' }],
-        'pre-push': [{ check: 'tsc', mode: 'full', gate: 'g' }],
-      },
-    };
-    const catalog = { eslint: { modes: CHECK_MODES }, tsc: { modes: CHECK_MODES } };
-
-    const passOut = await runCheckScenario({
-      scenario: 'pre-commit',
-      catalog,
-      config: cfg,
-      repoRoot: repo,
-      changedFiles: ['src/a.ts'],
-      runner: async (args) => warningResult(args.check, args.mode, 'src/a.ts', 2),
-    });
+    const passOut = await runBoyScout(repo, 2);
     expect(passOut.exitCode).toBe(0);
     expect(passOut.gates.g.status).toBe('PASS');
 
-    const failOut = await runCheckScenario({
-      scenario: 'pre-commit',
-      catalog,
-      config: cfg,
-      repoRoot: repo,
-      changedFiles: ['src/a.ts'],
-      runner: async (args) => warningResult(args.check, args.mode, 'src/a.ts', 3),
-    });
+    const failOut = await runBoyScout(repo, 3);
     expect(failOut.exitCode).toBe(1);
     expect(failOut.gates.g.status).toBe('FAIL');
     expect(failOut.failures.some((f) => f.code === 'boyscout_warning_increase')).toBe(true);
@@ -243,45 +257,17 @@ describe('REQ-CHECK-SCENARIO scenario service', () => {
   it('AC-CHECKSCENARIO-03: missing baseline or changedFiles fails before the runner is invoked', async () => {
     const repo = tempDir();
     ensureDir(path.join(repo, '.xp-gate'));
-    const baseCfg = {
-      version: 1,
-      gates: {
-        g: { policy: { blocking: 'block', boyScout: true, baseline: '.xp-gate/base.json' } },
-      },
-      scenarios: {
-        'pre-commit': [{ check: 'eslint', mode: 'incremental', gate: 'g' }],
-        'pre-push': [{ check: 'tsc', mode: 'full', gate: 'g' }],
-      },
-    };
-    const catalog = { eslint: { modes: CHECK_MODES }, tsc: { modes: CHECK_MODES } };
     let calls = 0;
     const runner = async (args) => {
       calls += 1;
       return cleanResult(args.check, args.mode);
     };
 
-    await expect(
-      runCheckScenario({
-        scenario: 'pre-commit',
-        catalog,
-        config: baseCfg,
-        repoRoot: repo,
-        changedFiles: ['src/a.ts'],
-        runner,
-      }),
-    ).rejects.toThrow(GatePolicyError);
+    await expect(runPreCommit(repo, runner, ['src/a.ts'])).rejects.toThrow(GatePolicyError);
     expect(calls).toBe(0);
 
     writeText(path.join(repo, '.xp-gate', 'base.json'), JSON.stringify({ 'src/a.ts': 2 }));
-    await expect(
-      runCheckScenario({
-        scenario: 'pre-commit',
-        catalog,
-        config: baseCfg,
-        repoRoot: repo,
-        runner,
-      }),
-    ).rejects.toThrow(GatePolicyError);
+    await expect(runPreCommit(repo, runner)).rejects.toThrow(GatePolicyError);
     expect(calls).toBe(0);
   });
 });

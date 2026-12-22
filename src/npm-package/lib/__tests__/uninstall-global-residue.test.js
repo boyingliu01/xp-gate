@@ -45,6 +45,22 @@ function makeHome() {
   return home;
 }
 
+/** Point HOME/USERPROFILE at a fresh temp dir; returns what afterEach needs. */
+function setupHomeEnv() {
+  const savedEnv = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  const home = makeHome();
+  process.env.HOME = home;
+  process.env.USERPROFILE = home;
+  return { home, savedEnv };
+}
+
+/** Restore HOME/USERPROFILE and remove the temp dir. */
+function restoreHomeEnv(home, savedEnv) {
+  process.env.HOME = savedEnv.HOME;
+  process.env.USERPROFILE = savedEnv.USERPROFILE;
+  removeTree(home);
+}
+
 /**
  * Load a module fresh so it re-reads HOME. Every lib reads os.homedir() at call
  * time, but a cached module still holds `GLOBAL_DIRS` values captured earlier.
@@ -103,20 +119,14 @@ function seedRealisticLayout(configDir) {
 
 describe('uninstall --global plans the whole installation, not just hooks (#663)', () => {
   let home;
-  const savedEnv = {};
+  let savedEnv;
 
   beforeEach(() => {
-    home = makeHome();
-    savedEnv.HOME = process.env.HOME;
-    savedEnv.USERPROFILE = process.env.USERPROFILE;
-    process.env.HOME = home;
-    process.env.USERPROFILE = home;
+    ({ home, savedEnv } = setupHomeEnv());
   });
 
   afterEach(() => {
-    process.env.HOME = savedEnv.HOME;
-    process.env.USERPROFILE = savedEnv.USERPROFILE;
-    removeTree(home);
+    restoreHomeEnv(home, savedEnv);
   });
 
   /**
@@ -206,23 +216,17 @@ describe('uninstall --global plans the whole installation, not just hooks (#663)
 // cannot see a broken DELETE. Every assertion below runs the real uninstall.
 describe('uninstall --global actually removes the residue (#714)', () => {
   let home;
-  const savedEnv = {};
+  let savedEnv;
   const realArgv = process.argv;
 
   beforeEach(() => {
-    home = makeHome();
-    savedEnv.HOME = process.env.HOME;
-    savedEnv.USERPROFILE = process.env.USERPROFILE;
-    process.env.HOME = home;
-    process.env.USERPROFILE = home;
+    ({ home, savedEnv } = setupHomeEnv());
     process.argv = ['node', 'xp-gate', 'uninstall', '--global', '--force'];
   });
 
   afterEach(() => {
     process.argv = realArgv;
-    process.env.HOME = savedEnv.HOME;
-    process.env.USERPROFILE = savedEnv.USERPROFILE;
-    removeTree(home);
+    restoreHomeEnv(home, savedEnv);
   });
 
   function configDir() {
@@ -322,20 +326,14 @@ describe('uninstall --global actually removes the residue (#714)', () => {
 
 describe('uninstall hooks directory ownership (#714)', () => {
   let home;
-  const savedEnv = {};
+  let savedEnv;
 
   beforeEach(() => {
-    home = makeHome();
-    savedEnv.HOME = process.env.HOME;
-    savedEnv.USERPROFILE = process.env.USERPROFILE;
-    process.env.HOME = home;
-    process.env.USERPROFILE = home;
+    ({ home, savedEnv } = setupHomeEnv());
   });
 
   afterEach(() => {
-    process.env.HOME = savedEnv.HOME;
-    process.env.USERPROFILE = savedEnv.USERPROFILE;
-    removeTree(home);
+    restoreHomeEnv(home, savedEnv);
   });
 
   /**
@@ -377,23 +375,17 @@ describe('uninstall hooks directory ownership (#714)', () => {
 
 describe('uninstall --global does not grow the config directory (#724)', () => {
   let home;
-  const savedEnv = {};
+  let savedEnv;
   const realArgv = process.argv;
 
   beforeEach(() => {
-    home = makeHome();
-    savedEnv.HOME = process.env.HOME;
-    savedEnv.USERPROFILE = process.env.USERPROFILE;
-    process.env.HOME = home;
-    process.env.USERPROFILE = home;
+    ({ home, savedEnv } = setupHomeEnv());
     process.argv = ['node', 'xp-gate', 'uninstall', '--global', '--force'];
   });
 
   afterEach(() => {
     process.argv = realArgv;
-    process.env.HOME = savedEnv.HOME;
-    process.env.USERPROFILE = savedEnv.USERPROFILE;
-    removeTree(home);
+    restoreHomeEnv(home, savedEnv);
   });
 
   function configDir() {

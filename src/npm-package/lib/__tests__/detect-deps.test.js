@@ -29,6 +29,18 @@ describe('detect-deps', () => {
     vi.restoreAllMocks();
   });
 
+  /** Load checkDeps fresh and run it for the given platform (or default). */
+  async function runCheckDeps(platform) {
+    const { checkDeps } = require('../detect-deps');
+    return platform === undefined ? checkDeps() : checkDeps(platform);
+  }
+
+  /** Install both required skills with package.json versions. */
+  function installBothDeps(superpowersVersion = '2.0.0', gstackVersion = '1.0.0') {
+    makeSkillDir('superpowers', { packageJson: { version: superpowersVersion } });
+    makeSkillDir('gstack', { packageJson: { version: gstackVersion } });
+  }
+
   function makeSkillDir(skillName, contents = {}, baseDir) {
     const dir = baseDir
       ? path.join(baseDir, skillName)
@@ -58,16 +70,14 @@ describe('detect-deps', () => {
   // ── checkDeps: backward-compatible tests (default platform = opencode) ──
 
   it('returns ok:false missing:superpowers when no deps exist', async () => {
-    const { checkDeps } = require('../detect-deps');
-    const result = await checkDeps();
+    const result = await runCheckDeps();
     expect(result.ok).toBe(false);
     expect(result.missing).toBe('superpowers');
   });
 
   it('returns ok:false missing:gstack when superpowers exists but gstack missing', async () => {
     makeSkillDir('superpowers', { packageJson: { version: '2.0.0' } });
-    const { checkDeps } = require('../detect-deps');
-    const result = await checkDeps();
+    const result = await runCheckDeps();
     expect(result.ok).toBe(false);
     expect(result.missing).toBe('gstack');
   });
@@ -75,40 +85,35 @@ describe('detect-deps', () => {
   it('returns ok:true when both deps exist via package.json with adequate version', async () => {
     makeSkillDir('superpowers', { packageJson: { version: '2.0.0' } });
     makeSkillDir('gstack', { packageJson: { version: '1.5.0' } });
-    const { checkDeps } = require('../detect-deps');
-    const result = await checkDeps();
+    const result = await runCheckDeps();
     expect(result.ok).toBe(true);
   });
 
   it('returns ok:true when deps exist in fallback OPENCODE_DIR path', async () => {
     makeOpencodeDir('superpowers', { packageJson: { version: '1.0.0' } });
     makeOpencodeDir('gstack', { packageJson: { version: '1.0.0' } });
-    const { checkDeps } = require('../detect-deps');
-    const result = await checkDeps();
+    const result = await runCheckDeps();
     expect(result.ok).toBe(true);
   });
 
   it('returns ok:true when version read from SKILL.md frontmatter', async () => {
     makeSkillDir('superpowers', { skillMd: 'version: "2.1.0"\n---\nSkill content' });
     makeSkillDir('gstack', { skillMd: 'version: "1.2.3"\n---\nSkill content' });
-    const { checkDeps } = require('../detect-deps');
-    const result = await checkDeps();
+    const result = await runCheckDeps();
     expect(result.ok).toBe(true);
   });
 
   it('reads version from SKILL.md without quotes', async () => {
     makeSkillDir('superpowers', { skillMd: 'version: 2.1.0\n' });
     makeSkillDir('gstack', { skillMd: 'version: 1.0.0\n' });
-    const { checkDeps } = require('../detect-deps');
-    const result = await checkDeps();
+    const result = await runCheckDeps();
     expect(result.ok).toBe(true);
   });
 
   it('returns versionMismatch when superpowers version < minVersion', async () => {
     makeSkillDir('superpowers', { packageJson: { version: '0.0.1' } });
     makeSkillDir('gstack', { packageJson: { version: '2.0.0' } });
-    const { checkDeps } = require('../detect-deps');
-    const result = await checkDeps();
+    const result = await runCheckDeps();
     expect(result.ok).toBe(false);
     expect(result.versionMismatch).toEqual({
       name: 'superpowers',
@@ -120,8 +125,7 @@ describe('detect-deps', () => {
   it('returns versionMismatch when gstack version < minVersion', async () => {
     makeSkillDir('superpowers', { packageJson: { version: '2.0.0' } });
     makeSkillDir('gstack', { packageJson: { version: '0.5.0' } });
-    const { checkDeps } = require('../detect-deps');
-    const result = await checkDeps();
+    const result = await runCheckDeps();
     expect(result.ok).toBe(false);
     expect(result.versionMismatch.name).toBe('gstack');
     expect(result.versionMismatch.found).toBe('0.5.0');
@@ -130,16 +134,14 @@ describe('detect-deps', () => {
   it('passes when version is exactly equal to minVersion', async () => {
     makeSkillDir('superpowers', { packageJson: { version: '1.0.0' } });
     makeSkillDir('gstack', { packageJson: { version: '1.0.0' } });
-    const { checkDeps } = require('../detect-deps');
-    const result = await checkDeps();
+    const result = await runCheckDeps();
     expect(result.ok).toBe(true);
   });
 
   it('returns ok:true (no version check) when package.json has no version and no SKILL.md', async () => {
     makeSkillDir('superpowers', { packageJson: {} });
     makeSkillDir('gstack', { packageJson: {} });
-    const { checkDeps } = require('../detect-deps');
-    const result = await checkDeps();
+    const result = await runCheckDeps();
     expect(result.ok).toBe(true);
   });
 
@@ -148,48 +150,42 @@ describe('detect-deps', () => {
     writeText(path.join(supDir, 'package.json'), '{invalid json');
     writeText(path.join(supDir, 'SKILL.md'), 'version: "2.0.0"\n');
     makeSkillDir('gstack', { packageJson: { version: '1.0.0' } });
-    const { checkDeps } = require('../detect-deps');
-    const result = await checkDeps();
+    const result = await runCheckDeps();
     expect(result.ok).toBe(true);
   });
 
   it('returns null version when neither package.json nor SKILL.md exist (skips version check)', async () => {
     ensureDir(path.join(tmpHome, '.config', 'opencode', 'skills', 'superpowers'));
     ensureDir(path.join(tmpHome, '.config', 'opencode', 'skills', 'gstack'));
-    const { checkDeps } = require('../detect-deps');
-    const result = await checkDeps();
+    const result = await runCheckDeps();
     expect(result.ok).toBe(true);
   });
 
   it('returns null when SKILL.md exists but has no version line', async () => {
     makeSkillDir('superpowers', { skillMd: 'no version here\n' });
     makeSkillDir('gstack', { packageJson: { version: '1.0.0' } });
-    const { checkDeps } = require('../detect-deps');
-    const result = await checkDeps();
+    const result = await runCheckDeps();
     expect(result.ok).toBe(true);
   });
 
   it('compareVersions handles partial versions (e.g. 1 treated as 1.0.0)', async () => {
     makeSkillDir('superpowers', { packageJson: { version: '1' } });
     makeSkillDir('gstack', { packageJson: { version: '1.0.0' } });
-    const { checkDeps } = require('../detect-deps');
-    const result = await checkDeps();
+    const result = await runCheckDeps();
     expect(result.ok).toBe(true);
   });
 
   it('compareVersions: greater version passes', async () => {
     makeSkillDir('superpowers', { packageJson: { version: '10.0.0' } });
     makeSkillDir('gstack', { packageJson: { version: '5.5.5' } });
-    const { checkDeps } = require('../detect-deps');
-    const result = await checkDeps();
+    const result = await runCheckDeps();
     expect(result.ok).toBe(true);
   });
 
   it('compareVersions: minor version less fails', async () => {
     makeSkillDir('superpowers', { packageJson: { version: '0.9.99' } });
     makeSkillDir('gstack', { packageJson: { version: '1.0.0' } });
-    const { checkDeps } = require('../detect-deps');
-    const result = await checkDeps();
+    const result = await runCheckDeps();
     expect(result.ok).toBe(false);
     expect(result.versionMismatch.found).toBe('0.9.99');
   });
@@ -198,8 +194,7 @@ describe('detect-deps', () => {
     makeSkillDir('superpowers', { packageJson: { version: '0.0.1' } });
     makeOpencodeDir('superpowers', { packageJson: { version: '2.0.0' } });
     makeSkillDir('gstack', { packageJson: { version: '1.0.0' } });
-    const { checkDeps } = require('../detect-deps');
-    const result = await checkDeps();
+    const result = await runCheckDeps();
     expect(result.ok).toBe(false);
     expect(result.versionMismatch.found).toBe('0.0.1');
   });
@@ -211,15 +206,13 @@ describe('detect-deps', () => {
       const qoderSkills = path.join(tmpHome, '.qoder', 'skills');
       makeSkillDir('superpowers', { packageJson: { version: '2.0.0' } }, path.join(qoderSkills, 'superpowers'));
       makeSkillDir('gstack', { packageJson: { version: '1.0.0' } }, path.join(qoderSkills, 'gstack'));
-      const { checkDeps } = require('../detect-deps');
-      const result = await checkDeps('qoder');
+      const result = await runCheckDeps('qoder');
       expect(result.ok).toBe(true);
     });
 
     it('qoder: returns missing when qoder skills dir is empty', async () => {
       ensureDir(path.join(tmpHome, '.qoder', 'skills'));
-      const { checkDeps } = require('../detect-deps');
-      const result = await checkDeps('qoder');
+      const result = await runCheckDeps('qoder');
       expect(result.ok).toBe(false);
       expect(result.missing).toBe('superpowers');
     });
@@ -228,33 +221,27 @@ describe('detect-deps', () => {
       const claudeSkills = path.join(tmpHome, '.claude', 'skills');
       makeSkillDir('superpowers', { packageJson: { version: '2.0.0' } }, path.join(claudeSkills, 'superpowers'));
       makeSkillDir('gstack', { packageJson: { version: '1.0.0' } }, path.join(claudeSkills, 'gstack'));
-      const { checkDeps } = require('../detect-deps');
-      const result = await checkDeps('claude-code');
+      const result = await runCheckDeps('claude-code');
       expect(result.ok).toBe(true);
     });
 
     it('claude-code: returns missing when claude skills dir is empty', async () => {
       ensureDir(path.join(tmpHome, '.claude', 'skills'));
-      const { checkDeps } = require('../detect-deps');
-      const result = await checkDeps('claude-code');
+      const result = await runCheckDeps('claude-code');
       expect(result.ok).toBe(false);
       expect(result.missing).toBe('superpowers');
     });
 
     it('unknown platform falls back to opencode profile', async () => {
-      makeSkillDir('superpowers', { packageJson: { version: '2.0.0' } });
-      makeSkillDir('gstack', { packageJson: { version: '1.0.0' } });
-      const { checkDeps } = require('../detect-deps');
-      const result = await checkDeps('unknown-platform');
+      installBothDeps();
+      const result = await runCheckDeps('unknown-platform');
       expect(result.ok).toBe(true);
     });
 
     it('qoder platform does NOT find deps in opencode dir', async () => {
       // Put deps in opencode dir but NOT in qoder dir
-      makeSkillDir('superpowers', { packageJson: { version: '2.0.0' } });
-      makeSkillDir('gstack', { packageJson: { version: '1.0.0' } });
-      const { checkDeps } = require('../detect-deps');
-      const result = await checkDeps('qoder');
+      installBothDeps();
+      const result = await runCheckDeps('qoder');
       expect(result.ok).toBe(false);
       expect(result.missing).toBe('superpowers');
     });
@@ -349,8 +336,7 @@ describe('detect-deps', () => {
 
   describe('autoInstallDeps', () => {
     it('returns ok:true with empty installed when deps already exist', async () => {
-      makeSkillDir('superpowers', { packageJson: { version: '2.0.0' } });
-      makeSkillDir('gstack', { packageJson: { version: '1.0.0' } });
+      installBothDeps();
       const { autoInstallDeps } = require('../detect-deps');
       const result = await autoInstallDeps();
       expect(result.ok).toBe(true);

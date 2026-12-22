@@ -10,12 +10,17 @@ vi.mock('fs', () => ({
 
 import { readFileSync } from 'fs';
 
+/** Build a CppAdapter backed by the given mocked source text. */
+function adapterFor(src: string, file = 'test.cpp'): CppAdapter {
+  (readFileSync as Mock).mockReturnValue(src);
+  return new CppAdapter(file);
+}
+
 describe('CppAdapter', () => {
-  
+
   it('should implement the Adapter interface', () => {
-    (readFileSync as Mock).mockReturnValue('int main() { return 0; }');
-    const adapter = new CppAdapter('test.cpp');
-    
+    const adapter = adapterFor('int main() { return 0; }');
+
     expect(adapter).toHaveProperty('detectLanguage');
     expect(adapter).toHaveProperty('parseAST');
     expect(adapter).toHaveProperty('extractFunctions');
@@ -24,50 +29,43 @@ describe('CppAdapter', () => {
   });
 
   it('should detect language as cpp for .cpp files', () => {
-    (readFileSync as Mock).mockReturnValue('int main() { return 0; }');
-    const adapter = new CppAdapter('test.cpp');
+    const adapter = adapterFor('int main() { return 0; }');
     const detected = adapter.detectLanguage();
     expect(detected).toBe('cpp');
   });
 
   it('should detect language as cpp for .cxx files', () => {
-    (readFileSync as Mock).mockReturnValue('int main() { return 0; }');
-    const adapter = new CppAdapter('test.cxx');
+    const adapter = adapterFor('int main() { return 0; }', 'test.cxx');
     const detected = adapter.detectLanguage();
     expect(detected).toBe('cpp');
   });
 
   it('should detect language as cpp for .cc files', () => {
-    (readFileSync as Mock).mockReturnValue('int main() { return 0; }');
-    const adapter = new CppAdapter('test.cc');
+    const adapter = adapterFor('int main() { return 0; }', 'test.cc');
     const detected = adapter.detectLanguage();
     expect(detected).toBe('cpp');
   });
 
   it('should detect language as cpp for .c files', () => {
-    (readFileSync as Mock).mockReturnValue('int main() { return 0; }');
-    const adapter = new CppAdapter('test.c');
+    const adapter = adapterFor('int main() { return 0; }', 'test.c');
     const detected = adapter.detectLanguage();
     expect(detected).toBe('cpp');
   });
 
   it('should detect language as cpp for .hpp files', () => {
-    (readFileSync as Mock).mockReturnValue('#pragma once');
-    const adapter = new CppAdapter('test.hpp');
+    const adapter = adapterFor('#pragma once', 'test.hpp');
     const detected = adapter.detectLanguage();
     expect(detected).toBe('cpp');
   });
 
   it('should detect language as cpp for .h files', () => {
-    (readFileSync as Mock).mockReturnValue('#pragma once');
-    const adapter = new CppAdapter('test.h');
+    const adapter = adapterFor('#pragma once', 'test.h');
     const detected = adapter.detectLanguage();
     expect(detected).toBe('cpp');
   });
 
   it('should parse C++ file AST correctly', () => {
-    (readFileSync as Mock).mockReturnValue('int main() { return 0; }');
-    const adapter = new CppAdapter('test.cpp');
+    const adapter = adapterFor('int main() { return 0; }');
     const ast = adapter.parseAST();
     expect(ast).toHaveProperty('content');
     expect(ast).toHaveProperty('language');
@@ -99,18 +97,18 @@ int main() {
   return 0;
 }
 `);
-    
+
     const adapter = new CppAdapter('test.cpp');
     const functions = adapter.extractFunctions();
     expect(Array.isArray(functions)).toBe(true);
     expect(functions.some(fn => (fn as {name: string}).name === 'main')).toBe(true);
   });
-  
+
   it('should throw error when file cannot be read', () => {
     (readFileSync as Mock).mockImplementation(() => {
       throw new Error('Could not read file');
     });
-    
+
     expect(() => {
       new CppAdapter('nonexistent-file.cpp');
     }).toThrow('Could not read file:');
@@ -125,8 +123,7 @@ int main() {
 describe('CppAdapter - extractCodeBlock edge cases', () => {
   it('should skip single-line block comment before the opening brace', () => {
     const src = `int foo() /* inline comment */ { return 1; }`;
-    (readFileSync as Mock).mockReturnValue(src);
-    const adapter = new CppAdapter('test.cpp');
+    const adapter = adapterFor(src);
     const block = adapter.extractCodeBlock(0);
     expect(block).toContain('{ return 1; }');
     expect(block.endsWith('}')).toBe(true);
@@ -142,8 +139,7 @@ describe('CppAdapter - extractCodeBlock edge cases', () => {
       '  return 42;',
       '}',
     ].join('\n');
-    (readFileSync as Mock).mockReturnValue(src);
-    const adapter = new CppAdapter('test.cpp');
+    const adapter = adapterFor(src);
     const block = adapter.extractCodeBlock(0);
     expect(block).toContain('return 42;');
     expect(block.trim().endsWith('}')).toBe(true);
@@ -151,8 +147,7 @@ describe('CppAdapter - extractCodeBlock edge cases', () => {
 
   it('should ignore braces inside block comments', () => {
     const src = `int foo() /* fake { brace } here */ { return 7; }`;
-    (readFileSync as Mock).mockReturnValue(src);
-    const adapter = new CppAdapter('test.cpp');
+    const adapter = adapterFor(src);
     const block = adapter.extractCodeBlock(0);
     expect(block).toContain('return 7;');
     expect(block.trim().endsWith('}')).toBe(true);
@@ -160,16 +155,14 @@ describe('CppAdapter - extractCodeBlock edge cases', () => {
 
   it('should count nested braces correctly via braceCount++ path', () => {
     const src = `void foo() { if (x) { return; } }`;
-    (readFileSync as Mock).mockReturnValue(src);
-    const adapter = new CppAdapter('test.cpp');
+    const adapter = adapterFor(src);
     const block = adapter.extractCodeBlock(0);
     expect(block).toBe('void foo() { if (x) { return; } }');
   });
 
   it('should handle deeply nested braces (triple nesting)', () => {
     const src = `int bar() { if (a) { while (b) { c++; } } return 0; }`;
-    (readFileSync as Mock).mockReturnValue(src);
-    const adapter = new CppAdapter('test.cpp');
+    const adapter = adapterFor(src);
     const block = adapter.extractCodeBlock(0);
     expect(block.trim().endsWith('}')).toBe(true);
     expect(block).toContain('c++;');
@@ -190,8 +183,7 @@ describe('CppAdapter - extractCodeBlock edge cases', () => {
       '  return 0;',
       '}',
     ].join('\n');
-    (readFileSync as Mock).mockReturnValue(src);
-    const adapter = new CppAdapter('test.cpp');
+    const adapter = adapterFor(src);
     const block = adapter.extractCodeBlock(0);
     expect(block.trim().endsWith('}')).toBe(true);
     expect(block).toContain('return 1;');
@@ -205,8 +197,7 @@ describe('CppAdapter - extractCodeBlock edge cases', () => {
       '  return 5;',
       '}',
     ].join('\n');
-    (readFileSync as Mock).mockReturnValue(src);
-    const adapter = new CppAdapter('test.cpp');
+    const adapter = adapterFor(src);
     const block = adapter.extractCodeBlock(0);
     expect(block).toContain('return 5;');
     expect(block.trim().endsWith('}')).toBe(true);
@@ -223,8 +214,7 @@ describe('CppAdapter - extractCodeBlock edge cases', () => {
       '  int value_;',
       '};',
     ].join('\n');
-    (readFileSync as Mock).mockReturnValue(src);
-    const adapter = new CppAdapter('test.cpp');
+    const adapter = adapterFor(src);
     const functions = adapter.extractFunctions();
     expect(Array.isArray(functions)).toBe(true);
     expect(functions.some(fn => (fn as { type: string }).type === 'constructor')).toBe(true);
@@ -240,8 +230,7 @@ describe('CppAdapter - extractCodeBlock edge cases', () => {
       '  int x;',
       '};',
     ].join('\n');
-    (readFileSync as Mock).mockReturnValue(src);
-    const adapter = new CppAdapter('test.cpp');
+    const adapter = adapterFor(src);
     const classes = adapter.extractClasses();
     expect(Array.isArray(classes)).toBe(true);
     expect(classes.length).toBeGreaterThanOrEqual(2);
@@ -250,14 +239,12 @@ describe('CppAdapter - extractCodeBlock edge cases', () => {
   });
 
   it('should count lines correctly', () => {
-    (readFileSync as Mock).mockReturnValue('line1\nline2\nline3');
-    const adapter = new CppAdapter('test.cpp');
+    const adapter = adapterFor('line1\nline2\nline3');
     expect(adapter.countLines()).toBe(3);
   });
 
   it('should fall back to super.detectLanguage for non-cpp extensions', () => {
-    (readFileSync as Mock).mockReturnValue('content');
-    const adapter = new CppAdapter('test.txt');
+    const adapter = adapterFor('content', 'test.txt');
     expect(adapter.detectLanguage()).toBe('unknown');
   });
 
@@ -272,8 +259,7 @@ describe('CppAdapter - extractCodeBlock edge cases', () => {
       '  return -x;',
       '}',
     ].join('\n');
-    (readFileSync as Mock).mockReturnValue(src);
-    const adapter = new CppAdapter('test.cpp');
+    const adapter = adapterFor(src);
     const functions = adapter.extractFunctions();
     expect(Array.isArray(functions)).toBe(true);
     expect(functions.some(fn => (fn as { name: string }).name === 'outer')).toBe(true);
@@ -281,8 +267,7 @@ describe('CppAdapter - extractCodeBlock edge cases', () => {
 
   it('should extract functions with scope prefix (e.g. MyClass::method)', () => {
     const src = 'void MyClass::method() { return; }';
-    (readFileSync as Mock).mockReturnValue(src);
-    const adapter = new CppAdapter('test.cpp');
+    const adapter = adapterFor(src);
     const functions = adapter.extractFunctions();
     expect(Array.isArray(functions)).toBe(true);
     expect(functions.some(fn => (fn as { name: string }).name === 'MyClass::method')).toBe(true);
