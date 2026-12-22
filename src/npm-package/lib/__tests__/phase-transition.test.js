@@ -15,6 +15,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  ensureDir, readText, writeText, copyTree,
+} from './helpers/fs-fixture.js';
+import {
   handlePhaseTransition,
   renderDashboard,
   PHASE_NAMES,
@@ -34,12 +37,16 @@ function git(command, cwd) {
   ]) {
     delete env[name];
   }
-  return execSync(`git ${command}`, {
-    cwd,
-    env,
-    encoding: 'utf8',
-    stdio: ['pipe', 'pipe', 'pipe'],
-  }).trim();
+  try {
+    return execSync(`git ${command}`, {
+      cwd,
+      env,
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'pipe'],
+    }).trim();
+  } catch (err) {
+    throw new Error(`cannot run git ${command}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 // A pre-initialised repository, created once per test FILE rather than once per
@@ -64,8 +71,8 @@ function repoTemplate() {
 function createRepository(dir, message) {
   // Copy the prepared template (init + config already done, so no process is
   // launched for either), then make the one commit that encodes `message`.
-  fs.cpSync(repoTemplate(), dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'file.txt'), message);
+  copyTree(repoTemplate(), dir);
+  writeText(path.join(dir, 'file.txt'), message);
   git('add file.txt', dir);
   git(`commit --quiet -m "${message}"`, dir);
   return git('rev-parse HEAD', dir);
@@ -93,8 +100,8 @@ describe('phase-transition', () => {
       .update(`${requirementsStatement}${timestamp.slice(0, 10)}`, 'utf8')
       .digest('hex');
     const outputsDir = path.join(dir, '.sprint-state', 'phase-outputs');
-    fs.mkdirSync(outputsDir, { recursive: true });
-    fs.writeFileSync(path.join(outputsDir, 'requirements-reviewed.json'), JSON.stringify({
+    ensureDir(outputsDir);
+    writeText(path.join(outputsDir, 'requirements-reviewed.json'), JSON.stringify({
       verdict: 'APPROVED',
       requirements_statement: requirementsStatement,
       context_file_used: null,
@@ -116,8 +123,8 @@ describe('phase-transition', () => {
       ? git('rev-parse HEAD', dir)
       : createRepository(dir, 'phase 4 evidence');
     const outputsDir = path.join(dir, '.sprint-state', 'phase-outputs');
-    fs.mkdirSync(outputsDir, { recursive: true });
-    fs.writeFileSync(path.join(outputsDir, 'test-alignment-report.json'), JSON.stringify({
+    ensureDir(outputsDir);
+    writeText(path.join(outputsDir, 'test-alignment-report.json'), JSON.stringify({
       alignment_status: 'PASS',
       head_commit: headCommit,
       spec_hash: null,
@@ -153,7 +160,7 @@ describe('phase-transition', () => {
       const stateFile = path.join(tmpDir, '.sprint-state', 'sprint-state.json');
       expect(fs.existsSync(stateFile)).toBe(true);
 
-      const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+      const state = JSON.parse(readText(stateFile));
       expect(state.phase).toBe(1);
       expect(state.phase_history).toHaveLength(1);
       expect(state.phase_history[0].status).toBe('completed');
@@ -167,7 +174,7 @@ describe('phase-transition', () => {
       expect(code).toBe(0);
 
       const stateFile = path.join(tmpDir, '.sprint-state', 'sprint-state.json');
-      const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+      const state = JSON.parse(readText(stateFile));
       expect(state.outputs.spec).toBe('path/to/spec.yaml');
     });
 
@@ -184,7 +191,7 @@ describe('phase-transition', () => {
       await handlePhaseTransition(['3', 'in_progress', '--dir', tmpDir]);
 
       const stateFile = path.join(tmpDir, '.sprint-state', 'sprint-state.json');
-      const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+      const state = JSON.parse(readText(stateFile));
 
       expect(state.phase).toBe(3);
       expect(state.phase_history).toHaveLength(3);
@@ -198,7 +205,7 @@ describe('phase-transition', () => {
       await handlePhaseTransition(['1', 'completed', '--dir', tmpDir]);
 
       const stateFile = path.join(tmpDir, '.sprint-state', 'sprint-state.json');
-      const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+      const state = JSON.parse(readText(stateFile));
 
       // Should NOT have duplicate entries
       expect(state.phase_history).toHaveLength(1);
@@ -464,10 +471,10 @@ describe('phase-transition', () => {
       await handlePhaseTransition(['1', 'completed', '--dir', tmpDir]);
       // Manually add Phase 3 without Phase 2
       const stateFile = path.join(tmpDir, '.sprint-state', 'sprint-state.json');
-      const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+      const state = JSON.parse(readText(stateFile));
       state.phase_history.push({ phase: 3, phase_name: 'BUILD', status: 'completed' });
       state.phase = 3;
-      fs.writeFileSync(stateFile, JSON.stringify(state));
+      writeText(stateFile, JSON.stringify(state));
 
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const code = await handlePhaseTransition(['4', 'in_progress', '--dir', tmpDir]);
@@ -511,7 +518,7 @@ describe('phase-transition', () => {
     /** Helper: create a sprint-state.json with given evidence_schema_version */
     function createSprintState(dir, evidenceSchemaVersion) {
       const stateDir = path.join(dir, '.sprint-state');
-      fs.mkdirSync(stateDir, { recursive: true });
+      ensureDir(stateDir);
       const state = {
         _schema_version: 1,
         id: 'sprint-test-evidence',
@@ -532,20 +539,20 @@ describe('phase-transition', () => {
       if (evidenceSchemaVersion !== undefined) {
         state.evidence_schema_version = evidenceSchemaVersion;
       }
-      fs.writeFileSync(path.join(stateDir, 'sprint-state.json'), JSON.stringify(state, null, 2));
+      writeText(path.join(stateDir, 'sprint-state.json'), JSON.stringify(state, null, 2));
     }
 
     /** Helper: write a test-alignment-report.json */
     function writeAlignmentReport(dir, report) {
       const outputsDir = path.join(dir, '.sprint-state', 'phase-outputs');
-      fs.mkdirSync(outputsDir, { recursive: true });
-      fs.writeFileSync(path.join(outputsDir, 'test-alignment-report.json'), JSON.stringify(report, null, 2));
+      ensureDir(outputsDir);
+      writeText(path.join(outputsDir, 'test-alignment-report.json'), JSON.stringify(report, null, 2));
     }
 
     function writeRequirementsReview(dir, report) {
       const outputsDir = path.join(dir, '.sprint-state', 'phase-outputs');
-      fs.mkdirSync(outputsDir, { recursive: true });
-      fs.writeFileSync(path.join(outputsDir, 'requirements-reviewed.json'), JSON.stringify(report, null, 2));
+      ensureDir(outputsDir);
+      writeText(path.join(outputsDir, 'requirements-reviewed.json'), JSON.stringify(report, null, 2));
     }
 
     function validRequirementsReview(dir, overrides = {}) {
@@ -567,7 +574,7 @@ describe('phase-transition', () => {
         ...overrides,
       };
       const contextContent = review.context_file_used
-        ? fs.readFileSync(path.join(dir, review.context_file_used), 'utf8')
+        ? readText(path.join(dir, review.context_file_used))
         : '';
       return {
         ...review,
@@ -1018,7 +1025,7 @@ describe('phase-transition', () => {
       // Verify audit entry was written
       const auditFile = path.join(tmpDir, '.xp-gate', 'audit.jsonl');
       expect(fs.existsSync(auditFile)).toBe(true);
-      const lines = fs.readFileSync(auditFile, 'utf8').trim().split('\n');
+      const lines = readText(auditFile).trim().split('\n');
       const lastEntry = JSON.parse(lines[lines.length - 1]);
       expect(lastEntry.event).toBe('evidence_skipped');
       expect(lastEntry.phase).toBe(4);

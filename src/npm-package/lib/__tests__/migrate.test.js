@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { ensureDir, readText, writeText, statOf } = require('./helpers/fs-fixture.js');
 
 describe('migrate', () => {
   let tmpHome;
@@ -44,7 +45,7 @@ describe('migrate', () => {
   // === AC-06: clean PAT lines from ~/.npmrc ===
 
   it('AC-06: removes npm.pkg.github.com lines from ~/.npmrc', async () => {
-    fs.writeFileSync(npmrcPath(), [
+    writeText(npmrcPath(), [
       '//npm.pkg.github.com/:_authToken=ghp_abc123',
       'registry=https://npm.pkg.github.com/',
       '@boyingliu01:registry=https://npm.pkg.github.com/',
@@ -59,14 +60,14 @@ describe('migrate', () => {
 
     expect(result).toBe(0);
 
-    const content = fs.readFileSync(npmrcPath(), 'utf8');
+    const content = readText(npmrcPath());
     expect(content).not.toContain('npm.pkg.github.com');
     expect(content).toContain('# other config');
     expect(content).toContain('cache=/some/path');
   });
 
   it('AC-06: does not remove generic PAT lines (only npm.pkg.github.com)', async () => {
-    fs.writeFileSync(npmrcPath(), [
+    writeText(npmrcPath(), [
       '//npm.pkg.github.com/:_authToken=ghp_abc123',
       'registry=https://some-other-registry.com/',
       '//other-registry.com/:_authToken=ghp_xyz789',
@@ -78,7 +79,7 @@ describe('migrate', () => {
 
     expect(result).toBe(0);
 
-    const content = fs.readFileSync(npmrcPath(), 'utf8');
+    const content = readText(npmrcPath());
     expect(content).not.toContain('npm.pkg.github.com');
     expect(content).toContain('registry=https://some-other-registry.com/');
     expect(content).toContain('//other-registry.com/:_authToken=ghp_xyz789');
@@ -86,7 +87,7 @@ describe('migrate', () => {
   });
 
   it('AC-06: prints summary of what was removed from npmrc', async () => {
-    fs.writeFileSync(npmrcPath(), [
+    writeText(npmrcPath(), [
       '//npm.pkg.github.com/:_authToken=ghp_abc123',
       'cache=/some/path'
     ].join('\n') + '\n');
@@ -99,18 +100,18 @@ describe('migrate', () => {
   });
 
   it('AC-06: does not modify ~/.npmrc when no GitHub Packages lines exist', async () => {
-    fs.writeFileSync(npmrcPath(), [
+    writeText(npmrcPath(), [
       'registry=https://registry.npmjs.org/',
       'cache=/some/path'
     ].join('\n') + '\n');
 
-    const originalStat = fs.statSync(npmrcPath());
+    const originalStat = statOf(npmrcPath());
     const { migrate } = require('../migrate');
     const result = await migrate([]);
 
     expect(result).toBe(0);
 
-    const content = fs.readFileSync(npmrcPath(), 'utf8');
+    const content = readText(npmrcPath());
     expect(content).toContain('registry=https://registry.npmjs.org/');
     expect(content).toContain('cache=/some/path');
     // File should not have been modified (same content)
@@ -130,9 +131,8 @@ describe('migrate', () => {
   // === Cache check ===
 
   it('checks ~/.config/xp-gate/cache/ for old cached downloads', async () => {
-    fs.mkdirSync(cacheDir(), { recursive: true });
-    fs.writeFileSync(path.join(cacheDir(), 'old-skill.tar.gz'), 'stale cache data');
-    fs.writeFileSync(path.join(cacheDir(), 'manifest.json'), '{}');
+    writeText(path.join(cacheDir(), 'old-skill.tar.gz'), 'stale cache data');
+    writeText(path.join(cacheDir(), 'manifest.json'), '{}');
 
     const { migrate } = require('../migrate');
     const result = await migrate([]);
@@ -149,7 +149,7 @@ describe('migrate', () => {
   });
 
   it('prints no cache items when cache dir is empty', async () => {
-    fs.mkdirSync(cacheDir(), { recursive: true });
+    ensureDir(cacheDir());
 
     const { migrate } = require('../migrate');
     await migrate([]);
@@ -160,7 +160,7 @@ describe('migrate', () => {
   // === --dry-run flag ===
 
   it('--dry-run: prints what would be done without modifying files', async () => {
-    fs.writeFileSync(npmrcPath(), [
+    writeText(npmrcPath(), [
       '//npm.pkg.github.com/:_authToken=ghp_abc123',
       'cache=/some/path'
     ].join('\n') + '\n');
@@ -171,7 +171,7 @@ describe('migrate', () => {
     expect(result).toBe(0);
 
     // File should remain unchanged
-    const content = fs.readFileSync(npmrcPath(), 'utf8');
+    const content = readText(npmrcPath());
     expect(content).toContain('npm.pkg.github.com');
 
     // Should print dry-run plan
@@ -182,7 +182,7 @@ describe('migrate', () => {
   // === Empty npmrc edge case ===
 
   it('handles empty .npmrc file gracefully', async () => {
-    fs.writeFileSync(npmrcPath(), '');
+    writeText(npmrcPath(), '');
 
     const { migrate } = require('../migrate');
     const result = await migrate([]);
@@ -197,7 +197,7 @@ describe('migrate', () => {
 
   it('phases are isolated: npmrc cleanup and cache check operate independently', async () => {
     // Only npmrc has github packages lines, no cache dir
-    fs.writeFileSync(npmrcPath(), [
+    writeText(npmrcPath(), [
       '//npm.pkg.github.com/:_authToken=ghp_abc123',
       'registry=https://registry.npmjs.org/'
     ].join('\n') + '\n');
@@ -207,20 +207,19 @@ describe('migrate', () => {
 
     expect(result).toBe(0);
     // npmrc should be cleaned
-    const content = fs.readFileSync(npmrcPath(), 'utf8');
+    const content = readText(npmrcPath());
     expect(content).not.toContain('npm.pkg.github.com');
     // Should report no old cache (dir doesn't exist)
     expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('No old cache'));
   });
 
   it('prints full summary of actions taken', async () => {
-    fs.writeFileSync(npmrcPath(), [
+    writeText(npmrcPath(), [
       '//npm.pkg.github.com/:_authToken=ghp_abc123',
       'cache=/some/path'
     ].join('\n') + '\n');
 
-    fs.mkdirSync(cacheDir(), { recursive: true });
-    fs.writeFileSync(path.join(cacheDir(), 'old-skill.tar.gz'), 'data');
+    writeText(path.join(cacheDir(), 'old-skill.tar.gz'), 'data');
 
     const { migrate } = require('../migrate');
     await migrate([]);
