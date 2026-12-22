@@ -16,6 +16,25 @@ import { extractImports, resolveImportPath, runImportCheck } from '../gate-10';
 // Boy Scout magic-number count from growing with each new test case.
 const IMPORT_CHECK_TIMEOUT_MS = 30000;
 
+/** Write a fixture file, naming the file when the write fails. */
+async function writeFixture(file: string, content: string): Promise<void> {
+  try {
+    await fs.writeFile(file, content);
+  } catch (err) {
+    throw new Error(`cannot write ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+/** Create a fixture directory, naming the directory when it fails. */
+async function makeFixtureDir(dir: string, options?: { recursive?: boolean }): Promise<void> {
+  try {
+    if (options) await fs.mkdir(dir, options);
+    else await fs.mkdir(dir);
+  } catch (err) {
+    throw new Error(`cannot create directory ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
 /**
  * ─── extractImports ────────────────────────────────────────────────────────────
  */
@@ -418,7 +437,7 @@ describe('resolveImportPath', () => {
 
   it('resolves relative import to existing .ts file', async () => {
     const targetFile = path.join(tmpDir, 'bar.ts');
-    await fs.writeFile(targetFile, 'export const x = 1;');
+    await writeFixture(targetFile, 'export const x = 1;');
 
     const fromFile = path.join(tmpDir, 'foo.ts');
     const result = resolveImportPath('./bar', fromFile);
@@ -427,7 +446,7 @@ describe('resolveImportPath', () => {
 
   it('resolves relative import to existing .tsx file', async () => {
     const targetFile = path.join(tmpDir, 'component.tsx');
-    await fs.writeFile(targetFile, 'export const X = () => null;');
+    await writeFixture(targetFile, 'export const X = () => null;');
 
     const fromFile = path.join(tmpDir, 'app.ts');
     const result = resolveImportPath('./component', fromFile);
@@ -436,7 +455,7 @@ describe('resolveImportPath', () => {
 
   it('resolves relative import to existing .js file', async () => {
     const targetFile = path.join(tmpDir, 'util.js');
-    await fs.writeFile(targetFile, 'module.exports = {};');
+    await writeFixture(targetFile, 'module.exports = {};');
 
     const fromFile = path.join(tmpDir, 'main.ts');
     const result = resolveImportPath('./util', fromFile);
@@ -446,7 +465,7 @@ describe('resolveImportPath', () => {
   it('resolves relative import with explicit .js extension to .ts file', async () => {
     // TypeScript allows `import './bar.js'` to resolve to `bar.ts`
     const targetFile = path.join(tmpDir, 'bar.ts');
-    await fs.writeFile(targetFile, 'export const x = 1;');
+    await writeFixture(targetFile, 'export const x = 1;');
 
     const fromFile = path.join(tmpDir, 'foo.ts');
     const result = resolveImportPath('./bar.js', fromFile);
@@ -455,9 +474,9 @@ describe('resolveImportPath', () => {
 
   it('resolves relative import to index.ts in directory', async () => {
     const subDir = path.join(tmpDir, 'mydir');
-    await fs.mkdir(subDir);
+    await makeFixtureDir(subDir);
     const indexFile = path.join(subDir, 'index.ts');
-    await fs.writeFile(indexFile, 'export const x = 1;');
+    await writeFixture(indexFile, 'export const x = 1;');
 
     const fromFile = path.join(tmpDir, 'foo.ts');
     const result = resolveImportPath('./mydir', fromFile);
@@ -466,9 +485,9 @@ describe('resolveImportPath', () => {
 
   it('resolves relative import to index.js in directory', async () => {
     const subDir = path.join(tmpDir, 'mydir');
-    await fs.mkdir(subDir);
+    await makeFixtureDir(subDir);
     const indexFile = path.join(subDir, 'index.js');
-    await fs.writeFile(indexFile, 'module.exports = {};');
+    await writeFixture(indexFile, 'module.exports = {};');
 
     const fromFile = path.join(tmpDir, 'foo.ts');
     const result = resolveImportPath('./mydir', fromFile);
@@ -477,9 +496,9 @@ describe('resolveImportPath', () => {
 
   it('resolves parent-relative import', async () => {
     const subDir = path.join(tmpDir, 'sub');
-    await fs.mkdir(subDir);
+    await makeFixtureDir(subDir);
     const targetFile = path.join(tmpDir, 'bar.ts');
-    await fs.writeFile(targetFile, 'export const x = 1;');
+    await writeFixture(targetFile, 'export const x = 1;');
 
     const fromFile = path.join(subDir, 'foo.ts');
     const result = resolveImportPath('../bar', fromFile);
@@ -494,7 +513,7 @@ describe('resolveImportPath', () => {
 
   it('resolves import with .mjs extension', async () => {
     const targetFile = path.join(tmpDir, 'mod.mjs');
-    await fs.writeFile(targetFile, 'export const x = 1;');
+    await writeFixture(targetFile, 'export const x = 1;');
 
     const fromFile = path.join(tmpDir, 'foo.ts');
     const result = resolveImportPath('./mod.mjs', fromFile);
@@ -503,7 +522,7 @@ describe('resolveImportPath', () => {
 
   it('resolves import with .cjs extension', async () => {
     const targetFile = path.join(tmpDir, 'mod.cjs');
-    await fs.writeFile(targetFile, 'module.exports = {};');
+    await writeFixture(targetFile, 'module.exports = {};');
 
     const fromFile = path.join(tmpDir, 'foo.ts');
     const result = resolveImportPath('./mod.cjs', fromFile);
@@ -512,7 +531,7 @@ describe('resolveImportPath', () => {
 
   it('resolves import with .jsx extension', async () => {
     const targetFile = path.join(tmpDir, 'comp.jsx');
-    await fs.writeFile(targetFile, 'export default function() { return null; }');
+    await writeFixture(targetFile, 'export default function() { return null; }');
 
     const fromFile = path.join(tmpDir, 'app.ts');
     const result = resolveImportPath('./comp', fromFile);
@@ -537,13 +556,13 @@ describe('runImportCheck', () => {
   it('returns pass when all relative imports resolve within project', async () => {
     // Create project structure
     const srcDir = path.join(tmpDir, 'src');
-    await fs.mkdir(srcDir);
+    await makeFixtureDir(srcDir);
 
     const barFile = path.join(srcDir, 'bar.ts');
-    await fs.writeFile(barFile, 'export const x = 1;');
+    await writeFixture(barFile, 'export const x = 1;');
 
     const fooFile = path.join(srcDir, 'foo.ts');
-    await fs.writeFile(fooFile, `import { x } from './bar';\nconsole.log(x);\n`);
+    await writeFixture(fooFile, `import { x } from './bar';\nconsole.log(x);\n`);
 
     const result = await runImportCheck([fooFile], tmpDir, 30000);
     expect(result.status).toBe('pass');
@@ -555,13 +574,10 @@ describe('runImportCheck', () => {
     // resolves outside the project root. From pkg/dist/sub/, the import
     // ../../../../outside escapes tmpDir (the project root).
     const nestedDir = path.join(tmpDir, 'pkg', 'dist', 'sub');
-    await fs.mkdir(nestedDir, { recursive: true });
+    await makeFixtureDir(nestedDir, { recursive: true });
 
     const badFile = path.join(nestedDir, 'file.ts');
-    await fs.writeFile(
-      badFile,
-      `import { x } from '../../../../outside';\n`
-    );
+    await writeFixture(badFile, `import { x } from '../../../../outside';\n`);
 
     const result = await runImportCheck([badFile], tmpDir, 30000);
     expect(result.status).toBe('fail');
@@ -571,10 +587,10 @@ describe('runImportCheck', () => {
 
   it('returns fail when imported file does not exist', async () => {
     const srcDir = path.join(tmpDir, 'src');
-    await fs.mkdir(srcDir);
+    await makeFixtureDir(srcDir);
 
     const fooFile = path.join(srcDir, 'foo.ts');
-    await fs.writeFile(fooFile, `import { x } from './nonexistent';\n`);
+    await writeFixture(fooFile, `import { x } from './nonexistent';\n`);
 
     const result = await runImportCheck([fooFile], tmpDir, 30000);
     expect(result.status).toBe('fail');
@@ -639,10 +655,10 @@ describe('runImportCheck', () => {
 
   it('skips YAML files containing JavaScript-like require text', async () => {
     const workflowDir = path.join(tmpDir, '.github', 'workflows');
-    await fs.mkdir(workflowDir, { recursive: true });
+    await makeFixtureDir(workflowDir, { recursive: true });
 
     const workflowFile = path.join(workflowDir, 'cross-platform-ci.yml');
-    await fs.writeFile(workflowFile, `run: node -e "require('../test')"\n`);
+    await writeFixture(workflowFile, `run: node -e "require('../test')"\n`);
 
     const result = await runImportCheck([workflowFile], tmpDir, 30000);
     expect(result.status).toBe('pass');
@@ -651,7 +667,7 @@ describe('runImportCheck', () => {
 
   it('still reports missing relative imports in supported JavaScript modules', async () => {
     const sourceFile = path.join(tmpDir, 'source.mjs');
-    await fs.writeFile(sourceFile, `import './missing.js';\n`);
+    await writeFixture(sourceFile, `import './missing.js';\n`);
 
     const result = await runImportCheck([sourceFile], tmpDir, 30000);
     expect(result.status).toBe('fail');
@@ -661,13 +677,10 @@ describe('runImportCheck', () => {
 
   it('returns pass when only bare npm imports are used', async () => {
     const srcDir = path.join(tmpDir, 'src');
-    await fs.mkdir(srcDir);
+    await makeFixtureDir(srcDir);
 
     const fooFile = path.join(srcDir, 'foo.ts');
-    await fs.writeFile(
-      fooFile,
-      `import path from 'path';\nimport fs from 'node:fs';\nimport _ from 'lodash';\n`
-    );
+    await writeFixture(fooFile, `import path from 'path';\nimport fs from 'node:fs';\nimport _ from 'lodash';\n`);
 
     const result = await runImportCheck([fooFile], tmpDir, 30000);
     expect(result.status).toBe('pass');
@@ -682,16 +695,16 @@ describe('runImportCheck', () => {
 
   it('checks multiple changed files', async () => {
     const srcDir = path.join(tmpDir, 'src');
-    await fs.mkdir(srcDir);
+    await makeFixtureDir(srcDir);
 
     const barFile = path.join(srcDir, 'bar.ts');
-    await fs.writeFile(barFile, 'export const x = 1;');
+    await writeFixture(barFile, 'export const x = 1;');
 
     const goodFile = path.join(srcDir, 'good.ts');
-    await fs.writeFile(goodFile, `import { x } from './bar';\n`);
+    await writeFixture(goodFile, `import { x } from './bar';\n`);
 
     const badFile = path.join(srcDir, 'bad.ts');
-    await fs.writeFile(badFile, `import { y } from './missing';\n`);
+    await writeFixture(badFile, `import { y } from './missing';\n`);
 
     const result = await runImportCheck([goodFile, badFile], tmpDir, 30000);
     expect(result.status).toBe('fail');
@@ -707,13 +720,10 @@ describe('runImportCheck', () => {
 
   it('reports correct line number for violation', async () => {
     const srcDir = path.join(tmpDir, 'src');
-    await fs.mkdir(srcDir);
+    await makeFixtureDir(srcDir);
 
     const fooFile = path.join(srcDir, 'foo.ts');
-    await fs.writeFile(
-      fooFile,
-      [`const x = 1;`, `const y = 2;`, `import { z } from './missing';`, `console.log(x, y);`].join('\n')
-    );
+    await writeFixture(fooFile, [`const x = 1;`, `const y = 2;`, `import { z } from './missing';`, `console.log(x, y);`].join('\n'));
 
     const result = await runImportCheck([fooFile], tmpDir, 30000);
     expect(result.status).toBe('fail');
@@ -722,13 +732,13 @@ describe('runImportCheck', () => {
 
   it('handles import with explicit .js extension resolving to .ts', async () => {
     const srcDir = path.join(tmpDir, 'src');
-    await fs.mkdir(srcDir);
+    await makeFixtureDir(srcDir);
 
     const barFile = path.join(srcDir, 'bar.ts');
-    await fs.writeFile(barFile, 'export const x = 1;');
+    await writeFixture(barFile, 'export const x = 1;');
 
     const fooFile = path.join(srcDir, 'foo.ts');
-    await fs.writeFile(fooFile, `import { x } from './bar.js';\n`);
+    await writeFixture(fooFile, `import { x } from './bar.js';\n`);
 
     const result = await runImportCheck([fooFile], tmpDir, 30000);
     expect(result.status).toBe('pass');

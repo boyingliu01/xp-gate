@@ -3,10 +3,6 @@
     "lastAnalyzed": "2026-10-31T07:31:43.881Z",
     "totalWarnings": 8
   },
-  "src/build-integrity/__tests__/import-resolver.test.ts": {
-    "lastAnalyzed": "2026-10-31T07:31:43.881Z",
-    "totalWarnings": 19
-  },
   "src/mock-policy/__tests__/integration.test.ts": {
     "lastAnalyzed": "2026-10-31T07:31:43.881Z",
     "totalWarnings": 10
