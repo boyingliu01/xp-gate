@@ -10,6 +10,9 @@
 const fs = require('fs');
 const path = require('path');
 const { resetLibModules, muteConsole, makeTempDirs, removeTempDirs } = require('./helpers/lib-sandbox.cjs');
+const {
+  ensureDir, readText, readBytes, appendText, copyFile, writeText, listDir, isFile, removeFile, removeTree,
+} = require('./helpers/fs-fixture.js');
 
 const LIB_MODULES = ['../init', '../detect-deps.js', '../shared-paths', '../doctor', '../delphi-setup'].map(name => require.resolve(name));
 
@@ -44,31 +47,28 @@ describe('doctor delphi (#414 REQ-3/REQ-6)', () => {
 
   function healthyHome() {
     // A home that would pass the agent + skill-parity checks.
-    fs.mkdirSync(path.join(tmpHome, '.qoder', 'agents'), { recursive: true });
-    fs.mkdirSync(path.join(tmpHome, '.qoder', 'skills', 'delphi-review'), { recursive: true });
+    ensureDir(path.join(tmpHome, '.qoder', 'agents'));
+    ensureDir(path.join(tmpHome, '.qoder', 'skills', 'delphi-review'));
     for (const role of ['architecture', 'technical', 'feasibility']) {
-      fs.copyFileSync(
-        path.join(repoRoot(), 'plugins', 'qoder', 'agents', `delphi-${role}.md`),
-        path.join(tmpHome, '.qoder', 'agents', `delphi-${role}.md`),
-      );
+      copyFile(path.join(repoRoot(), 'plugins', 'qoder', 'agents', `delphi-${role}.md`), path.join(tmpHome, '.qoder', 'agents', `delphi-${role}.md`));
     }
-    for (const f of fs.readdirSync(bundledSkillDir(), { withFileTypes: true })) {
+    for (const f of listDir(bundledSkillDir(), { withFileTypes: true })) {
       const dest = path.join(tmpHome, '.qoder', 'skills', 'delphi-review', f.name);
       if (f.isDirectory()) {
-        fs.mkdirSync(dest, { recursive: true });
-        for (const inner of fs.readdirSync(path.join(bundledSkillDir(), f.name))) {
-          if (fs.statSync(path.join(bundledSkillDir(), f.name, inner)).isFile()) {
-            fs.copyFileSync(path.join(bundledSkillDir(), f.name, inner), path.join(dest, inner));
+        ensureDir(dest);
+        for (const inner of listDir(path.join(bundledSkillDir(), f.name))) {
+          if (isFile(path.join(bundledSkillDir(), f.name, inner))) {
+            copyFile(path.join(bundledSkillDir(), f.name, inner), path.join(dest, inner));
           }
         }
       } else if (f.isFile()) {
-        fs.copyFileSync(path.join(bundledSkillDir(), f.name), dest);
+        copyFile(path.join(bundledSkillDir(), f.name), dest);
       }
     }
   }
 
   function writeConfig(configPath) {
-    fs.writeFileSync(configPath, JSON.stringify({
+    writeText(configPath, JSON.stringify({
       active_profile: 'default',
       profiles: {
         default: {
@@ -97,10 +97,7 @@ describe('doctor delphi (#414 REQ-3/REQ-6)', () => {
 
   it('a stale agent binding FAILs and names delphi-setup as the repair path', async () => {
     healthyHome();
-    fs.writeFileSync(
-      path.join(tmpHome, '.qoder', 'agents', 'delphi-technical.md'),
-      '---\nname: delphi-technical\nmodel: "[Retired](retired-id)"\n---\n# body\n',
-    );
+    writeText(path.join(tmpHome, '.qoder', 'agents', 'delphi-technical.md'), '---\nname: delphi-technical\nmodel: "[Retired](retired-id)"\n---\n# body\n');
     const { doctorDelphi } = require('../doctor');
     const code = await doctorDelphi({ projectDir: tmpHome, configPath: path.join(tmpHome, 'absent.json'), npmLatest: null });
     expect(code).toBe(1);
@@ -109,7 +106,7 @@ describe('doctor delphi (#414 REQ-3/REQ-6)', () => {
   it('a skill install that drifted from the bundled copy FAILs with a reinstall hint', async () => {
     healthyHome();
     const installed = path.join(tmpHome, '.qoder', 'skills', 'delphi-review', 'SKILL.md');
-    fs.appendFileSync(installed, '\ndrifted line\n');
+    appendText(installed, '\ndrifted line\n');
     const logs = [];
     const logSpy = vi.spyOn(console, 'log').mockImplementation((...args) => logs.push(args.join(' ')));
     const { doctorDelphi } = require('../doctor');
@@ -121,7 +118,7 @@ describe('doctor delphi (#414 REQ-3/REQ-6)', () => {
   it('a duplicate-model config FAILs instead of promising a review that will BLOCK', async () => {
     healthyHome();
     const configPath = path.join(tmpHome, '.delphi-config.json');
-    fs.writeFileSync(configPath, JSON.stringify({
+    writeText(configPath, JSON.stringify({
       active_profile: 'default',
       profiles: {
         default: {
@@ -147,10 +144,10 @@ describe('doctor delphi (#414 REQ-3/REQ-6)', () => {
   it('#541 a project config whose seats differ from the global one WARNs as a shadow', async () => {
     healthyHome();
     const globalPath = path.join(tmpHome, '.config', 'xp-gate', '.delphi-config.json');
-    fs.mkdirSync(path.dirname(globalPath), { recursive: true });
+    ensureDir(path.dirname(globalPath));
     writeConfig(globalPath);
     const configPath = path.join(tmpHome, '.delphi-config.json');
-    fs.writeFileSync(configPath, JSON.stringify({
+    writeText(configPath, JSON.stringify({
       active_profile: 'default',
       profiles: {
         default: {
@@ -176,7 +173,7 @@ describe('doctor delphi (#414 REQ-3/REQ-6)', () => {
   it('#541 a project config with seats identical to the global one does not warn', async () => {
     healthyHome();
     const globalPath = path.join(tmpHome, '.config', 'xp-gate', '.delphi-config.json');
-    fs.mkdirSync(path.dirname(globalPath), { recursive: true });
+    ensureDir(path.dirname(globalPath));
     writeConfig(globalPath);
     const configPath = writeConfig(path.join(tmpHome, '.delphi-config.json'));
     const logs = [];
@@ -228,7 +225,7 @@ describe('doctor delphi (#414 REQ-3/REQ-6)', () => {
   it('#574 three local-* seats PASS the local-model guard', async () => {
     healthyHome();
     const configPath = path.join(tmpHome, '.delphi-config.json');
-    fs.writeFileSync(configPath, JSON.stringify({
+    writeText(configPath, JSON.stringify({
       active_profile: 'local',
       profiles: {
         local: {
@@ -256,8 +253,8 @@ describe('doctor delphi (#414 REQ-3/REQ-6)', () => {
   // only enabled-but-underprovisioned is a real FAIL.
   it('DSH with subagentModelSelection absent is SKIP, not FAIL', async () => {
     healthyHome();
-    fs.mkdirSync(path.join(tmpHome, '.dsh'), { recursive: true });
-    fs.writeFileSync(path.join(tmpHome, '.dsh', 'settings.json'), JSON.stringify({ other: true }));
+    ensureDir(path.join(tmpHome, '.dsh'));
+    writeText(path.join(tmpHome, '.dsh', 'settings.json'), JSON.stringify({ other: true }));
     const { doctorDelphi } = require('../doctor');
     const configPath = writeConfig(path.join(tmpHome, '.delphi-config.json'));
     const code = await doctorDelphi({ projectDir: tmpHome, configPath, npmLatest: null });
@@ -303,14 +300,11 @@ describe('doctor delphi (#414 REQ-3/REQ-6)', () => {
     const configPath = writeConfig(path.join(tmpHome, '.delphi-config.json'));
     const refsDir = path.join(bundledSkillDir(), 'references');
     const refFile = fs.existsSync(refsDir)
-      ? fs.readdirSync(refsDir).find((f) => f.endsWith('.md'))
+      ? listDir(refsDir).find((f) => f.endsWith('.md'))
       : null;
     expect(refFile).toBeTruthy(); // explicit: without a bundled reference this test has nothing to say
-    fs.mkdirSync(path.join(tmpHome, '.qoder', 'skills', 'delphi-review', 'references'), { recursive: true });
-    fs.appendFileSync(
-      path.join(tmpHome, '.qoder', 'skills', 'delphi-review', 'references', refFile),
-      '\ndrift\n',
-    );
+    ensureDir(path.join(tmpHome, '.qoder', 'skills', 'delphi-review', 'references'));
+    appendText(path.join(tmpHome, '.qoder', 'skills', 'delphi-review', 'references', refFile), '\ndrift\n');
     const { doctorDelphi } = require('../doctor');
     const code = await doctorDelphi({ projectDir: tmpHome, configPath, npmLatest: null });
     expect(code).toBe(1);
@@ -373,7 +367,7 @@ describe('doctor delphi #684 global config fallback', () => {
   // Local copy: the suite above keeps its own writeConfig inside its describe
   // scope, so this block cannot reach it.
   function writeConfig(configPath) {
-    fs.writeFileSync(configPath, JSON.stringify({
+    writeText(configPath, JSON.stringify({
       active_profile: 'default',
       profiles: {
         default: {
@@ -393,7 +387,7 @@ describe('doctor delphi #684 global config fallback', () => {
 
   function writeGlobalConfig() {
     const dir = path.join(tmpHome, '.config', 'xp-gate');
-    fs.mkdirSync(dir, { recursive: true });
+    ensureDir(dir);
     return writeConfig(path.join(dir, '.delphi-config.json'));
   }
 
@@ -406,7 +400,7 @@ describe('doctor delphi #684 global config fallback', () => {
   it('AC-721-01: a valid global config with no project copy PASSes instead of failing', async () => {
     const globalPath = writeGlobalConfig();
     const project = path.join(tmpHome, 'a-project-with-no-config');
-    fs.mkdirSync(project, { recursive: true });
+    ensureDir(project);
     const { logs, restore } = captureLogs();
     const { doctorDelphi } = require('../doctor');
     await doctorDelphi({ projectDir: project, globalConfigPath: globalPath, npmLatest: null });
@@ -419,7 +413,7 @@ describe('doctor delphi #684 global config fallback', () => {
 
   it('AC-721-02: no config in either scope still FAILs (fallback must not mask a broken install)', async () => {
     const project = path.join(tmpHome, 'bare-project');
-    fs.mkdirSync(project, { recursive: true });
+    ensureDir(project);
     const { logs, restore } = captureLogs();
     const { doctorDelphi } = require('../doctor');
     const code = await doctorDelphi({
@@ -439,7 +433,7 @@ describe('doctor delphi #684 global config fallback', () => {
   it('AC-721-03: a project config still wins over the global one', async () => {
     const globalPath = writeGlobalConfig();
     const project = path.join(tmpHome, 'project-with-own-config');
-    fs.mkdirSync(project, { recursive: true });
+    ensureDir(project);
     const localPath = writeConfig(path.join(project, '.delphi-config.json'));
     const { logs, restore } = captureLogs();
     const { doctorDelphi } = require('../doctor');
@@ -480,20 +474,20 @@ describe('doctor delphi #725 multi-platform skill parity', () => {
   /** Copy the shipped bundle into \`<home>/<rel>/delphi-review\`. */
   function deploySkillAt(rel, mutate) {
     const dest = path.join(tmpHome, rel, 'delphi-review');
-    fs.mkdirSync(dest, { recursive: true });
+    ensureDir(dest);
     const src = bundledSkillDir();
-    for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
+    for (const entry of listDir(src, { withFileTypes: true })) {
       const from = path.join(src, entry.name);
       const to = path.join(dest, entry.name);
       if (entry.isDirectory()) {
-        fs.mkdirSync(to, { recursive: true });
-        for (const inner of fs.readdirSync(from)) {
-          if (fs.statSync(path.join(from, inner)).isFile()) {
-            fs.copyFileSync(path.join(from, inner), path.join(to, inner));
+        ensureDir(to);
+        for (const inner of listDir(from)) {
+          if (isFile(path.join(from, inner))) {
+            copyFile(path.join(from, inner), path.join(to, inner));
           }
         }
       } else {
-        fs.copyFileSync(from, to);
+        copyFile(from, to);
       }
     }
     if (mutate) mutate(dest);
@@ -502,12 +496,9 @@ describe('doctor delphi #725 multi-platform skill parity', () => {
 
   /** Minimal agent set so only skill parity is under test. */
   function seedAgents() {
-    fs.mkdirSync(path.join(tmpHome, '.qoder', 'agents'), { recursive: true });
+    ensureDir(path.join(tmpHome, '.qoder', 'agents'));
     for (const role of ['architecture', 'technical', 'feasibility']) {
-      fs.copyFileSync(
-        path.join(repoRoot(), 'plugins', 'qoder', 'agents', `delphi-${role}.md`),
-        path.join(tmpHome, '.qoder', 'agents', `delphi-${role}.md`),
-      );
+      copyFile(path.join(repoRoot(), 'plugins', 'qoder', 'agents', `delphi-${role}.md`), path.join(tmpHome, '.qoder', 'agents', `delphi-${role}.md`));
     }
   }
 
@@ -528,13 +519,10 @@ describe('doctor delphi #725 multi-platform skill parity', () => {
     // Qoder is selected by detectPlatform(), so this is the copy the check used
     // to look at -- and it is clean. The OpenCode copy is the one that rotted.
     deploySkillAt(path.join('.config', 'opencode', 'skills'), (dest) => {
-      fs.writeFileSync(path.join(dest, 'AGENTS.md'), '# stale copy from 0.32.0.0\n');
+      writeText(path.join(dest, 'AGENTS.md'), '# stale copy from 0.32.0.0\n');
     });
-    fs.mkdirSync(path.join(tmpHome, '.config', 'xp-gate'), { recursive: true });
-    fs.writeFileSync(
-      path.join(tmpHome, '.config', 'xp-gate', 'xp-gate.json'),
-      JSON.stringify({ installedSkills: {} }),
-    );
+    ensureDir(path.join(tmpHome, '.config', 'xp-gate'));
+    writeText(path.join(tmpHome, '.config', 'xp-gate', 'xp-gate.json'), JSON.stringify({ installedSkills: {} }));
 
     const { doctorDelphi } = require('../doctor');
     const { lines, spy } = captureResults();
@@ -555,11 +543,8 @@ describe('doctor delphi #725 multi-platform skill parity', () => {
     seedAgents();
     deploySkillAt(path.join('.qoder', 'skills'));
     deploySkillAt(path.join('.config', 'opencode', 'skills'));
-    fs.mkdirSync(path.join(tmpHome, '.config', 'xp-gate'), { recursive: true });
-    fs.writeFileSync(
-      path.join(tmpHome, '.config', 'xp-gate', 'xp-gate.json'),
-      JSON.stringify({ installedSkills: {} }),
-    );
+    ensureDir(path.join(tmpHome, '.config', 'xp-gate'));
+    writeText(path.join(tmpHome, '.config', 'xp-gate', 'xp-gate.json'), JSON.stringify({ installedSkills: {} }));
 
     const { doctorDelphi } = require('../doctor');
     const { lines, spy } = captureResults();
@@ -581,13 +566,10 @@ describe('doctor delphi #725 multi-platform skill parity', () => {
     seedAgents();
     deploySkillAt(path.join('.qoder', 'skills'));
     deploySkillAt(path.join('.dsh', 'skills'), (dest) => {
-      fs.writeFileSync(path.join(dest, 'AGENTS.md'), '# stale dsh copy\n');
+      writeText(path.join(dest, 'AGENTS.md'), '# stale dsh copy\n');
     });
-    fs.mkdirSync(path.join(tmpHome, '.config', 'xp-gate'), { recursive: true });
-    fs.writeFileSync(
-      path.join(tmpHome, '.config', 'xp-gate', 'xp-gate.json'),
-      JSON.stringify({ installedSkills: {} }),
-    );
+    ensureDir(path.join(tmpHome, '.config', 'xp-gate'));
+    writeText(path.join(tmpHome, '.config', 'xp-gate', 'xp-gate.json'), JSON.stringify({ installedSkills: {} }));
 
     const { doctorDelphi } = require('../doctor');
     const { lines, spy } = captureResults();
@@ -610,11 +592,8 @@ describe('doctor delphi #725 multi-platform skill parity', () => {
     // No seedAgents(): keep .qoder/.claude/.config-opencode absent so detectPlatform()
     // falls back to opencode while dsh is the only live tree.
     deploySkillAt(path.join('.dsh', 'skills'));
-    fs.mkdirSync(path.join(tmpHome, '.config', 'xp-gate'), { recursive: true });
-    fs.writeFileSync(
-      path.join(tmpHome, '.config', 'xp-gate', 'xp-gate.json'),
-      JSON.stringify({ installedSkills: {} }),
-    );
+    ensureDir(path.join(tmpHome, '.config', 'xp-gate'));
+    writeText(path.join(tmpHome, '.config', 'xp-gate', 'xp-gate.json'), JSON.stringify({ installedSkills: {} }));
 
     const { doctorDelphi } = require('../doctor');
     const { lines, spy } = captureResults();

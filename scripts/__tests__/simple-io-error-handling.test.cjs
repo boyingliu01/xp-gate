@@ -343,6 +343,9 @@ describe('long-function extraction batch 2g preserves behavior', () => {
 describe('many-exports module split preserves API (reinstall mirrors)', () => {
   const PLATS = ['claude-code', 'dsh', 'opencode'];
   const LIBDIR = (p) => path.join(ROOT, 'src', 'npm-package', 'plugins', p, 'skills', 'reinstall-xp-gate', 'scripts', 'lib');
+  // 120 s: collectBaseline() walks the package tree and shells out; on a loaded
+  // machine (measured 2026-12-22 at load ~18) the 30 s budget produced a timeout
+  // with no defect behind it, blocking pushes for every branch.
   it('baseline.mjs still exposes the info helpers via re-export', async () => {
     const { pathToFileURL } = require('node:url');
     for (const p of PLATS) {
@@ -357,7 +360,7 @@ describe('many-exports module split preserves API (reinstall mirrors)', () => {
       expect(baseline.xpGate, `${p}/collectBaseline.xpGate`).toBeDefined();
       expect(baseline.config, `${p}/collectBaseline.config`).toBeDefined();
     }
-  }, 30000);
+  }, 120000);
   it('probes.mjs still exposes the extracted helpers via re-export', async () => {
     const { pathToFileURL } = require('node:url');
     for (const p of PLATS) {
