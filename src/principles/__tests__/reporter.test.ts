@@ -21,16 +21,18 @@ import { AnalysisResult, Violation } from '../analyzer';
  * not-analysed notice, and tests that do set it explicitly via the options and
  * assert on it there.
  */
-function summaryOf(
-  totalViolations: number,
-  errorCount: number,
-  warningCount: number,
-  infoCount: number,
-  filesChecked: number,
-  rulesRun: number,
-  unanalysedLanguages: string[] = [],
-  unanalysedFiles: number = 0
-): AnalysisResult['summary'] {
+function summaryOf(input: {
+  totalViolations: number
+  errorCount: number
+  warningCount: number
+  infoCount: number
+  filesChecked: number
+  rulesRun: number
+  unanalysedLanguages?: string[]
+  unanalysedFiles?: number
+}): AnalysisResult['summary'] {
+  const { totalViolations, errorCount, warningCount, infoCount, filesChecked, rulesRun,
+    unanalysedLanguages = [], unanalysedFiles = 0 } = input;
   return {
     totalViolations,
     errorCount,
@@ -92,7 +94,7 @@ describe('reporter.ts - Output Formatting', () => {
       violation("src/utils.ts", 1, "clean-code.large-file", "File is too large: 600 lines (maximum: 500)", "warning"),
       violation("src/api.ts", 20, "solid.dip", "Direct instantiation detected: new UserRepository()", "warning")
     ],
-    summary: summaryOf(3, 0, 3, 0, 3, 3),
+    summary: summaryOf({ totalViolations: 3, errorCount: 0, warningCount: 3, infoCount: 0, filesChecked: 3, rulesRun: 3 }),
     fileResults: {
       'src/test.ts': { violations: [sampleViolation], ruleIds: ['clean-code.long-function'] }
     },
@@ -106,7 +108,7 @@ describe('reporter.ts - Output Formatting', () => {
   describe('formatConsole', () => {
     it('should format violations as human-readable console output', () => {
       const output = formatConsole(sampleResult);
-      
+
       expect(output).toContain('clean-code.long-function');
       expect(output).toContain('Function "processData" is too long');
       expect(output).toContain('src/test.ts');
@@ -123,7 +125,7 @@ describe('reporter.ts - Output Formatting', () => {
       // rendered only from `formatEmptyResult`.
       const withViolations: AnalysisResult = {
         ...sampleResult,
-        summary: summaryOf(3, 1, 2, 0, 1, 10, ['php']),
+        summary: summaryOf({ totalViolations: 3, errorCount: 1, warningCount: 2, infoCount: 0, filesChecked: 1, rulesRun: 10, unanalysedLanguages: ['php'] }),
       };
 
       const output = formatConsole(withViolations);
@@ -137,7 +139,7 @@ describe('reporter.ts - Output Formatting', () => {
       // being read.
       const fullyAnalysed: AnalysisResult = {
         ...sampleResult,
-        summary: summaryOf(3, 1, 2, 0, 1, 10, []),
+        summary: summaryOf({ totalViolations: 3, errorCount: 1, warningCount: 2, infoCount: 0, filesChecked: 1, rulesRun: 10, unanalysedLanguages: [] }),
       };
 
       expect(formatConsole(fullyAnalysed)).not.toContain('NOT ANALYSED');
@@ -145,7 +147,7 @@ describe('reporter.ts - Output Formatting', () => {
 
     it('should group violations by file', () => {
       const output = formatConsole(sampleResult);
-      
+
       expect(output).toContain('src/test.ts');
       expect(output).toContain('src/utils.ts');
       expect(output).toContain('src/api.ts');
@@ -153,14 +155,14 @@ describe('reporter.ts - Output Formatting', () => {
 
     it('should show severity indicators', () => {
       const output = formatConsole(sampleResult);
-      
+
       expect(output).toContain('⚠');
       expect(output).toContain('WARNING');
     });
 
     it('should show execution time', () => {
       const output = formatConsole(sampleResult);
-      
+
       expect(output).toContain('150ms');
       expect(output).toContain('Execution time');
     });
@@ -168,12 +170,12 @@ describe('reporter.ts - Output Formatting', () => {
     it('should handle empty violations', () => {
       const emptyResult: AnalysisResult = {
         violations: [],
-        summary: summaryOf(0, 0, 0, 0, 5, 3),
+        summary: summaryOf({ totalViolations: 0, errorCount: 0, warningCount: 0, infoCount: 0, filesChecked: 5, rulesRun: 3 }),
         ...emptyResults(50),
       };
-      
+
       const output = formatConsole(emptyResult);
-      
+
       expect(output).toContain('✓');
       expect(output).toContain('No violations found');
     });
@@ -183,7 +185,7 @@ describe('reporter.ts - Output Formatting', () => {
     it('should output valid JSON structure', () => {
       const output = formatJSON(sampleResult);
       const parsed = JSON.parse(output);
-      
+
       expect(parsed.violations).toBeDefined();
       expect(parsed.summary).toBeDefined();
       expect(parsed.executionTimeMs).toBe(150);
@@ -192,14 +194,14 @@ describe('reporter.ts - Output Formatting', () => {
     it('should include all violation details', () => {
       const output = formatJSON(sampleResult);
       const parsed = JSON.parse(output);
-      
+
       expect(parsed.violations[0].file).toBe('src/test.ts');
       expect(parsed.violations[0].ruleId).toBe('clean-code.long-function');
     });
 
     it('should be parseable for downstream tools', () => {
       const output = formatJSON(sampleResult);
-      
+
       expect(() => JSON.parse(output)).not.toThrow();
     });
   });
@@ -207,13 +209,13 @@ describe('reporter.ts - Output Formatting', () => {
   describe('formatSummary', () => {
     it('should show total violations count', () => {
       const output = formatSummary(sampleResult);
-      
+
       expect(output).toContain('3 violations');
     });
 
     it('should show breakdown by severity', () => {
       const output = formatSummary(sampleResult);
-      
+
       expect(output).toContain('0 errors');
       expect(output).toContain('3 warnings');
       expect(output).toContain('0 info');
@@ -221,14 +223,14 @@ describe('reporter.ts - Output Formatting', () => {
 
     it('should show files and rules checked', () => {
       const output = formatSummary(sampleResult);
-      
+
       expect(output).toContain('3 files');
       expect(output).toContain('3 rules');
     });
 
     it('should indicate pass/fail status', () => {
       const output = formatSummary(sampleResult);
-      
+
       expect(output).toContain('FAIL');
     });
 
@@ -255,7 +257,7 @@ describe('reporter.ts - Output Formatting', () => {
       // (crashing the reporter would be worse) but say so in the output.
       const corrupted = {
         violations: [],
-        summary: summaryOf(1, Number.NaN, 0, 0, 1, 1),
+        summary: summaryOf({ totalViolations: 1, errorCount: Number.NaN, warningCount: 0, infoCount: 0, filesChecked: 1, rulesRun: 1 }),
         ...emptyResults(1),
       } as unknown as AnalysisResult;
 
@@ -276,7 +278,7 @@ describe('reporter.ts - Output Formatting', () => {
         violations: [
           violation("java/com/acme/UserController.java", 1, "arch.controller", "Skipped: no recognisable Java source root", "info")
         ],
-        summary: summaryOf(1, 0, 0, 1, 1, 1),
+        summary: summaryOf({ totalViolations: 1, errorCount: 0, warningCount: 0, infoCount: 1, filesChecked: 1, rulesRun: 1 }),
         ...emptyResults(1),
       };
       const output = formatSummary(infoOnly);
@@ -287,12 +289,12 @@ describe('reporter.ts - Output Formatting', () => {
     it('should show PASS when no violations', () => {
       const emptyResult: AnalysisResult = {
         violations: [],
-        summary: summaryOf(0, 0, 0, 0, 5, 3),
+        summary: summaryOf({ totalViolations: 0, errorCount: 0, warningCount: 0, infoCount: 0, filesChecked: 5, rulesRun: 3 }),
         ...emptyResults(50),
       };
-      
+
       const output = formatSummary(emptyResult);
-      
+
       expect(output).toContain('PASS');
     });
 
@@ -301,7 +303,7 @@ describe('reporter.ts - Output Formatting', () => {
         violations: [
           violation("src/auth.ts", 5, "solid.srp", "Class handles both auth and logging", "error")
         ],
-        summary: summaryOf(1, 1, 0, 0, 1, 1),
+        summary: summaryOf({ totalViolations: 1, errorCount: 1, warningCount: 0, infoCount: 0, filesChecked: 1, rulesRun: 1 }),
         ...emptyResults(30),
       };
 
@@ -316,7 +318,7 @@ describe('reporter.ts - Output Formatting', () => {
     it('should return valid SARIF JSON with version 2.1.0', () => {
       const result: AnalysisResult = {
         violations: [sampleViolation],
-        summary: summaryOf(1, 0, 1, 0, 1, 1),
+        summary: summaryOf({ totalViolations: 1, errorCount: 0, warningCount: 1, infoCount: 0, filesChecked: 1, rulesRun: 1 }),
         fileResults: {},
         ruleResults: {
           'clean-code.long-function': { violationCount: 1, filesChecked: 1 }
@@ -335,7 +337,7 @@ describe('reporter.ts - Output Formatting', () => {
     it('should include runs array with tool driver info', () => {
       const result: AnalysisResult = {
         violations: [sampleViolation],
-        summary: summaryOf(1, 0, 1, 0, 3, 2),
+        summary: summaryOf({ totalViolations: 1, errorCount: 0, warningCount: 1, infoCount: 0, filesChecked: 3, rulesRun: 2 }),
         fileResults: {},
         ruleResults: {
           'clean-code.long-function': { violationCount: 1, filesChecked: 3 }
@@ -360,7 +362,7 @@ describe('reporter.ts - Output Formatting', () => {
           violation("src/utils.ts", 20, "clean-code.long-function", "Function too long", "warning"),
           violation("src/config.ts", 3, "clean-code.magic-numbers", "Magic number 42", "info")
         ],
-        summary: summaryOf(3, 1, 1, 1, 3, 3),
+        summary: summaryOf({ totalViolations: 3, errorCount: 1, warningCount: 1, infoCount: 1, filesChecked: 3, rulesRun: 3 }),
         fileResults: {},
         ruleResults: {
           'solid.srp': { violationCount: 1, filesChecked: 1 },
@@ -386,7 +388,7 @@ describe('reporter.ts - Output Formatting', () => {
         violations: [
           violation("src/api.ts", 42, "clean-code.deep-nesting", "Nesting depth 6 exceeds threshold 4", "warning", 15)
         ],
-        summary: summaryOf(1, 0, 1, 0, 1, 1),
+        summary: summaryOf({ totalViolations: 1, errorCount: 0, warningCount: 1, infoCount: 0, filesChecked: 1, rulesRun: 1 }),
         fileResults: {},
         ruleResults: {
           'clean-code.deep-nesting': { violationCount: 1, filesChecked: 1 }
@@ -409,7 +411,7 @@ describe('reporter.ts - Output Formatting', () => {
         violations: [
           violation("src/big.ts", 500, "clean-code.large-file", "File too large", "warning")
         ],
-        summary: summaryOf(1, 0, 1, 0, 1, 1),
+        summary: summaryOf({ totalViolations: 1, errorCount: 0, warningCount: 1, infoCount: 0, filesChecked: 1, rulesRun: 1 }),
         fileResults: {},
         ruleResults: {
           'clean-code.large-file': { violationCount: 1, filesChecked: 1 }
@@ -428,7 +430,7 @@ describe('reporter.ts - Output Formatting', () => {
     it('should include ruleDescriptors for all rules in ruleResults', () => {
       const result: AnalysisResult = {
         violations: [sampleViolation],
-        summary: summaryOf(1, 0, 1, 0, 2, 2),
+        summary: summaryOf({ totalViolations: 1, errorCount: 0, warningCount: 1, infoCount: 0, filesChecked: 2, rulesRun: 2 }),
         fileResults: {},
         ruleResults: {
           'clean-code.long-function': { violationCount: 1, filesChecked: 2 },
@@ -452,7 +454,7 @@ describe('reporter.ts - Output Formatting', () => {
     it('should include execution properties (filesChecked, rulesRun, executionTimeMs)', () => {
       const result: AnalysisResult = {
         violations: [],
-        summary: summaryOf(0, 0, 0, 0, 10, 5),
+        summary: summaryOf({ totalViolations: 0, errorCount: 0, warningCount: 0, infoCount: 0, filesChecked: 10, rulesRun: 5 }),
         fileResults: {},
         ruleResults: {
           'clean-code.long-function': { violationCount: 0, filesChecked: 10 }
@@ -473,7 +475,7 @@ describe('reporter.ts - Output Formatting', () => {
     it('should return empty results array when no violations', () => {
       const result: AnalysisResult = {
         violations: [],
-        summary: summaryOf(0, 0, 0, 0, 5, 3),
+        summary: summaryOf({ totalViolations: 0, errorCount: 0, warningCount: 0, infoCount: 0, filesChecked: 5, rulesRun: 3 }),
         fileResults: {},
         ruleResults: {
           'clean-code.long-function': { violationCount: 0, filesChecked: 5 }
@@ -493,7 +495,7 @@ describe('reporter.ts - Output Formatting', () => {
         violations: [
           violation("src/service.ts", 8, "solid.dip", "Direct instantiation detected", "error", 1)
         ],
-        summary: summaryOf(1, 1, 0, 0, 1, 1),
+        summary: summaryOf({ totalViolations: 1, errorCount: 1, warningCount: 0, infoCount: 0, filesChecked: 1, rulesRun: 1 }),
         fileResults: {},
         ruleResults: {
           'solid.dip': { violationCount: 1, filesChecked: 1 }
@@ -511,7 +513,7 @@ describe('reporter.ts - Output Formatting', () => {
     it('should include ruleDescriptors with defaultConfiguration levels', () => {
       const result: AnalysisResult = {
         violations: [],
-        summary: summaryOf(0, 0, 0, 0, 1, 3),
+        summary: summaryOf({ totalViolations: 0, errorCount: 0, warningCount: 0, infoCount: 0, filesChecked: 1, rulesRun: 3 }),
         fileResults: {},
         ruleResults: {
           'solid.srp': { violationCount: 0, filesChecked: 1 },
@@ -542,7 +544,7 @@ describe('reporter.ts - Output Formatting', () => {
         violations: [
           violation("src/auth.ts", 5, "solid.srp", "Multiple responsibilities", "error", 1)
         ],
-        summary: summaryOf(1, 1, 0, 0, 1, 1),
+        summary: summaryOf({ totalViolations: 1, errorCount: 1, warningCount: 0, infoCount: 0, filesChecked: 1, rulesRun: 1 }),
         ...emptyResults(30),
       };
 
@@ -557,7 +559,7 @@ describe('reporter.ts - Output Formatting', () => {
         violations: [
           violation("src/config.ts", 3, "clean-code.magic-numbers", "Magic number 42", "info", 10)
         ],
-        summary: summaryOf(1, 0, 0, 1, 1, 1),
+        summary: summaryOf({ totalViolations: 1, errorCount: 0, warningCount: 0, infoCount: 1, filesChecked: 1, rulesRun: 1 }),
         ...emptyResults(20),
       };
 
@@ -572,7 +574,7 @@ describe('reporter.ts - Output Formatting', () => {
         violations: [
           violation("src/big.ts", 600, "clean-code.large-file", "File is too large: 600 lines (maximum: 500)", "warning")
         ],
-        summary: summaryOf(1, 0, 1, 0, 1, 1),
+        summary: summaryOf({ totalViolations: 1, errorCount: 0, warningCount: 1, infoCount: 0, filesChecked: 1, rulesRun: 1 }),
         ...emptyResults(25),
       };
 
@@ -587,7 +589,7 @@ describe('reporter.ts - Output Formatting', () => {
         violations: [
           violation("src/test.ts", 5, "clean-code.long-function", "Function too long", "warning", 1)
         ],
-        summary: summaryOf(1, 0, 1, 0, 2, 1),
+        summary: summaryOf({ totalViolations: 1, errorCount: 0, warningCount: 1, infoCount: 0, filesChecked: 2, rulesRun: 1 }),
         ...emptyResults(50),
         errors: [
           'Rule clean-code.long-function failed on src/corrupt.ts: Parse error',
@@ -605,7 +607,7 @@ describe('reporter.ts - Output Formatting', () => {
     it('should not show analysis errors section when errors array is empty', () => {
       const emptyResult: AnalysisResult = {
         violations: [],
-        summary: summaryOf(0, 0, 0, 0, 5, 3),
+        summary: summaryOf({ totalViolations: 0, errorCount: 0, warningCount: 0, infoCount: 0, filesChecked: 5, rulesRun: 3 }),
         ...emptyResults(50),
       };
 
@@ -617,7 +619,7 @@ describe('reporter.ts - Output Formatting', () => {
     it('should show files checked in empty violations output', () => {
       const emptyResult: AnalysisResult = {
         violations: [],
-        summary: summaryOf(0, 0, 0, 0, 15, 8),
+        summary: summaryOf({ totalViolations: 0, errorCount: 0, warningCount: 0, infoCount: 0, filesChecked: 15, rulesRun: 8 }),
         ...emptyResults(75),
       };
 
@@ -634,7 +636,7 @@ describe('reporter.ts - Output Formatting', () => {
           violation("src/a.ts", 5, "solid.srp", "SRP violation", "error", 1),
           violation("src/b.ts", 10, "clean-code.long-function", "Too long", "warning")
         ],
-        summary: summaryOf(2, 1, 1, 0, 2, 2),
+        summary: summaryOf({ totalViolations: 2, errorCount: 1, warningCount: 1, infoCount: 0, filesChecked: 2, rulesRun: 2 }),
         ...emptyResults(60),
       };
 
@@ -652,7 +654,7 @@ describe('reporter.ts - Output Formatting', () => {
     it('should include empty arrays for no violations', () => {
       const emptyResult: AnalysisResult = {
         violations: [],
-        summary: summaryOf(0, 0, 0, 0, 5, 3),
+        summary: summaryOf({ totalViolations: 0, errorCount: 0, warningCount: 0, infoCount: 0, filesChecked: 5, rulesRun: 3 }),
         ...emptyResults(30),
       };
 
@@ -667,7 +669,7 @@ describe('reporter.ts - Output Formatting', () => {
     it('should include all fields: violations, summary, fileResults, ruleResults, executionTimeMs, errors', () => {
       const result: AnalysisResult = {
         violations: [sampleViolation],
-        summary: summaryOf(1, 0, 1, 0, 3, 2),
+        summary: summaryOf({ totalViolations: 1, errorCount: 0, warningCount: 1, infoCount: 0, filesChecked: 3, rulesRun: 2 }),
         fileResults: {
           'src/test.ts': { violations: [sampleViolation], ruleIds: ['clean-code.long-function'] }
         },
