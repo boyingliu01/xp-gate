@@ -206,16 +206,21 @@ function writeFixture(name: string, thresholdsSource: string): string {
  * @returns exit status plus combined stdout/stderr
  */
 function runFixtureCoverage(cwd: string): { status: number | null; output: string } {
-  const res = spawnSync(process.execPath, [VITEST_BIN, 'run', '--coverage', '--reporter=dot'], {
-    cwd,
-    encoding: 'utf8',
-    timeout: 300_000,
-    env: { ...process.env, XP_GATE_SKIP_WORKTREE_GUARD: '1' },
-  });
-  return {
-    status: res.status,
-    output: String(res.stdout || '') + String(res.stderr || ''),
-  };
+  try {
+    const res = spawnSync(process.execPath, [VITEST_BIN, 'run', '--coverage', '--reporter=dot'], {
+      cwd,
+      encoding: 'utf8',
+      timeout: 300_000,
+      env: { ...process.env, XP_GATE_SKIP_WORKTREE_GUARD: '1' },
+    });
+    if (res.error) throw res.error;
+    return {
+      status: res.status,
+      output: String(res.stdout || '') + String(res.stderr || ''),
+    };
+  } catch (err) {
+    throw new Error(`cannot run the fixture coverage suite in ${cwd}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 beforeAll(() => {

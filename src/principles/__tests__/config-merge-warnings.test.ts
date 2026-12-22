@@ -56,10 +56,15 @@ function defaultFor(key: string): unknown {
 
 /** Write a .principlesrc from RAW JSON text and load it unchanged. */
 async function loadRaw(jsonText: string) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-gate-cfg-'));
-  tmpDirs.push(dir);
-  const cfgPath = path.join(dir, '.principlesrc');
-  fs.writeFileSync(cfgPath, jsonText, 'utf8');
+  let cfgPath: string;
+  try {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-gate-cfg-'));
+    tmpDirs.push(dir);
+    cfgPath = path.join(dir, '.principlesrc');
+    fs.writeFileSync(cfgPath, jsonText, 'utf8');
+  } catch (err) {
+    throw new Error(`cannot write the config fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
   return loadConfig(cfgPath);
 }
 

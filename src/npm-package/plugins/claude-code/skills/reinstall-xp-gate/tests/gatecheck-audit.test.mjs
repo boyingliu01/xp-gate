@@ -102,7 +102,13 @@ function probeCase(overrides = {}) {
   return {
     id: 404,
     name: 'probe case',
-    plant: (dir) => fs.writeFileSync(`${dir}/planted.txt`, 'x'),
+    plant: (dir) => {
+      try {
+        fs.writeFileSync(`${dir}/planted.txt`, 'x');
+      } catch (err) {
+        throw new Error(`cannot plant probe marker in ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+      }
+    },
     expect: 'blocked',
     ...overrides,
   };

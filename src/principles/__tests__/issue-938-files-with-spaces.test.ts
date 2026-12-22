@@ -32,11 +32,15 @@ import { parseFileArgument } from '../index';
  * for the wrong reason.
  */
 function spaceFixture(): { root: string; cleanup: () => void } {
-  const root = mkdtempSync(join(tmpdir(), 'issue-938-'));
-  mkdirSync(join(root, 'src copy'), { recursive: true });
-  writeFileSync(join(root, 'src copy', 'a.py'), 'def f(): pass\n');
-  writeFileSync(join(root, 'b.py'), 'print(1)\n');
-  return { root, cleanup: () => rmSync(root, { recursive: true, force: true }) };
+  try {
+    const root = mkdtempSync(join(tmpdir(), 'issue-938-'));
+    mkdirSync(join(root, 'src copy'), { recursive: true });
+    writeFileSync(join(root, 'src copy', 'a.py'), 'def f(): pass\n');
+    writeFileSync(join(root, 'b.py'), 'print(1)\n');
+    return { root, cleanup: () => rmSync(root, { recursive: true, force: true }) };
+  } catch (err) {
+    throw new Error(`cannot build path-with-spaces fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 describe('#938 paths with spaces survive the --files split', () => {

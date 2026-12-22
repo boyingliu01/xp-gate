@@ -17,9 +17,13 @@ let skillContent = '';
 let phaseOverviewContent = '';
 
 function loadSkillMd() {
-  skillContent = fs.readFileSync(SKILL_MD_PATH, 'utf-8');
-  if (fs.existsSync(PHASE_OVERVIEW_PATH)) {
-    phaseOverviewContent = fs.readFileSync(PHASE_OVERVIEW_PATH, 'utf-8');
+  try {
+    skillContent = fs.readFileSync(SKILL_MD_PATH, 'utf-8');
+    if (fs.existsSync(PHASE_OVERVIEW_PATH)) {
+      phaseOverviewContent = fs.readFileSync(PHASE_OVERVIEW_PATH, 'utf-8');
+    }
+  } catch (err) {
+    throw new Error(`cannot load skill docs: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
 }
 

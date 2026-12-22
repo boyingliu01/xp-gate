@@ -90,12 +90,12 @@ describe('Boy Scout Rule Enforcement', () => {
       expect(classified.modified).toEqual(['src/existing-file.ts']);
       expect(classified.deleted).toEqual(['src/deleted-file.ts']);
     });
-    
+
     it('handles renamed files correctly', () => {
       const classified = classifyFiles([...baseGitDiff, 'R095 old-file.ts src/new-renamed-file.ts']);
       expect(classified.renamed).toEqual([{ oldPath: 'old-file.ts', newPath: 'src/new-renamed-file.ts' }]);
     });
-    
+
     it('handles empty diff lines', () => {
       const classified = classifyFiles(['', 'A    src/new-file.ts', ' ']);
       expect(classified.new).toEqual(['src/new-file.ts']);
@@ -116,7 +116,7 @@ describe('Boy Scout Rule Enforcement', () => {
       const baseline = await loadBaseline('.nonexistent-baseline.json');
       expect(baseline).toEqual({});
     });
-    
+
     it('saves baseline to file', async () => {
       const testData: Record<string, BaselineEntry> = {
         'src/test.ts': { totalWarnings: 3, lastAnalyzed: new Date().toISOString() }
@@ -141,45 +141,45 @@ describe('Boy Scout Rule Enforcement', () => {
       expect(result.delta).toBe(0);
       expect(result.enforcement).toBe('PASS');
     });
-    
+
     it('blocks new files with any warnings', () => {
       const result = calculateDelta(null, 3, 'NEW');
       expect(result.delta).toBe(3);
       expect(result.enforcement).toBe('BLOCK');
       expect(result.reason).toContain('New files must have zero warnings');
     });
-    
+
     it('allows modified files with decreased warnings', () => {
       const result = calculateDelta({ totalWarnings: 10 } as BaselineEntry, 3, 'MODIFIED');
       expect(result.delta).toBe(-7);
       expect(result.enforcement).toBe('PASS');
     });
-    
+
     it('allows modified files with same warnings (if >5)', () => {
       const result = calculateDelta({ totalWarnings: 10 } as BaselineEntry, 10, 'MODIFIED');
       expect(result.delta).toBe(0);
       expect(result.enforcement).toBe('PASS');
     });
-    
+
     it('blocks modified files with increased warnings', () => {
       const result = calculateDelta({ totalWarnings: 2 } as BaselineEntry, 5, 'MODIFIED');
       expect(result.delta).toBe(3);
       expect(result.enforcement).toBe('BLOCK');
       expect(result.reason).toContain('Modified files cannot increase warnings');
     });
-    
+
     it('blocks files with ≤5 warnings that dont clear to zero', () => {
-      const baselineEntry = { totalWarnings: 3, lastAnalyzed: new Date().toISOString() } as BaselineEntry;      
+      const baselineEntry = { totalWarnings: 3, lastAnalyzed: new Date().toISOString() } as BaselineEntry;
       const result = calculateDelta(baselineEntry, 1, 'MODIFIED');
       expect(result.enforcement).toBe('BLOCK');
     });
-    
+
     it('allows files with baseline ≤5 warnings to clear to zero warnings', () => {
       const baselineEntry = { totalWarnings: 3, lastAnalyzed: new Date().toISOString() } as BaselineEntry;
       const result = calculateDelta(baselineEntry, 0, 'MODIFIED');
       expect(result.enforcement).toBe('PASS');
     });
-    
+
     it('passes modified file with auto-init (no baseline entry)', () => {
       const result = calculateDelta(null, 5, 'MODIFIED');
       expect(result.enforcement).toBe('PASS');
@@ -197,38 +197,38 @@ describe('Boy Scout Rule Enforcement', () => {
         { file: 'src/file1.ts', status: 'NEW', baselineWarnings: 0, currentWarnings: 0, delta: 0, enforcement: 'PASS', reason: 'Clean' },
         { file: 'src/file2.ts', status: 'MODIFIED', baselineWarnings: 5, currentWarnings: 3, delta: -2, enforcement: 'PASS', reason: 'Warnings decreased' }
       ];
-      
+
       const result = enforceBoyScoutRule(deltas);
       expect(result.overallStatus).toBe('PASS');
       expect(result.violations).toEqual([]);
     });
-    
+
     it('returns BLOCK when any file violates Boy Scout Rule', () => {
       const deltas: DeltaResult[] = [
         { file: 'src/new.ts', status: 'NEW', baselineWarnings: 0, currentWarnings: 0, delta: 0, enforcement: 'PASS', reason: '' },
         { file: 'src/bad.ts', status: 'NEW', baselineWarnings: 0, currentWarnings: 2, delta: 2, enforcement: 'BLOCK', reason: 'New files must have zero warnings' }
       ];
-      
+
       const result = enforceBoyScoutRule(deltas);
       expect(result.overallStatus).toBe('BLOCK');
       expect(result.violations).toContainEqual(deltas[1]);
     });
-    
+
     it('generates detailed delta report', () => {
       const deltas: DeltaResult[] = [
         { file: 'src/file.ts', status: 'NEW', baselineWarnings: 0, currentWarnings: 0, delta: 0, enforcement: 'PASS', reason: 'New file with zero warnings' }
       ];
-      
+
       const result = enforceBoyScoutRule(deltas);
       expect(result.detailedReport).toEqual(deltas);
     });
-    
+
     it('returns summary statistics', () => {
       const deltas: DeltaResult[] = [
         { file: 'src/good.ts', status: 'MODIFIED', baselineWarnings: 5, currentWarnings: 3, delta: -2, enforcement: 'PASS', reason: 'Warnings decreased' },
         { file: 'src/bad.ts', status: 'NEW', baselineWarnings: 0, currentWarnings: 2, delta: 2, enforcement: 'BLOCK', reason: 'New files must have zero warnings' }
       ];
-      
+
       const result = enforceBoyScoutRule(deltas);
       expect(result.summary).toEqual({
         totalFiles: 2,
@@ -740,17 +740,22 @@ describe('Boy Scout Rule Enforcement', () => {
     const tsxCli = require.resolve('tsx/cli');
 
     function runCli(args: string[], cwd?: string): { code: number; stdout: string; stderr: string } {
-      const coverageDir = process.env.NODE_V8_COVERAGE ?? path.join(process.cwd(), 'coverage', '.tmp');
-      const result = spawnSync(process.execPath, [tsxCli, BOY_SCOUT_PATH, ...args], {
-        cwd: cwd ?? process.cwd(),
-        encoding: 'utf-8',
-        env: { ...process.env, NODE_V8_COVERAGE: coverageDir },
-      });
-      return {
-        code: result.status ?? -1,
-        stdout: result.stdout ?? '',
-        stderr: result.stderr ?? '',
-      };
+      try {
+        const coverageDir = process.env.NODE_V8_COVERAGE ?? path.join(process.cwd(), 'coverage', '.tmp');
+        const result = spawnSync(process.execPath, [tsxCli, BOY_SCOUT_PATH, ...args], {
+          cwd: cwd ?? process.cwd(),
+          encoding: 'utf-8',
+          env: { ...process.env, NODE_V8_COVERAGE: coverageDir },
+        });
+        if (result.error) throw result.error;
+        return {
+          code: result.status ?? -1,
+          stdout: result.stdout ?? '',
+          stderr: result.stderr ?? '',
+        };
+      } catch (err) {
+        throw new Error(`cannot run boy-scout CLI: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+      }
     }
 
     it('shows help when --help is passed', () => {

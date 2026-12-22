@@ -114,7 +114,13 @@ it('AC-GATEID-001-05: no production code hardcodes a number->name gate mapping',
 
   const offenders = [];
   const walk = (dir) => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (err) {
+      throw new Error(`cannot read directory ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
+    for (const entry of entries) {
       if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
@@ -123,7 +129,12 @@ it('AC-GATEID-001-05: no production code hardcodes a number->name gate mapping',
       }
       if (!entry.name.endsWith('.js')) continue;
       if (isExempt(full)) continue;
-      const source = fs.readFileSync(full, 'utf8');
+      let source;
+      try {
+        source = fs.readFileSync(full, 'utf8');
+      } catch (err) {
+        throw new Error(`cannot read ${full}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+      }
       // { gate: 9, name: 'SAST Security' } and friends.
       const pattern = /\{\s*gate\s*:\s*\d+\s*,\s*name\s*:\s*['"`]/g;
       const hits = source.match(pattern);

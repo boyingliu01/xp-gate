@@ -17,10 +17,14 @@ import { newerSkillDir } from '../scripts/lib/selfsync.mjs';
  */
 
 function tree(version) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xgr-src-'));
-  fs.writeFileSync(path.join(dir, 'SKILL.md'), '---\nname: reinstall-xp-gate\n---\n');
-  if (version !== null) fs.writeFileSync(path.join(dir, 'VERSION'), `${version}\n`);
-  return dir;
+  try {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xgr-src-'));
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '---\nname: reinstall-xp-gate\n---\n');
+    if (version !== null) fs.writeFileSync(path.join(dir, 'VERSION'), `${version}\n`);
+    return dir;
+  } catch (err) {
+    throw new Error(`cannot build skill tree fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 test('newerSkillDir picks the tree with the higher VERSION', () => {

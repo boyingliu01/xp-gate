@@ -21,19 +21,27 @@ import { isSourceCheckout } from '../scripts/lib/agents.mjs';
 
 /** Fixed set of shapes the detector must answer for; each row is one fixture. */
 function makeRepo({ git = true, pkg = '{"name":"xp-gate"}' } = {}) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'srccheck-'));
-  const repo = path.join(tmp, 'xp-gate');
-  fs.mkdirSync(path.join(repo, 'skills', 'demo'), { recursive: true });
-  writeIf(repo, '.git', git ? '' : null);
-  writeIf(repo, 'package.json', pkg);
-  return { tmp, skillRoot: path.join(repo, 'skills') };
+  try {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'srccheck-'));
+    const repo = path.join(tmp, 'xp-gate');
+    fs.mkdirSync(path.join(repo, 'skills', 'demo'), { recursive: true });
+    writeIf(repo, '.git', git ? '' : null);
+    writeIf(repo, 'package.json', pkg);
+    return { tmp, skillRoot: path.join(repo, 'skills') };
+  } catch (err) {
+    throw new Error(`cannot build source-checkout fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 /** Write a fixture path: a directory when value is '', a file when text, skip when null. */
 function writeIf(repo, name, value) {
-  if (value === null) return;
-  if (value === '') { fs.mkdirSync(path.join(repo, name)); return; }
-  fs.writeFileSync(path.join(repo, name), value);
+  try {
+    if (value === null) return;
+    if (value === '') { fs.mkdirSync(path.join(repo, name)); return; }
+    fs.writeFileSync(path.join(repo, name), value);
+  } catch (err) {
+    throw new Error(`cannot write fixture path ${name} under ${repo}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 test('the source repo spelling (plain `xp-gate`) is detected', () => {
