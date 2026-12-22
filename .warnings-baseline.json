@@ -23,48 +23,12 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
-  "scripts/__tests__/adapters-gate-mirror-parity.test.cjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "scripts/__tests__/build-integrity-mirror.test.cjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "scripts/__tests__/ccn-baseline-format.test.cjs": {
-    "totalWarnings": 3,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
   "scripts/__tests__/check-design-evidence.test.cjs": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
-  "scripts/__tests__/copy-skills.test.cjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "scripts/__tests__/dead-plugin-test-script.test.cjs": {
-    "totalWarnings": 3,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "scripts/__tests__/delphi-runner-mirror.test.cjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "scripts/__tests__/errexit-leak-guard.test.cjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
   "scripts/__tests__/gate-1-biome-noop.test.ts": {
     "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "scripts/__tests__/mutation-workflow-lizard.test.cjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "scripts/__tests__/pack-stdout-clean.test.cjs": {
-    "totalWarnings": 3,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "scripts/__tests__/render-sprint-progress.test.cjs": {
@@ -81,10 +45,6 @@
   },
   "src/debugger/__tests__/batch-exporter.test.ts": {
     "totalWarnings": 3,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "src/debugger/__tests__/sprint-recorder.test.ts": {
-    "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/debugger/__tests__/sprint-state-io.test.ts": {
@@ -135,10 +95,6 @@
     "totalWarnings": 6,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
-  "src/npm-package/lib/__tests__/baseline-unevaluated.test.js": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
   "src/npm-package/lib/__tests__/check-tools-list.test.js": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
@@ -175,24 +131,8 @@
     "totalWarnings": 22,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
-  "src/npm-package/lib/__tests__/doctor-drift-round2.test.js": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "src/npm-package/lib/__tests__/doctor-executed-surface.test.js": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
   "src/npm-package/lib/__tests__/doctor-helpers.test.js": {
     "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "src/npm-package/lib/__tests__/doctor-machine-mutation.test.js": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "src/npm-package/lib/__tests__/doctor-module-drift.test.js": {
-    "totalWarnings": 3,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/npm-package/lib/__tests__/doctor-opencode-plugin-version.test.js": {
@@ -205,10 +145,6 @@
   },
   "src/npm-package/lib/__tests__/doctor-tui-skill-freshness.test.js": {
     "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/lib/__tests__/gate-audit.test.ts": {
-    "totalWarnings": 3,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/gate-coverage-hook-floor.test.js": {
@@ -231,10 +167,6 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/lib/__tests__/issue-917-contradictory-summary.test.js": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/lib/__tests__/migrate.test.js": {
     "totalWarnings": 11,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
@@ -248,11 +180,11 @@
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/qoder-delphi-agents.test.js": {
-    "totalWarnings": 3,
+    "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/retro.test.js": {
-    "totalWarnings": 3,
+    "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/rollback.test.js": {

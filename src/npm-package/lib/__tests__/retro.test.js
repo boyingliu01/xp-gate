@@ -23,18 +23,26 @@ afterAll(() => {
 });
 
 function writeAudit(entries) {
-  const dir = path.join(TMP_DIR, '.xp-gate');
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(
-    path.join(dir, 'audit.jsonl'),
-    entries.map(e => JSON.stringify(e)).join('\n') + '\n'
-  );
+  try {
+    const dir = path.join(TMP_DIR, '.xp-gate');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'audit.jsonl'),
+      entries.map(e => JSON.stringify(e)).join('\n') + '\n'
+    );
+  } catch (err) {
+    throw new Error(`cannot write the audit ledger in ${TMP_DIR}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 function writeHistory(entry) {
-  const dir = path.join(TMP_DIR, '.sprint-state', 'sprint-history');
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, `${entry.id}.json`), JSON.stringify(entry, null, 2));
+  try {
+    const dir = path.join(TMP_DIR, '.sprint-state', 'sprint-history');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `${entry.id}.json`), JSON.stringify(entry, null, 2));
+  } catch (err) {
+    throw new Error(`cannot write the sprint history in ${TMP_DIR}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 function cleanDir() {

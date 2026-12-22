@@ -42,7 +42,12 @@ const RESOLVABLE_PREFIX = /^\$\{?(?:SCRIPT_DIR|GATE_DIR|ADAPTER_DIR|LIB_DIR|HOOK
 const SOURCE_LINE = /^\s*(?:(?:source|\.)\s+|source_gate_lib\s+)("([^"]+)"|'([^']+)'|(\S+))/;
 
 function extractSourcedModules(hookPath) {
-  const text = fs.readFileSync(hookPath, 'utf8');
+  let text;
+  try {
+    text = fs.readFileSync(hookPath, 'utf8');
+  } catch (err) {
+    throw new Error(`cannot read ${hookPath}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
   const modules = [];
   for (const raw of text.split('\n')) {
     // Match `source <path>`, `. <path>` and `source_gate_lib <path>` at
@@ -77,7 +82,12 @@ function resolveModule(target) {
 }
 
 function topLevelErrexitOffenders(modulePath) {
-  const text = fs.readFileSync(modulePath, 'utf8');
+  let text;
+  try {
+    text = fs.readFileSync(modulePath, 'utf8');
+  } catch (err) {
+    throw new Error(`cannot read ${modulePath}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
   const offenders = [];
   let parenDepth = 0;
   const lines = text.split('\n');

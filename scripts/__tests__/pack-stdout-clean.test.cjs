@@ -34,7 +34,12 @@ function packTimeScripts() {
 
   function collectFrom(pkgPath, relBase, prefix) {
     if (!fs.existsSync(pkgPath)) return;
-    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+    let pkg;
+    try {
+      pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+    } catch (err) {
+      throw new Error(`cannot read ${pkgPath}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
     for (const hook of ['prepare', 'prepack', 'postpack']) {
       const cmd = pkg.scripts && pkg.scripts[hook];
       if (!cmd) continue;
@@ -72,7 +77,12 @@ describe('npm pack stdout stays clean (#723)', () => {
     for (const { hook, rel } of packTimeScripts()) {
       const abs = path.join(REPO_ROOT, rel);
       if (!fs.existsSync(abs)) continue;
-      const code = codeOnly(fs.readFileSync(abs, 'utf8'));
+      let code;
+      try {
+        code = codeOnly(fs.readFileSync(abs, 'utf8'));
+      } catch (err) {
+        throw new Error(`cannot read pack-time script ${abs}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+      }
       // console.log / process.stdout.write 都会污染 --json 的机器可读通道
       if (/console\.log\s*\(/.test(code)) offenders.push(`${rel} (${hook}): console.log`);
       if (/process\.stdout\.write\s*\(/.test(code)) {

@@ -31,14 +31,23 @@ function writeState(phaseHistory: { phase: number; phase_name: string }[]): void
     })),
     metrics: {},
   };
-  fs.writeFileSync(
-    path.join(tmpDir, '.sprint-state', 'sprint-state.json'),
-    JSON.stringify(state, null, 2),
-  );
+  try {
+    fs.writeFileSync(
+      path.join(tmpDir, '.sprint-state', 'sprint-state.json'),
+      JSON.stringify(state, null, 2),
+    );
+  } catch (err) {
+    throw new Error(`cannot write sprint state in ${tmpDir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 function readLog(): string {
-  return fs.readFileSync(path.join(tmpDir, '.sprint-state', 'evolution-log.md'), 'utf8');
+  const file = path.join(tmpDir, '.sprint-state', 'evolution-log.md');
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch (err) {
+    throw new Error(`cannot read the evolution log: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 /**

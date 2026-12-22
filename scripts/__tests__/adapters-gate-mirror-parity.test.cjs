@@ -90,8 +90,14 @@ describe('REQ-720 adapter gate copies are mirrors of the canonical gates', () =>
         drifted.push(`${name}: no canonical githooks/${name} to mirror`);
         continue;
       }
-      const a = fs.readFileSync(canonical);
-      const b = fs.readFileSync(mirror);
+      let a;
+      let b;
+      try {
+        a = fs.readFileSync(canonical);
+        b = fs.readFileSync(mirror);
+      } catch (err) {
+        throw new Error(`cannot read ${canonical} / ${mirror}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+      }
       if (!a.equals(b)) {
         drifted.push(`${name}: adapters copy is ${b.length}B, canonical is ${a.length}B`);
       }
@@ -111,7 +117,15 @@ describe('REQ-720 adapter gate copies are mirrors of the canonical gates', () =>
         drifted.push(`${name}: missing from src/npm-package/adapters/`);
         continue;
       }
-      if (!fs.readFileSync(src).equals(fs.readFileSync(dest))) {
+      let srcBytes;
+      let destBytes;
+      try {
+        srcBytes = fs.readFileSync(src);
+        destBytes = fs.readFileSync(dest);
+      } catch (err) {
+        throw new Error(`cannot read ${src} / ${dest}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+      }
+      if (!srcBytes.equals(destBytes)) {
         drifted.push(`${name}: npm package adapter copy differs from githooks/adapters/`);
       }
     }

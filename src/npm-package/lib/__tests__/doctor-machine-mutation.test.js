@@ -23,8 +23,12 @@ function tempRoot(prefix) {
 }
 
 function write(file, text) {
-  mkdirSync(join(file, '..'), { recursive: true });
-  writeFileSync(file, text);
+  try {
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, text);
+  } catch (err) {
+    throw new Error(`cannot write fixture ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 describe('doctor machine-mutation boundary (#502/#495 Round 3)', () => {
@@ -44,7 +48,12 @@ describe('doctor machine-mutation boundary (#502/#495 Round 3)', () => {
   });
 
   function INSTALL_CMD_NEVER_OPTED_IN() {
-    const src = readFileSync(join(__dirname, '..', 'install-cmd.js'), 'utf8');
+    let src;
+    try {
+      src = readFileSync(join(__dirname, '..', 'install-cmd.js'), 'utf8');
+    } catch (err) {
+      throw new Error(`cannot read install-cmd.js: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
     const offenders = [];
     for (const call of src.match(/doctor\(\[[^\]]*\]\)/g) || []) {
       if (call.includes('--install-tools')) offenders.push(call);

@@ -21,18 +21,27 @@ const { spawnSync } = require('node:child_process');
 const SCRIPT = path.resolve(__dirname, '..', 'copy-skills.mjs');
 
 function makeSkill(root, name, files) {
-  const dir = path.join(root, name);
-  fs.mkdirSync(dir, { recursive: true });
-  for (const [rel, content] of Object.entries(files)) {
-    const target = path.join(dir, rel);
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, content);
+  try {
+    const dir = path.join(root, name);
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [rel, content] of Object.entries(files)) {
+      const target = path.join(dir, rel);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, content);
+    }
+  } catch (err) {
+    throw new Error(`cannot build skill fixture ${name} under ${root}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
 }
 
 function runCopySkills(args) {
-  const res = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
-  return { status: res.status, stdout: res.stdout || '', stderr: res.stderr || '' };
+  try {
+    const res = spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8' });
+    if (res.error) throw res.error;
+    return { status: res.status, stdout: res.stdout || '', stderr: res.stderr || '' };
+  } catch (err) {
+    throw new Error(`cannot run copy-skills: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 describe('copy-skills', () => {

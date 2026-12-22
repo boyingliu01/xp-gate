@@ -18,18 +18,32 @@ import { describe, expect, it } from 'vitest';
  * Build a repo + global-install pair. `spec` names each module's repo copy and
  * installed copy; null means "not present on that side".
  */
+/** Create the repo/installed directory shell every drift fixture starts from. */
+function makeDriftDirs() {
+  try {
+    const root = mkdtempSync(join(tmpdir(), 'xp-gate-drift-'));
+    const repoHooks = join(root, 'githooks');
+    const installedHooks = join(root, 'hooks');
+    const installedAdapters = join(root, 'adapters');
+    mkdirSync(join(repoHooks, 'adapters'), { recursive: true });
+    mkdirSync(installedHooks, { recursive: true });
+    mkdirSync(installedAdapters, { recursive: true });
+    return { root, repoHooks, installedHooks, installedAdapters };
+  } catch (err) {
+    throw new Error(`cannot build module drift fixture dirs: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
 function fixture(spec, options = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'xp-gate-drift-'));
-  const repoHooks = join(root, 'githooks');
-  const installedHooks = join(root, 'hooks');
-  const installedAdapters = join(root, 'adapters');
-  mkdirSync(join(repoHooks, 'adapters'), { recursive: true });
-  mkdirSync(installedHooks, { recursive: true });
-  mkdirSync(installedAdapters, { recursive: true });
+  const { root, repoHooks, installedHooks, installedAdapters } = makeDriftDirs();
 
   const write = (file, text) => {
-    mkdirSync(join(file, '..'), { recursive: true });
-    writeFileSync(file, text);
+    try {
+      mkdirSync(join(file, '..'), { recursive: true });
+      writeFileSync(file, text);
+    } catch (err) {
+      throw new Error(`cannot write fixture ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
   };
 
   for (const [name, sides] of Object.entries(spec)) {

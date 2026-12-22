@@ -41,20 +41,24 @@ describe('baseline rebuild — an unevaluated file is not a clean file', () => {
    * @param {string} jsBody statements the fake linter runs
    */
   function writeEslintStub(jsBody) {
-    const binDir = path.join(tmpDir, 'node_modules', '.bin');
-    fs.mkdirSync(binDir, { recursive: true });
-    const js = `#!/usr/bin/env node\n${jsBody}\n`;
-    if (process.platform === 'win32') {
-      fs.writeFileSync(path.join(binDir, 'eslint-stub.js'), js);
-      fs.writeFileSync(
-        path.join(binDir, 'eslint.cmd'),
-        '@node "%~dp0eslint-stub.js" %*\r\n'
-      );
-      return;
+    try {
+      const binDir = path.join(tmpDir, 'node_modules', '.bin');
+      fs.mkdirSync(binDir, { recursive: true });
+      const js = `#!/usr/bin/env node\n${jsBody}\n`;
+      if (process.platform === 'win32') {
+        fs.writeFileSync(path.join(binDir, 'eslint-stub.js'), js);
+        fs.writeFileSync(
+          path.join(binDir, 'eslint.cmd'),
+          '@node "%~dp0eslint-stub.js" %*\r\n'
+        );
+        return;
+      }
+      const stub = path.join(binDir, 'eslint');
+      fs.writeFileSync(stub, js);
+      fs.chmodSync(stub, 0o755);
+    } catch (err) {
+      throw new Error(`cannot write the eslint stub: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
     }
-    const stub = path.join(binDir, 'eslint');
-    fs.writeFileSync(stub, js);
-    fs.chmodSync(stub, 0o755);
   }
 
   function git(...args) {
@@ -65,9 +69,13 @@ describe('baseline rebuild — an unevaluated file is not a clean file', () => {
   }
 
   function readBaseline() {
-    return JSON.parse(
-      fs.readFileSync(path.join(tmpDir, '.xp-gate', 'lint-baseline.json'), 'utf8')
-    );
+    try {
+      return JSON.parse(
+        fs.readFileSync(path.join(tmpDir, '.xp-gate', 'lint-baseline.json'), 'utf8')
+      );
+    } catch (err) {
+      throw new Error(`cannot read the lint baseline in ${tmpDir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
   }
 
   beforeEach(() => {

@@ -302,9 +302,13 @@ describe('gate-audit', () => {
   describe('pre-commit staging + post-commit flush (commit attribution)', () => {
     const NL = String.fromCharCode(10);
     const repo = () => {
-      const r = join(TEST_DIR, 'attr');
-      mkdirSync(r, { recursive: true });
-      return r;
+      try {
+        const r = join(TEST_DIR, 'attr');
+        mkdirSync(r, { recursive: true });
+        return r;
+      } catch (err) {
+        throw new Error(`cannot build the attribution repo fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+      }
     };
 
     it('@covers AUDIT-001-07 resolveCommitHash prefers an explicit --commit-hash', () => {
@@ -383,14 +387,22 @@ describe('gate-audit', () => {
   describe('computeAnomalies (CI ledger gate, P0-2)', () => {
     const NL = String.fromCharCode(10);
     const repo = () => {
-      const r = join(TEST_DIR, 'anom');
-      mkdirSync(r, { recursive: true });
-      return r;
+      try {
+        const r = join(TEST_DIR, 'anom');
+        mkdirSync(r, { recursive: true });
+        return r;
+      } catch (err) {
+        throw new Error(`cannot build the anomaly repo fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+      }
     };
     const write = (r: string, rows: Partial<GateAuditEntry>[]) => {
-      mkdirSync(join(r, '.xp-gate'), { recursive: true });
-      const lines = rows.map((x) => JSON.stringify(makeEntry({ repo_path: r, ...x }))).join(NL);
-      writeFileSync(join(r, '.xp-gate', 'audit.jsonl'), lines + NL, 'utf8');
+      try {
+        mkdirSync(join(r, '.xp-gate'), { recursive: true });
+        const lines = rows.map((x) => JSON.stringify(makeEntry({ repo_path: r, ...x }))).join(NL);
+        writeFileSync(join(r, '.xp-gate', 'audit.jsonl'), lines + NL, 'utf8');
+      } catch (err) {
+        throw new Error(`cannot write the audit ledger in ${r}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+      }
     };
 
     it('@covers AUDIT-001-10 a clean ledger has zero anomalies', () => {

@@ -31,7 +31,13 @@ const EXEMPT_PATHS = [
 ];
 
 function* walk(dir) {
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch (err) {
+    throw new Error(`cannot read directory ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+  for (const entry of entries) {
     if (entry.isDirectory()) {
       if (SKIPPED_DIRS.has(entry.name)) continue;
       yield* walk(path.join(dir, entry.name));
@@ -47,7 +53,12 @@ function liveFilesReferencing(name) {
     if (!TEXT_EXTENSIONS.has(path.extname(file))) continue;
     const relative = path.relative(repoRoot, file);
     if (EXEMPT_PATHS.some((exempt) => relative.startsWith(exempt))) continue;
-    const content = fs.readFileSync(file, 'utf8');
+    let content;
+    try {
+      content = fs.readFileSync(file, 'utf8');
+    } catch (err) {
+      throw new Error(`cannot read ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
     if (content.includes(name)) hits.push(relative);
   }
   return hits;
