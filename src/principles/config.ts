@@ -138,11 +138,24 @@ const ENUM_KEYS = { severity: SEVERITIES } as const;
  * below the deep-nesting threshold (clean-code.deep-nesting), and so the two
  * rule groups are readable side by side.
  */
+/** Default rule thresholds. */
+const DEFAULT_LONG_FUNCTION_THRESHOLD = 50;
+const DEFAULT_LARGE_FILE_THRESHOLD = 1150;
+const DEFAULT_GOD_CLASS_THRESHOLD = 15;
+const DEFAULT_DEEP_NESTING_THRESHOLD = 4;
+const DEFAULT_CODE_DUPLICATION_THRESHOLD = 15;
+const DEFAULT_SRP_METHOD_THRESHOLD = 15;
+const DEFAULT_ISP_METHOD_THRESHOLD = 10;
+/** Severity ranks used to forbid upward path-scoped overrides. */
+const SEVERITY_RANK_ERROR = 3;
+const SEVERITY_RANK_WARNING = 2;
+const SEVERITY_RANK_INFO = 1;
+
 const DEFAULT_CLEAN_CODE_RULES = {
-  'long-function': { enabled: true, threshold: 50, severity: 'warning' },
-  'large-file': { enabled: true, threshold: 1150, severity: 'warning' },
-  'god-class': { enabled: true, threshold: 15, severity: 'warning' },
-  'deep-nesting': { enabled: true, threshold: 4, severity: 'warning' },
+  'long-function': { enabled: true, threshold: DEFAULT_LONG_FUNCTION_THRESHOLD, severity: 'warning' },
+  'large-file': { enabled: true, threshold: DEFAULT_LARGE_FILE_THRESHOLD, severity: 'warning' },
+  'god-class': { enabled: true, threshold: DEFAULT_GOD_CLASS_THRESHOLD, severity: 'warning' },
+  'deep-nesting': { enabled: true, threshold: DEFAULT_DEEP_NESTING_THRESHOLD, severity: 'warning' },
   'too-many-params': { enabled: true, threshold: 7, severity: 'info' },
   'magic-numbers': {
     enabled: true,
@@ -151,15 +164,15 @@ const DEFAULT_CLEAN_CODE_RULES = {
   },
   'missing-error-handling': { enabled: true, severity: 'warning' },
   'unused-imports': { enabled: true, severity: 'info' },
-  'code-duplication': { enabled: true, threshold: 15, severity: 'warning' },
+  'code-duplication': { enabled: true, threshold: DEFAULT_CODE_DUPLICATION_THRESHOLD, severity: 'warning' },
   'many-exports': { enabled: true, threshold: 10, severity: 'warning' }
 } satisfies PrinciplesConfig['rules']['clean-code'];
 
 const DEFAULT_SOLID_RULES = {
-  srp: { enabled: true, methodThreshold: 15, severity: 'warning' },
+  srp: { enabled: true, methodThreshold: DEFAULT_SRP_METHOD_THRESHOLD, severity: 'warning' },
   ocp: { enabled: true, severity: 'info' },
   lsp: { enabled: true, severity: 'info' },
-  isp: { enabled: true, methodThreshold: 10, severity: 'info' },
+  isp: { enabled: true, methodThreshold: DEFAULT_ISP_METHOD_THRESHOLD, severity: 'info' },
   dip: {
     enabled: true,
     exclude: ['Date', 'Map', 'Set', 'Error', 'Array', 'Object', 'Promise'],
@@ -697,7 +710,7 @@ export function resetActiveConfig(): void {
 // ---------------------------------------------------------------------------
 
 /** Severity order, most to least severe. Used to forbid upward overrides. */
-const SEVERITY_RANK: Record<string, number> = { error: 3, warning: 2, info: 1 };
+const SEVERITY_RANK: Record<string, number> = { error: SEVERITY_RANK_ERROR, warning: SEVERITY_RANK_WARNING, info: SEVERITY_RANK_INFO };
 
 /**
  * Translate a POSIX-style glob to a RegExp.

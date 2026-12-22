@@ -26,6 +26,20 @@ const { handleRuntimeJournal } = require('../lib/runtime-journal.js');
 const { handleSyncMirrors } = require('../lib/mirror-sync.js');
 const gateRunner = require('../lib/gate-runner.js');
 
+/** Timeout for the audit tsx subprocess (ms). */
+const AUDIT_SUBPROCESS_TIMEOUT_MS = 120000;
+/** Audit table column widths. */
+const AUDIT_TIMESTAMP_WIDTH = 19;
+const AUDIT_GATE_ID_WIDTH = 8;
+const AUDIT_GATE_NAME_WIDTH = 19;
+const AUDIT_PASS_WIDTH = 6;
+const AUDIT_ISSUES_WIDTH = 6;
+const AUDIT_DURATION_WIDTH = 9;
+const AUDIT_TRIGGER_WIDTH = 8;
+const AUDIT_STATS_GATE_ID_WIDTH = 16;
+const AUDIT_STATS_PASS_WIDTH = 6;
+const AUDIT_STATS_AVG_WIDTH = 6;
+
 // #392-#6: a user-supplied path embedded in a shell command string lets cmd.exe
 // interpret metacharacters (& | ^ < > % ! " and newline) and execute injected
 // commands. On POSIX a bare spawn (shell:false) passes argv as discrete,
@@ -748,7 +762,7 @@ function printHelp() {
 
 function main() {
   const args = process.argv.slice(2);
-  
+
   if (args.includes('--version')) {
     const pkg = require('../package.json');
     console.log(`xp-gate v${pkg.version}`);
@@ -760,23 +774,23 @@ function main() {
     } catch { /* best-effort */ }
     return;
   }
-  
+
   if (args.includes('--help') || args.length === 0) {
     printHelp();
     return;
   }
-  
+
   const command = args[0];
   const subargs = args.slice(1);
   const cmd = COMMANDS[command];
-  
+
   if (!cmd) {
     console.error(`Unknown command: ${command}`);
     printHelp();
     process.exit(1);
     return;
   }
-  
+
   cmd.run(subargs);
 }
 
@@ -1007,7 +1021,7 @@ function evalGateAuditModule(expr) {
   const raw = execFileSync(process.execPath, [tsxCli, '--eval', script], {
     cwd: process.cwd(),
     encoding: 'utf8',
-    timeout: 120000,
+    timeout: AUDIT_SUBPROCESS_TIMEOUT_MS,
   });
   return JSON.parse(raw);
 }
@@ -1096,13 +1110,13 @@ function printAuditTable(entries) {
   console.log('│ Timestamp           │ Gate     │ Name                │ Passed │ Issues │ Duration  │ Trigger  │');
   console.log('├─────────────────────┼──────────┼─────────────────────┼────────┼────────┼───────────┼──────────┤');
   for (const e of entries) {
-    const ts = e.timestamp ? e.timestamp.slice(0, 19) : 'N/A';
-    const gid = (e.gate_id || '').padEnd(8);
-    const gname = (e.gate_name || '').slice(0, 19).padEnd(19);
-    const pass = (e.passed ? 'Y' : 'N').padEnd(6);
-    const issues = String(e.issues_found ?? 0).padEnd(6);
-    const dur = String(e.duration_ms ?? 0).padEnd(9);
-    const trig = (e.trigger || 'manual').padEnd(8);
+    const ts = e.timestamp ? e.timestamp.slice(0, AUDIT_TIMESTAMP_WIDTH) : 'N/A';
+    const gid = (e.gate_id || '').padEnd(AUDIT_GATE_ID_WIDTH);
+    const gname = (e.gate_name || '').slice(0, AUDIT_GATE_NAME_WIDTH).padEnd(AUDIT_GATE_NAME_WIDTH);
+    const pass = (e.passed ? 'Y' : 'N').padEnd(AUDIT_PASS_WIDTH);
+    const issues = String(e.issues_found ?? 0).padEnd(AUDIT_ISSUES_WIDTH);
+    const dur = String(e.duration_ms ?? 0).padEnd(AUDIT_DURATION_WIDTH);
+    const trig = (e.trigger || 'manual').padEnd(AUDIT_TRIGGER_WIDTH);
     console.log(`│ ${ts} │ ${gid} │ ${gname} │ ${pass} │ ${issues} │ ${dur} │ ${trig} │`);
   }
   console.log('└─────────────────────┴──────────┴─────────────────────┴────────┴────────┴───────────┴──────────┘');
@@ -1116,9 +1130,9 @@ function printStatsTable(stats) {
   console.log('│ Gate             │ Pass%  │ Avg ms │ Issues Avg │');
   console.log('├──────────────────┼────────┼────────┼────────────┤');
   for (const s of stats) {
-    const gid = (s.gate_id || '').slice(0, 16).padEnd(16);
-    const pp = (s.pass_pct || 'N/A').padEnd(6);
-    const avg = String(s.avg_ms ?? 0).padEnd(6);
+    const gid = (s.gate_id || '').slice(0, AUDIT_STATS_GATE_ID_WIDTH).padEnd(AUDIT_STATS_GATE_ID_WIDTH);
+    const pp = (s.pass_pct || 'N/A').padEnd(AUDIT_STATS_PASS_WIDTH);
+    const avg = String(s.avg_ms ?? 0).padEnd(AUDIT_STATS_AVG_WIDTH);
     const iss = String(s.avg_issues ?? 0).padEnd(10);
     console.log(`│ ${gid} │ ${pp} │ ${avg} │ ${iss} │`);
   }

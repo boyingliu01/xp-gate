@@ -21,6 +21,19 @@ const {
   parseLizardCsv,
 } = require('./crap.js');
 
+/** Default number of hotspots and CRAP threshold for `xp-gate crap`. */
+const DEFAULT_TOP = 20;
+const DEFAULT_THRESHOLD = 6;
+/** Cap on the lizard stdout buffer for one run, in MiB. */
+const LIZARD_MAX_BUFFER_MIB = 64;
+const LIZARD_MAX_BUFFER_BYTES = LIZARD_MAX_BUFFER_MIB * 1024 * 1024;
+/** Column widths for the hotspot table. */
+const CRAP_COL_WIDTH = 8;
+const CCN_COL_WIDTH = 4;
+const COVERAGE_COL_WIDTH = 4;
+/** Width of the dashed separator line. */
+const SEPARATOR_WIDTH = 74;
+
 const USAGE = `Usage: xp-gate crap [options]
 
 Rank functions by CRAP score = CCN^2 * (1 - coverage) + CCN, worst first.
@@ -95,8 +108,8 @@ function discoverSourcePaths(cwd) {
 
 function parseArgs(argv) {
   const opts = {
-    top: 20,
-    threshold: 6,
+    top: DEFAULT_TOP,
+    threshold: DEFAULT_THRESHOLD,
     json: false,
     // #858: both discovered after parsing. `--coverage` and `--paths` still win.
     coverage: null,
@@ -147,7 +160,7 @@ function runLizard(paths) {
   try {
     return execFileSync('lizard', ['--csv', '-C', '99999', ...paths], {
       encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
+      maxBuffer: LIZARD_MAX_BUFFER_BYTES,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
   } catch (err) {
@@ -159,9 +172,9 @@ function runLizard(paths) {
 }
 
 function formatRow(hotspot) {
-  const crap = hotspot.crap.toFixed(1).padStart(8);
-  const ccn = String(hotspot.ccn).padStart(4);
-  const cov = `${Math.round(hotspot.cov * 100)}%`.padStart(4);
+  const crap = hotspot.crap.toFixed(1).padStart(CRAP_COL_WIDTH);
+  const ccn = String(hotspot.ccn).padStart(CCN_COL_WIDTH);
+  const cov = `${Math.round(hotspot.cov * 100)}%`.padStart(COVERAGE_COL_WIDTH);
   return `  ${crap}  CCN ${ccn}  cov ${cov}  ${hotspot.file}  ${hotspot.name}`;
 }
 
@@ -201,7 +214,7 @@ function render(report, opts) {
 
   lines.push('');
   lines.push('  CRAP      complexity coverage  location');
-  const dash = '  ' + '─'.repeat(74);
+  const dash = '  ' + '─'.repeat(SEPARATOR_WIDTH);
   lines.push(dash);
   for (const hotspot of report.hotspots) lines.push(formatRow(hotspot));
   lines.push(dash);
