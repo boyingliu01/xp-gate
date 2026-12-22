@@ -104,20 +104,24 @@ const BATS_DIR = path.join(ROOT, 'githooks', '__tests__');
  * table's entries — not a guess. The driver prints how many suites fall back, so
  * a large fallback population is visible in the CI log.
  */
+/** Shard-cost weight for suites that did not finish inside the profile's 45s budget
+ *  (recorded as an over-estimate: they still start an `npx` tool install). */
+const UNFINISHED_SUITE_COST_MS = 50000;
+
 const MEASURED_MS = {
-  'gate-1-tsc-test-files.test.bats': 50000,
-  'gate-5a-block.test.bats': 50000,
-  'gate9-architecture.bats': 50000,
-  'gate-cjs-source-detection.test.bats': 50000,
-  'gate-m2-threshold.test.bats': 50000,
-  'issue-450-gate0-bypass-enforcement.test.bats': 50000,
-  'issue-551-stale-sprint.test.bats': 50000,
-  'issue-554c-gate5-no-source-skip.test.bats': 50000,
-  'issue-776-adapter-verdicts-and-csharp.test.bats': 50000,
-  'java-gate.test.bats': 50000,
-  'multilang-subdir-gate5a.test.bats': 50000,
-  'tag-push-gate-mw.test.bats': 50000,
-  'typecheck-local-tsc.test.bats': 50000,
+  'gate-1-tsc-test-files.test.bats': UNFINISHED_SUITE_COST_MS,
+  'gate-5a-block.test.bats': UNFINISHED_SUITE_COST_MS,
+  'gate9-architecture.bats': UNFINISHED_SUITE_COST_MS,
+  'gate-cjs-source-detection.test.bats': UNFINISHED_SUITE_COST_MS,
+  'gate-m2-threshold.test.bats': UNFINISHED_SUITE_COST_MS,
+  'issue-450-gate0-bypass-enforcement.test.bats': UNFINISHED_SUITE_COST_MS,
+  'issue-551-stale-sprint.test.bats': UNFINISHED_SUITE_COST_MS,
+  'issue-554c-gate5-no-source-skip.test.bats': UNFINISHED_SUITE_COST_MS,
+  'issue-776-adapter-verdicts-and-csharp.test.bats': UNFINISHED_SUITE_COST_MS,
+  'java-gate.test.bats': UNFINISHED_SUITE_COST_MS,
+  'multilang-subdir-gate5a.test.bats': UNFINISHED_SUITE_COST_MS,
+  'tag-push-gate-mw.test.bats': UNFINISHED_SUITE_COST_MS,
+  'typecheck-local-tsc.test.bats': UNFINISHED_SUITE_COST_MS,
   'gate-13-slice-2.test.bats': 16100,
   'issue-649-changed-files-scan-scope.test.bats': 15300,
   'gate-13-slice-3.test.bats': 13000,
