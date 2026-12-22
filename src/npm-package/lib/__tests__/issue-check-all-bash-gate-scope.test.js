@@ -32,7 +32,11 @@ const GATE_RUNNER_JS = path.join(REPO_ROOT, 'src', 'npm-package', 'lib', 'gate-r
 const ENTRY_RUNNER_SH = path.join(REPO_ROOT, 'githooks', 'lib', 'gate-entry-runner.sh');
 
 function read(file) {
-  return fs.readFileSync(file, 'utf8');
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch (err) {
+    throw new Error(`cannot read ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 describe('REQ-CHECK-ALL-BASH-SCOPE runBashGate receives the scope', () => {

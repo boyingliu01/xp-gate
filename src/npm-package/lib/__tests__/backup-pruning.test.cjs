@@ -62,14 +62,18 @@ function withScratchHome(fn) {
 /** Create `n` fake backup directories, oldest first. */
 function seedBackups(configDir, n) {
   const backupRoot = path.join(configDir, 'backup');
-  fs.mkdirSync(backupRoot, { recursive: true });
   const names = [];
-  for (let i = 0; i < n; i += 1) {
-    // Ascending timestamps so "newest" is unambiguous.
-    const name = `delphi-review-${1000 + i}-skills`;
-    fs.mkdirSync(path.join(backupRoot, name), { recursive: true });
-    fs.writeFileSync(path.join(backupRoot, name, 'SKILL.md'), `v${i}\n`);
-    names.push(name);
+  try {
+    fs.mkdirSync(backupRoot, { recursive: true });
+    for (let i = 0; i < n; i += 1) {
+      // Ascending timestamps so "newest" is unambiguous.
+      const name = `delphi-review-${1000 + i}-skills`;
+      fs.mkdirSync(path.join(backupRoot, name), { recursive: true });
+      fs.writeFileSync(path.join(backupRoot, name, 'SKILL.md'), `v${i}\n`);
+      names.push(name);
+    }
+  } catch (err) {
+    throw new Error(`cannot seed backups under ${backupRoot}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
   return { backupRoot, names };
 }

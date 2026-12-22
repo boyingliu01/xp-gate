@@ -38,13 +38,17 @@ const NON_DEPLOYABLE = manifest.NON_DEPLOYABLE;
  */
 function enumerateFiles(dir, prefix = '') {
   const out = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) {
-      out.push(...enumerateFiles(path.join(dir, entry.name), rel));
-    } else if (entry.isFile()) {
-      out.push(rel);
+  try {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        out.push(...enumerateFiles(path.join(dir, entry.name), rel));
+      } else if (entry.isFile()) {
+        out.push(rel);
+      }
     }
+  } catch (err) {
+    throw new Error(`cannot enumerate ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
   return out.sort();
 }

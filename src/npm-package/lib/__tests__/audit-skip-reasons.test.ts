@@ -22,14 +22,18 @@ import { computeSkipReasons } from '../gate-audit';
 
 /** Build a journal from minimal entries; only the fields the reducer reads. */
 function journal(entries: Array<Record<string, unknown>>): string {
-  const dir = mkdtempSync(join(tmpdir(), 'audit-skipreasons-'));
-  mkdirSync(join(dir, '.xp-gate'), { recursive: true });
-  writeFileSync(
-    join(dir, '.xp-gate', 'audit.jsonl'),
-    entries.map((e) => JSON.stringify(e)).join('\n') + '\n',
-    'utf8',
-  );
-  return dir;
+  try {
+    const dir = mkdtempSync(join(tmpdir(), 'audit-skipreasons-'));
+    mkdirSync(join(dir, '.xp-gate'), { recursive: true });
+    writeFileSync(
+      join(dir, '.xp-gate', 'audit.jsonl'),
+      entries.map((e) => JSON.stringify(e)).join('\n') + '\n',
+      'utf8',
+    );
+    return dir;
+  } catch (err) {
+    throw new Error(`cannot build audit journal: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 function entry(gate: string, status: string, detail?: string): Record<string, unknown> {

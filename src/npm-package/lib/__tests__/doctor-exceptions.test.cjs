@@ -15,13 +15,17 @@ const doctor = require('../doctor.js');
 const { EXCEPTIONS_FILE } = require('../exceptions.js');
 
 function repoWith(entries) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-gate-doctor-exc-'));
-  fs.mkdirSync(path.join(root, '.xp-gate'), { recursive: true });
-  if (entries !== undefined) {
-    const yaml = require('js-yaml');
-    fs.writeFileSync(path.join(root, EXCEPTIONS_FILE), yaml.dump({ exceptions: entries }));
+  const yaml = entries !== undefined ? require('js-yaml') : undefined;
+  try {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-gate-doctor-exc-'));
+    fs.mkdirSync(path.join(root, '.xp-gate'), { recursive: true });
+    if (entries !== undefined) {
+      fs.writeFileSync(path.join(root, EXCEPTIONS_FILE), yaml.dump({ exceptions: entries }));
+    }
+    return root;
+  } catch (err) {
+    throw new Error(`cannot build doctor exceptions fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
-  return root;
 }
 
 const valid = (overrides = {}) => ({

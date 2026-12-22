@@ -53,17 +53,21 @@ describe('doctor hook source-of-truth drift (#451)', () => {
     const repoHooks = path.join(repoRoot, 'githooks');
     const installedHooks = path.join(tmpHome, '.config', 'xp-gate', 'hooks');
 
-    fs.rmSync(repoRoot, { recursive: true, force: true });
-    fs.rmSync(installedHooks, { recursive: true, force: true });
-    fs.mkdirSync(repoHooks, { recursive: true });
-    fs.mkdirSync(path.join(repoRoot, '.git'), { recursive: true });
-    fs.mkdirSync(installedHooks, { recursive: true });
+    try {
+      fs.rmSync(repoRoot, { recursive: true, force: true });
+      fs.rmSync(installedHooks, { recursive: true, force: true });
+      fs.mkdirSync(repoHooks, { recursive: true });
+      fs.mkdirSync(path.join(repoRoot, '.git'), { recursive: true });
+      fs.mkdirSync(installedHooks, { recursive: true });
 
-    fs.writeFileSync(path.join(repoHooks, 'pre-commit'), repoPreCommit);
-    fs.writeFileSync(
-      path.join(installedHooks, 'pre-commit'),
-      installedPreCommit === undefined ? repoPreCommit : installedPreCommit
-    );
+      fs.writeFileSync(path.join(repoHooks, 'pre-commit'), repoPreCommit);
+      fs.writeFileSync(
+        path.join(installedHooks, 'pre-commit'),
+        installedPreCommit === undefined ? repoPreCommit : installedPreCommit
+      );
+    } catch (err) {
+      throw new Error(`cannot scaffold hook drift fixture in ${repoRoot}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
 
     return { repoRoot, repoHooks, installedHooks };
   }

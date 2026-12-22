@@ -24,7 +24,11 @@ afterAll(() => {
 
 function write(name, content) {
   const p = path.join(TMP_DIR, name);
-  fs.writeFileSync(p, content);
+  try {
+    fs.writeFileSync(p, content);
+  } catch (err) {
+    throw new Error(`cannot write hook fixture ${p}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
   return p;
 }
 

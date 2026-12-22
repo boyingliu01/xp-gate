@@ -26,11 +26,15 @@ afterEach(() => {
 });
 
 function tempFile(content) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-gate-policy-'));
-  tempDirs.push(dir);
-  const file = path.join(dir, 'baseline.json');
-  fs.writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content));
-  return file;
+  try {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-gate-policy-'));
+    tempDirs.push(dir);
+    const file = path.join(dir, 'baseline.json');
+    fs.writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content));
+    return file;
+  } catch (err) {
+    throw new Error(`cannot write policy fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 function node(check, mode = 'incremental', gate = 'g') {

@@ -91,13 +91,17 @@ describe('REQ-DEPLOY-002 shell/JS 清单一致性', () => {
 
       const missing = [];
       const walk = (dir, prefix) => {
-        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-          const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
-          if (entry.isDirectory()) {
-            walk(path.join(dir, entry.name), rel);
-          } else if (!declared.has(rel)) {
-            missing.push(rel);
+        try {
+          for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+            if (entry.isDirectory()) {
+              walk(path.join(dir, entry.name), rel);
+            } else if (!declared.has(rel)) {
+              missing.push(rel);
+            }
           }
+        } catch (err) {
+          throw new Error(`cannot walk ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
         }
       };
       walk(hooksDir, '');

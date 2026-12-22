@@ -28,7 +28,11 @@ describe('fixVersionMismatch', () => {
 
   function ensureConfigDir() {
     const cfgDir = path.join(tmpHome, '.config', 'xp-gate');
-    fs.mkdirSync(cfgDir, { recursive: true });
+    try {
+      fs.mkdirSync(cfgDir, { recursive: true });
+    } catch (err) {
+      throw new Error(`cannot create config dir ${cfgDir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
   }
 
   it('updates config version when package version differs', () => {
