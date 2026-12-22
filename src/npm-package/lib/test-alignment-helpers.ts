@@ -1,7 +1,29 @@
+// @no-test-required: spec/AC parsing helpers and scoring constants are exercised through test-alignment.test.ts.
 /** Spec/AC parsing helpers split from test-alignment.ts to keep it under the file-size ceiling. */
 import type { Requirement, DesignDecision, ApiContract, TestAlignmentReportFile } from './test-alignment.js';
 import * as fs from 'fs';
 import * as path from 'path';
+
+/** Scoring weights for the five alignment dimensions. */
+const WEIGHT_REQUIREMENT_COVERAGE = 30;
+const WEIGHT_AC_COVERAGE = 25;
+const WEIGHT_TEST_INTENT = 20;
+const WEIGHT_EDGE_CASE_COVERAGE = 15;
+const WEIGHT_DATA_VALIDITY = 10;
+/** Average-assertion thresholds and their data-validity factors. */
+const STRONG_ASSERTION_AVERAGE = 5;
+const MEDIUM_ASSERTION_AVERAGE = 3;
+const MEDIUM_ASSERTION_FACTOR = 0.75;
+const LOW_ASSERTION_FACTOR = 0.5;
+/** Score deductions for critical and major alignment issues. */
+const CRITICAL_ISSUE_PENALTY = 5;
+const MAJOR_ISSUE_PENALTY = 2;
+/** Minimum score that can yield PASS. */
+const PASS_SCORE_THRESHOLD = 80;
+/** How far before a Go test declaration an @intent comment may sit. */
+const GO_INTENT_LOOKBACK_CHARS = 500;
+
+
 
 /** Parse REQ blocks into requirements with their AC ids. */
 function parseRequirements(blocks: string[], blockPrefix: string): Requirement[] {
@@ -211,7 +233,15 @@ function countAssertions(content: string): number {
  * comments so braces inside them do not throw off matching.
  */
 
-export { parseRequirements, parseDesignDecisions, parseApiContracts, expandAcCovers, extractAllTags, countBashAssertions, countAssertions };
+/** Scoring constants bundled so the module stays within the export limit. */
+const ALIGNMENT_SCORING = {
+  WEIGHT_REQUIREMENT_COVERAGE, WEIGHT_AC_COVERAGE, WEIGHT_TEST_INTENT,
+  WEIGHT_EDGE_CASE_COVERAGE, WEIGHT_DATA_VALIDITY,
+  STRONG_ASSERTION_AVERAGE, MEDIUM_ASSERTION_AVERAGE, MEDIUM_ASSERTION_FACTOR, LOW_ASSERTION_FACTOR,
+  CRITICAL_ISSUE_PENALTY, MAJOR_ISSUE_PENALTY, PASS_SCORE_THRESHOLD, GO_INTENT_LOOKBACK_CHARS,
+};
+
+export { parseRequirements, parseDesignDecisions, parseApiContracts, expandAcCovers, extractAllTags, countBashAssertions, countAssertions, ALIGNMENT_SCORING };
 
 export function writeReport(report: TestAlignmentReportFile, outputPath: string): boolean {
   try {

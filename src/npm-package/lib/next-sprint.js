@@ -1,6 +1,14 @@
 const childProcess = require('child_process');
 const path = require('path');
 const { SprintStateManager } = require('./sprint-state-manager');
+/** Timeout for the gh CLI call (ms). */
+const GH_CLI_TIMEOUT_MS = 30000;
+/** Column widths for the issue table. */
+const ISSUE_NUMBER_WIDTH = 4;
+const ISSUE_TITLE_WIDTH = 40;
+const ISSUE_LABELS_WIDTH = 19;
+/** Maximum issues listed in a generated next-sprint plan. */
+const MAX_PRIORITIZED_ISSUES = 5;
 
 function readSprintState(dir) {
   try {
@@ -29,7 +37,7 @@ function fetchOpenIssues(repoRoot) {
     const result = childProcess.execSync('gh issue list --state open --json number,title,labels,createdAt', {
       cwd: repoRoot,
       encoding: 'utf8',
-      timeout: 30000,
+      timeout: GH_CLI_TIMEOUT_MS,
     });
     return JSON.parse(result);
   } catch (err) {
@@ -61,9 +69,9 @@ function formatIssuesTable(issues) {
   lines.push('│ #    │ Title                                      │ Labels              │ Created   │');
   lines.push('├──────┼────────────────────────────────────────────┼─────────────────────┼───────────┤');
   for (const issue of issues) {
-    const num = String(issue.number).padEnd(4);
-    const title = issue.title.slice(0, 40).padEnd(40);
-    const labels = (issue.labels || []).map(l => l.name).join(', ').slice(0, 19).padEnd(19);
+    const num = String(issue.number).padEnd(ISSUE_NUMBER_WIDTH);
+    const title = issue.title.slice(0, ISSUE_TITLE_WIDTH).padEnd(ISSUE_TITLE_WIDTH);
+    const labels = (issue.labels || []).map(l => l.name).join(', ').slice(0, ISSUE_LABELS_WIDTH).padEnd(ISSUE_LABELS_WIDTH);
     const created = issue.createdAt ? issue.createdAt.slice(0, 10) : 'N/A';
     lines.push(`│ ${num} │ ${title} │ ${labels} │ ${created} │`);
   }
@@ -75,13 +83,13 @@ function formatIssuesTable(issues) {
 function generateSprintPlan(issues) {
   if (issues.length === 0) return null;
   const lines = ['Suggested Next Sprint Plan:', ''];
-  const prioritized = issues.slice(0, 5);
+  const prioritized = issues.slice(0, MAX_PRIORITIZED_ISSUES);
   for (let i = 0; i < prioritized.length; i++) {
     const issue = prioritized[i];
     lines.push(`${i + 1}. #${issue.number} - ${issue.title}`);
   }
-  if (issues.length > 5) {
-    lines.push(`... and ${issues.length - 5} more issues`);
+  if (issues.length > MAX_PRIORITIZED_ISSUES) {
+    lines.push(`... and ${issues.length - MAX_PRIORITIZED_ISSUES} more issues`);
   }
   lines.push('');
   lines.push('To start a sprint, run:');

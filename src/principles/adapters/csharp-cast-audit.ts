@@ -21,24 +21,38 @@ export interface CastViolation {
 }
 
 interface NumericType {
-  readonly min: number;
-  readonly max: number;
+  readonly min: bigint;
+  readonly max: bigint;
   readonly signed: boolean;
 }
 
-// Java/C# integer ranges. JS numbers cannot hold ulong maxima exactly; the
-// audit stores a float approximation but only uses ordering comparisons, which
-// remain correct for the decisions made here.
+// Java/C# integer ranges, held as BigInt so the 64-bit maxima stay exact
+// (JS `number` rounds 9223372036854775807 up to 9223372036854775808).
+const INT8_MIN = -128n;
+const INT8_MAX = 127n;
+const UINT8_MAX = 255n;
+const INT16_MIN = -32768n;
+const INT16_MAX = 32767n;
+const UINT16_MAX = 65535n;
+const INT32_MIN = -2147483648n;
+const INT32_MAX = 2147483647n;
+const UINT32_MAX = 4294967295n;
+const INT64_MIN = -9223372036854775808n;
+const INT64_MAX = 9223372036854775807n;
+const UINT64_MAX = 18446744073709551615n;
+/** How far before a cast `checked(...)` may open and still wrap it. */
+const CHECKED_LOOKBACK_CHARS = 32;
+
 const TYPES: Record<string, NumericType> = {
-  sbyte: { min: -128, max: 127, signed: true },
-  byte: { min: 0, max: 255, signed: false },
-  short: { min: -32768, max: 32767, signed: true },
-  ushort: { min: 0, max: 65535, signed: false },
-  int: { min: -2147483648, max: 2147483647, signed: true },
-  uint: { min: 0, max: 4294967295, signed: false },
-  long: { min: -9223372036854775808, max: 9223372036854775807, signed: true },
-  ulong: { min: 0, max: 18446744073709551615, signed: false },
-  char: { min: 0, max: 65535, signed: false },
+  sbyte: { min: INT8_MIN, max: INT8_MAX, signed: true },
+  byte: { min: 0n, max: UINT8_MAX, signed: false },
+  short: { min: INT16_MIN, max: INT16_MAX, signed: true },
+  ushort: { min: 0n, max: UINT16_MAX, signed: false },
+  int: { min: INT32_MIN, max: INT32_MAX, signed: true },
+  uint: { min: 0n, max: UINT32_MAX, signed: false },
+  long: { min: INT64_MIN, max: INT64_MAX, signed: true },
+  ulong: { min: 0n, max: UINT64_MAX, signed: false },
+  char: { min: 0n, max: UINT16_MAX, signed: false },
 };
 
 const NUMERIC_NAMES = Object.keys(TYPES);
@@ -109,7 +123,7 @@ function isExemptOperand(operand: string): boolean {
 
 /** True when the cast at `index` is wrapped in checked(...). */
 function isCheckedContext(clean: string, index: number): boolean {
-  const before = clean.slice(Math.max(0, index - 32), index);
+  const before = clean.slice(Math.max(0, index - CHECKED_LOOKBACK_CHARS), index);
   return /checked\s*\(\s*$/.test(before);
 }
 
@@ -150,7 +164,7 @@ export function auditCasts(source: string): CastViolation[] {
       rule = "unsigned-to-signed";
     } else if (srcType.max > dstType.max) {
       rule = "narrowing";
-    } else if (srcType.signed && srcType.min < 0 && !dstType.signed) {
+    } else if (srcType.signed && srcType.min < 0n && !dstType.signed) {
       rule = "signed-to-unsigned";
     }
 

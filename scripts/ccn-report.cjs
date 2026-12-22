@@ -38,6 +38,11 @@ const {
 } = require('./ccn-verify.cjs');
 const path = require('path');
 const { requireEmptyOutputIsReal, requireNotTruncated } = require('./ccn-report-guards.cjs');
+const {
+  ANOMALY_MAX_MS, FIELD_LONG_NAME_LOC, LIZARD_MAX_BUFFER_BYTES, DECLARATION_SCAN_LINES,
+  DEFAULT_WORKER_FALLBACK, MAX_DEFAULT_WORKERS, MAX_REQUESTED_WORKERS,
+  P50_QUANTILE, P95_QUANTILE, MAX_UNVERIFIED_ROWS_SHOWN,
+} = require('./ccn-report-constants.cjs');
 const fs = require('fs');
 
 // Test-file classification. Keep equivalent to the exclusion regex in githooks/gate-3.sh: the gate grades exactly the population this writer
@@ -72,7 +77,6 @@ const PLUGIN_BUNDLE_PREFIX = /^plugins\/[^/]+\/src\//;
 // The reason -- a host loader requiring ONE closure, so lizard charges the whole file to
 // `factory` -- applies to that entry file, not everything under `client/` (review FC-06).
 const HOST_CLOSURE_PREFIX = /^plugins\/[^/]+\/client\/client\.js$/;
-const ANOMALY_MAX_MS = 2 * 3600 * 1000; // anything above a 2h gate run is poisoned bookkeeping
 
 // A lizard row whose reported span exceeds this is not a real function extent:
 // lizard loses brace balance on some inputs and emits a span covering the rest of
@@ -171,7 +175,7 @@ function endLineOf(rawEnd) {
 
 function parseLongName(fields) {
   const fieldName = (fields[7] || '').trim();
-  const loc = fields[5] || '';
+  const loc = fields[FIELD_LONG_NAME_LOC] || '';
   // No '@' in long_name: field 8 is the name, and an empty one is anonymous.
   if (!loc.includes('@')) return { name: usableName('', fieldName), lineNo: '', endNo: 0 };
   const { rawName, span } = splitLongName(loc);
@@ -217,7 +221,7 @@ const LIZARD_TIMEOUT_MS = 120000;
 
 function runLizardOne(lizardCmd, root, relPath) {
   return new Promise((resolve, reject) => {
-    execFile(lizardCmd, measureFileArgs(relPath, lizardCmd), { cwd: root, maxBuffer: 32 * 1024 * 1024, timeout: LIZARD_TIMEOUT_MS }, (err, stdout, stderr) => {
+    execFile(lizardCmd, measureFileArgs(relPath, lizardCmd), { cwd: root, maxBuffer: LIZARD_MAX_BUFFER_BYTES, timeout: LIZARD_TIMEOUT_MS }, (err, stdout, stderr) => {
       // Accept BOTH resolve and reject. Throwing inside this callback does NOT
       // reject the surrounding promise — the executor has already returned by
       // the time the callback runs, so a throw escapes as an unhandled
@@ -361,7 +365,7 @@ function noteUnverifiedRow({ verified, bucket, name, srcLines, lineNo, ccn, rel,
   if (!isLocatableDeclaration(verified, bucket, name, srcLines)) return;
   const from = Math.max(0, lineNo - 1);
   const pattern = new RegExp('function\\s+' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[(<]');
-  const declLine = srcLines.slice(from, from + 400).find((l) => pattern.test(l));
+  const declLine = srcLines.slice(from, from + DECLARATION_SCAN_LINES).find((l) => pattern.test(l));
   if (declLine !== undefined) unverifiedRows.push(`${rel}:${lineNo} ${name} CCN=${ccn}`);
 }
 
@@ -471,9 +475,9 @@ async function scanFiles({ files, lizard, root, functions, byRowKey, unverifiedR
  */
 function scanWidth() {
   const parsed = parseInt(process.env.XP_GATE_CCN_CONCURRENCY || '', 10);
-  const defaultWidth = Math.max(1, Math.min(require('os').cpus().length || 4, 8));
+  const defaultWidth = Math.max(1, Math.min(require('os').cpus().length || DEFAULT_WORKER_FALLBACK, MAX_DEFAULT_WORKERS));
   if (!Number.isFinite(parsed) || parsed <= 0) return defaultWidth;
-  return Math.min(parsed, 32);
+  return Math.min(parsed, MAX_REQUESTED_WORKERS);
 }
 
 /**
@@ -631,7 +635,7 @@ function gateTimingStats(rows) {
     .filter((r) => Number.isFinite(r.duration_ms) && r.duration_ms >= 0 && r.duration_ms <= ANOMALY_MAX_MS && r.duration_anomaly !== true)
     .map((r) => r.duration_ms)
     .sort((a, b) => a - b);
-  return { count: ok.length, p50: percentile(ok, 0.5), p95: percentile(ok, 0.95), max: ok.length ? ok[ok.length - 1] : null };
+  return { count: ok.length, p50: percentile(ok, P50_QUANTILE), p95: percentile(ok, P95_QUANTILE), max: ok.length ? ok[ok.length - 1] : null };
 }
 
 function readAuditRows(auditPath) {
@@ -799,7 +803,7 @@ function refuseUnverifiedForBaseline(rows) {
   // A baseline is a CEILING: recording an unverified number there decides future
   // verdicts on a measurement nobody checked.
   console.error(unverifiedFailure(rows.length, 'baseline write'));
-  for (const row of rows.slice(0, 20)) console.error(`  ${row}`);
+  for (const row of rows.slice(0, MAX_UNVERIFIED_ROWS_SHOWN)) console.error(`  ${row}`);
   process.exit(1);
 }
 

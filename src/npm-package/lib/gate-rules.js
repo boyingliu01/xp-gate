@@ -56,6 +56,18 @@ const RULE_CATEGORIES = {
   duplication: 'DUP',
 };
 
+/** Width of a generated rule category code. */
+const CATEGORY_CODE_WIDTH = 8;
+/** Generated rule numbers start at 011; 001-010 are curated. */
+const FIRST_GENERATED_RULE_NUMBER = 11;
+const MAX_RULE_NUMBER = 999;
+/** Thresholds surfaced in the rule catalogue. */
+const CCN_WARN_THRESHOLD = 5;
+const LONG_FUNCTION_THRESHOLD = 50;
+const DEEP_NESTING_THRESHOLD = 4;
+/** Sort rank used when a severity is unknown. */
+const DEFAULT_SEVERITY_RANK = 3;
+
 /**
  * Validate the curated table at load time (AR-02): duplicate numbers, malformed
  * numbers, or a curated number inside the reserved 001-010 range that overlaps
@@ -97,17 +109,17 @@ function assignRuleNumbers(rules) {
   const byCategory = new Map();
   for (const r of unpinned) {
     const group = String(r.id).split('.')[0];
-    const category = RULE_CATEGORIES[group] || String(group).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'MISC';
+    const category = RULE_CATEGORIES[group] || String(group).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, CATEGORY_CODE_WIDTH) || 'MISC';
     if (!byCategory.has(category)) byCategory.set(category, []);
     byCategory.get(category).push(r);
   }
   for (const [category, group] of byCategory) {
     group.sort((a, b) => a.id.localeCompare(b.id));
-    let n = 11; // 001-010 reserved for curated numbers; generated starts at 011
+    let n = FIRST_GENERATED_RULE_NUMBER; // 001-010 reserved for curated numbers; generated starts at 011
     for (const r of group) {
       let number;
       do {
-        if (n > 999) {
+        if (n > MAX_RULE_NUMBER) {
           throw new Error(`XPG-${category}: rule number space exhausted (${group.length} rules in category)`);
         }
         number = `XPG-${category}-${String(n).padStart(3, '0')}`;
@@ -194,7 +206,7 @@ function jscpdRules(cwd) {
 /** Gate 3 warn/block boundaries, which the hook itself owns. */
 function ccnRules(cwd) {
   return [
-    { id: 'ccn.warn', source: 'ccn', severity: 'warn', threshold: 5, evidence: 'githooks/pre-commit (Gate 3)' },
+    { id: 'ccn.warn', source: 'ccn', severity: 'warn', threshold: CCN_WARN_THRESHOLD, evidence: 'githooks/pre-commit (Gate 3)' },
     { id: 'ccn.block', source: 'ccn', severity: 'block', threshold: 10, evidence: 'githooks/pre-commit (Gate 3)' },
   ];
 }
@@ -216,8 +228,8 @@ function boyScoutRules(cwd) {
   const cfg = readJson(path.join(cwd, '.principlesrc'));
   if (!cfg || !cfg.rules || !cfg.rules['clean-code']) {
     out.push(
-      { id: 'clean-code.long-function', source: 'boy-scout', severity: 'warn', threshold: 50, evidence: 'defaults' },
-      { id: 'clean-code.deep-nesting', source: 'boy-scout', severity: 'warn', threshold: 4, evidence: 'defaults' },
+      { id: 'clean-code.long-function', source: 'boy-scout', severity: 'warn', threshold: LONG_FUNCTION_THRESHOLD, evidence: 'defaults' },
+      { id: 'clean-code.deep-nesting', source: 'boy-scout', severity: 'warn', threshold: DEEP_NESTING_THRESHOLD, evidence: 'defaults' },
     );
   }
   return out;
@@ -238,7 +250,7 @@ function collectGateRules(opts = {}) {
   // Stable order: blocking first, then warn/info, so a reader stops at what hurts.
   const rank = { block: 0, warn: 1, info: 2 };
   return rules.sort(
-    (a, b) => (rank[a.severity] ?? 3) - (rank[b.severity] ?? 3) || a.id.localeCompare(b.id),
+    (a, b) => (rank[a.severity] ?? DEFAULT_SEVERITY_RANK) - (rank[b.severity] ?? DEFAULT_SEVERITY_RANK) || a.id.localeCompare(b.id),
   );
 }
 

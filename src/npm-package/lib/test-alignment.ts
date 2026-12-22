@@ -22,7 +22,17 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';
 import { contextualError } from './io-error.js';
-import { parseRequirements, parseDesignDecisions, parseApiContracts, expandAcCovers, extractAllTags, countBashAssertions, countAssertions, writeReport } from './test-alignment-helpers.js';
+import {
+  parseRequirements, parseDesignDecisions, parseApiContracts, expandAcCovers, extractAllTags,
+  countBashAssertions, countAssertions, writeReport, ALIGNMENT_SCORING,
+} from './test-alignment-helpers.js';
+
+const {
+  WEIGHT_REQUIREMENT_COVERAGE, WEIGHT_AC_COVERAGE, WEIGHT_TEST_INTENT, WEIGHT_EDGE_CASE_COVERAGE,
+  WEIGHT_DATA_VALIDITY, STRONG_ASSERTION_AVERAGE, MEDIUM_ASSERTION_AVERAGE, MEDIUM_ASSERTION_FACTOR,
+  LOW_ASSERTION_FACTOR, CRITICAL_ISSUE_PENALTY, MAJOR_ISSUE_PENALTY, PASS_SCORE_THRESHOLD,
+  GO_INTENT_LOOKBACK_CHARS,
+} = ALIGNMENT_SCORING;
 
 // ============================================================================
 // Types
@@ -328,8 +338,8 @@ function collectAnnotatedTests(
   // module-level constants (they are byte-identical to the inherited inline
   // literals), but their mutable state is no longer reachable from here.
   for (const match of content.matchAll(pattern)) {
-    const jsdoc = match[1]!;
-    const testName = match[2] || match[3] || '';
+    const [, jsdoc = '', testNameFirst = '', testNameSecond = ''] = match;
+    const testName = testNameFirst || testNameSecond || '';
     if (!testName || !ANNOTATED_JSDOC.test(jsdoc)) continue;
     if (dedupe && results.some(r => r.jsdoc === jsdoc)) continue;
     const declaration = content.slice(match.index, match.index + match[0].length);
@@ -664,8 +674,9 @@ function parsePythonTests(testPath: string, content: string, totalAssertionsObj:
   const pattern = /(# @test\s+(REQ-[A-Z0-9]+(?:-[A-Z0-9]+)*)[\s\S]*?)(?:# @intent\s+(.+?)\n)?def\s+(test_\w+)/g;
   let m: RegExpExecArray | null;
   while ((m = pattern.exec(content)) !== null) {
+    const [, , reqId, intent, name] = m;
     const body = extractPythonTestBody(content, m.index + m[0].lastIndexOf('def '));
-    pushTestWithCovers({ tests: out, testPath, name: m[4]!, reqId: m[2]!, intent: m[3]?.trim(), fileContent: content, bodyContent: body, totalAssertionsRef: totalAssertionsObj });
+    pushTestWithCovers({ tests: out, testPath, name: name!, reqId: reqId!, intent: intent?.trim(), fileContent: content, bodyContent: body, totalAssertionsRef: totalAssertionsObj });
   }
   return out;
 }
@@ -676,11 +687,12 @@ function parseGoTests(testPath: string, content: string, totalAssertionsObj: { v
   const pattern = /(\/\/ @test\s+(REQ-[A-Z0-9]+(?:-[A-Z0-9]+)*))\s*[\s\S]*?func\s+(Test_\w+)/g;
   let m: RegExpExecArray | null;
   while ((m = pattern.exec(content)) !== null) {
-    const block = content.slice(Math.max(0, m.index - 500), m.index);
+    const [, , reqId, name] = m;
+    const block = content.slice(Math.max(0, m.index - GO_INTENT_LOOKBACK_CHARS), m.index);
     const intentMatch = block.match(/\/\/ @intent\s+(.+)/);
     const funcStart = m.index + m[0].lastIndexOf('func ');
     const body = extractGoTestBody(content, funcStart);
-    pushTestWithCovers({ tests: out, testPath, name: m[3]!, reqId: m[2]!, intent: intentMatch?.[1]?.trim(), fileContent: content, bodyContent: body, totalAssertionsRef: totalAssertionsObj });
+    pushTestWithCovers({ tests: out, testPath, name: name!, reqId: reqId!, intent: intentMatch?.[1]?.trim(), fileContent: content, bodyContent: body, totalAssertionsRef: totalAssertionsObj });
   }
   return out;
 }
@@ -863,9 +875,9 @@ function computeDimensionScores(coverage: CoverageReport, testMap: { totalTests:
     ? (coverage.edgeCasesCovered / coverage.edgeCasesTotal) * weights.edgeCaseCoverage : weights.edgeCaseCoverage;
   const avgAssertions = testMap.totalTests > 0 ? testMap.totalAssertions / testMap.totalTests : 0;
   let dataValidityScore = 0;
-  if (avgAssertions >= 5) dataValidityScore = weights.dataValidity;
-  else if (avgAssertions >= 3) dataValidityScore = weights.dataValidity * 0.75;
-  else if (avgAssertions >= 1) dataValidityScore = weights.dataValidity * 0.5;
+  if (avgAssertions >= STRONG_ASSERTION_AVERAGE) dataValidityScore = weights.dataValidity;
+  else if (avgAssertions >= MEDIUM_ASSERTION_AVERAGE) dataValidityScore = weights.dataValidity * MEDIUM_ASSERTION_FACTOR;
+  else if (avgAssertions >= 1) dataValidityScore = weights.dataValidity * LOW_ASSERTION_FACTOR;
   return [reqCoverageScore, acCoverageScore, intentScore, edgeCaseScore, dataValidityScore];
 }
 
@@ -874,16 +886,22 @@ export function calculateScore(
   coverage: CoverageReport,
   testMap: { totalTests: number; totalAssertions: number },
 ): number {
-  const weights = { requirementCoverage: 30, acCoverage: 25, testIntent: 20, edgeCaseCoverage: 15, dataValidity: 10 };
+  const weights = {
+    requirementCoverage: WEIGHT_REQUIREMENT_COVERAGE,
+    acCoverage: WEIGHT_AC_COVERAGE,
+    testIntent: WEIGHT_TEST_INTENT,
+    edgeCaseCoverage: WEIGHT_EDGE_CASE_COVERAGE,
+    dataValidity: WEIGHT_DATA_VALIDITY,
+  };
   const dimensionScores = computeDimensionScores(coverage, testMap, weights);
   let score = dimensionScores.reduce((sum, part) => sum + part, 0);
 
   // Penalize for issues
   for (const issue of issues) {
     if (issue.severity === 'critical') {
-      score -= 5;
+      score -= CRITICAL_ISSUE_PENALTY;
     } else if (issue.severity === 'major') {
-      score -= 2;
+      score -= MAJOR_ISSUE_PENALTY;
     }
     // minor issues don't deduct (they're informational)
   }
@@ -962,7 +980,7 @@ function buildAlignmentReport(alignmentReport: AlignmentReport, score: number, t
   // A project whose ONLY test files are unparsed would otherwise be a confident
   // verdict about nothing. Unparsed files make the score untrustworthy and block PASS.
   const noParsedTestsAtAll = testMap.totalTests === 0 && testMap.unsupportedFiles.length > 0;
-  const canPass = score >= 80 && testMap.unsupportedFiles.length === 0;
+  const canPass = score >= PASS_SCORE_THRESHOLD && testMap.unsupportedFiles.length === 0;
   return {
     alignment_status: canPass ? 'PASS' : 'FAIL', phase: canPass ? 2 : 1, score,
     head_commit: headCommit || 'unknown', spec_hash: specHash, timestamp: new Date().toISOString(),
