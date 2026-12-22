@@ -179,24 +179,12 @@
     "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
-  "src/npm-package/lib/__tests__/delphi-channel-doctor.test.js": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
   "src/npm-package/lib/__tests__/delphi-channel-uninstall.test.js": {
     "totalWarnings": 3,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
-  "src/npm-package/lib/__tests__/delphi-channel.test.js": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
   "src/npm-package/lib/__tests__/delphi-setup.test.js": {
     "totalWarnings": 6,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "src/npm-package/lib/__tests__/deploy-manifest-check-wired.test.js": {
-    "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/npm-package/lib/__tests__/detect-deps-dsh-profile.test.js": {
@@ -251,31 +239,15 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/lib/__tests__/foreign-hooks-global.test.js": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/lib/__tests__/gate-audit.test.ts": {
     "totalWarnings": 3,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/gate-coverage-hook-floor.test.js": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/lib/__tests__/gate-coverage.test.js": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/gate-entry-provenance.test.js": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/lib/__tests__/gate-numbering.test.js": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/lib/__tests__/gate-runner.test.js": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
@@ -300,14 +272,6 @@
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/issue-917-contradictory-summary.test.js": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/lib/__tests__/language-capability.test.js": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/lib/__tests__/language-tools-detect.test.js": {
     "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
@@ -337,14 +301,6 @@
   },
   "src/npm-package/lib/__tests__/rollback.test.js": {
     "totalWarnings": 7,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/lib/__tests__/runtime-journal.test.js": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/lib/__tests__/shared-paths.test.js": {
-    "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/sprint-audit.test.js": {

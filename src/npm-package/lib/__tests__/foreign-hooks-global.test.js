@@ -44,15 +44,19 @@ function freshRequire(relPath) {
 
 /** A hooks directory shaped like the measured post-`git lfs install` state. */
 function makeHooksDir() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xpg-hooks-'));
-  for (const hook of XP_GATE_HOOKS) {
-    fs.writeFileSync(path.join(dir, hook), '#!/bin/sh\n# xp-gate\n');
+  try {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xpg-hooks-'));
+    for (const hook of XP_GATE_HOOKS) {
+      fs.writeFileSync(path.join(dir, hook), '#!/bin/sh\n# xp-gate\n');
+    }
+    // Foreign: two hooks git-lfs installs, plus its support file.
+    fs.writeFileSync(path.join(dir, 'post-checkout'), '#!/bin/sh\ngit lfs post-checkout "$@"\n');
+    fs.writeFileSync(path.join(dir, 'post-commit'), '#!/bin/sh\ngit lfs post-commit "$@"\n');
+    fs.writeFileSync(path.join(dir, 'hook-module-resolution.sh'), '#!/bin/sh\n');
+    return dir;
+  } catch (err) {
+    throw new Error(`cannot build foreign-hooks fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
-  // Foreign: two hooks git-lfs installs, plus its support file.
-  fs.writeFileSync(path.join(dir, 'post-checkout'), '#!/bin/sh\ngit lfs post-checkout "$@"\n');
-  fs.writeFileSync(path.join(dir, 'post-commit'), '#!/bin/sh\ngit lfs post-commit "$@"\n');
-  fs.writeFileSync(path.join(dir, 'hook-module-resolution.sh'), '#!/bin/sh\n');
-  return dir;
 }
 
 describe('foreign hooks in the global hooksPath (#664)', () => {

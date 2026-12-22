@@ -10,13 +10,17 @@ const path = require('path');
 const os = require('os');
 
 function makeFixture(spec) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-lang-'));
-  for (const [rel, content] of Object.entries(spec)) {
-    const target = path.join(root, rel);
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, content);
+  try {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-lang-'));
+    for (const [rel, content] of Object.entries(spec)) {
+      const target = path.join(root, rel);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, content);
+    }
+    return root;
+  } catch (err) {
+    throw new Error(`cannot build language-detect fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
-  return root;
 }
 
 describe('detectProjectLanguages extension fallback (#468)', () => {

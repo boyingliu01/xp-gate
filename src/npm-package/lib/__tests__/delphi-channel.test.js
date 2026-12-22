@@ -47,8 +47,12 @@ describe('Delphi 通道偏好 (#646)', () => {
   /** Writes a machine-level config file the way #541 lays it out. */
   function writeMachineConfig(body) {
     const dir = path.join(tmpHome, '.config', 'xp-gate');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, '.delphi-config.json'), JSON.stringify(body), 'utf8');
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, '.delphi-config.json'), JSON.stringify(body), 'utf8');
+    } catch (err) {
+      throw new Error(`cannot write machine delphi config in ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
     return dir;
   }
 

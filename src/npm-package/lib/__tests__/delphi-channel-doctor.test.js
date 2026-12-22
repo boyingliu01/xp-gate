@@ -46,8 +46,12 @@ describe('doctor 在 external-only 通道下的判定 (#646)', () => {
 
   function writeMachineConfig(body) {
     const dir = path.join(tmpDir, '.config', 'xp-gate');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, '.delphi-config.json'), JSON.stringify(body), 'utf8');
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, '.delphi-config.json'), JSON.stringify(body), 'utf8');
+    } catch (err) {
+      throw new Error(`cannot write machine delphi config in ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
   }
 
   /**

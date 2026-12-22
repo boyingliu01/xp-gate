@@ -34,7 +34,11 @@ describe('shared-paths', () => {
     };
     const dir = dirs[platform];
     if (dir) {
-      fs.mkdirSync(dir, { recursive: true });
+      try {
+        fs.mkdirSync(dir, { recursive: true });
+      } catch (err) {
+        throw new Error(`cannot create platform marker dir ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+      }
     }
   }
 

@@ -36,17 +36,21 @@ const REPO_ROOT = path.resolve(__dirname, '../../../..');
  * @returns {{root: string, cleanup: () => void}}
  */
 function fixture(files) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-langcap-'));
-  const withDefaults = {
-    'githooks/pre-commit': '',
-    ...files,
-  };
-  for (const [rel, content] of Object.entries(withDefaults)) {
-    const target = path.join(root, rel);
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, content);
+  try {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-langcap-'));
+    const withDefaults = {
+      'githooks/pre-commit': '',
+      ...files,
+    };
+    for (const [rel, content] of Object.entries(withDefaults)) {
+      const target = path.join(root, rel);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, content);
+    }
+    return { root, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) };
+  } catch (err) {
+    throw new Error(`cannot build language-capability fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
-  return { root, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) };
 }
 
 const ADAPTER = `
