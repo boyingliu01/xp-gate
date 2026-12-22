@@ -38,6 +38,25 @@ describe('migrate', () => {
     return path.join(tmpHome, '.npmrc');
   }
 
+  /** Load migrate() fresh and run it. */
+  async function runMigrate(args = []) {
+    const { migrate } = require('../migrate');
+    return migrate(args);
+  }
+
+  /** Assert console.log was called with a string containing `needle`. */
+  function expectLog(needle) {
+    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining(needle));
+  }
+
+  /** Write the standard npmrc fixture that carries GitHub Packages lines. */
+  function writeGitHubNpmrc() {
+    writeText(npmrcPath(), [
+      '//npm.pkg.github.com/:_authToken=ghp_abc123',
+      'cache=/some/path'
+    ].join('\n') + '\n');
+  }
+
   function cacheDir() {
     return path.join(tmpHome, '.config', 'xp-gate', 'cache');
   }
@@ -55,8 +74,7 @@ describe('migrate', () => {
       'cache=/some/path'
     ].join('\n') + '\n');
 
-    const { migrate } = require('../migrate');
-    const result = await migrate([]);
+    const result = await runMigrate();
 
     expect(result).toBe(0);
 
@@ -74,8 +92,7 @@ describe('migrate', () => {
       'always-auth=true'
     ].join('\n') + '\n');
 
-    const { migrate } = require('../migrate');
-    const result = await migrate([]);
+    const result = await runMigrate();
 
     expect(result).toBe(0);
 
@@ -87,16 +104,12 @@ describe('migrate', () => {
   });
 
   it('AC-06: prints summary of what was removed from npmrc', async () => {
-    writeText(npmrcPath(), [
-      '//npm.pkg.github.com/:_authToken=ghp_abc123',
-      'cache=/some/path'
-    ].join('\n') + '\n');
+    writeGitHubNpmrc();
 
-    const { migrate } = require('../migrate');
-    await migrate([]);
+    await runMigrate();
 
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('npm.pkg.github.com'));
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('1 npm.pkg.github.com'));
+    expectLog('npm.pkg.github.com');
+    expectLog('1 npm.pkg.github.com');
   });
 
   it('AC-06: does not modify ~/.npmrc when no GitHub Packages lines exist', async () => {
@@ -106,8 +119,7 @@ describe('migrate', () => {
     ].join('\n') + '\n');
 
     const originalStat = statOf(npmrcPath());
-    const { migrate } = require('../migrate');
-    const result = await migrate([]);
+    const result = await runMigrate();
 
     expect(result).toBe(0);
 
@@ -121,11 +133,10 @@ describe('migrate', () => {
   // === ~/.npmrc does not exist ===
 
   it('handles missing ~/.npmrc gracefully (prints skip message)', async () => {
-    const { migrate } = require('../migrate');
-    const result = await migrate([]);
+    const result = await runMigrate();
 
     expect(result).toBe(0);
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('No ~/.npmrc found'));
+    expectLog('No ~/.npmrc found');
   });
 
   // === Cache check ===
@@ -134,36 +145,30 @@ describe('migrate', () => {
     writeText(path.join(cacheDir(), 'old-skill.tar.gz'), 'stale cache data');
     writeText(path.join(cacheDir(), 'manifest.json'), '{}');
 
-    const { migrate } = require('../migrate');
-    const result = await migrate([]);
+    const result = await runMigrate();
 
     expect(result).toBe(0);
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('Found 2 cached file(s)'));
+    expectLog('Found 2 cached file(s)');
   });
 
   it('prints no cache found message when cache dir is missing', async () => {
-    const { migrate } = require('../migrate');
-    await migrate([]);
+    await runMigrate();
 
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('No old cache'));
+    expectLog('No old cache');
   });
 
   it('prints no cache items when cache dir is empty', async () => {
     ensureDir(cacheDir());
 
-    const { migrate } = require('../migrate');
-    await migrate([]);
+    await runMigrate();
 
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('empty'));
+    expectLog('empty');
   });
 
   // === --dry-run flag ===
 
   it('--dry-run: prints what would be done without modifying files', async () => {
-    writeText(npmrcPath(), [
-      '//npm.pkg.github.com/:_authToken=ghp_abc123',
-      'cache=/some/path'
-    ].join('\n') + '\n');
+    writeGitHubNpmrc();
 
     const { migrate } = require('../migrate');
     const result = await migrate(['--dry-run']);
@@ -175,8 +180,8 @@ describe('migrate', () => {
     expect(content).toContain('npm.pkg.github.com');
 
     // Should print dry-run plan
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('Dry-run'));
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('1 npm.pkg.github.com line'));
+    expectLog('Dry-run');
+    expectLog('1 npm.pkg.github.com line');
   });
 
   // === Empty npmrc edge case ===
@@ -184,11 +189,10 @@ describe('migrate', () => {
   it('handles empty .npmrc file gracefully', async () => {
     writeText(npmrcPath(), '');
 
-    const { migrate } = require('../migrate');
-    const result = await migrate([]);
+    const result = await runMigrate();
 
     expect(result).toBe(0);
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('No GitHub Packages'));
+    expectLog('No GitHub Packages');
   });
 
   // === Print summary ===
@@ -202,30 +206,25 @@ describe('migrate', () => {
       'registry=https://registry.npmjs.org/'
     ].join('\n') + '\n');
 
-    const { migrate } = require('../migrate');
-    const result = await migrate([]);
+    const result = await runMigrate();
 
     expect(result).toBe(0);
     // npmrc should be cleaned
     const content = readText(npmrcPath());
     expect(content).not.toContain('npm.pkg.github.com');
     // Should report no old cache (dir doesn't exist)
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('No old cache'));
+    expectLog('No old cache');
   });
 
   it('prints full summary of actions taken', async () => {
-    writeText(npmrcPath(), [
-      '//npm.pkg.github.com/:_authToken=ghp_abc123',
-      'cache=/some/path'
-    ].join('\n') + '\n');
+    writeGitHubNpmrc();
 
     writeText(path.join(cacheDir(), 'old-skill.tar.gz'), 'data');
 
-    const { migrate } = require('../migrate');
-    await migrate([]);
+    await runMigrate();
 
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('Summary'));
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('npmrc'));
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('cache'));
+    expectLog('Summary');
+    expectLog('npmrc');
+    expectLog('cache');
   });
 });

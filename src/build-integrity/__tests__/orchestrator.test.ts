@@ -31,6 +31,37 @@ async function makeFixtureDir(dir: string, options?: { recursive?: boolean }): P
   }
 }
 
+const PACKAGE_JSON = JSON.stringify({ name: 'test-pkg', version: '1.0.0' });
+
+/** The minimal tsconfig used by the fixture projects. */
+function tsconfig(include: string[]): string {
+  return JSON.stringify({
+    compilerOptions: { target: 'ES2020', module: 'commonjs', strict: true, noEmit: true },
+    include,
+  });
+}
+
+/** Link the repo's node_modules into the fixture so tsc can resolve types. */
+async function linkNodeModules(dir: string): Promise<void> {
+  const projectNodeModules = path.join(process.cwd(), 'node_modules');
+  const testNodeModules = path.join(dir, 'node_modules');
+  try {
+    await fs.symlink(projectNodeModules, testNodeModules, 'dir');
+  } catch { /* may already exist */ }
+}
+
+/** Remove a fixture dir, retrying while a child process may still hold a handle. */
+async function removeFixtureDir(dir: string): Promise<void> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      await fs.rm(dir, { recursive: true, force: true });
+      break;
+    } catch {
+      if (attempt < 4) await new Promise(r => setTimeout(r, 500 * (attempt + 1)));
+    }
+  }
+}
+
 vi.setConfig({ testTimeout: 90000 });
 
 describe('runGate10', () => {
@@ -38,30 +69,20 @@ describe('runGate10', () => {
 
   beforeEach(async () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gate10-orch-'));
-    const projectNodeModules = path.join(process.cwd(), 'node_modules');
-    const testNodeModules = path.join(tmpDir, 'node_modules');
-    try {
-      await fs.symlink(projectNodeModules, testNodeModules, 'dir');
-    } catch { /* may already exist */ }
+    await linkNodeModules(tmpDir);
   });
 
   afterEach(async () => {
-    for (let attempt = 0; attempt < 5; attempt++) {
-      try {
-        await fs.rm(tmpDir, { recursive: true, force: true });
-        break;
-      } catch {
-        if (attempt < 4) await new Promise(r => setTimeout(r, 500 * (attempt + 1)));
-      }
-    }
+    await removeFixtureDir(tmpDir);
   });
 
+  /** Run runGate10 against tmpDir with the standard timeout. */
+  function runGate(changedFiles: string[] = [], timeoutMs = 30000) {
+    return runGate10({ changedFiles, projectRoot: tmpDir, timeoutMs });
+  }
+
   it('returns skip status when no package.json exists', async () => {
-    const result = await runGate10({
-      changedFiles: [],
-      projectRoot: tmpDir,
-      timeoutMs: 30000,
-    });
+    const result = await runGate();
 
     expect(result.exitCode).toBe(0);
     expect(result.checks.tsc.status).toBe('skip');
@@ -73,11 +94,7 @@ describe('runGate10', () => {
   it('returns skip when no changed TS/JS files and no tsconfig', async () => {
     await writeFixture(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'test', version: '1.0.0' }));
 
-    const result = await runGate10({
-      changedFiles: [],
-      projectRoot: tmpDir,
-      timeoutMs: 30000,
-    });
+    const result = await runGate();
 
     expect(result.exitCode).toBe(0);
     expect(result.checks.tsc.status).toBe('skip');
@@ -86,19 +103,12 @@ describe('runGate10', () => {
 
   it('returns pass when all checks pass', async () => {
     // Create a minimal valid project
-    await writeFixture(path.join(tmpDir, 'tsconfig.json'), JSON.stringify({
-        compilerOptions: { target: 'ES2020', module: 'commonjs', strict: true, noEmit: true },
-        include: ['*.ts'],
-      }));
+    await writeFixture(path.join(tmpDir, 'tsconfig.json'), tsconfig(['*.ts']));
     await writeFixture(path.join(tmpDir, 'valid.ts'), 'const x: number = 42;\n');
-    await writeFixture(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'test-pkg', version: '1.0.0' }));
+    await writeFixture(path.join(tmpDir, 'package.json'), PACKAGE_JSON);
 
     const validFile = path.join(tmpDir, 'valid.ts');
-    const result = await runGate10({
-      changedFiles: [validFile],
-      projectRoot: tmpDir,
-      timeoutMs: 60000,
-    });
+    const result = await runGate([validFile], 60000);
 
     expect(result.exitCode).toBe(0);
     expect(result.status).toBe('pass');
@@ -109,19 +119,12 @@ describe('runGate10', () => {
 
   it('returns block (exitCode 1) when tsc check fails', async () => {
     // Create a project with type errors
-    await writeFixture(path.join(tmpDir, 'tsconfig.json'), JSON.stringify({
-        compilerOptions: { target: 'ES2020', module: 'commonjs', strict: true, noEmit: true },
-        include: ['*.ts'],
-      }));
+    await writeFixture(path.join(tmpDir, 'tsconfig.json'), tsconfig(['*.ts']));
     await writeFixture(path.join(tmpDir, 'bad.ts'), 'const x: number = "string";\n');
-    await writeFixture(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'test-pkg', version: '1.0.0' }));
+    await writeFixture(path.join(tmpDir, 'package.json'), PACKAGE_JSON);
 
     const badFile = path.join(tmpDir, 'bad.ts');
-    const result = await runGate10({
-      changedFiles: [badFile],
-      projectRoot: tmpDir,
-      timeoutMs: 60000,
-    });
+    const result = await runGate([badFile], 60000);
 
     expect(result.exitCode).toBe(1);
     expect(result.status).toBe('block');
@@ -133,19 +136,12 @@ describe('runGate10', () => {
     // Create a project with a broken import
     const srcDir = path.join(tmpDir, 'src');
     await makeFixtureDir(srcDir);
-    await writeFixture(path.join(tmpDir, 'tsconfig.json'), JSON.stringify({
-        compilerOptions: { target: 'ES2020', module: 'commonjs', strict: true, noEmit: true },
-        include: ['src/*.ts'],
-      }));
+    await writeFixture(path.join(tmpDir, 'tsconfig.json'), tsconfig(['src/*.ts']));
     await writeFixture(path.join(srcDir, 'bad-import.ts'), `import { x } from './nonexistent';\n`);
-    await writeFixture(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'test-pkg', version: '1.0.0' }));
+    await writeFixture(path.join(tmpDir, 'package.json'), PACKAGE_JSON);
 
     const badFile = path.join(srcDir, 'bad-import.ts');
-    const result = await runGate10({
-      changedFiles: [badFile],
-      projectRoot: tmpDir,
-      timeoutMs: 60000,
-    });
+    const result = await runGate([badFile], 60000);
 
     expect(result.exitCode).toBe(1);
     expect(result.status).toBe('block');
@@ -154,39 +150,24 @@ describe('runGate10', () => {
   });
 
   it('includes warnings array in result', async () => {
-    const result = await runGate10({
-      changedFiles: [],
-      projectRoot: tmpDir,
-      timeoutMs: 30000,
-    });
+    const result = await runGate();
 
     expect(Array.isArray(result.warnings)).toBe(true);
   });
 
   it('includes errors array in result', async () => {
-    const result = await runGate10({
-      changedFiles: [],
-      projectRoot: tmpDir,
-      timeoutMs: 30000,
-    });
+    const result = await runGate();
 
     expect(Array.isArray(result.errors)).toBe(true);
   });
 
   it('runs all checks in parallel (total time < sum of individual times)', async () => {
     // This is a soft check — we just verify the result has all three check results
-    await writeFixture(path.join(tmpDir, 'tsconfig.json'), JSON.stringify({
-        compilerOptions: { target: 'ES2020', module: 'commonjs', strict: true, noEmit: true },
-        include: ['*.ts'],
-      }));
+    await writeFixture(path.join(tmpDir, 'tsconfig.json'), tsconfig(['*.ts']));
     await writeFixture(path.join(tmpDir, 'valid.ts'), 'const x: number = 42;\n');
-    await writeFixture(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'test-pkg', version: '1.0.0' }));
+    await writeFixture(path.join(tmpDir, 'package.json'), PACKAGE_JSON);
 
-    const result = await runGate10({
-      changedFiles: [path.join(tmpDir, 'valid.ts')],
-      projectRoot: tmpDir,
-      timeoutMs: 60000,
-    });
+    const result = await runGate([path.join(tmpDir, 'valid.ts')], 60000);
 
     // All three checks should have been run
     expect(result.checks.tsc).toBeDefined();
@@ -209,23 +190,12 @@ describe('main', () => {
   beforeEach(async () => {
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gate10-cli-'));
     consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => { /* intentional no-op for spy */ });
-    const projectNodeModules = path.join(process.cwd(), 'node_modules');
-    const testNodeModules = path.join(tmpDir, 'node_modules');
-    try {
-      await fs.symlink(projectNodeModules, testNodeModules, 'dir');
-    } catch { /* may already exist */ }
+    await linkNodeModules(tmpDir);
   });
 
   afterEach(async () => {
     consoleSpy.mockRestore();
-    for (let attempt = 0; attempt < 5; attempt++) {
-      try {
-        await fs.rm(tmpDir, { recursive: true, force: true });
-        break;
-      } catch {
-        if (attempt < 4) await new Promise(r => setTimeout(r, 500 * (attempt + 1)));
-      }
-    }
+    await removeFixtureDir(tmpDir);
   });
 
   it('returns 0 when no changed files provided', async () => {
@@ -252,10 +222,7 @@ describe('main', () => {
 
   it('returns 1 when a check fails', async () => {
     // Create a project with type errors
-    await writeFixture(path.join(tmpDir, 'tsconfig.json'), JSON.stringify({
-        compilerOptions: { target: 'ES2020', module: 'commonjs', strict: true, noEmit: true },
-        include: ['*.ts'],
-      }));
+    await writeFixture(path.join(tmpDir, 'tsconfig.json'), tsconfig(['*.ts']));
     const badFile = path.join(tmpDir, 'bad.ts');
     await writeFixture(badFile, 'const x: number = "string";\n');
 

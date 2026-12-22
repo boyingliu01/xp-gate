@@ -28,6 +28,30 @@ function writeFixture(file: string, content: string): void {
   }
 }
 
+/** A minimal vitest test file that imports nothing from the project. */
+function smokeTest(name: string, assertion: string): string {
+  return [
+    "import { describe, it, expect } from 'vitest';",
+    '',
+    `describe('${name}', () => {`,
+    "  it('works', () => {",
+    `    ${assertion}`,
+    '  });',
+    '});',
+  ].join('\n');
+}
+
+/** An integration test file that imports a third-party dependency. */
+const STRIPE_INTEGRATION_TEST = [
+  "import Stripe from 'stripe';",
+  '',
+  "describe('payment', () => {",
+  "  it('creates charge', async () => {",
+  "    const s = new Stripe('sk_test');",
+  '  });',
+  '});',
+].join('\n');
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -86,15 +110,7 @@ describe('runGateM3', () => {
 
   it('filters out non-test files and processes only test files', async () => {
     const testFile = join(tmpDir, 'src/__tests__/user.test.ts');
-    writeFixture(testFile, [
-      "import { describe, it, expect } from 'vitest';",
-      '',
-      "describe('user', () => {",
-      "  it('works', () => {",
-      '    expect(true).toBe(true);',
-      '  });',
-      '});',
-    ].join('\n'));
+    writeFixture(testFile, smokeTest('user', 'expect(1 + 1).toBe(2);'));
 
     const result = await runGateM3(
       ['src/services/user.ts', testFile],
@@ -107,26 +123,10 @@ describe('runGateM3', () => {
 
   it('counts integration tests correctly in scores', async () => {
     const intTest = join(tmpDir, 'src/__tests__/payment.integration.test.ts');
-    writeFixture(intTest, [
-      "import Stripe from 'stripe';",
-      '',
-      "describe('payment', () => {",
-      "  it('creates charge', async () => {",
-      "    const s = new Stripe('sk_test');",
-      '  });',
-      '});',
-    ].join('\n'));
+    writeFixture(intTest, STRIPE_INTEGRATION_TEST);
 
     const unitTest = join(tmpDir, 'src/__tests__/helper.test.ts');
-    writeFixture(unitTest, [
-      "import { describe, it, expect } from 'vitest';",
-      '',
-      "describe('helper', () => {",
-      "  it('works', () => {",
-      '    expect(1 + 1).toBe(2);',
-      '  });',
-      '});',
-    ].join('\n'));
+    writeFixture(unitTest, smokeTest('helper', 'expect(1 + 1).toBe(2);'));
 
     const result = await runGateM3([intTest, unitTest], tmpDir);
 
@@ -136,15 +136,7 @@ describe('runGateM3', () => {
 
   it('returns pass with warning severity even when violations exist', async () => {
     const testFile = join(tmpDir, 'src/__tests__/payment.integration.test.ts');
-    writeFixture(testFile, [
-      "import Stripe from 'stripe';",
-      '',
-      "describe('payment', () => {",
-      "  it('creates charge', async () => {",
-      "    const s = new Stripe('sk_test');",
-      '  });',
-      '});',
-    ].join('\n'));
+    writeFixture(testFile, STRIPE_INTEGRATION_TEST);
 
     // No .mockpolicyrc → default severity is 'warning'
     const result = await runGateM3([testFile], tmpDir);
@@ -161,15 +153,7 @@ describe('runGateM3', () => {
     writeFixture(join(tmpDir, '.mockpolicyrc'), JSON.stringify({ severity: 'error' }));
 
     const testFile = join(tmpDir, 'src/__tests__/payment.integration.test.ts');
-    writeFixture(testFile, [
-      "import Stripe from 'stripe';",
-      '',
-      "describe('payment', () => {",
-      "  it('creates charge', async () => {",
-      "    const s = new Stripe('sk_test');",
-      '  });',
-      '});',
-    ].join('\n'));
+    writeFixture(testFile, STRIPE_INTEGRATION_TEST);
 
     const result = await runGateM3([testFile], tmpDir);
 
@@ -206,15 +190,7 @@ describe('runGateM3', () => {
 
   it('processes .spec.ts files as test files', async () => {
     const specFile = join(tmpDir, 'src/__tests__/helper.spec.ts');
-    writeFixture(specFile, [
-      "import { describe, it, expect } from 'vitest';",
-      '',
-      "describe('helper', () => {",
-      "  it('works', () => {",
-      '    expect(1).toBe(1);',
-      '  });',
-      '});',
-    ].join('\n'));
+    writeFixture(specFile, smokeTest('helper', 'expect(1 + 1).toBe(2);'));
 
     const result = await runGateM3([specFile], tmpDir);
 
@@ -306,15 +282,7 @@ describe('main', () => {
 
   it('returns 0 for valid test files with no violations', async () => {
     const testFile = join(tmpDir, 'src/__tests__/clean.test.ts');
-    writeFixture(testFile, [
-      "import { describe, it, expect } from 'vitest';",
-      '',
-      "describe('clean', () => {",
-      "  it('works', () => {",
-      '    expect(true).toBe(true);',
-      '  });',
-      '});',
-    ].join('\n'));
+    writeFixture(testFile, smokeTest('clean', 'expect(1 + 1).toBe(2);'));
 
     const exitCode = await main([testFile]);
 
@@ -329,15 +297,7 @@ describe('main', () => {
     // Instead, we verify that when violations are found, the "Violations:"
     // header is printed. With default config (severity=warning), exitCode=0.
     const testFile = join(tmpDir, 'src/__tests__/payment.integration.test.ts');
-    writeFixture(testFile, [
-      "import Stripe from 'stripe';",
-      '',
-      "describe('payment', () => {",
-      "  it('creates charge', async () => {",
-      "    const s = new Stripe('sk_test');",
-      '  });',
-      '});',
-    ].join('\n'));
+    writeFixture(testFile, STRIPE_INTEGRATION_TEST);
 
     const exitCode = await main([testFile]);
 
@@ -350,15 +310,7 @@ describe('main', () => {
 
   it('prints PASS label when no blocking violations', async () => {
     const testFile = join(tmpDir, 'src/__tests__/clean.test.ts');
-    writeFixture(testFile, [
-      "import { describe, it, expect } from 'vitest';",
-      '',
-      "describe('clean', () => {",
-      "  it('works', () => {",
-      '    expect(true).toBe(true);',
-      '  });',
-      '});',
-    ].join('\n'));
+    writeFixture(testFile, smokeTest('clean', 'expect(1 + 1).toBe(2);'));
 
     await main([testFile]);
 
