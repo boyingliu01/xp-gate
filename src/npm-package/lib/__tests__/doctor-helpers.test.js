@@ -6,14 +6,17 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { removeTree } = require('./helpers/fs-fixture.js');
 
-describe('fixVersionMismatch', () => {
+describe('doctor fix helpers (TECH-001)', () => {
   let tmpHome;
+  let tmpProject;
   let originalHome;
 
   beforeEach(() => {
     originalHome = process.env.HOME;
     tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-dh-'));
+    tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-dh-proj-'));
     process.env.HOME = tmpHome;
     vi.resetModules();
     delete require.cache[require.resolve('../doctor')];
@@ -21,11 +24,11 @@ describe('fixVersionMismatch', () => {
 
   afterEach(() => {
     process.env.HOME = originalHome;
-    if (tmpHome && fs.existsSync(tmpHome)) {
-      fs.rmSync(tmpHome, { recursive: true, force: true });
-    }
+    removeTree(tmpHome);
+    removeTree(tmpProject);
   });
 
+  describe('fixVersionMismatch', () => {
   function ensureConfigDir() {
     const cfgDir = path.join(tmpHome, '.config', 'xp-gate');
     try {
@@ -64,30 +67,7 @@ describe('fixVersionMismatch', () => {
   });
 });
 
-describe('fixMissingHooks', () => {
-  let tmpHome;
-  let tmpProject;
-  let originalHome;
-
-  beforeEach(() => {
-    originalHome = process.env.HOME;
-    tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-dh-'));
-    tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-dh-proj-'));
-    process.env.HOME = tmpHome;
-    vi.resetModules();
-    delete require.cache[require.resolve('../doctor')];
-  });
-
-  afterEach(() => {
-    process.env.HOME = originalHome;
-    if (tmpHome && fs.existsSync(tmpHome)) {
-      fs.rmSync(tmpHome, { recursive: true, force: true });
-    }
-    if (tmpProject && fs.existsSync(tmpProject)) {
-      fs.rmSync(tmpProject, { recursive: true, force: true });
-    }
-  });
-
+  describe('fixMissingHooks', () => {
   it('restores pre-commit and pre-push hooks for local mode', () => {
     delete require.cache[require.resolve('../doctor')];
     const srcDir = path.join(__dirname, '..', '..');
@@ -102,30 +82,7 @@ describe('fixMissingHooks', () => {
   });
 });
 
-describe('fixMissingAdapters', () => {
-  let tmpHome;
-  let tmpProject;
-  let originalHome;
-
-  beforeEach(() => {
-    originalHome = process.env.HOME;
-    tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-dh-'));
-    tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-dh-proj-'));
-    process.env.HOME = tmpHome;
-    vi.resetModules();
-    delete require.cache[require.resolve('../doctor')];
-  });
-
-  afterEach(() => {
-    process.env.HOME = originalHome;
-    if (tmpHome && fs.existsSync(tmpHome)) {
-      fs.rmSync(tmpHome, { recursive: true, force: true });
-    }
-    if (tmpProject && fs.existsSync(tmpProject)) {
-      fs.rmSync(tmpProject, { recursive: true, force: true });
-    }
-  });
-
+  describe('fixMissingAdapters', () => {
   it('copies adapters when directory is missing', () => {
     delete require.cache[require.resolve('../doctor')];
     const srcDir = path.join(__dirname, '..', '..');
@@ -140,4 +97,5 @@ describe('fixMissingAdapters', () => {
     const files = fs.readdirSync(adaptersDir).filter(f => f.endsWith('.sh'));
     expect(files.length).toBeGreaterThan(0);
   });
+});
 });
