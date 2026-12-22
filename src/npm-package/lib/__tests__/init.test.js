@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const childProcess = require('child_process');
+const { ensureDir, readText, writeText } = require('./helpers/fs-fixture.js');
 
 describe('init', () => {
   let tmpHome;
@@ -93,11 +94,7 @@ describe('init', () => {
   function setupValidDeps() {
     ['superpowers', 'gstack'].forEach((name) => {
       const dir = path.join(skillsDir(), name);
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(
-        path.join(dir, 'package.json'),
-        JSON.stringify({ version: '2.0.0' })
-      );
+      writeText(path.join(dir, 'package.json'), JSON.stringify({ version: '2.0.0' }));
     });
   }
 
@@ -193,11 +190,9 @@ describe('init', () => {
       return { status: 0, stdout: Buffer.from(''), stderr: Buffer.from('') };
     });
     const sp = path.join(skillsDir(), 'superpowers');
-    fs.mkdirSync(sp, { recursive: true });
-    fs.writeFileSync(path.join(sp, 'package.json'), JSON.stringify({ version: '0.0.1' }));
+    writeText(path.join(sp, 'package.json'), JSON.stringify({ version: '0.0.1' }));
     const gs = path.join(skillsDir(), 'gstack');
-    fs.mkdirSync(gs, { recursive: true });
-    fs.writeFileSync(path.join(gs, 'package.json'), JSON.stringify({ version: '2.0.0' }));
+    writeText(path.join(gs, 'package.json'), JSON.stringify({ version: '2.0.0' }));
 
     const { init } = require('../init');
     const result = await init([]);
@@ -216,7 +211,7 @@ describe('init', () => {
     expect(fs.existsSync(path.join(tmpHome, '.config', 'xp-gate', 'hooks'))).toBe(true);
     expect(fs.existsSync(path.join(tmpHome, '.config', 'xp-gate', 'adapters'))).toBe(true);
     expect(fs.existsSync(configFile())).toBe(true);
-    const cfg = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+    const cfg = JSON.parse(readText(configFile()));
     expect(cfg.mode).toBe('global');
     expect(cfg.lastInit).toBeDefined();
   });
@@ -231,19 +226,19 @@ describe('init', () => {
   });
 
   it('init --core-only succeeds in git repo: creates hooks dir + githooks dir + config', async () => {
-    fs.mkdirSync(path.join(tmpProject, '.git', 'hooks'), { recursive: true });
+    ensureDir(path.join(tmpProject, '.git', 'hooks'));
     mockExecSuccess();
     const { init } = require('../init');
     const result = await init(['--core-only']);
     expect(result).toBe(0);
     expect(fs.existsSync(path.join(tmpProject, 'githooks', 'adapters'))).toBe(true);
     expect(fs.existsSync(configFile())).toBe(true);
-    const cfg = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+    const cfg = JSON.parse(readText(configFile()));
     expect(cfg.mode).toBe('local');
   });
 
   it('init --full takes the same installLocal path', async () => {
-    fs.mkdirSync(path.join(tmpProject, '.git', 'hooks'), { recursive: true });
+    ensureDir(path.join(tmpProject, '.git', 'hooks'));
     mockExecSuccess();
     const { init } = require('../init');
     const result = await init(['--full']);
@@ -254,13 +249,12 @@ describe('init', () => {
   it('init --global preserves pre-existing config keys (merge)', async () => {
     setupValidDeps();
     mockExecSuccess();
-    fs.mkdirSync(path.dirname(configFile()), { recursive: true });
-    fs.writeFileSync(configFile(), JSON.stringify({ existing: 'data' }));
+    writeText(configFile(), JSON.stringify({ existing: 'data' }));
 
     const { init } = require('../init');
     const result = await init(['--global']);
     expect(result).toBe(0);
-    const cfg = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+    const cfg = JSON.parse(readText(configFile()));
     expect(cfg.existing).toBe('data');
     expect(cfg.mode).toBe('global');
   });
@@ -268,13 +262,12 @@ describe('init', () => {
   it('init --global with corrupt JSON config overwrites with valid JSON', async () => {
     setupValidDeps();
     mockExecSuccess();
-    fs.mkdirSync(path.dirname(configFile()), { recursive: true });
-    fs.writeFileSync(configFile(), '{ invalid json');
+    writeText(configFile(), '{ invalid json');
 
     const { init } = require('../init');
     const result = await init(['--global']);
     expect(result).toBe(0);
-    const cfg = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+    const cfg = JSON.parse(readText(configFile()));
     expect(cfg.mode).toBe('global');
   });
 
@@ -299,7 +292,7 @@ describe('init', () => {
   });
 
   it('init --core-only logs final installation complete', async () => {
-    fs.mkdirSync(path.join(tmpProject, '.git', 'hooks'), { recursive: true });
+    ensureDir(path.join(tmpProject, '.git', 'hooks'));
     mockExecSuccess();
     const { init } = require('../init');
     await init(['--core-only']);
@@ -330,7 +323,7 @@ describe('init', () => {
   });
 
   it('init --core-only also creates template dir under HOME', async () => {
-    fs.mkdirSync(path.join(tmpProject, '.git', 'hooks'), { recursive: true });
+    ensureDir(path.join(tmpProject, '.git', 'hooks'));
     mockExecSuccess();
     const { init } = require('../init');
     const result = await init(['--core-only']);
@@ -350,55 +343,55 @@ describe('init', () => {
   // --- injectKarpathyPrinciples tests ---
 
   it('injectKarpathyPrinciples appends section when AGENTS.md exists without Karpathy Principles', async () => {
-    fs.mkdirSync(path.join(tmpProject, '.git', 'hooks'), { recursive: true });
+    ensureDir(path.join(tmpProject, '.git', 'hooks'));
     mockExecSuccess();
     setupValidDeps();
     const agentsMd = path.join(tmpProject, 'AGENTS.md');
-    fs.writeFileSync(agentsMd, '# Project\n\nSome content.\n');
+    writeText(agentsMd, '# Project\n\nSome content.\n');
 
     const { init } = require('../init');
     const result = await init(['--core-only']);
     expect(result).toBe(0);
 
-    const content = fs.readFileSync(agentsMd, 'utf8');
+    const content = readText(agentsMd);
     expect(content).toContain('## AI CODING DISCIPLINE (Karpathy Principles)');
     expect(content).toContain('原则 3: Surgical Changes');
     expect(content).toContain('原则 4: Goal-Driven Execution');
   });
 
   it('injectKarpathyPrinciples is idempotent — second init does not duplicate section', async () => {
-    fs.mkdirSync(path.join(tmpProject, '.git', 'hooks'), { recursive: true });
+    ensureDir(path.join(tmpProject, '.git', 'hooks'));
     mockExecSuccess();
     setupValidDeps();
     const agentsMd = path.join(tmpProject, 'AGENTS.md');
-    fs.writeFileSync(agentsMd, '# Project\n\nSome content.\n');
+    writeText(agentsMd, '# Project\n\nSome content.\n');
 
     const { init } = require('../init');
     await init(['--core-only']);
     await init(['--core-only']);
 
-    const content = fs.readFileSync(agentsMd, 'utf8');
+    const content = readText(agentsMd);
     const matches = content.match(/## AI CODING DISCIPLINE \(Karpathy Principles\)/g);
     expect(matches).toBeTruthy();
     expect(matches.length).toBe(1);
   });
 
   it('injectKarpathyPrinciples appends when AGENTS.md has reference to Karpathy but no section header', async () => {
-    fs.mkdirSync(path.join(tmpProject, '.git', 'hooks'), { recursive: true });
+    ensureDir(path.join(tmpProject, '.git', 'hooks'));
     mockExecSuccess();
     setupValidDeps();
     const agentsMd = path.join(tmpProject, 'AGENTS.md');
-    fs.writeFileSync(agentsMd, '# Project\n\nSee Karpathy Principles at https://example.com\n');
+    writeText(agentsMd, '# Project\n\nSee Karpathy Principles at https://example.com\n');
 
     const { init } = require('../init');
     await init(['--core-only']);
 
-    const content = fs.readFileSync(agentsMd, 'utf8');
+    const content = readText(agentsMd);
     expect(content).toContain('## AI CODING DISCIPLINE (Karpathy Principles)');
   });
 
   it('injectKarpathyPrinciples skips gracefully when AGENTS.md does not exist', async () => {
-    fs.mkdirSync(path.join(tmpProject, '.git', 'hooks'), { recursive: true });
+    ensureDir(path.join(tmpProject, '.git', 'hooks'));
     mockExecSuccess();
     setupValidDeps();
     const { init } = require('../init');
@@ -412,7 +405,7 @@ describe('init', () => {
     }
 
     function setupQoderPlatform() {
-      fs.mkdirSync(qoderSkillsDir(), { recursive: true });
+      ensureDir(qoderSkillsDir());
     }
 
     function agentTemplateDir() {
@@ -437,7 +430,7 @@ describe('init', () => {
     }
 
     it('deploys Delphi agents when platform is Qoder and agents do not exist', async () => {
-      fs.mkdirSync(path.join(tmpProject, '.git', 'hooks'), { recursive: true });
+      ensureDir(path.join(tmpProject, '.git', 'hooks'));
       mockExecSuccess();
       setupQoderPlatform();
       assertRealTemplatePresent();
@@ -448,18 +441,17 @@ describe('init', () => {
 
       const deployedAgent = path.join(tmpProject, '.qoder', 'agents', 'delphi-architecture.md');
       expect(fs.existsSync(deployedAgent)).toBe(true);
-      expect(fs.readFileSync(deployedAgent, 'utf8')).toContain('name: delphi-architecture');
+      expect(readText(deployedAgent)).toContain('name: delphi-architecture');
     });
 
     it('does not overwrite existing agent files (preserves user customizations)', async () => {
-      fs.mkdirSync(path.join(tmpProject, '.git', 'hooks'), { recursive: true });
+      ensureDir(path.join(tmpProject, '.git', 'hooks'));
       mockExecSuccess();
       setupQoderPlatform();
 
       // Pre-existing user-customized agent
       const agentsDir = path.join(tmpProject, '.qoder', 'agents');
-      fs.mkdirSync(agentsDir, { recursive: true });
-      fs.writeFileSync(path.join(agentsDir, 'delphi-architecture.md'), 'CUSTOM USER CONTENT');
+      writeText(path.join(agentsDir, 'delphi-architecture.md'), 'CUSTOM USER CONTENT');
 
       assertRealTemplatePresent();
 
@@ -467,7 +459,7 @@ describe('init', () => {
       await init(['--core-only']);
 
       // User content preserved
-      expect(fs.readFileSync(path.join(agentsDir, 'delphi-architecture.md'), 'utf8')).toBe('CUSTOM USER CONTENT');
+      expect(readText(path.join(agentsDir, 'delphi-architecture.md'))).toBe('CUSTOM USER CONTENT');
     });
 
     it('deploys Delphi agents to the user-level agents dir in global mode', async () => {
@@ -499,7 +491,7 @@ describe('init', () => {
     });
 
     it('skips deployment when platform is not Qoder', async () => {
-      fs.mkdirSync(path.join(tmpProject, '.git', 'hooks'), { recursive: true });
+      ensureDir(path.join(tmpProject, '.git', 'hooks'));
       mockExecSuccess();
       // Default platform is 'opencode' (no .qoder/skills dir)
 
