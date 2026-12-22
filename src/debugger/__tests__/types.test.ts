@@ -7,60 +7,44 @@ import type { Span } from '../span-types';
  * @intent 验证 SprintTrace 新增 spans 和 token_deltas 字段向后兼容
  * @covers AC-005-01, AC-005-02, AC-005-03
  */
+
+/** A complete SprintTrace with every required field filled in. */
+function makeTrace(overrides: Partial<SprintTrace> = {}): SprintTrace {
+  return {
+    sprint_id: 'sprint-001',
+    phase_entrance: 0,
+    phase_exit: 2,
+    tool_calls: [],
+    decision_points: [],
+    total_tokens: 1000,
+    status: 'completed',
+    ...overrides,
+  };
+}
+
 describe('types extension (REQ-005)', () => {
   describe('SprintTrace backward compatibility', () => {
     it('existing SprintTrace usage still works without new fields', () => {
-      const trace: SprintTrace = {
-        sprint_id: 'sprint-001',
-        phase_entrance: 0,
-        phase_exit: 2,
-        tool_calls: [],
-        decision_points: [],
-        total_tokens: 1000,
-        status: 'completed',
-      };
+      const trace: SprintTrace = makeTrace();
 
       expect(trace.sprint_id).toBe('sprint-001');
       expect(trace.status).toBe('completed');
     });
 
     it('spans field is optional', () => {
-      const traceWithoutSpans: SprintTrace = {
-        sprint_id: 'sprint-001',
-        phase_entrance: 0,
-        phase_exit: 2,
-        tool_calls: [],
-        decision_points: [],
-        total_tokens: 1000,
-        status: 'completed',
-      };
+      const traceWithoutSpans: SprintTrace = makeTrace();
 
       expect(traceWithoutSpans.spans).toBeUndefined();
     });
 
     it('token_deltas field is optional', () => {
-      const traceWithoutDeltas: SprintTrace = {
-        sprint_id: 'sprint-001',
-        phase_entrance: 0,
-        phase_exit: 2,
-        tool_calls: [],
-        decision_points: [],
-        total_tokens: 1000,
-        status: 'completed',
-      };
+      const traceWithoutDeltas: SprintTrace = makeTrace();
 
       expect(traceWithoutDeltas.token_deltas).toBeUndefined();
     });
 
     it('spans field accepts Span array', () => {
-      const trace: SprintTrace = {
-        sprint_id: 'sprint-001',
-        phase_entrance: 0,
-        phase_exit: 2,
-        tool_calls: [],
-        decision_points: [],
-        total_tokens: 1000,
-        status: 'completed',
+      const trace: SprintTrace = makeTrace({
         spans: [
           {
             context: { span_id: 'abc123', trace_id: 'trace-1' },
@@ -70,21 +54,15 @@ describe('types extension (REQ-005)', () => {
             status: 'OK' as Span['status'],
           },
         ],
-      };
+      });
 
       expect(trace.spans).toHaveLength(1);
       expect(trace.spans![0].name).toBe('session');
     });
 
     it('token_deltas field accepts delta record array', () => {
-      const trace: SprintTrace = {
-        sprint_id: 'sprint-001',
-        phase_entrance: 0,
-        phase_exit: 2,
-        tool_calls: [],
-        decision_points: [],
+      const trace: SprintTrace = makeTrace({
         total_tokens: 2000,
-        status: 'completed',
         token_deltas: [
           {
             sprint_id: 'sprint-001',
@@ -100,24 +78,14 @@ describe('types extension (REQ-005)', () => {
             phase: 0,
           },
         ],
-      };
+      });
 
       expect(trace.token_deltas).toHaveLength(1);
       expect(trace.token_deltas![0].delta_input).toBe(1000);
     });
 
     it('both new fields can coexist', () => {
-      const trace: SprintTrace = {
-        sprint_id: 'sprint-001',
-        phase_entrance: 0,
-        phase_exit: 2,
-        tool_calls: [],
-        decision_points: [],
-        total_tokens: 2000,
-        status: 'completed',
-        spans: [],
-        token_deltas: [],
-      };
+      const trace: SprintTrace = makeTrace({ total_tokens: 2000, spans: [], token_deltas: [] });
 
       expect(trace.spans).toEqual([]);
       expect(trace.token_deltas).toEqual([]);
