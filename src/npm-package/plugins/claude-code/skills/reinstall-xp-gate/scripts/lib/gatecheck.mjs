@@ -77,6 +77,7 @@ import { contextualError } from './io-error.mjs';
  * which is how a real leak eventually gets waved through as "just the fixture
  * again". Concatenation keeps the scan target real and this file clean.
  */
+const GATE_TIMEOUT_MS = 180000;
 export const SECRET_FIXTURE = [
   '// planted by reinstall-xp-gate audit -- do not copy into real code',
   `const awsKey = "AKIA${'QWERTYUIOPASDFGH'}";`,
@@ -124,8 +125,8 @@ function stageAll(dir) {
 function gateRun(dir, gateId) {
   const args = ['check', String(gateId)];
   const r = process.platform === 'win32'
-    ? run('cmd.exe', ['/d', '/c', launcher(), ...args], { cwd: dir, timeout: 180000 })
-    : run(launcher(), args, { cwd: dir, timeout: 180000 });
+    ? run('cmd.exe', ['/d', '/c', launcher(), ...args], { cwd: dir, timeout: GATE_TIMEOUT_MS })
+    : run(launcher(), args, { cwd: dir, timeout: GATE_TIMEOUT_MS });
   return { status: r.status, output: `${r.stdout || ''}${r.stderr || ''}` };
 }
 
