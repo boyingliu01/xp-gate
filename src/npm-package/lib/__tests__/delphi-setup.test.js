@@ -11,6 +11,7 @@
 const fs = require('fs');
 const path = require('path');
 const { resetLibModules, muteConsole, makeTempDirs, removeTempDirs } = require('./helpers/lib-sandbox.cjs');
+const { ensureDir, readText, writeText, listDir, removeTree } = require('./helpers/fs-fixture.js');
 
 const LIB_MODULES = ['../init', '../detect-deps.js', '../shared-paths', '../delphi-setup'].map(name => require.resolve(name));
 
@@ -28,7 +29,7 @@ describe('delphi-setup (#414 REQ-4)', () => {
     tmpHome = tmpDirs['delphi-setup-home'];
     originalHome = process.env.HOME;
     process.env.HOME = tmpHome;
-    fs.mkdirSync(path.join(tmpHome, '.qoder'), { recursive: true });
+    ensureDir(path.join(tmpHome, '.qoder'));
     resetLibModules(vi, LIB_MODULES);
     muteConsole(vi);
   });
@@ -64,8 +65,8 @@ describe('delphi-setup (#414 REQ-4)', () => {
       '--model', 'technical=deepseek-v3.2',
       '--model', 'feasibility=glm-5.2',
     ]);
-    const body = fs.readFileSync(path.join(agentsDir(), 'delphi-architecture.md'), 'utf8');
-    const shippedBody = fs.readFileSync(path.join(repoRoot(), 'plugins', 'qoder', 'agents', 'delphi-architecture.md'), 'utf8');
+    const body = readText(path.join(agentsDir(), 'delphi-architecture.md'));
+    const shippedBody = readText(path.join(repoRoot(), 'plugins', 'qoder', 'agents', 'delphi-architecture.md'));
     // The name line is template identity; only the binding may change.
     expect(body).toMatch(/^name: delphi-architecture$/m);
     expect(body).not.toBe('');
@@ -74,11 +75,7 @@ describe('delphi-setup (#414 REQ-4)', () => {
 
   it('repairs a stale binding by overwriting it (this is the point of the command)', async () => {
     const { delphiSetup } = require('../delphi-setup');
-    fs.mkdirSync(agentsDir(), { recursive: true });
-    fs.writeFileSync(
-      path.join(agentsDir(), 'delphi-architecture.md'),
-      '---\nname: delphi-architecture\nmodel: "[Retired-Model](dead-model-id)"\n---\n# body\n',
-    );
+    writeText(path.join(agentsDir(), 'delphi-architecture.md'), '---\nname: delphi-architecture\nmodel: "[Retired-Model](dead-model-id)"\n---\n# body\n');
     const code = await delphiSetup([
       '--model', 'architecture=qwen-max',
       '--model', 'technical=deepseek-v3.2',
@@ -93,9 +90,9 @@ describe('delphi-setup (#414 REQ-4)', () => {
   // binding — existing files are backed up before the first write.
   it('backs up existing agent files before overwriting them', async () => {
     const { delphiSetup } = require('../delphi-setup');
-    fs.mkdirSync(agentsDir(), { recursive: true });
+    ensureDir(agentsDir());
     const staleBody = '---\nname: delphi-architecture\nmodel: "[Retired-Model](dead-model-id)"\n---\n# body\n';
-    fs.writeFileSync(path.join(agentsDir(), 'delphi-architecture.md'), staleBody);
+    writeText(path.join(agentsDir(), 'delphi-architecture.md'), staleBody);
     const code = await delphiSetup([
       '--model', 'architecture=qwen-max',
       '--model', 'technical=deepseek-v3.2',
@@ -106,7 +103,7 @@ describe('delphi-setup (#414 REQ-4)', () => {
     // sandbox HOME config dir; the exact timestamped dir is intentional.
     const backupRoot = path.join(tmpHome, '.config', 'xp-gate', 'backup');
     const found = (function find(dir) {
-      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      for (const e of listDir(dir, { withFileTypes: true })) {
         const p = path.join(dir, e.name);
         if (e.isDirectory()) {
           const hit = find(p);
@@ -118,17 +115,13 @@ describe('delphi-setup (#414 REQ-4)', () => {
       return null;
     })(backupRoot);
     expect(found).not.toBeNull();
-    expect(fs.readFileSync(found, 'utf8')).toBe(staleBody);
+    expect(readText(found)).toBe(staleBody);
   });
 
   // R1 MN-05: a BOM in front of '---' must not read as a missing frontmatter.
   it('rebinds a template carrying a UTF-8 BOM', async () => {
     const { delphiSetup } = require('../delphi-setup');
-    fs.mkdirSync(agentsDir(), { recursive: true });
-    fs.writeFileSync(
-      path.join(agentsDir(), 'delphi-architecture.md'),
-      '\uFEFF---\nname: delphi-architecture\nmodel: "[Old](old-id)"\n---\n# body\n',
-    );
+    writeText(path.join(agentsDir(), 'delphi-architecture.md'), '\uFEFF---\nname: delphi-architecture\nmodel: "[Old](old-id)"\n---\n# body\n');
     const code = await delphiSetup([
       '--model', 'architecture=qwen-max',
       '--model', 'technical=deepseek-v3.2',
@@ -197,7 +190,7 @@ describe('delphi-setup (#414 REQ-4)', () => {
       expect(readQoderModelId(path.join(projectDir, '.qoder', 'agents', 'delphi-architecture.md'))).toBe('qwen-max');
       expect(fs.existsSync(path.join(tmpHome, '.qoder', 'agents'))).toBe(false);
     } finally {
-      fs.rmSync(projectDir, { recursive: true, force: true });
+      removeTree(projectDir);
     }
   });
 });

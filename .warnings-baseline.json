@@ -96,7 +96,7 @@
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/npm-package/lib/__tests__/delphi-setup.test.js": {
-    "totalWarnings": 6,
+    "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/npm-package/lib/__tests__/detect-deps-dsh-profile.test.js": {
@@ -104,7 +104,7 @@
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/npm-package/lib/__tests__/detect-deps.test.js": {
-    "totalWarnings": 9,
+    "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/npm-package/lib/__tests__/detect-languages-cli.test.js": {
@@ -139,10 +139,6 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/lib/__tests__/install-skill-full-dir.test.js": {
-    "totalWarnings": 7,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/lib/__tests__/install-skill.test.js": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
@@ -171,10 +167,6 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/lib/__tests__/rollback.test.js": {
-    "totalWarnings": 7,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/lib/__tests__/sprint-audit.test.js": {
     "totalWarnings": 3,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
@@ -188,7 +180,7 @@
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/sprint-status-rework.test.js": {
-    "totalWarnings": 6,
+    "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/ui-review.test.ts": {
@@ -196,7 +188,7 @@
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/uninstall-global-residue.test.js": {
-    "totalWarnings": 6,
+    "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/uninstall-skill.test.js": {

@@ -9,6 +9,7 @@ const os = require('os');
 const { execSync } = require('child_process');
 
 const { handleSprintStatus } = require('../sprint-status');
+const { readText, appendText, copyTree, writeText, removeTree } = require('./helpers/fs-fixture.js');
 
 let TMP_DIR;
 let cwdSpy;
@@ -24,29 +25,31 @@ function git(cmd, dir) {
   ]) {
     delete gitEnv[name];
   }
-  return execSync(`git ${cmd}`, {
-    cwd: dir || TMP_DIR,
-    env: gitEnv,
-    encoding: 'utf8',
-    stdio: ['pipe', 'pipe', 'pipe'],
-  });
+  try {
+    return execSync(`git ${cmd}`, {
+      cwd: dir || TMP_DIR,
+      env: gitEnv,
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+  } catch (err) {
+    throw new Error(`cannot run git ${cmd}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 function writeSprintState(state, dir) {
   const sd = path.join(dir || TMP_DIR, '.sprint-state');
-  fs.mkdirSync(sd, { recursive: true });
-  fs.writeFileSync(path.join(sd, 'sprint-state.json'), JSON.stringify(state, null, 2));
+  writeText(path.join(sd, 'sprint-state.json'), JSON.stringify(state, null, 2));
 }
 
 function writeHistoryFile(name, state, dir) {
   const hd = path.join(dir || TMP_DIR, '.sprint-state', 'sprint-history');
-  fs.mkdirSync(hd, { recursive: true });
-  fs.writeFileSync(path.join(hd, name), JSON.stringify(state, null, 2));
+  writeText(path.join(hd, name), JSON.stringify(state, null, 2));
 }
 
 function makeCommit(msg, dir) {
   const d = dir || TMP_DIR;
-  fs.appendFileSync(path.join(d, 'file.txt'), `${msg}-${Date.now()}\n`);
+  appendText(path.join(d, 'file.txt'), `${msg}-${Date.now()}\n`);
   git('add -A', d);
   git(`commit --no-verify -m "${msg}"`, d);
 }
@@ -71,7 +74,7 @@ function repoTemplate() {
 
 /** Create a configured repo at `dir`, replacing the init + 2x config triple. */
 function initRepo(dir) {
-  fs.cpSync(repoTemplate(), dir, { recursive: true });
+  copyTree(repoTemplate(), dir);
 }
 
 function daysAgo(n) {
@@ -110,7 +113,7 @@ beforeEach(() => {
 
 afterAll(() => {
   cwdSpy.mockRestore();
-  fs.rmSync(TMP_DIR, { recursive: true, force: true });
+  removeTree(TMP_DIR);
 });
 
 describe('sprint-status --rework-check (#369)', () => {
@@ -174,11 +177,11 @@ describe('sprint-status --rework-check (#369)', () => {
     expect(output).not.toContain('⚠️');
 
     const updated = JSON.parse(
-      fs.readFileSync(path.join(dir, '.sprint-state', 'sprint-state.json'), 'utf8')
+      readText(path.join(dir, '.sprint-state', 'sprint-state.json'))
     );
     expect(updated.metrics.rework_rate).toBeCloseTo(0.2, 1);
 
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTree(dir);
   });
 
   // TDD: written RED first (G phase per design §12)
@@ -217,7 +220,7 @@ describe('sprint-status --rework-check (#369)', () => {
     expect(output).toContain('⚠️');
     expect(output).toContain('sprint-c');
 
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTree(dir);
   });
 
   // TDD: written RED first (G phase per design §12)
@@ -293,8 +296,8 @@ describe('sprint-status --rework-check (#369)', () => {
       else process.env.GIT_DIR = previousGitDir;
       if (previousWorkTree === undefined) delete process.env.GIT_WORK_TREE;
       else process.env.GIT_WORK_TREE = previousWorkTree;
-      fs.rmSync(targetDir, { recursive: true, force: true });
-      fs.rmSync(outerDir, { recursive: true, force: true });
+      removeTree(targetDir);
+      removeTree(outerDir);
     }
   });
 
@@ -323,7 +326,7 @@ describe('sprint-status --rework-check (#369)', () => {
       expect(fs.existsSync(markerFile)).toBe(false);
     } finally {
       logSpy.mockRestore();
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(dir);
     }
   });
 });
