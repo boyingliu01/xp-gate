@@ -34,8 +34,12 @@ function makeTree(script, readme) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-drift-'));
   const scriptPath = path.join(root, 'pre-push');
   const readmePath = path.join(root, 'README.md');
-  fs.writeFileSync(scriptPath, script);
-  fs.writeFileSync(readmePath, readme);
+  try {
+    fs.writeFileSync(scriptPath, script);
+    fs.writeFileSync(readmePath, readme);
+  } catch (err) {
+    throw new Error(`cannot write drift fixture in ${root}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
   return { root, scriptPath, readmePath };
 }
 

@@ -45,7 +45,12 @@ function loadClient(): {
   exports: Record<string, unknown>
   registrations: Array<{ name: string; options: Record<string, unknown> }>
 } {
-  const source = readFileSync(join(PKG_ROOT, "lib", "client.js"), "utf8")
+  let source: string
+  try {
+    source = readFileSync(join(PKG_ROOT, "lib", "client.js"), "utf8")
+  } catch (err) {
+    throw new Error(`cannot read the client bundle: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
+  }
   const registrations: Array<{ name: string; options: Record<string, unknown> }> = []
   let loaded: Record<string, unknown> | undefined
 

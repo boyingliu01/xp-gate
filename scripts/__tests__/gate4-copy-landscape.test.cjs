@@ -32,7 +32,11 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..');
 
 function read(rel) {
-  return fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  try {
+    return fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  } catch (err) {
+    throw new Error(`cannot read ${rel}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 describe('AC-482: gate-4 copy landscape stays qualified (#482)', () => {

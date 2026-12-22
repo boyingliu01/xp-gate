@@ -17,7 +17,11 @@ const SECTION_HEADING = '## AGENT RUNTIME DISCIPLINE';
 
 function readAgents() {
   // \r? because Windows checkouts carry CRLF in the working tree.
-  return fs.readFileSync(AGENTS_FILE, 'utf8').replace(/\r\n/g, '\n');
+  try {
+    return fs.readFileSync(AGENTS_FILE, 'utf8').replace(/\r\n/g, '\n');
+  } catch (err) {
+    throw new Error(`cannot read ${AGENTS_FILE}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 /** The runtime-discipline section, from its heading to the next `## ` heading. */

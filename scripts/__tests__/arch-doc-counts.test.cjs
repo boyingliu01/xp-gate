@@ -24,7 +24,11 @@ const ROOT = resolve(__dirname, '..', '..');
 
 function read(rel) {
   const p = resolve(ROOT, rel);
-  return existsSync(p) ? readFileSync(p, 'utf8') : null;
+  try {
+    return existsSync(p) ? readFileSync(p, 'utf8') : null;
+  } catch (err) {
+    throw new Error(`cannot read ${rel}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 /** The gate list the hook actually runs, not a number someone typed. */
