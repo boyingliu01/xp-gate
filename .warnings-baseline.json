@@ -1,8 +1,4 @@
 {
-  "src/build-integrity/__tests__/gate-10.test.ts": {
-    "lastAnalyzed": "2026-10-31T07:31:43.881Z",
-    "totalWarnings": 1
-  },
   "src/mock-policy/__tests__/integration.test.ts": {
     "lastAnalyzed": "2026-10-31T07:31:43.881Z",
     "totalWarnings": 1
@@ -10,10 +6,6 @@
   "src/npm-package/lib/__tests__/doctor.test.js": {
     "lastAnalyzed": "2026-11-20T14:42:46.813Z",
     "totalWarnings": 1
-  },
-  "plugins/dsh/src/delphi-config-global-fallback.test.ts": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "plugins/dsh/src/delphi.test.ts": {
     "totalWarnings": 1,
@@ -30,10 +22,6 @@
   "src/mutation/__tests__/detect-ai-test.test.ts": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "src/mutation/__tests__/stryker-runner.test.ts": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-18T13:51:55.896Z"
   },
   "src/npm-package/lib/__tests__/check-tools-list.test.js": {
     "totalWarnings": 1,
@@ -92,14 +80,6 @@
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/uninstall-skill.test.js": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/lib/__tests__/update-skill-all-exit-code.test.cjs": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/dsh/src/delphi-config-global-fallback.test.ts": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
