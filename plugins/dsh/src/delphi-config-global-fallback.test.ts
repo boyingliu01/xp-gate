@@ -13,6 +13,15 @@ import { DelphiSetupError, loadDelphiConfig } from "./delphi-config.js"
  * @covers AC-DSH-016-02
  */
 
+/** Write a config fixture, naming the path when it fails. */
+function writeConfig(file: string, content: string) {
+  try {
+    writeFileSync(file, content)
+  } catch (err) {
+    throw new Error(`cannot write ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
+  }
+}
+
 /** Run `fn` (sync or async) with fresh home/project temp dirs, always cleaned up. */
 async function withTempDirs(fn: (home: string, project: string) => void | Promise<void>) {
   const home = mkdtempSync(join(tmpdir(), "xpg-home-"))
@@ -53,7 +62,7 @@ const globalStyle = JSON.stringify({
 describe("loadDelphiConfig global fallback", () => {
   it("falls back to the global config when the project has none", async () => {
     await withTempDirs((home, project) => {
-      writeFileSync(join(home, ".delphi-config.json"), globalStyle)
+      writeConfig(join(home, ".delphi-config.json"), globalStyle)
       const cfg = loadDelphiConfig(project, {}, join(home, ".delphi-config.json"))
       expect(cfg.seats.map((s) => s.model).sort()).toEqual(
         ["local-deepseek-v4-flash", "local-qwen3.8-27b", "local-qwen3.8-flash"].sort()
@@ -63,8 +72,8 @@ describe("loadDelphiConfig global fallback", () => {
 
   it("project config still wins over the global one", async () => {
     await withTempDirs((home, project) => {
-      writeFileSync(join(home, ".delphi-config.json"), globalStyle)
-      writeFileSync(
+      writeConfig(join(home, ".delphi-config.json"), globalStyle)
+      writeConfig(
         join(project, ".delphi-config.json"),
         projectConfig({
           architecture: { model: "proj-a" },
