@@ -18,6 +18,17 @@ vi.mock('fs/promises', () => ({
   readFile: vi.fn((path: string) => mockReadFile(path)),
 }));
 
+/** A strict layer entry with the standard flags. */
+function strictLayer(maxMockDensity: number) {
+  return {
+    mockPolicy: 'strict' as const,
+    requireRealForImplemented: true,
+    allowExternalMock: false,
+    requirePendingRemoval: true,
+    maxMockDensity,
+  };
+}
+
 const MOCK_DEFAULT_CONFIG = {
   version: 1 as const,
   layers: {
@@ -50,6 +61,13 @@ const MOCK_DEFAULT_CONFIG = {
 describe('loadMockPolicyConfig', () => {
   let loadMockPolicyConfig: typeof import('../config').loadMockPolicyConfig;
   let DEFAULT_CONFIG: typeof import('../config').DEFAULT_CONFIG;
+
+  /** Load the config module fresh after resetting the module registry. */
+  async function reloadConfig(): Promise<typeof import('../config').loadMockPolicyConfig> {
+    vi.resetModules();
+    const mod = await import('../config');
+    return mod.loadMockPolicyConfig;
+  }
 
   beforeEach(async () => {
     // Default: no config files exist
@@ -112,9 +130,7 @@ describe('loadMockPolicyConfig', () => {
         return Promise.reject(new Error('file not found'));
       };
 
-      vi.resetModules();
-      const mod = await import('../config');
-      loadMockPolicyConfig = mod.loadMockPolicyConfig;
+      loadMockPolicyConfig = await reloadConfig();
 
       const config = await loadMockPolicyConfig('/fake/project');
 
@@ -133,27 +149,9 @@ describe('loadMockPolicyConfig', () => {
       const fullConfig = {
         version: 1,
         layers: {
-          unit: {
-            mockPolicy: 'strict' as const,
-            requireRealForImplemented: true,
-            allowExternalMock: false,
-            requirePendingRemoval: true,
-            maxMockDensity: 80,
-          },
-          integration: {
-            mockPolicy: 'strict' as const,
-            requireRealForImplemented: true,
-            allowExternalMock: false,
-            requirePendingRemoval: true,
-            maxMockDensity: 20,
-          },
-          e2e: {
-            mockPolicy: 'strict' as const,
-            requireRealForImplemented: true,
-            allowExternalMock: false,
-            requirePendingRemoval: true,
-            maxMockDensity: 5,
-          },
+          unit: strictLayer(80),
+          integration: strictLayer(20),
+          e2e: strictLayer(5),
         },
         projectBoundary: ['src/**', '!src/external/**'],
         severity: 'error' as const,
@@ -167,9 +165,7 @@ describe('loadMockPolicyConfig', () => {
         return Promise.reject(new Error('file not found'));
       };
 
-      vi.resetModules();
-      const mod = await import('../config');
-      loadMockPolicyConfig = mod.loadMockPolicyConfig;
+      loadMockPolicyConfig = await reloadConfig();
 
       const config = await loadMockPolicyConfig('/fake/project');
 
@@ -200,9 +196,7 @@ projectBoundary:
         return Promise.reject(new Error('file not found'));
       };
 
-      vi.resetModules();
-      const mod = await import('../config');
-      loadMockPolicyConfig = mod.loadMockPolicyConfig;
+      loadMockPolicyConfig = await reloadConfig();
 
       const config = await loadMockPolicyConfig('/fake/project');
 
@@ -225,9 +219,7 @@ projectBoundary:
         return Promise.reject(new Error('file not found'));
       };
 
-      vi.resetModules();
-      const mod = await import('../config');
-      loadMockPolicyConfig = mod.loadMockPolicyConfig;
+      loadMockPolicyConfig = await reloadConfig();
 
       const config = await loadMockPolicyConfig('/fake/project');
 
@@ -242,9 +234,7 @@ projectBoundary:
       mockReadFile = () =>
         Promise.resolve(JSON.stringify({ version: 999 }));
 
-      vi.resetModules();
-      const mod = await import('../config');
-      loadMockPolicyConfig = mod.loadMockPolicyConfig;
+      loadMockPolicyConfig = await reloadConfig();
 
       await expect(loadMockPolicyConfig('/fake/project')).rejects.toThrow();
     });
@@ -258,9 +248,7 @@ projectBoundary:
           }),
         );
 
-      vi.resetModules();
-      const mod = await import('../config');
-      loadMockPolicyConfig = mod.loadMockPolicyConfig;
+      loadMockPolicyConfig = await reloadConfig();
 
       await expect(loadMockPolicyConfig('/fake/project')).rejects.toThrow();
     });
@@ -270,9 +258,7 @@ projectBoundary:
       mockReadFile = () =>
         Promise.resolve(JSON.stringify({ projectBoundary: [] }));
 
-      vi.resetModules();
-      const mod = await import('../config');
-      loadMockPolicyConfig = mod.loadMockPolicyConfig;
+      loadMockPolicyConfig = await reloadConfig();
 
       await expect(loadMockPolicyConfig('/fake/project')).rejects.toThrow();
     });
@@ -282,9 +268,7 @@ projectBoundary:
       mockReadFile = () =>
         Promise.resolve(JSON.stringify({ severity: 'critical' }));
 
-      vi.resetModules();
-      const mod = await import('../config');
-      loadMockPolicyConfig = mod.loadMockPolicyConfig;
+      loadMockPolicyConfig = await reloadConfig();
 
       await expect(loadMockPolicyConfig('/fake/project')).rejects.toThrow();
     });

@@ -80,6 +80,18 @@ describe('upgrade.js --apply execSync path', () => {
     return ee;
   }
 
+  /** Run `fn` while capturing console.log output. */
+  async function captureOutput(fn) {
+    const out = [];
+    const origLog = console.log;
+    console.log = (...a) => { out.push(a.join(' ')); };
+    try {
+      return { code: await fn(), out };
+    } finally {
+      console.log = origLog;
+    }
+  }
+
   function spawnErr(err) {
     const ee = new EventEmitter();
     process.nextTick(() => ee.emit('error', err));
@@ -164,17 +176,10 @@ describe('upgrade.js --apply execSync path', () => {
   // ── default mode (no --apply/--preview) outdated path ──
   it('default mode: shows upgrade msg when outdated', async () => {
     await withMockedEnv('99.99.99', vi.fn(() => spawnEE(0)), async (m) => {
-      const out = [];
-      const origLog = console.log;
-      console.log = (...a) => { out.push(a.join(' ')); };
-      try {
-        const code = await m.upgrade([]);
-        expect(code).toBe(0);
-        const joined = out.join(' ');
-        expect(joined).toContain('newer version') || expect(joined).toContain('v99.99.99');
-      } finally {
-        console.log = origLog;
-      }
+      const { code, out } = await captureOutput(() => m.upgrade([]));
+      expect(code).toBe(0);
+      const joined = out.join(' ');
+      expect(joined).toContain('newer version') || expect(joined).toContain('v99.99.99');
     });
   }, 10000);
 
@@ -211,63 +216,39 @@ describe('upgrade.js --apply execSync path', () => {
   // ── Coverage gap: L71-72 — --apply with null local, not outdated ──
   // getLocalVersion() returns null (fs.readFileSync throws), remote matches
   it('--apply mode: null local, not outdated (L71-72)', async () => {
-    const out = [];
-    const origLog = console.log;
-    console.log = (...a) => { out.push(a.join(' ')); };
-    try {
-      const code = await withMockedEnvNoLocal('0.8.12', vi.fn(() => spawnEE(0)), async (m) => m.upgrade(['--apply']));
-      expect(code).toBe(0);
-      expect(out.join(' ')).toBe('xp-gate is up to date.');
-    } finally {
-      console.log = origLog;
-    }
+    const { code, out } = await captureOutput(() =>
+      withMockedEnvNoLocal('0.8.12', vi.fn(() => spawnEE(0)), async (m) => m.upgrade(['--apply'])));
+    expect(code).toBe(0);
+    expect(out.join(' ')).toBe('xp-gate is up to date.');
   }, 10000);
 
   // ── Coverage gap: L107-108 — default mode with null local, not outdated ──
   it('default mode: null local, not outdated (L107-108)', async () => {
-    const out = [];
-    const origLog = console.log;
-    console.log = (...a) => { out.push(a.join(' ')); };
-    try {
-      const code = await withMockedEnvNoLocal('0.8.12', vi.fn(() => spawnEE(0)), async (m) => m.upgrade([]));
-      expect(code).toBe(0);
-      expect(out.join(' ')).toBe('xp-gate is up to date.');
-    } finally {
-      console.log = origLog;
-    }
+    const { code, out } = await captureOutput(() =>
+      withMockedEnvNoLocal('0.8.12', vi.fn(() => spawnEE(0)), async (m) => m.upgrade([])));
+    expect(code).toBe(0);
+    expect(out.join(' ')).toBe('xp-gate is up to date.');
   }, 10000);
 
   // ── AC-002-01: default mode human-readable output (isolated, no real network) ──
   it('AC-002-01: displays human-readable output (exit 0)', async () => {
-    const out = [];
-    const origLog = console.log;
-    console.log = (...a) => { out.push(a.join(' ')); };
-    try {
-      const code = await withMockedEnv('99.99.99', vi.fn(() => spawnEE(0)), async (m) => m.upgrade([]));
-      expect(code).toBe(0);
-      expect(out.length + (out.join(' ').length > 0 ? 1 : 0)).toBeGreaterThan(0);
-    } finally {
-      console.log = origLog;
-    }
+    const { code, out } = await captureOutput(() =>
+      withMockedEnv('99.99.99', vi.fn(() => spawnEE(0)), async (m) => m.upgrade([])));
+    expect(code).toBe(0);
+    expect(out.length + (out.join(' ').length > 0 ? 1 : 0)).toBeGreaterThan(0);
   }, 10000);
 
   // ── AC-002-02: --preview mode JSON output (isolated, no real network) ──
   it('AC-002-02: outputs single-line JSON with version info', async () => {
-    const out = [];
-    const origLog = console.log;
-    console.log = (...a) => { out.push(a.join(' ')); };
-    try {
-      const code = await withMockedEnv('1.0.0', vi.fn(() => spawnEE(0)), async (m) => m.upgrade(['--preview']));
-      expect(code).toBe(0);
-      expect(out.length).toBe(1);
-      const parsed = JSON.parse(out[0]);
-      expect(parsed).toHaveProperty('local');
-      expect(parsed).toHaveProperty('remote');
-      expect(parsed).toHaveProperty('outdated');
-      expect(parsed).toHaveProperty('lagDays');
-      expect(parsed).toHaveProperty('releaseUrl');
-    } finally {
-      console.log = origLog;
-    }
+    const { code, out } = await captureOutput(() =>
+      withMockedEnv('1.0.0', vi.fn(() => spawnEE(0)), async (m) => m.upgrade(['--preview'])));
+    expect(code).toBe(0);
+    expect(out.length).toBe(1);
+    const parsed = JSON.parse(out[0]);
+    expect(parsed).toHaveProperty('local');
+    expect(parsed).toHaveProperty('remote');
+    expect(parsed).toHaveProperty('outdated');
+    expect(parsed).toHaveProperty('lagDays');
+    expect(parsed).toHaveProperty('releaseUrl');
   }, 10000);
 });

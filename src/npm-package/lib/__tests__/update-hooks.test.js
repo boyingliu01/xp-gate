@@ -14,6 +14,7 @@ describe('updateHooks', () => {
   let originalHome;
   let logSpy;
   let warnSpy;
+  let pendingRestore;
 
   beforeEach(() => {
     originalHome = process.env.HOME;
@@ -27,12 +28,46 @@ describe('updateHooks', () => {
   });
 
   afterEach(() => {
+    if (pendingRestore) {
+      pendingRestore();
+      pendingRestore = undefined;
+    }
     process.env.HOME = originalHome;
     fs.rmSync(tmpHome, { recursive: true, force: true });
     fs.rmSync(tmpProject, { recursive: true, force: true });
     fs.rmSync(tmpPackage, { recursive: true, force: true });
     vi.restoreAllMocks();
   });
+
+  /**
+   * Prepare the project fixture: package source, a .git/hooks dir, cwd spy, and
+   * the loaded module with getPackageRoot pointed at tmpPackage.
+   */
+  function setupHooksModule() {
+    createPackageSource();
+    const hooksDest = path.join(tmpProject, '.git', 'hooks');
+    try {
+      fs.mkdirSync(hooksDest, { recursive: true });
+    } catch (err) {
+      throw new Error(`cannot create hooks dir ${hooksDest}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
+    vi.spyOn(process, 'cwd').mockReturnValue(tmpProject);
+    const mod = getModule();
+    const origGetPackageRoot = mod.getPackageRoot;
+    mod.getPackageRoot = () => tmpPackage;
+    const restorePackageRoot = () => {
+      mod.getPackageRoot = origGetPackageRoot;
+      pendingRestore = undefined;
+    };
+    pendingRestore = restorePackageRoot;
+    return { mod, hooksDest, restorePackageRoot };
+  }
+
+  /** Create the fake package fixture and load the module under test. */
+  function setupModule() {
+    createPackageSource();
+    return getModule();
+  }
 
   /** Helper: create a fake package structure under tmpPackage */
   function createPackageSource(overrides = {}) {
@@ -75,8 +110,7 @@ describe('updateHooks', () => {
 
   describe('copyHooks', () => {
     it('copies pre-commit and pre-push to destination', () => {
-      createPackageSource();
-      const mod = getModule();
+      const mod = setupModule();
       const dest = path.join(tmpProject, 'hooks-dest');
       fs.mkdirSync(dest, { recursive: true });
 
@@ -87,8 +121,7 @@ describe('updateHooks', () => {
     });
 
     it('copies post-merge to destination (VERSION sync hook)', () => {
-      createPackageSource();
-      const mod = getModule();
+      const mod = setupModule();
       const dest = path.join(tmpProject, 'hooks-postmerge');
       fs.mkdirSync(dest, { recursive: true });
 
@@ -98,8 +131,7 @@ describe('updateHooks', () => {
     });
 
     it('creates destination directory if it does not exist', () => {
-      createPackageSource();
-      const mod = getModule();
+      const mod = setupModule();
       const dest = path.join(tmpProject, 'deep', 'nested', 'hooks');
 
       mod.copyHooks(tmpPackage, dest, false, true);
@@ -109,8 +141,7 @@ describe('updateHooks', () => {
     });
 
     it('sets executable permissions (0o755) on copied hooks', () => {
-      createPackageSource();
-      const mod = getModule();
+      const mod = setupModule();
       const dest = path.join(tmpProject, 'hooks-perm');
       fs.mkdirSync(dest, { recursive: true });
 
@@ -130,8 +161,7 @@ describe('updateHooks', () => {
 
   describe('copyAdapters', () => {
     it('copies adapter-common.sh and adapters/*.sh', () => {
-      createPackageSource();
-      const mod = getModule();
+      const mod = setupModule();
       const dest = path.join(tmpProject, 'adapters-dest');
       fs.mkdirSync(path.join(dest, 'adapters'), { recursive: true });
 
@@ -143,8 +173,7 @@ describe('updateHooks', () => {
     });
 
     it('creates adapters subdirectory if it does not exist', () => {
-      createPackageSource();
-      const mod = getModule();
+      const mod = setupModule();
       const dest = path.join(tmpProject, 'adapters-new');
 
       mod.copyAdapters(tmpPackage, dest, false, true);
@@ -157,8 +186,7 @@ describe('updateHooks', () => {
 
   describe('copyGateScripts', () => {
     it('copies gate-*.sh scripts from package root', () => {
-      createPackageSource();
-      const mod = getModule();
+      const mod = setupModule();
       const dest = path.join(tmpProject, 'gates-dest');
       fs.mkdirSync(dest, { recursive: true });
 
@@ -221,8 +249,7 @@ describe('updateHooks', () => {
     });
 
     it('skips silently when sprint-gate.sh is absent from package root', () => {
-      createPackageSource();
-      const mod = getModule();
+      const mod = setupModule();
       const hooksDest = path.join(tmpProject, 'hooks-no-sprint');
       fs.mkdirSync(hooksDest, { recursive: true });
 
@@ -236,8 +263,7 @@ describe('updateHooks', () => {
 
   describe('copyModules', () => {
     it('copies quality gate module directories to the modules destination', () => {
-      createPackageSource();
-      const mod = getModule();
+      const mod = setupModule();
       const modulesDest = path.join(tmpProject, 'modules-dest');
       fs.mkdirSync(modulesDest, { recursive: true });
 
@@ -248,8 +274,7 @@ describe('updateHooks', () => {
     });
 
     it('skips modules absent from the package root', () => {
-      createPackageSource();
-      const mod = getModule();
+      const mod = setupModule();
       const modulesDest = path.join(tmpProject, 'modules-dest-skip');
       fs.mkdirSync(modulesDest, { recursive: true });
       fs.rmSync(path.join(tmpPackage, 'mutation'), { recursive: true, force: true });
@@ -261,8 +286,7 @@ describe('updateHooks', () => {
     });
 
     it('does not write files in dry-run mode', () => {
-      createPackageSource();
-      const mod = getModule();
+      const mod = setupModule();
       const modulesDest = path.join(tmpProject, 'modules-dest-dry');
       fs.mkdirSync(modulesDest, { recursive: true });
 
@@ -288,8 +312,7 @@ describe('updateHooks', () => {
     });
 
     it('returns true and logs in dry-run mode for existing source', () => {
-      createPackageSource();
-      const mod = getModule();
+      const mod = setupModule();
       const src = path.join(tmpPackage, 'hooks', 'pre-commit');
       const dest = path.join(tmpProject, 'dry-dest', 'pre-commit');
       fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -308,8 +331,7 @@ describe('updateHooks', () => {
     });
 
     it('uses atomic write (temp file + rename)', () => {
-      createPackageSource();
-      const mod = getModule();
+      const mod = setupModule();
       const src = path.join(tmpPackage, 'hooks', 'pre-commit');
       const dest = path.join(tmpProject, 'atomic-dest', 'pre-commit');
       fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -321,8 +343,7 @@ describe('updateHooks', () => {
     });
 
     it('creates .bak backup when backup enabled and dest exists', () => {
-      createPackageSource();
-      const mod = getModule();
+      const mod = setupModule();
       const src = path.join(tmpPackage, 'hooks', 'pre-commit');
       const destDir = path.join(tmpProject, 'bak-dest');
       fs.mkdirSync(destDir, { recursive: true });
@@ -336,8 +357,7 @@ describe('updateHooks', () => {
     });
 
     it('skips backup when noBackup is true', () => {
-      createPackageSource();
-      const mod = getModule();
+      const mod = setupModule();
       const src = path.join(tmpPackage, 'hooks', 'pre-commit');
       const destDir = path.join(tmpProject, 'nobak-dest');
       fs.mkdirSync(destDir, { recursive: true });
@@ -354,8 +374,7 @@ describe('updateHooks', () => {
 
   describe('detectLocalModifications', () => {
     it('detects modified hook files', () => {
-      createPackageSource();
-      const mod = getModule();
+      const mod = setupModule();
       const hooksDest = path.join(tmpProject, 'hooks-det');
       const adaptersDest = path.join(tmpProject, 'adapters-det');
       fs.mkdirSync(hooksDest, { recursive: true });
@@ -370,8 +389,7 @@ describe('updateHooks', () => {
     });
 
     it('detects modified adapter files', () => {
-      createPackageSource();
-      const mod = getModule();
+      const mod = setupModule();
       const hooksDest = path.join(tmpProject, 'hooks-det2');
       const adaptersDest = path.join(tmpProject, 'adapters-det2');
       fs.mkdirSync(hooksDest, { recursive: true });
@@ -384,8 +402,7 @@ describe('updateHooks', () => {
     });
 
     it('detects modified adapter sub-files', () => {
-      createPackageSource();
-      const mod = getModule();
+      const mod = setupModule();
       const hooksDest = path.join(tmpProject, 'hooks-det3');
       const adaptersDest = path.join(tmpProject, 'adapters-det3');
       fs.mkdirSync(hooksDest, { recursive: true });
@@ -398,8 +415,7 @@ describe('updateHooks', () => {
     });
 
     it('detects modified gate scripts', () => {
-      createPackageSource();
-      const mod = getModule();
+      const mod = setupModule();
       const hooksDest = path.join(tmpProject, 'hooks-det4');
       const adaptersDest = path.join(tmpProject, 'adapters-det4');
       fs.mkdirSync(hooksDest, { recursive: true });
@@ -412,8 +428,7 @@ describe('updateHooks', () => {
     });
 
     it('returns empty array when files match source', () => {
-      createPackageSource();
-      const mod = getModule();
+      const mod = setupModule();
       const hooksDest = path.join(tmpProject, 'hooks-match');
       const adaptersDest = path.join(tmpProject, 'adapters-match');
       fs.mkdirSync(hooksDest, { recursive: true });
@@ -428,8 +443,7 @@ describe('updateHooks', () => {
     });
 
     it('returns empty array when no dest files exist', () => {
-      createPackageSource();
-      const mod = getModule();
+      const mod = setupModule();
       const hooksDest = path.join(tmpProject, 'hooks-empty');
       const adaptersDest = path.join(tmpProject, 'adapters-empty');
       fs.mkdirSync(hooksDest, { recursive: true });
@@ -474,13 +488,7 @@ describe('updateHooks', () => {
 
   describe('updateHooks', () => {
     it('returns 0 on success with force flag', () => {
-      createPackageSource();
-      const gitDir = path.join(tmpProject, '.git');
-      fs.mkdirSync(path.join(gitDir, 'hooks'), { recursive: true });
-      vi.spyOn(process, 'cwd').mockReturnValue(tmpProject);
-      const mod = getModule();
-      const origGetPackageRoot = mod.getPackageRoot;
-      mod.getPackageRoot = () => tmpPackage;
+      const { mod, restorePackageRoot } = setupHooksModule();
 
       const result = mod.updateHooks({
         global: false,
@@ -491,16 +499,11 @@ describe('updateHooks', () => {
       });
       expect(result).toBe(0);
 
-      mod.getPackageRoot = origGetPackageRoot;
+      restorePackageRoot();
     });
 
     it('copies hooks/lib/now-ms.sh during a normal update', () => {
-      createPackageSource();
-      const hooksDest = path.join(tmpProject, '.git', 'hooks');
-      fs.mkdirSync(hooksDest, { recursive: true });
-      vi.spyOn(process, 'cwd').mockReturnValue(tmpProject);
-      const mod = getModule();
-      mod.getPackageRoot = () => tmpPackage;
+      const { mod, hooksDest } = setupHooksModule();
 
       const result = mod.updateHooks({
         global: false,
@@ -515,12 +518,7 @@ describe('updateHooks', () => {
     });
 
     it('does not write hooks/lib/now-ms.sh during a dry run', () => {
-      createPackageSource();
-      const hooksDest = path.join(tmpProject, '.git', 'hooks');
-      fs.mkdirSync(hooksDest, { recursive: true });
-      vi.spyOn(process, 'cwd').mockReturnValue(tmpProject);
-      const mod = getModule();
-      mod.getPackageRoot = () => tmpPackage;
+      const { mod, hooksDest } = setupHooksModule();
 
       const result = mod.updateHooks({
         global: false,
@@ -536,15 +534,8 @@ describe('updateHooks', () => {
     });
 
     it('returns 1 when local modifications detected and no --force', () => {
-      createPackageSource();
-      const hooksDest = path.join(tmpProject, '.git', 'hooks');
-      fs.mkdirSync(hooksDest, { recursive: true });
+      const { mod, hooksDest, restorePackageRoot } = setupHooksModule();
       fs.writeFileSync(path.join(hooksDest, 'pre-commit'), '#!/bin/bash\necho "custom"');
-
-      vi.spyOn(process, 'cwd').mockReturnValue(tmpProject);
-      const mod = getModule();
-      const origGetPackageRoot = mod.getPackageRoot;
-      mod.getPackageRoot = () => tmpPackage;
 
       const result = mod.updateHooks({
         global: false,
@@ -556,19 +547,12 @@ describe('updateHooks', () => {
       expect(result).toBe(1);
       expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('locally modified'));
 
-      mod.getPackageRoot = origGetPackageRoot;
+      restorePackageRoot();
     });
 
     it('--force bypasses modification detection', () => {
-      createPackageSource();
-      const hooksDest = path.join(tmpProject, '.git', 'hooks');
-      fs.mkdirSync(hooksDest, { recursive: true });
+      const { mod, hooksDest, restorePackageRoot } = setupHooksModule();
       fs.writeFileSync(path.join(hooksDest, 'pre-commit'), '#!/bin/bash\necho "custom"');
-
-      vi.spyOn(process, 'cwd').mockReturnValue(tmpProject);
-      const mod = getModule();
-      const origGetPackageRoot = mod.getPackageRoot;
-      mod.getPackageRoot = () => tmpPackage;
 
       const result = mod.updateHooks({
         global: false,
@@ -582,17 +566,11 @@ describe('updateHooks', () => {
       // scope 'all' also re-deploys quality-gate modules (repairs existing installs)
       expect(fs.readFileSync(path.join(tmpProject, '.xp-gate', 'modules', 'build-integrity', 'index.ts'), 'utf8')).toContain('build-integrity');
 
-      mod.getPackageRoot = origGetPackageRoot;
+      restorePackageRoot();
     });
 
     it('--dry-run shows plan without writing files', () => {
-      createPackageSource();
-      const gitDir = path.join(tmpProject, '.git');
-      fs.mkdirSync(path.join(gitDir, 'hooks'), { recursive: true });
-      vi.spyOn(process, 'cwd').mockReturnValue(tmpProject);
-      const mod = getModule();
-      const origGetPackageRoot = mod.getPackageRoot;
-      mod.getPackageRoot = () => tmpPackage;
+      const { mod, restorePackageRoot } = setupHooksModule();
 
       const result = mod.updateHooks({
         global: false,
@@ -606,17 +584,11 @@ describe('updateHooks', () => {
       expect(logSpy).toHaveBeenCalledWith('  would update: pre-commit');
       expect(logSpy).toHaveBeenCalledWith('  would update: pre-push');
 
-      mod.getPackageRoot = origGetPackageRoot;
+      restorePackageRoot();
     });
 
     it('--scope hooks only copies hooks', () => {
-      createPackageSource();
-      const gitDir = path.join(tmpProject, '.git');
-      fs.mkdirSync(path.join(gitDir, 'hooks'), { recursive: true });
-      vi.spyOn(process, 'cwd').mockReturnValue(tmpProject);
-      const mod = getModule();
-      const origGetPackageRoot = mod.getPackageRoot;
-      mod.getPackageRoot = () => tmpPackage;
+      const { mod, restorePackageRoot } = setupHooksModule();
 
       mod.updateHooks({
         global: false,
@@ -629,17 +601,11 @@ describe('updateHooks', () => {
       expect(logSpy).toHaveBeenCalledWith('Updating hooks...');
       expect(logSpy).not.toHaveBeenCalledWith('Updating adapters...');
 
-      mod.getPackageRoot = origGetPackageRoot;
+      restorePackageRoot();
     });
 
     it('--scope adapters only copies adapters', () => {
-      createPackageSource();
-      const gitDir = path.join(tmpProject, '.git');
-      fs.mkdirSync(path.join(gitDir, 'hooks'), { recursive: true });
-      vi.spyOn(process, 'cwd').mockReturnValue(tmpProject);
-      const mod = getModule();
-      const origGetPackageRoot = mod.getPackageRoot;
-      mod.getPackageRoot = () => tmpPackage;
+      const { mod, restorePackageRoot } = setupHooksModule();
 
       mod.updateHooks({
         global: false,
@@ -652,17 +618,11 @@ describe('updateHooks', () => {
       expect(logSpy).toHaveBeenCalledWith('Updating adapters...');
       expect(logSpy).not.toHaveBeenCalledWith('Updating hooks...');
 
-      mod.getPackageRoot = origGetPackageRoot;
+      restorePackageRoot();
     });
 
     it('logs mode and destination info', () => {
-      createPackageSource();
-      const gitDir = path.join(tmpProject, '.git');
-      fs.mkdirSync(path.join(gitDir, 'hooks'), { recursive: true });
-      vi.spyOn(process, 'cwd').mockReturnValue(tmpProject);
-      const mod = getModule();
-      const origGetPackageRoot = mod.getPackageRoot;
-      mod.getPackageRoot = () => tmpPackage;
+      const { mod, restorePackageRoot } = setupHooksModule();
 
       mod.updateHooks({
         global: false,
@@ -676,14 +636,11 @@ describe('updateHooks', () => {
       expect(logSpy).toHaveBeenCalledWith('====================');
       expect(logSpy).toHaveBeenCalledWith('Mode: Local');
 
-      mod.getPackageRoot = origGetPackageRoot;
+      restorePackageRoot();
     });
 
     it('logs global mode correctly', () => {
-      createPackageSource();
-      const mod = getModule();
-      const origGetPackageRoot = mod.getPackageRoot;
-      mod.getPackageRoot = () => tmpPackage;
+      const { mod, restorePackageRoot } = setupHooksModule();
 
       mod.updateHooks({
         global: true,
@@ -695,19 +652,12 @@ describe('updateHooks', () => {
 
       expect(logSpy).toHaveBeenCalledWith('Mode: Global');
 
-      mod.getPackageRoot = origGetPackageRoot;
+      restorePackageRoot();
     });
 
     it('creates backup files in default mode', () => {
-      createPackageSource();
-      const hooksDest = path.join(tmpProject, '.git', 'hooks');
-      fs.mkdirSync(hooksDest, { recursive: true });
+      const { mod, hooksDest, restorePackageRoot } = setupHooksModule();
       fs.writeFileSync(path.join(hooksDest, 'pre-commit'), '#!/bin/bash\necho "old"');
-
-      vi.spyOn(process, 'cwd').mockReturnValue(tmpProject);
-      const mod = getModule();
-      const origGetPackageRoot = mod.getPackageRoot;
-      mod.getPackageRoot = () => tmpPackage;
 
       mod.updateHooks({
         global: false,
@@ -720,7 +670,7 @@ describe('updateHooks', () => {
       expect(fs.existsSync(path.join(hooksDest, 'pre-commit.bak'))).toBe(true);
       expect(fs.readFileSync(path.join(hooksDest, 'pre-commit.bak'), 'utf8')).toContain('old');
 
-      mod.getPackageRoot = origGetPackageRoot;
+      restorePackageRoot();
     });
   });
 
