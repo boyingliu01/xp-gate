@@ -8,6 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { ensureDir, writeText, removeTree } = require('./helpers/fs-fixture.js');
 
 describe('detect-deps', () => {
   let tmpHome;
@@ -24,7 +25,7 @@ describe('detect-deps', () => {
 
   afterEach(() => {
     process.env.HOME = originalHome;
-    fs.rmSync(tmpHome, { recursive: true, force: true });
+    removeTree(tmpHome);
     vi.restoreAllMocks();
   });
 
@@ -32,24 +33,24 @@ describe('detect-deps', () => {
     const dir = baseDir
       ? path.join(baseDir, skillName)
       : path.join(tmpHome, '.config', 'opencode', 'skills', skillName);
-    fs.mkdirSync(dir, { recursive: true });
+    ensureDir(dir);
     if (contents.packageJson) {
-      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify(contents.packageJson));
+      writeText(path.join(dir, 'package.json'), JSON.stringify(contents.packageJson));
     }
     if (contents.skillMd) {
-      fs.writeFileSync(path.join(dir, 'SKILL.md'), contents.skillMd);
+      writeText(path.join(dir, 'SKILL.md'), contents.skillMd);
     }
     return dir;
   }
 
   function makeOpencodeDir(skillName, contents = {}) {
     const dir = path.join(tmpHome, '.config', 'opencode', skillName);
-    fs.mkdirSync(dir, { recursive: true });
+    ensureDir(dir);
     if (contents.packageJson) {
-      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify(contents.packageJson));
+      writeText(path.join(dir, 'package.json'), JSON.stringify(contents.packageJson));
     }
     if (contents.skillMd) {
-      fs.writeFileSync(path.join(dir, 'SKILL.md'), contents.skillMd);
+      writeText(path.join(dir, 'SKILL.md'), contents.skillMd);
     }
     return dir;
   }
@@ -144,9 +145,8 @@ describe('detect-deps', () => {
 
   it('handles malformed package.json gracefully (falls through to SKILL.md or null)', async () => {
     const supDir = path.join(tmpHome, '.config', 'opencode', 'skills', 'superpowers');
-    fs.mkdirSync(supDir, { recursive: true });
-    fs.writeFileSync(path.join(supDir, 'package.json'), '{invalid json');
-    fs.writeFileSync(path.join(supDir, 'SKILL.md'), 'version: "2.0.0"\n');
+    writeText(path.join(supDir, 'package.json'), '{invalid json');
+    writeText(path.join(supDir, 'SKILL.md'), 'version: "2.0.0"\n');
     makeSkillDir('gstack', { packageJson: { version: '1.0.0' } });
     const { checkDeps } = require('../detect-deps');
     const result = await checkDeps();
@@ -154,8 +154,8 @@ describe('detect-deps', () => {
   });
 
   it('returns null version when neither package.json nor SKILL.md exist (skips version check)', async () => {
-    fs.mkdirSync(path.join(tmpHome, '.config', 'opencode', 'skills', 'superpowers'), { recursive: true });
-    fs.mkdirSync(path.join(tmpHome, '.config', 'opencode', 'skills', 'gstack'), { recursive: true });
+    ensureDir(path.join(tmpHome, '.config', 'opencode', 'skills', 'superpowers'));
+    ensureDir(path.join(tmpHome, '.config', 'opencode', 'skills', 'gstack'));
     const { checkDeps } = require('../detect-deps');
     const result = await checkDeps();
     expect(result.ok).toBe(true);
@@ -217,7 +217,7 @@ describe('detect-deps', () => {
     });
 
     it('qoder: returns missing when qoder skills dir is empty', async () => {
-      fs.mkdirSync(path.join(tmpHome, '.qoder', 'skills'), { recursive: true });
+      ensureDir(path.join(tmpHome, '.qoder', 'skills'));
       const { checkDeps } = require('../detect-deps');
       const result = await checkDeps('qoder');
       expect(result.ok).toBe(false);
@@ -234,7 +234,7 @@ describe('detect-deps', () => {
     });
 
     it('claude-code: returns missing when claude skills dir is empty', async () => {
-      fs.mkdirSync(path.join(tmpHome, '.claude', 'skills'), { recursive: true });
+      ensureDir(path.join(tmpHome, '.claude', 'skills'));
       const { checkDeps } = require('../detect-deps');
       const result = await checkDeps('claude-code');
       expect(result.ok).toBe(false);
@@ -264,13 +264,13 @@ describe('detect-deps', () => {
 
   describe('detectPlatform', () => {
     it('returns "qoder" when ~/.qoder/skills/ exists', () => {
-      fs.mkdirSync(path.join(tmpHome, '.qoder', 'skills'), { recursive: true });
+      ensureDir(path.join(tmpHome, '.qoder', 'skills'));
       const { detectPlatform } = require('../detect-deps');
       expect(detectPlatform()).toBe('qoder');
     });
 
     it('returns "claude-code" when ~/.claude/skills/ exists', () => {
-      fs.mkdirSync(path.join(tmpHome, '.claude', 'skills'), { recursive: true });
+      ensureDir(path.join(tmpHome, '.claude', 'skills'));
       const { detectPlatform } = require('../detect-deps');
       expect(detectPlatform()).toBe('claude-code');
     });
@@ -281,8 +281,8 @@ describe('detect-deps', () => {
     });
 
     it('prefers qoder over claude-code when both exist', () => {
-      fs.mkdirSync(path.join(tmpHome, '.qoder', 'skills'), { recursive: true });
-      fs.mkdirSync(path.join(tmpHome, '.claude', 'skills'), { recursive: true });
+      ensureDir(path.join(tmpHome, '.qoder', 'skills'));
+      ensureDir(path.join(tmpHome, '.claude', 'skills'));
       const { detectPlatform } = require('../detect-deps');
       expect(detectPlatform()).toBe('qoder');
     });
@@ -292,13 +292,13 @@ describe('detect-deps', () => {
     // deploys zero Delphi agents. Any ~/.qoder content must count as qoder. ──
 
     it('returns "qoder" when only ~/.qoder exists (brand-new install, no skills dir)', () => {
-      fs.mkdirSync(path.join(tmpHome, '.qoder'), { recursive: true });
+      ensureDir(path.join(tmpHome, '.qoder'));
       const { detectPlatform } = require('../detect-deps');
       expect(detectPlatform()).toBe('qoder');
     });
 
     it('returns "qoder" when only ~/.qoder/agents exists (no skills dir)', () => {
-      fs.mkdirSync(path.join(tmpHome, '.qoder', 'agents'), { recursive: true });
+      ensureDir(path.join(tmpHome, '.qoder', 'agents'));
       const { detectPlatform } = require('../detect-deps');
       expect(detectPlatform()).toBe('qoder');
     });
@@ -361,8 +361,7 @@ describe('detect-deps', () => {
       const { autoInstallDeps } = require('../detect-deps');
       vi.spyOn(require('child_process'), 'spawnSync').mockImplementation((cmd, args) => {
         const destPath = args[args.length - 1];
-        fs.mkdirSync(destPath, { recursive: true });
-        fs.writeFileSync(path.join(destPath, 'package.json'), JSON.stringify({ version: '2.0.0' }));
+        writeText(path.join(destPath, 'package.json'), JSON.stringify({ version: '2.0.0' }));
         return { status: 0, stdout: Buffer.from(''), stderr: Buffer.from('') };
       });
 
@@ -408,8 +407,7 @@ describe('detect-deps', () => {
       const { autoInstallDeps } = require('../detect-deps');
       const spy = vi.spyOn(require('child_process'), 'spawnSync').mockImplementation((cmd, args) => {
         const destPath = args[args.length - 1];
-        fs.mkdirSync(destPath, { recursive: true });
-        fs.writeFileSync(path.join(destPath, 'package.json'), JSON.stringify({ version: '2.0.0' }));
+        writeText(path.join(destPath, 'package.json'), JSON.stringify({ version: '2.0.0' }));
         return { status: 0, stdout: Buffer.from(''), stderr: Buffer.from('') };
       });
 
@@ -485,32 +483,32 @@ describe('detect-deps', () => {
     });
 
     it('detects typescript from tsconfig.json', () => {
-      fs.writeFileSync(path.join(tmpHome, 'tsconfig.json'), '{}');
+      writeText(path.join(tmpHome, 'tsconfig.json'), '{}');
       const { detectProjectLang } = require('../detect-deps');
       expect(detectProjectLang(tmpHome)).toContain('typescript');
     });
 
     it('detects python from pyproject.toml', () => {
-      fs.writeFileSync(path.join(tmpHome, 'pyproject.toml'), '[project]\n');
+      writeText(path.join(tmpHome, 'pyproject.toml'), '[project]\n');
       const { detectProjectLang } = require('../detect-deps');
       expect(detectProjectLang(tmpHome)).toContain('python');
     });
 
     it('detects go from go.mod', () => {
-      fs.writeFileSync(path.join(tmpHome, 'go.mod'), 'module example.com/m\n');
+      writeText(path.join(tmpHome, 'go.mod'), 'module example.com/m\n');
       const { detectProjectLang } = require('../detect-deps');
       expect(detectProjectLang(tmpHome)).toContain('go');
     });
 
     it('detects java from pom.xml', () => {
-      fs.writeFileSync(path.join(tmpHome, 'pom.xml'), '<project></project>');
+      writeText(path.join(tmpHome, 'pom.xml'), '<project></project>');
       const { detectProjectLang } = require('../detect-deps');
       expect(detectProjectLang(tmpHome)).toContain('java');
     });
 
     it('detects multiple languages in monorepo', () => {
-      fs.writeFileSync(path.join(tmpHome, 'package.json'), JSON.stringify({ devDependencies: { typescript: '^5.0.0' } }));
-      fs.writeFileSync(path.join(tmpHome, 'go.mod'), 'module example.com/m\n');
+      writeText(path.join(tmpHome, 'package.json'), JSON.stringify({ devDependencies: { typescript: '^5.0.0' } }));
+      writeText(path.join(tmpHome, 'go.mod'), 'module example.com/m\n');
       const { detectProjectLang } = require('../detect-deps');
       const langs = detectProjectLang(tmpHome);
       expect(langs).toContain('typescript');

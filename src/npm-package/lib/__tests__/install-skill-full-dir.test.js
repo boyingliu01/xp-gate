@@ -8,12 +8,13 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { readText, writeText, listDir, removeTree } = require('./helpers/fs-fixture.js');
 
 const BUNDLED_SKILLS = path.join(__dirname, '..', '..', 'skills');
 
 function listFiles(dir, prefix = '') {
   const out = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+  for (const entry of listDir(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
     if (entry.isDirectory()) out.push(...listFiles(path.join(dir, entry.name), rel));
     else out.push(rel);
@@ -40,15 +41,14 @@ describe('install-skill full skill directory (#416)', () => {
     // Dependency gate: superpowers + gstack must look installed.
     for (const name of ['superpowers', 'gstack']) {
       const dir = path.join(tmpHome, '.config', 'opencode', 'skills', name);
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ version: '2.0.0' }));
+      writeText(path.join(dir, 'package.json'), JSON.stringify({ version: '2.0.0' }));
     }
   });
 
   afterEach(() => {
     process.env.HOME = originalHome;
     vi.restoreAllMocks();
-    fs.rmSync(tmpHome, { recursive: true, force: true });
+    removeTree(tmpHome);
   });
 
   it('installs every file the bundled skill ships, not only SKILL.md', async () => {
@@ -75,23 +75,18 @@ describe('install-skill full skill directory (#416)', () => {
     expect(result).toBe(0);
     expect(getSpy).not.toHaveBeenCalled();
     const installed = path.join(tmpHome, '.config', 'opencode', 'skills', 'delphi-review');
-    expect(fs.readFileSync(path.join(installed, 'SKILL.md'), 'utf8'))
-      .toBe(fs.readFileSync(path.join(BUNDLED_SKILLS, 'delphi-review', 'SKILL.md'), 'utf8'));
+    expect(readText(path.join(installed, 'SKILL.md')))
+      .toBe(readText(path.join(BUNDLED_SKILLS, 'delphi-review', 'SKILL.md')));
   });
 
   it('replaces a stale installed directory with the complete bundled one on update', async () => {
     const installed = path.join(tmpHome, '.config', 'opencode', 'skills', 'ralph-loop');
-    fs.mkdirSync(installed, { recursive: true });
-    fs.writeFileSync(path.join(installed, 'SKILL.md'), '# old');
-    fs.writeFileSync(path.join(installed, 'obsolete-reference.md'), '# deleted upstream');
+    writeText(path.join(installed, 'SKILL.md'), '# old');
+    writeText(path.join(installed, 'obsolete-reference.md'), '# deleted upstream');
 
     const { updateSkill } = require('../update-skill');
     const configDir = path.join(tmpHome, '.config', 'xp-gate');
-    fs.mkdirSync(configDir, { recursive: true });
-    fs.writeFileSync(
-      path.join(configDir, 'xp-gate.json'),
-      JSON.stringify({ installedSkills: { 'ralph-loop': { version: '0.0.1' } } })
-    );
+    writeText(path.join(configDir, 'xp-gate.json'), JSON.stringify({ installedSkills: { 'ralph-loop': { version: '0.0.1' } } }));
 
     const result = await updateSkill('ralph-loop', {});
     expect(result).toBe(0);
@@ -109,23 +104,16 @@ describe('install-skill full skill directory (#416)', () => {
     // both are updated -- "untouched" is no longer the expected end state.
     for (const name of ['superpowers', 'gstack']) {
       const dir = path.join(tmpHome, '.qoder', 'skills', name);
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ version: '2.0.0' }));
+      writeText(path.join(dir, 'package.json'), JSON.stringify({ version: '2.0.0' }));
     }
     const qoderSkills = path.join(tmpHome, '.qoder', 'skills', 'ralph-loop');
-    fs.mkdirSync(qoderSkills, { recursive: true });
-    fs.writeFileSync(path.join(qoderSkills, 'SKILL.md'), '# old qoder copy');
-    fs.writeFileSync(path.join(qoderSkills, 'obsolete.md'), 'stale');
+    writeText(path.join(qoderSkills, 'SKILL.md'), '# old qoder copy');
+    writeText(path.join(qoderSkills, 'obsolete.md'), 'stale');
     const opencodeSkills = path.join(tmpHome, '.config', 'opencode', 'skills', 'ralph-loop');
-    fs.mkdirSync(opencodeSkills, { recursive: true });
-    fs.writeFileSync(path.join(opencodeSkills, 'SKILL.md'), 'untouched');
+    writeText(path.join(opencodeSkills, 'SKILL.md'), 'untouched');
 
     const configDir = path.join(tmpHome, '.config', 'xp-gate');
-    fs.mkdirSync(configDir, { recursive: true });
-    fs.writeFileSync(
-      path.join(configDir, 'xp-gate.json'),
-      JSON.stringify({ installedSkills: { 'ralph-loop': { version: '0.0.1' } } })
-    );
+    writeText(path.join(configDir, 'xp-gate.json'), JSON.stringify({ installedSkills: { 'ralph-loop': { version: '0.0.1' } } }));
 
     const { updateSkill } = require('../update-skill');
     expect(await updateSkill('ralph-loop', {})).toBe(0);
@@ -145,25 +133,18 @@ describe('install-skill full skill directory (#416)', () => {
     // Qoder keeps the dep gate green AND is the platform detectPlatform() picks.
     for (const name of ['superpowers', 'gstack']) {
       const dir = path.join(tmpHome, '.qoder', 'skills', name);
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ version: '2.0.0' }));
+      writeText(path.join(dir, 'package.json'), JSON.stringify({ version: '2.0.0' }));
     }
     const qoderSkills = path.join(tmpHome, '.qoder', 'skills', 'ralph-loop');
-    fs.mkdirSync(qoderSkills, { recursive: true });
-    fs.writeFileSync(path.join(qoderSkills, 'SKILL.md'), '# old qoder copy');
+    writeText(path.join(qoderSkills, 'SKILL.md'), '# old qoder copy');
 
     // DSH is a live second deployment that detectPlatform() never returns.
     const dshSkills = path.join(tmpHome, '.dsh', 'skills', 'ralph-loop');
-    fs.mkdirSync(dshSkills, { recursive: true });
-    fs.writeFileSync(path.join(dshSkills, 'SKILL.md'), '# old dsh copy');
-    fs.writeFileSync(path.join(dshSkills, 'obsolete.md'), 'stale');
+    writeText(path.join(dshSkills, 'SKILL.md'), '# old dsh copy');
+    writeText(path.join(dshSkills, 'obsolete.md'), 'stale');
 
     const configDir = path.join(tmpHome, '.config', 'xp-gate');
-    fs.mkdirSync(configDir, { recursive: true });
-    fs.writeFileSync(
-      path.join(configDir, 'xp-gate.json'),
-      JSON.stringify({ installedSkills: { 'ralph-loop': { version: '0.0.1' } } })
-    );
+    writeText(path.join(configDir, 'xp-gate.json'), JSON.stringify({ installedSkills: { 'ralph-loop': { version: '0.0.1' } } }));
 
     const { updateSkill } = require('../update-skill');
     expect(await updateSkill('ralph-loop', {})).toBe(0);
@@ -178,17 +159,12 @@ describe('install-skill full skill directory (#416)', () => {
     // skill the installed package does not carry was destroyed first and the
     // update failed afterwards — data loss with nothing to show for it.
     const installed = path.join(tmpHome, '.config', 'opencode', 'skills', 'removed-in-this-version');
-    fs.mkdirSync(installed, { recursive: true });
-    fs.writeFileSync(path.join(installed, 'SKILL.md'), '# user copy');
+    writeText(path.join(installed, 'SKILL.md'), '# user copy');
     const configDir = path.join(tmpHome, '.config', 'xp-gate');
-    fs.mkdirSync(configDir, { recursive: true });
-    fs.writeFileSync(
-      path.join(configDir, 'xp-gate.json'),
-      JSON.stringify({ installedSkills: { 'removed-in-this-version': { version: '0.0.1' } } })
-    );
+    writeText(path.join(configDir, 'xp-gate.json'), JSON.stringify({ installedSkills: { 'removed-in-this-version': { version: '0.0.1' } } }));
 
     const { updateSkill } = require('../update-skill');
     expect(await updateSkill('removed-in-this-version', {})).toBe(1);
-    expect(fs.readFileSync(path.join(installed, 'SKILL.md'), 'utf8')).toBe('# user copy');
+    expect(readText(path.join(installed, 'SKILL.md'))).toBe('# user copy');
   });
 });

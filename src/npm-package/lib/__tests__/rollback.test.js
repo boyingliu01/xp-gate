@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { ensureDir, readText, writeText, removeFile, removeTree } = require('./helpers/fs-fixture.js');
 
 describe('rollback', () => {
   let tmpHome;
@@ -22,7 +23,7 @@ describe('rollback', () => {
 
   afterEach(() => {
     process.env.HOME = originalHome;
-    fs.rmSync(tmpHome, { recursive: true, force: true });
+    removeTree(tmpHome);
     vi.restoreAllMocks();
   });
 
@@ -43,9 +44,8 @@ describe('rollback', () => {
 
     it('copies dir contents (files) into backup when targetDir exists', async () => {
       const target = path.join(skillsDir(), 'my-skill');
-      fs.mkdirSync(target, { recursive: true });
-      fs.writeFileSync(path.join(target, 'SKILL.md'), 'content-a');
-      fs.writeFileSync(path.join(target, 'README.md'), 'content-b');
+      writeText(path.join(target, 'SKILL.md'), 'content-a');
+      writeText(path.join(target, 'README.md'), 'content-b');
 
       const { createBackup } = require('../rollback');
       const backupPath = await createBackup('install-1', 'my-skill');
@@ -53,23 +53,22 @@ describe('rollback', () => {
       expect(backupPath).toBe(path.join(backupRoot(), 'install-1'));
       expect(fs.existsSync(path.join(backupPath, 'SKILL.md'))).toBe(true);
       expect(fs.existsSync(path.join(backupPath, 'README.md'))).toBe(true);
-      expect(fs.readFileSync(path.join(backupPath, 'SKILL.md'), 'utf8')).toBe('content-a');
+      expect(readText(path.join(backupPath, 'SKILL.md'))).toBe('content-a');
     });
 
     it('copies nested directories recursively', async () => {
       const target = path.join(skillsDir(), 'nested-skill');
-      fs.mkdirSync(path.join(target, 'subdir', 'deeper'), { recursive: true });
-      fs.writeFileSync(path.join(target, 'top.txt'), 'top');
-      fs.writeFileSync(path.join(target, 'subdir', 'mid.txt'), 'mid');
-      fs.writeFileSync(path.join(target, 'subdir', 'deeper', 'bottom.txt'), 'bottom');
+      writeText(path.join(target, 'top.txt'), 'top');
+      writeText(path.join(target, 'subdir', 'mid.txt'), 'mid');
+      writeText(path.join(target, 'subdir', 'deeper', 'bottom.txt'), 'bottom');
 
       const { createBackup } = require('../rollback');
       const backupPath = await createBackup('install-2', 'nested-skill');
 
-      expect(fs.readFileSync(path.join(backupPath, 'top.txt'), 'utf8')).toBe('top');
-      expect(fs.readFileSync(path.join(backupPath, 'subdir', 'mid.txt'), 'utf8')).toBe('mid');
+      expect(readText(path.join(backupPath, 'top.txt'))).toBe('top');
+      expect(readText(path.join(backupPath, 'subdir', 'mid.txt'))).toBe('mid');
       expect(
-        fs.readFileSync(path.join(backupPath, 'subdir', 'deeper', 'bottom.txt'), 'utf8')
+        readText(path.join(backupPath, 'subdir', 'deeper', 'bottom.txt'))
       ).toBe('bottom');
     });
   });
@@ -85,18 +84,17 @@ describe('rollback', () => {
       // Setup: create backup with one skill entry
       const backupDir = path.join(backupRoot(), 'install-3');
       const backupEntry = path.join(backupDir, 'restored-skill');
-      fs.mkdirSync(backupEntry, { recursive: true });
-      fs.writeFileSync(path.join(backupEntry, 'SKILL.md'), 'restored content');
+      writeText(path.join(backupEntry, 'SKILL.md'), 'restored content');
 
       // Ensure skills dir exists (parent of dest must exist for renameSync)
-      fs.mkdirSync(skillsDir(), { recursive: true });
+      ensureDir(skillsDir());
 
       const { rollback } = require('../rollback');
       await rollback('install-3');
 
       const dest = path.join(skillsDir(), 'restored-skill');
       expect(fs.existsSync(dest)).toBe(true);
-      expect(fs.readFileSync(path.join(dest, 'SKILL.md'), 'utf8')).toBe('restored content');
+      expect(readText(path.join(dest, 'SKILL.md'))).toBe('restored content');
       // Backup dir removed after rollback
       expect(fs.existsSync(backupDir)).toBe(false);
       expect(logSpy).toHaveBeenCalledWith('Rolling back...');
@@ -106,14 +104,12 @@ describe('rollback', () => {
     it('removes existing dest before restoring from backup', async () => {
       // Pre-existing skill (newer version) that should be overwritten by rollback
       const dest = path.join(skillsDir(), 'overwrite-skill');
-      fs.mkdirSync(dest, { recursive: true });
-      fs.writeFileSync(path.join(dest, 'NEW.md'), 'new content');
+      writeText(path.join(dest, 'NEW.md'), 'new content');
 
       // Backup with old version
       const backupDir = path.join(backupRoot(), 'install-4');
       const backupEntry = path.join(backupDir, 'overwrite-skill');
-      fs.mkdirSync(backupEntry, { recursive: true });
-      fs.writeFileSync(path.join(backupEntry, 'OLD.md'), 'old content');
+      writeText(path.join(backupEntry, 'OLD.md'), 'old content');
 
       const { rollback } = require('../rollback');
       await rollback('install-4');
@@ -121,17 +117,16 @@ describe('rollback', () => {
       // NEW.md should be gone, OLD.md restored
       expect(fs.existsSync(path.join(dest, 'NEW.md'))).toBe(false);
       expect(fs.existsSync(path.join(dest, 'OLD.md'))).toBe(true);
-      expect(fs.readFileSync(path.join(dest, 'OLD.md'), 'utf8')).toBe('old content');
+      expect(readText(path.join(dest, 'OLD.md'))).toBe('old content');
     });
 
     it('handles multiple skill entries in single backup', async () => {
       const backupDir = path.join(backupRoot(), 'install-5');
-      fs.mkdirSync(path.join(backupDir, 'skill-a'), { recursive: true });
-      fs.mkdirSync(path.join(backupDir, 'skill-b'), { recursive: true });
-      fs.writeFileSync(path.join(backupDir, 'skill-a', 'a.md'), 'A');
-      fs.writeFileSync(path.join(backupDir, 'skill-b', 'b.md'), 'B');
+      ensureDir(path.join(backupDir, 'skill-a'));
+      writeText(path.join(backupDir, 'skill-a', 'a.md'), 'A');
+      writeText(path.join(backupDir, 'skill-b', 'b.md'), 'B');
 
-      fs.mkdirSync(skillsDir(), { recursive: true });
+      ensureDir(skillsDir());
 
       const { rollback } = require('../rollback');
       await rollback('install-5');
@@ -144,8 +139,7 @@ describe('rollback', () => {
   describe('cleanupBackup', () => {
     it('removes backup dir when it exists', async () => {
       const backupDir = path.join(backupRoot(), 'install-6');
-      fs.mkdirSync(backupDir, { recursive: true });
-      fs.writeFileSync(path.join(backupDir, 'stale.txt'), 'stale');
+      writeText(path.join(backupDir, 'stale.txt'), 'stale');
 
       const { cleanupBackup } = require('../rollback');
       cleanupBackup('install-6');
@@ -163,8 +157,7 @@ describe('rollback', () => {
   describe('round trip: createBackup + rollback', () => {
     it('createBackup writes entries that rollback restores as top-level skills', async () => {
       const target = path.join(skillsDir(), 'roundtrip-skill');
-      fs.mkdirSync(target, { recursive: true });
-      fs.writeFileSync(path.join(target, 'v1.txt'), 'version 1');
+      writeText(path.join(target, 'v1.txt'), 'version 1');
 
       const { createBackup, rollback } = require('../rollback');
       await createBackup('rt-install', 'roundtrip-skill');
@@ -172,12 +165,12 @@ describe('rollback', () => {
       const backupDir = path.join(backupRoot(), 'rt-install');
       expect(fs.existsSync(path.join(backupDir, 'v1.txt'))).toBe(true);
 
-      fs.unlinkSync(path.join(target, 'v1.txt'));
+      removeFile(path.join(target, 'v1.txt'));
 
       await rollback('rt-install');
 
       expect(fs.existsSync(path.join(skillsDir(), 'v1.txt'))).toBe(true);
-      expect(fs.readFileSync(path.join(skillsDir(), 'v1.txt'), 'utf8')).toBe('version 1');
+      expect(readText(path.join(skillsDir(), 'v1.txt'))).toBe('version 1');
     });
   });
 });

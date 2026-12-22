@@ -37,6 +37,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { ensureDir, readText, writeText, listDir, removeFile, removeTree } = require('./helpers/fs-fixture.js');
 
 /** Build a throwaway HOME so the plan is computed against a controlled tree. */
 function makeHome() {
@@ -66,14 +67,13 @@ function freshRequire(relPath) {
 function seedGlobalInstall() {
   const configDir = path.join(process.env.HOME, '.config', 'xp-gate');
   for (const rel of ['hooks', 'adapters', 'modules/principles', 'node_modules/js-yaml']) {
-    fs.mkdirSync(path.join(configDir, rel), { recursive: true });
-    fs.writeFileSync(path.join(configDir, rel, 'index.js'), 'module.exports = {};\n');
+    writeText(path.join(configDir, rel, 'index.js'), 'module.exports = {};\n');
   }
   for (const file of ['package.json', 'package-lock.json', 'xp-gate.json']) {
-    fs.writeFileSync(path.join(configDir, file), '{}\n');
+    writeText(path.join(configDir, file), '{}\n');
   }
   // User data: must survive, and must be reported.
-  fs.writeFileSync(path.join(configDir, '.delphi-config.json'), '{}\n');
+  writeText(path.join(configDir, '.delphi-config.json'), '{}\n');
 }
 
 /**
@@ -88,26 +88,16 @@ function seedGlobalInstall() {
  */
 function seedRealisticLayout(configDir) {
   for (const rel of ['hooks', 'adapters', 'modules/principles', 'node_modules/js-yaml']) {
-    fs.mkdirSync(path.join(configDir, rel), { recursive: true });
-    fs.writeFileSync(path.join(configDir, rel, 'index.js'), 'module.exports = {};\n');
+    writeText(path.join(configDir, rel, 'index.js'), 'module.exports = {};\n');
   }
-  fs.writeFileSync(
-    path.join(configDir, 'package.json'),
-    JSON.stringify({ dependencies: { 'js-yaml': '^5.2.2', zod: '^4.4.3' } }, null, 2)
-  );
-  fs.writeFileSync(
-    path.join(configDir, 'package-lock.json'),
-    JSON.stringify({ name: 'xp-gate-global', lockfileVersion: 3, packages: {} }, null, 2)
-  );
+  writeText(path.join(configDir, 'package.json'), JSON.stringify({ dependencies: { 'js-yaml': '^5.2.2', zod: '^4.4.3' } }, null, 2));
+  writeText(path.join(configDir, 'package-lock.json'), JSON.stringify({ name: 'xp-gate-global', lockfileVersion: 3, packages: {} }, null, 2));
   // `mode: 'global'` is what uninstall() reads to decide there is anything to
   // do; without it the run exits "No xp-gate installation found" and the test
   // would pass while touching nothing.
-  fs.writeFileSync(
-    path.join(configDir, 'xp-gate.json'),
-    JSON.stringify({ lastInit: new Date().toISOString(), mode: 'global', manifest: { files: {} } }, null, 2)
-  );
+  writeText(path.join(configDir, 'xp-gate.json'), JSON.stringify({ lastInit: new Date().toISOString(), mode: 'global', manifest: { files: {} } }, null, 2));
   // User data: must survive the uninstall, and must be reported as retained.
-  fs.writeFileSync(path.join(configDir, '.delphi-config.json'), '{ "active_profile": "default" }\n');
+  writeText(path.join(configDir, '.delphi-config.json'), '{ "active_profile": "default" }\n');
 }
 
 
@@ -126,7 +116,7 @@ describe('uninstall --global plans the whole installation, not just hooks (#663)
   afterEach(() => {
     process.env.HOME = savedEnv.HOME;
     process.env.USERPROFILE = savedEnv.USERPROFILE;
-    fs.rmSync(home, { recursive: true, force: true });
+    removeTree(home);
   });
 
   /**
@@ -185,8 +175,7 @@ describe('uninstall --global plans the whole installation, not just hooks (#663)
       [path.join(bundled, 'edited-skill'), 'bundled body\n'],
       [path.join(installedRoot, 'edited-skill'), 'bundled body\n// user edit\n'],
     ]) {
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, 'SKILL.md'), body);
+      writeText(path.join(dir, 'SKILL.md'), body);
     }
 
     const removals = planSkillRemovals(['clean-skill', 'edited-skill'], installedRoot, bundled);
@@ -233,7 +222,7 @@ describe('uninstall --global actually removes the residue (#714)', () => {
     process.argv = realArgv;
     process.env.HOME = savedEnv.HOME;
     process.env.USERPROFILE = savedEnv.USERPROFILE;
-    fs.rmSync(home, { recursive: true, force: true });
+    removeTree(home);
   });
 
   function configDir() {
@@ -272,7 +261,7 @@ describe('uninstall --global actually removes the residue (#714)', () => {
     // called this file "not xp-gate's" while rewriting it. AC-717-04 pins that.
     const manifestFile = path.join(configDir(), 'xp-gate.json');
     expect(fs.existsSync(manifestFile)).toBe(true);
-    const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
+    const manifest = JSON.parse(readText(manifestFile));
     expect(manifest.mode).toBe('uninstalled');
   });
 
@@ -346,7 +335,7 @@ describe('uninstall hooks directory ownership (#714)', () => {
   afterEach(() => {
     process.env.HOME = savedEnv.HOME;
     process.env.USERPROFILE = savedEnv.USERPROFILE;
-    fs.rmSync(home, { recursive: true, force: true });
+    removeTree(home);
   });
 
   /**
@@ -357,10 +346,10 @@ describe('uninstall hooks directory ownership (#714)', () => {
   it('AC-717-05: post-commit is classified as xp-gate-owned, not foreign', () => {
     const { planHooksDirRemoval } = freshRequire('../uninstall');
     const hooksDir = path.join(process.env.HOME, '.config', 'xp-gate', 'hooks');
-    fs.mkdirSync(hooksDir, { recursive: true });
+    ensureDir(hooksDir);
     // copyHooks() installs exactly these; post-commit was the one it forgot.
     for (const f of ['pre-commit', 'pre-push', 'post-merge', 'post-commit', 'hook-module-resolution.sh']) {
-      fs.writeFileSync(path.join(hooksDir, f), '#!/bin/sh\n');
+      writeText(path.join(hooksDir, f), '#!/bin/sh\n');
     }
 
     const result = planHooksDirRemoval(hooksDir);
@@ -376,9 +365,8 @@ describe('uninstall hooks directory ownership (#714)', () => {
   it('AC-717-06: a third-party hook is still classified as foreign and kept', () => {
     const { planHooksDirRemoval } = freshRequire('../uninstall');
     const hooksDir = path.join(process.env.HOME, '.config', 'xp-gate', 'hooks');
-    fs.mkdirSync(hooksDir, { recursive: true });
-    fs.writeFileSync(path.join(hooksDir, 'pre-commit'), '#!/bin/sh\n');
-    fs.writeFileSync(path.join(hooksDir, 'post-checkout'), '#!/bin/sh\n# git-lfs\n');
+    writeText(path.join(hooksDir, 'pre-commit'), '#!/bin/sh\n');
+    writeText(path.join(hooksDir, 'post-checkout'), '#!/bin/sh\n# git-lfs\n');
 
     const result = planHooksDirRemoval(hooksDir);
     const foreignNames = (result.foreign || []).map((f) => f.name);
@@ -405,7 +393,7 @@ describe('uninstall --global does not grow the config directory (#724)', () => {
     process.argv = realArgv;
     process.env.HOME = savedEnv.HOME;
     process.env.USERPROFILE = savedEnv.USERPROFILE;
-    fs.rmSync(home, { recursive: true, force: true });
+    removeTree(home);
   });
 
   function configDir() {
@@ -424,7 +412,7 @@ describe('uninstall --global does not grow the config directory (#724)', () => {
   function countFiles(dir) {
     if (!fs.existsSync(dir)) return 0;
     let n = 0;
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    for (const entry of listDir(dir, { withFileTypes: true })) {
       const p = path.join(dir, entry.name);
       n += entry.isDirectory() ? countFiles(p) : 1;
     }
@@ -434,7 +422,7 @@ describe('uninstall --global does not grow the config directory (#724)', () => {
   function snapshotDirs() {
     const base = path.join(configDir(), '.uninstall-backup');
     if (!fs.existsSync(base)) return [];
-    return fs.readdirSync(base, { withFileTypes: true })
+    return listDir(base, { withFileTypes: true })
       .filter((e) => e.isDirectory() && e.name.startsWith('uninstall-'))
       .map((e) => e.name);
   }
