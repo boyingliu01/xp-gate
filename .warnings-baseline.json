@@ -13,7 +13,7 @@
   },
   "src/npm-package/lib/__tests__/doctor.test.js": {
     "lastAnalyzed": "2026-11-20T14:42:46.813Z",
-    "totalWarnings": 38
+    "totalWarnings": 6
   },
   "plugins/dsh/src/delphi-config-global-fallback.test.ts": {
     "totalWarnings": 1,
