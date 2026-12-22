@@ -19,6 +19,13 @@ function repoRoot() {
   return path.join(__dirname, '..', '..', '..', '..');
 }
 
+/** The default three-seat model arguments used by most tests. */
+const MODEL_ARGS = [
+  '--model', 'architecture=qwen-max',
+  '--model', 'technical=deepseek-v3.2',
+  '--model', 'feasibility=glm-5.2',
+];
+
 describe('delphi-setup (#414 REQ-4)', () => {
   let tmpDirs;
   let tmpHome;
@@ -46,11 +53,7 @@ describe('delphi-setup (#414 REQ-4)', () => {
 
   it('writes three agent files with the requested distinct bindings', async () => {
     const { delphiSetup } = require('../delphi-setup');
-    const code = await delphiSetup([
-      '--model', 'architecture=qwen-max',
-      '--model', 'technical=deepseek-v3.2',
-      '--model', 'feasibility=glm-5.2',
-    ]);
+    const code = await delphiSetup(MODEL_ARGS);
     expect(code).toBe(0);
     const { readQoderModelId } = require('../init');
     expect(readQoderModelId(path.join(agentsDir(), 'delphi-architecture.md'))).toBe('qwen-max');
@@ -60,11 +63,7 @@ describe('delphi-setup (#414 REQ-4)', () => {
 
   it('preserves the rest of the bundled template body when rebinding', async () => {
     const { delphiSetup } = require('../delphi-setup');
-    await delphiSetup([
-      '--model', 'architecture=qwen-max',
-      '--model', 'technical=deepseek-v3.2',
-      '--model', 'feasibility=glm-5.2',
-    ]);
+    await delphiSetup(MODEL_ARGS);
     const body = readText(path.join(agentsDir(), 'delphi-architecture.md'));
     const shippedBody = readText(path.join(repoRoot(), 'plugins', 'qoder', 'agents', 'delphi-architecture.md'));
     // The name line is template identity; only the binding may change.
@@ -76,11 +75,7 @@ describe('delphi-setup (#414 REQ-4)', () => {
   it('repairs a stale binding by overwriting it (this is the point of the command)', async () => {
     const { delphiSetup } = require('../delphi-setup');
     writeText(path.join(agentsDir(), 'delphi-architecture.md'), '---\nname: delphi-architecture\nmodel: "[Retired-Model](dead-model-id)"\n---\n# body\n');
-    const code = await delphiSetup([
-      '--model', 'architecture=qwen-max',
-      '--model', 'technical=deepseek-v3.2',
-      '--model', 'feasibility=glm-5.2',
-    ]);
+    const code = await delphiSetup(MODEL_ARGS);
     expect(code).toBe(0);
     const { readQoderModelId } = require('../init');
     expect(readQoderModelId(path.join(agentsDir(), 'delphi-architecture.md'))).toBe('qwen-max');
@@ -93,11 +88,7 @@ describe('delphi-setup (#414 REQ-4)', () => {
     ensureDir(agentsDir());
     const staleBody = '---\nname: delphi-architecture\nmodel: "[Retired-Model](dead-model-id)"\n---\n# body\n';
     writeText(path.join(agentsDir(), 'delphi-architecture.md'), staleBody);
-    const code = await delphiSetup([
-      '--model', 'architecture=qwen-max',
-      '--model', 'technical=deepseek-v3.2',
-      '--model', 'feasibility=glm-5.2',
-    ]);
+    const code = await delphiSetup(MODEL_ARGS);
     expect(code).toBe(0);
     // Some backup copy of the stale file must exist somewhere under the
     // sandbox HOME config dir; the exact timestamped dir is intentional.
@@ -122,11 +113,7 @@ describe('delphi-setup (#414 REQ-4)', () => {
   it('rebinds a template carrying a UTF-8 BOM', async () => {
     const { delphiSetup } = require('../delphi-setup');
     writeText(path.join(agentsDir(), 'delphi-architecture.md'), '\uFEFF---\nname: delphi-architecture\nmodel: "[Old](old-id)"\n---\n# body\n');
-    const code = await delphiSetup([
-      '--model', 'architecture=qwen-max',
-      '--model', 'technical=deepseek-v3.2',
-      '--model', 'feasibility=glm-5.2',
-    ]);
+    const code = await delphiSetup(MODEL_ARGS);
     expect(code).toBe(0);
     const { readQoderModelId } = require('../init');
     expect(readQoderModelId(path.join(agentsDir(), 'delphi-architecture.md'))).toBe('qwen-max');
@@ -165,11 +152,7 @@ describe('delphi-setup (#414 REQ-4)', () => {
     const { delphiSetup } = require('../delphi-setup');
     const logs = [];
     const logSpy = vi.spyOn(console, 'log').mockImplementation((...args) => logs.push(args.join(' ')));
-    await delphiSetup([
-      '--model', 'architecture=qwen-max',
-      '--model', 'technical=deepseek-v3.2',
-      '--model', 'feasibility=glm-5.2',
-    ]);
+    await delphiSetup(MODEL_ARGS);
     logSpy.mockRestore();
     const out = logs.join('\n');
     expect(out).toMatch(/重载|reload|新会话|restart/i);
@@ -179,12 +162,7 @@ describe('delphi-setup (#414 REQ-4)', () => {
     const { delphiSetup } = require('../delphi-setup');
     const projectDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'delphi-setup-proj-'));
     try {
-      const code = await delphiSetup([
-        '--local', '--project', projectDir,
-        '--model', 'architecture=qwen-max',
-        '--model', 'technical=deepseek-v3.2',
-        '--model', 'feasibility=glm-5.2',
-      ]);
+      const code = await delphiSetup(['--local', '--project', projectDir, ...MODEL_ARGS]);
       expect(code).toBe(0);
       const { readQoderModelId } = require('../init');
       expect(readQoderModelId(path.join(projectDir, '.qoder', 'agents', 'delphi-architecture.md'))).toBe('qwen-max');

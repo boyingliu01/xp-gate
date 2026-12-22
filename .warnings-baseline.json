@@ -59,19 +59,11 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
-  "src/npm-package/lib/__tests__/delphi-setup.test.js": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
   "src/npm-package/lib/__tests__/detect-deps-dsh-profile.test.js": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/npm-package/lib/__tests__/detect-deps.test.js": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "src/npm-package/lib/__tests__/doctor-helpers.test.js": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
@@ -128,10 +120,6 @@
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/uninstall-skill.test.js": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/lib/__tests__/uninstall.test.js": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },

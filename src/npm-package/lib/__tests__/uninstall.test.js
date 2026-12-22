@@ -45,6 +45,40 @@ describe('uninstall', () => {
     vi.restoreAllMocks();
   });
 
+  /** Rewrite the config manifest with the given file entries. */
+  function setManifest(files) {
+    const cfg = JSON.parse(readText(configFile()));
+    cfg.manifest = { version: 1, files };
+    writeText(configFile(), JSON.stringify(cfg, null, 2));
+  }
+
+  /** Assert git's global core.hooksPath was unset. */
+  function expectHooksPathUnset() {
+    expect(execSpy).toHaveBeenCalledWith(
+      expect.stringContaining('git config --global --unset core.hooksPath'),
+      expect.any(Object)
+    );
+  }
+
+  /** Mock exec, run uninstall() and assert it returned 0. */
+  async function runUninstallOk(args = []) {
+    mockExecSuccess();
+    const result = await runUninstall(args);
+    expect(result).toBe(0);
+    return result;
+  }
+
+  /** Load uninstall() fresh and run it with the given args. */
+  async function runUninstall(args) {
+    const { uninstall } = require('../uninstall');
+    return uninstall(args);
+  }
+
+  /** Assert the captured console.log output contains `needle`. */
+  function expectLog(needle) {
+    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining(needle));
+  }
+
   function configFile() {
     return path.join(tmpHome, '.config', 'xp-gate', 'xp-gate.json');
   }
@@ -206,10 +240,7 @@ describe('uninstall', () => {
 
   it('AC-01: uninstall in local mode removes hooks, adapters, template dir, and updates config', async () => {
     setupLocalInstall();
-    mockExecSuccess();
-    const { uninstall } = require('../uninstall');
-
-    const result = await uninstall([]);
+    const result = await runUninstallOk();
 
     expect(result).toBe(0);
 
@@ -233,10 +264,7 @@ describe('uninstall', () => {
 
   it('AC-01: uninstall in local mode removes the deployed post-merge hook', async () => {
     setupLocalInstall();
-    mockExecSuccess();
-    const { uninstall } = require('../uninstall');
-
-    const result = await uninstall([]);
+    const result = await runUninstallOk();
 
     expect(result).toBe(0);
     expect(fs.existsSync(path.join(projectHooksDir(), 'post-merge'))).toBe(false);
@@ -245,11 +273,7 @@ describe('uninstall', () => {
   it('AC-01: uninstall returns 0 even when no files exist (graceful)', async () => {
     ensureDir(path.dirname(configFile()));
     writeText(configFile(), JSON.stringify({ mode: 'local', lastInit: '2025-01-01' }, null, 2));
-    mockExecSuccess();
-    const { uninstall } = require('../uninstall');
-
-    const result = await uninstall([]);
-    expect(result).toBe(0);
+    const result = await runUninstallOk();
   });
 
   // === AC-02: global mode unset core.hooksPath ===
@@ -258,17 +282,13 @@ describe('uninstall', () => {
     setupGlobalInstall();
     const expectedHooksPath = globalHooksDir();
     mockExecGlobalHooksPath(expectedHooksPath);
-    const { uninstall } = require('../uninstall');
-
-    const result = await uninstall([]);
+    const result = await runUninstall([]);
+    expect(result).toBe(0);
 
     expect(result).toBe(0);
 
     // Verify unset was called
-    expect(execSpy).toHaveBeenCalledWith(
-      expect.stringContaining('git config --global --unset core.hooksPath'),
-      expect.any(Object)
-    );
+    expectHooksPathUnset();
 
     // Verify global hooks/adapters dirs removed
     expect(fs.existsSync(globalHooksDir())).toBe(false);
@@ -289,24 +309,17 @@ describe('uninstall', () => {
     setupGlobalInstall();
     const expectedHooksPath = globalHooksDir();
     mockExecGlobalHooksPath(expectedHooksPath.replace(/\\/g, '/'));
-    const { uninstall } = require('../uninstall');
-
-    const result = await uninstall([]);
+    const result = await runUninstall([]);
 
     expect(result).toBe(0);
-    expect(execSpy).toHaveBeenCalledWith(
-      expect.stringContaining('git config --global --unset core.hooksPath'),
-      expect.any(Object)
-    );
+    expectHooksPathUnset();
     expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('does not match'));
   });
 
   it('AC-02: uninstall in global mode skips unset when hooksPath does not match', async () => {
     setupGlobalInstall();
     mockExecGlobalHooksPath('/some/other/path');
-    const { uninstall } = require('../uninstall');
-
-    const result = await uninstall([]);
+    const result = await runUninstall([]);
 
     expect(result).toBe(0);
 
@@ -327,9 +340,7 @@ describe('uninstall', () => {
   it('AC-03: --dry-run does not remove any files', async () => {
     setupLocalInstall();
     mockExecSuccess();
-    const { uninstall } = require('../uninstall');
-
-    const result = await uninstall(['--dry-run']);
+    const result = await runUninstall(['--dry-run']);
 
     expect(result).toBe(0);
 
@@ -345,7 +356,7 @@ describe('uninstall', () => {
     expect(cfg.mode).toBe('local');
 
     // Should have printed plan
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('Dry-run'));
+    expectLog('Dry-run');
   });
 
   // === AC-04: non-xp-gate hooks preserved ===
@@ -355,9 +366,7 @@ describe('uninstall', () => {
     // Create a custom hook (must be after setup which creates xp-gate hooks)
     createCustomHook(projectHooksDir());
     mockExecSuccess();
-    const { uninstall } = require('../uninstall');
-
-    const result = await uninstall([]);
+    const result = await runUninstall([]);
 
     expect(result).toBe(0);
 
@@ -373,14 +382,10 @@ describe('uninstall', () => {
 
   it('AC-08: uninstall detects config file absence and exits cleanly', async () => {
     // No config file at all
-    const { uninstall } = require('../uninstall');
-
-    const result = await uninstall([]);
+    const result = await runUninstall([]);
 
     expect(result).toBe(0);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('xp-gate installation found')
-    );
+    expectLog('xp-gate installation found');
   });
 
   it('AC-08: uninstall continues despite individual file deletion errors', async () => {
@@ -389,9 +394,7 @@ describe('uninstall', () => {
 
     // Make one adapter file non-deletable by making it non-existent
     // uninstall should handle this gracefully (skip + warn)
-    const { uninstall } = require('../uninstall');
-
-    const result = await uninstall([]);
+    const result = await runUninstall([]);
     expect(result).toBe(0);
   });
 
@@ -414,9 +417,7 @@ describe('uninstall', () => {
     expect(result).toBe(0);
 
     // Should detect already uninstalled state
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('xp-gate installation found')
-    );
+    expectLog('xp-gate installation found');
   });
 
   // === AC-11: manifest sha256 vs signature fallback ===
@@ -424,33 +425,22 @@ describe('uninstall', () => {
   it('AC-11: uninstall uses manifest sha256 when available for verification', async () => {
     setupLocalInstall();
 
-    // Add manifest to config
-    const cfg = JSON.parse(readText(configFile()));
-
     // Calculate actual sha256 of the hooks file
     const hookPath = path.join(projectHooksDir(), 'pre-commit');
     const hookContent = readBytes(hookPath);
     const sha256 = crypto.createHash('sha256').update(hookContent).digest('hex');
 
-    cfg.manifest = {
-      version: 1,
-      files: {
-        '.git/hooks/pre-commit': { sha256, size: hookContent.length },
-        '.git/hooks/pre-push': {
-          sha256: crypto.createHash('sha256')
-            .update(readBytes(path.join(projectHooksDir(), 'pre-push')))
-            .digest('hex'),
-          size: readBytes(path.join(projectHooksDir(), 'pre-push')).length
-        }
+    setManifest({
+      '.git/hooks/pre-commit': { sha256, size: hookContent.length },
+      '.git/hooks/pre-push': {
+        sha256: crypto.createHash('sha256')
+          .update(readBytes(path.join(projectHooksDir(), 'pre-push')))
+          .digest('hex'),
+        size: readBytes(path.join(projectHooksDir(), 'pre-push')).length
       }
-    };
-    writeText(configFile(), JSON.stringify(cfg, null, 2));
+    });
 
-    mockExecSuccess();
-    const { uninstall } = require('../uninstall');
-
-    const result = await uninstall([]);
-    expect(result).toBe(0);
+    const result = await runUninstallOk();
 
     // Files should be removed (matched via sha256)
     expect(fs.existsSync(path.join(projectHooksDir(), 'pre-commit'))).toBe(false);
@@ -460,21 +450,12 @@ describe('uninstall', () => {
     setupLocalInstall();
 
     // Add manifest with WRONG sha256
-    const cfg = JSON.parse(readText(configFile()));
-    cfg.manifest = {
-      version: 1,
-      files: {
-        '.git/hooks/pre-commit': { sha256: 'deadbeef' + '0'.repeat(56), size: 999 },
-        '.git/hooks/pre-push': { sha256: 'deadbeef' + '0'.repeat(56), size: 999 }
-      }
-    };
-    writeText(configFile(), JSON.stringify(cfg, null, 2));
+    setManifest({
+      '.git/hooks/pre-commit': { sha256: 'deadbeef' + '0'.repeat(56), size: 999 },
+      '.git/hooks/pre-push': { sha256: 'deadbeef' + '0'.repeat(56), size: 999 }
+    });
 
-    mockExecSuccess();
-    const { uninstall } = require('../uninstall');
-
-    const result = await uninstall([]);
-    expect(result).toBe(0);
+    const result = await runUninstallOk();
 
     // Files should still be removed (fell back to signature detection)
     expect(fs.existsSync(path.join(projectHooksDir(), 'pre-commit'))).toBe(false);
@@ -484,19 +465,12 @@ describe('uninstall', () => {
   it('AC-11: manifest fallback to signature logs warning about sha256 mismatch', async () => {
     setupLocalInstall();
 
-    const cfg = JSON.parse(readText(configFile()));
-    cfg.manifest = {
-      version: 1,
-      files: {
-        '.git/hooks/pre-commit': { sha256: 'wrongsha256' + '0'.repeat(48), size: 999 }
-      }
-    };
-    writeText(configFile(), JSON.stringify(cfg, null, 2));
+    setManifest({
+      '.git/hooks/pre-commit': { sha256: 'wrongsha256' + '0'.repeat(48), size: 999 }
+    });
 
     mockExecSuccess();
-    const { uninstall } = require('../uninstall');
-
-    await uninstall([]);
+    await runUninstall([]);
 
     // Should warn about manifest sha256 mismatch and fallback
     expect(warnSpy).toHaveBeenCalledWith(
@@ -507,12 +481,9 @@ describe('uninstall', () => {
   // === Edge cases ===
 
   it('returns 0 when config does not exist', async () => {
-    const { uninstall } = require('../uninstall');
-    const result = await uninstall([]);
+    const result = await runUninstall([]);
     expect(result).toBe(0);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('xp-gate installation found')
-    );
+    expectLog('xp-gate installation found');
   });
 
   it('skips deletion when file signature does not match', async () => {
@@ -522,11 +493,7 @@ describe('uninstall', () => {
     writeText(path.join(projectHooksDir(), 'pre-commit'), '#!/bin/bash\necho "custom hook"\n');
     // But keep pre-push as xp-gate
 
-    mockExecSuccess();
-    const { uninstall } = require('../uninstall');
-
-    const result = await uninstall([]);
-    expect(result).toBe(0);
+    const result = await runUninstallOk();
 
     // Customized pre-commit should remain (no signature match)
     expect(fs.existsSync(path.join(projectHooksDir(), 'pre-commit'))).toBe(true);
@@ -537,9 +504,7 @@ describe('uninstall', () => {
   it('handles --force flag to skip confirmation', async () => {
     setupLocalInstall();
     mockExecSuccess();
-    const { uninstall } = require('../uninstall');
-
-    const result = await uninstall(['--force']);
+    const result = await runUninstall(['--force']);
     expect(result).toBe(0);
 
     expect(fs.existsSync(path.join(projectHooksDir(), 'pre-commit'))).toBe(false);
@@ -549,9 +514,7 @@ describe('uninstall', () => {
     // Set config to global but pass --local
     setupGlobalInstall();
     mockExecSuccess();
-    const { uninstall } = require('../uninstall');
-
-    const result = await uninstall(['--local']);
+    const result = await runUninstall(['--local']);
     expect(result).toBe(0);
 
     // Should have tried to look at project hooks (based on local mode)
@@ -563,9 +526,7 @@ describe('uninstall', () => {
   it('handles --global flag to override auto-detection', async () => {
     setupLocalInstall();
     mockExecGlobalHooksPath(globalHooksDir());
-    const { uninstall } = require('../uninstall');
-
-    const result = await uninstall(['--global']);
+    const result = await runUninstall(['--global']);
     expect(result).toBe(0);
 
     // Should have attempted global cleanup even though config says local
@@ -576,14 +537,12 @@ describe('uninstall', () => {
   it('prints plan summary before execution', async () => {
     setupLocalInstall();
     mockExecSuccess();
-    const { uninstall } = require('../uninstall');
-
-    await uninstall(['--dry-run']);
+    await runUninstall(['--dry-run']);
 
     // Should list what it would do
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('pre-commit'));
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('pre-push'));
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('adapter-common.sh'));
+    expectLog('pre-commit');
+    expectLog('pre-push');
+    expectLog('adapter-common.sh');
   });
 
   // === Execution loop: mixed item types plan ===
@@ -592,17 +551,13 @@ describe('uninstall', () => {
     setupGlobalInstall();
     const expectedHooksPath = globalHooksDir();
     mockExecGlobalHooksPath(expectedHooksPath);
-    const { uninstall } = require('../uninstall');
-
-    const result = await uninstall([]);
+    const result = await runUninstall([]);
+    expect(result).toBe(0);
 
     expect(result).toBe(0);
 
     // Gitconfig type unset core.hooksPath
-    expect(execSpy).toHaveBeenCalledWith(
-      expect.stringContaining('git config --global --unset core.hooksPath'),
-      expect.any(Object)
-    );
+    expectHooksPathUnset();
     // Dir items removed: global hooks, adapters, template
     expect(fs.existsSync(globalHooksDir())).toBe(false);
     expect(fs.existsSync(globalAdaptersDir())).toBe(false);
@@ -613,11 +568,7 @@ describe('uninstall', () => {
     setupLocalInstall();
     // Delete one file before uninstall
     removeFile(path.join(projectHooksDir(), 'pre-commit'));
-    mockExecSuccess();
-    const { uninstall } = require('../uninstall');
-
-    const result = await uninstall([]);
-    expect(result).toBe(0);
+    const result = await runUninstallOk();
     // Should not crash — remaining items still processed
     expect(fs.existsSync(path.join(projectHooksDir(), 'pre-push'))).toBe(false);
   });
@@ -625,9 +576,7 @@ describe('uninstall', () => {
   it('saves rollback snapshot before destructive operations', async () => {
     setupLocalInstall();
     mockExecSuccess();
-    const { uninstall } = require('../uninstall');
-
-    await uninstall([]);
+    await runUninstall([]);
 
     // After successful uninstall, backup should be cleaned up
     expect(fs.existsSync(backupDir())).toBe(false);
@@ -642,9 +591,7 @@ describe('uninstall', () => {
     writeText(path.join(xpGateDir, 'reports', 'pre-commit', 'test.json'), '{}');
 
     mockExecGlobalHooksPath(expectedHooksPath);
-    const { uninstall } = require('../uninstall');
-
-    const result = await uninstall(['--purge']);
+    const result = await runUninstall(['--purge']);
 
     expect(result).toBe(0);
     expect(fs.existsSync(xpGateDir)).toBe(false);
@@ -663,9 +610,7 @@ describe('uninstall', () => {
     writeText(path.join(globalXpGate, 'reports', 'pre-commit', 'test.json'), '{}');
 
     mockExecSuccess();
-    const { uninstall } = require('../uninstall');
-
-    const result = await uninstall(['--purge']);
+    const result = await runUninstall(['--purge']);
 
     expect(result).toBe(0);
     expect(fs.existsSync(projectXpGate)).toBe(false);
@@ -676,13 +621,11 @@ describe('uninstall', () => {
   it('--purge --dry-run prints purge plan without deleting', async () => {
     setupGlobalInstall();
     mockExecGlobalHooksPath(globalHooksDir());
-    const { uninstall } = require('../uninstall');
-
-    const result = await uninstall(['--purge', '--dry-run']);
+    const result = await runUninstall(['--purge', '--dry-run']);
 
     expect(result).toBe(0);
     expect(fs.existsSync(globalHooksDir())).toBe(true);
     expect(fs.existsSync(globalAdaptersDir())).toBe(true);
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('Purge'));
+    expectLog('Purge');
   });
 });
