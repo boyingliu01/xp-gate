@@ -29,6 +29,21 @@ import { runGate9 } from '../gate-9';
 const mockSpawnSync = vi.mocked(spawnSync);
 const mockExistsSync = vi.mocked(fs.existsSync);
 
+/** Queue the semgrep availability probe answer (command -v semgrep succeeded). */
+function mockSemgrepInstalled(): void {
+  mockSpawnSync.mockReturnValueOnce({
+    status: 0, stdout: '/usr/bin/semgrep\n', stderr: '', pid: 1, output: ['', '/usr/bin/semgrep\n', ''], signal: null,
+  } as any);
+}
+
+/** Queue a semgrep run answer with the given JSON payload or raw string. */
+function mockSemgrepRun(payload: unknown, status = 0): void {
+  const out = typeof payload === 'string' ? payload : JSON.stringify(payload);
+  mockSpawnSync.mockReturnValueOnce({
+    status, stdout: out, stderr: '', pid: 1, output: ['', out, ''], signal: null,
+  } as any);
+}
+
 describe('gate-9.ts', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -54,12 +69,8 @@ describe('gate-9.ts', () => {
   });
 
   it('PASSes when semgrep finds no vulnerabilities', () => {
-    mockSpawnSync.mockReturnValueOnce({
-      status: 0, stdout: '/usr/bin/semgrep\n', stderr: '', pid: 1, output: ['', '/usr/bin/semgrep\n', ''], signal: null,
-    } as any);
-    mockSpawnSync.mockReturnValueOnce({
-      status: 0, stdout: '{"results":[]}', stderr: '', pid: 1, output: ['', '{"results":[]}', ''], signal: null,
-    } as any);
+    mockSemgrepInstalled();
+    mockSemgrepRun('{"results":[]}');
 
     const result = runGate9({ changedFiles: ['src/app.ts'], projectLang: 'typescript' });
     expect(result.status).toBe('PASS');
@@ -67,9 +78,7 @@ describe('gate-9.ts', () => {
   });
 
   it('FAILs when semgrep finds CRITICAL/HIGH vulnerabilities', () => {
-    mockSpawnSync.mockReturnValueOnce({
-      status: 0, stdout: '/usr/bin/semgrep\n', stderr: '', pid: 1, output: ['', '/usr/bin/semgrep\n', ''], signal: null,
-    } as any);
+    mockSemgrepInstalled();
     const semgrepJson = JSON.stringify({
       results: [{
         check_id: 'javascript.sql-injection',
@@ -78,9 +87,7 @@ describe('gate-9.ts', () => {
         extra: { severity: 'CRITICAL', message: 'SQL injection via string concatenation' },
       }],
     });
-    mockSpawnSync.mockReturnValueOnce({
-      status: 1, stdout: semgrepJson, stderr: '', pid: 1, output: ['', semgrepJson, ''], signal: null,
-    } as any);
+    mockSemgrepRun(semgrepJson, 1);
 
     const result = runGate9({ changedFiles: ['src/db.ts'], projectLang: 'typescript' });
     expect(result.status).toBe('FAIL');
@@ -92,9 +99,7 @@ describe('gate-9.ts', () => {
   it('FAILs on an ERROR-severity finding even though semgrep exits 0 (#518 regression)', () => {
     // The #518 repro: semgrep does NOT exit nonzero for findings unless
     // --error is passed. The verdict must come from the JSON.
-    mockSpawnSync.mockReturnValueOnce({
-      status: 0, stdout: '/usr/bin/semgrep\n', stderr: '', pid: 1, output: ['', '/usr/bin/semgrep\n', ''], signal: null,
-    } as any);
+    mockSemgrepInstalled();
     const semgrepJson = JSON.stringify({
       results: [{
         check_id: 'python.lang.security.audit.subprocess-shell-true',
@@ -104,9 +109,7 @@ describe('gate-9.ts', () => {
       }],
       errors: [],
     });
-    mockSpawnSync.mockReturnValueOnce({
-      status: 0, stdout: semgrepJson, stderr: '', pid: 1, output: ['', semgrepJson, ''], signal: null,
-    } as any);
+    mockSemgrepRun(semgrepJson, 0);
 
     const result = runGate9({ changedFiles: ['src/vuln.py'], projectLang: 'python' });
     expect(result.status).toBe('FAIL');
@@ -115,9 +118,7 @@ describe('gate-9.ts', () => {
   });
 
   it('FAILs on an unrecognized severity tier (fail-closed, #518 R2)', () => {
-    mockSpawnSync.mockReturnValueOnce({
-      status: 0, stdout: '/usr/bin/semgrep\n', stderr: '', pid: 1, output: ['', '/usr/bin/semgrep\n', ''], signal: null,
-    } as any);
+    mockSemgrepInstalled();
     const semgrepJson = JSON.stringify({
       results: [{
         check_id: 'future.rule',
@@ -127,25 +128,19 @@ describe('gate-9.ts', () => {
       }],
       errors: [],
     });
-    mockSpawnSync.mockReturnValueOnce({
-      status: 0, stdout: semgrepJson, stderr: '', pid: 1, output: ['', semgrepJson, ''], signal: null,
-    } as any);
+    mockSemgrepRun(semgrepJson, 0);
 
     const result = runGate9({ changedFiles: ['src/z.py'], projectLang: 'python' });
     expect(result.status).toBe('FAIL');
   });
 
   it('SKIPs when semgrep exits 0 with zero results but nonzero scan errors (#518 R2)', () => {
-    mockSpawnSync.mockReturnValueOnce({
-      status: 0, stdout: '/usr/bin/semgrep\n', stderr: '', pid: 1, output: ['', '/usr/bin/semgrep\n', ''], signal: null,
-    } as any);
+    mockSemgrepInstalled();
     const semgrepJson = JSON.stringify({
       results: [],
       errors: [{ message: 'could not parse src/vuln.py' }],
     });
-    mockSpawnSync.mockReturnValueOnce({
-      status: 0, stdout: semgrepJson, stderr: '', pid: 1, output: ['', semgrepJson, ''], signal: null,
-    } as any);
+    mockSemgrepRun(semgrepJson, 0);
 
     const result = runGate9({ changedFiles: ['src/vuln.py'], projectLang: 'python' });
     expect(result.status).toBe('SKIP');
@@ -153,9 +148,7 @@ describe('gate-9.ts', () => {
   });
 
   it('PASSes when semgrep finds only MEDIUM/LOW vulnerabilities', () => {
-    mockSpawnSync.mockReturnValueOnce({
-      status: 0, stdout: '/usr/bin/semgrep\n', stderr: '', pid: 1, output: ['', '/usr/bin/semgrep\n', ''], signal: null,
-    } as any);
+    mockSemgrepInstalled();
     const semgrepJson = JSON.stringify({
       results: [{
         check_id: 'javascript.xss',
@@ -164,9 +157,7 @@ describe('gate-9.ts', () => {
         extra: { severity: 'MEDIUM', message: 'Potential XSS' },
       }],
     });
-    mockSpawnSync.mockReturnValueOnce({
-      status: 1, stdout: semgrepJson, stderr: '', pid: 1, output: ['', semgrepJson, ''], signal: null,
-    } as any);
+    mockSemgrepRun(semgrepJson, 1);
 
     const result = runGate9({ changedFiles: ['src/ui.ts'], projectLang: 'typescript' });
     expect(result.status).toBe('PASS');
@@ -174,9 +165,7 @@ describe('gate-9.ts', () => {
   });
 
   it('SKIPs on semgrep runtime error (exit code 2+)', () => {
-    mockSpawnSync.mockReturnValueOnce({
-      status: 0, stdout: '/usr/bin/semgrep\n', stderr: '', pid: 1, output: ['', '/usr/bin/semgrep\n', ''], signal: null,
-    } as any);
+    mockSemgrepInstalled();
     mockSpawnSync.mockReturnValueOnce({
       status: 3, stdout: '', stderr: 'config error', pid: 1, output: ['', '', 'config error'], signal: null,
     } as any);
@@ -206,9 +195,7 @@ describe('gate-9.ts', () => {
   });
 
   it('SKIPs (fail-closed) on malformed JSON instead of WARNing it through (#518)', () => {
-    mockSpawnSync.mockReturnValueOnce({
-      status: 0, stdout: '/usr/bin/semgrep\n', stderr: '', pid: 1, output: ['', '/usr/bin/semgrep\n', ''], signal: null,
-    } as any);
+    mockSemgrepInstalled();
     mockSpawnSync.mockReturnValueOnce({
       status: 1, stdout: 'not valid json', stderr: 'segfault detail', pid: 1, output: ['', 'not valid json', 'segfault detail'], signal: null,
     } as any);
@@ -232,9 +219,7 @@ describe('gate-9.ts', () => {
    * @covers AC-640-01
    */
   it('AC-640-01: passes --metrics=off so the gate does not pay for telemetry', () => {
-    mockSpawnSync.mockReturnValueOnce({
-      status: 0, stdout: '/usr/bin/semgrep\n', stderr: '', pid: 1, output: ['', '/usr/bin/semgrep\n', ''], signal: null,
-    } as any);
+    mockSemgrepInstalled();
     mockSpawnSync.mockReturnValueOnce({
       status: 0, stdout: '{"results":[],"errors":[]}', stderr: '', pid: 1, output: ['', '', ''], signal: null,
     } as any);
