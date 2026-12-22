@@ -692,7 +692,7 @@ function makeAllGateRunner(allGates, checkIdForGate, target) {
       // reads as "no changed files" — the SKIP this removes.
       const inv = gateRunnerLib().describeGateInvocation(gate.id);
       code = inv && inv.needsHookContext
-        ? runBashGate(gate.id, target, { scope: mode === 'full' ? 'all' : 'diff' })
+        ? await runBashGateWithVerdict(gate.id, target, mode === 'full' ? 'all' : 'diff')
         : await runGate(gate.id, target, { scope: mode === 'full' ? 'all' : 'diff' });
     } finally { restoreGateEnv(savedEnv); }
     const duration = Date.now() - t0;
@@ -751,6 +751,38 @@ async function runGateWithVerdict(gateId, target) {
       const fromStatus = verdictFromStatusFile(status);
       // SKIP/WARN/BLOCK from the status file override exit 0; PASS (0) falls
       // through to the process exit code, which remains authoritative.
+      if (fromStatus !== 0) return fromStatus;
+    }
+    return code;
+  } finally {
+    if (prev === undefined) delete process.env.XP_GATE_STATUS_FILE;
+    else process.env.XP_GATE_STATUS_FILE = prev;
+  }
+}
+
+/**
+ * #1127: bash gates (Gate 1 etc.) write GATE_<id>_STATUS but exit 0 on SKIP.
+ * The shell runner now mirrors that status to XP_GATE_STATUS_FILE; read it the
+ * same way runGateWithVerdict does for TS gates, so SKIP/NOT_RUN is never tallied
+ * as a clean pass in `check --all`.
+ */
+async function runBashGateWithVerdict(gateId, target, scope) {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const { runBashGate, GATE_NOT_RUN } = require('./gate-runner.js');
+  const statusFile = path.join(os.tmpdir(), `xp-gate-status-${process.pid}-bash-${gateId}.txt`);
+  const prev = process.env.XP_GATE_STATUS_FILE;
+  process.env.XP_GATE_STATUS_FILE = statusFile;
+  try {
+    const code = runBashGate(gateId, target, { scope });
+    let status;
+    try { status = fs.readFileSync(statusFile, 'utf8').trim(); } catch { /* none */ }
+    try { fs.unlinkSync(statusFile); } catch { /* gone */ }
+    if (status) {
+      const fromStatus = verdictFromStatusFile(status);
+      // SKIP/WARN/BLOCK from the body's status override exit 0; PASS falls
+      // through to the process exit code, which stays authoritative.
       if (fromStatus !== 0) return fromStatus;
     }
     return code;
@@ -965,6 +997,7 @@ module.exports = {
   printBriefSummary, normalizeGateExit, celebrateCleanRun,
   verdictLabel,
   runDefaultChecks,
+  runBashGateWithVerdict,
   // Re-exported from check-tally.js for backwards compatibility.
   formatGateTally, tallyGateCodes, tallyWithNotApplicable, verdictFromStatusFile,
 };

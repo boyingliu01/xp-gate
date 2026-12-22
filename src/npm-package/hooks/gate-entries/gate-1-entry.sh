@@ -239,10 +239,26 @@ else
               let total=0;for(const f of files){if(b[f])total+=b[f].totalWarnings||0}
               console.log(total);
             ")
-            CURRENT_WARNINGS=$(echo "$ESLINT_OUTPUT" | node -e "
-              const d=JSON.parse(require('fs').readFileSync(0,'utf8'));
-              console.log(d.reduce((s,f)=>s+(f.warningCount||0)+(f.errorCount||0),0));
-            ")
+            # #1127: npm warn noise on stdout poisons JSON.parse; strip it and
+            # fail closed when the remaining output is not valid JSON, so a
+            # crashed ESLint parse never falls through to a green verdict.
+            ESLINT_JSON=$(printf '%s\n' "$ESLINT_OUTPUT" | grep -vE '^npm (warn|notice|error)' || true)
+            # Capture status safely under `set -e`: a failing command substitution
+            # in a bare assignment aborts the host hook before the check below.
+            CURRENT_WARNINGS=""
+            ESLINT_PARSE_OK=1
+            CURRENT_WARNINGS=$(printf '%s' "$ESLINT_JSON" | node -e "
+              try {
+                const d=JSON.parse(require('fs').readFileSync(0,'utf8'));
+                if (!Array.isArray(d) || d.length === 0) throw new Error('empty or non-array lint result');
+                console.log(d.reduce((s,f)=>s+(f.warningCount||0)+(f.errorCount||0),0));
+              } catch (e) { console.error('eslint JSON parse failed: '+e.message); process.exit(2); }
+            ") || ESLINT_PARSE_OK=0
+            if [ "$ESLINT_PARSE_OK" -ne 1 ] || [ -z "$CURRENT_WARNINGS" ]; then
+              echo "❌ BLOCKED - ESLint output could not be parsed (lint result unknown, not a pass)"
+              GATE_1_STATUS="FAIL"
+              return 1
+            fi
             if [ "$CURRENT_WARNINGS" -gt "$BASELINE_WARNINGS" ]; then
               NEW_WARNINGS=$((CURRENT_WARNINGS - BASELINE_WARNINGS))
               echo "$ESLINT_OUTPUT" | head -30

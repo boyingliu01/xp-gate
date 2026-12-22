@@ -40,7 +40,10 @@ describe('REQ-CHECK-ALL-BASH-SCOPE runBashGate receives the scope', () => {
     const src = read(CHECK_JS);
     // The bash arm and the TS arm must resolve the same value. A call that omits
     // the third argument is exactly what produced the scope: diff SKIP.
-    expect(src).toMatch(/runBashGate\(gate\.id,\s*target,\s*\{\s*scope:/);
+    expect(src).toMatch(/runBashGate\(gateId,\s*target,\s*\{\s*scope\s*\}/);
+    // #1127: the --all call site wraps the bash gate in runBashGateWithVerdict
+    // (so a SKIP body exiting 0 is not tallied as PASS) and still passes scope.
+    expect(src).toMatch(/runBashGateWithVerdict\(gate\.id,\s*target,\s*mode === 'full'/);
     expect(src).toMatch(/runGate\(gate\.id,\s*target,\s*\{\s*scope:/);
   });
 

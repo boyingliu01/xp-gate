@@ -240,4 +240,15 @@ xp_gate_run_gate_entry() {
   # builder runs once for the whole run.
   xp_gate_context_prepare "$_root" >/dev/null 2>&1 || true
   "gate_${_id}_run"
+  local _rc=$?
+  # #1127: expose the body's own verdict to the CLI path. A gate that SKIPs
+  # writes "SKIP" into GATE_<id>_STATUS yet exits 0; without this, `check --all`
+  # reads exit 0 as PASS and reports "not checked" as "clean". The status file is
+  # the same contract TS gates use (gate-scope.ts), so one reader serves both.
+  if [ -n "${XP_GATE_STATUS_FILE:-}" ]; then
+    local _status_var="GATE_${_id}_STATUS"
+    local _status="${!_status_var:-}"
+    [ -n "$_status" ] && printf '%s' "$_status" > "$XP_GATE_STATUS_FILE"
+  fi
+  return $_rc
 }
