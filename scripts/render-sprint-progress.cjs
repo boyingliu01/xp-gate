@@ -21,13 +21,15 @@ const path = require('path');
 //   3 REVIEW + 4 FEEDBACK           → 4 VERIFY
 //   5 SHIP + 6 LAND                 → 5 SHIP
 //   7 USER ACCEPTANCE + 8 CLEANUP   → 6 CLOSE
+const PHASE_PREP = 1, PHASE_DESIGN = 2, PHASE_BUILD = 3, PHASE_VERIFY = 4, PHASE_SHIP = 5, PHASE_CLOSE = 6;
+
 const PHASES = [
-  { num: 1, name: 'PREP',   label: 'Phase 1/6' },
-  { num: 2, name: 'DESIGN', label: 'Phase 2/6' },
-  { num: 3, name: 'BUILD',  label: 'Phase 3/6' },
-  { num: 4, name: 'VERIFY', label: 'Phase 4/6' },
-  { num: 5, name: 'SHIP',   label: 'Phase 5/6' },
-  { num: 6, name: 'CLOSE',  label: 'Phase 6/6' },
+  { num: PHASE_PREP, name: 'PREP',   label: 'Phase 1/6' },
+  { num: PHASE_DESIGN, name: 'DESIGN', label: 'Phase 2/6' },
+  { num: PHASE_BUILD, name: 'BUILD',  label: 'Phase 3/6' },
+  { num: PHASE_VERIFY, name: 'VERIFY', label: 'Phase 4/6' },
+  { num: PHASE_SHIP, name: 'SHIP',   label: 'Phase 5/6' },
+  { num: PHASE_CLOSE, name: 'CLOSE',  label: 'Phase 6/6' },
 ];
 
 // ── Legacy phase number → new phase number mapping (backward compat) ────
@@ -38,11 +40,11 @@ const PHASES = [
 // Numbers 1-6 are ambiguous (could be old or new), so they are NOT mapped here.
 // For legacy 1-6, the phase_history entry's phase_name provides disambiguation.
 const LEGACY_PHASE_MAP = {
-  '-1': 1,         // ISOLATE → PREP
-  '-0.5': 1,      // AUTO-ESTIMATE → PREP
-  '0': 2,          // THINK → DESIGN
-  '7': 6,          // USER ACCEPTANCE → CLOSE
-  '8': 6,          // CLEANUP → CLOSE
+  '-1': PHASE_PREP,       // ISOLATE → PREP
+  '-0.5': PHASE_PREP,     // AUTO-ESTIMATE → PREP
+  '0': PHASE_DESIGN,      // THINK → DESIGN
+  '7': PHASE_CLOSE,       // USER ACCEPTANCE → CLOSE
+  '8': PHASE_CLOSE,       // CLEANUP → CLOSE
 };
 
 /**
@@ -105,28 +107,28 @@ const LEGACY_ONLY_NAMES = {
 
 // Legacy phase names → new phase numbers (for phase_name based disambiguation)
 const LEGACY_PHASE_NAMES = {
-  'ISOLATE': 1,
-  'AUTO-ESTIMATE': 1,
-  'THINK': 2,
-  'PLAN': 2,
-  'BUILD': 3,
-  'REVIEW': 4,
-  'USER ACCEPT': 6,
-  'USER ACCEPTANCE': 6,
-  'FEEDBACK': 4,
-  'SHIP': 5,
-  'LAND': 5,
-  'CLEANUP': 6,
+  'ISOLATE': PHASE_PREP,
+  'AUTO-ESTIMATE': PHASE_PREP,
+  'THINK': PHASE_DESIGN,
+  'PLAN': PHASE_DESIGN,
+  'BUILD': PHASE_BUILD,
+  'REVIEW': PHASE_VERIFY,
+  'USER ACCEPT': PHASE_CLOSE,
+  'USER ACCEPTANCE': PHASE_CLOSE,
+  'FEEDBACK': PHASE_VERIFY,
+  'SHIP': PHASE_SHIP,
+  'LAND': PHASE_SHIP,
+  'CLEANUP': PHASE_CLOSE,
 };
 
 // Legacy phase numbers 1-6 → new phase numbers (only applied when isLegacyState)
 const LEGACY_NUM_MAP_1_6 = {
-  1: 2,   // PLAN → DESIGN
-  2: 3,   // BUILD → BUILD
-  3: 4,   // REVIEW → VERIFY
-  4: 4,   // FEEDBACK → VERIFY
-  5: 5,   // SHIP → SHIP
-  6: 5,   // LAND → SHIP
+  [PHASE_PREP]: PHASE_DESIGN,     // PLAN → DESIGN
+  [PHASE_DESIGN]: PHASE_BUILD,    // BUILD → BUILD
+  [PHASE_BUILD]: PHASE_VERIFY,    // REVIEW → VERIFY
+  [PHASE_VERIFY]: PHASE_VERIFY,   // FEEDBACK → VERIFY
+  [PHASE_SHIP]: PHASE_SHIP,       // SHIP → SHIP
+  [PHASE_CLOSE]: PHASE_SHIP,      // LAND → SHIP
 };
 
 /**

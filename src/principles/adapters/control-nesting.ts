@@ -223,8 +223,8 @@ function locateControlBody(body: string, from: number, to: number): { bodyStart:
  */
 function skipControlHeader(body: string, from: number, to: number): number {
   let i = skipSpaces(body, from, to);
-  if (body.startsWith('await', i) && !/[\w$]/.test(body[i + 5] ?? '')) {
-    i = skipSpaces(body, i + 5, to);
+  if (body.startsWith('await', i) && !/[\w$]/.test(body[i + 'await'.length] ?? '')) {
+    i = skipSpaces(body, i + 'await'.length, to);
   }
   if (body[i] !== '(') return i;
   return skipSpaces(body, skipBalancedParen(body, i), to);
@@ -428,8 +428,8 @@ function isDeclarationKeyword(word: string): boolean {
  */
 function skipAsyncModifier(body: string, from: number): number {
   if (!body.startsWith('async', from)) return from;
-  if (/[\w$]/.test(body[from + 5] ?? '')) return from;
-  return skipSpaces(body, from + 5, body.length);
+  if (/[\w$]/.test(body[from + 'async'.length] ?? '')) return from;
+  return skipSpaces(body, from + 'async'.length, body.length);
 }
 
 /**

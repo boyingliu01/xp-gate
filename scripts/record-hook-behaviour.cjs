@@ -22,6 +22,8 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const SRC_GITHOOKS = path.join(__dirname, '..', 'githooks');
+/** Coverage percentage written into the fixture coverage-summary.json. */
+const FULL_COVERAGE_PCT = 90;
 
 // Volatile output that differs run-to-run but carries no behavioural meaning.
 function normalise(s) {
@@ -244,10 +246,10 @@ function writeProjectFixture(dir) {
       path.join(dir, 'coverage', 'coverage-summary.json'),
       JSON.stringify({
         total: {
-          lines: { pct: 90 },
-          statements: { pct: 90 },
-          functions: { pct: 90 },
-          branches: { pct: 90 },
+          lines: { pct: FULL_COVERAGE_PCT },
+          statements: { pct: FULL_COVERAGE_PCT },
+          functions: { pct: FULL_COVERAGE_PCT },
+          branches: { pct: FULL_COVERAGE_PCT },
         },
       })
     );
