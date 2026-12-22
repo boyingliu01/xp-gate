@@ -16,7 +16,7 @@ import { createRequire } from 'node:module';
 const requireCjs = createRequire(import.meta.url);
 const { enumerateTracked } = requireCjs('../../src/npm-package/lib/enumerate-tracked.cjs');
 
-import { execFileSync } from 'node:child_process';
+import {} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 

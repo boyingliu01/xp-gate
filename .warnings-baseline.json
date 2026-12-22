@@ -515,10 +515,6 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/tests/fixtures.mjs": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/plugins/claude-code/skills/reinstall-xp-gate/tests/gatecheck-audit.test.mjs": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
@@ -541,10 +537,6 @@
   },
   "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/tests/cleanup.test.mjs": {
     "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/tests/fixtures.mjs": {
-    "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/plugins/dsh/skills/reinstall-xp-gate/tests/gatecheck-audit.test.mjs": {
@@ -581,10 +573,6 @@
   },
   "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/tests/cleanup.test.mjs": {
     "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/tests/fixtures.mjs": {
-    "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/plugins/opencode/skills/reinstall-xp-gate/tests/gatecheck-audit.test.mjs": {

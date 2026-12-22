@@ -1,6 +1,4 @@
 import { runNpm, which, run } from './proc.mjs';
-import { contextualError } from './io-error.mjs';
-import { semverOf } from './version.mjs';
 export { fetchJsonVersion, pypiLatest, githubLatest } from './registry-http.mjs';
 export { pythonBin, pipShowVersion, pipLatest } from './python-probe.mjs';
 

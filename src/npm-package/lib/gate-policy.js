@@ -184,7 +184,8 @@ function collectBoyScoutFailures(result, gateName, baselines, changedSet, gateFa
 }
 
 /** Evaluate each node of one gate; return whether all nodes were not-applicable. */
-function evaluateGateNodes(nodes, results, policy, gateName, baselines, changedSet, legacyBaseline, gateFailures) {
+function evaluateGateNodes(input) {
+  const { nodes, results, policy, gateName, baselines, changedSet, legacyBaseline, gateFailures } = input
   let allNotApplicable = nodes.length > 0;
   for (const node of nodes) {
     const result = results[node.key];
@@ -260,7 +261,7 @@ function evaluateOneGate(gateName, config, plan, results, baselines, changedSet)
     else if (snapshot.kind === 'per-check') legacyBaseline = null;
     else fail(`gate "${gateName}" baseline snapshot has unknown kind`);
   }
-  allNotApplicable = evaluateGateNodes(nodes, results, policy, gateName, baselines, changedSet, legacyBaseline, gateFailures);
+  allNotApplicable = evaluateGateNodes({ nodes, results, policy, gateName, baselines, changedSet, legacyBaseline, gateFailures });
   if (policy.boyScout && legacyBaseline) collectLegacyBaselineFailures(nodes, results, changedSet, legacyBaseline, gateFailures);
   let status = 'PASS';
   if (gateFailures.length > 0) {

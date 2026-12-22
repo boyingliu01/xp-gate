@@ -111,7 +111,7 @@ export async function runReview(
   let ledger: Ledger = emptyLedger()
 
   for (let n = 1; n <= maxRounds; n++) {
-    const result = await nextRound(effective, rounds, subject, addressed, ledger, n, signal)
+    const result = await nextRound({ effective, rounds, subject, addressed, ledger, n, signal })
     rounds.push(result.round)
     ledger = result.ledger
     if (reachedConsensus(result.round, opts.seats.length, threshold, ledger)) {
@@ -129,15 +129,16 @@ export async function runReview(
  * entries are shown as CLOSED rather than silently dropped, so a seat can see its
  * finding was recorded as fixed instead of forgotten.
  */
-async function nextRound(
-  effective: DelphiOptions,
-  rounds: readonly RoundResult[],
-  subject: string,
-  addressed: string,
-  ledger: Ledger,
-  n: number,
-  signal: AbortSignal | undefined,
-): Promise<{ round: RoundResult; ledger: Ledger }> {
+async function nextRound(input: {
+  effective: DelphiOptions
+  rounds: readonly RoundResult[]
+  subject: string
+  addressed: string
+  ledger: Ledger
+  n: number
+  signal: AbortSignal | undefined
+}): Promise<{ round: RoundResult; ledger: Ledger }> {
+  const { effective, rounds, subject, addressed, ledger, n, signal } = input
   const previous = rounds[rounds.length - 1]
   const system = "You are a rigorous senior code reviewer."
   const result = previous
