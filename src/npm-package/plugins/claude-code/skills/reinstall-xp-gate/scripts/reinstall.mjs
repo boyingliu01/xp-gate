@@ -34,6 +34,9 @@ const PKG = '@boyingliu01/xp-gate';
 
 /** A full re-verification runs every check in turn: its own, longer budget. */
 const VERIFY_TIMEOUT_MS = 600000;
+const NPM_VIEW_TIMEOUT_MS = 60000;
+const NPM_INSTALL_TIMEOUT_MS = 900000;
+const SKILL_INSTALL_TIMEOUT_MS = 240000;
 
 function log(text) {
   console.log(`${tag} ${text}`);
@@ -183,12 +186,12 @@ if (apply) {
   // mirror that has not synced the newest release would otherwise make
   // `@latest` install the previous version while reporting success -- measured
   // 2026-11-27, when 0.39.0 existed upstream but npmmirror still served 0.38.126.
-  const latest = String(runNpm(['view', PKG, 'version', `--registry=${OFFICIAL_REGISTRY}`, '--prefer-online'], { timeout: 60000 }).stdout || '').trim();
+  const latest = String(runNpm(['view', PKG, 'version', `--registry=${OFFICIAL_REGISTRY}`, '--prefer-online'], { timeout: NPM_VIEW_TIMEOUT_MS }).stdout || '').trim();
   if (latest) log(`官方源 latest = ${latest}`);
 
   const inst = runNpm(
     ['install', '-g', `${PKG}@latest`, `--registry=${OFFICIAL_REGISTRY}`],
-    { stdio: 'inherit', timeout: 900000 }
+    { stdio: 'inherit', timeout: NPM_INSTALL_TIMEOUT_MS }
   );
   log(`npm install 退出码 ${inst.status}`);
   if (inst.status !== 0) abort('npm 安装最新版失败，旧版已被卸载；.delphi-config.json 在 ' + path.join(runDir, '.delphi-config.json'));
@@ -199,7 +202,7 @@ if (apply) {
   log(`已安装 ${version} @ ${pkg}`);
   if (latest && version !== latest) item('WARN', `安装版本 ${version} 与 registry latest ${latest} 不一致`);
 
-  const init = xp(['install', '--global'], { timeout: 900000 });
+  const init = xp(['install', '--global'], { timeout: NPM_INSTALL_TIMEOUT_MS });
   log(`xp-gate install --global 退出码 ${init.status}（该命令恒返回 0，正确性由 verify 判定）`);
   if (init.status !== 0) log(tail(init, 800));
 
@@ -236,7 +239,7 @@ if (apply) {
   const deadRoots = allRoots.filter((r) => !r.live);
   const { names } = planSkillCopies(pkg, roots);
   for (const name of names) {
-    const r = xp(['install-skill', name, '--force'], { timeout: 240000 });
+    const r = xp(['install-skill', name, '--force'], { timeout: SKILL_INSTALL_TIMEOUT_MS });
     log(`install-skill ${name} → 退出码 ${r.status}${r.status === 0 ? '' : ` (${tail(r, 200)})`}`);
   }
 

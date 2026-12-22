@@ -51,6 +51,9 @@ const argv = process.argv.slice(2);
 const asJson = argv.includes('--json');
 const ccnArg = argv.indexOf('--ccn');
 /** Same default as Gate 3's `CCN_THRESHOLD`; only the ignore list is wider. */
+const LIZARD_TIMEOUT_MS = 120000;
+const SYNTAX_CHECK_TIMEOUT_MS = 30000;
+const LIZARD_MAX_BUFFER_BYTES = 32 * 1024 * 1024;
 const CCN_THRESHOLD = ccnArg >= 0 ? Number(argv[ccnArg + 1]) : 5;
 
 const SOURCE_EXT = /\.(mjs|cjs)$/;
@@ -86,7 +89,7 @@ function lizardCsv(files) {
   let r;
   try {
     r = spawnSync('lizard', ['--csv', '-l', 'javascript', '-C', String(CCN_THRESHOLD), ...files], {
-      encoding: 'utf8', env: ENV, timeout: 120000, maxBuffer: 32 * 1024 * 1024,
+      encoding: 'utf8', env: ENV, timeout: LIZARD_TIMEOUT_MS, maxBuffer: LIZARD_MAX_BUFFER_BYTES,
     });
   } catch (err) { return { error: contextualError('cannot run lizard', err).message }; }
   const failure = describeSpawnFailure(r);
@@ -114,7 +117,7 @@ function syntaxErrors(files) {
   const out = [];
   for (const file of files) {
     let r;
-    try { r = spawnSync(process.execPath, ['--check', file], { encoding: 'utf8', env: ENV, timeout: 30000 }); }
+    try { r = spawnSync(process.execPath, ['--check', file], { encoding: 'utf8', env: ENV, timeout: SYNTAX_CHECK_TIMEOUT_MS }); }
     catch (err) { out.push({ file: path.relative(root, file), error: contextualError('cannot check syntax', err).message }); continue; }
     if (r.status !== 0) {
       out.push({ file: path.relative(root, file), error: String(r.stderr || '').split(/\r?\n/).find(Boolean) || 'parse error' });
