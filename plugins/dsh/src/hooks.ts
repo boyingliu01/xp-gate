@@ -55,6 +55,10 @@ import { dirname, isAbsolute, join, resolve } from "node:path"
  * An entry here means "this tool cannot modify the workspace, so the design-review
  * guard has nothing to say about it". Everything else is treated as writable.
  */
+/** ASCII delta from uppercase to lowercase, and the directory walk bound. */
+const ASCII_LOWER_DELTA = 32;
+const MAX_DIR_WALK_DEPTH = 64;
+
 const RAW_UNGATED: readonly string[] = [
   "read",
   "read_image",
@@ -141,7 +145,7 @@ function canonical(name: unknown): string {
   if (typeof name !== "string") return SENTINEL
   return name
     .replace(/^[\u0020\u0009]+|[\u0020\u0009]+$/g, "")
-    .replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32))
+    .replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + ASCII_LOWER_DELTA))
 }
 
 /**
@@ -230,7 +234,7 @@ function guardRoot(cwd: string, target?: GuardTarget): string {
 function findWorktreeRoot(start: string): string | undefined {
   let dir = start
   // Bounded: a malformed tree must not spin, and a real path never needs more.
-  for (let depth = 0; depth < 64; depth += 1) {
+  for (let depth = 0; depth < MAX_DIR_WALK_DEPTH; depth += 1) {
     if (existsSync(join(dir, SPRINT_STATE_DIR))) return dir
     const parent = dirname(dir)
     if (parent === dir) break
@@ -311,7 +315,7 @@ export function isCheckablePath(path: string): boolean {
  * The number is deliberately generous: being wrong LOW is harmless (the guard
  * keeps guarding), while being wrong HIGH is the outage #915 reports.
  */
-const STALE_SPRINT_DAYS = 14
+const STALE_SPRINT_DAYS = 14;
 
 /** Milliseconds in one day, for the age arithmetic. */
 const MS_PER_DAY = 24 * 60 * 60 * 1000

@@ -22,12 +22,18 @@
  */
 'use strict';
 
+/** Target values for the six SLOs (percent, except flaky rate which is % too). */
+const FIRST_BUILD_PASS_TARGET = 90;
+const FINAL_BUILD_PASS_TARGET = 98;
+const FIRST_TEST_PASS_TARGET = 85;
+const FLAKY_RATE_MAX = 0.5;
+const CI_WASTED_TRIGGER_MAX = 20;
 /** 六项 SLO 及其目标。方向决定比较运算符，避免手写每个分支。 */
 const SLO_DEFINITIONS = [
   {
     id: 'first_build_pass',
     label: 'First-build pass rate',
-    target: 90,
+    target: FIRST_BUILD_PASS_TARGET,
     unit: '%',
     direction: 'min',
     source: '.xp-gate/audit.jsonl + pre-commit reports',
@@ -36,7 +42,7 @@ const SLO_DEFINITIONS = [
   {
     id: 'final_build_pass',
     label: 'Final-build pass rate',
-    target: 98,
+    target: FINAL_BUILD_PASS_TARGET,
     unit: '%',
     direction: 'min',
     source: '.xp-gate/audit.jsonl (last attempt per gate per commit)',
@@ -45,7 +51,7 @@ const SLO_DEFINITIONS = [
   {
     id: 'first_test_pass',
     label: 'First-test pass rate',
-    target: 85,
+    target: FIRST_TEST_PASS_TARGET,
     unit: '%',
     direction: 'min',
     source: '.xp-gate/audit.jsonl (Gate 5 first attempt)',
@@ -54,7 +60,7 @@ const SLO_DEFINITIONS = [
   {
     id: 'flaky_rate',
     label: 'Flaky rate',
-    target: 0.5,
+    target: FLAKY_RATE_MAX,
     unit: '%',
     direction: 'max',
     source: '.xp-gate/audit.jsonl re-run records',
@@ -63,7 +69,7 @@ const SLO_DEFINITIONS = [
   {
     id: 'ci_wasted_trigger',
     label: 'CI wasted trigger rate',
-    target: 20,
+    target: CI_WASTED_TRIGGER_MAX,
     unit: '%',
     direction: 'max',
     source: '.github workflow runs vs gate journal',

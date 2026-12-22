@@ -32,6 +32,13 @@
  *   node scripts/preflight.cjs --quiet    # only print failures
  */
 
+/** Preflight command timeout (ms), output cap and minimum subject length. */
+const PREFLIGHT_TIMEOUT_MS = 600000;
+const MEBIBYTE = 1024 * 1024;
+const MAX_BUFFER_MIB = 64;
+const MAX_BUFFER_BYTES = MAX_BUFFER_MIB * MEBIBYTE;
+const MIN_SUBJECT_LEN = 3;
+
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -67,12 +74,12 @@ function run(cmd, args) {
       cwd: ROOT,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: 600000,
+      timeout: PREFLIGHT_TIMEOUT_MS,
       // #937: `git ls-files` on a large repo exceeds the 1 MiB default, the call
       // fails, and `changedFiles` returns null -- which this script reports as
       // "could not determine the change set" for a repository that is perfectly
       // readable. Same buffer the gate enumerators use.
-      maxBuffer: 64 * 1024 * 1024,
+      maxBuffer: MAX_BUFFER_BYTES,
       env: { ...process.env, NO_COLOR: '1' },
     });
   } catch (err) {
@@ -157,7 +164,7 @@ function inGitRepository() {
 function hasCompanionTest(src, files) {
   const base = path.basename(src).replace(/\.[^.]+$/, '');
   const subject = base.replace(/^vitest\./, '').replace(/\.config$/, '').split('.')[0];
-  const usableSubject = subject.length > 3 ? subject : '';
+  const usableSubject = subject.length > MIN_SUBJECT_LEN ? subject : '';
   const names = [base, usableSubject].filter(Boolean);
 
   const inChangeSet = files.some((f) => TEST_PATTERN.test(f)

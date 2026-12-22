@@ -37,6 +37,12 @@
 const fs = require('fs');
 const path = require('path');
 
+/** Default look-back window (hours) and quantiles reported per gate. */
+const DEFAULT_HOURS = 12;
+const SECONDS_PER_HOUR = 3600;
+const MS_PER_HOUR = SECONDS_PER_HOUR * 1000;
+const P50_QUANTILE = 0.5;
+const P90_QUANTILE = 0.9;
 const ROOT = path.resolve(__dirname, '..');
 const RULE_WIDTH = 78;
 
@@ -44,7 +50,7 @@ const RULE_WIDTH = 78;
 const MIN_SAMPLES_FOR_PERCENTILE = 30;
 
 function parseArgs(argv) {
-  const opts = { hours: 12, json: false, journal: path.join(ROOT, '.xp-gate', 'audit.jsonl') };
+  const opts = { hours: DEFAULT_HOURS, json: false, journal: path.join(ROOT, '.xp-gate', 'audit.jsonl') };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--json') opts.json = true;
@@ -73,7 +79,7 @@ function readJournal(file) {
 
 /** Keep entries newer than the cutoff. An unparseable timestamp is dropped. */
 function within(rows, hours) {
-  const cutoff = Date.now() - hours * 3600 * 1000;
+  const cutoff = Date.now() - hours * MS_PER_HOUR;
   return rows.filter((r) => {
     const t = Date.parse(r.timestamp);
     return Number.isFinite(t) && t >= cutoff;
@@ -132,8 +138,8 @@ function summarise(rows) {
     out.push({
       gate,
       samples: sorted.length,
-      median: percentile(sorted, 0.5),
-      p90: percentile(sorted, 0.9),
+      median: percentile(sorted, P50_QUANTILE),
+      p90: percentile(sorted, P90_QUANTILE),
       max: sorted[sorted.length - 1],
       sum: sumOf(sorted),
     });
@@ -182,7 +188,7 @@ function statusSummary(entry) {
     gate: entry.gate,
     status: entry.status,
     samples: sorted.length,
-    median: percentile(sorted, 0.5),
+    median: percentile(sorted, P50_QUANTILE),
     max: sorted[sorted.length - 1],
   };
 }

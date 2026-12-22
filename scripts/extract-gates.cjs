@@ -23,6 +23,11 @@
  *
  * Usage: node scripts/extract-gates.cjs [--dry-run]
  */
+/** How far above the Gate 13 assignment its banner may sit; output widths. */
+const MAX_BANNER_WALK_BACK = 200;
+const GATE_KEY_WIDTH = 4;
+const FILENAME_WIDTH = 26;
+
 const fs = require('fs');
 const path = require('path');
 
@@ -70,7 +75,7 @@ const starts = findGateBanners(body);
   }
   if (g13Assign >= 0) {
     let banner = -1;
-    for (let i = g13Assign; i >= 0 && g13Assign - i < 200; i--) {
+    for (let i = g13Assign; i >= 0 && g13Assign - i < MAX_BANNER_WALK_BACK; i--) {
       if (BANNER.test(body[i])) {
         banner = i;
         break;
@@ -118,7 +123,7 @@ for (const s of sections) {
 
 console.log('=== gate sections ===');
 for (const s of sections) {
-  console.log('gate ' + String(s.key).padEnd(4) + ' lines ' + (s.start + 1) + '-' + (s.end + 1) + ' (' + (s.end - s.start + 1) + ')');
+  console.log('gate ' + String(s.key).padEnd(GATE_KEY_WIDTH) + ' lines ' + (s.start + 1) + '-' + (s.end + 1) + ' (' + (s.end - s.start + 1) + ')');
 }
 console.log('epilogue: lines ' + (epilogueStart + 1) + '-' + lines.length);
 
@@ -204,7 +209,7 @@ for (const key of ORDER) {
 
 console.log('');
 console.log('=== entry files ===');
-for (const w of written) console.log('  ' + w.fname.padEnd(26) + w.lines + ' lines');
+for (const w of written) console.log('  ' + w.fname.padEnd(FILENAME_WIDTH) + w.lines + ' lines');
 
 // The restore block gets its own file rather than being inlined in the driver:
 // it is state cleanup promised to every gate that runs in the subdir, and
@@ -228,7 +233,7 @@ for (const w of written) console.log('  ' + w.fname.padEnd(26) + w.lines + ' lin
   const footer = ['', '# Sourced by pre-commit\'s ordered driver after the last subdir gate.'];
   const content = header.concat(subdirRestore, footer).join(NL) + NL;
   if (!DRY) fs.writeFileSync(path.join(ENTRY_DIR, fname), content);
-  console.log('  ' + fname.padEnd(26) + subdirRestore.length + ' lines (driver-emitted)');
+  console.log('  ' + fname.padEnd(FILENAME_WIDTH) + subdirRestore.length + ' lines (driver-emitted)');
 }
 
 console.log('');

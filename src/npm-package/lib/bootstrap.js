@@ -1,3 +1,8 @@
+/** Install timeout (ms) and output line limits for the bootstrap log. */
+const INSTALL_TIMEOUT_MS = 300000;
+const MAX_SHOWN_LINES = 5;
+const MAX_STDERR_LINES = 3;
+
 const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
@@ -20,21 +25,21 @@ function runCmd(cmd, description) {
     const result = execSync(cmd, {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: 300000,
+      timeout: INSTALL_TIMEOUT_MS,
     });
     if (result.trim()) {
       const lines = result.trim().split('\n');
-      for (const line of lines.slice(0, 5)) {
+      for (const line of lines.slice(0, MAX_SHOWN_LINES)) {
         console.log(`      ${line}`);
       }
-      if (lines.length > 5) console.log(`      ... (${lines.length - 5} more lines)`);
+      if (lines.length > MAX_SHOWN_LINES) console.log(`      ... (${lines.length - MAX_SHOWN_LINES} more lines)`);
     }
     console.log(`  ✓ ${description} — done`);
     return true;
   } catch (e) {
     const stderr = e.stderr ? e.stderr.toString().trim() : e.message;
     if (stderr) {
-      const lines = stderr.split('\n').slice(0, 3);
+      const lines = stderr.split('\n').slice(0, MAX_STDERR_LINES);
       for (const line of lines) console.log(`      ${line}`);
     }
     console.log(`  ✗ ${description} — failed (see above)`);

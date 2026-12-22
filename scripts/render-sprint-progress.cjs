@@ -21,7 +21,12 @@ const path = require('path');
 //   3 REVIEW + 4 FEEDBACK           → 4 VERIFY
 //   5 SHIP + 6 LAND                 → 5 SHIP
 //   7 USER ACCEPTANCE + 8 CLEANUP   → 6 CLOSE
-const PHASE_PREP = 1, PHASE_DESIGN = 2, PHASE_BUILD = 3, PHASE_VERIFY = 4, PHASE_SHIP = 5, PHASE_CLOSE = 6;
+const PHASE_PREP = 1;
+const PHASE_DESIGN = 2;
+const PHASE_BUILD = 3;
+const PHASE_VERIFY = 4;
+const PHASE_SHIP = 5;
+const PHASE_CLOSE = 6;
 
 const PHASES = [
   { num: PHASE_PREP, name: 'PREP',   label: 'Phase 1/6' },

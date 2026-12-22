@@ -53,6 +53,12 @@ for (let i = 0; i < starts.length; i++) {
  * the ReferenceError sits waiting for whichever hook first has that section. Measured by
  * the walkthrough (FC-01), which read the diff and spotted the dangling name.
  */
+/** How far above a gate body its opening rule line may sit. */
+const MAX_RULE_WALK_BACK = 200;
+/** Column widths for the structure listing. */
+const GATE_KEY_WIDTH = 5;
+const CALL_NAME_WIDTH = 42;
+const COUNT_WIDTH = 4;
 const BANNER = /^# ={20,}\s*$/;
 
 /** The line that marks Gate 13's section, which has no banner of its own. */
@@ -110,7 +116,7 @@ locateGate13(lines, sections);
  * @returns the index, or -1
  */
 function findRuleAbove(lines, from) {
-  for (let i = from; i >= 0 && from - i < 200; i--) {
+  for (let i = from; i >= 0 && from - i < MAX_RULE_WALK_BACK; i--) {
     if (BANNER.test(lines[i])) return i;
   }
   return -1;
@@ -225,7 +231,7 @@ for (let i = 0; i < lines.length; i++) {
 // ── report ──────────────────────────────────────────────────────────────────
 console.log('=== sections ===');
 for (const s of sections) {
-  console.log('  gate ' + String(s.key).padEnd(5) + ' lines ' + (s.start + 1) + '-' + (s.end + 1) + '  (' + (s.end - s.start + 1) + ')');
+  console.log('  gate ' + String(s.key).padEnd(GATE_KEY_WIDTH) + ' lines ' + (s.start + 1) + '-' + (s.end + 1) + '  (' + (s.end - s.start + 1) + ')');
 }
 
 const cross = [];
@@ -239,7 +245,7 @@ console.log('');
 console.log('=== top-level functions: ' + funcs.length + ' ===');
 console.log('=== CROSS-SECTION FUNCTIONS: ' + cross.length + ' ===');
 for (const c of cross) {
-  console.log('  ' + c.name.padEnd(42) + ' ' + (c.start + 1) + '-' + (c.end + 1) + '  gate ' + c.from + ' -> gate ' + c.to);
+  console.log('  ' + c.name.padEnd(CALL_NAME_WIDTH) + ' ' + (c.start + 1) + '-' + (c.end + 1) + '  gate ' + c.from + ' -> gate ' + c.to);
 }
 
 // Executable gate logic living outside any function = order is its position.
@@ -260,7 +266,7 @@ for (let i = 0; i < lines.length; i++) {
 }
 for (const s of sections) {
   const l = loose.get(s.key) || [];
-  console.log('  gate ' + String(s.key).padEnd(5) + ' ' + String(l.length).padStart(4) + ' top-level statements');
+  console.log('  gate ' + String(s.key).padEnd(GATE_KEY_WIDTH) + ' ' + String(l.length).padStart(COUNT_WIDTH) + ' top-level statements');
 }
 const pre = loose.get('preamble') || [];
 console.log('  preamble ' + pre.length + ' top-level statements');

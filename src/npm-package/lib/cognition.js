@@ -27,6 +27,8 @@ const TRUSTED_EXT = new Set([
 const DEGRADED_EXT = new Set(['lua', 'rb', 'f', 'f90', 'for', 'erl']);
 
 const DEFAULT_TOP = 10;
+const PATH_FIELD_INDEX = 6;
+const START_LINE_FIELD_INDEX = 9;
 const COGC_INTERESTING = 10;
 const CCN_GATE = 5;
 const SUSPECT_NLOC = 50;
@@ -34,7 +36,9 @@ const COGC_COLUMN = 11;
 const MIN_COGC_COLUMNS = 12;
 const LIZARD_TIMEOUT_MS = 120000;
 const LIZARD_VERSION_TIMEOUT_MS = 5000;
-const MAX_BUFFER_BYTES = 64 * 1024 * 1024;
+const MEBIBYTE = 1024 * 1024;
+const MAX_BUFFER_MIB = 64;
+const MAX_BUFFER_BYTES = MAX_BUFFER_MIB * MEBIBYTE;
 
 /** Split a lizard CSV row on commas that are not inside a quoted field. */
 function splitCsv(line) {
@@ -55,12 +59,12 @@ function parseCognitiveCsv(csv) {
     const ccn = parseInt(parts[1], 10);
     const nloc = parseInt(parts[0], 10);
     if (![cogc, ccn, nloc].every(Number.isFinite)) continue;
-    const rel = parts[6];
+    const rel = parts[PATH_FIELD_INDEX];
     rows.push({
       nloc, ccn, cogc,
       path: rel,
       name: parts[7],
-      startLine: parseInt(parts[9], 10),
+      startLine: parseInt(parts[START_LINE_FIELD_INDEX], 10),
     });
   }
   return rows;
