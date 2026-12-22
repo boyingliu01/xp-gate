@@ -42,6 +42,15 @@ function makeRunDir() {
   return dir;
 }
 
+/** Read one run file written by executeCheckPlan, reporting which file failed. */
+function readRunJson(runDir, name) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(runDir, name), 'utf8'));
+  } catch (err) {
+    throw new Error(`cannot read run file ${name} in ${runDir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
 function configWith(preCommit, prePush, extra = {}) {
   return {
     version: 1,
@@ -166,7 +175,7 @@ describe('REQ-CHECK-ORCHESTRATOR scenario plans and execution', () => {
     expect(out.invocations['build-integrity/full']).toBe(1);
     expect(fs.existsSync(path.join(runDir, 'tsc_full.json'))).toBe(true);
     expect(fs.existsSync(path.join(runDir, 'build-integrity_full.json'))).toBe(true);
-    expect(JSON.parse(fs.readFileSync(path.join(runDir, 'tsc_full.json'), 'utf8')).status).toBe('clean');
+    expect(readRunJson(runDir, 'tsc_full.json').status).toBe('clean');
   });
 
   it('AC-CHECKORCH-02: an invalid result or a thrown runner becomes an error result and blocks dependents', async () => {

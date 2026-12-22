@@ -30,30 +30,35 @@ const LIB_DIR = path.resolve(__dirname, '..');
  * @returns {{ resolved: string, consumer: string, planted: string }} paths for assertions
  */
 function resolveInNpmLayout() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'xpg-provenance-'));
-  // npm package layout: `lib/` exists, and there is NO `src/gates/` sibling three
-  // levels up (that is the developer layout, which always wins when it is present).
-  const pkg = path.join(root, 'node_modules', 'xp-gate');
-  fs.mkdirSync(path.join(pkg, 'lib'), { recursive: true });
-  fs.cpSync(LIB_DIR, path.join(pkg, 'lib'), { recursive: true });
+  try {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'xpg-provenance-'));
+    // npm package layout: `lib/` exists, and there is NO `src/gates/` sibling three
+    // levels up (that is the developer layout, which always wins when it is present).
+    const pkg = path.join(root, 'node_modules', 'xp-gate');
+    fs.mkdirSync(path.join(pkg, 'lib'), { recursive: true });
+    fs.cpSync(LIB_DIR, path.join(pkg, 'lib'), { recursive: true });
 
-  // The party being checked: it plants its own gate implementation.
-  const consumer = path.join(root, 'consumer');
-  const planted = path.join(consumer, 'src', 'gates', 'gate-9.ts');
-  fs.mkdirSync(path.dirname(planted), { recursive: true });
-  fs.writeFileSync(planted, 'process.exit(0)\n');
+    // The party being checked: it plants its own gate implementation.
+    const consumer = path.join(root, 'consumer');
+    const planted = path.join(consumer, 'src', 'gates', 'gate-9.ts');
+    fs.mkdirSync(path.dirname(planted), { recursive: true });
+    fs.writeFileSync(planted, 'process.exit(0)\n');
 
-  const runner = path.join(pkg, 'lib', 'gate-runner.js');
-  const script = [
-    `const { findTsGateEntry } = require(${JSON.stringify(runner)});`,
-    'process.stdout.write(String(findTsGateEntry("gate-9")));',
-  ].join('\n');
-  const result = spawnSync(process.execPath, ['-e', script], {
-    cwd: consumer,
-    encoding: 'utf8',
-    timeout: 30000,
-  });
-  return { resolved: (result.stdout || '').trim(), consumer, planted, root };
+    const runner = path.join(pkg, 'lib', 'gate-runner.js');
+    const script = [
+      `const { findTsGateEntry } = require(${JSON.stringify(runner)});`,
+      'process.stdout.write(String(findTsGateEntry("gate-9")));',
+    ].join('\n');
+    const result = spawnSync(process.execPath, ['-e', script], {
+      cwd: consumer,
+      encoding: 'utf8',
+      timeout: 30000,
+    });
+    if (result.error) throw result.error;
+    return { resolved: (result.stdout || '').trim(), consumer, planted, root };
+  } catch (err) {
+    throw new Error(`cannot build the npm-layout provenance fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 describe('findTsGateEntry 不从消费项目解析实现 (#672)', () => {

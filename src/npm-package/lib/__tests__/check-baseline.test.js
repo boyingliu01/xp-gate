@@ -30,6 +30,24 @@ function tempDir() {
   return dir;
 }
 
+/** Write a JSON fixture, reporting which file failed. */
+function writeJsonFile(file, data) {
+  try {
+    fs.writeFileSync(file, JSON.stringify(data));
+  } catch (err) {
+    throw new Error(`cannot write ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+/** Read a JSON fixture back, reporting which file failed. */
+function readJsonFile(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (err) {
+    throw new Error(`cannot read ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
 describe('REQ-CHECK-BASELINE baseline lifecycle', () => {
   it('AC-CHECKBASELINE-01: counts warnings per check/file and ignores errors', () => {
     const baseline = buildBaselineFromResults({
@@ -82,11 +100,11 @@ describe('REQ-CHECK-BASELINE baseline lifecycle', () => {
   it('AC-CHECKBASELINE-04: xp-gate baseline update writes a per-check baseline from --counts-file', async () => {
     const dir = tempDir();
     const counts = path.join(dir, 'counts.json');
-    fs.writeFileSync(counts, JSON.stringify({ 'src/a.ts': 2 }));
+    writeJsonFile(counts, { 'src/a.ts': 2 });
     const file = path.join(dir, 'base.json');
     const rc = await handleBaseline(['update', 'eslint', file, '--counts-file', counts]);
     expect(rc).toBe(0);
-    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({
+    expect(readJsonFile(file)).toEqual({
       version: 1,
       checks: { eslint: { 'src/a.ts': 2 } },
     });

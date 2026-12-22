@@ -112,11 +112,15 @@ test('doctorInfo falls back to a truncated stderr when JSON is unavailable', () 
 
 /** Create a run directory holding a recognizable config, cleaned up by the test. */
 function makeRunWithConfig(t, stamp, marker) {
-  const dir = path.join(runsRoot(), stamp);
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, '.delphi-config.json'), JSON.stringify({ marker }));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  return dir;
+  try {
+    const dir = path.join(runsRoot(), stamp);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, '.delphi-config.json'), JSON.stringify({ marker }));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    return dir;
+  } catch (err) {
+    throw new Error(`cannot build run-with-config fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 test('newestSnapshotOf finds the most recent run holding the file', (t) => {

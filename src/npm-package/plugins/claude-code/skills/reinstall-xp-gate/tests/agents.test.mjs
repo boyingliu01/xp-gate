@@ -85,13 +85,17 @@ test('probeLiveness honours the liveDays window argument', () => {
  * A home that also holds something the agent itself created is not.
  */
 function home(layout) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xgr-home-'));
-  for (const [name, kind] of Object.entries(layout)) {
-    const target = path.join(dir, name);
-    if (kind === 'dir') fs.mkdirSync(target);
-    else fs.writeFileSync(target, kind);
+  try {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xgr-home-'));
+    for (const [name, kind] of Object.entries(layout)) {
+      const target = path.join(dir, name);
+      if (kind === 'dir') fs.mkdirSync(target);
+      else fs.writeFileSync(target, kind);
+    }
+    return dir;
+  } catch (err) {
+    throw new Error(`cannot build home fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
-  return dir;
 }
 
 test('selfWrittenHome is true when the dir holds only xp-gate products', () => {

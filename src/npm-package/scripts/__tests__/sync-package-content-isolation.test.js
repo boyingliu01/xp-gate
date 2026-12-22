@@ -36,7 +36,11 @@ const TEST_FILE = path.join(
 );
 
 function readSuite() {
-  return fs.readFileSync(TEST_FILE, 'utf8');
+  try {
+    return fs.readFileSync(TEST_FILE, 'utf8');
+  } catch (err) {
+    throw new Error(`cannot read ${TEST_FILE}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 describe('sync-package-content tests must not write into the repository (#645)', () => {

@@ -170,11 +170,15 @@ const SELF_SKILL_MD = ['---', 'name: xp-gate-reinstall', 'version: 1.3.3', '---'
 
 /** An agent root holding a pre-2.0.0 self copy. */
 function legacySelfRoot(t, contents = SELF_SKILL_MD) {
-  const root = tmpDir(t);
-  const legacy = path.join(root, 'xp-gate-reinstall');
-  fs.mkdirSync(legacy);
-  fs.writeFileSync(path.join(legacy, 'SKILL.md'), contents);
-  return { root, legacy };
+  try {
+    const root = tmpDir(t);
+    const legacy = path.join(root, 'xp-gate-reinstall');
+    fs.mkdirSync(legacy);
+    fs.writeFileSync(path.join(legacy, 'SKILL.md'), contents);
+    return { root, legacy };
+  } catch (err) {
+    throw new Error(`cannot build legacy self root fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 test('pruneDeadRoots also removes a stray copy under the OLD skill name', (t) => {

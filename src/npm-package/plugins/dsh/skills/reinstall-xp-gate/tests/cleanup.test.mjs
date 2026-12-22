@@ -14,9 +14,13 @@ import { tmpDir } from './fixtures.mjs';
 
 /** Create `<root>/<name>` directories, each holding a marker file. */
 function seed(root, names) {
-  for (const name of names) {
-    fs.mkdirSync(path.join(root, name), { recursive: true });
-    fs.writeFileSync(path.join(root, name, 'marker.txt'), name);
+  try {
+    for (const name of names) {
+      fs.mkdirSync(path.join(root, name), { recursive: true });
+      fs.writeFileSync(path.join(root, name, 'marker.txt'), name);
+    }
+  } catch (err) {
+    throw new Error(`cannot seed backups under ${root}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
 }
 
