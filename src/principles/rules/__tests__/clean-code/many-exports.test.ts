@@ -38,6 +38,11 @@ const baseAdapter = {
   countLines: () => 0,
 };
 
+/** Run manyExportsRule with an adapter whose extractExports is the given function. */
+function checkWith(extractExports: () => unknown) {
+  return manyExportsRule.check('file.ts', { ...baseAdapter, extractExports } as never);
+}
+
 describe('manyExportsRule', () => {
   it('has correct rule metadata', () => {
     expect(manyExportsRule.id).toBe('clean-code.many-exports');
@@ -53,31 +58,19 @@ describe('manyExportsRule', () => {
   });
 
   it('returns no violations when extractExports returns empty array', () => {
-    const adapter: never = {
-      ...baseAdapter,
-      extractExports: () => [],
-    } as never;
-    const violations = manyExportsRule.check('file.ts', adapter);
+    const violations = checkWith(() => []);
     expect(violations).toHaveLength(0);
   });
 
   it('returns no violations when export count equals threshold (boundary)', () => {
-    const adapter: never = {
-      ...baseAdapter,
-      extractExports: () =>
-        Array.from({ length: 10 }, (_, i) => ({ line: i + 1 })),
-    } as never;
-    const violations = manyExportsRule.check('file.ts', adapter);
+    const violations = checkWith(() =>
+      Array.from({ length: 10 }, (_, i) => ({ line: i + 1 })));
     expect(violations).toHaveLength(0);
   });
 
   it('returns violation when export count exceeds threshold', () => {
-    const adapter: never = {
-      ...baseAdapter,
-      extractExports: () =>
-        Array.from({ length: 11 }, (_, i) => ({ line: i + 5 })),
-    } as never;
-    const violations = manyExportsRule.check('file.ts', adapter);
+    const violations = checkWith(() =>
+      Array.from({ length: 11 }, (_, i) => ({ line: i + 5 })));
     expect(violations).toHaveLength(1);
     expect(violations[0]).toEqual({
       file: 'file.ts',
@@ -90,34 +83,20 @@ describe('manyExportsRule', () => {
   });
 
   it('falls back to line 1 when first export line is missing/zero', () => {
-    const adapter: never = {
-      ...baseAdapter,
-      // first export has line 0 -> `exports[0]?.line || 1` selects 1
-      extractExports: () =>
-        Array.from({ length: 11 }, () => ({ line: 0 })),
-    } as never;
-    const violations = manyExportsRule.check('file.ts', adapter);
+    // first export has line 0 -> `exports[0]?.line || 1` selects 1
+    const violations = checkWith(() =>
+      Array.from({ length: 11 }, () => ({ line: 0 })));
     expect(violations).toHaveLength(1);
     expect(violations[0].line).toBe(1);
   });
 
   it('returns empty violations when extractExports returns undefined', () => {
     // covers the `exports && ...` short-circuit false branch
-    const adapter: never = {
-      ...baseAdapter,
-      extractExports: () => undefined,
-    } as never;
-    const violations = manyExportsRule.check('file.ts', adapter);
+    const violations = checkWith(() => undefined);
     expect(violations).toHaveLength(0);
   });
 
   it('propagates adapter errors (no empty catch, #392)', () => {
-    const adapter: never = {
-      ...baseAdapter,
-      extractExports: () => {
-        throw new Error('boom');
-      },
-    } as never;
-    expect(() => manyExportsRule.check('file.ts', adapter)).toThrow('boom');
+    expect(() => checkWith(() => { throw new Error('boom'); })).toThrow('boom');
   });
 });

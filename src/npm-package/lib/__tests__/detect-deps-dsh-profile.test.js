@@ -11,22 +11,39 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
+/** Reset the cached lib modules so each test re-reads HOME. */
+function resetModules(...names) {
+  vi.resetModules();
+  for (const name of names) delete require.cache[require.resolve(name)];
+}
+
+/** Point HOME at a fresh temp dir; returns what afterEach needs. */
+function setupHome(prefix, modules = ['../detect-deps', '../shared-paths']) {
+  const originalHome = process.env.HOME;
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  process.env.HOME = tmpHome;
+  resetModules(...modules);
+  return { originalHome, tmpHome };
+}
+
+function restoreHome(originalHome, tmpHome) {
+  // Assigning `undefined` to process.env would store the string "undefined";
+  // delete the variable when it was absent before the test.
+  if (originalHome === undefined) delete process.env.HOME;
+  else process.env.HOME = originalHome;
+  fs.rmSync(tmpHome, { recursive: true, force: true });
+}
+
 describe('PLATFORM_PROFILES covers dsh (#635)', () => {
   let tmpHome;
   let originalHome;
 
   beforeEach(() => {
-    originalHome = process.env.HOME;
-    tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-dsh-'));
-    process.env.HOME = tmpHome;
-    vi.resetModules();
-    delete require.cache[require.resolve('../detect-deps')];
-    delete require.cache[require.resolve('../shared-paths')];
+    ({ originalHome, tmpHome } = setupHome('xpgate-dsh-'));
   });
 
   afterEach(() => {
-    process.env.HOME = originalHome;
-    fs.rmSync(tmpHome, { recursive: true, force: true });
+    restoreHome(originalHome, tmpHome);
   });
 
   // AC-635-04: asking for dsh skills must return the dsh directory, not a
@@ -120,17 +137,11 @@ describe('detectInstalledPlatforms (#725 detect-all)', () => {
   let originalHome;
 
   beforeEach(() => {
-    originalHome = process.env.HOME;
-    tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-detectall-'));
-    process.env.HOME = tmpHome;
-    vi.resetModules();
-    delete require.cache[require.resolve('../detect-deps')];
-    delete require.cache[require.resolve('../shared-paths')];
+    ({ originalHome, tmpHome } = setupHome('xpgate-detectall-'));
   });
 
   afterEach(() => {
-    process.env.HOME = originalHome;
-    fs.rmSync(tmpHome, { recursive: true, force: true });
+    restoreHome(originalHome, tmpHome);
   });
 
   it('returns every platform whose directory exists, including dsh', () => {
@@ -246,18 +257,11 @@ describe('install-skill resolves its target through PLATFORM_PROFILES', () => {
   let originalHome;
 
   beforeEach(() => {
-    originalHome = process.env.HOME;
-    tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-installdsh-'));
-    process.env.HOME = tmpHome;
-    vi.resetModules();
-    delete require.cache[require.resolve('../install-skill')];
-    delete require.cache[require.resolve('../detect-deps')];
-    delete require.cache[require.resolve('../shared-paths')];
+    ({ originalHome, tmpHome } = setupHome('xpgate-installdsh-', ['../install-skill', '../detect-deps', '../shared-paths']));
   });
 
   afterEach(() => {
-    process.env.HOME = originalHome;
-    fs.rmSync(tmpHome, { recursive: true, force: true });
+    restoreHome(originalHome, tmpHome);
   });
 
   // The regression that actually bit (#635 follow-up), pinned end-to-end:
@@ -287,10 +291,7 @@ describe('install-skill resolves its target through PLATFORM_PROFILES', () => {
       }
 
       process.env.HOME = home;
-      vi.resetModules();
-      delete require.cache[require.resolve('../install-skill')];
-      delete require.cache[require.resolve('../detect-deps')];
-      delete require.cache[require.resolve('../shared-paths')];
+      resetModules('../install-skill', '../detect-deps', '../shared-paths');
 
       const { detectPlatform } = require('../shared-paths');
       const { checkDeps } = require('../detect-deps');
@@ -304,10 +305,7 @@ describe('install-skill resolves its target through PLATFORM_PROFILES', () => {
     } finally {
       process.env.HOME = originalHome;
       fs.rmSync(home, { recursive: true, force: true });
-      vi.resetModules();
-      delete require.cache[require.resolve('../install-skill')];
-      delete require.cache[require.resolve('../detect-deps')];
-      delete require.cache[require.resolve('../shared-paths')];
+      resetModules('../install-skill', '../detect-deps', '../shared-paths');
     }
   });
 

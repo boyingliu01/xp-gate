@@ -41,6 +41,12 @@ describe('uninstall-skill', () => {
     return path.join(configDir(), 'cache');
   }
 
+  /** Load uninstallSkill fresh and run it with the given arguments. */
+  async function runUninstallSkill(...args) {
+    const { uninstallSkill } = require('../uninstall-skill');
+    return uninstallSkill(...args);
+  }
+
   function makeInstalledSkill(name) {
     const dir = path.join(skillsDir(), name);
     writeText(path.join(dir, 'SKILL.md'), 'content');
@@ -48,31 +54,27 @@ describe('uninstall-skill', () => {
   }
 
   it('returns 1 + console.error when name is empty', async () => {
-    const { uninstallSkill } = require('../uninstall-skill');
-    const result = await uninstallSkill();
+    const result = await runUninstallSkill();
     expect(result).toBe(1);
     expect(errorSpy).toHaveBeenCalledWith('Error: Skill name required');
     expect(errorSpy).toHaveBeenCalledWith('Usage: xp-gate uninstall-skill <name> [--force]');
   });
 
   it('returns 1 + console.error when name is empty string', async () => {
-    const { uninstallSkill } = require('../uninstall-skill');
-    const result = await uninstallSkill('');
+    const result = await runUninstallSkill('');
     expect(result).toBe(1);
     expect(errorSpy).toHaveBeenCalled();
   });
 
   it('returns 1 when skill is not installed', async () => {
-    const { uninstallSkill } = require('../uninstall-skill');
-    const result = await uninstallSkill('not-installed');
+    const result = await runUninstallSkill('not-installed');
     expect(result).toBe(1);
     expect(errorSpy).toHaveBeenCalledWith('Error: not-installed is not installed');
   });
 
   it('returns 0 and prompts (no deletion) when force=false', async () => {
     const dir = makeInstalledSkill('foo');
-    const { uninstallSkill } = require('../uninstall-skill');
-    const result = await uninstallSkill('foo');
+    const result = await runUninstallSkill('foo');
     expect(result).toBe(0);
     expect(fs.existsSync(dir)).toBe(true); // NOT deleted
     expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('Uninstall foo?'));
@@ -81,8 +83,7 @@ describe('uninstall-skill', () => {
 
   it('returns 0 and removes skill dir when force=true', async () => {
     const dir = makeInstalledSkill('foo');
-    const { uninstallSkill } = require('../uninstall-skill');
-    const result = await uninstallSkill('foo', { force: true });
+    const result = await runUninstallSkill('foo', { force: true });
     expect(result).toBe(0);
     expect(fs.existsSync(dir)).toBe(false);
     expect(logSpy).toHaveBeenCalledWith('Removing foo...');
@@ -95,8 +96,7 @@ describe('uninstall-skill', () => {
     const cacheFile = path.join(cacheDir(), 'foo.tgz');
     writeText(cacheFile, 'cached-tgz-data');
 
-    const { uninstallSkill } = require('../uninstall-skill');
-    const result = await uninstallSkill('foo', { force: true });
+    const result = await runUninstallSkill('foo', { force: true });
     expect(result).toBe(0);
     expect(fs.existsSync(cacheFile)).toBe(false);
   });
@@ -104,8 +104,7 @@ describe('uninstall-skill', () => {
   it('does not error when no cache file exists', async () => {
     makeInstalledSkill('foo');
     // No cache dir created
-    const { uninstallSkill } = require('../uninstall-skill');
-    const result = await uninstallSkill('foo', { force: true });
+    const result = await runUninstallSkill('foo', { force: true });
     expect(result).toBe(0);
   });
 
@@ -118,8 +117,7 @@ describe('uninstall-skill', () => {
         otherSetting: true,
       }));
 
-    const { uninstallSkill } = require('../uninstall-skill');
-    const result = await uninstallSkill('foo', { force: true });
+    const result = await runUninstallSkill('foo', { force: true });
     expect(result).toBe(0);
 
     const written = JSON.parse(readText(configFile));
@@ -134,8 +132,7 @@ describe('uninstall-skill', () => {
     const configFile = path.join(configDir(), 'xp-gate.json');
     writeText(configFile, JSON.stringify({ otherSetting: 'unchanged' }));
 
-    const { uninstallSkill } = require('../uninstall-skill');
-    const result = await uninstallSkill('foo', { force: true });
+    const result = await runUninstallSkill('foo', { force: true });
     expect(result).toBe(0);
 
     const written = JSON.parse(readText(configFile));
@@ -146,8 +143,7 @@ describe('uninstall-skill', () => {
   it('handles missing config file gracefully (getConfig returns {})', async () => {
     makeInstalledSkill('foo');
     // No config file
-    const { uninstallSkill } = require('../uninstall-skill');
-    const result = await uninstallSkill('foo', { force: true });
+    const result = await runUninstallSkill('foo', { force: true });
     expect(result).toBe(0);
     // No config file should be created (since config = {} has no installedSkills)
     expect(fs.existsSync(path.join(configDir(), 'xp-gate.json'))).toBe(false);
@@ -157,8 +153,7 @@ describe('uninstall-skill', () => {
     makeInstalledSkill('foo');
     writeText(path.join(configDir(), 'xp-gate.json'), '{invalid json');
 
-    const { uninstallSkill } = require('../uninstall-skill');
-    const result = await uninstallSkill('foo', { force: true });
+    const result = await runUninstallSkill('foo', { force: true });
     expect(result).toBe(0);
   });
 
@@ -170,8 +165,7 @@ describe('uninstall-skill', () => {
     const configFile = path.join(configDir(), 'xp-gate.json');
     writeText(configFile, JSON.stringify({ installedSkills: { full: { version: '1.0.0' } } }));
 
-    const { uninstallSkill } = require('../uninstall-skill');
-    const result = await uninstallSkill('full', { force: true });
+    const result = await runUninstallSkill('full', { force: true });
 
     expect(result).toBe(0);
     expect(fs.existsSync(dir)).toBe(false);

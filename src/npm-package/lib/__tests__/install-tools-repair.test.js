@@ -21,6 +21,14 @@ const path = require('path');
 const { planToolRepairs, handleInstallTools } = require('../language-tools.js');
 const { capture, auditRow: row, toolDefinition: def } = require('./tool-audit-fixtures.js');
 
+/** A runner that records commands and reports success. */
+function recordingRunner(executed) {
+  return (cmd) => {
+    executed.push(cmd);
+    return { status: 0 };
+  };
+}
+
 describe('install-tools: repair planning', () => {
   /**
    * @test REQ-TOOLS-011
@@ -141,10 +149,7 @@ describe('install-tools: command behaviour', () => {
         languages: ['shell'],
         audit: () => [row('hadolint', { outdated: true, currency: 'outdated', latestVersion: '2.0.0' })],
         definitions: [def('hadolint')],
-        run: (cmd) => {
-          executed.push(cmd);
-          return { status: 0 };
-        },
+        run: recordingRunner(executed),
       }),
     );
     expect(code).toBe(0);
@@ -165,10 +170,7 @@ describe('install-tools: command behaviour', () => {
         languages: ['shell'],
         audit: () => [row('mypy', { available: false, currency: 'missing', installedVersion: null })],
         definitions: [def('mypy', { install: { linux: 'pip install mypy' } })],
-        run: (cmd) => {
-          executed.push(cmd);
-          return { status: 0 };
-        },
+        run: recordingRunner(executed),
         removeFile: () => true,
       }),
     );
@@ -217,10 +219,7 @@ describe('install-tools: command behaviour', () => {
         languages: ['shell'],
         audit: () => [row('eslint')],
         definitions: [def('eslint')],
-        run: (cmd) => {
-          executed.push(cmd);
-          return { status: 0 };
-        },
+        run: recordingRunner(executed),
       }),
     );
     expect(code).toBe(0);

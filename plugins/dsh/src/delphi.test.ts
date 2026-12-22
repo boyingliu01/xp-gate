@@ -104,6 +104,11 @@ describe("runRound", () => {
     }) as unknown as typeof fetch
   }
 
+  /** Run one round against fake model outputs keyed by model id. */
+  function roundWith(outputs: Record<string, string>, round = 1) {
+    return runRound({ ...opts, fetchImpl: fakeFetch(outputs) }, round, "sys", () => "task")
+  }
+
   const opts = {
     baseUrl: "https://example.test/gw",
     apiKey: "k",
@@ -136,20 +141,12 @@ describe("runRound", () => {
   })
 
   it("cannot reach consensus when a report is malformed, even if all valid seats approve", async () => {
-    const r = await runRound(
-      {
-        ...opts,
-        fetchImpl: fakeFetch({
-          "g-glm-5.3-flash": "### VERDICT\nAPPROVED\nCONFIDENCE 8",
-          "g-qwen3.8-flash": "### VERDICT\nAPPROVED\nCONFIDENCE 8",
-          // No verdict section at all -- must not count as agreement.
-          "g-deepseek-flash": "Everything looks fine to me.",
-        }),
-      },
-      2,
-      "sys",
-      () => "task",
-    )
+    const r = await roundWith({
+      "g-glm-5.3-flash": "### VERDICT\nAPPROVED\nCONFIDENCE 8",
+      "g-qwen3.8-flash": "### VERDICT\nAPPROVED\nCONFIDENCE 8",
+      // No verdict section at all -- must not count as agreement.
+      "g-deepseek-flash": "Everything looks fine to me.",
+    }, 2)
     expect(r.verdicts[2].verdict).toBe("INVALID_NO_VERDICT")
     expect(r.verdicts[2].counted).toBe(false)
     expect(r.validCount).toBe(2)
@@ -157,19 +154,11 @@ describe("runRound", () => {
   })
 
   it("records a transport failure as ERROR without aborting the round", async () => {
-    const r = await runRound(
-      {
-        ...opts,
-        fetchImpl: fakeFetch({
-          "g-glm-5.3-flash": "### VERDICT\nAPPROVED\nCONFIDENCE 8",
-          "g-qwen3.8-flash": "### VERDICT\nAPPROVED\nCONFIDENCE 8",
-          // g-deepseek-flash is absent from the map, so it 404s.
-        }),
-      },
-      1,
-      "sys",
-      () => "task",
-    )
+    const r = await roundWith({
+      "g-glm-5.3-flash": "### VERDICT\nAPPROVED\nCONFIDENCE 8",
+      "g-qwen3.8-flash": "### VERDICT\nAPPROVED\nCONFIDENCE 8",
+      // g-deepseek-flash is absent from the map, so it 404s.
+    }, 1)
     const errored = r.verdicts.filter((v) => v.verdict === "ERROR")
     expect(errored).toHaveLength(1)
     expect(errored[0].counted).toBe(false)
@@ -183,38 +172,22 @@ describe("runRound", () => {
   it("treats empty content as an error rather than an empty review", async () => {
     // Reasoning models can spend their entire budget on hidden tokens and
     // return nothing; that must surface as a failure, not a blank approval.
-    const r = await runRound(
-      {
-        ...opts,
-        fetchImpl: fakeFetch({
-          "g-glm-5.3-flash": "",
-          "g-qwen3.8-flash": "### VERDICT\nAPPROVED\nCONFIDENCE 8",
-          "g-deepseek-flash": "### VERDICT\nAPPROVED\nCONFIDENCE 8",
-        }),
-      },
-      1,
-      "sys",
-      () => "task",
-    )
+    const r = await roundWith({
+      "g-glm-5.3-flash": "",
+      "g-qwen3.8-flash": "### VERDICT\nAPPROVED\nCONFIDENCE 8",
+      "g-deepseek-flash": "### VERDICT\nAPPROVED\nCONFIDENCE 8",
+    }, 1)
     const blank = r.verdicts.find((v) => v.requestedModel === "g-glm-5.3-flash")
     expect(blank?.verdict).toBe("ERROR")
     expect(blank?.error).toMatch(/empty content/)
   })
 
   it("reaches consensus when all three approve", async () => {
-    const r = await runRound(
-      {
-        ...opts,
-        fetchImpl: fakeFetch({
-          "g-glm-5.3-flash": "### VERDICT\nAPPROVED\nCONFIDENCE 8",
-          "g-qwen3.8-flash": "### VERDICT\nAPPROVED\nCONFIDENCE 9",
-          "g-deepseek-flash": "### VERDICT\nAPPROVED\nCONFIDENCE 8",
-        }),
-      },
-      3,
-      "sys",
-      () => "task",
-    )
+    const r = await roundWith({
+      "g-glm-5.3-flash": "### VERDICT\nAPPROVED\nCONFIDENCE 8",
+      "g-qwen3.8-flash": "### VERDICT\nAPPROVED\nCONFIDENCE 9",
+      "g-deepseek-flash": "### VERDICT\nAPPROVED\nCONFIDENCE 8",
+    }, 3)
     expect(r.approvals).toBe(3)
     expect(r.consensusRatio).toBe(1)
     expect(r.reachedConsensus).toBe(true)

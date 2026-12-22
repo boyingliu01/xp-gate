@@ -63,6 +63,12 @@ function configWith(preCommit, prePush, extra = {}) {
   };
 }
 
+/** A pre-push config whose tsc + build-integrity entries share a gate. */
+const PRE_PUSH_CFG = configWith(
+  [{ check: 'eslint', mode: 'incremental', gate: 'g' }],
+  [{ check: 'tsc', mode: 'full', gate: 'g' }, { check: 'build-integrity', mode: 'full', gate: 'g' }],
+);
+
 function cleanResult(check, mode, overrides = {}) {
   return {
     check,
@@ -156,11 +162,7 @@ describe('REQ-CHECK-ORCHESTRATOR scenario plans and execution', () => {
   });
 
   it('AC-CHECKORCH-02: executes each (check,mode) once, passes dependency results and writes run files', async () => {
-    const cfg = configWith(
-      [{ check: 'eslint', mode: 'incremental', gate: 'g' }],
-      [{ check: 'tsc', mode: 'full', gate: 'g' }, { check: 'build-integrity', mode: 'full', gate: 'g' }],
-    );
-    const plan = buildCheckPlan({ scenario: 'pre-push', config: cfg, catalog: CATALOG });
+    const plan = buildCheckPlan({ scenario: 'pre-push', config: PRE_PUSH_CFG, catalog: CATALOG });
     const calls = [];
     const runner = async (args) => {
       calls.push(args);
@@ -179,11 +181,7 @@ describe('REQ-CHECK-ORCHESTRATOR scenario plans and execution', () => {
   });
 
   it('AC-CHECKORCH-02: an invalid result or a thrown runner becomes an error result and blocks dependents', async () => {
-    const cfg = configWith(
-      [{ check: 'eslint', mode: 'incremental', gate: 'g' }],
-      [{ check: 'tsc', mode: 'full', gate: 'g' }, { check: 'build-integrity', mode: 'full', gate: 'g' }],
-    );
-    const plan = buildCheckPlan({ scenario: 'pre-push', config: cfg, catalog: CATALOG });
+    const plan = buildCheckPlan({ scenario: 'pre-push', config: PRE_PUSH_CFG, catalog: CATALOG });
 
     const invalidCalls = [];
     const invalidOut = await executeCheckPlan(
@@ -219,11 +217,7 @@ describe('REQ-CHECK-ORCHESTRATOR scenario plans and execution', () => {
   });
 
   it('AC-CHECKORCH-03: error/tool_missing/not_applicable dependencies stop consumers; findings do not', async () => {
-    const cfg = configWith(
-      [{ check: 'eslint', mode: 'incremental', gate: 'g' }],
-      [{ check: 'tsc', mode: 'full', gate: 'g' }, { check: 'build-integrity', mode: 'full', gate: 'g' }],
-    );
-    const plan = buildCheckPlan({ scenario: 'pre-push', config: cfg, catalog: CATALOG });
+    const plan = buildCheckPlan({ scenario: 'pre-push', config: PRE_PUSH_CFG, catalog: CATALOG });
 
     for (const [depStatus, expectedConsumer] of [
       ['error', 'error'],
@@ -262,11 +256,7 @@ describe('REQ-CHECK-ORCHESTRATOR scenario plans and execution', () => {
   });
 
   it('AC-CHECKORCH-04: tsc consumers receive the shared tsc result file, non-consumers do not', async () => {
-    const cfg = configWith(
-      [{ check: 'eslint', mode: 'incremental', gate: 'g' }],
-      [{ check: 'tsc', mode: 'full', gate: 'g' }, { check: 'build-integrity', mode: 'full', gate: 'g' }],
-    );
-    const plan = buildCheckPlan({ scenario: 'pre-push', config: cfg, catalog: CATALOG });
+    const plan = buildCheckPlan({ scenario: 'pre-push', config: PRE_PUSH_CFG, catalog: CATALOG });
     const env = [];
     await executeCheckPlan(
       plan,
@@ -293,11 +283,7 @@ describe('REQ-CHECK-ORCHESTRATOR scenario plans and execution', () => {
   });
 
   it('AC-CHECKORCH-03: a new run recomputes every check (no cross-run result reuse)', async () => {
-    const cfg = configWith(
-      [{ check: 'eslint', mode: 'incremental', gate: 'g' }],
-      [{ check: 'tsc', mode: 'full', gate: 'g' }, { check: 'build-integrity', mode: 'full', gate: 'g' }],
-    );
-    const plan = buildCheckPlan({ scenario: 'pre-push', config: cfg, catalog: CATALOG });
+    const plan = buildCheckPlan({ scenario: 'pre-push', config: PRE_PUSH_CFG, catalog: CATALOG });
     let calls = 0;
     const runner = async (args) => {
       calls += 1;
