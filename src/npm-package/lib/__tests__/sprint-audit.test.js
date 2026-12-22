@@ -38,6 +38,18 @@ describe('sprint-audit', () => {
     }
   }
 
+  /** Run handleSprintAudit with the given args while capturing console.log output. */
+  async function runAudit(args) {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const code = await handleSprintAudit(args);
+      const output = logSpy.mock.calls.map(c => c[0]).join('\n');
+      return { code, output };
+    } finally {
+      logSpy.mockRestore();
+    }
+  }
+
   function makeState(overrides = {}) {
     return {
       _schema_version: 1,
@@ -95,59 +107,49 @@ describe('sprint-audit', () => {
     it('returns PASS_WITH_WARNINGS when 5/6 completed', async () => {
       writeState(makeState({ phase: 5, phase_history: makePhaseHistory([1, 2, 3, 4, 5]) }));
 
-      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      const code = await handleSprintAudit(['--dir', tmpDir]);
+      const { code, output } = await runAudit(['--dir', tmpDir]);
       expect(code).toBe(0);
-      const output = logSpy.mock.calls.map(c => c[0]).join('\n');
       expect(output).toContain('PASS_WITH_WARNINGS');
-      logSpy.mockRestore();
+
     });
 
     it('returns PASS_WITH_WARNINGS when 4/6 completed', async () => {
       writeState(makeState({ phase: 4, phase_history: makePhaseHistory([1, 2, 3, 4]) }));
 
-      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      const code = await handleSprintAudit(['--dir', tmpDir]);
+      const { code, output } = await runAudit(['--dir', tmpDir]);
       expect(code).toBe(0);
-      const output = logSpy.mock.calls.map(c => c[0]).join('\n');
       expect(output).toContain('PASS_WITH_WARNINGS');
-      logSpy.mockRestore();
+
     });
 
     it('returns FAIL when <4/6 completed', async () => {
       writeState(makeState({ phase: 3, phase_history: makePhaseHistory([1, 2, 3]) }));
 
-      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      const code = await handleSprintAudit(['--dir', tmpDir]);
+      const { code, output } = await runAudit(['--dir', tmpDir]);
       expect(code).toBe(1);
-      const output = logSpy.mock.calls.map(c => c[0]).join('\n');
       expect(output).toContain('FAIL');
-      logSpy.mockRestore();
+
     });
 
     it('returns FAIL on state inconsistency (phase vs phase_history)', async () => {
       const history = makePhaseHistory([1, 2, 3, 4, 5, 6]);
       writeState(makeState({ phase: 3, phase_history: history })); // phase=3 but last entry is 6
 
-      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      const code = await handleSprintAudit(['--dir', tmpDir]);
+      const { code, output } = await runAudit(['--dir', tmpDir]);
       expect(code).toBe(1);
-      const output = logSpy.mock.calls.map(c => c[0]).join('\n');
       expect(output).toContain('State inconsistency');
-      logSpy.mockRestore();
+
     });
 
     it('outputs JSON when --json flag is set', async () => {
       writeState(makeState({ phase_history: makePhaseHistory([1, 2, 3, 4, 5, 6]) }));
 
-      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      const code = await handleSprintAudit(['--dir', tmpDir, '--json']);
+      const { code, output } = await runAudit(['--dir', tmpDir, '--json']);
       expect(code).toBe(0);
-      const output = logSpy.mock.calls.map(c => c[0]).join('\n');
       const result = JSON.parse(output);
       expect(result.verdict).toBe('PASS');
       expect(result.coverage.completed).toBe(6);
-      logSpy.mockRestore();
+
     });
 
     it('counts skipped phases as completed in coverage', async () => {
@@ -158,36 +160,30 @@ describe('sprint-audit', () => {
       });
       writeState(makeState({ phase: 6, phase_history: history }));
 
-      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      const code = await handleSprintAudit(['--dir', tmpDir, '--json']);
+      const { code, output } = await runAudit(['--dir', tmpDir, '--json']);
       expect(code).toBe(0);
-      const output = logSpy.mock.calls.map(c => c[0]).join('\n');
       const result = JSON.parse(output);
       expect(result.coverage.completed).toBe(6);
       expect(result.verdict).toBe('PASS');
-      logSpy.mockRestore();
+
     });
 
     it('warns about missing summary files for completed phases', async () => {
       writeState(makeState({ phase_history: makePhaseHistory([1, 2, 3, 4, 5, 6]) }));
       // No phase-outputs directory → all summaries missing
 
-      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      const code = await handleSprintAudit(['--dir', tmpDir, '--json']);
+      const { code, output } = await runAudit(['--dir', tmpDir, '--json']);
       expect(code).toBe(0);
-      const output = logSpy.mock.calls.map(c => c[0]).join('\n');
       const result = JSON.parse(output);
       expect(result.warnings.length).toBeGreaterThan(0);
       expect(result.warnings.some(w => w.includes('summary missing'))).toBe(true);
-      logSpy.mockRestore();
+
     });
 
     it('persists audit report to audit-report.json', async () => {
       writeState(makeState({ phase_history: makePhaseHistory([1, 2, 3, 4, 5, 6]) }));
 
-      const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-      await handleSprintAudit(['--dir', tmpDir]);
-      logSpy.mockRestore();
+      await runAudit(['--dir', tmpDir]);
 
       const reportPath = path.join(tmpDir, '.sprint-state', 'audit-report.json');
       expect(fs.existsSync(reportPath)).toBe(true);
