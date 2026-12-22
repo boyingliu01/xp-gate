@@ -955,6 +955,9 @@ async function runChangedBrief() {
   return failures === 0 ? 0 : 1;
 }
 
+/** Width of the gate name / aliases columns in the `check --list` table. */
+const GATE_NAME_COL_WIDTH = 28;
+
 function listGates() {
   const { getAllGates } = require('./gate-runner.js');
   const allGates = getAllGates();
@@ -966,8 +969,8 @@ function listGates() {
   console.log('├──────┼──────────────────────────────┼──────────────────────────────┼──────────┼──────────────────────────────────────────┤');
   for (const gate of allGates) {
     const id = gate.id.padEnd(4);
-    const name = gate.name.slice(0, 28).padEnd(28);
-    const aliases = (gate.aliases || []).join(', ').slice(0, 28).padEnd(28);
+    const name = gate.name.slice(0, GATE_NAME_COL_WIDTH).padEnd(GATE_NAME_COL_WIDTH);
+    const aliases = (gate.aliases || []).join(', ').slice(0, GATE_NAME_COL_WIDTH).padEnd(GATE_NAME_COL_WIDTH);
     const inv = require('./gate-runner.js').describeGateInvocation(gate.id);
     const cli = inv && inv.needsHookContext ? 'commit' : (inv && inv.prePushOnly ? 'push' : 'check');
     const desc = gate.description.slice(0, 40).padEnd(40);

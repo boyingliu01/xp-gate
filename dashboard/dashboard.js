@@ -203,6 +203,9 @@ function passRateFor(history, gateKey) {
 }
 
 /** Colour tiers for a pass rate: green at 90%+, amber at 50%+, red below. */
+/** Left margin (pt) of every text line in the PDF report. */
+const PDF_LEFT_MARGIN = 14;
+
 const PASS_RATE_TIERS = [
   { min: 90, fill: 'rgba(34,197,94,0.7)', stroke: '#22c55e' },
   { min: 50, fill: 'rgba(234,179,8,0.7)', stroke: '#eab308' },
@@ -379,11 +382,11 @@ async function exportPDF() {
   const { avgText, latestText } = pdfScoreSummary(history);
 
   doc.setFontSize(20);
-  doc.text('XP-Gate Quality Report', 14, 22);
+  doc.text('XP-Gate Quality Report', PDF_LEFT_MARGIN, 22);
 
   doc.setFontSize(12);
-  doc.text(`Generated: ${new Date().toLocaleDateString()}`, 14, 32);
-  doc.text(`Total Runs: ${history.length} | Avg Score: ${avgText} | Latest: ${latestText}`, 14, 40);
+  doc.text(`Generated: ${new Date().toLocaleDateString()}`, PDF_LEFT_MARGIN, 32);
+  doc.text(`Total Runs: ${history.length} | Avg Score: ${avgText} | Latest: ${latestText}`, PDF_LEFT_MARGIN, 40);
 
   // Same labels and same "which report key matches this label" lookup as the
   // pass-rate chart, so both reuse the shared table and findGateKey.
@@ -395,7 +398,7 @@ async function exportPDF() {
   });
 
   const finalY = doc.lastAutoTable.finalY + 10;
-  doc.text('Score History', 14, finalY);
+  doc.text('Score History', PDF_LEFT_MARGIN, finalY);
 
   autoTable(doc, {
     startY: finalY + 5,
@@ -423,7 +426,7 @@ async function init() {
     document.getElementById('summary-cards').innerHTML = '<p>No history data available. Run some commits first.</p>';
     return;
   }
-  
+
   renderSummary(history);
   renderScoreChart(history);
   renderGatePassRateChart(history);
