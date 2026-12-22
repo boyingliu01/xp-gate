@@ -11,6 +11,16 @@ import {
   computeLintDelta,
 } from '../lint-baseline';
 
+/** Build a BaselineEntry for one lint tool. */
+function entry(
+  tool: string,
+  warnings: number,
+  errors: number,
+  lastAnalyzed = '2026-06-01T00:00:00Z',
+) {
+  return { [tool]: { warnings, errors }, totalWarnings: warnings, lastAnalyzed };
+}
+
 describe('parseLintOutput', () => {
   it('parses ESLint JSON output into BaselineEntry format', () => {
     const eslintJson = JSON.stringify([
@@ -120,18 +130,10 @@ describe('parseLintOutput', () => {
 describe('diffBaselines', () => {
   it('detects increased lint debt', () => {
     const oldBaseline = {
-      'src/app.ts': {
-        eslint: { warnings: 2, errors: 0 },
-        totalWarnings: 2,
-        lastAnalyzed: '2026-01-01T00:00:00Z',
-      },
+      'src/app.ts': entry('eslint', 2, 0, '2026-01-01T00:00:00Z'),
     };
     const newBaseline = {
-      'src/app.ts': {
-        eslint: { warnings: 5, errors: 1 },
-        totalWarnings: 5,
-        lastAnalyzed: '2026-06-01T00:00:00Z',
-      },
+      'src/app.ts': entry('eslint', 5, 1, '2026-06-01T00:00:00Z'),
     };
 
     const diff = diffBaselines(oldBaseline, newBaseline);
@@ -145,18 +147,10 @@ describe('diffBaselines', () => {
 
   it('detects decreased lint debt', () => {
     const oldBaseline = {
-      'src/app.ts': {
-        eslint: { warnings: 5, errors: 0 },
-        totalWarnings: 5,
-        lastAnalyzed: '2026-01-01T00:00:00Z',
-      },
+      'src/app.ts': entry('eslint', 5, 0, '2026-01-01T00:00:00Z'),
     };
     const newBaseline = {
-      'src/app.ts': {
-        eslint: { warnings: 2, errors: 0 },
-        totalWarnings: 2,
-        lastAnalyzed: '2026-06-01T00:00:00Z',
-      },
+      'src/app.ts': entry('eslint', 2, 0, '2026-06-01T00:00:00Z'),
     };
 
     const diff = diffBaselines(oldBaseline, newBaseline);
@@ -168,11 +162,7 @@ describe('diffBaselines', () => {
   it('detects new files added to baseline', () => {
     const oldBaseline = {};
     const newBaseline = {
-      'src/new.ts': {
-        eslint: { warnings: 1, errors: 0 },
-        totalWarnings: 1,
-        lastAnalyzed: '2026-06-01T00:00:00Z',
-      },
+      'src/new.ts': entry('eslint', 1, 0, '2026-06-01T00:00:00Z'),
     };
 
     const diff = diffBaselines(oldBaseline, newBaseline);
@@ -182,11 +172,7 @@ describe('diffBaselines', () => {
 
   it('detects files removed from baseline (warnings cleared)', () => {
     const oldBaseline = {
-      'src/gone.ts': {
-        eslint: { warnings: 3, errors: 0 },
-        totalWarnings: 3,
-        lastAnalyzed: '2026-01-01T00:00:00Z',
-      },
+      'src/gone.ts': entry('eslint', 3, 0, '2026-01-01T00:00:00Z'),
     };
     const newBaseline = {};
 
@@ -197,11 +183,7 @@ describe('diffBaselines', () => {
 
   it('reports unchanged files correctly', () => {
     const baseline = {
-      'src/stable.ts': {
-        eslint: { warnings: 2, errors: 0 },
-        totalWarnings: 2,
-        lastAnalyzed: '2026-01-01T00:00:00Z',
-      },
+      'src/stable.ts': entry('eslint', 2, 0, '2026-01-01T00:00:00Z'),
     };
 
     const diff = diffBaselines(baseline, { ...baseline });
@@ -211,28 +193,12 @@ describe('diffBaselines', () => {
 
   it('computes diff across multiple lint tools', () => {
     const oldBaseline = {
-      'src/app.py': {
-        ruff: { warnings: 5, errors: 2 },
-        totalWarnings: 5,
-        lastAnalyzed: '2026-01-01T00:00:00Z',
-      },
-      'src/main.go': {
-        golangci: { warnings: 3, errors: 0 },
-        totalWarnings: 3,
-        lastAnalyzed: '2026-01-01T00:00:00Z',
-      },
+      'src/app.py': entry('ruff', 5, 2, '2026-01-01T00:00:00Z'),
+      'src/main.go': entry('golangci', 3, 0, '2026-01-01T00:00:00Z'),
     };
     const newBaseline = {
-      'src/app.py': {
-        ruff: { warnings: 2, errors: 1 },
-        totalWarnings: 2,
-        lastAnalyzed: '2026-06-01T00:00:00Z',
-      },
-      'src/main.go': {
-        golangci: { warnings: 3, errors: 0 },
-        totalWarnings: 3,
-        lastAnalyzed: '2026-06-01T00:00:00Z',
-      },
+      'src/app.py': entry('ruff', 2, 1, '2026-06-01T00:00:00Z'),
+      'src/main.go': entry('golangci', 3, 0, '2026-06-01T00:00:00Z'),
     };
 
     const diff = diffBaselines(oldBaseline, newBaseline);
@@ -245,8 +211,8 @@ describe('diffBaselines', () => {
 
 describe('computeLintDelta', () => {
   it('returns BLOCK if new warnings > baseline warnings', () => {
-    const baseline = { eslint: { warnings: 2, errors: 0 }, totalWarnings: 2, lastAnalyzed: '' };
-    const current = { eslint: { warnings: 5, errors: 0 }, totalWarnings: 5, lastAnalyzed: '' };
+    const baseline = entry('eslint', 2, 0, '');
+    const current = entry('eslint', 5, 0, '');
     const result = computeLintDelta(baseline, current);
     expect(result.enforcement).toBe('BLOCK');
     expect(result.newWarnings).toBe(3);
@@ -254,8 +220,8 @@ describe('computeLintDelta', () => {
   });
 
   it('returns PASS if current warnings <= baseline warnings', () => {
-    const baseline = { eslint: { warnings: 5, errors: 1 }, totalWarnings: 5, lastAnalyzed: '' };
-    const current = { eslint: { warnings: 3, errors: 0 }, totalWarnings: 3, lastAnalyzed: '' };
+    const baseline = entry('eslint', 5, 1, '');
+    const current = entry('eslint', 3, 0, '');
     const result = computeLintDelta(baseline, current);
     expect(result.enforcement).toBe('PASS');
     expect(result.newWarnings).toBe(0);
@@ -263,23 +229,23 @@ describe('computeLintDelta', () => {
   });
 
   it('returns PASS with reduction message when debt decreases', () => {
-    const baseline = { eslint: { warnings: 10, errors: 0 }, totalWarnings: 10, lastAnalyzed: '' };
-    const current = { eslint: { warnings: 4, errors: 0 }, totalWarnings: 4, lastAnalyzed: '' };
+    const baseline = entry('eslint', 10, 0, '');
+    const current = entry('eslint', 4, 0, '');
     const result = computeLintDelta(baseline, current);
     expect(result.enforcement).toBe('PASS');
     expect(result.reduction).toBe(6);
   });
 
   it('handles no baseline (first scan) - always PASS', () => {
-    const current = { eslint: { warnings: 10, errors: 2 }, totalWarnings: 10, lastAnalyzed: '' };
+    const current = entry('eslint', 10, 2, '');
     const result = computeLintDelta(null, current);
     expect(result.enforcement).toBe('PASS');
     expect(result.message).toContain('baseline created');
   });
 
   it('handles empty tool fields gracefully', () => {
-    const baseline = { eslint: { warnings: 0, errors: 0 }, totalWarnings: 0, lastAnalyzed: '' };
-    const current = { eslint: { warnings: 0, errors: 0 }, totalWarnings: 0, lastAnalyzed: '' };
+    const baseline = entry('eslint', 0, 0, '');
+    const current = entry('eslint', 0, 0, '');
     const result = computeLintDelta(baseline, current);
     expect(result.enforcement).toBe('PASS');
   });
@@ -288,16 +254,8 @@ describe('computeLintDelta', () => {
 describe('formatBaselineSummary', () => {
   it('returns summary string with file count and warning totals', () => {
     const baseline = {
-      'src/a.ts': {
-        eslint: { warnings: 3, errors: 1 },
-        totalWarnings: 3,
-        lastAnalyzed: '2026-06-01T00:00:00Z',
-      },
-      'src/b.py': {
-        ruff: { warnings: 5, errors: 0 },
-        totalWarnings: 5,
-        lastAnalyzed: '2026-06-01T00:00:00Z',
-      },
+      'src/a.ts': entry('eslint', 3, 1, '2026-06-01T00:00:00Z'),
+      'src/b.py': entry('ruff', 5, 0, '2026-06-01T00:00:00Z'),
     };
 
     const summary = formatBaselineSummary(baseline);
