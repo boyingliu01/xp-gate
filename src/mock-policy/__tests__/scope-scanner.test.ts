@@ -8,6 +8,33 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdirSync, writeFileSync, rmSync } from 'fs';
 import { join, resolve } from 'path';
 import { tmpdir } from 'os';
+
+/** Create a fixture directory, naming the path when it fails. */
+function ensureDir(dir: string): void {
+  try {
+    mkdirSync(dir, { recursive: true });
+  } catch (err) {
+    throw new Error(`cannot create directory ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+/** Write a fixture file, naming the path when it fails. */
+function writeFixture(file: string, content: string): void {
+  try {
+    writeFileSync(file, content);
+  } catch (err) {
+    throw new Error(`cannot write ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+/** Remove a fixture directory tree, naming the path when it fails. */
+function removeTree(target: string): void {
+  try {
+    rmSync(target, { recursive: true, force: true });
+  } catch (err) {
+    throw new Error(`cannot remove tree ${target}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
 import {
   simpleGlobMatch,
   isExternalImport,
@@ -202,11 +229,11 @@ describe('loadExternalDependencies', () => {
     // Monotonic counter avoids Date.now() collisions when tests run fast
     tmpCounter += 1;
     tmpDir = join(tmpdir(), `scope-scanner-test-${process.pid}-${tmpCounter}`);
-    mkdirSync(tmpDir, { recursive: true });
+    ensureDir(tmpDir);
   });
 
   afterEach(() => {
-    rmSync(tmpDir, { recursive: true, force: true });
+    removeTree(tmpDir);
   });
 
   it('returns empty array when no package.json', async () => {
@@ -215,69 +242,57 @@ describe('loadExternalDependencies', () => {
   });
 
   it('reads dependencies from package.json', async () => {
-    writeFileSync(
-      join(tmpDir, 'package.json'),
-      JSON.stringify({
+    writeFixture(join(tmpDir, 'package.json'), JSON.stringify({
         dependencies: {
           react: '^18.0.0',
           lodash: '^4.17.21',
         },
-      }),
-    );
+      }));
     const deps = await loadExternalDependencies(tmpDir);
     expect(deps).toEqual(['lodash', 'react']);
   });
 
   it('includes devDependencies and peerDependencies', async () => {
-    writeFileSync(
-      join(tmpDir, 'package.json'),
-      JSON.stringify({
+    writeFixture(join(tmpDir, 'package.json'), JSON.stringify({
         dependencies: { react: '^18.0.0' },
         devDependencies: { vitest: '^1.0.0' },
         peerDependencies: { react: '^18.0.0' },
-      }),
-    );
+      }));
     const deps = await loadExternalDependencies(tmpDir);
     expect(deps).toEqual(['react', 'vitest']);
   });
 
   it('skips workspace:* protocol packages', async () => {
-    writeFileSync(
-      join(tmpDir, 'package.json'),
-      JSON.stringify({
+    writeFixture(join(tmpDir, 'package.json'), JSON.stringify({
         dependencies: {
           react: '^18.0.0',
           'my-lib': 'workspace:*',
           'other-lib': 'workspace:^1.0.0',
         },
-      }),
-    );
+      }));
     const deps = await loadExternalDependencies(tmpDir);
     expect(deps).toEqual(['react']);
   });
 
   it('handles invalid package.json gracefully', async () => {
-    writeFileSync(join(tmpDir, 'package.json'), 'not-json');
+    writeFixture(join(tmpDir, 'package.json'), 'not-json');
     const deps = await loadExternalDependencies(tmpDir);
     expect(deps).toEqual([]);
   });
 
   it('handles empty package.json gracefully', async () => {
-    writeFileSync(join(tmpDir, 'package.json'), '{}');
+    writeFixture(join(tmpDir, 'package.json'), '{}');
     const deps = await loadExternalDependencies(tmpDir);
     expect(deps).toEqual([]);
   });
 
   it('returns sorted package names', async () => {
-    writeFileSync(
-      join(tmpDir, 'package.json'),
-      JSON.stringify({
+    writeFixture(join(tmpDir, 'package.json'), JSON.stringify({
         dependencies: {
           zod: '^3.0.0',
           axios: '^1.0.0',
         },
-      }),
-    );
+      }));
     const deps = await loadExternalDependencies(tmpDir);
     expect(deps).toEqual(['axios', 'zod']);
   });
@@ -370,22 +385,20 @@ describe('scanProjectScope', () => {
     // Monotonic counter avoids Date.now() collisions when tests run fast
     tmpCounter += 1;
     tmpDir = join(tmpdir(), `scope-scanner-integration-${process.pid}-${tmpCounter}`);
-    mkdirSync(tmpDir, { recursive: true });
+    ensureDir(tmpDir);
 
     // Create a real project structure
-    mkdirSync(join(tmpDir, 'src'), { recursive: true });
-    mkdirSync(join(tmpDir, 'src', 'components'), { recursive: true });
-    mkdirSync(join(tmpDir, 'src', 'utils'), { recursive: true });
+    ensureDir(join(tmpDir, 'src'));
+    ensureDir(join(tmpDir, 'src', 'components'));
+    ensureDir(join(tmpDir, 'src', 'utils'));
 
     // Create some files that exist
-    writeFileSync(join(tmpDir, 'src', 'components', 'Button.ts'), '');
-    writeFileSync(join(tmpDir, 'src', 'utils', 'format.ts'), '');
-    writeFileSync(join(tmpDir, 'src', 'index.ts'), '');
+    writeFixture(join(tmpDir, 'src', 'components', 'Button.ts'), '');
+    writeFixture(join(tmpDir, 'src', 'utils', 'format.ts'), '');
+    writeFixture(join(tmpDir, 'src', 'index.ts'), '');
 
     // package.json with some dependencies
-    writeFileSync(
-      join(tmpDir, 'package.json'),
-      JSON.stringify({
+    writeFixture(join(tmpDir, 'package.json'), JSON.stringify({
         dependencies: {
           react: '^18.0.0',
           lodash: '^4.17.21',
@@ -393,12 +406,11 @@ describe('scanProjectScope', () => {
         devDependencies: {
           vitest: '^1.0.0',
         },
-      }),
-    );
+      }));
   });
 
   afterEach(() => {
-    rmSync(tmpDir, { recursive: true, force: true });
+    removeTree(tmpDir);
   });
 
   it('classifies existing src files as implemented', async () => {
@@ -521,14 +533,11 @@ describe('scanProjectScope', () => {
 
   it('handles @scope/npm-package bare imports', async () => {
     // Add a scoped package to package.json
-    writeFileSync(
-      join(tmpDir, 'package.json'),
-      JSON.stringify({
+    writeFixture(join(tmpDir, 'package.json'), JSON.stringify({
         dependencies: {
           '@scope/package': '^1.0.0',
         },
-      }),
-    );
+      }));
 
     const result = await scanProjectScope({
       projectRoot: tmpDir,

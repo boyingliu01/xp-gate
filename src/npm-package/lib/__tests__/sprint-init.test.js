@@ -20,6 +20,7 @@ const { execFileSync } = require('node:child_process');
 
 
 const { detectBranch, generateSprintId, backupSprintState } = require('../sprint-init.js');
+const { ensureDir, readText, listDir, removeTree } = require('./helpers/fs-fixture.js');
 
 let tmpDir;
 
@@ -28,7 +29,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  fs.rmSync(tmpDir, { recursive: true, force: true });
+  removeTree(tmpDir);
 });
 
 describe('detectBranch', () => {
@@ -90,7 +91,7 @@ describe('backupSprintState', () => {
     const state = { id: 'sprint-20260101-07', phase: 3 };
     const file = backupSprintState(tmpDir, state);
     expect(file).toContain(path.join('.sprint-history', 'sprint-state-sprint-20260101-07-'));
-    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual(state);
+    expect(JSON.parse(readText(file))).toEqual(state);
   });
 
   it('creates .sprint-history when it does not exist', () => {
@@ -100,7 +101,7 @@ describe('backupSprintState', () => {
   });
 
   it('reuses an existing .sprint-history instead of failing', () => {
-    fs.mkdirSync(path.join(tmpDir, '.sprint-history'), { recursive: true });
+    ensureDir(path.join(tmpDir, '.sprint-history'));
     expect(() => backupSprintState(tmpDir, { id: 'y' })).not.toThrow();
   });
 
@@ -149,7 +150,7 @@ describe('handleSprintInit', () => {
     expect(code).toBe(0);
     const statePath = path.join(tmpDir, '.sprint-state', 'sprint-state.json');
     expect(fs.existsSync(statePath)).toBe(true);
-    const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    const state = JSON.parse(readText(statePath));
     expect(state.task_description).toBe('Build the thing');
   });
 
@@ -172,7 +173,7 @@ describe('handleSprintInit', () => {
     const { code, out } = await capture(() => handleSprintInit(['Second', '--dir', tmpDir, '--force']));
     expect(code).toBe(0);
     expect(out).toContain('Backed up');
-    const history = fs.readdirSync(path.join(tmpDir, '.sprint-history'));
+    const history = listDir(path.join(tmpDir, '.sprint-history'));
     expect(history.length).toBeGreaterThan(0);
   });
 
@@ -198,7 +199,7 @@ describe('handleSprintInit', () => {
   it('records the issue list when --issues is given', async () => {
     await capture(() => handleSprintInit(['With issues', '--issues', '#1,#2', '--dir', tmpDir]));
     const state = JSON.parse(
-      fs.readFileSync(path.join(tmpDir, '.sprint-state', 'sprint-state.json'), 'utf8'),
+      readText(path.join(tmpDir, '.sprint-state', 'sprint-state.json')),
     );
     expect(JSON.stringify(state)).toContain('#1');
   });

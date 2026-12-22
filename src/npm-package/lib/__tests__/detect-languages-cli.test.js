@@ -18,6 +18,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { handleDetectLanguages } = require('../language-tools.js');
+const { writeText, listDir, removeTree } = require('./helpers/fs-fixture.js');
 
 let tmpDir;
 
@@ -38,7 +39,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  fs.rmSync(tmpDir, { recursive: true, force: true });
+  removeTree(tmpDir);
 });
 
 describe('handleDetectLanguages', () => {
@@ -56,8 +57,8 @@ describe('handleDetectLanguages', () => {
   });
 
   it('detects a TypeScript project from package.json + tsconfig.json', async () => {
-    fs.writeFileSync(path.join(tmpDir, 'package.json'), '{"name":"x"}');
-    fs.writeFileSync(path.join(tmpDir, 'tsconfig.json'), '{}');
+    writeText(path.join(tmpDir, 'package.json'), '{"name":"x"}');
+    writeText(path.join(tmpDir, 'tsconfig.json'), '{}');
 
     const { code, out } = await capture(() => handleDetectLanguages(['--json'], { projectRoot: tmpDir }));
     expect(code).toBe(0);
@@ -66,8 +67,8 @@ describe('handleDetectLanguages', () => {
   });
 
   it('prints a human-readable list by default', async () => {
-    fs.writeFileSync(path.join(tmpDir, 'package.json'), '{"name":"x"}');
-    fs.writeFileSync(path.join(tmpDir, 'tsconfig.json'), '{}');
+    writeText(path.join(tmpDir, 'package.json'), '{"name":"x"}');
+    writeText(path.join(tmpDir, 'tsconfig.json'), '{}');
 
     const { code, out } = await capture(() => handleDetectLanguages([], { projectRoot: tmpDir }));
     expect(code).toBe(0);
@@ -77,10 +78,10 @@ describe('handleDetectLanguages', () => {
   });
 
   it('writes the project config in the default (non-JSON) mode', async () => {
-    fs.writeFileSync(path.join(tmpDir, 'package.json'), '{"name":"x"}');
-    fs.writeFileSync(path.join(tmpDir, 'tsconfig.json'), '{}');
+    writeText(path.join(tmpDir, 'package.json'), '{"name":"x"}');
+    writeText(path.join(tmpDir, 'tsconfig.json'), '{}');
     await capture(() => handleDetectLanguages([], { projectRoot: tmpDir }));
-    const entries = fs.readdirSync(tmpDir).filter((f) => f.includes('xp-gate'));
+    const entries = listDir(tmpDir).filter((f) => f.includes('xp-gate'));
     expect(entries.length).toBeGreaterThan(0);
   });
 });

@@ -7,6 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { readText, writeText, removeTree } = require('./helpers/fs-fixture.js');
 
 function fakeHome() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ckv-'));
@@ -16,7 +17,7 @@ function fakeHome() {
 
 function cleanupDir(dir) {
   if (dir && fs.existsSync(dir)) {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTree(dir);
   }
 }
 
@@ -112,7 +113,7 @@ describe('check-version.js — REQ-001-01', () => {
   // ──────────────────────────────────────────
   describe('getLocalVersion() — AC-001-01', () => {
     it('returns version from package.json', () => {
-      const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../../package.json'), 'utf8'));
+      const pkg = JSON.parse(readText(path.join(__dirname, '../../package.json')));
       mod = require('../check-version');
       expect(mod.getLocalVersion()).toBe(pkg.version);
     });
@@ -199,10 +200,9 @@ describe('check-version.js — REQ-001-01', () => {
 
     it('does not touch the home-directory cache when XP_GATE_CACHE_DIR is set', () => {
       const homeCache = path.join(tmpHome, '.xp-gate', 'version-cache.json');
-      fs.mkdirSync(path.dirname(homeCache), { recursive: true });
-      fs.writeFileSync(homeCache, 'sentinel');
+      writeText(homeCache, 'sentinel');
       mod.clearCache();
-      expect(fs.readFileSync(homeCache, 'utf8')).toBe('sentinel');
+      expect(readText(homeCache)).toBe('sentinel');
     });
 
     it('cachePath returns null when XP_GATE_DIR is inaccessible', () => {
@@ -230,20 +230,18 @@ describe('check-version.js — REQ-001-01', () => {
       // Simulate what writeCache does — write valid semver, then read back
       const cpDir = require('path').join(tmpHome, '.xp-gate');
       const cpFile = require('path').join(cpDir, 'version-cache.json');
-      fs.mkdirSync(cpDir, { recursive: true });
-      fs.writeFileSync(cpFile, JSON.stringify({ ts: Date.now(), version: '0.18.0', publishedAt: '' }));
+      writeText(cpFile, JSON.stringify({ ts: Date.now(), version: '0.18.0', publishedAt: '' }));
       expect(fs.existsSync(cpFile)).toBe(true);
-      const cached = JSON.parse(fs.readFileSync(cpFile, 'utf8'));
+      const cached = JSON.parse(readText(cpFile));
       expect(cached.version).toBe('0.18.0');
     });
 
     it('accepts valid version: "1.0.0" → cache written', () => {
       const cpDir = require('path').join(tmpHome, '.xp-gate');
       const cpFile = require('path').join(cpDir, 'version-cache.json');
-      fs.mkdirSync(cpDir, { recursive: true });
-      fs.writeFileSync(cpFile, JSON.stringify({ ts: Date.now(), version: '1.0.0', publishedAt: '' }));
+      writeText(cpFile, JSON.stringify({ ts: Date.now(), version: '1.0.0', publishedAt: '' }));
       expect(fs.existsSync(cpFile)).toBe(true);
-      const cached = JSON.parse(fs.readFileSync(cpFile, 'utf8'));
+      const cached = JSON.parse(readText(cpFile));
       expect(cached.version).toBe('1.0.0');
     });
   });
@@ -399,7 +397,7 @@ describe('check-version.js — REQ-001-01', () => {
         expect(r).not.toBeNull();
         expect(r.latest).toBe('0.18.0');
         expect(require('fs').existsSync(cpPath)).toBe(true);
-        const cached = JSON.parse(require('fs').readFileSync(cpPath, 'utf8'));
+        const cached = JSON.parse(readText(cpPath));
         expect(cached.version).toBe('0.18.0');
       });
     });

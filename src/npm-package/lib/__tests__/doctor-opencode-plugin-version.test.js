@@ -32,6 +32,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { diagnoseOpenCodePlugin } = require('../doctor.js');
+const { writeText, removeTree } = require('./helpers/fs-fixture.js');
 
 describe('doctor: OpenCode plugin version (#896)', () => {
   let home;
@@ -41,15 +42,14 @@ describe('doctor: OpenCode plugin version (#896)', () => {
   });
 
   afterEach(() => {
-    if (home && fs.existsSync(home)) fs.rmSync(home, { recursive: true, force: true });
+    if (home && fs.existsSync(home)) removeTree(home);
   });
 
   /** Install a plugin manifest at the path doctor inspects. */
   function installPlugin(version) {
     try {
       const dir = path.join(home, '.config', 'opencode', 'node_modules', '@boyingliu01', 'opencode-plugin');
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: '@boyingliu01/opencode-plugin', version }));
+      writeText(path.join(dir, 'package.json'), JSON.stringify({ name: '@boyingliu01/opencode-plugin', version }));
     } catch (err) {
       throw new Error(`cannot install the opencode plugin fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
     }
@@ -152,8 +152,7 @@ describe('doctor: OpenCode plugin version (#896)', () => {
 
   test('AC-896-06: an unreadable manifest is a WARN, not a silent skip', async () => {
     const dir = path.join(home, '.config', 'opencode', 'node_modules', '@boyingliu01', 'opencode-plugin');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'package.json'), '{ not json');
+    writeText(path.join(dir, 'package.json'), '{ not json');
     const { fetchRemote } = registry('0.41.52');
 
     const { issues, checks } = await run(fetchRemote);
