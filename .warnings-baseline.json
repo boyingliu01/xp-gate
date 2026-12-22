@@ -60,7 +60,7 @@
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/mock-policy/__tests__/gate-m3.test.ts": {
-    "totalWarnings": 13,
+    "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/mock-policy/__tests__/scope-scanner.test.ts": {
@@ -213,10 +213,6 @@
   },
   "src/npm-package/lib/__tests__/update-skill-all-exit-code.test.cjs": {
     "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/lib/__tests__/update-skill.test.js": {
-    "totalWarnings": 10,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/upgrade-exec.test.js": {

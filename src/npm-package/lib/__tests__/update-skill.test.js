@@ -7,6 +7,12 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
+/** Load updateSkill fresh on every call so module stubs and cache resets behave as before. */
+function loadUpdateSkill() {
+  return require('../update-skill').updateSkill;
+}
+const { ensureDir, readText, copyFile, writeText, listDir, removeTree } = require('./helpers/fs-fixture.js');
+
 describe('update-skill', () => {
   let tmpHome;
   let originalHome;
@@ -55,25 +61,19 @@ describe('update-skill', () => {
   }
 
   function writeConfig(skills) {
-    fs.mkdirSync(configDir(), { recursive: true });
-    fs.writeFileSync(
-      path.join(configDir(), 'xp-gate.json'),
-      JSON.stringify({ installedSkills: skills })
-    );
+    writeText(path.join(configDir(), 'xp-gate.json'), JSON.stringify({ installedSkills: skills }));
   }
 
   function makeSkillDir(name) {
     const dir = path.join(skillsDir(), name);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'SKILL.md'), 'old content');
+    writeText(path.join(dir, 'SKILL.md'), 'old content');
     return dir;
   }
 
   // ----- name + flags validation -----
 
   it('returns 1 + console.error when name is null and no flags', async () => {
-    const { updateSkill } = require('../update-skill');
-    const result = await updateSkill(null);
+    const result = await loadUpdateSkill()(null);
     expect(result).toBe(1);
     expect(errorSpy).toHaveBeenCalledWith('Error: Skill name required');
     expect(errorSpy).toHaveBeenCalledWith(
@@ -82,23 +82,20 @@ describe('update-skill', () => {
   });
 
   it('returns 1 + console.error when name is undefined and no flags', async () => {
-    const { updateSkill } = require('../update-skill');
-    const result = await updateSkill();
+    const result = await loadUpdateSkill()();
     expect(result).toBe(1);
     expect(errorSpy).toHaveBeenCalledWith('Error: Skill name required');
   });
 
   it('returns 1 + "is not installed" when name not in config.installedSkills', async () => {
     writeConfig({}); // empty
-    const { updateSkill } = require('../update-skill');
-    const result = await updateSkill('foo');
+    const result = await loadUpdateSkill()('foo');
     expect(result).toBe(1);
     expect(errorSpy).toHaveBeenCalledWith('Error: foo is not installed');
   });
 
   it('returns 1 + "is not installed" when config file is missing entirely', async () => {
-    const { updateSkill } = require('../update-skill');
-    const result = await updateSkill('foo');
+    const result = await loadUpdateSkill()('foo');
     expect(result).toBe(1);
     expect(errorSpy).toHaveBeenCalledWith('Error: foo is not installed');
   });
@@ -110,8 +107,7 @@ describe('update-skill', () => {
       foo: { version: '1.2.3' },
       bar: { version: '2.0.0' },
     });
-    const { updateSkill } = require('../update-skill');
-    const result = await updateSkill(null, { check: true });
+    const result = await loadUpdateSkill()(null, { check: true });
     expect(result).toBe(0);
     expect(logSpy).toHaveBeenCalledWith('Checking for updates...');
 
@@ -127,16 +123,14 @@ describe('update-skill', () => {
 
   it('check=true with skill missing version falls back to "unknown"', async () => {
     writeConfig({ baz: {} }); // no version field
-    const { updateSkill } = require('../update-skill');
-    const result = await updateSkill(null, { check: true });
+    const result = await loadUpdateSkill()(null, { check: true });
     expect(result).toBe(0);
     const lines = logSpy.mock.calls.map((c) => c[0]);
     expect(lines.some((l) => /baz: unknown/.test(l))).toBe(true);
   });
 
   it('check=true with empty config returns 0 and prints only headers', async () => {
-    const { updateSkill } = require('../update-skill');
-    const result = await updateSkill(null, { check: true });
+    const result = await loadUpdateSkill()(null, { check: true });
     expect(result).toBe(0);
     expect(logSpy).toHaveBeenCalledWith('Checking for updates...');
     expect(logSpy).toHaveBeenCalledWith('Update check complete');
@@ -145,8 +139,7 @@ describe('update-skill', () => {
   // ----- all mode -----
 
   it('all=true with empty skills returns 0 and prints "Updating all skills..."', async () => {
-    const { updateSkill } = require('../update-skill');
-    const result = await updateSkill(null, { all: true });
+    const result = await loadUpdateSkill()(null, { all: true });
     expect(result).toBe(0);
     expect(logSpy).toHaveBeenCalledWith('Updating all skills...');
     expect(installSkillMock).not.toHaveBeenCalled();
@@ -161,8 +154,7 @@ describe('update-skill', () => {
       'delphi-review': { version: '1.0.0' },
       'grilling': { version: '1.0.0' },
     });
-    const { updateSkill } = require('../update-skill');
-    const result = await updateSkill(null, { all: true });
+    const result = await loadUpdateSkill()(null, { all: true });
     expect(result).toBe(0);
     expect(installSkillMock).toHaveBeenCalledTimes(2);
     expect(installSkillMock).toHaveBeenCalledWith('delphi-review', {
@@ -188,8 +180,7 @@ describe('update-skill', () => {
       if (name === 'grilling') throw new Error('boom');
       return 0;
     });
-    const { updateSkill } = require('../update-skill');
-    const result = await updateSkill(null, { all: true });
+    const result = await loadUpdateSkill()(null, { all: true });
     expect(result).toBe(1);
     expect(errorSpy).toHaveBeenCalledWith('Failed to update grilling: boom');
     expect(logSpy).toHaveBeenCalledWith('✓ delphi-review updated');
@@ -197,8 +188,7 @@ describe('update-skill', () => {
 
   it('all=true propagates verbose flag into installSkill options', async () => {
     writeConfig({ 'delphi-review': { version: '1.0.0' } });
-    const { updateSkill } = require('../update-skill');
-    const result = await updateSkill(null, { all: true, verbose: true });
+    const result = await loadUpdateSkill()(null, { all: true, verbose: true });
     expect(result).toBe(0);
     expect(installSkillMock).toHaveBeenCalledWith('delphi-review', {
       force: true,
@@ -210,8 +200,7 @@ describe('update-skill', () => {
 
   it('updateSkill(name) calls installSkill and returns its result (0=success)', async () => {
     writeConfig({ foo: { version: '1.0.0' } });
-    const { updateSkill } = require('../update-skill');
-    const result = await updateSkill('foo');
+    const result = await loadUpdateSkill()('foo');
     expect(result).toBe(0);
     expect(installSkillMock).toHaveBeenCalledWith('foo', {
       force: true,
@@ -224,8 +213,7 @@ describe('update-skill', () => {
   it('updateSkill(name) returns installSkill result when non-zero (no success log)', async () => {
     writeConfig({ foo: { version: '1.0.0' } });
     installSkillMock.mockResolvedValue(2);
-    const { updateSkill } = require('../update-skill');
-    const result = await updateSkill('foo');
+    const result = await loadUpdateSkill()('foo');
     expect(result).toBe(2);
     expect(logSpy).not.toHaveBeenCalledWith('✓ foo updated');
   });
@@ -240,9 +228,7 @@ describe('update-skill', () => {
       dirPresentDuringInstall = fs.existsSync(dir);
       return 0;
     });
-
-    const { updateSkill } = require('../update-skill');
-    const result = await updateSkill('foo');
+    const result = await loadUpdateSkill()('foo');
     expect(result).toBe(0);
     // update-skill has no delete of its own: installSkill backs the directory up
     // before replacing it (#416).
@@ -252,8 +238,7 @@ describe('update-skill', () => {
   it('does not crash when targetDir does not exist', async () => {
     writeConfig({ foo: { version: '1.0.0' } });
     // No skill dir on disk
-    const { updateSkill } = require('../update-skill');
-    const result = await updateSkill('foo');
+    const result = await loadUpdateSkill()('foo');
     expect(result).toBe(0);
     expect(installSkillMock).toHaveBeenCalled();
   });
@@ -262,17 +247,14 @@ describe('update-skill', () => {
 
   it('getConfig returns {} when config file does not exist (single-name path → not installed)', async () => {
     // exercised via "is not installed" — config absent ⇒ installedSkills undefined ⇒ {}
-    const { updateSkill } = require('../update-skill');
-    const result = await updateSkill('anything');
+    const result = await loadUpdateSkill()('anything');
     expect(result).toBe(1);
     expect(errorSpy).toHaveBeenCalledWith('Error: anything is not installed');
   });
 
   it('getConfig returns {} on JSON parse error (catch swallows)', async () => {
-    fs.mkdirSync(configDir(), { recursive: true });
-    fs.writeFileSync(path.join(configDir(), 'xp-gate.json'), '{not valid json');
-    const { updateSkill } = require('../update-skill');
-    const result = await updateSkill('foo');
+    writeText(path.join(configDir(), 'xp-gate.json'), '{not valid json');
+    const result = await loadUpdateSkill()('foo');
     expect(result).toBe(1);
     expect(errorSpy).toHaveBeenCalledWith('Error: foo is not installed');
   });
@@ -281,17 +263,15 @@ describe('update-skill', () => {
 
   it('check and all modes handle empty config without crashing (edge cases)', async () => {
     // No config file at all — getConfig returns {}
-    const { updateSkill } = require('../update-skill');
-    expect(await updateSkill(null, { check: true })).toBe(0);
-    expect(await updateSkill(null, { all: true })).toBe(0);
-    expect(await updateSkill('anything')).toBe(1);
+    expect(await loadUpdateSkill()(null, { check: true })).toBe(0);
+    expect(await loadUpdateSkill()(null, { all: true })).toBe(0);
+    expect(await loadUpdateSkill()('anything')).toBe(1);
     expect(errorSpy).toHaveBeenCalledWith('Error: anything is not installed');
   });
 
   it('getConfig parses valid config (single-name path succeeds)', async () => {
     writeConfig({ foo: { version: '1.0.0' } });
-    const { updateSkill } = require('../update-skill');
-    const result = await updateSkill('foo');
+    const result = await loadUpdateSkill()('foo');
     expect(result).toBe(0);
     expect(installSkillMock).toHaveBeenCalledWith('foo', {
       force: true,
@@ -334,7 +314,7 @@ function makeAllModeFixture(prefix) {
 
   handle.afterEach = () => {
     process.env.HOME = handle.originalHome;
-    fs.rmSync(handle.tmpHome, { recursive: true, force: true });
+    removeTree(handle.tmpHome);
     delete require.cache[require.resolve('../install-skill.js')];
     delete require.cache[require.resolve('../update-skill')];
     vi.restoreAllMocks();
@@ -354,8 +334,7 @@ function makeAllModeFixture(prefix) {
   /** Deployment helper: writes `<HOME>/.config/<platform>/skills/<name>/SKILL.md`. */
   handle.deploySkill = (platform, name, body) => {
     const dir = path.join(handle.tmpHome, '.config', platform, 'skills', name);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'SKILL.md'), body);
+    writeText(path.join(dir, 'SKILL.md'), body);
     return dir;
   };
 
@@ -382,8 +361,7 @@ describe('update-skill #682 filesystem enumeration', () => {
   it('AC-719-01: --all updates skills found on disk even when config.installedSkills is absent', async () => {
     deploySkill('opencode', 'sprint-flow');
     deploySkill('opencode', 'delphi-review');
-    const { updateSkill } = require('../update-skill');
-    const code = await updateSkill(null, { all: true });
+    const code = await loadUpdateSkill()(null, { all: true });
     expect(code).toBe(0);
     const names = fx.installSkillMock.mock.calls.map((c) => c[0]);
     expect(names).toContain('sprint-flow');
@@ -392,20 +370,14 @@ describe('update-skill #682 filesystem enumeration', () => {
 
   it('AC-719-02: --all does not update the same skill twice for the same platform', async () => {
     deploySkill('opencode', 'sprint-flow');
-    fs.mkdirSync(path.join(fx.tmpHome, '.config', 'xp-gate'), { recursive: true });
-    fs.writeFileSync(
-      path.join(fx.tmpHome, '.config', 'xp-gate', 'xp-gate.json'),
-      JSON.stringify({ installedSkills: { 'sprint-flow': { version: '1.0.0' } } })
-    );
-    const { updateSkill } = require('../update-skill');
-    await updateSkill(null, { all: true });
+    writeText(path.join(fx.tmpHome, '.config', 'xp-gate', 'xp-gate.json'), JSON.stringify({ installedSkills: { 'sprint-flow': { version: '1.0.0' } } }));
+    await loadUpdateSkill()(null, { all: true });
     const sprintCalls = fx.installSkillMock.mock.calls.filter((c) => c[0] === 'sprint-flow');
     expect(sprintCalls.length).toBe(1);
   });
 
   it('AC-719-03: --all with nothing installed says so instead of silently succeeding', async () => {
-    const { updateSkill } = require('../update-skill');
-    const code = await updateSkill(null, { all: true });
+    const code = await loadUpdateSkill()(null, { all: true });
     expect(fx.output()).toMatch(/nothing to update|no skills installed|not installed/i);
     expect(fx.installSkillMock).not.toHaveBeenCalled();
     expect(code).toBe(0);
@@ -430,8 +402,7 @@ describe('update-skill #713 bundled-skill ownership', () => {
   function bundledNames() {
     // Read the real bundle so the test cannot drift from the package contents.
     const dir = path.join(__dirname, '..', '..', 'skills');
-    return fs
-      .readdirSync(dir, { withFileTypes: true })
+    return listDir(dir, { withFileTypes: true })
       .filter((e) => e.isDirectory() && fs.existsSync(path.join(dir, e.name, 'SKILL.md')))
       .map((e) => e.name);
   }
@@ -450,9 +421,7 @@ describe('update-skill #713 bundled-skill ownership', () => {
     deploySkill('opencode', ours);
     deploySkill('opencode', 'clipboard-vision');
     deploySkill('opencode', 'code-search');
-
-    const { updateSkill } = require('../update-skill');
-    const code = await updateSkill(null, { all: true });
+    const code = await loadUpdateSkill()(null, { all: true });
 
     expect(code).toBe(0);
     const attempted = fx.installSkillMock.mock.calls.map((c) => c[0]);
@@ -471,9 +440,7 @@ describe('update-skill #713 bundled-skill ownership', () => {
     deploySkill('opencode', ours);
     deploySkill('opencode', 'pdf');
     deploySkill('opencode', 'docx');
-
-    const { updateSkill } = require('../update-skill');
-    await updateSkill(null, { all: true });
+    await loadUpdateSkill()(null, { all: true });
 
     const said = fx.errorSpy.mock.calls.map((c) => c.join(' ')).join('\n');
     expect(said).not.toMatch(/Unknown skill/);
@@ -487,9 +454,7 @@ describe('update-skill #713 bundled-skill ownership', () => {
   it('AC-713-03: --all with only foreign skills reports nothing to update', async () => {
     deploySkill('opencode', 'clipboard-vision');
     deploySkill('opencode', 'xlsx');
-
-    const { updateSkill } = require('../update-skill');
-    const code = await updateSkill(null, { all: true });
+    const code = await loadUpdateSkill()(null, { all: true });
 
     expect(fx.output()).toMatch(/nothing to update|no skills installed/i);
     expect(fx.installSkillMock).not.toHaveBeenCalled();
@@ -519,8 +484,7 @@ describe('update-skill #725 --check reads the disk, not the registry', () => {
 
   function writeConfig(installedSkills) {
     const dir = path.join(tmpHome, '.config', 'xp-gate');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'xp-gate.json'), JSON.stringify({ installedSkills }));
+    writeText(path.join(dir, 'xp-gate.json'), JSON.stringify({ installedSkills }));
   }
 
   // The bundled version these tests compare against is whatever the package under
@@ -530,7 +494,7 @@ describe('update-skill #725 --check reads the disk, not the registry', () => {
   // stale literal that caused it.
   function bundledVersion() {
     return JSON.parse(
-      fs.readFileSync(path.join(__dirname, '..', '..', 'package.json'), 'utf8'),
+      readText(path.join(__dirname, '..', '..', 'package.json')),
     ).version;
   }
 
@@ -543,16 +507,13 @@ describe('update-skill #725 --check reads the disk, not the registry', () => {
   /** Deploy a copy of a shipped skill into one platform, with a chosen stamp. */
   function deploy(platformRel, name, version) {
     const dir = path.join(tmpHome, platformRel, name);
-    fs.mkdirSync(dir, { recursive: true });
+    ensureDir(dir);
     // SKILL.md is copied verbatim so a content comparison would call it current;
     // the version stamp is what must decide.
     const bundled = path.join(__dirname, '..', '..', 'skills', name, 'SKILL.md');
-    fs.copyFileSync(bundled, path.join(dir, 'SKILL.md'));
+    copyFile(bundled, path.join(dir, 'SKILL.md'));
     if (version) {
-      fs.writeFileSync(
-        path.join(dir, 'AGENTS.md'),
-        `# KB\n\n**Version:** ${version}\n`
-      );
+      writeText(path.join(dir, 'AGENTS.md'), `# KB\n\n**Version:** ${version}\n`);
     }
     return dir;
   }
@@ -570,9 +531,7 @@ describe('update-skill #725 --check reads the disk, not the registry', () => {
     writeConfig({ 'delphi-review': { version: bundledVersion() } });
     deploy(path.join('.qoder', 'skills'), 'delphi-review', bundledStamp());
     deploy(path.join('.config', 'opencode', 'skills'), 'delphi-review', '0.32.0.0');
-
-    const { updateSkill } = require('../update-skill');
-    await updateSkill(null, { check: true });
+    await loadUpdateSkill()(null, { check: true });
 
     const said = lines().join('\n');
     // The registry claims the bundled version for this skill, and it is right about Qoder.
@@ -590,9 +549,7 @@ describe('update-skill #725 --check reads the disk, not the registry', () => {
     writeConfig({ 'delphi-review': { version: bundledVersion() } });
     deploy(path.join('.qoder', 'skills'), 'delphi-review', bundledStamp());
     deploy(path.join('.config', 'opencode', 'skills'), 'delphi-review', bundledStamp());
-
-    const { updateSkill } = require('../update-skill');
-    await updateSkill(null, { check: true });
+    await loadUpdateSkill()(null, { check: true });
 
     const said = lines().join('\n');
     expect(said).not.toMatch(/behind/i);
@@ -617,9 +574,7 @@ describe('update-skill #725 --check reads the disk, not the registry', () => {
 
     writeConfig({ 'delphi-review': { version: three } });
     deploy(path.join('.qoder', 'skills'), 'delphi-review', four);
-
-    const { updateSkill } = require('../update-skill');
-    await updateSkill(null, { check: true });
+    await loadUpdateSkill()(null, { check: true });
 
     const said = lines().join('\n');
     expect(said, `${four} and ${three} name the same release`).not.toMatch(/behind/i);
@@ -635,9 +590,7 @@ describe('update-skill #725 --check reads the disk, not the registry', () => {
     // staleness by absence of a stamp flagged every skill on a healthy machine.
     writeConfig({ 'admin-template-guidelines': { version: bundledVersion() } });
     deploy(path.join('.qoder', 'skills'), 'admin-template-guidelines', null);
-
-    const { updateSkill } = require('../update-skill');
-    await updateSkill(null, { check: true });
+    await loadUpdateSkill()(null, { check: true });
 
     expect(lines().join('\n')).not.toMatch(/behind/i);
   });

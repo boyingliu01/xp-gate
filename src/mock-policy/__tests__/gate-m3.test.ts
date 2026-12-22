@@ -10,24 +10,39 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 import { runGateM3, main } from '../gate-m3';
 
+/** Create a fixture directory, naming the path when it fails. */
+function ensureDir(dir: string): void {
+  try {
+    mkdirSync(dir, { recursive: true });
+  } catch (err) {
+    throw new Error(`cannot create directory ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+/** Write a fixture file, naming the path when it fails. */
+function writeFixture(file: string, content: string): void {
+  try {
+    writeFileSync(file, content);
+  } catch (err) {
+    throw new Error(`cannot write ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
 function createTempProject(name: string): string {
   const tmpDir = join(tmpdir(), `gate-m3-test-${name}-${Date.now()}`);
-  mkdirSync(tmpDir, { recursive: true });
+  ensureDir(tmpDir);
 
-  writeFileSync(
-    join(tmpDir, 'package.json'),
-    JSON.stringify({
+  writeFixture(join(tmpDir, 'package.json'), JSON.stringify({
       dependencies: { stripe: '^12.0.0', axios: '^1.0.0' },
       devDependencies: { vitest: '^1.0.0' },
-    }),
-  );
+    }));
 
-  mkdirSync(join(tmpDir, 'src', '__tests__'), { recursive: true });
-  mkdirSync(join(tmpDir, 'src', 'services'), { recursive: true });
+  ensureDir(join(tmpDir, 'src', '__tests__'));
+  ensureDir(join(tmpDir, 'src', 'services'));
 
   return tmpDir;
 }
@@ -71,7 +86,7 @@ describe('runGateM3', () => {
 
   it('filters out non-test files and processes only test files', async () => {
     const testFile = join(tmpDir, 'src/__tests__/user.test.ts');
-    writeFileSync(testFile, [
+    writeFixture(testFile, [
       "import { describe, it, expect } from 'vitest';",
       '',
       "describe('user', () => {",
@@ -92,7 +107,7 @@ describe('runGateM3', () => {
 
   it('counts integration tests correctly in scores', async () => {
     const intTest = join(tmpDir, 'src/__tests__/payment.integration.test.ts');
-    writeFileSync(intTest, [
+    writeFixture(intTest, [
       "import Stripe from 'stripe';",
       '',
       "describe('payment', () => {",
@@ -103,7 +118,7 @@ describe('runGateM3', () => {
     ].join('\n'));
 
     const unitTest = join(tmpDir, 'src/__tests__/helper.test.ts');
-    writeFileSync(unitTest, [
+    writeFixture(unitTest, [
       "import { describe, it, expect } from 'vitest';",
       '',
       "describe('helper', () => {",
@@ -121,7 +136,7 @@ describe('runGateM3', () => {
 
   it('returns pass with warning severity even when violations exist', async () => {
     const testFile = join(tmpDir, 'src/__tests__/payment.integration.test.ts');
-    writeFileSync(testFile, [
+    writeFixture(testFile, [
       "import Stripe from 'stripe';",
       '',
       "describe('payment', () => {",
@@ -143,13 +158,10 @@ describe('runGateM3', () => {
   });
 
   it('returns block with error severity when violations exist', async () => {
-    writeFileSync(
-      join(tmpDir, '.mockpolicyrc'),
-      JSON.stringify({ severity: 'error' }),
-    );
+    writeFixture(join(tmpDir, '.mockpolicyrc'), JSON.stringify({ severity: 'error' }));
 
     const testFile = join(tmpDir, 'src/__tests__/payment.integration.test.ts');
-    writeFileSync(testFile, [
+    writeFixture(testFile, [
       "import Stripe from 'stripe';",
       '',
       "describe('payment', () => {",
@@ -167,14 +179,11 @@ describe('runGateM3', () => {
   });
 
   it('returns pass with error severity when no violations exist', async () => {
-    writeFileSync(
-      join(tmpDir, '.mockpolicyrc'),
-      JSON.stringify({ severity: 'error' }),
-    );
+    writeFixture(join(tmpDir, '.mockpolicyrc'), JSON.stringify({ severity: 'error' }));
 
     // Test file with no imports → no violations possible
     const testFile = join(tmpDir, 'src/__tests__/clean.test.ts');
-    writeFileSync(testFile, [
+    writeFixture(testFile, [
       'describe("clean", () => {',
       '  it("works", () => {',
       '    // no imports, no violations',
@@ -197,7 +206,7 @@ describe('runGateM3', () => {
 
   it('processes .spec.ts files as test files', async () => {
     const specFile = join(tmpDir, 'src/__tests__/helper.spec.ts');
-    writeFileSync(specFile, [
+    writeFixture(specFile, [
       "import { describe, it, expect } from 'vitest';",
       '',
       "describe('helper', () => {",
@@ -243,7 +252,7 @@ describe('runGateM3', () => {
     // Create an integration test that imports a non-existent module
     // which may be classified as pending by the scope scanner
     const testFile = join(tmpDir, 'src/__tests__/feature.integration.test.ts');
-    writeFileSync(testFile, [
+    writeFixture(testFile, [
       '',
       "vi.mock('../services/not-implemented', () => {",
       '  return { doSomething: vi.fn() };',
@@ -297,7 +306,7 @@ describe('main', () => {
 
   it('returns 0 for valid test files with no violations', async () => {
     const testFile = join(tmpDir, 'src/__tests__/clean.test.ts');
-    writeFileSync(testFile, [
+    writeFixture(testFile, [
       "import { describe, it, expect } from 'vitest';",
       '',
       "describe('clean', () => {",
@@ -320,7 +329,7 @@ describe('main', () => {
     // Instead, we verify that when violations are found, the "Violations:"
     // header is printed. With default config (severity=warning), exitCode=0.
     const testFile = join(tmpDir, 'src/__tests__/payment.integration.test.ts');
-    writeFileSync(testFile, [
+    writeFixture(testFile, [
       "import Stripe from 'stripe';",
       '',
       "describe('payment', () => {",
@@ -341,7 +350,7 @@ describe('main', () => {
 
   it('prints PASS label when no blocking violations', async () => {
     const testFile = join(tmpDir, 'src/__tests__/clean.test.ts');
-    writeFileSync(testFile, [
+    writeFixture(testFile, [
       "import { describe, it, expect } from 'vitest';",
       '',
       "describe('clean', () => {",
@@ -364,7 +373,7 @@ describe('main', () => {
 
   it('prints file count in header', async () => {
     const testFile = join(tmpDir, 'src/__tests__/clean.test.ts');
-    writeFileSync(testFile, "import { describe } from 'vitest';");
+    writeFixture(testFile, "import { describe } from 'vitest';");
 
     await main([testFile]);
 
