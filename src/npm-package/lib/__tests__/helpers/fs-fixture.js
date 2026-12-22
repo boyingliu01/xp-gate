@@ -35,6 +35,22 @@ function readBytes(file) {
   }
 }
 
+function appendText(file, text) {
+  try {
+    fs.appendFileSync(file, text);
+  } catch (err) {
+    throw new Error(`cannot append ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+function copyFile(from, to) {
+  try {
+    fs.copyFileSync(from, to);
+  } catch (err) {
+    throw new Error(`cannot copy ${from} to ${to}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
 function writeText(file, text) {
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -52,6 +68,22 @@ function removeFile(file) {
   }
 }
 
+function listDir(dir, options) {
+  try {
+    return fs.readdirSync(dir, options);
+  } catch (err) {
+    throw new Error(`cannot list ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+function isFile(file) {
+  try {
+    return fs.statSync(file).isFile();
+  } catch (err) {
+    throw new Error(`cannot stat ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
 function removeTree(target) {
   try {
     fs.rmSync(target, { recursive: true, force: true });
@@ -60,4 +92,15 @@ function removeTree(target) {
   }
 }
 
-module.exports = { ensureDir, readText, readBytes, writeText, removeFile, removeTree };
+module.exports = {
+  ensureDir,
+  readText,
+  readBytes,
+  appendText,
+  copyFile,
+  writeText,
+  listDir,
+  isFile,
+  removeFile,
+  removeTree,
+};

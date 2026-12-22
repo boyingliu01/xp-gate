@@ -116,7 +116,7 @@
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/npm-package/lib/__tests__/doctor-delphi.test.js": {
-    "totalWarnings": 22,
+    "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/npm-package/lib/__tests__/doctor-helpers.test.js": {
