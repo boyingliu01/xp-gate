@@ -71,17 +71,21 @@ let _gitProjectTemplate = null;
 
 function gitProjectTemplate() {
   if (_gitProjectTemplate) return _gitProjectTemplate;
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-runner-template-'));
-  execFileSync('git', ['init', '-q'], { cwd: dir });
-  execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: dir });
-  execFileSync('git', ['config', 'user.name', 'XP-Gate Test'], { cwd: dir });
-  fs.writeFileSync(path.join(dir, 'tracked.ts'), 'const value = 1;\n');
-  execFileSync('git', ['add', 'tracked.ts'], { cwd: dir });
-  execFileSync('git', ['-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'initial'], {
-    cwd: dir,
-  });
-  _gitProjectTemplate = dir;
-  return dir;
+  try {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-runner-template-'));
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: dir });
+    execFileSync('git', ['config', 'user.name', 'XP-Gate Test'], { cwd: dir });
+    fs.writeFileSync(path.join(dir, 'tracked.ts'), 'const value = 1;\n');
+    execFileSync('git', ['add', 'tracked.ts'], { cwd: dir });
+    execFileSync('git', ['-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'initial'], {
+      cwd: dir,
+    });
+    _gitProjectTemplate = dir;
+    return dir;
+  } catch (err) {
+    throw new Error(`cannot build git project template: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 function initializeGitProject() {

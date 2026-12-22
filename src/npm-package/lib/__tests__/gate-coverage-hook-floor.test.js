@@ -27,10 +27,14 @@ const { readHookCoverageFloor } = require('../gate-coverage.js');
 
 /** Write a throwaway repo root holding `githooks/pre-commit` with `body`. */
 function repoWithHook(body) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'xpg-hookfloor-'));
-  fs.mkdirSync(path.join(root, 'githooks'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'githooks', 'pre-commit'), body);
-  return root;
+  try {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'xpg-hookfloor-'));
+    fs.mkdirSync(path.join(root, 'githooks'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'githooks', 'pre-commit'), body);
+    return root;
+  } catch (err) {
+    throw new Error(`cannot build hook-floor fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 describe('pre-commit coverage floor 读取 (#605)', () => {

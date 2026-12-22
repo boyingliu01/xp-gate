@@ -211,13 +211,17 @@ describe('REQ-GATEID-007 — artifact selection is deterministic or fails', () =
   const { readQualityStatus } = require('../gate-coverage.js');
 
   function makeRepo(artifacts) {
-    const root = fs.mkdtempSync(pathMod.join(os.tmpdir(), 'xp-gate-coverage-'));
-    const dir = pathMod.join(root, '.xp-gate', 'quality-status');
-    fs.mkdirSync(dir, { recursive: true });
-    for (const [name, body] of Object.entries(artifacts)) {
-      fs.writeFileSync(pathMod.join(dir, `${name}.json`), JSON.stringify(body));
+    try {
+      const root = fs.mkdtempSync(pathMod.join(os.tmpdir(), 'xp-gate-coverage-'));
+      const dir = pathMod.join(root, '.xp-gate', 'quality-status');
+      fs.mkdirSync(dir, { recursive: true });
+      for (const [name, body] of Object.entries(artifacts)) {
+        fs.writeFileSync(pathMod.join(dir, `${name}.json`), JSON.stringify(body));
+      }
+      return root;
+    } catch (err) {
+      throw new Error(`cannot build gate-coverage fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
     }
-    return root;
   }
 
   it('AC-GATEID-007-01/04: several artifacts refuse to pick by directory order', () => {

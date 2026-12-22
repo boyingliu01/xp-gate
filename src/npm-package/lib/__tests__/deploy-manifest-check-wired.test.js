@@ -25,16 +25,20 @@ const PRE_COMMIT = path.join(ROOT, 'githooks/pre-commit');
 // gate chain rather than one file -- reading pre-commit alone would report the
 // wiring as missing while it is in fact running on every manifest edit.
 function readGateChain() {
-  const parts = [fs.readFileSync(PRE_COMMIT, 'utf8')];
-  const driver = path.join(ROOT, 'githooks/gate-driver.sh');
-  if (fs.existsSync(driver)) parts.push(fs.readFileSync(driver, 'utf8'));
-  const entriesDir = path.join(ROOT, 'githooks/gate-entries');
-  if (fs.existsSync(entriesDir)) {
-    for (const f of fs.readdirSync(entriesDir).sort()) {
-      if (f.endsWith('.sh')) parts.push(fs.readFileSync(path.join(entriesDir, f), 'utf8'));
+  try {
+    const parts = [fs.readFileSync(PRE_COMMIT, 'utf8')];
+    const driver = path.join(ROOT, 'githooks/gate-driver.sh');
+    if (fs.existsSync(driver)) parts.push(fs.readFileSync(driver, 'utf8'));
+    const entriesDir = path.join(ROOT, 'githooks/gate-entries');
+    if (fs.existsSync(entriesDir)) {
+      for (const f of fs.readdirSync(entriesDir).sort()) {
+        if (f.endsWith('.sh')) parts.push(fs.readFileSync(path.join(entriesDir, f), 'utf8'));
+      }
     }
+    return parts.join('\n');
+  } catch (err) {
+    throw new Error(`cannot read the gate chain: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
-  return parts.join('\n');
 }
 
 const backups = [];

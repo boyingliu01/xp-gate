@@ -27,16 +27,20 @@ const REPO_ROOT = path.join(__dirname, '../../../..');
  * @returns {string} the chain's source text, newline-joined
  */
 function readGateChain() {
-  const parts = [fs.readFileSync(path.join(REPO_ROOT, 'githooks/pre-commit'), 'utf8')];
-  const driver = path.join(REPO_ROOT, 'githooks/gate-driver.sh');
-  if (fs.existsSync(driver)) parts.push(fs.readFileSync(driver, 'utf8'));
-  const entriesDir = path.join(REPO_ROOT, 'githooks/gate-entries');
-  if (fs.existsSync(entriesDir)) {
-    for (const f of fs.readdirSync(entriesDir).sort()) {
-      if (f.endsWith('.sh')) parts.push(fs.readFileSync(path.join(entriesDir, f), 'utf8'));
+  try {
+    const parts = [fs.readFileSync(path.join(REPO_ROOT, 'githooks/pre-commit'), 'utf8')];
+    const driver = path.join(REPO_ROOT, 'githooks/gate-driver.sh');
+    if (fs.existsSync(driver)) parts.push(fs.readFileSync(driver, 'utf8'));
+    const entriesDir = path.join(REPO_ROOT, 'githooks/gate-entries');
+    if (fs.existsSync(entriesDir)) {
+      for (const f of fs.readdirSync(entriesDir).sort()) {
+        if (f.endsWith('.sh')) parts.push(fs.readFileSync(path.join(entriesDir, f), 'utf8'));
+      }
     }
+    return parts.join('\n');
+  } catch (err) {
+    throw new Error(`cannot read the gate chain: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
-  return parts.join('\n');
 }
 
 describe('gate numbering matches the hook (#677)', () => {

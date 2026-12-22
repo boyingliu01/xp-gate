@@ -40,8 +40,12 @@ afterEach(() => {
  */
 function writeSession(root, name, events) {
   const dir = path.join(root, name);
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'session.v4.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n');
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'session.v4.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n');
+  } catch (err) {
+    throw new Error(`cannot write session journal in ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 /**
