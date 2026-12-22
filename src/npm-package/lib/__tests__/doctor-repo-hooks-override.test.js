@@ -55,14 +55,19 @@ function run() {
   };
 }
 
+/** Mock the local hooksPath to `value` and run the check. */
+function runWithLocal(value) {
+  mockLocalHooksPath(value);
+  return run();
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 describe('AC-HOOKS-SCOPE-10: a repository-level disable is a FAIL, not a silent PASS', () => {
   it('reports /dev/null as FAIL and counts it as an issue', () => {
-    mockLocalHooksPath('/dev/null');
-    const { row, issues } = run();
+    const { row, issues } = runWithLocal('/dev/null');
     expect(row.status).toBe('FAIL');
     expect(issues).toBe(1);
     // The message has to name the consequence and the repair, because the
@@ -85,8 +90,7 @@ describe('AC-HOOKS-SCOPE-10: a repository-level disable is a FAIL, not a silent 
 
 describe('AC-HOOKS-SCOPE-11: an override that diverges from the install is a FAIL', () => {
   it('reports a local path that is neither the install nor a disable token', () => {
-    mockLocalHooksPath('/home/dev/some-other-hooks');
-    const { row, issues } = run();
+    const { row, issues } = runWithLocal('/home/dev/some-other-hooks');
     expect(row.status).toBe('FAIL');
     expect(issues).toBe(1);
     expect(row.detail).toContain('overrides the global install');
@@ -95,16 +99,14 @@ describe('AC-HOOKS-SCOPE-11: an override that diverges from the install is a FAI
 
 describe('AC-HOOKS-SCOPE-12: the healthy states stay green', () => {
   it('no local entry at all passes and explains that the global install governs', () => {
-    mockLocalHooksPath(null);
-    const { row, issues } = run();
+    const { row, issues } = runWithLocal(null);
     expect(row.status).toBe('PASS');
     expect(issues).toBe(0);
     expect(row.detail).toContain('none');
   });
 
   it('a redundant local entry pointing at the install passes', () => {
-    mockLocalHooksPath(GLOBAL_DIR);
-    const { row, issues } = run();
+    const { row, issues } = runWithLocal(GLOBAL_DIR);
     expect(row.status).toBe('PASS');
     expect(issues).toBe(0);
     expect(row.detail).toContain('redundant but correct');
@@ -116,8 +118,7 @@ describe('AC-HOOKS-SCOPE-13: the disable token is platform-aware', () => {
     const original = process.platform;
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
     try {
-      mockLocalHooksPath('NUL');
-      const { row, issues } = run();
+      const { row, issues } = runWithLocal('NUL');
       expect(row.status).toBe('FAIL');
       expect(issues).toBe(1);
     } finally {
@@ -129,8 +130,7 @@ describe('AC-HOOKS-SCOPE-13: the disable token is platform-aware', () => {
     // `core.hooksPath = ` with an empty value means "no hooks"; reading it as
     // "not configured" would let it inherit the global install and pass while
     // nothing runs.
-    mockLocalHooksPath('');
-    const { row, issues } = run();
+    const { row, issues } = runWithLocal('');
     expect(row.status).toBe('FAIL');
     expect(issues).toBe(1);
   });
