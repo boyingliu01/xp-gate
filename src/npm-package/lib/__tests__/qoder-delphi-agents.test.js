@@ -73,6 +73,12 @@ describe('Qoder Delphi agent templates (#417)', () => {
     }
   }
 
+  /** Load init fresh and run configureQoderDelphiAgents against the fixture. */
+  function configure(dirs) {
+    const { configureQoderDelphiAgents } = require('../init');
+    configureQoderDelphiAgents(dirs.srcDir, dirs.targetRoot);
+  }
+
   function withDirs(dirs, fn) {
     try {
       return fn();
@@ -141,8 +147,7 @@ describe('Qoder Delphi agent templates (#417)', () => {
       agentTemplate('model: GLM-5.2', 'delphi-technical')
     );
     withDirs(dirs, () => {
-      const { configureQoderDelphiAgents } = require('../init');
-      configureQoderDelphiAgents(dirs.srcDir, dirs.targetRoot);
+      configure(dirs);
 
       expect(warned()).toContain('delphi-technical.md');
       expect(warned()).toContain('session model');
@@ -157,8 +162,7 @@ describe('Qoder Delphi agent templates (#417)', () => {
       agentTemplate('model: "[GLM-5.3-Flash](gfmodel)"', 'delphi-feasibility')
     );
     withDirs(dirs, () => {
-      const { configureQoderDelphiAgents } = require('../init');
-      configureQoderDelphiAgents(dirs.srcDir, dirs.targetRoot);
+      configure(dirs);
 
       expect(warned()).toContain('binds "gfmodel"');
       expect(warned()).toContain('pins "dfmodel"');
@@ -170,8 +174,7 @@ describe('Qoder Delphi agent templates (#417)', () => {
     const dirs = tempAgentPair('delphi-architecture.md', null, agentTemplate('model: Qwen3.7-Max', 'delphi-architecture'));
     fs.rmSync(dirs.srcAgents, { recursive: true, force: true });
     withDirs(dirs, () => {
-      const { configureQoderDelphiAgents } = require('../init');
-      configureQoderDelphiAgents(dirs.srcDir, dirs.targetRoot);
+      configure(dirs);
 
       expect(warned()).toContain('templates not bundled');
       expect(warned()).toContain('delphi-architecture.md');
@@ -189,8 +192,7 @@ describe('Qoder Delphi agent templates (#417)', () => {
       null
     );
     withDirs(dirs, () => {
-      const { configureQoderDelphiAgents } = require('../init');
-      configureQoderDelphiAgents(dirs.srcDir, dirs.targetRoot);
+      configure(dirs);
 
       expect(fs.existsSync(path.join(dirs.destAgents, 'delphi-technical.md'))).toBe(false);
       expect(warned()).toContain('1 bundled template(s) rejected');
@@ -205,8 +207,7 @@ describe('Qoder Delphi agent templates (#417)', () => {
     );
     fs.writeFileSync(path.join(dirs.destAgents, 'my-other-agent.md'), '# no frontmatter at all\n');
     withDirs(dirs, () => {
-      const { configureQoderDelphiAgents } = require('../init');
-      configureQoderDelphiAgents(dirs.srcDir, dirs.targetRoot);
+      configure(dirs);
 
       expect(warned()).not.toContain('my-other-agent.md');
     });
@@ -215,8 +216,7 @@ describe('Qoder Delphi agent templates (#417)', () => {
   it('refuses to deploy a bundled template without a valid model binding', () => {
     const dirs = tempAgentPair('delphi-architecture.md', agentTemplate('model: Qwen3.7-Max', 'delphi-architecture'), null);
     withDirs(dirs, () => {
-      const { configureQoderDelphiAgents } = require('../init');
-      configureQoderDelphiAgents(dirs.srcDir, dirs.targetRoot);
+      configure(dirs);
 
       expect(fs.existsSync(path.join(dirs.destAgents, 'delphi-architecture.md'))).toBe(false);
       expect(warned()).toContain('no valid model binding');
@@ -252,8 +252,7 @@ describe('Qoder Delphi agent templates (#417)', () => {
       null
     );
     withDirs(dirs, () => {
-      const { configureQoderDelphiAgents } = require('../init');
-      configureQoderDelphiAgents(dirs.srcDir, dirs.targetRoot);
+      configure(dirs);
 
       // A legal binding is not an executed binding. Without this line the user
       // leaves `init` believing three experts now run on three models.
@@ -272,8 +271,7 @@ describe('Qoder Delphi agent templates (#417)', () => {
       null
     );
     withDirs(dirs, () => {
-      const { configureQoderDelphiAgents } = require('../init');
-      configureQoderDelphiAgents(dirs.srcDir, dirs.targetRoot);
+      configure(dirs);
 
       expect(warned()).not.toContain('does not adopt');
     });
@@ -283,8 +281,7 @@ describe('Qoder Delphi agent templates (#417)', () => {
     fs.rmSync(path.join(tmpHome, '.qoder'), { recursive: true, force: true });
     const dirs = tempAgentPair('delphi-technical.md', null, null);
     withDirs(dirs, () => {
-      const { configureQoderDelphiAgents } = require('../init');
-      configureQoderDelphiAgents(dirs.srcDir, dirs.targetRoot);
+      configure(dirs);
 
       expect(logged()).toContain('platform detected:');
       expect(warned()).not.toContain('templates not bundled');

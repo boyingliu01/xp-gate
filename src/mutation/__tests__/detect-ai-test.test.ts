@@ -10,6 +10,20 @@ import { detectAITestCharacteristics, detectTestLayer } from '../detect-ai-test'
 
 vi.mock('fs/promises');
 
+/** A minimal Calculator test file, optionally preceded by a JSDoc header. */
+function calcTest(header?: string): string {
+  const head = header ? `        ${header}\n` : '';
+  return `
+${head}        import { describe, it, expect } from 'vitest';
+
+        describe('Calculator', () => {
+          it('should add two numbers', () => {
+            expect(1 + 1).toBe(2);
+          });
+        });
+      `;
+}
+
 describe('detect-ai-test.ts - AI Test Detection', () => {
   describe('detectTestLayer', () => {
     it('should return unit for __tests__ paths', () => {
@@ -74,15 +88,7 @@ describe('detect-ai-test.ts - AI Test Detection', () => {
     });
 
     it('should return isAiGenerated=false when mock density <= 30%', async () => {
-      const mockContent = `
-        import { describe, it, expect } from 'vitest';
-
-        describe('Calculator', () => {
-          it('should add two numbers', () => {
-            expect(1 + 1).toBe(2);
-          });
-        });
-      `;
+      const mockContent = calcTest();
 
       vi.mocked(fs.readFile).mockResolvedValue(mockContent);
 
@@ -93,19 +99,10 @@ describe('detect-ai-test.ts - AI Test Detection', () => {
     });
 
     it('should detect @mutation-threshold annotation', async () => {
-      const mockContent = `
-        /**
+      const mockContent = calcTest(`/**
          * @test Calculator
          * @mutation-threshold: 70
-         */
-        import { describe, it, expect } from 'vitest';
-
-        describe('Calculator', () => {
-          it('should add two numbers', () => {
-            expect(1 + 1).toBe(2);
-          });
-        });
-      `;
+         */`);
 
       vi.mocked(fs.readFile).mockResolvedValue(mockContent);
 
@@ -115,20 +112,11 @@ describe('detect-ai-test.ts - AI Test Detection', () => {
     });
 
     it('should detect @test, @intent, @covers annotations', async () => {
-      const mockContent = `
-        /**
+      const mockContent = calcTest(`/**
          * @test Calculator
          * @intent Verify basic arithmetic
          * @covers AC-CALC-01
-         */
-        import { describe, it, expect } from 'vitest';
-
-        describe('Calculator', () => {
-          it('should add two numbers', () => {
-            expect(1 + 1).toBe(2);
-          });
-        });
-      `;
+         */`);
 
       vi.mocked(fs.readFile).mockResolvedValue(mockContent);
 

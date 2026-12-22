@@ -1,6 +1,11 @@
 // vitest globals: true — no import needed
 const { renderDashboard, formatDuration, formatTimestamp, getPhaseStatus, normalizePhaseNum, isLegacyState, PHASES } = require('../render-sprint-progress.cjs');
 
+/** A compact-model sprint state with the given phase_history rows. */
+function makeState(phase, phase_history) {
+  return { id: 's1', phase_model: 'compact', phase, status: 'running', phase_history };
+}
+
 // ── formatDuration ──────────────────────────────────────────────────────
 describe('formatDuration', () => {
   it('returns "-" for null/undefined', () => {
@@ -221,16 +226,10 @@ describe('renderDashboard', () => {
   });
 
   it('renders phase icons based on status', () => {
-    const state = {
-      id: 's1',
-      phase_model: 'compact',
-      phase: 3,
-      status: 'running',
-      phase_history: [
+    const state = makeState(3, [
         { phase: 1, phase_name: 'PREP', status: 'completed', duration_seconds: 120 },
         { phase: 3, phase_name: 'BUILD', status: 'running', duration_seconds: 600 },
-      ],
-    };
+      ]);
     const output = renderDashboard(state);
     expect(output).toContain('\u2705'); // completed checkmark
     expect(output).toContain('\uD83D\uDD04'); // running arrows
@@ -238,17 +237,11 @@ describe('renderDashboard', () => {
   });
 
   it('renders progress bar with correct percentage (new model)', () => {
-    const state = {
-      id: 's1',
-      phase_model: 'compact',
-      phase: 3,
-      status: 'running',
-      phase_history: [
+    const state = makeState(3, [
         { phase: 1, phase_name: 'PREP', status: 'completed' },
         { phase: 2, phase_name: 'DESIGN', status: 'completed' },
         { phase: 3, phase_name: 'BUILD', status: 'running' },
-      ],
-    };
+      ]);
     const output = renderDashboard(state);
     // 2 completed out of 6 = 33%
     expect(output).toContain('33%');
@@ -295,16 +288,10 @@ describe('renderDashboard', () => {
   });
 
   it('shows next action for known phase+status', () => {
-    const state = {
-      id: 's1',
-      phase_model: 'compact',
-      phase: 3,
-      status: 'running',
-      phase_history: [
+    const state = makeState(3, [
         { phase: 1, phase_name: 'PREP', status: 'completed' },
         { phase: 2, phase_name: 'DESIGN', status: 'completed' },
-      ],
-    };
+      ]);
     const output = renderDashboard(state);
     expect(output).toContain('\u4E0B\u4E00\u6B65'); // "下一步"
   });
@@ -345,15 +332,9 @@ describe('renderDashboard', () => {
   });
 
   it('shows "处理错误" for failed status', () => {
-    const state = {
-      id: 's1',
-      phase_model: 'compact',
-      phase: 3,
-      status: 'running',
-      phase_history: [
+    const state = makeState(3, [
         { phase: 3, phase_name: 'BUILD', status: 'failed' },
-      ],
-    };
+      ]);
     const output = renderDashboard(state);
     expect(output).toContain('\u5904\u7406\u9519\u8BEF');
   });
@@ -376,17 +357,11 @@ describe('renderDashboard', () => {
   });
 
   it('renders skipped phases with skip icon', () => {
-    const state = {
-      id: 's1',
-      phase_model: 'compact',
-      phase: 3,
-      status: 'running',
-      phase_history: [
+    const state = makeState(3, [
         { phase: 1, phase_name: 'PREP', status: 'completed' },
         { phase: 2, phase_name: 'DESIGN', status: 'skipped' },
         { phase: 3, phase_name: 'BUILD', status: 'running' },
-      ],
-    };
+      ]);
     const output = renderDashboard(state);
     expect(output).toContain('\u23ED'); // skipped icon
   });

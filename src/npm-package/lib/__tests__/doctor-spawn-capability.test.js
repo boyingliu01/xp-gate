@@ -14,6 +14,13 @@ describe('checkSpawnCapability (#525)', () => {
   let doc;
   let spawnSpy;
 
+  /** Run checkSpawnCapability and return { issues, checks }. */
+  function spawnChecks() {
+    const checks = [];
+    const issues = doc.checkSpawnCapability(checks);
+    return { issues, checks };
+  }
+
   function loadDoctorWithSpawn(syncImpl) {
     vi.resetModules();
     delete require.cache[require.resolve('../doctor')];
@@ -28,8 +35,7 @@ describe('checkSpawnCapability (#525)', () => {
 
   it('reports PASS with the node version when sync spawn works', () => {
     loadDoctorWithSpawn(() => ({ error: null, stdout: 'v22.11.0\n', stderr: '' }));
-    const checks = [];
-    const issues = doc.checkSpawnCapability(checks);
+    const { checks, issues } = spawnChecks();
     expect(issues).toBe(0);
     expect(checks).toHaveLength(1);
     expect(checks[0].name).toBe('Spawn capability');
@@ -43,8 +49,7 @@ describe('checkSpawnCapability (#525)', () => {
       stdout: '',
       stderr: '',
     }));
-    const checks = [];
-    const issues = doc.checkSpawnCapability(checks);
+    const { checks, issues } = spawnChecks();
     expect(issues).toBe(0);
     expect(checks).toHaveLength(1);
     expect(checks[0].status).toBe('WARN');
@@ -61,8 +66,7 @@ describe('checkSpawnCapability (#525)', () => {
       stdout: '',
       stderr: '',
     }));
-    const checks = [];
-    const issues = doc.checkSpawnCapability(checks);
+    const { checks, issues } = spawnChecks();
     expect(issues).toBe(0);
     expect(checks[0].status).toBe('SKIP');
     expect(checks[0].detail).toContain('EACCES');
@@ -79,8 +83,7 @@ describe('checkSpawnCapability (#525)', () => {
     loadDoctorWithSpawn(() => {
       throw new Error('hostile environment');
     });
-    const checks = [];
-    const issues = doc.checkSpawnCapability(checks);
+    const { checks, issues } = spawnChecks();
     expect(issues).toBe(0);
     expect(checks[0].status).toBe('SKIP');
   });
