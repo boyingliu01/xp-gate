@@ -208,7 +208,7 @@
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/uninstall.test.js": {
-    "totalWarnings": 23,
+    "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/update-hooks.test.js": {

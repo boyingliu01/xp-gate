@@ -15,46 +15,7 @@ const path = require('path');
 const os = require('os');
 const cp = require('child_process');
 const util = require('util');
-function ensureDir(dir) {
-  try {
-    fs.mkdirSync(dir, { recursive: true });
-  } catch (err) {
-    throw new Error(`cannot create directory ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
-  }
-}
-
-function readText(file) {
-  try {
-    return fs.readFileSync(file, 'utf8');
-  } catch (err) {
-    throw new Error(`cannot read ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
-  }
-}
-
-function writeText(file, text) {
-  try {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, text);
-  } catch (err) {
-    throw new Error(`cannot write ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
-  }
-}
-
-function removeFile(file) {
-  try {
-    fs.unlinkSync(file);
-  } catch (err) {
-    throw new Error(`cannot remove ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
-  }
-}
-
-function removeTree(target) {
-  try {
-    fs.rmSync(target, { recursive: true, force: true });
-  } catch (err) {
-    throw new Error(`cannot remove tree ${target}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
-  }
-}
+const { ensureDir, readText, writeText, removeFile, removeTree } = require('./helpers/fs-fixture.js');
 
 
 // Unique ID scoped to this describe block — prevents collisions when

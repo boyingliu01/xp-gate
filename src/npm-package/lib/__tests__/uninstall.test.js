@@ -8,6 +8,7 @@ const path = require('path');
 const os = require('os');
 const childProcess = require('child_process');
 const crypto = require('crypto');
+const { ensureDir, readText, readBytes, writeText, removeFile, removeTree } = require('./helpers/fs-fixture.js');
 
 describe('uninstall', () => {
   let tmpHome;
@@ -82,56 +83,35 @@ describe('uninstall', () => {
 
   // Create a fake hook file that contains the xp-gate signature
   function createXpGatePreCommit(dir) {
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, 'pre-commit'),
-      '#!/bin/bash\n# OpenCode Quality Gates - Pre-Commit Hook - Test\n'
-    );
+    ensureDir(dir);
+    writeText(path.join(dir, 'pre-commit'), '#!/bin/bash\n# OpenCode Quality Gates - Pre-Commit Hook - Test\n');
   }
 
   function createXpGatePrePush(dir) {
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, 'pre-push'),
-      '#!/bin/bash\n# Pre-push Hook - Code Walkthrough Result Validator\n'
-    );
+    ensureDir(dir);
+    writeText(path.join(dir, 'pre-push'), '#!/bin/bash\n# Pre-push Hook - Code Walkthrough Result Validator\n');
   }
 
   function createXpGatePostMerge(dir) {
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, 'post-merge'),
-      '#!/usr/bin/env bash\n# post-merge - XP-Gate VERSION sync hook\n'
-    );
+    ensureDir(dir);
+    writeText(path.join(dir, 'post-merge'), '#!/usr/bin/env bash\n# post-merge - XP-Gate VERSION sync hook\n');
   }
 
   function createXpGateAdapterCommon(dir) {
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, 'adapter-common.sh'),
-      '#!/usr/bin/env bash\n\n# Common adapter functions\ndetect_project_lang() {\n  echo "typescript"\n}\n'
-    );
+    ensureDir(dir);
+    writeText(path.join(dir, 'adapter-common.sh'), '#!/usr/bin/env bash\n\n# Common adapter functions\ndetect_project_lang() {\n  echo "typescript"\n}\n');
   }
 
   function createXpGateAdapterScripts(dir) {
-    fs.mkdirSync(path.join(dir, 'adapters'), { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, 'adapters', 'typescript.sh'),
-      '#!/usr/bin/env bash\necho "ts adapter"\n'
-    );
-    fs.writeFileSync(
-      path.join(dir, 'adapters', 'python.sh'),
-      '#!/usr/bin/env bash\necho "py adapter"\n'
-    );
+    ensureDir(path.join(dir, 'adapters'));
+    writeText(path.join(dir, 'adapters', 'typescript.sh'), '#!/usr/bin/env bash\necho "ts adapter"\n');
+    writeText(path.join(dir, 'adapters', 'python.sh'), '#!/usr/bin/env bash\necho "py adapter"\n');
   }
 
   // Create a custom (non-xp-gate) hook file
   function createCustomHook(dir) {
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, 'pre-commit'),
-      '#!/bin/bash\n# My custom hook\n'
-    );
+    ensureDir(dir);
+    writeText(path.join(dir, 'pre-commit'), '#!/bin/bash\n# My custom hook\n');
   }
 
   // Simulate a full local install
@@ -148,17 +128,14 @@ describe('uninstall', () => {
     // Create template dir
     createXpGatePreCommit(templateDir());
     createXpGatePrePush(templateDir());
-    fs.mkdirSync(path.join(templateDir(), 'adapters'), { recursive: true });
+    ensureDir(path.join(templateDir(), 'adapters'));
 
     // Write config
-    fs.mkdirSync(path.dirname(configFile()), { recursive: true });
-    fs.writeFileSync(
-      configFile(),
-      JSON.stringify({
+    ensureDir(path.dirname(configFile()));
+    writeText(configFile(), JSON.stringify({
         mode: 'local',
         lastInit: new Date().toISOString()
-      }, null, 2)
-    );
+      }, null, 2));
 
     return configFile();
   }
@@ -176,17 +153,14 @@ describe('uninstall', () => {
     // Create template dir
     createXpGatePreCommit(templateDir());
     createXpGatePrePush(templateDir());
-    fs.mkdirSync(path.join(templateDir(), 'adapters'), { recursive: true });
+    ensureDir(path.join(templateDir(), 'adapters'));
 
     // Write config
-    fs.mkdirSync(path.dirname(configFile()), { recursive: true });
-    fs.writeFileSync(
-      configFile(),
-      JSON.stringify({
+    ensureDir(path.dirname(configFile()));
+    writeText(configFile(), JSON.stringify({
         mode: 'global',
         lastInit: new Date().toISOString()
-      }, null, 2)
-    );
+      }, null, 2));
 
     return configFile();
   }
@@ -252,7 +226,7 @@ describe('uninstall', () => {
     expect(fs.existsSync(templateDir())).toBe(false);
 
     // Verify config updated to uninstalled
-    const cfg = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+    const cfg = JSON.parse(readText(configFile()));
     expect(cfg.mode).toBe('uninstalled');
     expect(cfg.uninstalled).toBeDefined();
   });
@@ -269,8 +243,8 @@ describe('uninstall', () => {
   });
 
   it('AC-01: uninstall returns 0 even when no files exist (graceful)', async () => {
-    fs.mkdirSync(path.dirname(configFile()), { recursive: true });
-    fs.writeFileSync(configFile(), JSON.stringify({ mode: 'local', lastInit: '2025-01-01' }, null, 2));
+    ensureDir(path.dirname(configFile()));
+    writeText(configFile(), JSON.stringify({ mode: 'local', lastInit: '2025-01-01' }, null, 2));
     mockExecSuccess();
     const { uninstall } = require('../uninstall');
 
@@ -304,7 +278,7 @@ describe('uninstall', () => {
     expect(fs.existsSync(templateDir())).toBe(false);
 
     // Verify config updated
-    const cfg = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+    const cfg = JSON.parse(readText(configFile()));
     expect(cfg.mode).toBe('uninstalled');
     expect(cfg.uninstalled).toBeDefined();
   });
@@ -367,7 +341,7 @@ describe('uninstall', () => {
     expect(fs.existsSync(templateDir())).toBe(true);
 
     // Config should still show active mode
-    const cfg = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+    const cfg = JSON.parse(readText(configFile()));
     expect(cfg.mode).toBe('local');
 
     // Should have printed plan
@@ -391,7 +365,7 @@ describe('uninstall', () => {
     expect(fs.existsSync(path.join(projectHooksDir(), 'pre-commit'))).toBe(true);
 
     // Read it - should be the custom one
-    const content = fs.readFileSync(path.join(projectHooksDir(), 'pre-commit'), 'utf8');
+    const content = readText(path.join(projectHooksDir(), 'pre-commit'));
     expect(content).toContain('My custom hook');
   });
 
@@ -451,11 +425,11 @@ describe('uninstall', () => {
     setupLocalInstall();
 
     // Add manifest to config
-    const cfg = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+    const cfg = JSON.parse(readText(configFile()));
 
     // Calculate actual sha256 of the hooks file
     const hookPath = path.join(projectHooksDir(), 'pre-commit');
-    const hookContent = fs.readFileSync(hookPath);
+    const hookContent = readBytes(hookPath);
     const sha256 = crypto.createHash('sha256').update(hookContent).digest('hex');
 
     cfg.manifest = {
@@ -464,13 +438,13 @@ describe('uninstall', () => {
         '.git/hooks/pre-commit': { sha256, size: hookContent.length },
         '.git/hooks/pre-push': {
           sha256: crypto.createHash('sha256')
-            .update(fs.readFileSync(path.join(projectHooksDir(), 'pre-push')))
+            .update(readBytes(path.join(projectHooksDir(), 'pre-push')))
             .digest('hex'),
-          size: fs.readFileSync(path.join(projectHooksDir(), 'pre-push')).length
+          size: readBytes(path.join(projectHooksDir(), 'pre-push')).length
         }
       }
     };
-    fs.writeFileSync(configFile(), JSON.stringify(cfg, null, 2));
+    writeText(configFile(), JSON.stringify(cfg, null, 2));
 
     mockExecSuccess();
     const { uninstall } = require('../uninstall');
@@ -486,7 +460,7 @@ describe('uninstall', () => {
     setupLocalInstall();
 
     // Add manifest with WRONG sha256
-    const cfg = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+    const cfg = JSON.parse(readText(configFile()));
     cfg.manifest = {
       version: 1,
       files: {
@@ -494,7 +468,7 @@ describe('uninstall', () => {
         '.git/hooks/pre-push': { sha256: 'deadbeef' + '0'.repeat(56), size: 999 }
       }
     };
-    fs.writeFileSync(configFile(), JSON.stringify(cfg, null, 2));
+    writeText(configFile(), JSON.stringify(cfg, null, 2));
 
     mockExecSuccess();
     const { uninstall } = require('../uninstall');
@@ -510,14 +484,14 @@ describe('uninstall', () => {
   it('AC-11: manifest fallback to signature logs warning about sha256 mismatch', async () => {
     setupLocalInstall();
 
-    const cfg = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+    const cfg = JSON.parse(readText(configFile()));
     cfg.manifest = {
       version: 1,
       files: {
         '.git/hooks/pre-commit': { sha256: 'wrongsha256' + '0'.repeat(48), size: 999 }
       }
     };
-    fs.writeFileSync(configFile(), JSON.stringify(cfg, null, 2));
+    writeText(configFile(), JSON.stringify(cfg, null, 2));
 
     mockExecSuccess();
     const { uninstall } = require('../uninstall');
@@ -545,10 +519,7 @@ describe('uninstall', () => {
     setupLocalInstall();
 
     // Replace the pre-commit with something that lacks the signature
-    fs.writeFileSync(
-      path.join(projectHooksDir(), 'pre-commit'),
-      '#!/bin/bash\necho "custom hook"\n'
-    );
+    writeText(path.join(projectHooksDir(), 'pre-commit'), '#!/bin/bash\necho "custom hook"\n');
     // But keep pre-push as xp-gate
 
     mockExecSuccess();
@@ -585,7 +556,7 @@ describe('uninstall', () => {
 
     // Should have tried to look at project hooks (based on local mode)
     // Since no git dir in this context, should still work gracefully
-    const cfg = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+    const cfg = JSON.parse(readText(configFile()));
     expect(cfg.mode).toBe('uninstalled');
   });
 
@@ -598,7 +569,7 @@ describe('uninstall', () => {
     expect(result).toBe(0);
 
     // Should have attempted global cleanup even though config says local
-    const cfg = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+    const cfg = JSON.parse(readText(configFile()));
     expect(cfg.mode).toBe('uninstalled');
   });
 
@@ -641,7 +612,7 @@ describe('uninstall', () => {
   it('skips non-existent file items in execution loop gracefully', async () => {
     setupLocalInstall();
     // Delete one file before uninstall
-    fs.unlinkSync(path.join(projectHooksDir(), 'pre-commit'));
+    removeFile(path.join(projectHooksDir(), 'pre-commit'));
     mockExecSuccess();
     const { uninstall } = require('../uninstall');
 
@@ -667,8 +638,8 @@ describe('uninstall', () => {
     const expectedHooksPath = globalHooksDir();
 
     const xpGateDir = path.join(tmpHome, '.xp-gate');
-    fs.mkdirSync(path.join(xpGateDir, 'reports', 'pre-commit'), { recursive: true });
-    fs.writeFileSync(path.join(xpGateDir, 'reports', 'pre-commit', 'test.json'), '{}');
+    ensureDir(path.join(xpGateDir, 'reports', 'pre-commit'));
+    writeText(path.join(xpGateDir, 'reports', 'pre-commit', 'test.json'), '{}');
 
     mockExecGlobalHooksPath(expectedHooksPath);
     const { uninstall } = require('../uninstall');
@@ -684,12 +655,12 @@ describe('uninstall', () => {
     setupLocalInstall();
 
     const projectXpGate = path.join(tmpProject, '.xp-gate');
-    fs.mkdirSync(path.join(projectXpGate, 'quality-status'), { recursive: true });
-    fs.writeFileSync(path.join(projectXpGate, 'quality-status', 'main.json'), '{}');
+    ensureDir(path.join(projectXpGate, 'quality-status'));
+    writeText(path.join(projectXpGate, 'quality-status', 'main.json'), '{}');
 
     const globalXpGate = path.join(tmpHome, '.xp-gate');
-    fs.mkdirSync(path.join(globalXpGate, 'reports', 'pre-commit'), { recursive: true });
-    fs.writeFileSync(path.join(globalXpGate, 'reports', 'pre-commit', 'test.json'), '{}');
+    ensureDir(path.join(globalXpGate, 'reports', 'pre-commit'));
+    writeText(path.join(globalXpGate, 'reports', 'pre-commit', 'test.json'), '{}');
 
     mockExecSuccess();
     const { uninstall } = require('../uninstall');
