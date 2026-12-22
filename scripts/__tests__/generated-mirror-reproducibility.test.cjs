@@ -164,6 +164,12 @@ const MIRROR_PAIRS = Object.freeze([
   { name: 'hooks/lib', canonical: path.join(REPO_ROOT, 'githooks', 'lib'), mirror: path.join(REPO_ROOT, 'src', 'npm-package', 'hooks', 'lib') },
   { name: 'build-integrity', canonical: path.join(REPO_ROOT, 'src', 'build-integrity'), mirror: path.join(REPO_ROOT, 'src', 'npm-package', 'build-integrity') },
   { name: 'skills', canonical: path.join(REPO_ROOT, 'skills'), mirror: path.join(REPO_ROOT, 'src', 'npm-package', 'skills') },
+  // #790: the three module mirrors were added to GENERATED_TREES in P1-E step 3/4
+  // but were never added to this reproducibility table. Extend the byte-for-byte
+  // proof to the full generated set so a generator regression cannot hide here.
+  { name: 'mutation', canonical: path.join(REPO_ROOT, 'src', 'mutation'), mirror: path.join(REPO_ROOT, 'src', 'npm-package', 'mutation') },
+  { name: 'mock-policy', canonical: path.join(REPO_ROOT, 'src', 'mock-policy'), mirror: path.join(REPO_ROOT, 'src', 'npm-package', 'mock-policy') },
+  { name: 'principles', canonical: path.join(REPO_ROOT, 'src', 'principles'), mirror: path.join(REPO_ROOT, 'src', 'npm-package', 'principles') },
 ]);
 
 for (const pair of MIRROR_PAIRS) {
@@ -263,4 +269,30 @@ it('REQ-E1-04: generating never writes the canonical tree', () => {
     { created: [], removed: [], changed: [] },
     'generating must not create, delete or modify anything under githooks/adapters/',
   );
+});
+
+// #790 design review F1/F4: a single exhaustive gate over ALL generated mirror
+// trees, not just the 4 byte-for-byte pairs above. `git add -f` or a new mirror
+// path must fail a test, not silently reintroduce a second editable copy.
+it('REQ-E1-08: all 8 generated mirror trees are untracked, gitignored, and published', () => {
+  const trees = [
+    'adapters', 'principles', 'hooks/lib', 'build-integrity',
+    'skills', 'mutation', 'mock-policy', 'gates',
+  ];
+  const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'src', 'npm-package', 'package.json'), 'utf8'));
+  for (const tree of trees) {
+    const rel = `src/npm-package/${tree}`;
+    const tracked = childProcess.execFileSync('git', ['ls-files', '--', rel], {
+      cwd: REPO_ROOT, encoding: 'utf8',
+    }).trim();
+    assert.strictEqual(tracked, '',
+      `${rel}/ must not be tracked; found: ` + tracked.split('\n').slice(0, 5).join(', '));
+
+    const ignored = childProcess.spawnSync('git', ['check-ignore', '-q', rel], { cwd: REPO_ROOT });
+    assert.strictEqual(ignored.status, 0, `${rel}/ must be gitignored`);
+
+    const filesEntry = tree === 'hooks/lib' ? 'hooks/' : `${tree}/`;
+    assert.ok(pkg.files.includes(filesEntry),
+      `package.json files[] must include ${filesEntry} so ${rel}/ ships; got ` + JSON.stringify(pkg.files));
+  }
 });
