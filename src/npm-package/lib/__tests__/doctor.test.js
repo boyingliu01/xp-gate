@@ -15,6 +15,47 @@ const path = require('path');
 const os = require('os');
 const cp = require('child_process');
 const util = require('util');
+function ensureDir(dir) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+  } catch (err) {
+    throw new Error(`cannot create directory ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+function readText(file) {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch (err) {
+    throw new Error(`cannot read ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+function writeText(file, text) {
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+  } catch (err) {
+    throw new Error(`cannot write ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+function removeFile(file) {
+  try {
+    fs.unlinkSync(file);
+  } catch (err) {
+    throw new Error(`cannot remove ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+function removeTree(target) {
+  try {
+    fs.rmSync(target, { recursive: true, force: true });
+  } catch (err) {
+    throw new Error(`cannot remove tree ${target}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
 
 // Unique ID scoped to this describe block — prevents collisions when
 // tests run in parallel across worker threads.
@@ -204,8 +245,8 @@ describe('doctor', () => {
     const configDir = path.join(tmpHome, '.config', 'xp-gate');
     for (const name of Object.keys(require('../init').moduleRuntimeDeps())) {
       const dir = path.join(configDir, 'node_modules', name);
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name, version: '1.0.0' }));
+      ensureDir(dir);
+      writeText(path.join(dir, 'package.json'), JSON.stringify({ name, version: '1.0.0' }));
     }
   }
 
@@ -245,55 +286,37 @@ describe('doctor', () => {
   }
 
   function createXpGatePreCommit(dir) {
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, 'pre-commit'),
-      '#!/bin/bash\n# OpenCode Quality Gates - Pre-Commit Hook - Test\n'
-    );
+    ensureDir(dir);
+    writeText(path.join(dir, 'pre-commit'), '#!/bin/bash\n# OpenCode Quality Gates - Pre-Commit Hook - Test\n');
   }
 
   function createXpGatePrePush(dir) {
-    fs.mkdirSync(dir, { recursive: true });
+    ensureDir(dir);
     // Mirror the banner the shipped hook actually carries. The previous fixture used
     // '# Pre-push Hook — 8 gates:', which no shipped hook has ever contained -- so
     // these "healthy install" cases passed against a fixture while every real
     // installation failed (#854). A fixture that disagrees with the product turns
     // the test into a check on itself.
-    fs.writeFileSync(
-      path.join(dir, 'pre-push'),
-      '#!/bin/bash\n# Pre-push Hook: Gate 10 (Build Integrity) + M (Mutation)\n'
-    );
+    writeText(path.join(dir, 'pre-push'), '#!/bin/bash\n# Pre-push Hook: Gate 10 (Build Integrity) + M (Mutation)\n');
   }
 
   function createXpGatePostMerge(dir) {
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, 'post-merge'),
-      '#!/usr/bin/env bash\n# post-merge - XP-Gate VERSION sync hook\n'
-    );
+    ensureDir(dir);
+    writeText(path.join(dir, 'post-merge'), '#!/usr/bin/env bash\n# post-merge - XP-Gate VERSION sync hook\n');
   }
 
   function createXpGateAdapterCommon(dir) {
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, 'adapter-common.sh'),
-      '#!/usr/bin/env bash\n\n# Common adapter functions\ndetect_project_lang() {\n  echo "typescript"\n}\n'
-    );
+    ensureDir(dir);
+    writeText(path.join(dir, 'adapter-common.sh'), '#!/usr/bin/env bash\n\n# Common adapter functions\ndetect_project_lang() {\n  echo "typescript"\n}\n');
   }
 
   function createXpGateAdapterScripts(dir) {
-    fs.mkdirSync(path.join(dir, 'adapters'), { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, 'adapters', 'typescript.sh'),
-      '#!/usr/bin/env bash\necho "ts adapter"\n'
-    );
-    fs.writeFileSync(
-      path.join(dir, 'adapters', 'python.sh'),
-      '#!/usr/bin/env bash\necho "py adapter"\n'
-    );
+    ensureDir(path.join(dir, 'adapters'));
+    writeText(path.join(dir, 'adapters', 'typescript.sh'), '#!/usr/bin/env bash\necho "ts adapter"\n');
+    writeText(path.join(dir, 'adapters', 'python.sh'), '#!/usr/bin/env bash\necho "py adapter"\n');
     const gateScripts = require('../deploy-manifest.js').GATE_FILES.filter(g => g !== 'gate-registry.sh');
     for (const script of gateScripts) {
-      fs.writeFileSync(path.join(dir, 'adapters', script), `#!/bin/bash\n# ${script}\n`);
+      writeText(path.join(dir, 'adapters', script), `#!/bin/bash\n# ${script}\n`);
     }
   }
 
@@ -302,8 +325,8 @@ describe('doctor', () => {
   }
 
   function ensureTuiRegistered() {
-    fs.mkdirSync(path.dirname(tuiJsonPath()), { recursive: true });
-    fs.writeFileSync(tuiJsonPath(), JSON.stringify({ plugin: ['@boyingliu01/opencode-plugin'] }, null, 2));
+    ensureDir(path.dirname(tuiJsonPath()));
+    writeText(tuiJsonPath(), JSON.stringify({ plugin: ['@boyingliu01/opencode-plugin'] }, null, 2));
   }
 
   function setupLocalInstall() {
@@ -313,18 +336,15 @@ describe('doctor', () => {
     createXpGateAdapterCommon(projectGithooksDir());
     createXpGateAdapterScripts(projectGithooksDir());
 
-    fs.mkdirSync(path.dirname(configFile()), { recursive: true });
+    ensureDir(path.dirname(configFile()));
     // #969: a healthy install also has its module runtime deps. Without them the new
     // "Module runtime deps" check correctly reports drift, and every "all checks passed"
     // case would be asserting a healthiness the fixture never provided.
     seedModuleRuntimeDeps();
-    fs.writeFileSync(
-      configFile(),
-      JSON.stringify({
+    writeText(configFile(), JSON.stringify({
         mode: 'local',
         lastInit: new Date().toISOString()
-      }, null, 2)
-    );
+      }, null, 2));
   }
 
   function setupGlobalInstall() {
@@ -335,26 +355,23 @@ describe('doctor', () => {
     createXpGatePostMerge(globalHooksDir());
     createXpGateAdapterCommon(globalAdaptersDir());
     // For global mode, create adapters directly in globalAdaptersDir (not in a subdirectory)
-    fs.mkdirSync(globalAdaptersDir(), { recursive: true });
-    fs.writeFileSync(path.join(globalAdaptersDir(), 'typescript.sh'), '#!/usr/bin/env bash\necho "ts adapter"\n');
-    fs.writeFileSync(path.join(globalAdaptersDir(), 'python.sh'), '#!/usr/bin/env bash\necho "py adapter"\n');
+    ensureDir(globalAdaptersDir());
+    writeText(path.join(globalAdaptersDir(), 'typescript.sh'), '#!/usr/bin/env bash\necho "ts adapter"\n');
+    writeText(path.join(globalAdaptersDir(), 'python.sh'), '#!/usr/bin/env bash\necho "py adapter"\n');
     const gateScripts = require('../deploy-manifest.js').GATE_FILES.filter(g => g !== 'gate-registry.sh');
     for (const script of gateScripts) {
-      fs.writeFileSync(path.join(globalAdaptersDir(), script), `#!/bin/bash\n# ${script}\n`);
+      writeText(path.join(globalAdaptersDir(), script), `#!/bin/bash\n# ${script}\n`);
     }
     createXpGatePreCommit(projectHooksDir());
     createXpGatePrePush(projectHooksDir());
     createXpGateAdapterCommon(projectGithooksDir());
     createXpGateAdapterScripts(projectGithooksDir());
 
-    fs.mkdirSync(path.dirname(configFile()), { recursive: true });
-    fs.writeFileSync(
-      configFile(),
-      JSON.stringify({
+    ensureDir(path.dirname(configFile()));
+    writeText(configFile(), JSON.stringify({
         mode: 'global',
         lastInit: new Date().toISOString()
-      }, null, 2)
-    );
+      }, null, 2));
   }
 
   function mockExecSuccess() {
@@ -477,11 +494,8 @@ describe('doctor', () => {
   function seedVersionCache() {
     process.env.XP_GATE_CACHE_DIR = path.join(tmpHome, '.xp-gate');
     const cacheDir = process.env.XP_GATE_CACHE_DIR;
-    fs.mkdirSync(cacheDir, { recursive: true });
-    fs.writeFileSync(
-      path.join(cacheDir, 'version-cache.json'),
-      JSON.stringify({ ts: Date.now(), version: '0.8.12', publishedAt: '' })
-    );
+    ensureDir(cacheDir);
+    writeText(path.join(cacheDir, 'version-cache.json'), JSON.stringify({ ts: Date.now(), version: '0.8.12', publishedAt: '' }));
   }
 
   function mockExecFail() {
@@ -537,8 +551,8 @@ describe('doctor', () => {
     setupLocalInstall();
     seedVersionCache();
     // Remove hooks to simulate partial state
-    fs.unlinkSync(path.join(projectHooksDir(), 'pre-commit'));
-    fs.unlinkSync(path.join(projectHooksDir(), 'pre-push'));
+    removeFile(path.join(projectHooksDir(), 'pre-commit'));
+    removeFile(path.join(projectHooksDir(), 'pre-push'));
     mockExecSuccess();
     const { doctor } = require('../doctor');
 
@@ -556,7 +570,7 @@ describe('doctor', () => {
   it('AC-08: doctor detects a missing post-merge hook', async () => {
     setupLocalInstall();
     seedVersionCache();
-    fs.unlinkSync(path.join(projectHooksDir(), 'post-merge'));
+    removeFile(path.join(projectHooksDir(), 'post-merge'));
     mockExecSuccess();
     const { doctor } = require('../doctor');
 
@@ -581,8 +595,8 @@ describe('doctor', () => {
   });
 
   it('AC-08: doctor detects corrupt config JSON', async () => {
-    fs.mkdirSync(path.dirname(configFile()), { recursive: true });
-    fs.writeFileSync(configFile(), 'this is not json');
+    ensureDir(path.dirname(configFile()));
+    writeText(configFile(), 'this is not json');
 
     const { doctor } = require('../doctor');
 
@@ -668,11 +682,8 @@ describe('doctor', () => {
   // === AC-10: --fix only when mode === "active" ===
 
   it('AC-10: doctor --fix does nothing when mode is uninstalled', async () => {
-    fs.mkdirSync(path.dirname(configFile()), { recursive: true });
-    fs.writeFileSync(
-      configFile(),
-      JSON.stringify({ mode: 'uninstalled', uninstalled: '2025-01-01' }, null, 2)
-    );
+    ensureDir(path.dirname(configFile()));
+    writeText(configFile(), JSON.stringify({ mode: 'uninstalled', uninstalled: '2025-01-01' }, null, 2));
 
     const { doctor } = require('../doctor');
     const result = await doctor(['--fix']);
@@ -684,8 +695,8 @@ describe('doctor', () => {
     setupLocalInstall();
     seedVersionCache();
     // Remove hooks to create a fixable issue
-    fs.unlinkSync(path.join(projectHooksDir(), 'pre-commit'));
-    fs.unlinkSync(path.join(projectHooksDir(), 'pre-push'));
+    removeFile(path.join(projectHooksDir(), 'pre-commit'));
+    removeFile(path.join(projectHooksDir(), 'pre-push'));
     mockExecSuccess();
     const { doctor } = require('../doctor');
     const result = await doctor(['--fix']);
@@ -697,7 +708,7 @@ describe('doctor', () => {
   it('AC-10: doctor --fix restores a missing post-merge hook', async () => {
     setupLocalInstall();
     seedVersionCache();
-    fs.unlinkSync(path.join(projectHooksDir(), 'post-merge'));
+    removeFile(path.join(projectHooksDir(), 'post-merge'));
     mockExecSuccess();
     const { doctor } = require('../doctor');
 
@@ -788,8 +799,8 @@ describe('doctor', () => {
   });
 
   it('AC-10: doctor --fix does NOT fix corrupt config', async () => {
-    fs.mkdirSync(path.dirname(configFile()), { recursive: true });
-    fs.writeFileSync(configFile(), 'not valid json');
+    ensureDir(path.dirname(configFile()));
+    writeText(configFile(), 'not valid json');
 
     const { doctor } = require('../doctor');
 
@@ -863,9 +874,9 @@ describe('doctor', () => {
     setupLocalInstall();
     seedVersionCache();
     // Write config with old version
-    const cfg = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+    const cfg = JSON.parse(readText(configFile()));
     cfg.version = '0.3.1.1';
-    fs.writeFileSync(configFile(), JSON.stringify(cfg, null, 2));
+    writeText(configFile(), JSON.stringify(cfg, null, 2));
     mockExecSuccess();
     const { doctor } = require('../doctor');
 
@@ -885,12 +896,10 @@ describe('doctor', () => {
     ensureTuiRegistered();
     seedVersionCache();
     // Write config with matching version
-    const pkg = JSON.parse(fs.readFileSync(
-      path.join(path.dirname(path.dirname(require.resolve('../doctor'))), 'package.json'), 'utf8'
-    ));
-    const cfg = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+    const pkg = JSON.parse(readText(path.join(path.dirname(path.dirname(require.resolve('../doctor'))), 'package.json')));
+    const cfg = JSON.parse(readText(configFile()));
     cfg.version = pkg.version;
-    fs.writeFileSync(configFile(), JSON.stringify(cfg, null, 2));
+    writeText(configFile(), JSON.stringify(cfg, null, 2));
     mockExecSuccess();
     const { doctor } = require('../doctor');
 
@@ -924,12 +933,12 @@ describe('doctor', () => {
     setupLocalInstall();
     seedVersionCache();
     // Write config with stale opencode templateDir when qoder is active
-    const cfg = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+    const cfg = JSON.parse(readText(configFile()));
     cfg.templateDir = path.join(tmpHome, '.config', 'opencode', 'git-hooks-template');
-    fs.writeFileSync(configFile(), JSON.stringify(cfg, null, 2));
+    writeText(configFile(), JSON.stringify(cfg, null, 2));
 
     // Create qoder marker to simulate qoder environment
-    fs.mkdirSync(path.join(tmpHome, '.qoder', 'skills'), { recursive: true });
+    ensureDir(path.join(tmpHome, '.qoder', 'skills'));
 
     // Need fresh module because shared-paths caches detectPlatform at module load
     delete require.cache[require.resolve('../shared-paths')];
@@ -953,12 +962,12 @@ describe('doctor', () => {
     ensureTuiRegistered();
     seedVersionCache();
     // Write config with correct qoder templateDir
-    const cfg = JSON.parse(fs.readFileSync(configFile(), 'utf8'));
+    const cfg = JSON.parse(readText(configFile()));
     cfg.templateDir = path.join(tmpHome, '.qoder', 'git-hooks-template');
-    fs.writeFileSync(configFile(), JSON.stringify(cfg, null, 2));
+    writeText(configFile(), JSON.stringify(cfg, null, 2));
 
     // Create qoder marker — must exist BEFORE loading shared-paths
-    fs.mkdirSync(path.join(tmpHome, '.qoder', 'skills'), { recursive: true });
+    ensureDir(path.join(tmpHome, '.qoder', 'skills'));
 
     // Fresh require so shared-paths detectPlatform() sees .qoder/skills
     delete require.cache[require.resolve('../shared-paths')];
@@ -1002,7 +1011,7 @@ describe('doctor', () => {
     mockRegistry('99.0.0', new Date(Date.now() - 86400000).toISOString());
     process.env.XP_GATE_CACHE_DIR = path.join(tmpHome, '.xp-gate');
     const cacheFile = path.join(process.env.XP_GATE_CACHE_DIR, 'version-cache.json');
-    if (fs.existsSync(cacheFile)) fs.unlinkSync(cacheFile);
+    if (fs.existsSync(cacheFile)) removeFile(cacheFile);
 
     delete require.cache[require.resolve('../doctor')];
     delete require.cache[require.resolve('../check-version.js')];
@@ -1064,7 +1073,7 @@ describe('doctor', () => {
     mockExecSuccess();
     // Write corrupt cache to trigger checkUpgrade error path
     const cachePath = path.join(tmpHome, '.xp-gate', 'version-cache.json');
-    fs.writeFileSync(cachePath, 'not json');
+    writeText(cachePath, 'not json');
 
     delete require.cache[require.resolve('../doctor')];
     delete require.cache[require.resolve('../check-version.js')];
@@ -1082,7 +1091,7 @@ describe('doctor', () => {
     seedVersionCache();
     // Write an outdated pre-commit hook (different content)
     const oldContent = '#!/bin/bash\n# OpenCode Quality Gates - Pre-Commit Hook - OLD VERSION\n';
-    fs.writeFileSync(path.join(globalHooksDir(), 'pre-commit'), oldContent);
+    writeText(path.join(globalHooksDir(), 'pre-commit'), oldContent);
     mockExecSuccess();
     const { doctor } = require('../doctor');
 
@@ -1090,7 +1099,7 @@ describe('doctor', () => {
 
     expect(result).toBe(0);
     // Should have restored from package source
-    const restoredContent = fs.readFileSync(path.join(globalHooksDir(), 'pre-commit'), 'utf8');
+    const restoredContent = readText(path.join(globalHooksDir(), 'pre-commit'));
     expect(restoredContent).not.toBe(oldContent);
     expect(logSpy).toHaveBeenCalledWith(
       expect.stringContaining('Restored')
@@ -1104,8 +1113,8 @@ describe('doctor', () => {
     seedVersionCache();
     mockExecSuccess();
     // Create tui.json with the plugin registered
-    fs.mkdirSync(path.dirname(tuiJsonPath()), { recursive: true });
-    fs.writeFileSync(tuiJsonPath(), JSON.stringify({ plugin: ['@boyingliu01/opencode-plugin'] }, null, 2));
+    ensureDir(path.dirname(tuiJsonPath()));
+    writeText(tuiJsonPath(), JSON.stringify({ plugin: ['@boyingliu01/opencode-plugin'] }, null, 2));
     const { doctor } = require('../doctor');
 
     const result = await doctor([]);
@@ -1125,8 +1134,8 @@ describe('doctor', () => {
     // because there is nothing to register a TUI into and no OpenCode-specific
     // check should exist on that machine. This case is about an install that IS
     // present and has not registered its TUI, which is the real finding.
-    if (fs.existsSync(tuiJsonPath())) fs.unlinkSync(tuiJsonPath());
-    fs.mkdirSync(path.dirname(tuiJsonPath()), { recursive: true });
+    if (fs.existsSync(tuiJsonPath())) removeFile(tuiJsonPath());
+    ensureDir(path.dirname(tuiJsonPath()));
     const { doctor } = require('../doctor');
 
     const result = await doctor([]);
@@ -1141,8 +1150,8 @@ describe('doctor', () => {
     setupLocalInstall();
     seedVersionCache();
     mockExecSuccess();
-    fs.mkdirSync(path.dirname(tuiJsonPath()), { recursive: true });
-    fs.writeFileSync(tuiJsonPath(), JSON.stringify({ plugin: ['some-other-plugin'] }, null, 2));
+    ensureDir(path.dirname(tuiJsonPath()));
+    writeText(tuiJsonPath(), JSON.stringify({ plugin: ['some-other-plugin'] }, null, 2));
     const { doctor } = require('../doctor');
 
     const result = await doctor([]);
@@ -1157,8 +1166,8 @@ describe('doctor', () => {
     setupLocalInstall();
     seedVersionCache();
     mockExecSuccess();
-    fs.mkdirSync(path.dirname(tuiJsonPath()), { recursive: true });
-    fs.writeFileSync(tuiJsonPath(), JSON.stringify({ someKey: 'value' }, null, 2));
+    ensureDir(path.dirname(tuiJsonPath()));
+    writeText(tuiJsonPath(), JSON.stringify({ someKey: 'value' }, null, 2));
     const { doctor } = require('../doctor');
 
     const result = await doctor([]);
@@ -1173,8 +1182,8 @@ describe('doctor', () => {
     setupLocalInstall();
     seedVersionCache();
     mockExecSuccess();
-    fs.mkdirSync(path.dirname(tuiJsonPath()), { recursive: true });
-    fs.writeFileSync(tuiJsonPath(), 'this is not { valid json');
+    ensureDir(path.dirname(tuiJsonPath()));
+    writeText(tuiJsonPath(), 'this is not { valid json');
     const { doctor } = require('../doctor');
 
     const result = await doctor([]);
@@ -1199,7 +1208,7 @@ describe('doctor', () => {
     mockExecSuccess();
     // No tui.json
     if (fs.existsSync(path.join(tmpHome, '.config', 'opencode'))) {
-      fs.rmSync(path.join(tmpHome, '.config', 'opencode'), { recursive: true, force: true });
+      removeTree(path.join(tmpHome, '.config', 'opencode'));
     }
     const { doctor } = require('../doctor');
 
@@ -1208,7 +1217,7 @@ describe('doctor', () => {
     expect(result).toBe(0);
     // After fix, tui.json should exist with the plugin registered
     expect(fs.existsSync(tuiJsonPath())).toBe(true);
-    const tui = JSON.parse(fs.readFileSync(tuiJsonPath(), 'utf8'));
+    const tui = JSON.parse(readText(tuiJsonPath()));
     expect(tui.plugin).toContain('@boyingliu01/opencode-plugin');
   });
 
@@ -1216,14 +1225,14 @@ describe('doctor', () => {
     setupLocalInstall();
     seedVersionCache();
     mockExecSuccess();
-    fs.mkdirSync(path.dirname(tuiJsonPath()), { recursive: true });
-    fs.writeFileSync(tuiJsonPath(), JSON.stringify({ plugin: ['some-other-plugin'] }, null, 2));
+    ensureDir(path.dirname(tuiJsonPath()));
+    writeText(tuiJsonPath(), JSON.stringify({ plugin: ['some-other-plugin'] }, null, 2));
     const { doctor } = require('../doctor');
 
     const result = await doctor(['--fix']);
 
     expect(result).toBe(0);
-    const tui = JSON.parse(fs.readFileSync(tuiJsonPath(), 'utf8'));
+    const tui = JSON.parse(readText(tuiJsonPath()));
     expect(tui.plugin).toContain('some-other-plugin');
     expect(tui.plugin).toContain('@boyingliu01/opencode-plugin');
   });
@@ -1232,14 +1241,14 @@ describe('doctor', () => {
     setupLocalInstall();
     seedVersionCache();
     mockExecSuccess();
-    fs.mkdirSync(path.dirname(tuiJsonPath()), { recursive: true });
-    fs.writeFileSync(tuiJsonPath(), JSON.stringify({ plugin: ['@boyingliu01/opencode-plugin'] }, null, 2));
+    ensureDir(path.dirname(tuiJsonPath()));
+    writeText(tuiJsonPath(), JSON.stringify({ plugin: ['@boyingliu01/opencode-plugin'] }, null, 2));
     const { doctor } = require('../doctor');
 
     const result = await doctor(['--fix']);
 
     expect(result).toBe(0);
-    const tui = JSON.parse(fs.readFileSync(tuiJsonPath(), 'utf8'));
+    const tui = JSON.parse(readText(tuiJsonPath()));
     // Should still have exactly one entry
     expect(tui.plugin.filter(p => p === '@boyingliu01/opencode-plugin').length).toBe(1);
   });
@@ -1247,10 +1256,10 @@ describe('doctor', () => {
   // === Issue #263 follow-up: Gate script detection ===
 
   function createGateScripts(dir) {
-    fs.mkdirSync(dir, { recursive: true });
+    ensureDir(dir);
     const gateScripts = require('../deploy-manifest.js').GATE_FILES.filter(g => g !== 'gate-registry.sh');
     for (const script of gateScripts) {
-      fs.writeFileSync(path.join(dir, script), `#!/bin/bash\n# ${script}\n`);
+      writeText(path.join(dir, script), `#!/bin/bash\n# ${script}\n`);
     }
   }
 
@@ -1277,9 +1286,9 @@ describe('doctor', () => {
     setupLocalInstall();
     seedVersionCache();
     // Clear adapters dir and create with only language adapters, no gate scripts
-    fs.rmSync(projectAdaptersDir(), { recursive: true, force: true });
-    fs.mkdirSync(projectAdaptersDir(), { recursive: true });
-    fs.writeFileSync(path.join(projectAdaptersDir(), 'typescript.sh'), '#!/bin/bash\n');
+    removeTree(projectAdaptersDir());
+    ensureDir(projectAdaptersDir());
+    writeText(path.join(projectAdaptersDir(), 'typescript.sh'), '#!/bin/bash\n');
     mockExecSuccess();
     const { doctor } = require('../doctor');
 
@@ -1298,9 +1307,9 @@ describe('doctor', () => {
     setupLocalInstall();
     seedVersionCache();
     // Clear adapters dir and create with only language adapters, no gate scripts
-    fs.rmSync(projectAdaptersDir(), { recursive: true, force: true });
-    fs.mkdirSync(projectAdaptersDir(), { recursive: true });
-    fs.writeFileSync(path.join(projectAdaptersDir(), 'typescript.sh'), '#!/bin/bash\n');
+    removeTree(projectAdaptersDir());
+    ensureDir(projectAdaptersDir());
+    writeText(path.join(projectAdaptersDir(), 'typescript.sh'), '#!/bin/bash\n');
     mockExecSuccess();
     const { doctor } = require('../doctor');
 
@@ -1326,14 +1335,14 @@ describe('doctor', () => {
     setupLocalInstall();
     seedVersionCache();
     createGateScripts(projectAdaptersDir());
-    const originalContent = fs.readFileSync(path.join(projectAdaptersDir(), 'gate-3.sh'), 'utf8');
+    const originalContent = readText(path.join(projectAdaptersDir(), 'gate-3.sh'));
     mockExecSuccess();
     const { doctor } = require('../doctor');
 
     const result = await doctor(['--fix']);
 
     expect(result).toBe(0);
-    const currentContent = fs.readFileSync(path.join(projectAdaptersDir(), 'gate-3.sh'), 'utf8');
+    const currentContent = readText(path.join(projectAdaptersDir(), 'gate-3.sh'));
     expect(currentContent).toBe(originalContent);
   });
 
