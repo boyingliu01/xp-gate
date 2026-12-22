@@ -11772,3 +11772,14 @@ specification:
         - id: AC-1093-03
           criteria: architecture.yaml 中 powershell.checker 配置键覆盖约定路径
           test_type: unit
+
+    # ============================================================
+    # REQ-790-B: 镜像治理方案 B 守护（#790）
+    # ============================================================
+    - id: REQ-790-B
+      description: 方案 B 落地守护：8 棵生成镜像树不得入 git、必须 gitignore、必须在 files[] 与 tarball 中（#790）
+      priority: high
+      acceptance_criteria:
+        - id: AC-790-B-01
+          criteria: npm pack --dry-run 产出的 tarball 含全部 8 棵生成镜像树（adapters/principles/hooks/lib/build-integrity/skills/mutation/mock-policy/gates）
+          test_type: integration
