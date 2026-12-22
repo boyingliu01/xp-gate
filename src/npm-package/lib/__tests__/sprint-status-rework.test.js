@@ -37,6 +37,25 @@ function git(cmd, dir) {
   }
 }
 
+
+/**
+ * Seed a target and outer repo with the commit mix the rework ratio needs:
+ * 8 more target commits => 10 total, 1 fix => 10%. The count must come from
+ * real history; the old fixture declared it in the state file by hand, and
+ * this test's actual subject is GIT_DIR precedence, not arithmetic (#704).
+ */
+function seedReworkRepos(targetDir, outerDir) {
+  for (const dir of [targetDir, outerDir]) {
+    initRepo(dir);
+  }
+  makeCommit('feat: target initial', targetDir);
+  makeCommit('fix: target bug', targetDir);
+  for (let i = 0; i < 8; i += 1) makeCommit(`feat: target feature ${i}`, targetDir);
+  makeCommit('fix: outer one', outerDir);
+  makeCommit('fix: outer two', outerDir);
+  makeCommit('fix: outer three', outerDir);
+}
+
 function writeSprintState(state, dir) {
   const sd = path.join(dir || TMP_DIR, '.sprint-state');
   writeText(path.join(sd, 'sprint-state.json'), JSON.stringify(state, null, 2));
@@ -250,18 +269,7 @@ describe('sprint-status --rework-check (#369)', () => {
     const targetDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rework-target-'));
     const outerDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rework-outer-'));
 
-    for (const dir of [targetDir, outerDir]) {
-      initRepo(dir);
-    }
-    makeCommit('feat: target initial', targetDir);
-    makeCommit('fix: target bug', targetDir);
-    // 8 more target commits => 10 total, 1 fix => 10%. The count must come from
-    // real history; the old fixture declared it in the state file by hand, and
-    // this test's actual subject is GIT_DIR precedence, not arithmetic (#704).
-    for (let i = 0; i < 8; i += 1) makeCommit(`feat: target feature ${i}`, targetDir);
-    makeCommit('fix: outer one', outerDir);
-    makeCommit('fix: outer two', outerDir);
-    makeCommit('fix: outer three', outerDir);
+    seedReworkRepos(targetDir, outerDir);
 
     writeSprintState({
       _schema_version: 1,

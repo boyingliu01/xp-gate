@@ -61,6 +61,61 @@ afterAll(() => {
  * Run the real Biome branch of Gate 1 with a stubbed `npx`, so the assertion
  * tracks the shipped control flow instead of a copy of it.
  */
+
+/**
+ * Extract only the Biome branch of Gate 1 and write it as a standalone script.
+ *
+ * #798 changed the gate body's `exit N` to `return N` (the bodies are now
+ * sourced functions, not top-level hook code). Run verbatim as a script,
+ * `return` outside a function is a bash error: it exits 2 instead of 1, so the
+ * two blocking cases read 2-vs-1 and failed while the pass cases were fine.
+ * Rewriting the fragment's `return N` back to `exit N` restores standalone
+ * semantics without touching the shipped hook.
+ * The input path is passed through the ENVIRONMENT, not argv: this script is
+ * handed to `node -e`, whose argv starts at the SCRIPT FILE, so process.argv[1]
+ * is the extracted entry file itself and the "extraction" silently read its own
+ * source (start index 2, no closing fi). The failure looked like a broken
+ * fixture, not like a broken harness -- it surfaced only because the npx stub
+ * asserts it actually ran.
+ */
+function writeBiomeBranchScript(dir: string): string {
+  let hook: string;
+  try {
+    hook = execFileSync('node', ['-e', SED_SCRIPT], {
+      encoding: 'utf8',
+      env: { ...process.env, XP_GATE_EXTRACT_FROM: GATE_1_ENTRY },
+    });
+  } catch (error) {
+    throw new Error(`cannot extract the Gate 1 Biome branch: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+  }
+  hook = hook.replace(/^(\s*)return (\d+)\s*$/gm, '$1exit $2');
+  const scriptPath = join(dir, 'gate1-biome.sh');
+  try {
+    writeFileSync(scriptPath, hook);
+  } catch (error) {
+    throw new Error(`cannot write ${scriptPath}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+  }
+  return scriptPath;
+}
+
+/**
+ * The stubs must be executable. Doing this through the same bash we run the
+ * hook with keeps the two consistent on every platform (Windows Git Bash
+ * honours the mode bit too, and silently falls through to the real npx --
+ * or to nothing -- when it is missing).
+ */
+function makeStubsExecutable(bash: string, stubPaths: string[]): void {
+  for (const stubPath of stubPaths) {
+    try {
+      execFileSync(bash, ['-c', 'chmod +x "$1"', 'chmod', toBashPath(stubPath)], {
+        stdio: 'ignore',
+      });
+    } catch {
+      // Best effort; the assertion below fails loudly if the stub never ran.
+    }
+  }
+}
+
 function runBiomeBranch(testCase: Case): { status: number; stdout: string } {
   const bash = bashPath();
   const dir = mkdtempSync(join(tmpdir(), 'xp-gate-biome-'));
@@ -85,43 +140,11 @@ function runBiomeBranch(testCase: Case): { status: number; stdout: string } {
   writeFileSync(join(dir, 'biome-output.txt'), `${testCase.output}\n`);
   const callsFile = join(dir, STUB_CALLS_FILE);
 
-  // Extract only the Biome branch and run it as a standalone script.
-  //
-  // #798 changed the gate body's `exit N` to `return N` (the bodies are now
-  // sourced functions, not top-level hook code). Run verbatim as a script,
-  // `return` outside a function is a bash error: it exits 2 instead of 1, so the
-  // two blocking cases read 2-vs-1 and failed while the pass cases were fine.
-  // Rewriting the fragment's `return N` back to `exit N` restores standalone
-  // semantics without touching the shipped hook.
-  // The input path is passed through the ENVIRONMENT, not argv: this script is
-  // handed to `node -e`, whose argv starts at the SCRIPT FILE, so process.argv[1]
-  // is the extracted entry file itself and the "extraction" silently read its own
-  // source (start index 2, no closing fi). The failure looked like a broken
-  // fixture, not like a broken harness -- it surfaced only because the npx stub
-  // asserts it actually ran.
-  const hook = execFileSync('node', ['-e', SED_SCRIPT], {
-    encoding: 'utf8',
-    env: { ...process.env, XP_GATE_EXTRACT_FROM: GATE_1_ENTRY },
-  })
-    .replace(/^(\s*)return (\d+)\s*$/gm, '$1exit $2');
-  writeFileSync(join(dir, 'gate1-biome.sh'), hook);
-
-  // The stub must be executable. Doing this through the same bash we run the
-  // hook with keeps the two consistent on every platform (Windows Git Bash
-  // honours the mode bit too, and silently falls through to the real npx --
-  // or to nothing -- when it is missing).
-  for (const stubPath of [join(bin, 'npx'), join(bin, 'biome')]) {
-    try {
-      execFileSync(bash as string, ['-c', 'chmod +x "$1"', 'chmod', toBashPath(stubPath)], {
-        stdio: 'ignore',
-      });
-    } catch {
-      // Best effort; the assertion below fails loudly if the stub never ran.
-    }
-  }
+  const scriptPath = writeBiomeBranchScript(dir);
+  makeStubsExecutable(bash as string, [join(bin, 'npx'), join(bin, 'biome')]);
 
   try {
-    const stdout = execFileSync(bash as string, [join(dir, 'gate1-biome.sh')], {
+    const stdout = execFileSync(bash as string, [scriptPath], {
       cwd: project,
       encoding: 'utf8',
       env: {

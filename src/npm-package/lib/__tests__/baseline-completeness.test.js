@@ -97,11 +97,9 @@ describe('baseline completeness — a language must not vanish silently', () => 
     // exactly the case that failed in the real repo.
     const srcDir = path.join(tmpDir, 'src');
     ensureDir(srcDir);
-    const names = [];
     for (let i = 0; i < 400; i++) {
       const name = `src/file-with-a-long-descriptive-name-${String(i).padStart(4, '0')}.ts`;
       writeText(path.join(tmpDir, name), 'export const x = 1;\n');
-      names.push(name);
     }
     writeText(path.join(tmpDir, 'eslint.config.js'), 'module.exports = [];\n');
     writeText(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'x', version: '1.0.0' }));

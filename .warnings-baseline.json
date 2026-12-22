@@ -9,7 +9,7 @@
   },
   "src/npm-package/lib/__tests__/doctor.test.js": {
     "lastAnalyzed": "2026-11-20T14:42:46.813Z",
-    "totalWarnings": 6
+    "totalWarnings": 2
   },
   "plugins/dsh/src/delphi-config-global-fallback.test.ts": {
     "totalWarnings": 1,
@@ -20,10 +20,6 @@
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "scripts/__tests__/check-design-evidence.test.cjs": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "scripts/__tests__/gate-1-biome-noop.test.ts": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
@@ -68,10 +64,6 @@
     "lastAnalyzed": "2026-12-18T13:51:55.896Z"
   },
   "src/mutation/__tests__/update-baseline.test.ts": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "src/npm-package/lib/__tests__/baseline-completeness.test.js": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
@@ -144,10 +136,6 @@
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/sprint-audit.test.js": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/lib/__tests__/sprint-status-rework.test.js": {
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },

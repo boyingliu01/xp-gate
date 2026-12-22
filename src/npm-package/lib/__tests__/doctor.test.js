@@ -335,56 +335,37 @@ describe('doctor', () => {
       }, null, 2));
   }
 
-  function mockExecSuccess() {
-    cp.execSync = (cmd) => {
-      if (cmd === 'git rev-parse --git-dir') {
-        return path.join(tmpProject, '.git') + '\n';
-      }
+  /**
+   * Install the standard git/node exec mocks used by doctor().
+   * `hooksPath` is what `git config --global core.hooksPath` answers (an
+   * `--unset` query answers ''). With `localGet: 'error'` the local --get
+   * query fails like real git does when the repository has no entry.
+   */
+  function installExecMocks({ hooksPath, localGet = 'empty' }) {
+    const answer = (cmd) => {
       if (cmd.includes('git config --global core.hooksPath')) {
-        if (cmd.includes('--unset')) {
-          return '';
-        }
-        return globalHooksDir() + '\n';
+        return cmd.includes('--unset') ? '' : hooksPath + '\n';
       }
-      // `--local --get` with no repository-level entry exits 1 with no output.
-      // The blanket `return ''` below cannot express that, and an empty string
-      // is a DIFFERENT answer -- a present `core.hooksPath = `, which means "no
-      // hooks" and is reported as a FAIL. Measured against git 2.56.
       if (cmd.includes('git config --local --get core.hooksPath')) {
-        const err = new Error('Command failed: git config --local --get core.hooksPath');
-        err.status = 1;
-        throw err;
+        if (localGet === 'error') {
+          const err = new Error('Command failed: git config --local --get core.hooksPath');
+          err.status = 1;
+          throw err;
+        }
+        return '';
       }
-      if (cmd === 'node --version') {
-        return 'v20.0.0\n';
-      }
-      if (cmd === 'git --version') {
-        return 'git version 2.39.0\n';
-      }
+      if (cmd === 'git rev-parse --git-dir') return path.join(tmpProject, '.git') + '\n';
+      if (cmd === 'node --version') return 'v20.0.0\n';
+      if (cmd === 'git --version') return 'git version 2.39.0\n';
       return '';
     };
-
-    // Async exec mock for execWithTimeout (util.promisify(exec) in doctor.js).
-    // doctor.js destructures as const {stdout, stderr} = await execAsync(...),
-    // so we MUST set [util.promisify.custom] to return {stdout, stderr} object.
-    // Default promisify behavior for multi-value callbacks returns an array.
+    cp.execSync = answer;
     const mockAsyncExec = (cmd, opts, callback) => {
       if (typeof opts === 'function') { callback = opts; opts = {}; }
-      if (cmd === 'git rev-parse --git-dir') {
-        callback(null, path.join(tmpProject, '.git') + '\n', '');
-      } else if (cmd.includes('git config --local --get core.hooksPath')) {
-        // No repository-level entry: real git exits 1. See the sync mock above.
-        const cmdErr = new Error('Command failed: git config --local --get core.hooksPath');
-        cmdErr.status = 1;
-        callback(cmdErr, '', '');
-      } else if (cmd.includes('git config --global core.hooksPath')) {
-        callback(null, cmd.includes('--unset') ? '' : globalHooksDir() + '\n', '');
-      } else if (cmd === 'node --version') {
-        callback(null, 'v20.0.0\n', '');
-      } else if (cmd === 'git --version') {
-        callback(null, 'git version 2.39.0\n', '');
-      } else {
-        callback(null, '', '');
+      try {
+        callback(null, answer(cmd), '');
+      } catch (err) {
+        callback(err, '', '');
       }
     };
     mockAsyncExec[util.promisify.custom] = (cmd, options) => {
@@ -396,6 +377,10 @@ describe('doctor', () => {
       });
     };
     cp.exec = mockAsyncExec;
+  }
+
+  function mockExecSuccess() {
+    installExecMocks({ hooksPath: globalHooksDir(), localGet: 'error' });
   }
 
   // doctor() calls checkUpgrade() which hits npm registry; seed cache to skip.
@@ -591,49 +576,8 @@ describe('doctor', () => {
   it('AC-08: doctor detects wrong core.hooksPath in global mode', async () => {
     setupGlobalInstall();
     seedVersionCache();
-    // Custom mock: returns wrong hooksPath to trigger detection
-    cp.execSync = (cmd) => {
-      if (cmd.includes('git config --global core.hooksPath')) {
-        if (cmd.includes('--unset')) {
-          return '';
-        }
-        return '/wrong/path\n';
-      }
-      if (cmd === 'git rev-parse --git-dir') {
-        return path.join(tmpProject, '.git') + '\n';
-      }
-      if (cmd === 'node --version') {
-        return 'v20.0.0\n';
-      }
-      if (cmd === 'git --version') {
-        return 'git version 2.39.0\n';
-      }
-      return '';
-    };
-    // Async mock matching execSync above
-    const mockAsyncExec = (cmd, opts, callback) => {
-      if (typeof opts === 'function') { callback = opts; opts = {}; }
-      if (cmd.includes('git config --global core.hooksPath')) {
-        callback(null, cmd.includes('--unset') ? '' : '/wrong/path\n', '');
-      } else if (cmd === 'git rev-parse --git-dir') {
-        callback(null, path.join(tmpProject, '.git') + '\n', '');
-      } else if (cmd === 'node --version') {
-        callback(null, 'v20.0.0\n', '');
-      } else if (cmd === 'git --version') {
-        callback(null, 'git version 2.39.0\n', '');
-      } else {
-        callback(null, '', '');
-      }
-    };
-    mockAsyncExec[util.promisify.custom] = (cmd, options) => {
-      return new Promise((resolve, reject) => {
-        mockAsyncExec(cmd, options, (err, stdout, stderr) => {
-          if (err) { err.stdout = stdout || ''; err.stderr = stderr || ''; reject(err); }
-          else { resolve({ stdout, stderr }); }
-        });
-      });
-    };
-    cp.exec = mockAsyncExec;
+    // Mock: returns a wrong hooksPath to trigger detection.
+    installExecMocks({ hooksPath: '/wrong/path' });
     const { doctor } = require('../doctor');
     const result = await doctor([]);
     expect(result).toBe(1);
@@ -705,50 +649,8 @@ describe('doctor', () => {
     setupGlobalInstall();
     ensureTuiRegistered();
     seedVersionCache();
-    // Mock hooksPath pointing somewhere else
-    cp.execSync = (cmd) => {
-      if (cmd.includes('git config --global core.hooksPath')) {
-        if (cmd.includes('--unset')) {
-          return '';
-        }
-        // Return WRONG path to trigger fix
-        return '/wrong/path\n';
-      }
-      if (cmd === 'git rev-parse --git-dir') {
-        return path.join(tmpProject, '.git') + '\n';
-      }
-      if (cmd === 'node --version') {
-        return 'v20.0.0\n';
-      }
-      if (cmd === 'git --version') {
-        return 'git version 2.39.0\n';
-      }
-      return '';
-    };
-    // Async exec mock for execWithTimeout (util.promisify(exec) in doctor.js)
-    const mockAsyncExec = (cmd, opts, callback) => {
-      if (typeof opts === 'function') { callback = opts; opts = {}; }
-      if (cmd === 'git rev-parse --git-dir') {
-        callback(null, path.join(tmpProject, '.git') + '\n', '');
-      } else if (cmd.includes('git config --global core.hooksPath')) {
-        callback(null, cmd.includes('--unset') ? '' : '/wrong/path\n', '');
-      } else if (cmd === 'node --version') {
-        callback(null, 'v20.0.0\n', '');
-      } else if (cmd === 'git --version') {
-        callback(null, 'git version 2.39.0\n', '');
-      } else {
-        callback(null, '', '');
-      }
-    };
-    mockAsyncExec[util.promisify.custom] = (cmd, options) => {
-      return new Promise((resolve, reject) => {
-        mockAsyncExec(cmd, options, (err, stdout, stderr) => {
-          if (err) { err.stdout = stdout || ''; err.stderr = stderr || ''; reject(err); }
-          else { resolve({ stdout, stderr }); }
-        });
-      });
-    };
-    cp.exec = mockAsyncExec;
+    // Mock: hooksPath pointing somewhere else so --fix has work to do.
+    installExecMocks({ hooksPath: '/wrong/path' });
     const { doctor } = require('../doctor');
 
     const result = await doctor(['--fix']);

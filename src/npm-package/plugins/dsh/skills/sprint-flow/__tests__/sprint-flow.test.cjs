@@ -355,42 +355,43 @@ function testPhaseSubagentMatrixOrder() {
 
 // === Run All Tests ===
 
+const SPRINT_FLOW_TESTS = [
+  { name: 'Positive triggers are present', fn: testPositiveTriggersArePresent },
+  { name: 'Negative triggers have >= 8 entries', fn: testNegativeTriggersArePresent },
+  { name: 'Negative trigger phrases verified', fn: testNegativeTriggerPhrases },
+  { name: 'Positive trigger phrases verified', fn: testPositiveTriggerPhrases },
+  { name: 'Negative test cases exist (>= 11)', fn: testNegativeTestCasesExist },
+  { name: 'workflow_steps order matches canonical', fn: testWorkflowStepsOrder },
+  { name: 'Phase Flow diagram has correct ordering', fn: testPhaseFlowDiagramOrder },
+  { name: 'Phase Flow Consistency section exists', fn: testPhaseFlowConsistencySectionExists },
+  { name: 'Canonical Phase Order table exists', fn: testCanonicalPhaseOrderTableExists },
+  { name: 'All 6 phases in consistency section', fn: testAll11PhasesInPhaseFlowConsistency },
+  { name: 'force-levels.md exists with three levels', fn: testForceLevelsDocumentExists },
+  { name: 'force-levels.md requires Delphi review', fn: testForceLevelsRequiresDelphi },
+  { name: 'Unique Value Proposition exists', fn: testUniqueValuePropositionExists },
+  { name: 'UVP explains per-REQ clean context (no unsourced figure)', fn: testUvpMentionsContextIsolation },
+  { name: 'UVP mentions HARD-GATE', fn: testUvpMentionsHardGate },
+  { name: 'UVP mentions emergent requirements', fn: testUvpMentionsEmergentRequirements },
+  { name: 'Timing & Stability section exists', fn: testTimingSectionExists },
+  { name: 'Timeout recommendations exist', fn: testTimeoutRecommendationsExist },
+  { name: 'Execution time estimates exist', fn: testExecutionTimeEstimatesExist },
+  { name: 'orchestration-rules.md exists', fn: testOrchestrationRulesExists },
+  { name: 'Orchestration covers all key phases', fn: testPhaseSubagentMatrixOrder },
+  { name: 'Uncommitted Changes Gate section exists', fn: testUncommittedGateExists },
+  { name: 'Uncommitted gate has escape valve', fn: testUncommittedGateEscapeValve },
+  { name: 'Uncommitted gate has log path', fn: testUncommittedGateLogPath },
+];
+
 function runTests(opts = {}) {
   const { exitOnFail = false } = opts;
   let passed = 0;
   let failed = 0;
   const errors = [];
 
-  const tests = [
-    { name: 'Positive triggers are present', fn: testPositiveTriggersArePresent },
-    { name: 'Negative triggers have >= 8 entries', fn: testNegativeTriggersArePresent },
-    { name: 'Negative trigger phrases verified', fn: testNegativeTriggerPhrases },
-    { name: 'Positive trigger phrases verified', fn: testPositiveTriggerPhrases },
-    { name: 'Negative test cases exist (>= 11)', fn: testNegativeTestCasesExist },
-    { name: 'workflow_steps order matches canonical', fn: testWorkflowStepsOrder },
-    { name: 'Phase Flow diagram has correct ordering', fn: testPhaseFlowDiagramOrder },
-    { name: 'Phase Flow Consistency section exists', fn: testPhaseFlowConsistencySectionExists },
-    { name: 'Canonical Phase Order table exists', fn: testCanonicalPhaseOrderTableExists },
-    { name: 'All 6 phases in consistency section', fn: testAll11PhasesInPhaseFlowConsistency },
-    { name: 'force-levels.md exists with three levels', fn: testForceLevelsDocumentExists },
-    { name: 'force-levels.md requires Delphi review', fn: testForceLevelsRequiresDelphi },
-    { name: 'Unique Value Proposition exists', fn: testUniqueValuePropositionExists },
-    { name: 'UVP explains per-REQ clean context (no unsourced figure)', fn: testUvpMentionsContextIsolation },
-    { name: 'UVP mentions HARD-GATE', fn: testUvpMentionsHardGate },
-    { name: 'UVP mentions emergent requirements', fn: testUvpMentionsEmergentRequirements },
-    { name: 'Timing & Stability section exists', fn: testTimingSectionExists },
-    { name: 'Timeout recommendations exist', fn: testTimeoutRecommendationsExist },
-    { name: 'Execution time estimates exist', fn: testExecutionTimeEstimatesExist },
-    { name: 'orchestration-rules.md exists', fn: testOrchestrationRulesExists },
-    { name: 'Orchestration covers all key phases', fn: testPhaseSubagentMatrixOrder },
-    { name: 'Uncommitted Changes Gate section exists', fn: testUncommittedGateExists },
-    { name: 'Uncommitted gate has escape valve', fn: testUncommittedGateEscapeValve },
-    { name: 'Uncommitted gate has log path', fn: testUncommittedGateLogPath },
-  ];
 
   loadSkillMd();
 
-  for (const { name, fn } of tests) {
+  for (const { name, fn } of SPRINT_FLOW_TESTS) {
     try {
       fn();
       passed++;
