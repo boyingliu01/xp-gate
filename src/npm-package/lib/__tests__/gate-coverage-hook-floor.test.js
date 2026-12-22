@@ -37,56 +37,54 @@ function repoWithHook(body) {
   }
 }
 
+/** Run `fn` against a fresh repo root holding the given hook body, cleaning up. */
+function withHookRepo(body, fn) {
+  const root = repoWithHook(body);
+  try {
+    fn(root);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
 describe('pre-commit coverage floor 读取 (#605)', () => {
   it('AC-605-07: a message template is not mistaken for the enforced floor', () => {
-    const root = repoWithHook([
+    withHookRepo([
       '#!/usr/bin/env bash',
       'echo "below ${COVERAGE_THRESHOLD:-80}% threshold"',
-    ].join('\n'));
-    try {
+    ].join('\n'), (root) => {
       // This is the exact line that produced the phantom 80.
       expect(readHookCoverageFloor(root)).toBeNull();
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
+    });
   });
 
   it('AC-605-07: the defensive guard fallback alone reports "no declared floor"', () => {
-    const root = repoWithHook([
+    withHookRepo([
       '#!/usr/bin/env bash',
       'if ! [[ "${COVERAGE_THRESHOLD:-}" =~ ^[0-9]+$ ]]; then',
       '  COVERAGE_THRESHOLD=80',
       'fi',
-    ].join('\n'));
-    try {
+    ].join('\n'), (root) => {
       // The guard fires only when nothing was declared; when a project DOES declare
       // a threshold the hook uses that, so reporting 80 here would invert reality.
       expect(readHookCoverageFloor(root)).toBeNull();
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
+    });
   });
 
   it('AC-605-07: a genuinely assigned non-default floor is reported', () => {
-    const root = repoWithHook([
+    withHookRepo([
       '#!/usr/bin/env bash',
       'COVERAGE_THRESHOLD=72',
       'if [ "$pct" -lt "$COVERAGE_THRESHOLD" ]; then echo blocked; fi',
-    ].join('\n'));
-    try {
+    ].join('\n'), (root) => {
       expect(readHookCoverageFloor(root)).toBe(72);
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
+    });
   });
 
   it('AC-605-07: a hook with no threshold at all reports null, not a default', () => {
-    const root = repoWithHook('#!/usr/bin/env bash\necho hello\n');
-    try {
+    withHookRepo('#!/usr/bin/env bash\necho hello\n', (root) => {
       expect(readHookCoverageFloor(root)).toBeNull();
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
+    });
   });
 
   it('AC-605-07: the real repo hook does not claim a floor it does not enforce', () => {

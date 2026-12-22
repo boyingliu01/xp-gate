@@ -78,6 +78,19 @@ function createRepository(dir, message) {
   return git('rev-parse HEAD', dir);
 }
 
+const ROLE_MODEL = { architecture: 'model-a', technical: 'model-b', feasibility: 'model-c', extra: 'model-d' };
+
+/** A delphi expert verdict row for `role`, with optional field overrides. */
+function expert(role, overrides = {}) {
+  return {
+    role,
+    verdict: 'APPROVED',
+    result_type: 'delphi_expert_result',
+    requested_model: ROLE_MODEL[role],
+    ...overrides,
+  };
+}
+
 describe('phase-transition', () => {
   let tmpDir;
 
@@ -109,9 +122,9 @@ describe('phase-transition', () => {
       head_commit: headCommit,
       consensus_ratio: 0.9,
       expert_verdicts: [
-        { role: 'architecture', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-a' },
-        { role: 'technical', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-b' },
-        { role: 'feasibility', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-c' },
+        expert('architecture'),
+        expert('technical'),
+        expert('feasibility'),
       ],
       timestamp,
     }));
@@ -549,6 +562,23 @@ describe('phase-transition', () => {
       writeText(path.join(outputsDir, 'test-alignment-report.json'), JSON.stringify(report, null, 2));
     }
 
+    /** A passing test-alignment report for the given HEAD. */
+    function passingAlignment(headCommit, overrides = {}) {
+      return {
+        alignment_status: 'PASS',
+        head_commit: headCommit,
+        spec_hash: null,
+        timestamp: new Date().toISOString(),
+        ...overrides,
+      };
+    }
+
+    /** Write a requirements review and validate the schema-v2 evidence. */
+    function validateRequirements(evidence) {
+      writeRequirementsReview(tmpDir, evidence);
+      return validateEvidence(2, tmpDir);
+    }
+
     function writeRequirementsReview(dir, report) {
       const outputsDir = path.join(dir, '.sprint-state', 'phase-outputs');
       ensureDir(outputsDir);
@@ -567,9 +597,9 @@ describe('phase-transition', () => {
         head_commit: headCommit,
         consensus_ratio: 0.9,
         expert_verdicts: [
-          { role: 'architecture', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-a' },
-          { role: 'technical', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-b' },
-          { role: 'feasibility', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-c' },
+          expert('architecture'),
+          expert('technical'),
+          expert('feasibility'),
         ],
         ...overrides,
       };
@@ -587,12 +617,10 @@ describe('phase-transition', () => {
 
     it('BLOCKs schema-v2 requirements evidence without head_commit', () => {
       createSprintState(tmpDir, 2);
-      writeRequirementsReview(tmpDir, {
+      const result = validateRequirements({
         verdict: 'APPROVED',
         requirements_hash: 'requirements-v1',
       });
-
-      const result = validateEvidence(2, tmpDir);
 
       expect(result.ok).toBe(false);
       expect(result.errors.some(error => error.includes('head_commit'))).toBe(true);
@@ -604,9 +632,7 @@ describe('phase-transition', () => {
       git('add file.txt', tmpDir);
       git('commit --quiet -m "changed requirements"', tmpDir);
       createSprintState(tmpDir, 2);
-      writeRequirementsReview(tmpDir, validRequirementsReview(tmpDir, { head_commit: reviewedCommit }));
-
-      const result = validateEvidence(2, tmpDir);
+      const result = validateRequirements(validRequirementsReview(tmpDir, { head_commit: reviewedCommit }));
 
       expect(result.ok).toBe(false);
       expect(result.errors.some(error => error.includes('head_commit mismatch'))).toBe(true);
@@ -614,9 +640,7 @@ describe('phase-transition', () => {
 
     it('accepts schema-v2 requirements evidence bound to the current HEAD', () => {
       createSprintState(tmpDir, 2);
-      writeRequirementsReview(tmpDir, validRequirementsReview(tmpDir));
-
-      const result = validateEvidence(2, tmpDir);
+      const result = validateRequirements(validRequirementsReview(tmpDir));
 
       expect(result.ok).toBe(true);
       expect(result.errors).toHaveLength(0);
@@ -633,9 +657,7 @@ describe('phase-transition', () => {
       createSprintState(tmpDir, 2);
       const evidence = validRequirementsReview(tmpDir);
       delete evidence[field];
-      writeRequirementsReview(tmpDir, { ...evidence, ...overrides });
-
-      const result = validateEvidence(2, tmpDir);
+      const result = validateRequirements({ ...evidence, ...overrides });
 
       expect(result.ok).toBe(false);
       expect(result.errors.some(error => error.includes(field))).toBe(true);
@@ -647,11 +669,9 @@ describe('phase-transition', () => {
       ['valid-looking stale hash', '0'.repeat(64)],
     ])('BLOCKs schema-v2 requirements evidence with %s', (_label, requirementsHash) => {
       createSprintState(tmpDir, 2);
-      writeRequirementsReview(tmpDir, validRequirementsReview(tmpDir, {
+      const result = validateRequirements(validRequirementsReview(tmpDir, {
         requirements_hash: requirementsHash,
       }));
-
-      const result = validateEvidence(2, tmpDir);
 
       expect(result.ok).toBe(false);
       expect(result.errors.some(error => error.includes('requirements_hash'))).toBe(true);
@@ -670,9 +690,7 @@ describe('phase-transition', () => {
       createSprintState(tmpDir, 2);
       const evidence = validRequirementsReview(tmpDir);
       evidence.requirements_statement = 'Changed after review.';
-      writeRequirementsReview(tmpDir, evidence);
-
-      const result = validateEvidence(2, tmpDir);
+      const result = validateRequirements(evidence);
 
       expect(result.ok).toBe(false);
       expect(result.errors.some(error => error.includes('requirements_hash mismatch'))).toBe(true);
@@ -693,9 +711,7 @@ describe('phase-transition', () => {
       fs.writeFileSync(path.join(tmpDir, 'CONTEXT.md'), 'original context\n', 'utf8');
       const evidence = validRequirementsReview(tmpDir, { context_file_used: 'CONTEXT.md' });
       fs.writeFileSync(path.join(tmpDir, 'CONTEXT.md'), 'changed context\n', 'utf8');
-      writeRequirementsReview(tmpDir, evidence);
-
-      const result = validateEvidence(2, tmpDir);
+      const result = validateRequirements(evidence);
 
       expect(result.ok).toBe(false);
       expect(result.errors.some(error => error.includes('requirements_hash mismatch'))).toBe(true);
@@ -709,9 +725,7 @@ describe('phase-transition', () => {
       createSprintState(tmpDir, 2);
       const evidence = validRequirementsReview(tmpDir);
       evidence.context_file_used = contextFileUsed;
-      writeRequirementsReview(tmpDir, evidence);
-
-      const result = validateEvidence(2, tmpDir);
+      const result = validateRequirements(evidence);
 
       expect(result.ok).toBe(false);
       expect(result.errors.some(error => error.includes('context_file_used'))).toBe(true);
@@ -738,9 +752,7 @@ describe('phase-transition', () => {
         return;
       }
       const evidence = validRequirementsReview(tmpDir, { context_file_used: 'CONTEXT.md' });
-      writeRequirementsReview(tmpDir, evidence);
-
-      const result = validateEvidence(2, tmpDir);
+      const result = validateRequirements(evidence);
 
       expect(result.ok).toBe(false);
       expect(result.errors.some(error => error.includes('context_file_used'))).toBe(true);
@@ -754,9 +766,7 @@ describe('phase-transition', () => {
       createSprintState(tmpDir, 2);
       const evidence = validRequirementsReview(tmpDir);
       evidence.timestamp = timestamp;
-      writeRequirementsReview(tmpDir, evidence);
-
-      const result = validateEvidence(2, tmpDir);
+      const result = validateRequirements(evidence);
 
       expect(result.ok).toBe(false);
       expect(result.errors.some(error => error.includes('timestamp'))).toBe(true);
@@ -765,50 +775,48 @@ describe('phase-transition', () => {
     it.each([
       ['missing expert_verdicts', { expert_verdicts: undefined }, 'expert_verdicts'],
       ['too few expert_verdicts', { expert_verdicts: [
-        { role: 'architecture', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-a' },
-        { role: 'technical', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-b' },
+        expert('architecture'),
+        expert('technical'),
       ] }, 'exactly 3'],
       ['too many expert_verdicts', { expert_verdicts: [
-        { role: 'architecture', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-a' },
-        { role: 'technical', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-b' },
-        { role: 'feasibility', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-c' },
-        { role: 'extra', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-d' },
+        expert('architecture'),
+        expert('technical'),
+        expert('feasibility'),
+        expert('extra'),
       ] }, 'exactly 3'],
       ['duplicate role', { expert_verdicts: [
-        { role: 'architecture', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-a' },
-        { role: 'architecture', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-b' },
-        { role: 'feasibility', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-c' },
+        expert('architecture'),
+        expert('architecture', { requested_model: 'model-b' }),
+        expert('feasibility'),
       ] }, 'roles'],
       ['missing role', { expert_verdicts: [
-        { role: 'architecture', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-a' },
-        { role: 'technical', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-b' },
+        expert('architecture'),
+        expert('technical'),
         { verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-c' },
       ] }, 'roles'],
       ['non-approved expert verdict', { expert_verdicts: [
-        { role: 'architecture', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-a' },
+        expert('architecture'),
         { role: 'technical', verdict: 'REQUEST_CHANGES', result_type: 'delphi_expert_result', requested_model: 'model-b' },
-        { role: 'feasibility', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-c' },
+        expert('feasibility'),
       ] }, 'APPROVED'],
       ['wrong result_type', { expert_verdicts: [
         { role: 'architecture', verdict: 'APPROVED', result_type: 'summary', requested_model: 'model-a' },
-        { role: 'technical', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-b' },
-        { role: 'feasibility', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-c' },
+        expert('technical'),
+        expert('feasibility'),
       ] }, 'result_type'],
       ['blank requested_model', { expert_verdicts: [
-        { role: 'architecture', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: '   ' },
-        { role: 'technical', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-b' },
-        { role: 'feasibility', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-c' },
+        expert('architecture', { requested_model: '   ' }),
+        expert('technical'),
+        expert('feasibility'),
       ] }, 'requested_model'],
       ['duplicate trimmed requested_model', { expert_verdicts: [
-        { role: 'architecture', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-a' },
-        { role: 'technical', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: ' model-a ' },
-        { role: 'feasibility', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-c' },
+        expert('architecture'),
+        expert('technical', { requested_model: ' model-a ' }),
+        expert('feasibility'),
       ] }, 'distinct'],
     ])('BLOCKs schema-v2 requirements evidence with %s', (_label, overrides, expectedError) => {
       createSprintState(tmpDir, 2);
-      writeRequirementsReview(tmpDir, validRequirementsReview(tmpDir, overrides));
-
-      const result = validateEvidence(2, tmpDir);
+      const result = validateRequirements(validRequirementsReview(tmpDir, overrides));
 
       expect(result.ok).toBe(false);
       expect(result.errors.some(error => error.includes(expectedError))).toBe(true);
@@ -825,9 +833,7 @@ describe('phase-transition', () => {
       createSprintState(tmpDir, 2);
       const evidence = validRequirementsReview(tmpDir);
       Object.assign(evidence.expert_verdicts[0], marker);
-      writeRequirementsReview(tmpDir, evidence);
-
-      const result = validateEvidence(2, tmpDir);
+      const result = validateRequirements(evidence);
 
       expect(result.ok).toBe(false);
       expect(result.errors.some(error => error.includes('error or fallback marker'))).toBe(true);
@@ -847,12 +853,10 @@ describe('phase-transition', () => {
 
     it('does not include arbitrary expert payloads in validation errors', () => {
       createSprintState(tmpDir, 2);
-      writeRequirementsReview(tmpDir, validRequirementsReview(tmpDir, {
+      const result = validateRequirements(validRequirementsReview(tmpDir, {
         verdict: 'REQUEST_CHANGES',
         expert_verdicts: [{ private_payload: 'do-not-leak' }],
       }));
-
-      const result = validateEvidence(2, tmpDir);
 
       expect(result.ok).toBe(false);
       expect(result.errors.join('\n')).not.toContain('do-not-leak');
@@ -868,9 +872,7 @@ describe('phase-transition', () => {
       createSprintState(tmpDir, 2);
       const evidence = validRequirementsReview(tmpDir, { consensus_ratio: consensusRatio });
       if (consensusRatio === undefined) delete evidence.consensus_ratio;
-      writeRequirementsReview(tmpDir, evidence);
-
-      const result = validateEvidence(2, tmpDir);
+      const result = validateRequirements(evidence);
 
       expect(result.ok).toBe(false);
       expect(result.errors.some(error => error.includes('consensus_ratio'))).toBe(true);
@@ -880,9 +882,7 @@ describe('phase-transition', () => {
       createSprintState(tmpDir, 2);
       const evidence = validRequirementsReview(tmpDir);
       fs.rmSync(path.join(tmpDir, '.git'), { recursive: true, force: true });
-      writeRequirementsReview(tmpDir, evidence);
-
-      const result = validateEvidence(2, tmpDir);
+      const result = validateRequirements(evidence);
 
       expect(result.ok).toBe(false);
       expect(result.errors.some(error => error.includes('resolve current Git HEAD'))).toBe(true);
@@ -892,8 +892,8 @@ describe('phase-transition', () => {
       ['invalid expert evidence', { expert_verdicts: [] }, 'expert_verdicts'],
       ['expert failure marker', { expert_verdicts: [
         { role: 'architecture', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-a', error: true },
-        { role: 'technical', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-b' },
-        { role: 'feasibility', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-c' },
+        expert('technical'),
+        expert('feasibility'),
       ] }, 'error or fallback marker'],
       ['unresolved HEAD', null, 'resolve current Git HEAD'],
       ['stale HEAD', { head_commit: 'deadbeef00000000000000000000000000000000' }, 'head_commit mismatch'],
@@ -905,9 +905,7 @@ describe('phase-transition', () => {
       if (overrides) Object.assign(evidence, overrides);
       if (overrides === null) fs.rmSync(path.join(tmpDir, '.git'), { recursive: true, force: true });
       createSprintState(tmpDir);
-      writeRequirementsReview(tmpDir, evidence);
-
-      const result = validateEvidence(2, tmpDir);
+      const result = validateRequirements(evidence);
 
       expect(result.ok).toBe(true);
       expect(result.warnings.some(warning => warning.includes(expectedWarning))).toBe(true);
@@ -924,9 +922,7 @@ describe('phase-transition', () => {
         requirements_hash: 'requirements-v1',
       };
       if (headCommit !== undefined) report.head_commit = headCommit;
-      writeRequirementsReview(tmpDir, report);
-
-      const result = validateEvidence(2, tmpDir);
+      const result = validateRequirements(report);
 
       expect(result.ok).toBe(true);
       expect(result.warnings.some(warning => warning.includes('head_commit'))).toBe(true);
@@ -1054,12 +1050,7 @@ describe('phase-transition', () => {
     it('accepts valid phase 4 evidence with head_commit matching current HEAD', () => {
       const currentHead = createRepository(tmpDir, 'aligned tests');
       createSprintState(tmpDir, 2);
-      writeAlignmentReport(tmpDir, {
-        alignment_status: 'PASS',
-        head_commit: currentHead,
-        spec_hash: null,
-        timestamp: new Date().toISOString(),
-      });
+      writeAlignmentReport(tmpDir, passingAlignment(currentHead));
       const result = validateEvidence(4, tmpDir);
       expect(result.ok).toBe(true);
       expect(result.errors).toHaveLength(0);
@@ -1076,12 +1067,7 @@ describe('phase-transition', () => {
       const crypto = require('crypto');
       const expectedHash = crypto.createHash('sha256').update(specContent, 'utf8').digest('hex');
 
-      writeAlignmentReport(tmpDir, {
-        alignment_status: 'PASS',
-        head_commit: currentHead,
-        spec_hash: expectedHash,
-        timestamp: new Date().toISOString(),
-      });
+      writeAlignmentReport(tmpDir, passingAlignment(currentHead, { spec_hash: expectedHash }));
       const result = validateEvidence(4, tmpDir);
       expect(result.ok).toBe(true);
     });
@@ -1107,13 +1093,7 @@ describe('phase-transition', () => {
       const scope = 'requirements:\n  - id: REQ-M0L-01\n';
       fs.writeFileSync(path.join(scopeDir, 'specification-m0l-scope.yaml'), scope);
 
-      writeAlignmentReport(tmpDir, {
-        alignment_status: 'PASS',
-        head_commit: currentHead,
-        spec_path: '.sprint-state/phase-outputs/specification-m0l-scope.yaml',
-        spec_hash: sha256(scope),
-        timestamp: new Date().toISOString(),
-      });
+      writeAlignmentReport(tmpDir, passingAlignment(currentHead, { spec_path: '.sprint-state/phase-outputs/specification-m0l-scope.yaml', spec_hash: sha256(scope) }));
       const result = validateEvidence(4, tmpDir);
       expect(result.errors).toEqual([]);
       expect(result.ok).toBe(true);
@@ -1128,13 +1108,7 @@ describe('phase-transition', () => {
       fs.mkdirSync(scopeDir, { recursive: true });
       fs.writeFileSync(path.join(scopeDir, 'scope.yaml'), 'requirements:\n  - id: REQ-CHANGED\n');
 
-      writeAlignmentReport(tmpDir, {
-        alignment_status: 'PASS',
-        head_commit: currentHead,
-        spec_path: '.sprint-state/phase-outputs/scope.yaml',
-        spec_hash: sha256('requirements:\n  - id: REQ-ORIGINAL\n'),
-        timestamp: new Date().toISOString(),
-      });
+      writeAlignmentReport(tmpDir, passingAlignment(currentHead, { spec_path: '.sprint-state/phase-outputs/scope.yaml', spec_hash: sha256('requirements:\n  - id: REQ-ORIGINAL\n') }));
       const result = validateEvidence(4, tmpDir);
       expect(result.ok).toBe(false);
       expect(result.errors.some(e => e.includes('scope.yaml'))).toBe(true);
@@ -1145,12 +1119,7 @@ describe('phase-transition', () => {
       // disabled the entire anti-staleness check with no output at all.
       const currentHead = createRepository(tmpDir, 'spec renamed away');
       createSprintState(tmpDir, 2);
-      writeAlignmentReport(tmpDir, {
-        alignment_status: 'PASS',
-        head_commit: currentHead,
-        spec_hash: sha256('anything'),
-        timestamp: new Date().toISOString(),
-      });
+      writeAlignmentReport(tmpDir, passingAlignment(currentHead, { spec_hash: sha256('anything') }));
       const result = validateEvidence(4, tmpDir);
       expect(result.ok).toBe(false);
       expect(result.errors.some(m => /does not exist/i.test(m))).toBe(true);
@@ -1161,12 +1130,7 @@ describe('phase-transition', () => {
       // specification.yaml is legitimate. What it may not do is look verified.
       const currentHead = createRepository(tmpDir, 'no spec declared');
       createSprintState(tmpDir, 2);
-      writeAlignmentReport(tmpDir, {
-        alignment_status: 'PASS',
-        head_commit: currentHead,
-        spec_hash: null,
-        timestamp: new Date().toISOString(),
-      });
+      writeAlignmentReport(tmpDir, passingAlignment(currentHead));
       const result = validateEvidence(4, tmpDir);
       expect(result.ok).toBe(true);
       expect(result.warnings.some(m => /NOT verified/i.test(m))).toBe(true);
@@ -1178,13 +1142,7 @@ describe('phase-transition', () => {
       const currentHead = createRepository(tmpDir, 'escape attempt');
       createSprintState(tmpDir, 2);
       fs.writeFileSync(path.join(tmpDir, 'specification.yaml'), 'requirements:\n  - id: REQ-001\n');
-      writeAlignmentReport(tmpDir, {
-        alignment_status: 'PASS',
-        head_commit: currentHead,
-        spec_path: '../../etc/hostname',
-        spec_hash: sha256('x'),
-        timestamp: new Date().toISOString(),
-      });
+      writeAlignmentReport(tmpDir, passingAlignment(currentHead, { spec_path: '../../etc/hostname', spec_hash: sha256('x') }));
       const result = validateEvidence(4, tmpDir);
       expect(result.ok).toBe(false);
       expect(result.errors.some(e => /spec_path/.test(e))).toBe(true);
@@ -1194,12 +1152,7 @@ describe('phase-transition', () => {
       const currentHead = createRepository(tmpDir, 'stale specification');
       createSprintState(tmpDir, 2);
       fs.writeFileSync(path.join(tmpDir, 'specification.yaml'), 'requirements:\n  - id: REQ-001\n');
-      writeAlignmentReport(tmpDir, {
-        alignment_status: 'PASS',
-        head_commit: currentHead,
-        spec_hash: 'wronghash000000000000000000000000000000000000000000000000000000',
-        timestamp: new Date().toISOString(),
-      });
+      writeAlignmentReport(tmpDir, passingAlignment(currentHead, { spec_hash: 'wronghash000000000000000000000000000000000000000000000000000000' }));
       const result = validateEvidence(4, tmpDir);
       expect(result.ok).toBe(false);
       expect(result.errors.some(e => e.includes('spec_hash'))).toBe(true);
@@ -1234,12 +1187,7 @@ describe('phase-transition', () => {
     it('handlePhaseTransition allows phase 4 completed with valid evidence', async () => {
       const currentHead = createRepository(tmpDir, 'aligned tests');
       createSprintState(tmpDir, 2);
-      writeAlignmentReport(tmpDir, {
-        alignment_status: 'PASS',
-        head_commit: currentHead,
-        spec_hash: null,
-        timestamp: new Date().toISOString(),
-      });
+      writeAlignmentReport(tmpDir, passingAlignment(currentHead));
       const code = await handlePhaseTransition(['4', 'completed', '--dir', tmpDir]);
       expect(code).toBe(0);
     });

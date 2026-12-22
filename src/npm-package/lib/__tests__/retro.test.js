@@ -51,15 +51,24 @@ function cleanDir() {
   }
 }
 
+/** Run handleRetro with the given args while capturing console.log output. */
+async function runRetro(args = ['--days', '7']) {
+  const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+  try {
+    const code = await handleRetro(args);
+    const output = logSpy.mock.calls.map(c => c.join(' ')).join('\n');
+    return { code, output };
+  } finally {
+    logSpy.mockRestore();
+  }
+}
+
 describe('retro: report generation', () => {
   // TDD: written RED first (G phase per design §12)
   test('(a) empty data sources → skeleton report with "No data" sections', async () => {
     cleanDir();
 
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-    const code = await handleRetro(['--days', '7']);
-    const output = logSpy.mock.calls.map(c => c.join(' ')).join('\n');
-    logSpy.mockRestore();
+    const { code, output } = await runRetro();
 
     expect(code).toBe(0);
     expect(output).toContain('# Sprint Engineering Retrospective');
@@ -83,10 +92,7 @@ describe('retro: report generation', () => {
       },
     });
 
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-    const code = await handleRetro(['--days', '7']);
-    const output = logSpy.mock.calls.map(c => c.join(' ')).join('\n');
-    logSpy.mockRestore();
+    const { code, output } = await runRetro();
 
     expect(code).toBe(0);
     expect(output).toContain('⚠️');
@@ -104,10 +110,7 @@ describe('retro: report generation', () => {
       { event: 'evidence_skipped', phase: '5', reason: 'r3', timestamp: ts, sprint_id: 'sprint-skip' },
     ]);
 
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-    const code = await handleRetro(['--days', '7']);
-    const output = logSpy.mock.calls.map(c => c.join(' ')).join('\n');
-    logSpy.mockRestore();
+    const { code, output } = await runRetro();
 
     expect(code).toBe(0);
     expect(output).toContain('⚠️');
@@ -125,10 +128,7 @@ describe('retro: report generation', () => {
       { gate_id: 'gate-1', gate_name: 'g1', passed: true, issues_found: 0, duration_ms: 99999, duration_anomaly: true, timestamp: ts, trigger: 'manual', repo_path: TMP_DIR, commit_hash: 'abc' },
     ]);
 
-    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-    const code = await handleRetro(['--days', '7']);
-    const output = logSpy.mock.calls.map(c => c.join(' ')).join('\n');
-    logSpy.mockRestore();
+    const { code, output } = await runRetro();
 
     expect(code).toBe(0);
     // avg_ms = (100+200)/2 = 150 (anomaly excluded)
