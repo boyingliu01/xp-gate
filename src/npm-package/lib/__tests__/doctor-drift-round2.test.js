@@ -17,20 +17,34 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+/** Create the repo/installed directory shell every drift fixture starts from. */
+function makeDriftDirs() {
+  try {
+    const root = mkdtempSync(join(tmpdir(), 'xp-gate-r2-'));
+    const repoHooks = join(root, 'githooks');
+    const installedHooks = join(root, 'hooks');
+    const installedAdapters = join(root, 'adapters');
+    mkdirSync(join(repoHooks, 'adapters'), { recursive: true });
+    mkdirSync(join(repoHooks, 'lib'), { recursive: true });
+    mkdirSync(installedHooks, { recursive: true });
+    mkdirSync(installedHooks + '/lib', { recursive: true });
+    mkdirSync(installedAdapters, { recursive: true });
+    return { root, repoHooks, installedHooks, installedAdapters };
+  } catch (err) {
+    throw new Error(`cannot build drift fixture dirs: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
 function fixture(spec) {
-  const root = mkdtempSync(join(tmpdir(), 'xp-gate-r2-'));
-  const repoHooks = join(root, 'githooks');
-  const installedHooks = join(root, 'hooks');
-  const installedAdapters = join(root, 'adapters');
-  mkdirSync(join(repoHooks, 'adapters'), { recursive: true });
-  mkdirSync(join(repoHooks, 'lib'), { recursive: true });
-  mkdirSync(installedHooks, { recursive: true });
-  mkdirSync(installedHooks + '/lib', { recursive: true });
-  mkdirSync(installedAdapters, { recursive: true });
+  const { root, repoHooks, installedHooks, installedAdapters } = makeDriftDirs();
 
   const write = (file, text) => {
-    mkdirSync(join(file, '..'), { recursive: true });
-    writeFileSync(file, text);
+    try {
+      mkdirSync(join(file, '..'), { recursive: true });
+      writeFileSync(file, text);
+    } catch (err) {
+      throw new Error(`cannot write fixture ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
   };
 
   for (const [name, sides] of Object.entries(spec)) {

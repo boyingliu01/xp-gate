@@ -27,7 +27,12 @@ const reportPath = path.resolve(__dirname, '..', 'ccn-report.cjs');
 
 /** lizard must exist for these cases: they measure real CCN values. */
 function hasLizard() {
-  return spawnSync('lizard', ['--version'], { encoding: 'utf8' }).status === 0;
+  try {
+    const result = spawnSync('lizard', ['--version'], { encoding: 'utf8' });
+    return !result.error && result.status === 0;
+  } catch (err) {
+    throw new Error(`cannot probe lizard: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 /**
@@ -52,22 +57,32 @@ const COMPLEX_SOURCE = [
  * @returns {{ dir: string, baselinePath: string }}
  */
 function makeProject(recordIt) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xpg-ccn-'));
-  fs.writeFileSync(path.join(dir, 'branchy.cjs'), COMPLEX_SOURCE);
+  try {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xpg-ccn-'));
+    fs.writeFileSync(path.join(dir, 'branchy.cjs'), COMPLEX_SOURCE);
 
-  const entries = recordIt ? { 'branchy.cjs::branchy': 11 } : {};
-  const baselinePath = path.join(dir, '.ccn-baseline.json');
-  // The post-#617 shape. The fix must read this, not the legacy flat map.
-  fs.writeFileSync(baselinePath, JSON.stringify({ population: { roots: ['.'] }, entries }, null, 2));
-  return { dir, baselinePath };
+    const entries = recordIt ? { 'branchy.cjs::branchy': 11 } : {};
+    const baselinePath = path.join(dir, '.ccn-baseline.json');
+    // The post-#617 shape. The fix must read this, not the legacy flat map.
+    fs.writeFileSync(baselinePath, JSON.stringify({ population: { roots: ['.'] }, entries }, null, 2));
+    return { dir, baselinePath };
+  } catch (err) {
+    throw new Error(`cannot build the ccn baseline fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 function runCheck(dir, baselinePath) {
-  return spawnSync(
-    process.execPath,
-    [reportPath, '--check', '--root', dir, '--baseline', baselinePath, '--block', '10'],
-    { encoding: 'utf8', timeout: 120000 },
-  );
+  try {
+    const result = spawnSync(
+      process.execPath,
+      [reportPath, '--check', '--root', dir, '--baseline', baselinePath, '--block', '10'],
+      { encoding: 'utf8', timeout: 120000 },
+    );
+    if (result.error) throw result.error;
+    return result;
+  } catch (err) {
+    throw new Error(`cannot run the ccn report check in ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 const describeIfLizard = hasLizard() ? describe : describe.skip;

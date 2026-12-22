@@ -24,8 +24,12 @@ const STALE_FLAT = '#!/bin/bash\nstale_echo_zero\n';
 const SUBSET_FLAT = '#!/bin/bash\n';
 
 function write(file, text) {
-  mkdirSync(join(file, '..'), { recursive: true });
-  writeFileSync(file, text);
+  try {
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, text);
+  } catch (err) {
+    throw new Error(`cannot write fixture ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 function tempRoot(prefix) {
@@ -42,8 +46,12 @@ function tree(overrides = {}) {
   const repoHooks = join(repoDir, 'githooks');
   const globalAdapters = join(root, 'global', 'adapters');
   const scriptDir = join(root, 'global', 'hooks');
-  for (const dir of [join(repoHooks, 'adapters'), globalAdapters, join(globalAdapters, 'adapters'), scriptDir]) {
-    mkdirSync(dir, { recursive: true });
+  try {
+    for (const dir of [join(repoHooks, 'adapters'), globalAdapters, join(globalAdapters, 'adapters'), scriptDir]) {
+      mkdirSync(dir, { recursive: true });
+    }
+  } catch (err) {
+    throw new Error(`cannot build the adapter tier tree: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
 
   // Canonical repo source of truth: nested language adapter, flat gate module.

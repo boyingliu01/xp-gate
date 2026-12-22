@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { runMirrorTool } = require('./mirror-tool.cjs');
 // Resolve the authoritative MSYS bash on Windows (PATH 'bash' may be the WSL stub).
 const { checkBash } = require('../../src/npm-package/lib/detect-deps.js');
 const BASH = (() => { const b = checkBash(); return b.ok ? b.path : 'bash'; })();
@@ -18,11 +19,11 @@ describe('Delphi runner mirror validation', () => {
   const script = path.resolve(__dirname, '../check-delphi-runner-mirror.sh');
 
   function git(args) {
-    return spawnSync('git', args, { cwd: fixture, env: gitEnv, encoding: 'utf8' });
+    return runMirrorTool('git', args, { cwd: fixture, env: gitEnv, label: `git ${args.join(' ')}` });
   }
 
   function validate(...args) {
-    return spawnSync(BASH, [script, ...args], { cwd: fixture, env: gitEnv, encoding: 'utf8' });
+    return runMirrorTool(BASH, [script, ...args], { cwd: fixture, env: gitEnv, label: 'delphi runner mirror' });
   }
 
   /**

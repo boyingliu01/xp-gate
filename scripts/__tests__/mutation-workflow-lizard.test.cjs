@@ -28,11 +28,21 @@ const path = require('node:path');
 const repoRoot = path.resolve(__dirname, '../..');
 
 function readWorkflow(name) {
-  return fs.readFileSync(path.join(repoRoot, '.github/workflows', name), 'utf8');
+  const file = path.join(repoRoot, '.github/workflows', name);
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch (err) {
+    throw new Error(`cannot read workflow ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 function readPinnedLizardVersion() {
-  return fs.readFileSync(path.join(repoRoot, '.lizard-version'), 'utf8').trim();
+  const file = path.join(repoRoot, '.lizard-version');
+  try {
+    return fs.readFileSync(file, 'utf8').trim();
+  } catch (err) {
+    throw new Error(`cannot read the pinned lizard version in ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 describe('mutation-test workflow installs the Gate 3 analyzer', () => {

@@ -50,17 +50,21 @@ const CLI = path.join(REPO_ROOT, 'src', 'npm-package', 'bin', 'xp-gate.js');
  * two summaries disagree.
  */
 function writeInfoOnlyProject() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'issue-917-'));
-  fs.writeFileSync(path.join(dir, 'noise.ts'), [
-    'export function tally(a: number): number {',
-    '  let total = 0;',
-    '  if (a > 3) total += 1;',
-    '  if (a > 4) total += 1;',
-    '  return total;',
-    '}',
-    '',
-  ].join('\n'));
-  return dir;
+  try {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'issue-917-'));
+    fs.writeFileSync(path.join(dir, 'noise.ts'), [
+      'export function tally(a: number): number {',
+      '  let total = 0;',
+      '  if (a > 3) total += 1;',
+      '  if (a > 4) total += 1;',
+      '  return total;',
+      '}',
+      '',
+    ].join('\n'));
+    return dir;
+  } catch (err) {
+    throw new Error(`cannot build the info-only project fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 /**
@@ -70,12 +74,17 @@ function writeInfoOnlyProject() {
  * @returns {{stdout: string, stderr: string, status: number|null}}
  */
 function runCli(args, cwd) {
-  const res = spawnSync(process.execPath, [CLI, ...args], {
-    cwd,
-    encoding: 'utf8',
-    timeout: 120000,
-  });
-  return { stdout: res.stdout || '', stderr: res.stderr || '', status: res.status };
+  try {
+    const res = spawnSync(process.execPath, [CLI, ...args], {
+      cwd,
+      encoding: 'utf8',
+      timeout: 120000,
+    });
+    if (res.error) throw res.error;
+    return { stdout: res.stdout || '', stderr: res.stderr || '', status: res.status };
+  } catch (err) {
+    throw new Error(`cannot run the xp-gate CLI: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 describe('#917 the console summary must agree with itself', () => {

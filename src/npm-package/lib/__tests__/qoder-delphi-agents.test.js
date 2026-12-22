@@ -57,16 +57,20 @@ describe('Qoder Delphi agent templates (#417)', () => {
   }
 
   function tempAgentPair(filename, srcBody, destBody) {
-    const dirs = makeTempDirs(['xpgate-agentsrc', 'xpgate-agentdst']);
-    const srcDir = dirs['xpgate-agentsrc'];
-    const targetRoot = dirs['xpgate-agentdst'];
-    const srcAgents = path.join(srcDir, 'plugins', 'qoder', 'agents');
-    const destAgents = path.join(targetRoot, '.qoder', 'agents');
-    fs.mkdirSync(srcAgents, { recursive: true });
-    fs.mkdirSync(destAgents, { recursive: true });
-    if (srcBody !== null) fs.writeFileSync(path.join(srcAgents, filename), srcBody);
-    if (destBody !== null) fs.writeFileSync(path.join(destAgents, filename), destBody);
-    return { dirs, srcDir, targetRoot, srcAgents, destAgents };
+    try {
+      const dirs = makeTempDirs(['xpgate-agentsrc', 'xpgate-agentdst']);
+      const srcDir = dirs['xpgate-agentsrc'];
+      const targetRoot = dirs['xpgate-agentdst'];
+      const srcAgents = path.join(srcDir, 'plugins', 'qoder', 'agents');
+      const destAgents = path.join(targetRoot, '.qoder', 'agents');
+      fs.mkdirSync(srcAgents, { recursive: true });
+      fs.mkdirSync(destAgents, { recursive: true });
+      if (srcBody !== null) fs.writeFileSync(path.join(srcAgents, filename), srcBody);
+      if (destBody !== null) fs.writeFileSync(path.join(destAgents, filename), destBody);
+      return { dirs, srcDir, targetRoot, srcAgents, destAgents };
+    } catch (err) {
+      throw new Error(`cannot build the agent pair fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
   }
 
   function withDirs(dirs, fn) {
@@ -110,9 +114,13 @@ describe('Qoder Delphi agent templates (#417)', () => {
     const dirs = tempAgentPair('probe.md', null, null);
     return withDirs(dirs, () => {
       const write = body => {
-        const file = path.join(dirs.destAgents, 'probe.md');
-        fs.writeFileSync(file, body);
-        return readQoderModelId(file);
+        try {
+          const file = path.join(dirs.destAgents, 'probe.md');
+          fs.writeFileSync(file, body);
+          return readQoderModelId(file);
+        } catch (err) {
+          throw new Error(`cannot write the agent probe: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+        }
       };
       expect(write('---\nmodel: "[Qwen3.8-Flash](qfmodel)"\n---\n')).toBe('qfmodel');
       expect(write("---\nmodel: '[Qwen3.8-Flash](qfmodel)'\n---\n")).toBe('qfmodel');
