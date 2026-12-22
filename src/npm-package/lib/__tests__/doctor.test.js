@@ -286,8 +286,7 @@ describe('doctor', () => {
   }
 
   function ensureTuiRegistered() {
-    ensureDir(path.dirname(tuiJsonPath()));
-    writeText(tuiJsonPath(), JSON.stringify({ plugin: ['@boyingliu01/opencode-plugin'] }, null, 2));
+    writeTuiPlugins(['@boyingliu01/opencode-plugin']);
   }
 
   function setupLocalInstall() {
@@ -383,6 +382,38 @@ describe('doctor', () => {
     installExecMocks({ hooksPath: globalHooksDir(), localGet: 'error' });
   }
 
+  /** Write the opencode TUI plugin list fixture. */
+  function writeTuiPlugins(plugins) {
+    ensureDir(path.dirname(tuiJsonPath()));
+    writeText(tuiJsonPath(), JSON.stringify({ plugin: plugins }, null, 2));
+  }
+
+  /** Standard healthy local-install fixture without the exec mock (callers add their own). */
+  function setupLocalDoctorBase({ withTui = false } = {}) {
+    setupLocalInstall();
+    if (withTui) ensureTuiRegistered();
+    seedVersionCache();
+  }
+
+  /** Standard healthy local-install fixture: local install, version cache seeded, exec mocked. */
+  function setupLocalDoctor({ withTui = false } = {}) {
+    setupLocalInstall();
+    if (withTui) ensureTuiRegistered();
+    seedVersionCache();
+    mockExecSuccess();
+  }
+
+  /** Run doctor() with the given args. */
+  async function runDoctor(args) {
+    const { doctor } = require('../doctor');
+    return doctor(args);
+  }
+
+  /** Assert the captured console.log output contains `needle`. */
+  function expectLog(needle) {
+    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining(needle));
+  }
+
   // doctor() calls checkUpgrade() which hits npm registry; seed cache to skip.
   // Set XP_GATE_CACHE_DIR so check-version.js resolves to the temp dir,
   // avoiding dependency on os.homedir() cross-platform behavior.
@@ -461,13 +492,8 @@ describe('doctor', () => {
   // === AC-05: healthy diagnosis ===
 
   it('AC-05: doctor reports all checks passed for healthy local install', async () => {
-    setupLocalInstall();
-    ensureTuiRegistered();
-    seedVersionCache();
-    mockExecSuccess();
-    const { doctor } = require('../doctor');
-
-    const result = await doctor([]);
+    setupLocalDoctor({ withTui: true });
+    const result = await runDoctor([]);
 
     expect(result).toBe(0);
     expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('Config file'));
@@ -481,14 +507,10 @@ describe('doctor', () => {
     ensureTuiRegistered();
     seedVersionCache();
     mockExecSuccess();
-    const { doctor } = require('../doctor');
-
-    const result = await doctor([]);
+    const result = await runDoctor([]);
 
     expect(result).toBe(0);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('All checks passed')
-    );
+    expectLog('All checks passed');
   });
 
   // === AC-08: partial uninstall detection ===
@@ -500,17 +522,11 @@ describe('doctor', () => {
     removeFile(path.join(projectHooksDir(), 'pre-commit'));
     removeFile(path.join(projectHooksDir(), 'pre-push'));
     mockExecSuccess();
-    const { doctor } = require('../doctor');
-
-    const result = await doctor([]);
+    const result = await runDoctor([]);
 
     expect(result).toBe(1);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Missing')
-    );
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('pre-commit')
-    );
+    expectLog('Missing');
+    expectLog('pre-commit');
   });
 
   it('AC-08: doctor detects a missing post-merge hook', async () => {
@@ -518,40 +534,28 @@ describe('doctor', () => {
     seedVersionCache();
     removeFile(path.join(projectHooksDir(), 'post-merge'));
     mockExecSuccess();
-    const { doctor } = require('../doctor');
-
-    const result = await doctor([]);
+    const result = await runDoctor([]);
 
     expect(result).toBe(1);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('post-merge')
-    );
+    expectLog('post-merge');
   });
 
   it('AC-08: doctor detects missing config file', async () => {
     // No config at all
-    const { doctor } = require('../doctor');
-
-    const result = await doctor([]);
+    const result = await runDoctor([]);
 
     expect(result).toBe(1);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Config file: Not found')
-    );
+    expectLog('Config file: Not found');
   });
 
   it('AC-08: doctor detects corrupt config JSON', async () => {
     ensureDir(path.dirname(configFile()));
     writeText(configFile(), 'this is not json');
 
-    const { doctor } = require('../doctor');
-
-    const result = await doctor([]);
+    const result = await runDoctor([]);
 
     expect(result).toBe(1);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Corrupt JSON')
-    );
+    expectLog('Corrupt JSON');
   });
 
   it('AC-08: doctor detects missing adapters', async () => {
@@ -560,17 +564,11 @@ describe('doctor', () => {
     // Remove adapters dir
     fs.rmSync(projectAdaptersDir(), { recursive: true, force: true });
     mockExecSuccess();
-    const { doctor } = require('../doctor');
-
-    const result = await doctor([]);
+    const result = await runDoctor([]);
 
     expect(result).toBe(1);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Missing')
-    );
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Adapters directory')
-    );
+    expectLog('Missing');
+    expectLog('Adapters directory');
   });
 
   it('AC-08: doctor detects wrong core.hooksPath in global mode', async () => {
@@ -578,8 +576,7 @@ describe('doctor', () => {
     seedVersionCache();
     // Mock: returns a wrong hooksPath to trigger detection.
     installExecMocks({ hooksPath: '/wrong/path' });
-    const { doctor } = require('../doctor');
-    const result = await doctor([]);
+    const result = await runDoctor([]);
     expect(result).toBe(1);
     expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('Expected '));
   });
@@ -590,8 +587,7 @@ describe('doctor', () => {
     ensureDir(path.dirname(configFile()));
     writeText(configFile(), JSON.stringify({ mode: 'uninstalled', uninstalled: '2025-01-01' }, null, 2));
 
-    const { doctor } = require('../doctor');
-    const result = await doctor(['--fix']);
+    const result = await runDoctor(['--fix']);
     expect(result).toBe(0);
     expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('xp-gate is not installed'));
   });
@@ -603,8 +599,7 @@ describe('doctor', () => {
     removeFile(path.join(projectHooksDir(), 'pre-commit'));
     removeFile(path.join(projectHooksDir(), 'pre-push'));
     mockExecSuccess();
-    const { doctor } = require('../doctor');
-    const result = await doctor(['--fix']);
+    const result = await runDoctor(['--fix']);
     expect(result).toBe(0);
     expect(fs.existsSync(path.join(projectHooksDir(), 'pre-commit'))).toBe(true);
     expect(fs.existsSync(path.join(projectHooksDir(), 'pre-push'))).toBe(true);
@@ -615,9 +610,7 @@ describe('doctor', () => {
     seedVersionCache();
     removeFile(path.join(projectHooksDir(), 'post-merge'));
     mockExecSuccess();
-    const { doctor } = require('../doctor');
-
-    const result = await doctor(['--fix']);
+    const result = await runDoctor(['--fix']);
 
     expect(result).toBe(0);
     expect(fs.existsSync(path.join(projectHooksDir(), 'post-merge'))).toBe(true);
@@ -638,8 +631,7 @@ describe('doctor', () => {
     // Remove adapters
     fs.rmSync(projectAdaptersDir(), { recursive: true, force: true });
     mockExecSuccess();
-    const { doctor } = require('../doctor');
-    const result = await doctor(['--fix']);
+    const result = await runDoctor(['--fix']);
     expect(result).toBe(0);
     expect(fs.existsSync(projectAdaptersDir())).toBe(true);
     expect(fs.existsSync(path.join(projectAdaptersDir(), 'typescript.sh'))).toBe(true);
@@ -651,9 +643,7 @@ describe('doctor', () => {
     seedVersionCache();
     // Mock: hooksPath pointing somewhere else so --fix has work to do.
     installExecMocks({ hooksPath: '/wrong/path' });
-    const { doctor } = require('../doctor');
-
-    const result = await doctor(['--fix']);
+    const result = await runDoctor(['--fix']);
 
     // Exit 1 because post-fix diagnosis still sees wrong path (mock returns wrong path)
     expect(result).toBe(1);
@@ -665,23 +655,18 @@ describe('doctor', () => {
     ensureDir(path.dirname(configFile()));
     writeText(configFile(), 'not valid json');
 
-    const { doctor } = require('../doctor');
-
-    const result = await doctor(['--fix']);
+    const result = await runDoctor(['--fix']);
 
     expect(result).toBe(1);
     // Corrupt config cannot be auto-fixed
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Corrupt JSON')
-    );
+    expectLog('Corrupt JSON');
   });
 
   // === Edge cases ===
 
   it('AC-488: doctor rejects unknown flags instead of silently ignoring them', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { doctor } = require('../doctor');
-    const result = await doctor(['--syn-hooks', 'extra-arg']);
+    const result = await runDoctor(['--syn-hooks', 'extra-arg']);
     expect(result).toBe(1);
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Unknown flag'));
     errorSpy.mockRestore();
@@ -689,8 +674,7 @@ describe('doctor', () => {
 
   it('AC-488: doctor still accepts its documented flags', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { doctor } = require('../doctor');
-    const result = await doctor(['--fix', '--sync-hooks']);
+    const result = await runDoctor(['--fix', '--sync-hooks']);
     // Asserted on the RETURN VALUE as well as the absence of flag errors. "No
     // error was printed" alone cannot tell "the flags were understood" from "the
     // function never got far enough to print anything", which is exactly the
@@ -705,8 +689,7 @@ describe('doctor', () => {
   });
 
   it('reports exit code 1 with unhealthy or missing install', async () => {
-    const { doctor } = require('../doctor');
-    const result = await doctor([]);
+    const result = await runDoctor([]);
     expect(result).toBe(1);
   });
 
@@ -718,14 +701,10 @@ describe('doctor', () => {
     const origCheckBash = detectDeps.checkBash;
     detectDeps.checkBash = () => ({ ok: false, message: 'Not found' });
     mockExecFail();
-    const { doctor } = require('../doctor');
-
-    const result = await doctor([]);
+    const result = await runDoctor([]);
 
     expect(result).toBe(1);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Not found')
-    );
+    expectLog('Not found');
 
     // Restore
     detectDeps.checkBash = origCheckBash;
@@ -741,53 +720,35 @@ describe('doctor', () => {
     cfg.version = '0.3.1.1';
     writeText(configFile(), JSON.stringify(cfg, null, 2));
     mockExecSuccess();
-    const { doctor } = require('../doctor');
-
-    const result = await doctor([]);
+    const result = await runDoctor([]);
 
     expect(result).toBe(1);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Version mismatch')
-    );
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('0.3.1.1')
-    );
+    expectLog('Version mismatch');
+    expectLog('0.3.1.1');
   });
 
   it('passes version check when config version matches package version', async () => {
-    setupLocalInstall();
-    ensureTuiRegistered();
-    seedVersionCache();
+    setupLocalDoctorBase({ withTui: true });
     // Write config with matching version
     const pkg = JSON.parse(readText(path.join(path.dirname(path.dirname(require.resolve('../doctor'))), 'package.json')));
     const cfg = JSON.parse(readText(configFile()));
     cfg.version = pkg.version;
     writeText(configFile(), JSON.stringify(cfg, null, 2));
     mockExecSuccess();
-    const { doctor } = require('../doctor');
-
-    const result = await doctor([]);
+    const result = await runDoctor([]);
 
     expect(result).toBe(0);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('All checks passed')
-    );
+    expectLog('All checks passed');
   });
 
   it('passes version check when config has no version field (legacy)', async () => {
-    setupLocalInstall();
-    ensureTuiRegistered();
-    seedVersionCache();
+    setupLocalDoctorBase({ withTui: true });
     // Config without version field — legacy install, should not fail
     mockExecSuccess();
-    const { doctor } = require('../doctor');
-
-    const result = await doctor([]);
+    const result = await runDoctor([]);
 
     expect(result).toBe(0);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('All checks passed')
-    );
+    expectLog('All checks passed');
   });
 
   // === Issue #188: templateDir validation ===
@@ -812,18 +773,12 @@ describe('doctor', () => {
     const result = await doc2([]);
 
     expect(result).toBe(1);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('templateDir')
-    );
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('opencode')
-    );
+    expectLog('templateDir');
+    expectLog('opencode');
   });
 
   it('passes templateDir check when templateDir matches current platform', async () => {
-    setupLocalInstall();
-    ensureTuiRegistered();
-    seedVersionCache();
+    setupLocalDoctorBase({ withTui: true });
     // Write config with correct qoder templateDir
     const cfg = JSON.parse(readText(configFile()));
     cfg.templateDir = path.join(tmpHome, '.qoder', 'git-hooks-template');
@@ -841,32 +796,23 @@ describe('doctor', () => {
     const result = await doc2([]);
 
     expect(result).toBe(0);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('All checks passed')
-    );
+    expectLog('All checks passed');
   });
 
   it('passes templateDir check when config has no templateDir field (legacy)', async () => {
-    setupLocalInstall();
-    ensureTuiRegistered();
-    seedVersionCache();
+    setupLocalDoctorBase({ withTui: true });
     // Config without templateDir — legacy install, should not fail
     mockExecSuccess();
-    const { doctor } = require('../doctor');
-
-    const result = await doctor([]);
+    const result = await runDoctor([]);
 
     expect(result).toBe(0);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('All checks passed')
-    );
+    expectLog('All checks passed');
   });
 
   // === REQ-001-04: doctor 集成版本升级检查 (AC-004-01/02) ===
 
   it('AC-004-01: doctor shows upgrade prompt at end when outdated', async () => {
-    setupLocalInstall();
-    ensureTuiRegistered();
+    setupLocalDoctorBase({ withTui: true });
     mockExecSuccess();
     // Serve a version that is always newer than whatever is installed, so the
     // case does not depend on what npm published today -- and never on a live
@@ -878,9 +824,7 @@ describe('doctor', () => {
 
     delete require.cache[require.resolve('../doctor')];
     delete require.cache[require.resolve('../check-version.js')];
-    const { doctor } = require('../doctor');
-
-    const result = await doctor([]);
+    const result = await runDoctor([]);
 
     expect(result).toBe(0);
     // The case is only meaningful if doctor actually asked the registry; a cache
@@ -892,8 +836,7 @@ describe('doctor', () => {
   }, 30000);
 
   it('AC-004-02: doctor does NOT show upgrade prompt when up to date', async () => {
-    setupLocalInstall();
-    ensureTuiRegistered();
+    setupLocalDoctorBase({ withTui: true });
     mockExecSuccess();
     // The registry reports exactly the installed version: equality is the
     // boundary this case is named for, and where a `>=`-vs-`>` slip would hide.
@@ -918,9 +861,7 @@ describe('doctor', () => {
 
     delete require.cache[require.resolve('../doctor')];
     delete require.cache[require.resolve('../check-version.js')];
-    const { doctor } = require('../doctor');
-
-    const result = await doctor([]);
+    const result = await runDoctor([]);
 
     expect(result).toBe(0);
     expect(registryCalls).toBeGreaterThan(0);
@@ -930,10 +871,7 @@ describe('doctor', () => {
   });
 
   it('AC-004-03: doctor does NOT fail when version check throws', async () => {
-    setupLocalInstall();
-    ensureTuiRegistered();
-    seedVersionCache();
-    mockExecSuccess();
+    setupLocalDoctor({ withTui: true });
     // Write corrupt cache to trigger checkUpgrade error path
     const cachePath = path.join(tmpHome, '.xp-gate', 'version-cache.json');
     writeText(cachePath, 'not json');
@@ -956,42 +894,29 @@ describe('doctor', () => {
     const oldContent = '#!/bin/bash\n# OpenCode Quality Gates - Pre-Commit Hook - OLD VERSION\n';
     writeText(path.join(globalHooksDir(), 'pre-commit'), oldContent);
     mockExecSuccess();
-    const { doctor } = require('../doctor');
-
-    const result = await doctor(['--fix']);
+    const result = await runDoctor(['--fix']);
 
     expect(result).toBe(0);
     // Should have restored from package source
     const restoredContent = readText(path.join(globalHooksDir(), 'pre-commit'));
     expect(restoredContent).not.toBe(oldContent);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Restored')
-    );
+    expectLog('Restored');
   });
 
   // === Check 9: TUI auto-registration (tui.json) ===
 
   it('Check 9: PASS when tui.json registers the package root', async () => {
-    setupLocalInstall();
-    seedVersionCache();
-    mockExecSuccess();
+    setupLocalDoctor();
     // Create tui.json with the plugin registered
-    ensureDir(path.dirname(tuiJsonPath()));
-    writeText(tuiJsonPath(), JSON.stringify({ plugin: ['@boyingliu01/opencode-plugin'] }, null, 2));
-    const { doctor } = require('../doctor');
-
-    const result = await doctor([]);
+    writeTuiPlugins(['@boyingliu01/opencode-plugin']);
+    const result = await runDoctor([]);
 
     expect(result).toBe(0);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('@boyingliu01/opencode-plugin registered')
-    );
+    expectLog('@boyingliu01/opencode-plugin registered');
   });
 
   it('Check 9: FAIL when tui.json is missing', async () => {
-    setupLocalInstall();
-    seedVersionCache();
-    mockExecSuccess();
+    setupLocalDoctor();
     // Ensure no tui.json -- but KEEP the OpenCode config directory. #840: an
     // absent directory now means "OpenCode is not installed" and reports SKIP,
     // because there is nothing to register a TUI into and no OpenCode-specific
@@ -999,62 +924,39 @@ describe('doctor', () => {
     // present and has not registered its TUI, which is the real finding.
     if (fs.existsSync(tuiJsonPath())) removeFile(tuiJsonPath());
     ensureDir(path.dirname(tuiJsonPath()));
-    const { doctor } = require('../doctor');
-
-    const result = await doctor([]);
+    const result = await runDoctor([]);
 
     expect(result).toBe(1);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('TUI registration: Not registered')
-    );
+    expectLog('TUI registration: Not registered');
   });
 
   it('Check 9: FAIL when tui.json exists without @boyingliu01/opencode-plugin/tui entry', async () => {
-    setupLocalInstall();
-    seedVersionCache();
-    mockExecSuccess();
-    ensureDir(path.dirname(tuiJsonPath()));
-    writeText(tuiJsonPath(), JSON.stringify({ plugin: ['some-other-plugin'] }, null, 2));
-    const { doctor } = require('../doctor');
-
-    const result = await doctor([]);
+    setupLocalDoctor();
+    writeTuiPlugins(['some-other-plugin']);
+    const result = await runDoctor([]);
 
     expect(result).toBe(1);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('TUI registration: Not registered')
-    );
+    expectLog('TUI registration: Not registered');
   });
 
   it('Check 9: WARN when tui.json exists but has no plugin array', async () => {
-    setupLocalInstall();
-    seedVersionCache();
-    mockExecSuccess();
+    setupLocalDoctor();
     ensureDir(path.dirname(tuiJsonPath()));
     writeText(tuiJsonPath(), JSON.stringify({ someKey: 'value' }, null, 2));
-    const { doctor } = require('../doctor');
-
-    const result = await doctor([]);
+    const result = await runDoctor([]);
 
     expect(result).toBe(1);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('TUI registration: Not registered')
-    );
+    expectLog('TUI registration: Not registered');
   });
 
   it('Check 9: FAIL with backup when tui.json is corrupt JSON', async () => {
-    setupLocalInstall();
-    seedVersionCache();
-    mockExecSuccess();
+    setupLocalDoctor();
     ensureDir(path.dirname(tuiJsonPath()));
     writeText(tuiJsonPath(), 'this is not { valid json');
-    const { doctor } = require('../doctor');
-
-    const result = await doctor([]);
+    const result = await runDoctor([]);
 
     expect(result).toBe(1);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('TUI registration: Corrupt')
-    );
+    expectLog('TUI registration: Corrupt');
   });
 
   // === --fix TUI registration ===
@@ -1066,16 +968,12 @@ describe('doctor', () => {
   // crossed 5s and failed with "Test timed out in 5000ms". The work is legitimate;
   // the budget was simply too tight for it. Similar cases in this file take 2-4s.
   it('--fix: diagnoses TUI not registered then re-diagnoses after fix', { timeout: 15000 }, async () => {
-    setupLocalInstall();
-    seedVersionCache();
-    mockExecSuccess();
+    setupLocalDoctor();
     // No tui.json
     if (fs.existsSync(path.join(tmpHome, '.config', 'opencode'))) {
       removeTree(path.join(tmpHome, '.config', 'opencode'));
     }
-    const { doctor } = require('../doctor');
-
-    const result = await doctor(['--fix']);
+    const result = await runDoctor(['--fix']);
 
     expect(result).toBe(0);
     // After fix, tui.json should exist with the plugin registered
@@ -1085,14 +983,9 @@ describe('doctor', () => {
   });
 
   it('--fix: append to existing tui.json plugin array', async () => {
-    setupLocalInstall();
-    seedVersionCache();
-    mockExecSuccess();
-    ensureDir(path.dirname(tuiJsonPath()));
-    writeText(tuiJsonPath(), JSON.stringify({ plugin: ['some-other-plugin'] }, null, 2));
-    const { doctor } = require('../doctor');
-
-    const result = await doctor(['--fix']);
+    setupLocalDoctor();
+    writeTuiPlugins(['some-other-plugin']);
+    const result = await runDoctor(['--fix']);
 
     expect(result).toBe(0);
     const tui = JSON.parse(readText(tuiJsonPath()));
@@ -1101,14 +994,9 @@ describe('doctor', () => {
   });
 
   it('--fix: idempotent — does not duplicate entry when already registered', async () => {
-    setupLocalInstall();
-    seedVersionCache();
-    mockExecSuccess();
-    ensureDir(path.dirname(tuiJsonPath()));
-    writeText(tuiJsonPath(), JSON.stringify({ plugin: ['@boyingliu01/opencode-plugin'] }, null, 2));
-    const { doctor } = require('../doctor');
-
-    const result = await doctor(['--fix']);
+    setupLocalDoctor();
+    writeTuiPlugins(['@boyingliu01/opencode-plugin']);
+    const result = await runDoctor(['--fix']);
 
     expect(result).toBe(0);
     const tui = JSON.parse(readText(tuiJsonPath()));
@@ -1127,22 +1015,14 @@ describe('doctor', () => {
   }
 
   it('gate scripts: PASS when all expected gate scripts exist', async () => {
-    setupLocalInstall();
-    ensureTuiRegistered();
-    seedVersionCache();
+    setupLocalDoctorBase({ withTui: true });
     createGateScripts(projectAdaptersDir());
     mockExecSuccess();
-    const { doctor } = require('../doctor');
-
-    const result = await doctor([]);
+    const result = await runDoctor([]);
 
     expect(result).toBe(0);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Gate scripts')
-    );
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('gate script(s) present')
-    );
+    expectLog('Gate scripts');
+    expectLog('gate script(s) present');
   });
 
   it('gate scripts: FAIL when gate scripts are missing', async () => {
@@ -1153,17 +1033,11 @@ describe('doctor', () => {
     ensureDir(projectAdaptersDir());
     writeText(path.join(projectAdaptersDir(), 'typescript.sh'), '#!/bin/bash\n');
     mockExecSuccess();
-    const { doctor } = require('../doctor');
-
-    const result = await doctor([]);
+    const result = await runDoctor([]);
 
     expect(result).toBe(1);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Gate scripts')
-    );
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Missing')
-    );
+    expectLog('Gate scripts');
+    expectLog('Missing');
   });
 
   it('--fix: restores missing gate scripts', async () => {
@@ -1174,9 +1048,7 @@ describe('doctor', () => {
     ensureDir(projectAdaptersDir());
     writeText(path.join(projectAdaptersDir(), 'typescript.sh'), '#!/bin/bash\n');
     mockExecSuccess();
-    const { doctor } = require('../doctor');
-
-    const result = await doctor(['--fix']);
+    const result = await runDoctor(['--fix']);
 
     expect(result).toBe(0);
     expect(fs.existsSync(path.join(projectAdaptersDir(), 'gate-3.sh'))).toBe(true);
@@ -1189,9 +1061,7 @@ describe('doctor', () => {
     // repo — which is how a C# SAST fix once landed in a file nothing executes.
     expect(fs.existsSync(path.join(projectAdaptersDir(), 'gate-9.sh'))).toBe(false);
     expect(fs.existsSync(path.join(projectAdaptersDir(), 'gate-10.sh'))).toBe(true);
-    expect(logSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Restored')
-    );
+    expectLog('Restored');
   });
 
   it('--fix: idempotent for gate scripts — does not overwrite existing', async () => {
@@ -1200,9 +1070,7 @@ describe('doctor', () => {
     createGateScripts(projectAdaptersDir());
     const originalContent = readText(path.join(projectAdaptersDir(), 'gate-3.sh'));
     mockExecSuccess();
-    const { doctor } = require('../doctor');
-
-    const result = await doctor(['--fix']);
+    const result = await runDoctor(['--fix']);
 
     expect(result).toBe(0);
     const currentContent = readText(path.join(projectAdaptersDir(), 'gate-3.sh'));
@@ -1210,9 +1078,7 @@ describe('doctor', () => {
   });
 
   it('--format json returns valid JSON with tools field', async () => {
-    setupLocalInstall();
-    seedVersionCache();
-    mockExecSuccess();
+    setupLocalDoctor();
     const { doctor } = require('../doctor');
     const { formatDoctorJson } = require('../doctor');
 
@@ -1242,9 +1108,7 @@ describe('doctor', () => {
   // FORMATTER alone would pass while `doctor --format json` still crashed, so
   // this runs the command and inspects what a script would actually parse.
   it('AC-488-08: doctor --format json emits one parseable document and nothing else', async () => {
-    setupLocalInstall();
-    seedVersionCache();
-    mockExecSuccess();
+    setupLocalDoctor();
     const { doctor } = require('../doctor');
     const seen = [];
     const logSpy = vi.spyOn(console, 'log').mockImplementation((msg) => { seen.push(String(msg)); });

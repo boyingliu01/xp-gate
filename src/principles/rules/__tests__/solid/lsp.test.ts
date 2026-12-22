@@ -9,6 +9,18 @@ const mockAdapter = {
   countLines: () => 0
 };
 
+
+/** An adapter whose extractClasses returns the given classes. */
+function adapterWithClasses(classes: Array<{ name?: string; line?: number; code?: string }>) {
+  return { ...mockAdapter, extractClasses: () => classes };
+}
+
+
+/** Assert the rule reports nothing for these extracted classes. */
+function expectSilent(classes: Array<{ name?: string; line?: number; code?: string }>): void {
+  expect(lspRule.check('test.ts', adapterWithClasses(classes) as never)).toHaveLength(0);
+}
+
 describe('lsp.ts - Liskov Substitution Principle Rule', () => {
   it('stays silent on a parameter type it cannot resolve against the base contract', () => {
     // #588 changed what this rule is allowed to claim. `UserId` is neither a primitive nor
@@ -43,9 +55,9 @@ class DerivedRepo extends BaseRepo {
 `
       }]
     };
-    
+
     const violations = lspRule.check('test.ts', mockAdapterWithProperOverride as never);
-    
+
     expect(violations.length).toBe(0);
   });
 
@@ -58,7 +70,7 @@ class DerivedRepo extends BaseRepo {
       ...mockAdapter,
       extractClasses: () => { throw new Error('Adapter failed'); }
     };
-    
+
     expect(() => lspRule.check('test.ts', mockAdapterThatThrows as never)).toThrow('Adapter failed');
   });
 
@@ -71,104 +83,64 @@ class DerivedRepo extends BaseRepo {
    * @covers AC-174-05, AC-174-06, AC-174-07
    */
   it('returns no violations when extractClasses returns null (|| [] branch)', () => {
-    const adapter = {
-      ...mockAdapter,
-      extractClasses: () => null as unknown as never[],
-    };
-    const violations = lspRule.check('test.ts', adapter as never);
-    expect(violations).toHaveLength(0);
+    expectSilent(null as unknown as never[]);
   });
 
   it('returns no violations when class has no code property', () => {
-    const adapter = {
-      ...mockAdapter,
-      extractClasses: () => [{ name: 'X', line: 1 }],
-    };
-    const violations = lspRule.check('test.ts', adapter as never);
-    expect(violations).toHaveLength(0);
+    expectSilent([{ name: 'X', line: 1 }]);
   });
 
   it('returns no violations when class does not extend anything', () => {
-    const adapter = {
-      ...mockAdapter,
-      extractClasses: () => [{
+    expectSilent([{
         name: 'Plain',
         line: 1,
         code: `class Plain { method(id: Foo) {} }`,
-      }],
-    };
-    const violations = lspRule.check('test.ts', adapter as never);
-    expect(violations).toHaveLength(0);
+      }]);
   });
 
   it('ignores params with no type annotation (no colon branch)', () => {
     // foo(id) — no colon → extractParamType returns null
-    const adapter = {
-      ...mockAdapter,
-      extractClasses: () => [{
+    expectSilent([{
         name: 'D',
         line: 1,
         code: `class D extends B { foo(id) {} }`,
-      }],
-    };
-    const violations = lspRule.check('test.ts', adapter as never);
-    expect(violations).toHaveLength(0);
+      }]);
   });
 
   it('ignores params with colon but no matchable type word', () => {
     // foo(id: ) — colon present but typeMatch fails → returns null
-    const adapter = {
-      ...mockAdapter,
-      extractClasses: () => [{
+    expectSilent([{
         name: 'D',
         line: 1,
         code: `class D extends B { foo(id: ) {} }`,
-      }],
-    };
-    const violations = lspRule.check('test.ts', adapter as never);
-    expect(violations).toHaveLength(0);
+      }]);
   });
 
   it('treats primitive parameter types as compatible', () => {
-    const adapter = {
-      ...mockAdapter,
-      extractClasses: () => [{
+    expectSilent([{
         name: 'D',
         line: 1,
         code: `class D extends B { foo(s: string, n: number, b: boolean, a: any, v: void, x: Object) {} }`,
-      }],
-    };
-    const violations = lspRule.check('test.ts', adapter as never);
-    expect(violations).toHaveLength(0);
+      }]);
   });
 
   it('treats parameter types that start with className as compatible', () => {
     // className = 'User', paramType = 'UserId' (startsWith match)
-    const adapter = {
-      ...mockAdapter,
-      extractClasses: () => [{
+    expectSilent([{
         name: 'User',
         line: 1,
         code: `class User extends Base { findById(id: UserId) {} }`,
-      }],
-    };
-    const violations = lspRule.check('test.ts', adapter as never);
-    expect(violations).toHaveLength(0);
+      }]);
   });
 
   it('stays silent even when the class name is missing (no name is not evidence)', () => {
     // This used to report, on the reasoning that `className && ...` short-circuits to
     // false. Under #588 that is precisely the defect: an ABSENT name is one more thing the
     // analysis does not know, so it cannot justify a verdict.
-    const adapter = {
-      ...mockAdapter,
-      extractClasses: () => [{
+    expectSilent([{
         line: 1,
         code: `class X extends B { foo(id: CustomId) {} }`,
-      }],
-    };
-    const violations = lspRule.check('test.ts', adapter as never);
-    expect(violations).toHaveLength(0);
+      }]);
   });
 
   it('falls back to line 0 when a violation is built for a class with no line', () => {
