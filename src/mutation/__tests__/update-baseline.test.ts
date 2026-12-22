@@ -73,6 +73,33 @@ describe('update-baseline.ts - Mutation Baseline Update CLI', () => {
     consoleErrorSpy.mockRestore();
   });
 
+  /** Point process.argv at the CLI with the given --scores arguments. */
+  function setScoresArg(...scores: string[]): void {
+    process.argv = ['node', 'update-baseline.js', '--scores', ...scores];
+  }
+
+  /** Assert the CLI exited 1 and reported `message` on stderr. */
+  function expectFailure(message: string): void {
+    expect(exitCode).toBe(1);
+    expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining(message));
+  }
+
+  /** The baseline object the CLI wrote via fs/promises.writeFile. */
+  function writtenBaseline(): MockBaseline {
+    return JSON.parse(
+      (mockFs.default.writeFile as ReturnType<typeof vi.fn>).mock.calls[0][1] as string
+    ) as MockBaseline;
+  }
+
+  /** Prime the fs/promises mocks: readFile returns `baseline`, access/writeFile resolve. */
+  function mockBaselineFs(baseline: MockBaseline): void {
+    (mockFs.default.readFile as ReturnType<typeof vi.fn>).mockResolvedValue(
+      JSON.stringify(baseline)
+    );
+    (mockFs.default.access as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+    (mockFs.default.writeFile as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+  }
+
   async function importModule(): Promise<void> {
     await import('../update-baseline');
     // Allow the main() promise chain to settle
@@ -81,43 +108,26 @@ describe('update-baseline.ts - Mutation Baseline Update CLI', () => {
 
   describe('parseArgs', () => {
     it('should parse valid --scores argument with single file', async () => {
-      process.argv = ['node', 'update-baseline.js', '--scores', 'src/foo.ts:75.5'];
+      setScoresArg('src/foo.ts:75.5');
       const baseline = makeBaseline();
-      (mockFs.default.readFile as ReturnType<typeof vi.fn>).mockResolvedValue(
-        JSON.stringify(baseline)
-      );
-      (mockFs.default.access as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
-      (mockFs.default.writeFile as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+      mockBaselineFs(baseline);
 
       await importModule();
 
       expect(exitCode).toBeUndefined();
       expect(mockFs.default.writeFile).toHaveBeenCalled();
-      const written = JSON.parse(
-        (mockFs.default.writeFile as ReturnType<typeof vi.fn>).mock.calls[0][1] as string
-      );
+      const written = writtenBaseline();
       expect(written.scores['src/foo.ts'].score).toBe(75.5);
     });
 
     it('should parse multiple comma-separated scores', async () => {
-      process.argv = [
-        'node',
-        'update-baseline.js',
-        '--scores',
-        'src/a.ts:80.0,src/b.ts:65.3,src/c.ts:92.7'
-      ];
+      setScoresArg('src/a.ts:80.0,src/b.ts:65.3,src/c.ts:92.7');
       const baseline = makeBaseline();
-      (mockFs.default.readFile as ReturnType<typeof vi.fn>).mockResolvedValue(
-        JSON.stringify(baseline)
-      );
-      (mockFs.default.access as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
-      (mockFs.default.writeFile as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+      mockBaselineFs(baseline);
 
       await importModule();
 
-      const written = JSON.parse(
-        (mockFs.default.writeFile as ReturnType<typeof vi.fn>).mock.calls[0][1] as string
-      );
+      const written = writtenBaseline();
       expect(Object.keys(written.scores)).toHaveLength(3);
       expect(written.scores['src/a.ts'].score).toBe(80.0);
       expect(written.scores['src/b.ts'].score).toBe(65.3);
@@ -129,76 +139,55 @@ describe('update-baseline.ts - Mutation Baseline Update CLI', () => {
 
       await importModule();
 
-      expect(exitCode).toBe(1);
-      expect(consoleErrorSpy).toHaveBeenCalledWith(
-        expect.stringContaining('Missing required argument: --scores')
-      );
+      expectFailure('Missing required argument: --scores');
     });
 
     it('should throw and exit 1 when score format is invalid (missing colon)', async () => {
-      process.argv = ['node', 'update-baseline.js', '--scores', 'src/foo.ts'];
+      setScoresArg('src/foo.ts');
 
       await importModule();
 
-      expect(exitCode).toBe(1);
-      expect(consoleErrorSpy).toHaveBeenCalledWith(
-        expect.stringContaining('Invalid score format')
-      );
+      expectFailure('Invalid score format');
     });
 
     it('should throw and exit 1 when score value is NaN', async () => {
-      process.argv = ['node', 'update-baseline.js', '--scores', 'src/foo.ts:notanumber'];
+      setScoresArg('src/foo.ts:notanumber');
 
       await importModule();
 
-      expect(exitCode).toBe(1);
-      expect(consoleErrorSpy).toHaveBeenCalledWith(
-        expect.stringContaining('Invalid score value')
-      );
+      expectFailure('Invalid score value');
     });
 
     it('should throw and exit 1 when score is out of range (>100)', async () => {
-      process.argv = ['node', 'update-baseline.js', '--scores', 'src/foo.ts:150'];
+      setScoresArg('src/foo.ts:150');
 
       await importModule();
 
-      expect(exitCode).toBe(1);
-      expect(consoleErrorSpy).toHaveBeenCalledWith(
-        expect.stringContaining('Invalid score value')
-      );
+      expectFailure('Invalid score value');
     });
 
     it('should throw and exit 1 when score is negative', async () => {
-      process.argv = ['node', 'update-baseline.js', '--scores', 'src/foo.ts:-5'];
+      setScoresArg('src/foo.ts:-5');
 
       await importModule();
 
-      expect(exitCode).toBe(1);
-      expect(consoleErrorSpy).toHaveBeenCalledWith(
-        expect.stringContaining('Invalid score value')
-      );
+      expectFailure('Invalid score value');
     });
   });
 
   describe('updateBaseline (via module side effects)', () => {
     it('should merge new scores into existing baseline entries', async () => {
-      process.argv = ['node', 'update-baseline.js', '--scores', 'src/existing.ts:88.5'];
+      setScoresArg('src/existing.ts:88.5');
       const baseline = makeBaseline({
         scores: {
           'src/existing.ts': { score: 50.0, mutants: 10, killed: 5, survived: 5 }
         }
       });
-      (mockFs.default.readFile as ReturnType<typeof vi.fn>).mockResolvedValue(
-        JSON.stringify(baseline)
-      );
-      (mockFs.default.access as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
-      (mockFs.default.writeFile as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+      mockBaselineFs(baseline);
 
       await importModule();
 
-      const written = JSON.parse(
-        (mockFs.default.writeFile as ReturnType<typeof vi.fn>).mock.calls[0][1] as string
-      );
+      const written = writtenBaseline();
       // Score should be updated
       expect(written.scores['src/existing.ts'].score).toBe(88.5);
       // Existing metadata should be preserved
@@ -208,23 +197,17 @@ describe('update-baseline.ts - Mutation Baseline Update CLI', () => {
     });
 
     it('should add new file entries with zeroed metadata', async () => {
-      process.argv = ['node', 'update-baseline.js', '--scores', 'src/new.ts:72.0'];
+      setScoresArg('src/new.ts:72.0');
       const baseline = makeBaseline({
         scores: {
           'src/old.ts': { score: 60.0, mutants: 8, killed: 4, survived: 4 }
         }
       });
-      (mockFs.default.readFile as ReturnType<typeof vi.fn>).mockResolvedValue(
-        JSON.stringify(baseline)
-      );
-      (mockFs.default.access as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
-      (mockFs.default.writeFile as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+      mockBaselineFs(baseline);
 
       await importModule();
 
-      const written = JSON.parse(
-        (mockFs.default.writeFile as ReturnType<typeof vi.fn>).mock.calls[0][1] as string
-      );
+      const written = writtenBaseline();
       // #544: a new entry built from a score alone must NOT be seeded with
       // mutants/killed/survived = 0. This assertion previously pinned those
       // zeros as the expected behaviour, which made "nobody measured this file"
@@ -240,45 +223,33 @@ describe('update-baseline.ts - Mutation Baseline Update CLI', () => {
     });
 
     it('should update generatedAt timestamp', async () => {
-      process.argv = ['node', 'update-baseline.js', '--scores', 'src/foo.ts:50.0'];
+      setScoresArg('src/foo.ts:50.0');
       const baseline = makeBaseline({ generatedAt: '2020-01-01T00:00:00.000Z' });
-      (mockFs.default.readFile as ReturnType<typeof vi.fn>).mockResolvedValue(
-        JSON.stringify(baseline)
-      );
-      (mockFs.default.access as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
-      (mockFs.default.writeFile as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+      mockBaselineFs(baseline);
 
       await importModule();
 
-      const written = JSON.parse(
-        (mockFs.default.writeFile as ReturnType<typeof vi.fn>).mock.calls[0][1] as string
-      );
+      const written = writtenBaseline();
       expect(written.generatedAt).not.toBe('2020-01-01T00:00:00.000Z');
       // Should be a valid ISO date string
       expect(new Date(written.generatedAt).toISOString()).toBe(written.generatedAt);
     });
 
     it('should round score to 1 decimal place', async () => {
-      process.argv = ['node', 'update-baseline.js', '--scores', 'src/foo.ts:66.66666'];
+      setScoresArg('src/foo.ts:66.66666');
       const baseline = makeBaseline();
-      (mockFs.default.readFile as ReturnType<typeof vi.fn>).mockResolvedValue(
-        JSON.stringify(baseline)
-      );
-      (mockFs.default.access as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
-      (mockFs.default.writeFile as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+      mockBaselineFs(baseline);
 
       await importModule();
 
-      const written = JSON.parse(
-        (mockFs.default.writeFile as ReturnType<typeof vi.fn>).mock.calls[0][1] as string
-      );
+      const written = writtenBaseline();
       expect(written.scores['src/foo.ts'].score).toBe(66.7);
     });
   });
 
   describe('removeDeletedFiles (via module side effects)', () => {
     it('should remove files that no longer exist on disk', async () => {
-      process.argv = ['node', 'update-baseline.js', '--scores', 'src/keep.ts:80.0'];
+      setScoresArg('src/keep.ts:80.0');
       const baseline = makeBaseline({
         scores: {
           'src/keep.ts': { score: 70.0, mutants: 10, killed: 7, survived: 3 },
@@ -300,9 +271,7 @@ describe('update-baseline.ts - Mutation Baseline Update CLI', () => {
 
       await importModule();
 
-      const written = JSON.parse(
-        (mockFs.default.writeFile as ReturnType<typeof vi.fn>).mock.calls[0][1] as string
-      );
+      const written = writtenBaseline();
       expect(written.scores['src/keep.ts']).toBeDefined();
       expect(written.scores['src/deleted.ts']).toBeUndefined();
       expect(consoleLogSpy).toHaveBeenCalledWith(
@@ -311,72 +280,51 @@ describe('update-baseline.ts - Mutation Baseline Update CLI', () => {
     });
 
     it('should keep all files when they all exist on disk', async () => {
-      process.argv = ['node', 'update-baseline.js', '--scores', 'src/a.ts:90.0'];
+      setScoresArg('src/a.ts:90.0');
       const baseline = makeBaseline({
         scores: {
           'src/a.ts': { score: 80.0, mutants: 10, killed: 8, survived: 2 },
           'src/b.ts': { score: 70.0, mutants: 8, killed: 5, survived: 3 }
         }
       });
-      (mockFs.default.readFile as ReturnType<typeof vi.fn>).mockResolvedValue(
-        JSON.stringify(baseline)
-      );
-      (mockFs.default.access as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
-      (mockFs.default.writeFile as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+      mockBaselineFs(baseline);
 
       await importModule();
 
-      const written = JSON.parse(
-        (mockFs.default.writeFile as ReturnType<typeof vi.fn>).mock.calls[0][1] as string
-      );
+      const written = writtenBaseline();
       expect(Object.keys(written.scores)).toHaveLength(2);
     });
   });
 
   describe('readBaseline (via module side effects)', () => {
     it('should fail with error when baseline file does not exist', async () => {
-      process.argv = ['node', 'update-baseline.js', '--scores', 'src/foo.ts:50.0'];
+      setScoresArg('src/foo.ts:50.0');
       (mockFs.default.readFile as ReturnType<typeof vi.fn>).mockRejectedValue(
         new Error('ENOENT: no such file')
       );
 
       await importModule();
 
-      expect(exitCode).toBe(1);
-      expect(consoleErrorSpy).toHaveBeenCalledWith(
-        expect.stringContaining('Failed to read baseline file')
-      );
+      expectFailure('Failed to read baseline file');
     });
 
     it('should fail with error when baseline file contains invalid JSON', async () => {
-      process.argv = ['node', 'update-baseline.js', '--scores', 'src/foo.ts:50.0'];
+      setScoresArg('src/foo.ts:50.0');
       (mockFs.default.readFile as ReturnType<typeof vi.fn>).mockResolvedValue(
         'not-valid-json{{{'
       );
 
       await importModule();
 
-      expect(exitCode).toBe(1);
-      expect(consoleErrorSpy).toHaveBeenCalledWith(
-        expect.stringContaining('Failed to read baseline file')
-      );
+      expectFailure('Failed to read baseline file');
     });
   });
 
   describe('end-to-end output', () => {
     it('should log per-file scores and total file count', async () => {
-      process.argv = [
-        'node',
-        'update-baseline.js',
-        '--scores',
-        'src/a.ts:80.0,src/b.ts:60.0'
-      ];
+      setScoresArg('src/a.ts:80.0,src/b.ts:60.0');
       const baseline = makeBaseline();
-      (mockFs.default.readFile as ReturnType<typeof vi.fn>).mockResolvedValue(
-        JSON.stringify(baseline)
-      );
-      (mockFs.default.access as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
-      (mockFs.default.writeFile as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+      mockBaselineFs(baseline);
 
       await importModule();
 

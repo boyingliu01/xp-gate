@@ -9,6 +9,7 @@ import { spawn, spawnSync, type ChildProcess } from 'child_process';
 import { writeFileSync, mkdirSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import type { RunMutationOptions } from '../runners/types';
 
 /** Create a fixture directory, naming the path when it fails. */
 function ensureDir(dir: string): void {
@@ -26,6 +27,38 @@ function writeFixture(file: string, content: string): void {
   } catch (err) {
     throw new Error(`cannot write ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
+}
+
+/**
+ * A child-process double whose events the test fires explicitly.
+ * `fireStderr` emits on the stderr stream, `fireClose` fires 'close' with a
+ * code, `fireError` fires 'error'.
+ */
+function makeChildDouble(): {
+  child: ChildProcess;
+  fireClose: (code: number | null) => void;
+  fireError: (err: Error) => void;
+  fireStderr: (data: Buffer) => void;
+} {
+  let closeCb: ((code: number | null) => void) | null = null;
+  let errorCb: ((err: Error) => void) | null = null;
+  let stderrCb: ((data: Buffer) => void) | null = null;
+  const child = {
+    stdout: { on: vi.fn() },
+    stderr: { on: vi.fn((_event: string, cb: (data: Buffer) => void) => { stderrCb = cb; }) },
+    on: vi.fn((event: string, cb: (arg: never) => void) => {
+      if (event === 'close') closeCb = cb as unknown as (code: number | null) => void;
+      if (event === 'error') errorCb = cb as unknown as (err: Error) => void;
+    }),
+    kill: vi.fn(),
+    killed: false,
+  };
+  return {
+    child: child as unknown as ChildProcess,
+    fireClose: (code) => closeCb!(code),
+    fireError: (err) => errorCb!(err),
+    fireStderr: (data) => stderrCb!(data),
+  };
 }
 
 vi.mock('child_process', () => ({
@@ -47,6 +80,17 @@ describe('GoMutantRunner', () => {
   afterEach(() => {
     try { process.kill(process.pid, 0); } catch { /* noop */ }
   });
+
+  /** Run GoMutantRunner over src/main.go with the standard 60 s / tmpDir options. */
+  function runGoMutants(overrides: Partial<RunMutationOptions> = {}) {
+    const runner = new GoMutantRunner();
+    return runner.run({
+      files: ['src/main.go'],
+      timeoutMs: 60000,
+      cwd: tmpDir,
+      ...overrides,
+    });
+  }
 
   describe('name and extensions', () => {
     it('should have name "gomutants"', () => {
@@ -106,17 +150,8 @@ describe('GoMutantRunner', () => {
 
   describe('run', () => {
     it('should spawn gomutants with correct args', async () => {
-      let closeCb: ((code: number | null) => void) | null = null;
-      const mockChild = {
-        stdout: { on: vi.fn() },
-        stderr: { on: vi.fn() },
-        on: vi.fn((event, cb) => {
-          if (event === 'close') closeCb = cb;
-        }),
-        kill: vi.fn(),
-        killed: false,
-      };
-      vi.mocked(spawn).mockReturnValue(mockChild as unknown as ChildProcess);
+      const { child, fireClose } = makeChildDouble();
+      vi.mocked(spawn).mockReturnValue(child);
 
       writeFixture(join(tmpDir, '.gomutants-report.json'), JSON.stringify({
         test_efficacy: 80,
@@ -127,14 +162,9 @@ describe('GoMutantRunner', () => {
         mutants_not_covered: 0,
       }));
 
-      const runner = new GoMutantRunner();
-      const promise = runner.run({
-        files: ['src/main.go'],
-        timeoutMs: 60000,
-        cwd: tmpDir,
-      });
+      const promise = runGoMutants();
 
-      closeCb!(0);
+      fireClose(0);
       const result = await promise;
 
       expect(spawn).toHaveBeenCalledWith('gomutants', [
@@ -151,46 +181,22 @@ describe('GoMutantRunner', () => {
     });
 
     it('should return timedOut=true when killed', async () => {
-      const mockChild = {
-        stdout: { on: vi.fn() },
-        stderr: { on: vi.fn() },
-        on: vi.fn((event, cb) => {
-          if (event === 'close') setTimeout(() => cb(null), 10);
-        }),
-        kill: vi.fn(),
-        killed: false,
-      };
-      vi.mocked(spawn).mockReturnValue(mockChild as unknown as ChildProcess);
+      const { child, fireClose } = makeChildDouble();
+      vi.mocked(spawn).mockReturnValue(child);
+      setTimeout(() => fireClose(null), 10);
 
-      const runner = new GoMutantRunner();
-      const result = await runner.run({
-        files: ['src/main.go'],
-        timeoutMs: 100,
-        cwd: tmpDir,
-      });
+      const result = await runGoMutants({ timeoutMs: 100 });
 
       expect(result.timedOut).toBe(true);
       expect(result.report).toBeNull();
     });
 
     it('should return error when spawn fails', async () => {
-      const mockChild = {
-        stdout: { on: vi.fn() },
-        stderr: { on: vi.fn() },
-        on: vi.fn((event, cb) => {
-          if (event === 'error') setTimeout(() => cb(new Error('spawn ENOENT')), 10);
-        }),
-        kill: vi.fn(),
-        killed: false,
-      };
-      vi.mocked(spawn).mockReturnValue(mockChild as unknown as ChildProcess);
+      const { child, fireError } = makeChildDouble();
+      vi.mocked(spawn).mockReturnValue(child);
+      setTimeout(() => fireError(new Error('spawn ENOENT')), 10);
 
-      const runner = new GoMutantRunner();
-      const result = await runner.run({
-        files: ['src/main.go'],
-        timeoutMs: 60000,
-        cwd: tmpDir,
-      });
+      const result = await runGoMutants();
 
       expect(result.report).toBeNull();
       expect(result.timedOut).toBe(false);
@@ -198,22 +204,12 @@ describe('GoMutantRunner', () => {
     });
 
     it('should handle gomutants exit code 10 (below threshold) with report', async () => {
-      let stderrCb: ((d: Buffer) => void) | null = null;
-      const mockChild = {
-        stdout: { on: vi.fn() },
-        stderr: { on: vi.fn((_event: string, cb: (d: Buffer) => void) => { stderrCb = cb; }) },
-        on: vi.fn((event, cb) => {
-          if (event === 'close') {
-            setTimeout(() => {
-              if (stderrCb) stderrCb(Buffer.from('below threshold'));
-              cb(10);
-            }, 10);
-          }
-        }),
-        kill: vi.fn(),
-        killed: false,
-      };
-      vi.mocked(spawn).mockReturnValue(mockChild as unknown as ChildProcess);
+      const { child, fireStderr, fireClose } = makeChildDouble();
+      vi.mocked(spawn).mockReturnValue(child);
+      setTimeout(() => {
+        fireStderr(Buffer.from('below threshold'));
+        fireClose(10);
+      }, 10);
 
       writeFixture(join(tmpDir, '.gomutants-report.json'), JSON.stringify({
         test_efficacy: 45,
@@ -223,12 +219,7 @@ describe('GoMutantRunner', () => {
         mutants_not_covered: 10,
       }));
 
-      const runner = new GoMutantRunner();
-      const result = await runner.run({
-        files: ['src/main.go'],
-        timeoutMs: 60000,
-        cwd: tmpDir,
-      });
+      const result = await runGoMutants();
 
       expect(result.timedOut).toBe(false);
       expect(result.report).not.toBeNull();
@@ -237,40 +228,19 @@ describe('GoMutantRunner', () => {
     });
 
     it('should return null report when report file does not exist', async () => {
-      const mockChild = {
-        stdout: { on: vi.fn() },
-        stderr: { on: vi.fn() },
-        on: vi.fn((event, cb) => {
-          if (event === 'close') setTimeout(() => cb(0), 10);
-        }),
-        kill: vi.fn(),
-        killed: false,
-      };
-      vi.mocked(spawn).mockReturnValue(mockChild as unknown as ChildProcess);
+      const { child, fireClose } = makeChildDouble();
+      vi.mocked(spawn).mockReturnValue(child);
+      setTimeout(() => fireClose(0), 10);
 
-      const runner = new GoMutantRunner();
-      const result = await runner.run({
-        files: ['src/main.go'],
-        timeoutMs: 60000,
-        cwd: tmpDir,
-      });
+      const result = await runGoMutants();
 
       expect(result.report).toBeNull();
       expect(result.timedOut).toBe(false);
     });
 
     it('should parse files array from report', async () => {
-      let closeCb: ((code: number | null) => void) | null = null;
-      const mockChild = {
-        stdout: { on: vi.fn() },
-        stderr: { on: vi.fn() },
-        on: vi.fn((event, cb) => {
-          if (event === 'close') closeCb = cb;
-        }),
-        kill: vi.fn(),
-        killed: false,
-      };
-      vi.mocked(spawn).mockReturnValue(mockChild as unknown as ChildProcess);
+      const { child, fireClose } = makeChildDouble();
+      vi.mocked(spawn).mockReturnValue(child);
 
       writeFixture(join(tmpDir, '.gomutants-report.json'), JSON.stringify({
         test_efficacy: 80,
@@ -287,14 +257,9 @@ describe('GoMutantRunner', () => {
         ],
       }));
 
-      const runner = new GoMutantRunner();
-      const promise = runner.run({
-        files: ['src/calculator.go'],
-        timeoutMs: 60000,
-        cwd: tmpDir,
-      });
+      const promise = runGoMutants({ files: ['src/calculator.go'] });
 
-      closeCb!(0);
+      fireClose(0);
       const result = await promise;
 
       expect(result.report).not.toBeNull();

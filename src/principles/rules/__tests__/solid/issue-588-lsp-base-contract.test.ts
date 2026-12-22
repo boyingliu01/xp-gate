@@ -38,18 +38,56 @@ const DERIVED_CLASS_LINE = 4;
 /** Line where the derived TypeScript class starts in the two-line-header fixtures. */
 const TS_DERIVED_CLASS_LINE = 3;
 
+/** Run the rule over a Java fixture, with the adapter stub in place. */
+function checkJava(classes: Array<{ name?: string; line?: number; code?: string }>) {
+  return lspRule.check('Handlers.java', adapterFor(classes) as never);
+}
+
+/** Run the rule over a TypeScript fixture, with the adapter stub in place. */
+function checkTs(classes: Array<{ name?: string; line?: number; code?: string }>) {
+  return lspRule.check('handlers.ts', {
+    ...adapterFor(classes),
+    detectLanguage: () => 'typescript',
+  } as never);
+}
+
+/** The derived Java class code for a given handler parameter. */
+function derivedJava(handlerParam: string, extendsClause = 'BaseHandler'): string {
+  return `class CsvHandler extends ${extendsClause} {
+  public void handle(${handlerParam}) { }
+}`;
+}
+
+/** The derived TypeScript class code for a given handler declaration. */
+function derivedTs(handlerDecl: string): string {
+  return `class CsvHandler extends BaseHandler {
+  ${handlerDecl}
+}`;
+}
+
+/** A Java two-class fixture: the base contract plus the derived class under test. */
+function javaPair(
+  handlerParam: string,
+  opts: { baseCode?: string; extendsClause?: string; line?: number } = {},
+) {
+  const { baseCode = BASE_WITH_ONE_PARAM, extendsClause = 'BaseHandler', line = DERIVED_CLASS_LINE } = opts;
+  return checkJava([
+    { name: 'BaseHandler', line: 1, code: baseCode },
+    { name: 'CsvHandler', line, code: derivedJava(handlerParam, extendsClause) },
+  ]);
+}
+
+/** A TypeScript two-class fixture: base + derived in one file. */
+function tsPair(handlerDecl: string) {
+  return checkTs([
+    { name: 'BaseHandler', line: 1, code: `class BaseHandler {\n  handle(ds: DataSource): void {}\n}` },
+    { name: 'CsvHandler', line: TS_DERIVED_CLASS_LINE, code: derivedTs(handlerDecl) },
+  ]);
+}
+
 describe('solid.lsp detects a violation when the base contract IS available', () => {
   it('reports a derived parameter type the base method does not accept', () => {
-    const violations = lspRule.check('Handlers.java', adapterFor([
-      { name: 'BaseHandler', line: 1, code: BASE_WITH_ONE_PARAM },
-      {
-        name: 'CsvHandler',
-        line: DERIVED_CLASS_LINE,
-        code: `class CsvHandler extends BaseHandler {
-  public void handle(FileChannel channel) { }
-}`,
-      },
-    ]) as never);
+    const violations = javaPair('FileChannel channel');
 
     // The point of the whole rule: an override that narrows or changes the parameter type
     // breaks substitutability, and here both sides are visible so the claim is earned.
@@ -59,16 +97,7 @@ describe('solid.lsp detects a violation when the base contract IS available', ()
   });
 
   it('stays silent when the override keeps the base parameter type', () => {
-    const violations = lspRule.check('Handlers.java', adapterFor([
-      { name: 'BaseHandler', line: 1, code: BASE_WITH_ONE_PARAM },
-      {
-        name: 'CsvHandler',
-        line: DERIVED_CLASS_LINE,
-        code: `class CsvHandler extends BaseHandler {
-  public void handle(DataSource ds) { }
-}`,
-      },
-    ]) as never);
+    const violations = javaPair('DataSource ds');
 
     expect(violations).toHaveLength(0);
   });
@@ -77,15 +106,9 @@ describe('solid.lsp detects a violation when the base contract IS available', ()
     // The control for the two cases above: same derived code, no base declaration
     // available. Without this, a rule that simply reported every non-primitive parameter
     // would pass the first case and fail only by accident elsewhere.
-    const violations = lspRule.check('Handlers.java', adapterFor([
-      {
-        name: 'CsvHandler',
-        line: 1,
-        code: `class CsvHandler extends BaseHandler {
-  public void handle(FileChannel channel) { }
-}`,
-      },
-    ]) as never);
+    const violations = checkJava([
+      { name: 'CsvHandler', line: 1, code: derivedJava('FileChannel channel') },
+    ]);
 
     expect(violations).toHaveLength(0);
   });
@@ -94,16 +117,10 @@ describe('solid.lsp detects a violation when the base contract IS available', ()
     // Base visible, but it does not declare `handle` at all — an inherited method from
     // further up, which this analysis cannot see. Not a violation, not verifiable.
     const baseWithoutHandle = `class BaseHandler { public void close() { } }`;
-    const violations = lspRule.check('Handlers.java', adapterFor([
+    const violations = checkJava([
       { name: 'BaseHandler', line: 1, code: baseWithoutHandle },
-      {
-        name: 'CsvHandler',
-        line: 2,
-        code: `class CsvHandler extends BaseHandler {
-  public void handle(FileChannel channel) { }
-}`,
-      },
-    ]) as never);
+      { name: 'CsvHandler', line: 2, code: derivedJava('FileChannel channel') },
+    ]);
 
     expect(violations).toHaveLength(0);
   });
@@ -111,16 +128,10 @@ describe('solid.lsp detects a violation when the base contract IS available', ()
   it('resolves a base class referenced through a qualified name', () => {
     // `extends com.acme.BaseHandler` is ordinary Java; a plain string compare would miss
     // the base and silently downgrade a decidable case to silence.
-    const violations = lspRule.check('Handlers.java', adapterFor([
+    const violations = checkJava([
       { name: 'BaseHandler', line: 1, code: BASE_WITH_ONE_PARAM },
-      {
-        name: 'CsvHandler',
-        line: 2,
-        code: `class CsvHandler extends com.acme.BaseHandler {
-  public void handle(FileChannel channel) { }
-}`,
-      },
-    ]) as never);
+      { name: 'CsvHandler', line: 2, code: derivedJava('FileChannel channel', 'com.acme.BaseHandler') },
+    ]);
 
     expect(violations.length).toBeGreaterThan(0);
   });
@@ -130,17 +141,10 @@ describe('solid.lsp detects a violation when the base contract IS available', ()
     // i.e. "I have a base contract AND it accepts this type". Without it the only
     // observable outcome of the base path would be a violation, and a rule that reported
     // every override with a resolvable base would still pass every other case here.
-    const base = `class BaseHandler { public void handle(DataSource ds) { } }`;
-    const violations = lspRule.check('Handlers.java', adapterFor([
-      { name: 'BaseHandler', line: 1, code: base },
-      {
-        name: 'CsvHandler',
-        line: 2,
-        code: `class CsvHandler extends BaseHandler {
-  public void handle(DataSource ds) { }
-}`,
-      },
-    ]) as never);
+    const violations = javaPair('DataSource ds', {
+      baseCode: 'class BaseHandler { public void handle(DataSource ds) { } }',
+      line: 2,
+    });
 
     expect(violations).toHaveLength(0);
   });
@@ -149,17 +153,10 @@ describe('solid.lsp detects a violation when the base contract IS available', ()
     // Exercises `normaliseTypeName`'s stripping of `<...>`, `[]` and `?`. Those suffixes
     // are the reason `Map<String, Item>` does not get compared as the literal string
     // "Map<String, Item>", and the array/optional forms are ordinary in both languages.
-    const base = `class BaseHandler { public void handle(Map<String, Item> index) { } }`;
-    const violations = lspRule.check('Handlers.java', adapterFor([
-      { name: 'BaseHandler', line: 1, code: base },
-      {
-        name: 'CsvHandler',
-        line: 2,
-        code: `class CsvHandler extends BaseHandler {
-  public void handle(Map<String, Item> index) { }
-}`,
-      },
-    ]) as never);
+    const violations = javaPair('Map<String, Item> index', {
+      baseCode: 'class BaseHandler { public void handle(Map<String, Item> index) { } }',
+      line: 2,
+    });
 
     expect(violations).toHaveLength(0);
   });
@@ -169,40 +166,14 @@ describe('solid.lsp detects a violation when the base contract IS available', ()
     // #588's whole lesson is that a parser which only works for one of them silently
     // mangles the other — so the TypeScript path needs its own case, exercising
     // `extractTsParamType` rather than `extractJavaParamType`.
-    const tsAdapter = { ...adapterFor([]), detectLanguage: () => 'typescript' };
-    const base = `class BaseHandler {
-  handle(ds: DataSource): void {}
-}`;
-    const derived = `class CsvHandler extends BaseHandler {
-  handle(channel: FileChannel): void {}
-}`;
-    const violations = lspRule.check('handlers.ts', {
-      ...tsAdapter,
-      extractClasses: () => [
-        { name: 'BaseHandler', line: 1, code: base },
-        { name: 'CsvHandler', line: TS_DERIVED_CLASS_LINE, code: derived },
-      ],
-    } as never);
+    const violations = tsPair('handle(channel: FileChannel): void {}');
 
     expect(violations.length).toBeGreaterThan(0);
     expect(violations[0].message).toContain('FileChannel');
   });
 
   it('stays silent for a TypeScript override that matches the base', () => {
-    const tsAdapter = { ...adapterFor([]), detectLanguage: () => 'typescript' };
-    const base = `class BaseHandler {
-  handle(ds: DataSource): void {}
-}`;
-    const derived = `class CsvHandler extends BaseHandler {
-  handle(ds: DataSource): void {}
-}`;
-    const violations = lspRule.check('handlers.ts', {
-      ...tsAdapter,
-      extractClasses: () => [
-        { name: 'BaseHandler', line: 1, code: base },
-        { name: 'CsvHandler', line: TS_DERIVED_CLASS_LINE, code: derived },
-      ],
-    } as never);
+    const violations = tsPair('handle(ds: DataSource): void {}');
 
     expect(violations).toHaveLength(0);
   });
@@ -217,11 +188,7 @@ describe('solid.lsp detects a violation when the base contract IS available', ()
       countLines: () => 0,
       extractClasses: () => [
         { name: 'BaseHandler', line: 1, code: `class BaseHandler {\n  handle(ds: DataSource): void {}\n}` },
-        {
-          name: 'CsvHandler',
-          line: TS_DERIVED_CLASS_LINE,
-          code: `class CsvHandler extends BaseHandler {\n  handle(channel: FileChannel): void {}\n}`,
-        },
+        { name: 'CsvHandler', line: TS_DERIVED_CLASS_LINE, code: derivedTs('handle(channel: FileChannel): void {}') },
       ],
     };
 
@@ -234,19 +201,11 @@ describe('solid.lsp detects a violation when the base contract IS available', ()
     // `handle(id)` has no `: Type`, so `extractTsParamType` returns null and the parameter
     // contributes nothing. Without this the missing-annotation path is untested after the
     // #588 rewrite, and a regex change could start inventing types out of parameter names.
-    const tsAdapter = {
-      ...adapterFor([]),
-      detectLanguage: () => 'typescript',
-      extractClasses: () => [
-        { name: 'BaseHandler', line: 1, code: `class BaseHandler {\n  handle(id): void {}\n}` },
-        {
-          name: 'CsvHandler',
-          line: TS_DERIVED_CLASS_LINE,
-          code: `class CsvHandler extends BaseHandler {\n  handle(id): void {}\n}`,
-        },
-      ],
-    };
+    const violations = checkTs([
+      { name: 'BaseHandler', line: 1, code: `class BaseHandler {\n  handle(id): void {}\n}` },
+      { name: 'CsvHandler', line: TS_DERIVED_CLASS_LINE, code: derivedTs('handle(id): void {}') },
+    ]);
 
-    expect(lspRule.check('handlers.ts', tsAdapter as never)).toHaveLength(0);
+    expect(violations).toHaveLength(0);
   });
 });
