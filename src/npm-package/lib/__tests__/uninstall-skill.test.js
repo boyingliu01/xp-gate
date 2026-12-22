@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { ensureDir, readText, writeText } = require('./helpers/fs-fixture.js');
 
 describe('uninstall-skill', () => {
   let tmpHome;
@@ -42,8 +43,7 @@ describe('uninstall-skill', () => {
 
   function makeInstalledSkill(name) {
     const dir = path.join(skillsDir(), name);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'SKILL.md'), 'content');
+    writeText(path.join(dir, 'SKILL.md'), 'content');
     return dir;
   }
 
@@ -91,9 +91,9 @@ describe('uninstall-skill', () => {
 
   it('removes cache file (foo.tgz) when force=true', async () => {
     makeInstalledSkill('foo');
-    fs.mkdirSync(cacheDir(), { recursive: true });
+    ensureDir(cacheDir());
     const cacheFile = path.join(cacheDir(), 'foo.tgz');
-    fs.writeFileSync(cacheFile, 'cached-tgz-data');
+    writeText(cacheFile, 'cached-tgz-data');
 
     const { uninstallSkill } = require('../uninstall-skill');
     const result = await uninstallSkill('foo', { force: true });
@@ -111,21 +111,18 @@ describe('uninstall-skill', () => {
 
   it('removes skill entry from installedSkills in config when force=true', async () => {
     makeInstalledSkill('foo');
-    fs.mkdirSync(configDir(), { recursive: true });
+    ensureDir(configDir());
     const configFile = path.join(configDir(), 'xp-gate.json');
-    fs.writeFileSync(
-      configFile,
-      JSON.stringify({
+    writeText(configFile, JSON.stringify({
         installedSkills: { foo: { version: '1.0.0' }, bar: { version: '2.0.0' } },
         otherSetting: true,
-      })
-    );
+      }));
 
     const { uninstallSkill } = require('../uninstall-skill');
     const result = await uninstallSkill('foo', { force: true });
     expect(result).toBe(0);
 
-    const written = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+    const written = JSON.parse(readText(configFile));
     expect(written.installedSkills).not.toHaveProperty('foo');
     expect(written.installedSkills).toHaveProperty('bar');
     expect(written.otherSetting).toBe(true);
@@ -133,15 +130,15 @@ describe('uninstall-skill', () => {
 
   it('does not write config when no installedSkills key present', async () => {
     makeInstalledSkill('foo');
-    fs.mkdirSync(configDir(), { recursive: true });
+    ensureDir(configDir());
     const configFile = path.join(configDir(), 'xp-gate.json');
-    fs.writeFileSync(configFile, JSON.stringify({ otherSetting: 'unchanged' }));
+    writeText(configFile, JSON.stringify({ otherSetting: 'unchanged' }));
 
     const { uninstallSkill } = require('../uninstall-skill');
     const result = await uninstallSkill('foo', { force: true });
     expect(result).toBe(0);
 
-    const written = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+    const written = JSON.parse(readText(configFile));
     expect(written.otherSetting).toBe('unchanged');
     expect(written).not.toHaveProperty('installedSkills');
   });
@@ -158,8 +155,7 @@ describe('uninstall-skill', () => {
 
   it('handles malformed config JSON gracefully (catch swallows + returns {})', async () => {
     makeInstalledSkill('foo');
-    fs.mkdirSync(configDir(), { recursive: true });
-    fs.writeFileSync(path.join(configDir(), 'xp-gate.json'), '{invalid json');
+    writeText(path.join(configDir(), 'xp-gate.json'), '{invalid json');
 
     const { uninstallSkill } = require('../uninstall-skill');
     const result = await uninstallSkill('foo', { force: true });
@@ -168,14 +164,11 @@ describe('uninstall-skill', () => {
 
   it('removes cache file + skill dir + config entry in one call (full path)', async () => {
     const dir = makeInstalledSkill('full');
-    fs.mkdirSync(cacheDir(), { recursive: true });
+    ensureDir(cacheDir());
     const cacheFile = path.join(cacheDir(), 'full.tgz');
-    fs.writeFileSync(cacheFile, 'data');
+    writeText(cacheFile, 'data');
     const configFile = path.join(configDir(), 'xp-gate.json');
-    fs.writeFileSync(
-      configFile,
-      JSON.stringify({ installedSkills: { full: { version: '1.0.0' } } })
-    );
+    writeText(configFile, JSON.stringify({ installedSkills: { full: { version: '1.0.0' } } }));
 
     const { uninstallSkill } = require('../uninstall-skill');
     const result = await uninstallSkill('full', { force: true });
@@ -183,7 +176,7 @@ describe('uninstall-skill', () => {
     expect(result).toBe(0);
     expect(fs.existsSync(dir)).toBe(false);
     expect(fs.existsSync(cacheFile)).toBe(false);
-    const written = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+    const written = JSON.parse(readText(configFile));
     expect(written.installedSkills).not.toHaveProperty('full');
   });
 });
