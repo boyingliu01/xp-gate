@@ -16,6 +16,7 @@ const os = require('os');
 const cp = require('child_process');
 const util = require('util');
 const { ensureDir, readText, writeText, removeFile, removeTree } = require('./helpers/fs-fixture.js');
+const { createDoctorHarness } = require('./helpers/doctor-harness.js');
 
 
 // Unique ID scoped to this describe block — prevents collisions when
@@ -32,461 +33,36 @@ const DOCTOR_TIMEOUT_MS = 30000;
 describe('doctor', () => {
   // Applies to every `it` below (the per-test arg is only needed when overriding).
   vi.setConfig({ testTimeout: DOCTOR_TIMEOUT_MS });
+  const h = createDoctorHarness(DESCRIBE_ID);
+  const {
+    configFile, globalHooksDir, seedModuleRuntimeDeps, globalAdaptersDir, projectHooksDir,
+    projectGithooksDir, projectAdaptersDir, ensureAdapterSourceGenerated, createXpGatePreCommit,
+    createXpGatePrePush, createXpGatePostMerge, createXpGateAdapterCommon, createXpGateAdapterScripts,
+    tuiJsonPath, ensureTuiRegistered, setupLocalInstall, setupGlobalInstall, installExecMocks,
+    mockExecSuccess, writeTuiPlugins, setupLocalDoctorBase, setupLocalDoctor, expectLog,
+    mockRegistry, seedVersionCache, mockExecFail, runDoctor,
+  } = h;
+
   let tmpHome;
   let tmpProject;
-  let originalHome;
-  let originalXpGateCacheDir;
-  let originalRepoRoot;
-  let originalDetectDepsTools;
-  let originalExecSync;
-  let originalExec;
-  let originalSpawnSync;
-  let originalHttpsGet;
   let logSpy;
-  // How many registry requests the stubbed https.get served in the current test.
-  let registryCalls;
 
-  beforeAll(() => {
-    // Snapshot + suppress: Test fixtures don't install real CLI tools.
-    delete require.cache[require.resolve('../detect-deps.js')];
-    const detectDeps = require('../detect-deps.js');
-    if (Array.isArray(detectDeps.GATE_CLI_TOOLS)) {
-      originalDetectDepsTools = [...detectDeps.GATE_CLI_TOOLS];
-      detectDeps.GATE_CLI_TOOLS.length = 0;
-    }
-    // Mock checkBash to return success by default (tests override as needed)
-    detectDeps.checkBash = () => ({
-      ok: true,
-      path: 'bash',
-      version: '5.1.16',
-    });
-  });
-
-  afterAll(() => {
-    // Restore the shared global so downstream suite runs are not polluted.
-    if (originalDetectDepsTools) {
-      delete require.cache[require.resolve('../detect-deps.js')];
-      const detectDeps = require('../detect-deps.js');
-      if (Array.isArray(detectDeps.GATE_CLI_TOOLS)) {
-        detectDeps.GATE_CLI_TOOLS.length = 0;
-        detectDeps.GATE_CLI_TOOLS.push(...originalDetectDepsTools);
-      }
-    }
-  });
-
+  beforeAll(() => h.beforeAll());
+  afterAll(() => h.afterAll());
   beforeEach(() => {
-    originalHome = process.env.HOME;
-    originalXpGateCacheDir = process.env.XP_GATE_CACHE_DIR;
-    originalRepoRoot = process.env.XP_GATE_REPO_ROOT;
-    originalExecSync = cp.execSync;
-    originalExec = cp.exec;
-    originalSpawnSync = cp.spawnSync;
-    // Unique per-describe + per-test prefixes to avoid parallel collisions.
-    tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), `xpgate-dr-${DESCRIBE_ID}-`));
-    tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), `xpgate-dr-proj-${DESCRIBE_ID}-`));
-    process.env.HOME = tmpHome;
-    registryCalls = 0;
-    // #451: the hook-drift check reads the canonical githooks/ of *this* repo
-    // when no override is given. In a fixture whose whole point is "a healthy
-    // installation", that would compare the real checkout against synthetic
-    // temp files and always report drift. Point it at an empty dir instead:
-    // these tests assert installation health, not drift.
-    process.env.XP_GATE_REPO_ROOT = path.join(tmpProject, 'no-repo-hooks');
-    vi.resetModules();
-    // Invalidate all cached modules that load path/environment globals at require-time.
-    // Do NOT invalidate detect-deps.js — its GATE_CLI_TOOLS was already cleared in beforeAll
-    // and reloading it would restore the full tool list, breaking the test mock setup.
-    const modulesToInvalidate = [
-      '../doctor', '../uninstall', '../init', '../shared-paths',
-      '../check-version.js', '../doctor-tui', '../language-tools.js',
-    ];
-    for (const mod of modulesToInvalidate) {
-      try { delete require.cache[require.resolve(mod)]; } catch { /* first load */ }
-    }
-    // Language-tool and registry probing are not what this file tests, but
-    // doctor() reaches both on every call:
-    //
-    //  1. diagnoseLanguageTools() scans process.cwd() -- and a vitest worker
-    //     cannot be chdir'd ("process.chdir() is not supported in workers"), so
-    //     cwd is always the real xp-gate checkout. That tree is recognised as a
-    //     TypeScript/Shell/... project, so `checkTool()` runs real subprocesses
-    //     (`eslint --version`, `npx --no-install archlint --version`,
-    //     `shellcheck --version`, `pwsh --version`, `terraform --version`, ...).
-    //  2. diagnoseUpgrade() -> checkUpgrade() issues a real HTTPS request to
-    //     https://registry.npmjs.org/-/package/<pkg>/dist-tags and waits on it.
-    //     Seeding version-cache.json does not prevent the fetch, so every case
-    //     paid the network round trip -- this was the larger half of the cost.
-    //
-    // Measured 2026-11-11 on one doctor() call with a config present (i.e. the
-    // full check suite): 2140 ms / 1064 ms unstubbed versus 239 ms / 248 ms with
-    // both stubbed (ABBA). XP_GATE_REPO_ROOT already redirects the hook-drift
-    // check to an empty dir for the same reason; this closes the remaining paths.
-    //
-    // Why it is safe: no case in this file asserts anything about language-tool
-    // detection or upgrade advice -- neither the "Language-Specific Tools"
-    // section nor the upgrade message is matched in any expectation. Both stubs
-    // are re-applied on every test because vi.resetModules() above discards
-    // them, and they must be installed BEFORE require('../doctor') captures its
-    // destructured imports.
-    const languageTools = require('../language-tools.js');
-    languageTools.getToolsForLanguages = () => ({});
-    languageTools.detectProjectLanguages = () => ({ detected: [], configFiles: {} });
-    const checkVersion = require('../check-version.js');
-    checkVersion.checkUpgrade = async () => ({ status: 'current' });
-    checkVersion.formatUpgradeMsg = () => '';
-    logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    // doctor.js destructures `const { execSync, execFileSync, spawnSync } =
-    // require('child_process')`, so each reloaded copy captures the function
-    // objects that exist at require time. Patching cp.spawnSync AFTER the
-    // reload has no effect on it -- that was tried, and the file did not get
-    // faster by a single millisecond. The patch therefore goes on the module
-    // object here, before the next test's `require('../doctor')` runs.
-    //
-    // Why it is safe: checkSpawnCapability() exists to warn a user whose sandbox
-    // forbids sync spawns, and no case in this file asserts its verdict. Every
-    // real git call here is likewise probing an environment the fixtures have
-    // deliberately redirected to tmpHome/tmpProject, so "not a git repository"
-    // is the honest answer rather than a fabricated one. Measured on this
-    // machine, one doctor() call spent 80% of its samples inside spawnSync.
-    cp.spawnSync = () => ({ error: null, status: 0, stdout: 'v24.0.0\n', stderr: '' });
+    h.beforeEach();
+    tmpHome = h.tmpHome;
+    tmpProject = h.tmpProject;
+    logSpy = h.logSpy;
   });
+  afterEach(() => h.afterEach());
 
-  afterEach(async () => {
-    // Restore the real https.get first, then let any pending write-back from this
-    // test drain while its cache dir is still the active one. Without the drain,
-    // a promise created here can land in the NEXT test's cache dir -- the exact
-    // cross-test leak #964 was opened for.
-    if (originalHttpsGet) {
-      require('node:https').get = originalHttpsGet;
-    }
-    // Several macrotasks, not one: the pending chain is `.then()` on an I/O
-    // callback, so a single tick is not a boundary.
-    //
-    // This is HYGIENE, NOT CORRECTNESS (#964): the write-back now captures its
-    // destination when the request starts, so it can no longer be redirected into
-    // the next test's cache. What remains is keeping tmpHome from being recreated
-    // after it is removed. If this loop were deleted, the tests would still be
-    // correct -- do not let a future reader believe otherwise.
-    for (let i = 0; i < 3; i += 1) {
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-    process.env.HOME = originalHome;
-    process.env.XP_GATE_CACHE_DIR = originalXpGateCacheDir;
-    if (originalRepoRoot === undefined) delete process.env.XP_GATE_REPO_ROOT;
-    else process.env.XP_GATE_REPO_ROOT = originalRepoRoot;
-    cp.execSync = originalExecSync;
-    cp.exec = originalExec;
-    cp.spawnSync = originalSpawnSync;
-    if (tmpHome && fs.existsSync(tmpHome)) {
-      fs.rmSync(tmpHome, { recursive: true, force: true });
-    }
-    if (tmpProject && fs.existsSync(tmpProject)) {
-      fs.rmSync(tmpProject, { recursive: true, force: true });
-    }
-    vi.restoreAllMocks();
-  });
-
-  function configFile() {
-    return path.join(tmpHome, '.config', 'xp-gate', 'xp-gate.json');
-  }
-
-  function globalHooksDir() {
-    return path.join(tmpHome, '.config', 'xp-gate', 'hooks');
-  }
-
-  /**
-   * Create the `node_modules` entries a healthy install has (#969).
-   *
-   * Derived from the shipped manifest rather than hardcoded, so adding a dependency to
-   * MODULE_RUNTIME_DEPS does not silently make every health case fail.
-   */
-  function seedModuleRuntimeDeps() {
-    const configDir = path.join(tmpHome, '.config', 'xp-gate');
-    for (const name of Object.keys(require('../init').moduleRuntimeDeps())) {
-      const dir = path.join(configDir, 'node_modules', name);
-      ensureDir(dir);
-      writeText(path.join(dir, 'package.json'), JSON.stringify({ name, version: '1.0.0' }));
-    }
-  }
-
-  function globalAdaptersDir() {
-    return path.join(tmpHome, '.config', 'xp-gate', 'adapters');
-  }
-
-  function projectHooksDir() {
-    return path.join(tmpProject, '.git', 'hooks');
-  }
-
-  function projectGithooksDir() {
-    return path.join(tmpProject, 'githooks');
-  }
-
-  function projectAdaptersDir() {
-    return path.join(tmpProject, 'githooks', 'adapters');
-  }
-
-  /**
-   * Make sure the generated adapters mirror exists under src/npm-package/.
-   *
-   * It is gitignored and produced by `scripts/sync-package-content.js` at
-   * prepack time, so a clean checkout has no source for `--fix` to restore
-   * from. Runs the real generator (not a copy) so the fixture cannot drift from
-   * what actually ships.
-   */
-  function ensureAdapterSourceGenerated() {
-    const pkgRoot = path.join(__dirname, '..', '..');
-    const mirror = path.join(pkgRoot, 'adapters');
-    if (fs.existsSync(path.join(mirror, 'typescript.sh'))) return;
-    require('node:child_process').execFileSync(
-      process.execPath,
-      [path.join(pkgRoot, 'scripts', 'sync-package-content.js')],
-      { cwd: pkgRoot, stdio: 'ignore' }
-    );
-  }
-
-  function createXpGatePreCommit(dir) {
-    ensureDir(dir);
-    writeText(path.join(dir, 'pre-commit'), '#!/bin/bash\n# OpenCode Quality Gates - Pre-Commit Hook - Test\n');
-  }
-
-  function createXpGatePrePush(dir) {
-    ensureDir(dir);
-    // Mirror the banner the shipped hook actually carries. The previous fixture used
-    // '# Pre-push Hook — 8 gates:', which no shipped hook has ever contained -- so
-    // these "healthy install" cases passed against a fixture while every real
-    // installation failed (#854). A fixture that disagrees with the product turns
-    // the test into a check on itself.
-    writeText(path.join(dir, 'pre-push'), '#!/bin/bash\n# Pre-push Hook: Gate 10 (Build Integrity) + M (Mutation)\n');
-  }
-
-  function createXpGatePostMerge(dir) {
-    ensureDir(dir);
-    writeText(path.join(dir, 'post-merge'), '#!/usr/bin/env bash\n# post-merge - XP-Gate VERSION sync hook\n');
-  }
-
-  function createXpGateAdapterCommon(dir) {
-    ensureDir(dir);
-    writeText(path.join(dir, 'adapter-common.sh'), '#!/usr/bin/env bash\n\n# Common adapter functions\ndetect_project_lang() {\n  echo "typescript"\n}\n');
-  }
-
-  function createXpGateAdapterScripts(dir) {
-    ensureDir(path.join(dir, 'adapters'));
-    writeText(path.join(dir, 'adapters', 'typescript.sh'), '#!/usr/bin/env bash\necho "ts adapter"\n');
-    writeText(path.join(dir, 'adapters', 'python.sh'), '#!/usr/bin/env bash\necho "py adapter"\n');
-    const gateScripts = require('../deploy-manifest.js').GATE_FILES.filter(g => g !== 'gate-registry.sh');
-    for (const script of gateScripts) {
-      writeText(path.join(dir, 'adapters', script), `#!/bin/bash\n# ${script}\n`);
-    }
-  }
-
-  function tuiJsonPath() {
-    return path.join(tmpHome, '.config', 'opencode', 'tui.json');
-  }
-
-  function ensureTuiRegistered() {
-    writeTuiPlugins(['@boyingliu01/opencode-plugin']);
-  }
-
-  function setupLocalInstall() {
-    createXpGatePreCommit(projectHooksDir());
-    createXpGatePrePush(projectHooksDir());
-    createXpGatePostMerge(projectHooksDir());
-    createXpGateAdapterCommon(projectGithooksDir());
-    createXpGateAdapterScripts(projectGithooksDir());
-
-    ensureDir(path.dirname(configFile()));
-    // #969: a healthy install also has its module runtime deps. Without them the new
-    // "Module runtime deps" check correctly reports drift, and every "all checks passed"
-    // case would be asserting a healthiness the fixture never provided.
-    seedModuleRuntimeDeps();
-    writeText(configFile(), JSON.stringify({
-        mode: 'local',
-        lastInit: new Date().toISOString()
-      }, null, 2));
-  }
-
-  function setupGlobalInstall() {
-    // #969: see setupLocalInstall -- a healthy global install has its module deps too.
-    seedModuleRuntimeDeps();
-    createXpGatePreCommit(globalHooksDir());
-    createXpGatePrePush(globalHooksDir());
-    createXpGatePostMerge(globalHooksDir());
-    createXpGateAdapterCommon(globalAdaptersDir());
-    // For global mode, create adapters directly in globalAdaptersDir (not in a subdirectory)
-    ensureDir(globalAdaptersDir());
-    writeText(path.join(globalAdaptersDir(), 'typescript.sh'), '#!/usr/bin/env bash\necho "ts adapter"\n');
-    writeText(path.join(globalAdaptersDir(), 'python.sh'), '#!/usr/bin/env bash\necho "py adapter"\n');
-    const gateScripts = require('../deploy-manifest.js').GATE_FILES.filter(g => g !== 'gate-registry.sh');
-    for (const script of gateScripts) {
-      writeText(path.join(globalAdaptersDir(), script), `#!/bin/bash\n# ${script}\n`);
-    }
-    createXpGatePreCommit(projectHooksDir());
-    createXpGatePrePush(projectHooksDir());
-    createXpGateAdapterCommon(projectGithooksDir());
-    createXpGateAdapterScripts(projectGithooksDir());
-
-    ensureDir(path.dirname(configFile()));
-    writeText(configFile(), JSON.stringify({
-        mode: 'global',
-        lastInit: new Date().toISOString()
-      }, null, 2));
-  }
-
-  /**
-   * Install the standard git/node exec mocks used by doctor().
-   * `hooksPath` is what `git config --global core.hooksPath` answers (an
-   * `--unset` query answers ''). With `localGet: 'error'` the local --get
-   * query fails like real git does when the repository has no entry.
-   */
-  function installExecMocks({ hooksPath, localGet = 'empty' }) {
-    const answer = (cmd) => {
-      if (cmd.includes('git config --global core.hooksPath')) {
-        return cmd.includes('--unset') ? '' : hooksPath + '\n';
-      }
-      if (cmd.includes('git config --local --get core.hooksPath')) {
-        if (localGet === 'error') {
-          const err = new Error('Command failed: git config --local --get core.hooksPath');
-          err.status = 1;
-          throw err;
-        }
-        return '';
-      }
-      if (cmd === 'git rev-parse --git-dir') return path.join(tmpProject, '.git') + '\n';
-      if (cmd === 'node --version') return 'v20.0.0\n';
-      if (cmd === 'git --version') return 'git version 2.39.0\n';
-      return '';
-    };
-    cp.execSync = answer;
-    const mockAsyncExec = (cmd, opts, callback) => {
-      if (typeof opts === 'function') { callback = opts; opts = {}; }
-      try {
-        callback(null, answer(cmd), '');
-      } catch (err) {
-        callback(err, '', '');
-      }
-    };
-    mockAsyncExec[util.promisify.custom] = (cmd, options) => {
-      return new Promise((resolve, reject) => {
-        mockAsyncExec(cmd, options, (err, stdout, stderr) => {
-          if (err) { err.stdout = stdout || ''; err.stderr = stderr || ''; reject(err); }
-          else { resolve({ stdout, stderr }); }
-        });
-      });
-    };
-    cp.exec = mockAsyncExec;
-  }
-
-  function mockExecSuccess() {
-    installExecMocks({ hooksPath: globalHooksDir(), localGet: 'error' });
-  }
-
-  /** Write the opencode TUI plugin list fixture. */
-  function writeTuiPlugins(plugins) {
-    ensureDir(path.dirname(tuiJsonPath()));
-    writeText(tuiJsonPath(), JSON.stringify({ plugin: plugins }, null, 2));
-  }
-
-  /** Standard healthy local-install fixture without the exec mock (callers add their own). */
-  function setupLocalDoctorBase({ withTui = false } = {}) {
-    setupLocalInstall();
-    if (withTui) ensureTuiRegistered();
-    seedVersionCache();
-  }
-
-  /** Standard healthy local-install fixture: local install, version cache seeded, exec mocked. */
-  function setupLocalDoctor({ withTui = false } = {}) {
-    setupLocalInstall();
-    if (withTui) ensureTuiRegistered();
-    seedVersionCache();
+  /** Mock exec success, run doctor() with `args`, and assert the exit code. */
+  async function runDoctorWithMock(args, expected) {
     mockExecSuccess();
-  }
-
-  /** Run doctor() with the given args. */
-  async function runDoctor(args) {
-    const { doctor } = require('../doctor');
-    return doctor(args);
-  }
-
-  /** Assert the captured console.log output contains `needle`. */
-  function expectLog(needle) {
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining(needle));
-  }
-
-  // doctor() calls checkUpgrade() which hits npm registry; seed cache to skip.
-  // Set XP_GATE_CACHE_DIR so check-version.js resolves to the temp dir,
-  // avoiding dependency on os.homedir() cross-platform behavior.
-  /**
-   * Serve a canned npm registry response, so no test in this file touches the
-   * network.
-   *
-   * Why this exists (#964): AC-004-01 DELETES the version cache and lets doctor
-   * query registry.npmjs.org. That fetch ends with a fire-and-forget
-   * `getVersionTime(...).then(() => writeCache(...))`, and `writeCache` resolves
-   * its destination through `process.env.XP_GATE_CACHE_DIR` AT RESOLUTION TIME.
-   * The next test sets its own cache dir and seeds it with an old remote version;
-   * the still-pending write-back then lands in THAT directory and replaces the
-   * seed with the real published version. Measured: the seeded `0.1.0` became
-   * `0.41.136`. AC-004-02 then saw "remote is newer" and printed an upgrade
-   * prompt, failing on a machine where nothing about doctor had changed -- and
-   * passing again as soon as the repo version caught up with npm. The assertion
-   * was reading the registry, not the code.
-   *
-   * With `https.get` stubbed, both cases are hermetic: the "outdated" case gets a
-   * version that is always newer, the "up to date" case a version that is always
-   * older, and neither depends on what has been published today.
-   *
-   * The fake mirrors the contract `check-version.js` actually uses:
-   * `https.get(url, { timeout }, cb)` (and the two-argument form), a response
-   * exposing `statusCode` plus `data`/`end` events, and a request exposing
-   * `on('error'|'timeout')` and `destroy()`. A fake that omitted those would make
-   * a real regression in that contract invisible.
-   *
-   * @param {string} latest version the fake registry reports as newest
-   * @param {string} [publishedAt] ISO timestamp for that version
-   */
-  function mockRegistry(latest, publishedAt = '') {
-    const https = require('node:https');
-    const { EventEmitter } = require('node:events');
-    const { Readable } = require('node:stream');
-    if (!originalHttpsGet) originalHttpsGet = https.get;
-
-    https.get = (url, options, callback) => {
-      registryCalls += 1;
-      const done = typeof options === 'function' ? options : callback;
-      const req = new EventEmitter();
-      req.destroy = () => {};
-      const res = new Readable({ read() {} });
-      res.statusCode = 200;
-      process.nextTick(() => {
-        done(res);
-        res.push(JSON.stringify({ latest, time: { [latest]: publishedAt } }));
-        res.push(null);
-      });
-      return req;
-    };
-  }
-
-  function seedVersionCache() {
-    process.env.XP_GATE_CACHE_DIR = path.join(tmpHome, '.xp-gate');
-    const cacheDir = process.env.XP_GATE_CACHE_DIR;
-    ensureDir(cacheDir);
-    writeText(path.join(cacheDir, 'version-cache.json'), JSON.stringify({ ts: Date.now(), version: '0.8.12', publishedAt: '' }));
-  }
-
-  function mockExecFail() {
-    cp.execSync = () => {
-      throw new Error('Command failed');
-    };
-    const mockAsyncExec = (cmd, opts, callback) => {
-      if (typeof opts === 'function') { callback = opts; }
-      callback(new Error('Command failed'), '', '');
-    };
-    mockAsyncExec[util.promisify.custom] = () => {
-      return Promise.reject(new Error('Command failed'));
-    };
-    cp.exec = mockAsyncExec;
+    const result = await runDoctor(args);
+    expect(result).toBe(expected);
+    return result;
   }
 
   // === AC-05: healthy diagnosis ===
@@ -506,10 +82,7 @@ describe('doctor', () => {
     setupGlobalInstall();
     ensureTuiRegistered();
     seedVersionCache();
-    mockExecSuccess();
-    const result = await runDoctor([]);
-
-    expect(result).toBe(0);
+    const result = await runDoctorWithMock([], 0);
     expectLog('All checks passed');
   });
 
@@ -521,10 +94,7 @@ describe('doctor', () => {
     // Remove hooks to simulate partial state
     removeFile(path.join(projectHooksDir(), 'pre-commit'));
     removeFile(path.join(projectHooksDir(), 'pre-push'));
-    mockExecSuccess();
-    const result = await runDoctor([]);
-
-    expect(result).toBe(1);
+    const result = await runDoctorWithMock([], 1);
     expectLog('Missing');
     expectLog('pre-commit');
   });
@@ -533,10 +103,7 @@ describe('doctor', () => {
     setupLocalInstall();
     seedVersionCache();
     removeFile(path.join(projectHooksDir(), 'post-merge'));
-    mockExecSuccess();
-    const result = await runDoctor([]);
-
-    expect(result).toBe(1);
+    const result = await runDoctorWithMock([], 1);
     expectLog('post-merge');
   });
 
@@ -563,10 +130,7 @@ describe('doctor', () => {
     seedVersionCache();
     // Remove adapters dir
     fs.rmSync(projectAdaptersDir(), { recursive: true, force: true });
-    mockExecSuccess();
-    const result = await runDoctor([]);
-
-    expect(result).toBe(1);
+    const result = await runDoctorWithMock([], 1);
     expectLog('Missing');
     expectLog('Adapters directory');
   });
@@ -598,9 +162,7 @@ describe('doctor', () => {
     // Remove hooks to create a fixable issue
     removeFile(path.join(projectHooksDir(), 'pre-commit'));
     removeFile(path.join(projectHooksDir(), 'pre-push'));
-    mockExecSuccess();
-    const result = await runDoctor(['--fix']);
-    expect(result).toBe(0);
+    const result = await runDoctorWithMock(['--fix'], 0);
     expect(fs.existsSync(path.join(projectHooksDir(), 'pre-commit'))).toBe(true);
     expect(fs.existsSync(path.join(projectHooksDir(), 'pre-push'))).toBe(true);
   });
@@ -609,10 +171,7 @@ describe('doctor', () => {
     setupLocalInstall();
     seedVersionCache();
     removeFile(path.join(projectHooksDir(), 'post-merge'));
-    mockExecSuccess();
-    const result = await runDoctor(['--fix']);
-
-    expect(result).toBe(0);
+    const result = await runDoctorWithMock(['--fix'], 0);
     expect(fs.existsSync(path.join(projectHooksDir(), 'post-merge'))).toBe(true);
   });
 
@@ -630,9 +189,7 @@ describe('doctor', () => {
     ensureAdapterSourceGenerated();
     // Remove adapters
     fs.rmSync(projectAdaptersDir(), { recursive: true, force: true });
-    mockExecSuccess();
-    const result = await runDoctor(['--fix']);
-    expect(result).toBe(0);
+    const result = await runDoctorWithMock(['--fix'], 0);
     expect(fs.existsSync(projectAdaptersDir())).toBe(true);
     expect(fs.existsSync(path.join(projectAdaptersDir(), 'typescript.sh'))).toBe(true);
   });
@@ -719,10 +276,7 @@ describe('doctor', () => {
     const cfg = JSON.parse(readText(configFile()));
     cfg.version = '0.3.1.1';
     writeText(configFile(), JSON.stringify(cfg, null, 2));
-    mockExecSuccess();
-    const result = await runDoctor([]);
-
-    expect(result).toBe(1);
+    const result = await runDoctorWithMock([], 1);
     expectLog('Version mismatch');
     expectLog('0.3.1.1');
   });
@@ -734,20 +288,14 @@ describe('doctor', () => {
     const cfg = JSON.parse(readText(configFile()));
     cfg.version = pkg.version;
     writeText(configFile(), JSON.stringify(cfg, null, 2));
-    mockExecSuccess();
-    const result = await runDoctor([]);
-
-    expect(result).toBe(0);
+    const result = await runDoctorWithMock([], 0);
     expectLog('All checks passed');
   });
 
   it('passes version check when config has no version field (legacy)', async () => {
     setupLocalDoctorBase({ withTui: true });
     // Config without version field — legacy install, should not fail
-    mockExecSuccess();
-    const result = await runDoctor([]);
-
-    expect(result).toBe(0);
+    const result = await runDoctorWithMock([], 0);
     expectLog('All checks passed');
   });
 
@@ -802,10 +350,7 @@ describe('doctor', () => {
   it('passes templateDir check when config has no templateDir field (legacy)', async () => {
     setupLocalDoctorBase({ withTui: true });
     // Config without templateDir — legacy install, should not fail
-    mockExecSuccess();
-    const result = await runDoctor([]);
-
-    expect(result).toBe(0);
+    const result = await runDoctorWithMock([], 0);
     expectLog('All checks passed');
   });
 
@@ -829,7 +374,7 @@ describe('doctor', () => {
     expect(result).toBe(0);
     // The case is only meaningful if doctor actually asked the registry; a cache
     // hit would make it assert yesterday's answer.
-    expect(registryCalls).toBeGreaterThan(0);
+    expect(h.registryCalls).toBeGreaterThan(0);
     // Doctor should output upgrade message when outdated
     const output = logSpy.mock.calls.map(c => c[0] || '').join('\n');
     expect(output).toMatch(/newer version|upgrade|v\d+\.\d+\.\d+/);
@@ -864,7 +409,7 @@ describe('doctor', () => {
     const result = await runDoctor([]);
 
     expect(result).toBe(0);
-    expect(registryCalls).toBeGreaterThan(0);
+    expect(h.registryCalls).toBeGreaterThan(0);
     const output = logSpy.mock.calls.map(c => c[0] || '').join('\n');
     // Should NOT contain upgrade-related messages
     expect(output).not.toMatch(/newer version|upgrade/i);
@@ -893,10 +438,7 @@ describe('doctor', () => {
     // Write an outdated pre-commit hook (different content)
     const oldContent = '#!/bin/bash\n# OpenCode Quality Gates - Pre-Commit Hook - OLD VERSION\n';
     writeText(path.join(globalHooksDir(), 'pre-commit'), oldContent);
-    mockExecSuccess();
-    const result = await runDoctor(['--fix']);
-
-    expect(result).toBe(0);
+    const result = await runDoctorWithMock(['--fix'], 0);
     // Should have restored from package source
     const restoredContent = readText(path.join(globalHooksDir(), 'pre-commit'));
     expect(restoredContent).not.toBe(oldContent);
@@ -1017,10 +559,7 @@ describe('doctor', () => {
   it('gate scripts: PASS when all expected gate scripts exist', async () => {
     setupLocalDoctorBase({ withTui: true });
     createGateScripts(projectAdaptersDir());
-    mockExecSuccess();
-    const result = await runDoctor([]);
-
-    expect(result).toBe(0);
+    const result = await runDoctorWithMock([], 0);
     expectLog('Gate scripts');
     expectLog('gate script(s) present');
   });
@@ -1032,10 +571,7 @@ describe('doctor', () => {
     removeTree(projectAdaptersDir());
     ensureDir(projectAdaptersDir());
     writeText(path.join(projectAdaptersDir(), 'typescript.sh'), '#!/bin/bash\n');
-    mockExecSuccess();
-    const result = await runDoctor([]);
-
-    expect(result).toBe(1);
+    const result = await runDoctorWithMock([], 1);
     expectLog('Gate scripts');
     expectLog('Missing');
   });
@@ -1047,10 +583,7 @@ describe('doctor', () => {
     removeTree(projectAdaptersDir());
     ensureDir(projectAdaptersDir());
     writeText(path.join(projectAdaptersDir(), 'typescript.sh'), '#!/bin/bash\n');
-    mockExecSuccess();
-    const result = await runDoctor(['--fix']);
-
-    expect(result).toBe(0);
+    const result = await runDoctorWithMock(['--fix'], 0);
     expect(fs.existsSync(path.join(projectAdaptersDir(), 'gate-3.sh'))).toBe(true);
     expect(fs.existsSync(path.join(projectAdaptersDir(), 'gate-4.sh'))).toBe(true);
     expect(fs.existsSync(path.join(projectAdaptersDir(), 'gate-7.sh'))).toBe(true);
@@ -1069,10 +602,7 @@ describe('doctor', () => {
     seedVersionCache();
     createGateScripts(projectAdaptersDir());
     const originalContent = readText(path.join(projectAdaptersDir(), 'gate-3.sh'));
-    mockExecSuccess();
-    const result = await runDoctor(['--fix']);
-
-    expect(result).toBe(0);
+    const result = await runDoctorWithMock(['--fix'], 0);
     const currentContent = readText(path.join(projectAdaptersDir(), 'gate-3.sh'));
     expect(currentContent).toBe(originalContent);
   });

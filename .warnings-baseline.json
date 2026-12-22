@@ -1,10 +1,1 @@
-{
-  "src/npm-package/lib/__tests__/doctor.test.js": {
-    "lastAnalyzed": "2026-11-20T14:42:46.813Z",
-    "totalWarnings": 1
-  },
-  "src/npm-package/lib/__tests__/phase-transition.test.js": {
-    "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  }
-}
+{}
