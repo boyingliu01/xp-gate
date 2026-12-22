@@ -31,16 +31,8 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
-  "scripts/__tests__/worktree-pollution-guard.test.cjs": {
-    "totalWarnings": 4,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
   "src/build-integrity/__tests__/orchestrator.test.ts": {
     "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "src/debugger/__tests__/batch-exporter.test.ts": {
-    "totalWarnings": 3,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/debugger/__tests__/sprint-state-io.test.ts": {
@@ -68,7 +60,7 @@
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/mutation/__tests__/go-mutant-runner.test.ts": {
-    "totalWarnings": 5,
+    "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/mutation/__tests__/stryker-runner.test.ts": {
@@ -157,10 +149,6 @@
   },
   "src/npm-package/lib/__tests__/sprint-status-rework.test.js": {
     "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/npm-package/lib/__tests__/ui-review.test.ts": {
-    "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/uninstall-global-residue.test.js": {

@@ -10,6 +10,24 @@ import { writeFileSync, mkdirSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
+/** Create a fixture directory, naming the path when it fails. */
+function ensureDir(dir: string): void {
+  try {
+    mkdirSync(dir, { recursive: true });
+  } catch (err) {
+    throw new Error(`cannot create directory ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+/** Write a fixture file, naming the path when it fails. */
+function writeFixture(file: string, content: string): void {
+  try {
+    writeFileSync(file, content);
+  } catch (err) {
+    throw new Error(`cannot write ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
 vi.mock('child_process', () => ({
   spawn: vi.fn(),
   spawnSync: vi.fn(),
@@ -22,7 +40,7 @@ describe('GoMutantRunner', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     tmpDir = join(tmpdir(), `xp-gate-go-test-${Date.now()}`);
-    mkdirSync(tmpDir, { recursive: true });
+    ensureDir(tmpDir);
     GoMutantRunner = (await import('../runners/go-mutant-runner')).GoMutantRunner;
   });
 
@@ -100,7 +118,7 @@ describe('GoMutantRunner', () => {
       };
       vi.mocked(spawn).mockReturnValue(mockChild as unknown as ChildProcess);
 
-      writeFileSync(join(tmpDir, '.gomutants-report.json'), JSON.stringify({
+      writeFixture(join(tmpDir, '.gomutants-report.json'), JSON.stringify({
         test_efficacy: 80,
         mutants_total: 10,
         mutants_killed: 8,
@@ -197,7 +215,7 @@ describe('GoMutantRunner', () => {
       };
       vi.mocked(spawn).mockReturnValue(mockChild as unknown as ChildProcess);
 
-      writeFileSync(join(tmpDir, '.gomutants-report.json'), JSON.stringify({
+      writeFixture(join(tmpDir, '.gomutants-report.json'), JSON.stringify({
         test_efficacy: 45,
         mutants_total: 50,
         mutants_killed: 22,
@@ -254,7 +272,7 @@ describe('GoMutantRunner', () => {
       };
       vi.mocked(spawn).mockReturnValue(mockChild as unknown as ChildProcess);
 
-      writeFileSync(join(tmpDir, '.gomutants-report.json'), JSON.stringify({
+      writeFixture(join(tmpDir, '.gomutants-report.json'), JSON.stringify({
         test_efficacy: 80,
         mutants_total: 20,
         mutants_killed: 16,

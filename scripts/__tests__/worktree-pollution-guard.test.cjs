@@ -12,6 +12,39 @@ const { execFileSync } = require('node:child_process');
 
 const guard = require('../vitest-worktree-guard.cjs');
 
+/** Run one filesystem fixture step, naming the operation when it fails. */
+function ensureDir(dir) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+  } catch (err) {
+    throw new Error(`cannot create directory ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+function writeText(file, text) {
+  try {
+    fs.writeFileSync(file, text);
+  } catch (err) {
+    throw new Error(`cannot write ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+function appendText(file, text) {
+  try {
+    fs.appendFileSync(file, text);
+  } catch (err) {
+    throw new Error(`cannot append ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+function removeTree(target) {
+  try {
+    fs.rmSync(target, { recursive: true, force: true });
+  } catch (err) {
+    throw new Error(`cannot remove tree ${target}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
 describe('worktree pollution guard (#428 symptom B)', () => {
   let repo;
 
@@ -24,8 +57,8 @@ describe('worktree pollution guard (#428 symptom B)', () => {
     git(['init', '-q']);
     git(['config', 'user.email', 'test@example.com']);
     git(['config', 'user.name', 'XP-Gate Test']);
-    fs.writeFileSync(path.join(repo, 'tracked.ts'), 'export const a = 1;\n');
-    fs.writeFileSync(path.join(repo, 'preexisting.ts'), 'export const b = 1;\n');
+    writeText(path.join(repo, 'tracked.ts'), 'export const a = 1;\n');
+    writeText(path.join(repo, 'preexisting.ts'), 'export const b = 1;\n');
     git(['add', 'tracked.ts', 'preexisting.ts']);
     git(['-c', 'core.hooksPath=', 'commit', '-qm', 'initial']);
   }
@@ -33,7 +66,7 @@ describe('worktree pollution guard (#428 symptom B)', () => {
   beforeEach(initRepo);
 
   afterEach(() => {
-    if (repo && fs.existsSync(repo)) fs.rmSync(repo, { recursive: true, force: true });
+    if (repo && fs.existsSync(repo)) removeTree(repo);
   });
 
   it('AC-428-01: parses modified, untracked and renamed porcelain lines', () => {
@@ -48,11 +81,11 @@ describe('worktree pollution guard (#428 symptom B)', () => {
   });
 
   it('AC-428-02: keeps paths that were already dirty before the run out of the report', () => {
-    fs.appendFileSync(path.join(repo, 'preexisting.ts'), 'export const c = 2;\n');
+    appendText(path.join(repo, 'preexisting.ts'), 'export const c = 2;\n');
     const baseline = guard.snapshotStatus(repo);
     // Same path dirtied further, plus a path the run introduced.
-    fs.appendFileSync(path.join(repo, 'preexisting.ts'), 'export const c2 = 3;\n');
-    fs.writeFileSync(path.join(repo, 'introduced.ts'), 'export const f = 5;\n');
+    appendText(path.join(repo, 'preexisting.ts'), 'export const c2 = 3;\n');
+    writeText(path.join(repo, 'introduced.ts'), 'export const f = 5;\n');
     expect(guard.findNewEntries(baseline, guard.snapshotStatus(repo))).toEqual([
       { status: '?', file: 'introduced.ts' },
     ]);
@@ -60,7 +93,7 @@ describe('worktree pollution guard (#428 symptom B)', () => {
 
   it('AC-428-03: reports a tracked file the run modified', () => {
     const baseline = guard.snapshotStatus(repo);
-    fs.appendFileSync(path.join(repo, 'tracked.ts'), 'export const d = 3;\n');
+    appendText(path.join(repo, 'tracked.ts'), 'export const d = 3;\n');
     expect(guard.findNewEntries(baseline, guard.snapshotStatus(repo))).toEqual([
       { status: 'M', file: 'tracked.ts' },
     ]);
@@ -68,7 +101,7 @@ describe('worktree pollution guard (#428 symptom B)', () => {
 
   it('AC-428-04: reports a file the run left behind untracked', () => {
     const baseline = guard.snapshotStatus(repo);
-    fs.writeFileSync(path.join(repo, 'leftover.json'), '{}\n');
+    writeText(path.join(repo, 'leftover.json'), '{}\n');
     expect(guard.findNewEntries(baseline, guard.snapshotStatus(repo))).toEqual([
       { status: '?', file: 'leftover.json' },
     ]);
@@ -76,7 +109,7 @@ describe('worktree pollution guard (#428 symptom B)', () => {
 
   it('AC-428-05: teardown fails and names the polluted path', async () => {
     const baseline = guard.snapshotStatus(repo);
-    fs.writeFileSync(path.join(repo, 'synced-by-test.ts'), 'export const e = 4;\n');
+    writeText(path.join(repo, 'synced-by-test.ts'), 'export const e = 4;\n');
     await expect(
       guard.runTeardown({ cwd: repo, baseline, skip: false })
     ).rejects.toThrow(/synced-by-test\.ts/);
@@ -84,14 +117,14 @@ describe('worktree pollution guard (#428 symptom B)', () => {
 
   it('AC-428-06: an explicit opt-out downgrades the failure to a warning', async () => {
     const baseline = guard.snapshotStatus(repo);
-    fs.writeFileSync(path.join(repo, 'synced-by-test.ts'), 'export const e = 4;\n');
+    writeText(path.join(repo, 'synced-by-test.ts'), 'export const e = 4;\n');
     await expect(
       guard.runTeardown({ cwd: repo, baseline, skip: true })
     ).resolves.toBeUndefined();
   });
 
   it('AC-428-07: a nested working directory is not the top level, so the guard no-ops', async () => {
-    fs.mkdirSync(path.join(repo, 'nested'), { recursive: true });
+    ensureDir(path.join(repo, 'nested'));
     const insideSubdir = guard.isWorktreeTopLevel(path.join(repo, 'nested'));
     expect(insideSubdir).toBe(false);
     expect(guard.isWorktreeTopLevel(repo)).toBe(true);

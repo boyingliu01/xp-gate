@@ -4,6 +4,39 @@ import path from 'node:path';
 import os from 'node:os';
 import { createBatchExporter } from '../batch-exporter';
 
+/** Run one filesystem fixture step, naming the operation when it fails. */
+function ensureDir(dir: string): void {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+  } catch (err) {
+    throw new Error(`cannot create directory ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+function readText(file: string): string {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch (err) {
+    throw new Error(`cannot read ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+function listDir(dir: string): string[] {
+  try {
+    return fs.readdirSync(dir);
+  } catch (err) {
+    throw new Error(`cannot list ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+function removeTree(target: string): void {
+  try {
+    fs.rmSync(target, { recursive: true, force: true });
+  } catch (err) {
+    throw new Error(`cannot remove tree ${target}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
 /**
  * @test REQ-004 异步批量上报器
  * @intent 验证批量导出、flush、shutdown、buffer 大小控制
@@ -14,11 +47,11 @@ let tmpDir: string;
 
 beforeEach(() => {
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'batch-exporter-test-'));
-  fs.mkdirSync(path.join(tmpDir, '.sprint-state'), { recursive: true });
+  ensureDir(path.join(tmpDir, '.sprint-state'));
 });
 
 afterEach(() => {
-  fs.rmSync(tmpDir, { recursive: true, force: true });
+  removeTree(tmpDir);
 });
 
 describe('createBatchExporter', () => {
@@ -84,10 +117,10 @@ describe('createBatchExporter', () => {
     await exporter.flush();
 
     const exportDir = path.join(tmpDir, '.sprint-state', 'exports');
-    const files = fs.readdirSync(exportDir).filter(f => f.endsWith('.jsonl'));
+    const files = listDir(exportDir).filter(f => f.endsWith('.jsonl'));
     expect(files.length).toBe(1);
 
-    const content = fs.readFileSync(path.join(exportDir, files[0]), 'utf8');
+    const content = readText(path.join(exportDir, files[0]));
     const lines = content.trim().split('\n');
     expect(lines).toHaveLength(5);
 
@@ -119,9 +152,9 @@ describe('createBatchExporter', () => {
     // Only 1 record should be in the export file
     const exportDir = path.join(tmpDir, '.sprint-state', 'exports');
     if (fs.existsSync(exportDir)) {
-      const files = fs.readdirSync(exportDir).filter(f => f.endsWith('.jsonl'));
+      const files = listDir(exportDir).filter(f => f.endsWith('.jsonl'));
       if (files.length > 0) {
-        const content = fs.readFileSync(path.join(exportDir, files[0]), 'utf8');
+        const content = readText(path.join(exportDir, files[0]));
         const lines = content.trim().split('\n');
         expect(lines).toHaveLength(1);
         expect(JSON.parse(lines[0]).data.name).toBe('before-shutdown');
@@ -139,8 +172,8 @@ describe('createBatchExporter', () => {
     });
 
     const exportDir = path.join(tmpDir, '.sprint-state', 'exports');
-    const files = fs.readdirSync(exportDir).filter(f => f.endsWith('.jsonl'));
-    const content = fs.readFileSync(path.join(exportDir, files[0]), 'utf8').trim();
+    const files = listDir(exportDir).filter(f => f.endsWith('.jsonl'));
+    const content = readText(path.join(exportDir, files[0])).trim();
     const parsed = JSON.parse(content);
 
     expect(parsed.type).toBe('trace');
