@@ -45,12 +45,16 @@ function loadModule() {
 
 /** A hooks directory containing xp-gate's own files plus some foreign ones. */
 function fixture(t, { owned, foreign }) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hooks-770-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  for (const name of [...owned, ...foreign]) {
-    fs.writeFileSync(path.join(dir, name), '#!/bin/sh\n');
+  try {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hooks-770-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    for (const name of [...owned, ...foreign]) {
+      fs.writeFileSync(path.join(dir, name), '#!/bin/sh\n');
+    }
+    return dir;
+  } catch (err) {
+    throw new Error(`cannot build foreign-shell fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
-  return dir;
 }
 
 test('AC-770-01: a foreign .sh file is not classified as xp-gate\'s', (t) => {

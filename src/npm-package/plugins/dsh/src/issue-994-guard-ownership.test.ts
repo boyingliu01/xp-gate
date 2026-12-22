@@ -21,8 +21,12 @@ function stateDir(): string {
 }
 
 function writeState(extra: Record<string, unknown> = {}): void {
-  mkdirSync(stateDir(), { recursive: true })
-  writeFileSync(join(stateDir(), "sprint-state.json"), JSON.stringify({ id: "sprint-x", phase: 4, status: "in_progress", ...extra }))
+  try {
+    mkdirSync(stateDir(), { recursive: true })
+    writeFileSync(join(stateDir(), "sprint-state.json"), JSON.stringify({ id: "sprint-x", phase: 4, status: "in_progress", ...extra }))
+  } catch (err) {
+    throw new Error(`cannot write sprint state in ${stateDir()}: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
+  }
 }
 
 beforeEach(() => {

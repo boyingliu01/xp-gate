@@ -71,7 +71,11 @@ afterAll(() => {
 });
 
 function writeState(data: Record<string, unknown>) {
-  fs.writeFileSync(STATE_FILE, JSON.stringify(data, null, 2));
+  try {
+    fs.writeFileSync(STATE_FILE, JSON.stringify(data, null, 2));
+  } catch (err) {
+    throw new Error(`cannot write sprint state ${STATE_FILE}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 function deleteState() {
@@ -124,7 +128,7 @@ describe('sprint-status: readSprintState', () => {
     expect(state).toBeDefined();
   });
 
-  // AC-SPRINTSTATUS-001-08: --dir parameter works  
+  // AC-SPRINTSTATUS-001-08: --dir parameter works
   test('reads from custom directory', () => {
     if (skipIfModuleMissing()) return;
     writeState(ACTIVE_STATE);

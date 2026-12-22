@@ -30,8 +30,13 @@ const path = require('node:path');
 const FAKE_SECRET = 'GITLAB_TOKEN = "' + ['glpat', 'abcdefghij', '1234567890'].join('-') + '"\n';
 
 function gitleaksAvailable() {
-  const probe = spawnSync('gitleaks', ['version'], { encoding: 'utf8' });
-  return probe.status === 0 && !probe.error;
+  try {
+    const probe = spawnSync('gitleaks', ['version'], { encoding: 'utf8' });
+    if (probe.error) throw probe.error;
+    return probe.status === 0;
+  } catch {
+    return false;
+  }
 }
 
 /** Run gitleaks with the given subcommand args over a repo holding one staged secret. */

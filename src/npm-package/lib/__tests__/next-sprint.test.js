@@ -23,6 +23,7 @@ describe('next-sprint', () => {
 
   function createState(overrides = {}) {
     const stateDir = path.join(tmpDir, '.sprint-state');
+    try {
     fs.mkdirSync(stateDir, { recursive: true });
     const state = {
       id: 'sprint-2026-06-30-01',
@@ -45,6 +46,9 @@ describe('next-sprint', () => {
     };
     fs.writeFileSync(path.join(stateDir, 'sprint-state.json'), JSON.stringify(state));
     return state;
+    } catch (err) {
+      throw new Error(`cannot write sprint-state fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
   }
 
   function mockGhCli(issues) {

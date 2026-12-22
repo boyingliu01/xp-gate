@@ -49,14 +49,19 @@ const HEADER = ['# FIXTURE MODULE', '', '**Generated:** 2000-01-01', '**Commit:*
  * AGENTS.md path, and a runner that executes the script in place.
  */
 function makeFixture({ script = REAL_SCRIPT, name = 'sync-version.cjs' } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sync-version-fixture-'));
+  let dir;
+  try {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sync-version-fixture-'));
 
-  // A COPY of the script, so its root resolves inside the fixture, not the repo.
-  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
-  fs.copyFileSync(script, path.join(dir, 'scripts', name));
+    // A COPY of the script, so its root resolves inside the fixture, not the repo.
+    fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+    fs.copyFileSync(script, path.join(dir, 'scripts', name));
 
-  fs.writeFileSync(path.join(dir, 'VERSION'), '9.9.9.9\n');
-  fs.writeFileSync(path.join(dir, 'package-lock.json'), JSON.stringify({ version: '0.0.0' }));
+    fs.writeFileSync(path.join(dir, 'VERSION'), '9.9.9.9\n');
+    fs.writeFileSync(path.join(dir, 'package-lock.json'), JSON.stringify({ version: '0.0.0' }));
+  } catch (err) {
+    throw new Error(`cannot build sync-version fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
   for (const rel of ['package.json', 'src/npm-package/package.json', 'plugins/dsh/package.json']) {
     const p = path.join(dir, rel);
     fs.mkdirSync(path.dirname(p), { recursive: true });

@@ -45,7 +45,13 @@ describe('REQ-RESOLVE-002 删除顶层死副本', () => {
 
       const found = [];
       const walk = (dir) => {
-        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        let entries;
+        try {
+          entries = fs.readdirSync(dir, { withFileTypes: true });
+        } catch (err) {
+          throw new Error(`cannot read directory ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+        }
+        for (const entry of entries) {
           // `.stryker-tmp` holds Stryker's sandbox copies of the whole tree. They
           // are byte-copies of files this test already checks at their real
           // path, so scanning them turns "is there a SECOND declaration" into
@@ -54,14 +60,17 @@ describe('REQ-RESOLVE-002 删除顶层死副本', () => {
           // behind it. Same reason `dist`/`coverage` are excluded.
           if (['node_modules', '.git', '.worktrees', 'dist', 'coverage', '.stryker-tmp'].includes(entry.name)) continue;
           const full = path.join(dir, entry.name);
-          if (entry.isDirectory()) {
-            walk(full);
-          } else if (entry.name.endsWith('.sh')) {
-            const rel = path.relative(REPO_ROOT, full);
-            if (allowed.has(rel)) continue;
-            const content = fs.readFileSync(full, 'utf8');
-            if (/^\s*HOOK_ADAPTER_DIR_TIERS=/m.test(content)) found.push(rel);
+          if (entry.isDirectory()) { walk(full); continue; }
+          if (!entry.name.endsWith('.sh')) continue;
+          const rel = path.relative(REPO_ROOT, full);
+          if (allowed.has(rel)) continue;
+          let content;
+          try {
+            content = fs.readFileSync(full, 'utf8');
+          } catch (err) {
+            throw new Error(`cannot read ${rel}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
           }
+          if (/^\s*HOOK_ADAPTER_DIR_TIERS=/m.test(content)) found.push(rel);
         }
       };
       walk(REPO_ROOT);

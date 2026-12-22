@@ -21,12 +21,16 @@ const { parseTestFiles } = await import('../test-alignment');
 
 /** One test file whose @covers carries the given range. */
 function writeTestFileWithRange(covers: string): { dir: string; file: string } {
-  const dir = mkdtempSync(join(tmpdir(), 'xpgate-range-'));
-  const file = join(dir, 'range.test.ts');
-  const header = ['/**', ' * @test REQ-670', ' * @intent fixture', ' * @covers ' + covers, ' */'];
-  const body = ["it('does a thing', () => { expect(1).toBe(1); });"];
-  writeFileSync(file, header.concat(body).join('\n'), 'utf8');
-  return { dir, file };
+  try {
+    const dir = mkdtempSync(join(tmpdir(), 'xpgate-range-'));
+    const file = join(dir, 'range.test.ts');
+    const header = ['/**', ' * @test REQ-670', ' * @intent fixture', ' * @covers ' + covers, ' */'];
+    const body = ["it('does a thing', () => { const result = compute(2); expect(result).toBe(4); });"];
+    writeFileSync(file, header.concat(body).join('\n'), 'utf8');
+    return { dir, file };
+  } catch (err) {
+    throw new Error(`cannot build range guard fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 /** Capture console.warn for the duration of `run`, so a refusal can be asserted. */

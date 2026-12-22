@@ -70,7 +70,11 @@ afterAll(() => {
 });
 
 function writeState(data) {
-  fs.writeFileSync(STATE_FILE, JSON.stringify(data, null, 2));
+  try {
+    fs.writeFileSync(STATE_FILE, JSON.stringify(data, null, 2));
+  } catch (err) {
+    throw new Error(`cannot write sprint state ${STATE_FILE}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 function deleteState() {

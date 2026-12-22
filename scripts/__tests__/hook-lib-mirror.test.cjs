@@ -17,7 +17,13 @@ describe('hook library mirror validation', () => {
   const script = path.resolve(__dirname, '../check-hook-lib-mirror.sh');
 
   function validate() {
-    return spawnSync(BASH, [script], { cwd: fixture, encoding: 'utf8' });
+    try {
+      const result = spawnSync(BASH, [script], { cwd: fixture, encoding: 'utf8' });
+      if (result.error) throw result.error;
+      return result;
+    } catch (err) {
+      throw new Error(`cannot validate hook library mirrors in ${fixture}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
   }
 
   beforeEach(() => {

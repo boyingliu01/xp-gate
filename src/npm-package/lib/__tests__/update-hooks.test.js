@@ -36,6 +36,7 @@ describe('updateHooks', () => {
 
   /** Helper: create a fake package structure under tmpPackage */
   function createPackageSource(overrides = {}) {
+   try {
     const hooksDir = path.join(tmpPackage, 'hooks');
     const hooksLibDir = path.join(hooksDir, 'lib');
     const adaptersDir = path.join(tmpPackage, 'adapters');
@@ -58,6 +59,9 @@ describe('updateHooks', () => {
       fs.mkdirSync(moduleDir, { recursive: true });
       fs.writeFileSync(path.join(moduleDir, 'index.ts'), overrides[`${module}/index.ts`] || `export const ${module} = 1;`);
     });
+   } catch (err) {
+    throw new Error(`cannot create package source fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+   }
   }
 
   /** Helper: get fresh updateHooks module */

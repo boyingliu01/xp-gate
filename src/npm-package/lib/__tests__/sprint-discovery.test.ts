@@ -87,9 +87,13 @@ const CWD_SPRINT = {
 };
 
 function writeTestJson(filePath: string, data: unknown) {
-  const dir = path.dirname(filePath);
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(filePath, JSON.stringify(data, null, 2));
+  try {
+    const dir = path.dirname(filePath);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(filePath, JSON.stringify(data, null, 2));
+  } catch (err) {
+    throw new Error(`cannot write test json ${filePath}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 beforeAll(async () => {

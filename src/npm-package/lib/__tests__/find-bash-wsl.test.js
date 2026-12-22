@@ -50,9 +50,14 @@ const itWin = process.platform === 'win32' ? test : test.skip;
  * @returns {{status: number|null, out: string}} result
  */
 function runBash(bashPath, script) {
-  const { spawnSync } = require('child_process');
-  const res = spawnSync(bashPath, ['-c', script], { encoding: 'utf8', timeout: 20000 });
-  return { status: res.status, out: String(res.stdout || '').trim() };
+  try {
+    const { spawnSync } = require('child_process');
+    const res = spawnSync(bashPath, ['-c', script], { encoding: 'utf8', timeout: 20000 });
+    if (res.error) throw res.error;
+    return { status: res.status, out: String(res.stdout || '').trim() };
+  } catch (err) {
+    throw new Error(`cannot run bash probe: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 describe('findBash platform selection', () => {
