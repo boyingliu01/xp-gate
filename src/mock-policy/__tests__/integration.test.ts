@@ -12,6 +12,42 @@ import { readFile } from 'fs/promises';
 import { scanProjectScope } from '../scope-scanner';
 import MockDecisionEngine from '../mock-decision-engine';
 import { runGateM3 } from '../gate-m3';
+
+/** Read a fixture file as UTF-8, naming the path when it fails. */
+async function readFixture(file: string): Promise<string> {
+  try {
+    return await readFile(file, 'utf-8');
+  } catch (err) {
+    throw new Error(`cannot read ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+/** Create a fixture directory, naming the path when it fails. */
+function ensureDir(dir: string): void {
+  try {
+    mkdirSync(dir, { recursive: true });
+  } catch (err) {
+    throw new Error(`cannot create directory ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+/** Write a fixture file, naming the path when it fails. */
+function writeFixture(file: string, content: string): void {
+  try {
+    writeFileSync(file, content);
+  } catch (err) {
+    throw new Error(`cannot write ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+/** Remove a fixture directory tree, naming the path when it fails. */
+function removeTree(target: string): void {
+  try {
+    rmSync(target, { recursive: true, force: true });
+  } catch (err) {
+    throw new Error(`cannot remove tree ${target}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
 import { detectTestLayer } from '../../mutation/detect-ai-test';
 import type { MockPolicyConfig } from '../types';
 
@@ -65,7 +101,7 @@ async function validateFile(
   testFile: string,
   engine: MockDecisionEngine,
 ): Promise<ImportViolation[]> {
-  const content = await readFile(testFile, 'utf-8');
+  const content = await readFixture(testFile);
   const layer = detectTestLayer(testFile);
   const violations: ImportViolation[] = [];
 
@@ -146,19 +182,16 @@ const defaultConfig: MockPolicyConfig = {
  */
 function createTempProject(projectName: string): string {
   const tmpDir = join(tmpdir(), `mock-policy-int-${projectName}-${Date.now()}`);
-  mkdirSync(tmpDir, { recursive: true });
+  ensureDir(tmpDir);
 
-  writeFileSync(
-    join(tmpDir, 'package.json'),
-    JSON.stringify({
+  writeFixture(join(tmpDir, 'package.json'), JSON.stringify({
       dependencies: { stripe: '^12.0.0', axios: '^1.0.0' },
       devDependencies: { vitest: '^1.0.0' },
-    }),
-  );
+    }));
 
-  mkdirSync(join(tmpDir, 'src', 'utils'), { recursive: true });
-  mkdirSync(join(tmpDir, 'src', 'services'), { recursive: true });
-  mkdirSync(join(tmpDir, 'src', '__tests__'), { recursive: true });
+  ensureDir(join(tmpDir, 'src', 'utils'));
+  ensureDir(join(tmpDir, 'src', 'services'));
+  ensureDir(join(tmpDir, 'src', '__tests__'));
 
   return tmpDir;
 }
@@ -284,8 +317,8 @@ describe('Full pipeline: scanProjectScope → MockDecisionEngine → validateFil
 
     // Write test file on disk
     const parentDir = dirname(testFile);
-    mkdirSync(parentDir, { recursive: true });
-    writeFileSync(testFile, testContent);
+    ensureDir(parentDir);
+    writeFixture(testFile, testContent);
 
     // Collect imports from the test file for scope scanning
     const imports = collectImports(testContent);
@@ -305,13 +338,13 @@ describe('Full pipeline: scanProjectScope → MockDecisionEngine → validateFil
 
   beforeEach(() => {
     tmpDir = createTempProject('full-pipeline');
-    mkdirSync(join(tmpDir, 'src', 'utils'), { recursive: true });
-    writeFileSync(join(tmpDir, 'src', 'utils', 'helper.ts'), 'export const greet = () => "hello";');
-    writeFileSync(join(tmpDir, 'src', 'utils', 'logger.ts'), 'export const log = (msg: string) => console.log(msg);');
+    ensureDir(join(tmpDir, 'src', 'utils'));
+    writeFixture(join(tmpDir, 'src', 'utils', 'helper.ts'), 'export const greet = () => "hello";');
+    writeFixture(join(tmpDir, 'src', 'utils', 'logger.ts'), 'export const log = (msg: string) => console.log(msg);');
   });
 
   afterEach(() => {
-    rmSync(tmpDir, { recursive: true, force: true });
+    removeTree(tmpDir);
   });
 
   /**
@@ -469,14 +502,14 @@ describe('runGateM3 — end-to-end gate runner', () => {
   beforeEach(() => {
     tmpDir = createTempProject('gate-m3');
 
-    mkdirSync(join(tmpDir, 'src', 'services'), { recursive: true });
-    mkdirSync(join(tmpDir, 'src', 'utils'), { recursive: true });
-    writeFileSync(join(tmpDir, 'src', 'services', 'user.ts'), 'export const getUser = () => ({ id: 1 });');
-    writeFileSync(join(tmpDir, 'src', 'utils', 'email.ts'), 'export const sendEmail = () => true;');
+    ensureDir(join(tmpDir, 'src', 'services'));
+    ensureDir(join(tmpDir, 'src', 'utils'));
+    writeFixture(join(tmpDir, 'src', 'services', 'user.ts'), 'export const getUser = () => ({ id: 1 });');
+    writeFixture(join(tmpDir, 'src', 'utils', 'email.ts'), 'export const sendEmail = () => true;');
   });
 
   afterEach(() => {
-    rmSync(tmpDir, { recursive: true, force: true });
+    removeTree(tmpDir);
   });
 
   it('returns skip when no test files changed', async () => {
@@ -488,7 +521,7 @@ describe('runGateM3 — end-to-end gate runner', () => {
 
   it('detects mock violations for integration test with unmocked external deps', async () => {
     const testFile = join(tmpDir, 'src/__tests__/payment.integration.test.ts');
-    writeFileSync(testFile, [
+    writeFixture(testFile, [
       "import Stripe from 'stripe';",
       '',
       "describe('payment', () => {",
@@ -515,7 +548,7 @@ describe('runGateM3 — end-to-end gate runner', () => {
 
   it('passes integration test with properly mocked external deps', async () => {
     const testFile = join(tmpDir, 'src/__tests__/user.integration.test.ts');
-    writeFileSync(testFile, [
+    writeFixture(testFile, [
       '',
       "vi.mock('axios', () => ({",
       '  default: {',
@@ -548,7 +581,7 @@ describe('runGateM3 — end-to-end gate runner', () => {
    */
   it('runGateM3 does not report an unmocked lenient unit test', async () => {
     const testFile = join(tmpDir, 'src/__tests__/unit-no-mocks.test.ts');
-    writeFileSync(testFile, [
+    writeFixture(testFile, [
       "import { getUser } from '../services/user';",
       '',
       "describe('user', () => {",
@@ -566,7 +599,7 @@ describe('runGateM3 — end-to-end gate runner', () => {
   it('handles multiple test files of mixed layers', async () => {
     // Integration test with unmocked external; uses vitest globals
     const intTest = join(tmpDir, 'src/__tests__/payment.integration.test.ts');
-    writeFileSync(intTest, [
+    writeFixture(intTest, [
       "import Stripe from 'stripe';",
       '',
       "describe('payment', () => {",
@@ -580,7 +613,7 @@ describe('runGateM3 — end-to-end gate runner', () => {
     // Unit test with mock on internal — allowed under lenient policy
     // Uses vitest globals, no explicit vitest import
     const unitTest = join(tmpDir, 'src/__tests__/helper.test.ts');
-    writeFileSync(unitTest, [
+    writeFixture(unitTest, [
       '',
       "vi.mock('../../services/user', () => ({",
       '  getUser: vi.fn().mockReturnValue({ id: 42 }),',
@@ -608,10 +641,10 @@ describe('runGateM3 — end-to-end gate runner', () => {
 
   it('respects config severity — block when severity is error', async () => {
     const errorConfig = join(tmpDir, '.mockpolicyrc');
-    writeFileSync(errorConfig, JSON.stringify({ severity: 'error' }));
+    writeFixture(errorConfig, JSON.stringify({ severity: 'error' }));
 
     const testFile = join(tmpDir, 'src/__tests__/payment.integration.test.ts');
-    writeFileSync(testFile, [
+    writeFixture(testFile, [
       "import Stripe from 'stripe';",
       '',
       "describe('payment', () => {",
@@ -648,7 +681,7 @@ describe('runGateM3 — end-to-end gate runner', () => {
       '  });',
       '});',
     ].join('\n');
-    writeFileSync(testFile, testContent);
+    writeFixture(testFile, testContent);
 
     const result = await runGateM3([testFile], tmpDir);
 

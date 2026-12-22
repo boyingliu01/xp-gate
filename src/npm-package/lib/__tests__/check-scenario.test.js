@@ -18,6 +18,7 @@ const { CHECK_MODES } = require('../check-catalog.js');
 const { GatePolicyError } = require('../gate-policy.js');
 const { CheckPlanError } = require('../check-orchestrator.js');
 const { runCheckScenario } = require('../check-scenario.js');
+const { ensureDir, writeText, removeTree } = require('./helpers/fs-fixture.js');
 
 const CATALOG = {
   tsc: { modes: CHECK_MODES },
@@ -30,7 +31,7 @@ const CATALOG = {
 
 const tempDirs = [];
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs.splice(0)) removeTree(dir);
 });
 
 function tempDir() {
@@ -147,17 +148,13 @@ describe('REQ-CHECK-SCENARIO scenario service', () => {
 
   it('AC-CHECKSCENARIO-02: loads config from repo when none is provided and uses its scenario entries', async () => {
     const repo = tempDir();
-    fs.mkdirSync(path.join(repo, '.xp-gate'), { recursive: true });
-    fs.writeFileSync(
-      path.join(repo, '.xp-gate', 'checks.json'),
-      JSON.stringify({
+    writeText(path.join(repo, '.xp-gate', 'checks.json'), JSON.stringify({
         version: 1,
         scenarios: {
           'pre-commit': [{ check: 'eslint', mode: 'incremental', gate: 'g' }],
           'pre-push': [{ check: 'tsc', mode: 'full', gate: 'g' }],
         },
-      }),
-    );
+      }));
     const calls = [];
     const runner = async (args) => {
       calls.push(`${args.check}/${args.mode}`);
@@ -206,8 +203,7 @@ describe('REQ-CHECK-SCENARIO scenario service', () => {
 
   it('AC-CHECKSCENARIO-03: loads Boy Scout baseline from repo before execution and fails on a rise', async () => {
     const repo = tempDir();
-    fs.mkdirSync(path.join(repo, '.xp-gate'), { recursive: true });
-    fs.writeFileSync(path.join(repo, '.xp-gate', 'base.json'), JSON.stringify({ 'src/a.ts': 2 }));
+    writeText(path.join(repo, '.xp-gate', 'base.json'), JSON.stringify({ 'src/a.ts': 2 }));
     const cfg = {
       version: 1,
       gates: {
@@ -246,7 +242,7 @@ describe('REQ-CHECK-SCENARIO scenario service', () => {
 
   it('AC-CHECKSCENARIO-03: missing baseline or changedFiles fails before the runner is invoked', async () => {
     const repo = tempDir();
-    fs.mkdirSync(path.join(repo, '.xp-gate'), { recursive: true });
+    ensureDir(path.join(repo, '.xp-gate'));
     const baseCfg = {
       version: 1,
       gates: {
@@ -276,7 +272,7 @@ describe('REQ-CHECK-SCENARIO scenario service', () => {
     ).rejects.toThrow(GatePolicyError);
     expect(calls).toBe(0);
 
-    fs.writeFileSync(path.join(repo, '.xp-gate', 'base.json'), JSON.stringify({ 'src/a.ts': 2 }));
+    writeText(path.join(repo, '.xp-gate', 'base.json'), JSON.stringify({ 'src/a.ts': 2 }));
     await expect(
       runCheckScenario({
         scenario: 'pre-commit',

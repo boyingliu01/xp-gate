@@ -12,6 +12,25 @@ import os from 'os';
 
 import { runGate10, main } from '../gate-10';
 
+/** Write a fixture file, naming the path when it fails. */
+async function writeFixture(file: string, content: string): Promise<void> {
+  try {
+    await fs.writeFile(file, content);
+  } catch (err) {
+    throw new Error(`cannot write ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+/** Create a fixture directory, naming the path when it fails. */
+async function makeFixtureDir(dir: string, options?: { recursive?: boolean }): Promise<void> {
+  try {
+    if (options) await fs.mkdir(dir, options);
+    else await fs.mkdir(dir);
+  } catch (err) {
+    throw new Error(`cannot create directory ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
 vi.setConfig({ testTimeout: 90000 });
 
 describe('runGate10', () => {
@@ -52,10 +71,7 @@ describe('runGate10', () => {
   });
 
   it('returns skip when no changed TS/JS files and no tsconfig', async () => {
-    await fs.writeFile(
-      path.join(tmpDir, 'package.json'),
-      JSON.stringify({ name: 'test', version: '1.0.0' })
-    );
+    await writeFixture(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'test', version: '1.0.0' }));
 
     const result = await runGate10({
       changedFiles: [],
@@ -70,18 +86,12 @@ describe('runGate10', () => {
 
   it('returns pass when all checks pass', async () => {
     // Create a minimal valid project
-    await fs.writeFile(
-      path.join(tmpDir, 'tsconfig.json'),
-      JSON.stringify({
+    await writeFixture(path.join(tmpDir, 'tsconfig.json'), JSON.stringify({
         compilerOptions: { target: 'ES2020', module: 'commonjs', strict: true, noEmit: true },
         include: ['*.ts'],
-      })
-    );
-    await fs.writeFile(path.join(tmpDir, 'valid.ts'), 'const x: number = 42;\n');
-    await fs.writeFile(
-      path.join(tmpDir, 'package.json'),
-      JSON.stringify({ name: 'test-pkg', version: '1.0.0' })
-    );
+      }));
+    await writeFixture(path.join(tmpDir, 'valid.ts'), 'const x: number = 42;\n');
+    await writeFixture(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'test-pkg', version: '1.0.0' }));
 
     const validFile = path.join(tmpDir, 'valid.ts');
     const result = await runGate10({
@@ -99,18 +109,12 @@ describe('runGate10', () => {
 
   it('returns block (exitCode 1) when tsc check fails', async () => {
     // Create a project with type errors
-    await fs.writeFile(
-      path.join(tmpDir, 'tsconfig.json'),
-      JSON.stringify({
+    await writeFixture(path.join(tmpDir, 'tsconfig.json'), JSON.stringify({
         compilerOptions: { target: 'ES2020', module: 'commonjs', strict: true, noEmit: true },
         include: ['*.ts'],
-      })
-    );
-    await fs.writeFile(path.join(tmpDir, 'bad.ts'), 'const x: number = "string";\n');
-    await fs.writeFile(
-      path.join(tmpDir, 'package.json'),
-      JSON.stringify({ name: 'test-pkg', version: '1.0.0' })
-    );
+      }));
+    await writeFixture(path.join(tmpDir, 'bad.ts'), 'const x: number = "string";\n');
+    await writeFixture(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'test-pkg', version: '1.0.0' }));
 
     const badFile = path.join(tmpDir, 'bad.ts');
     const result = await runGate10({
@@ -128,22 +132,13 @@ describe('runGate10', () => {
   it('returns block when import check fails', async () => {
     // Create a project with a broken import
     const srcDir = path.join(tmpDir, 'src');
-    await fs.mkdir(srcDir);
-    await fs.writeFile(
-      path.join(tmpDir, 'tsconfig.json'),
-      JSON.stringify({
+    await makeFixtureDir(srcDir);
+    await writeFixture(path.join(tmpDir, 'tsconfig.json'), JSON.stringify({
         compilerOptions: { target: 'ES2020', module: 'commonjs', strict: true, noEmit: true },
         include: ['src/*.ts'],
-      })
-    );
-    await fs.writeFile(
-      path.join(srcDir, 'bad-import.ts'),
-      `import { x } from './nonexistent';\n`
-    );
-    await fs.writeFile(
-      path.join(tmpDir, 'package.json'),
-      JSON.stringify({ name: 'test-pkg', version: '1.0.0' })
-    );
+      }));
+    await writeFixture(path.join(srcDir, 'bad-import.ts'), `import { x } from './nonexistent';\n`);
+    await writeFixture(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'test-pkg', version: '1.0.0' }));
 
     const badFile = path.join(srcDir, 'bad-import.ts');
     const result = await runGate10({
@@ -180,18 +175,12 @@ describe('runGate10', () => {
 
   it('runs all checks in parallel (total time < sum of individual times)', async () => {
     // This is a soft check — we just verify the result has all three check results
-    await fs.writeFile(
-      path.join(tmpDir, 'tsconfig.json'),
-      JSON.stringify({
+    await writeFixture(path.join(tmpDir, 'tsconfig.json'), JSON.stringify({
         compilerOptions: { target: 'ES2020', module: 'commonjs', strict: true, noEmit: true },
         include: ['*.ts'],
-      })
-    );
-    await fs.writeFile(path.join(tmpDir, 'valid.ts'), 'const x: number = 42;\n');
-    await fs.writeFile(
-      path.join(tmpDir, 'package.json'),
-      JSON.stringify({ name: 'test-pkg', version: '1.0.0' })
-    );
+      }));
+    await writeFixture(path.join(tmpDir, 'valid.ts'), 'const x: number = 42;\n');
+    await writeFixture(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'test-pkg', version: '1.0.0' }));
 
     const result = await runGate10({
       changedFiles: [path.join(tmpDir, 'valid.ts')],
@@ -250,8 +239,8 @@ describe('main', () => {
   it('parses comma-separated changed files', async () => {
     const file1 = path.join(tmpDir, 'a.ts');
     const file2 = path.join(tmpDir, 'b.ts');
-    await fs.writeFile(file1, 'const a = 1;\n');
-    await fs.writeFile(file2, 'const b = 2;\n');
+    await writeFixture(file1, 'const a = 1;\n');
+    await writeFixture(file2, 'const b = 2;\n');
 
     const exitCode = await main([
       '--changed-files', `${file1},${file2}`,
@@ -263,15 +252,12 @@ describe('main', () => {
 
   it('returns 1 when a check fails', async () => {
     // Create a project with type errors
-    await fs.writeFile(
-      path.join(tmpDir, 'tsconfig.json'),
-      JSON.stringify({
+    await writeFixture(path.join(tmpDir, 'tsconfig.json'), JSON.stringify({
         compilerOptions: { target: 'ES2020', module: 'commonjs', strict: true, noEmit: true },
         include: ['*.ts'],
-      })
-    );
+      }));
     const badFile = path.join(tmpDir, 'bad.ts');
-    await fs.writeFile(badFile, 'const x: number = "string";\n');
+    await writeFixture(badFile, 'const x: number = "string";\n');
 
     const exitCode = await main([
       '--changed-files', badFile,

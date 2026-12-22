@@ -5,6 +5,16 @@ import path from 'path';
 import os from 'os';
 import { runTscCheck, runPackCheck, resolveImportPath } from '../gate-10';
 
+/** Write a fixture file, naming the path when it fails. */
+async function writeFixture(file: string, content: string): Promise<void> {
+  try {
+    await fs.writeFile(file, content);
+  } catch (err) {
+    throw new Error(`cannot write ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+
 // Increase test timeout for subprocess calls (tsc, npm pack)
 vi.setConfig({ testTimeout: 30000 });
 
@@ -138,10 +148,7 @@ describe('runTscCheck', () => {
     // Create tsconfig.json in an isolated dir with no node_modules
     const isolatedDir = await fs.mkdtemp(path.join(os.tmpdir(), 'gate10-notsc-'));
     try {
-      await fs.writeFile(
-        path.join(isolatedDir, 'tsconfig.json'),
-        JSON.stringify({ compilerOptions: { strict: true } })
-      );
+      await writeFixture(path.join(isolatedDir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { strict: true } }));
 
       // Override PATH and cwd to exclude all tsc resolution paths
       const originalPath = process.env.PATH;
@@ -169,9 +176,7 @@ describe('runTscCheck', () => {
 
   it('returns pass when tsc exits 0', async () => {
     // Create a minimal valid TypeScript project
-    await fs.writeFile(
-      path.join(tmpDir, 'tsconfig.json'),
-      JSON.stringify({
+    await writeFixture(path.join(tmpDir, 'tsconfig.json'), JSON.stringify({
         compilerOptions: {
           target: 'ES2020',
           module: 'commonjs',
@@ -179,13 +184,9 @@ describe('runTscCheck', () => {
           noEmit: true,
         },
         include: ['*.ts'],
-      })
-    );
+      }));
 
-    await fs.writeFile(
-      path.join(tmpDir, 'valid.ts'),
-      'const x: number = 42;\nconsole.log(x);\n'
-    );
+    await writeFixture(path.join(tmpDir, 'valid.ts'), 'const x: number = 42;\nconsole.log(x);\n');
 
     const result = await runTscCheck(tmpDir, 60000);
     expect(result.status).toBe('pass');
@@ -194,9 +195,7 @@ describe('runTscCheck', () => {
 
   it('returns fail when tsc exits non-zero', async () => {
     // Create a TypeScript project with type errors
-    await fs.writeFile(
-      path.join(tmpDir, 'tsconfig.json'),
-      JSON.stringify({
+    await writeFixture(path.join(tmpDir, 'tsconfig.json'), JSON.stringify({
         compilerOptions: {
           target: 'ES2020',
           module: 'commonjs',
@@ -204,13 +203,9 @@ describe('runTscCheck', () => {
           noEmit: true,
         },
         include: ['*.ts'],
-      })
-    );
+      }));
 
-    await fs.writeFile(
-      path.join(tmpDir, 'invalid.ts'),
-      'const x: number = "string";\n'
-    );
+    await writeFixture(path.join(tmpDir, 'invalid.ts'), 'const x: number = "string";\n');
 
     const result = await runTscCheck(tmpDir, 60000);
     expect(result.status).toBe('fail');
@@ -220,9 +215,7 @@ describe('runTscCheck', () => {
 
   it('returns skip when tsc times out', async () => {
     // Create a large TypeScript project that will timeout
-    await fs.writeFile(
-      path.join(tmpDir, 'tsconfig.json'),
-      JSON.stringify({
+    await writeFixture(path.join(tmpDir, 'tsconfig.json'), JSON.stringify({
         compilerOptions: {
           target: 'ES2020',
           module: 'commonjs',
@@ -230,8 +223,7 @@ describe('runTscCheck', () => {
           noEmit: true,
         },
         include: ['*.ts'],
-      })
-    );
+      }));
 
     // Create many files to slow down tsc
     for (let i = 0; i < 100; i++) {
@@ -240,7 +232,7 @@ describe('runTscCheck', () => {
         export function fn${i}(): number { return ${i}; }
         export interface Interface${i} { prop: number; }
       `;
-      await fs.writeFile(path.join(tmpDir, `file${i}.ts`), content);
+      await writeFixture(path.join(tmpDir, `file${i}.ts`), content);
     }
 
     // Very short timeout to force timeout (or tsc unavailable on slow platforms)
@@ -281,10 +273,7 @@ describe('runPackCheck', () => {
   });
 
   it('returns skip when package.json has no files field', async () => {
-    await fs.writeFile(
-      path.join(tmpDir, 'package.json'),
-      JSON.stringify({ name: 'test-pkg', version: '1.0.0' })
-    );
+    await writeFixture(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'test-pkg', version: '1.0.0' }));
 
     const result = await runPackCheck(tmpDir, 30000);
     expect(result.status).toBe('skip');
@@ -293,15 +282,12 @@ describe('runPackCheck', () => {
   });
 
   it('returns pass when npm pack produces non-empty file list', async () => {
-    await fs.writeFile(
-      path.join(tmpDir, 'package.json'),
-      JSON.stringify({
+    await writeFixture(path.join(tmpDir, 'package.json'), JSON.stringify({
         name: 'test-pkg',
         version: '1.0.0',
         files: ['index.js'],
-      })
-    );
-    await fs.writeFile(path.join(tmpDir, 'index.js'), 'module.exports = {};\n');
+      }));
+    await writeFixture(path.join(tmpDir, 'index.js'), 'module.exports = {};\n');
 
     const result = await runPackCheck(tmpDir, 60000);
     expect(result.status).toBe('pass');
@@ -310,16 +296,13 @@ describe('runPackCheck', () => {
   });
 
   it('returns fail when npm pack exits non-zero', async () => {
-    await fs.writeFile(
-      path.join(tmpDir, 'package.json'),
-      JSON.stringify({
+    await writeFixture(path.join(tmpDir, 'package.json'), JSON.stringify({
         name: 'test-pkg',
         version: '1.0.0',
         files: ['index.js'],
         scripts: { prepack: 'exit 1' },
-      })
-    );
-    await fs.writeFile(path.join(tmpDir, 'index.js'), 'module.exports = {};\n');
+      }));
+    await writeFixture(path.join(tmpDir, 'index.js'), 'module.exports = {};\n');
 
     const result = await runPackCheck(tmpDir, 60000);
     expect(result.status).toBe('fail');
@@ -327,15 +310,12 @@ describe('runPackCheck', () => {
   });
 
   it('returns skip when npm pack times out', async () => {
-    await fs.writeFile(
-      path.join(tmpDir, 'package.json'),
-      JSON.stringify({
+    await writeFixture(path.join(tmpDir, 'package.json'), JSON.stringify({
         name: 'test-pkg',
         version: '1.0.0',
         files: ['index.js'],
-      })
-    );
-    await fs.writeFile(path.join(tmpDir, 'index.js'), 'module.exports = {};\n');
+      }));
+    await writeFixture(path.join(tmpDir, 'index.js'), 'module.exports = {};\n');
 
     const result = await runPackCheck(tmpDir, 1);
     expect(result.status).toBe('skip');

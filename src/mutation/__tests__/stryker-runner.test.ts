@@ -11,6 +11,24 @@ import { writeFileSync, mkdirSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
+/** Create a fixture directory, naming the path when it fails. */
+function ensureDir(dir: string): void {
+  try {
+    mkdirSync(dir, { recursive: true });
+  } catch (err) {
+    throw new Error(`cannot create directory ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
+/** Write a fixture file, naming the path when it fails. */
+function writeFixture(file: string, content: string): void {
+  try {
+    writeFileSync(file, content);
+  } catch (err) {
+    throw new Error(`cannot write ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
+}
+
 vi.mock('child_process', () => ({
   spawn: vi.fn(),
   spawnSync: vi.fn(),
@@ -64,9 +82,9 @@ function writeStrykerFixtures(
   dir: string,
   report: { score: number; mutants: number; killed: number; survived: number } | null,
 ): void {
-  writeFileSync(join(dir, 'stryker.prepush.conf.json'), '{}');
+  writeFixture(join(dir, 'stryker.prepush.conf.json'), '{}');
   if (!report) return;
-  writeFileSync(join(dir, '.stryker-report.json'), JSON.stringify({
+  writeFixture(join(dir, '.stryker-report.json'), JSON.stringify({
     mutationScore: report.score,
     nrOfMutants: report.mutants,
     nrOfKilledMutants: report.killed,
@@ -81,7 +99,7 @@ describe('StrykerRunner', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     tmpDir = join(tmpdir(), `xp-gate-stryker-test-${Date.now()}`);
-    mkdirSync(tmpDir, { recursive: true });
+    ensureDir(tmpDir);
     StrykerRunner = (await import('../runners/stryker-runner')).StrykerRunner;
   });
 
@@ -288,7 +306,7 @@ describe('StrykerRunner', () => {
       };
       vi.mocked(spawn).mockReturnValue(mockChild as unknown as ChildProcess);
 
-      writeFileSync(join(tmpDir, '.stryker-report.json'), JSON.stringify({
+      writeFixture(join(tmpDir, '.stryker-report.json'), JSON.stringify({
         mutationScore: 40,
         nrOfMutants: 50,
         nrOfKilledMutants: 20,
@@ -339,7 +357,7 @@ describe('StrykerRunner', () => {
       const { child: mockChild, fireClose } = makeChildDouble();
       vi.mocked(spawn).mockReturnValue(mockChild);
 
-      writeFileSync(join(tmpDir, '.stryker-report.json'), JSON.stringify({
+      writeFixture(join(tmpDir, '.stryker-report.json'), JSON.stringify({
         mutationScore: 88.5,
         nrOfMutants: 100,
         nrOfKilledMutants: 88,
@@ -368,7 +386,7 @@ describe('StrykerRunner', () => {
       const { child: mockChild, fireClose } = makeChildDouble();
       vi.mocked(spawn).mockReturnValue(mockChild);
 
-      writeFileSync(join(tmpDir, '.stryker-report.json'), 'not valid json {{{');
+      writeFixture(join(tmpDir, '.stryker-report.json'), 'not valid json {{{');
 
       const runner = new StrykerRunner();
       const promise = runner.run({
@@ -388,7 +406,7 @@ describe('StrykerRunner', () => {
       const { child: mockChild, fireClose } = makeChildDouble();
       vi.mocked(spawn).mockReturnValue(mockChild);
 
-      writeFileSync(join(tmpDir, '.stryker-report.json'), JSON.stringify({
+      writeFixture(join(tmpDir, '.stryker-report.json'), JSON.stringify({
         someOtherField: 'value',
       }));
 
@@ -416,7 +434,7 @@ describe('StrykerRunner', () => {
       const { child: mockChild, fireClose } = makeChildDouble();
       vi.mocked(spawn).mockReturnValue(mockChild);
 
-      writeFileSync(join(tmpDir, '.stryker-report.json'), JSON.stringify({
+      writeFixture(join(tmpDir, '.stryker-report.json'), JSON.stringify({
         mutationScore: 70,
         nrOfMutants: 30,
         nrOfKilledMutants: 21,
@@ -492,7 +510,7 @@ describe('StrykerRunner', () => {
       const { child: mockChild, fireClose } = makeChildDouble();
       vi.mocked(spawn).mockReturnValue(mockChild);
       try {
-        writeFileSync(join(tmpDir, '.stryker-report.json'), JSON.stringify(report));
+        writeFixture(join(tmpDir, '.stryker-report.json'), JSON.stringify(report));
       } catch (err) {
         throw new Error(`fixture failed: ${err instanceof Error ? err.message : String(err)}`);
       }
@@ -569,7 +587,7 @@ describe('StrykerRunner', () => {
       const { child: mockChild, fireClose } = makeChildDouble()
       vi.mocked(spawn).mockReturnValue(mockChild)
       const files = ['src/a.ts', 'src/b.tsx', 'src/c.ts']
-      writeFileSync(join(tmpDir, '.stryker-report.json'), JSON.stringify(reportCovering(files)))
+      writeFixture(join(tmpDir, '.stryker-report.json'), JSON.stringify(reportCovering(files)))
 
       const runner = new StrykerRunner()
       const promise = runner.run({ files, timeoutMs: 60000, cwd: tmpDir })
@@ -588,8 +606,8 @@ describe('StrykerRunner', () => {
       // is the last positional argument.
       const { child: mockChild, fireClose } = makeChildDouble()
       vi.mocked(spawn).mockReturnValue(mockChild)
-      writeFileSync(join(tmpDir, 'stryker.prepush.conf.json'), '{}')
-      writeFileSync(join(tmpDir, '.stryker-report.json'), JSON.stringify(reportCovering(['src/a.ts'])))
+      writeFixture(join(tmpDir, 'stryker.prepush.conf.json'), '{}')
+      writeFixture(join(tmpDir, '.stryker-report.json'), JSON.stringify(reportCovering(['src/a.ts'])))
 
       const runner = new StrykerRunner()
       const promise = runner.run({ files: ['src/a.ts'], timeoutMs: 60000, cwd: tmpDir })
@@ -608,9 +626,9 @@ describe('StrykerRunner', () => {
       const { child: mockChild, fireClose } = makeChildDouble();
       vi.mocked(spawn).mockReturnValue(mockChild);
       try {
-        writeFileSync(join(tmpDir, 'stryker.prepush.conf.json'), '{}');
+        writeFixture(join(tmpDir, 'stryker.prepush.conf.json'), '{}');
         // Stryker 9 per-file shape: two files with different kill/survive counts.
-        writeFileSync(join(tmpDir, '.stryker-report.json'), JSON.stringify({
+        writeFixture(join(tmpDir, '.stryker-report.json'), JSON.stringify({
           schemaVersion: '1.0',
           files: {
             'src/a.ts': { language: 'typescript', source: '', mutants: [

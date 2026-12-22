@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { handleSprintAudit } from '../sprint-audit.js';
+const { readText, writeText, removeTree } = require('./helpers/fs-fixture.js');
 
 describe('sprint-audit', () => {
   let tmpDir;
@@ -25,14 +26,13 @@ describe('sprint-audit', () => {
   });
 
   afterEach(() => {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    removeTree(tmpDir);
   });
 
   function writeState(state) {
     try {
       const stateDir = path.join(tmpDir, '.sprint-state');
-      fs.mkdirSync(stateDir, { recursive: true });
-      fs.writeFileSync(path.join(stateDir, 'sprint-state.json'), JSON.stringify(state));
+      writeText(path.join(stateDir, 'sprint-state.json'), JSON.stringify(state));
     } catch (err) {
       throw new Error(`cannot write sprint state in ${tmpDir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
     }
@@ -191,15 +191,14 @@ describe('sprint-audit', () => {
 
       const reportPath = path.join(tmpDir, '.sprint-state', 'audit-report.json');
       expect(fs.existsSync(reportPath)).toBe(true);
-      const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+      const report = JSON.parse(readText(reportPath));
       expect(report.verdict).toBe('PASS');
       expect(report.sprint_id).toBe('sprint-test-audit');
     });
 
     it('handles corrupted sprint-state.json gracefully', async () => {
       const stateDir = path.join(tmpDir, '.sprint-state');
-      fs.mkdirSync(stateDir, { recursive: true });
-      fs.writeFileSync(path.join(stateDir, 'sprint-state.json'), 'not-valid-json');
+      writeText(path.join(stateDir, 'sprint-state.json'), 'not-valid-json');
 
       const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       const code = await handleSprintAudit(['--dir', tmpDir]);

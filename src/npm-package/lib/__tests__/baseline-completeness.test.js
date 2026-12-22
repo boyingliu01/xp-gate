@@ -29,6 +29,7 @@ const os = require('os');
 const { execFileSync } = require('child_process');
 
 const { createBaseline } = require('../baseline.js');
+const { ensureDir, readText, appendText, writeText, removeTree } = require('./helpers/fs-fixture.js');
 
 describe('baseline completeness — a language must not vanish silently', () => {
   let tmpDir;
@@ -55,12 +56,12 @@ describe('baseline completeness — a language must not vanish silently', () => 
         const cmdPath = path.join(binDir, `${name}.cmd`);
         // A .cmd shim that hands the script to node, mirroring npm's own launcher.
         const jsPath = path.join(binDir, `${name}-stub.js`);
-        fs.writeFileSync(jsPath, js);
-        fs.writeFileSync(cmdPath, `@node "%~dp0${name}-stub.js" %*\r\n`);
+        writeText(jsPath, js);
+        writeText(cmdPath, `@node "%~dp0${name}-stub.js" %*\r\n`);
         return;
       }
       const stub = path.join(binDir, name);
-      fs.writeFileSync(stub, js);
+      writeText(stub, js);
       fs.chmodSync(stub, 0o755);
     } catch (err) {
       throw new Error(`cannot write the lint stub ${name}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
@@ -87,7 +88,7 @@ describe('baseline completeness — a language must not vanish silently', () => 
 
   afterEach(() => {
     process.cwd = originalCwd;
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    removeTree(tmpDir);
   });
 
   it('AC-BASELINE-01: many files do not become one over-long argv', async () => {
@@ -95,22 +96,19 @@ describe('baseline completeness — a language must not vanish silently', () => 
     // platform limit. If the implementation still builds one argv, this is
     // exactly the case that failed in the real repo.
     const srcDir = path.join(tmpDir, 'src');
-    fs.mkdirSync(srcDir, { recursive: true });
+    ensureDir(srcDir);
     const names = [];
     for (let i = 0; i < 400; i++) {
       const name = `src/file-with-a-long-descriptive-name-${String(i).padStart(4, '0')}.ts`;
-      fs.writeFileSync(path.join(tmpDir, name), 'export const x = 1;\n');
+      writeText(path.join(tmpDir, name), 'export const x = 1;\n');
       names.push(name);
     }
-    fs.writeFileSync(path.join(tmpDir, 'eslint.config.js'), 'module.exports = [];\n');
-    fs.writeFileSync(
-      path.join(tmpDir, 'package.json'),
-      JSON.stringify({ name: 'x', version: '1.0.0' })
-    );
+    writeText(path.join(tmpDir, 'eslint.config.js'), 'module.exports = [];\n');
+    writeText(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'x', version: '1.0.0' }));
     // A stand-in linter: it records the argv it received, then answers with a
     // JSON array. The real one is not needed to test how the command is built.
     const binDir = path.join(tmpDir, 'node_modules', '.bin');
-    fs.mkdirSync(binDir, { recursive: true });
+    ensureDir(binDir);
     writeLintStub(
       binDir,
       'eslint',
@@ -131,7 +129,7 @@ describe('baseline completeness — a language must not vanish silently', () => 
     }
 
     const invocations = fs.existsSync(logPath)
-      ? fs.readFileSync(logPath, 'utf8').trim().split('\n').filter(Boolean).map(Number)
+      ? readText(logPath).trim().split('\n').filter(Boolean).map(Number)
       : [];
     // The stub MUST have run. A test that only checks "no invocation was too
     // large" passes vacuously when nothing ran at all -- and nothing running is
@@ -149,15 +147,11 @@ describe('baseline completeness — a language must not vanish silently', () => 
   it('AC-BASELINE-02: an evaluation failure is not recorded as an empty result', async () => {
     // The linter exists but errors out. The baseline must not quietly claim the
     // language is clean — that is "did not evaluate" written as "found nothing".
-    fs.mkdirSync(path.join(tmpDir, 'src'), { recursive: true });
-    fs.writeFileSync(path.join(tmpDir, 'src', 'a.ts'), 'export const x = 1;\n');
-    fs.writeFileSync(path.join(tmpDir, 'eslint.config.js'), 'module.exports = [];\n');
-    fs.writeFileSync(
-      path.join(tmpDir, 'package.json'),
-      JSON.stringify({ name: 'x', version: '1.0.0' })
-    );
+    writeText(path.join(tmpDir, 'src', 'a.ts'), 'export const x = 1;\n');
+    writeText(path.join(tmpDir, 'eslint.config.js'), 'module.exports = [];\n');
+    writeText(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'x', version: '1.0.0' }));
     const binDir = path.join(tmpDir, 'node_modules', '.bin');
-    fs.mkdirSync(binDir, { recursive: true });
+    ensureDir(binDir);
     writeLintStub(binDir, 'eslint', 'process.stderr.write("boom");process.exit(2);');
 
     const warnings = [];
@@ -184,15 +178,11 @@ describe('baseline completeness — a language must not vanish silently', () => 
     // Written when a tool's result could not be matched back to a file. It made
     // `Object.keys(baseline).length` disagree with the number of real files, so
     // "71 files tracked" was reported for 70.
-    fs.mkdirSync(path.join(tmpDir, 'src'), { recursive: true });
-    fs.writeFileSync(path.join(tmpDir, 'src', 'a.ts'), 'export const x = 1;\n');
-    fs.writeFileSync(path.join(tmpDir, 'eslint.config.js'), 'module.exports = [];\n');
-    fs.writeFileSync(
-      path.join(tmpDir, 'package.json'),
-      JSON.stringify({ name: 'x', version: '1.0.0' })
-    );
+    writeText(path.join(tmpDir, 'src', 'a.ts'), 'export const x = 1;\n');
+    writeText(path.join(tmpDir, 'eslint.config.js'), 'module.exports = [];\n');
+    writeText(path.join(tmpDir, 'package.json'), JSON.stringify({ name: 'x', version: '1.0.0' }));
     const binDir = path.join(tmpDir, 'node_modules', '.bin');
-    fs.mkdirSync(binDir, { recursive: true });
+    ensureDir(binDir);
     // A result whose path matches NO discovered file -- the exact input that
     // produced the bogus key.
     const ranMarker = path.join(tmpDir, 'ran.marker');
@@ -227,12 +217,12 @@ describe('local binary resolution — the launcher must be executable', () => {
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'baseline-bin-'));
     process.cwd = () => tmpDir;
-    fs.mkdirSync(path.join(tmpDir, 'node_modules', '.bin'), { recursive: true });
+    ensureDir(path.join(tmpDir, 'node_modules', '.bin'));
   });
 
   afterEach(() => {
     process.cwd = originalCwd;
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    removeTree(tmpDir);
   });
 
   it('AC-BASELINE-04: returns an absolute path to the platform launcher', async () => {
@@ -241,7 +231,7 @@ describe('local binary resolution — the launcher must be executable', () => {
     const expected = process.platform === 'win32'
       ? path.join(binDir, 'eslint.cmd')
       : path.join(binDir, 'eslint');
-    fs.writeFileSync(expected, process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\n');
+    writeText(expected, process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\n');
 
     const resolved = resolveLocalBin('eslint');
     expect(resolved).toBe(expected);
@@ -252,7 +242,7 @@ describe('local binary resolution — the launcher must be executable', () => {
     const { resolveLocalBin } = require('../baseline.js');
     const binDir = path.join(tmpDir, 'node_modules', '.bin');
     const name = process.platform === 'win32' ? 'eslint.cmd' : 'eslint';
-    fs.writeFileSync(path.join(binDir, name), 'x');
+    writeText(path.join(binDir, name), 'x');
 
     const resolved = resolveLocalBin('eslint');
     // The old code returned the literal relative string "node_modules/.bin/eslint",

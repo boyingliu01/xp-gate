@@ -19,6 +19,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const { handleReworkCheck } = require('../sprint-status.js');
+const { ensureDir, readText, writeText, removeTree } = require('./helpers/fs-fixture.js');
 
 let tmpDir;
 
@@ -51,9 +52,9 @@ function writeState(over = {}) {
       ...over,
     };
     const dir = path.join(tmpDir, '.sprint-state');
-    fs.mkdirSync(dir, { recursive: true });
+    ensureDir(dir);
     const file = path.join(dir, 'sprint-state.json');
-    fs.writeFileSync(file, JSON.stringify(state, null, 2));
+    writeText(file, JSON.stringify(state, null, 2));
     return { file, state };
   } catch (err) {
     throw new Error(`cannot write sprint state in ${tmpDir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
@@ -76,7 +77,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  fs.rmSync(tmpDir, { recursive: true, force: true });
+  removeTree(tmpDir);
 });
 
 describe('handleReworkCheck', () => {
@@ -107,7 +108,7 @@ describe('handleReworkCheck', () => {
     expect(code).toBe(0);
     expect(out).toMatch(/\d+\.\d%/);
 
-    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const saved = JSON.parse(readText(file));
     expect(saved.metrics.total_sprint_commits).toBeGreaterThan(0);
     expect(saved.metrics.rework_rate).toBeGreaterThan(0);
     // The denominator is persisted next to the rate so the next run can check
@@ -134,8 +135,7 @@ describe('handleReworkCheck', () => {
 
   it('ignores a malformed state file instead of throwing', async () => {
     const dir = path.join(tmpDir, '.sprint-state');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'sprint-state.json'), '{not json');
+    writeText(path.join(dir, 'sprint-state.json'), '{not json');
     const { code, out } = await capture(() => handleReworkCheck(tmpDir, 30));
     expect(code).toBe(0);
     expect(out).toContain('No closed sprints');

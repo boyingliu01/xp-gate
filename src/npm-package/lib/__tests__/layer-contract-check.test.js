@@ -4,6 +4,7 @@
  *         severity=warning does not block, baseline ratchet blocks only NEW violations.
  * @covers AC-690-04, AC-690-05, AC-690-06
  */
+const { writeText } = require('./helpers/fs-fixture.js');
 let subject;
 beforeEach(() => {
   vi.resetModules();
@@ -100,7 +101,7 @@ languages: [python]
   function fixture() {
     try {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-check-'));
-      fs.writeFileSync(path.join(dir, '.layer-contract.yaml'), CONTRACT_YAML);
+      writeText(path.join(dir, '.layer-contract.yaml'), CONTRACT_YAML);
       return dir;
     } catch (err) {
       throw new Error(`cannot build the layer contract fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
@@ -137,7 +138,7 @@ languages: [python]
     const dir = fixture();
     const v = { from: 'src/domain/b.ts', line: 9, name: 'no-domain-to-app', severity: 'error', tool: 'lint-imports' };
     const normalized = subject.normalizeViolations('lint-imports', [v]);
-    fs.writeFileSync(path.join(dir, '.layer-contract-baseline.json'), JSON.stringify({ violations: normalized.map(violationKey) }));
+    writeText(path.join(dir, '.layer-contract-baseline.json'), JSON.stringify({ violations: normalized.map(violationKey) }));
     const deps = { checkDrift: () => false, probe: () => true, runTool: () => [v] };
     const code = await archCheck([dir], deps);
     expect(code).toBe(0);
@@ -196,8 +197,8 @@ describe('layer-contract check fixes (#690 review round)', () => {
   it('AC-690-06: check fails when generated configs are stale vs contract', async () => {
     const { archCheck } = require('../arch.js');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-stale-'));
-    fs.writeFileSync(path.join(dir, '.layer-contract.yaml'), `version: 1\npython_root_package: myproject\nlayers:\n  app: [src/app/**]\n  domain: [src/domain/**]\nallowed_dependencies:\n  - [app, domain]\nseverity: error\nlanguages: [python]\n`);
-    fs.writeFileSync(path.join(dir, '.importlinter'), 'stale manually edited config\n');
+    writeText(path.join(dir, '.layer-contract.yaml'), `version: 1\npython_root_package: myproject\nlayers:\n  app: [src/app/**]\n  domain: [src/domain/**]\nallowed_dependencies:\n  - [app, domain]\nseverity: error\nlanguages: [python]\n`);
+    writeText(path.join(dir, '.importlinter'), 'stale manually edited config\n');
     const logs = [];
     const orig = console.error;
     console.error = (...a) => logs.push(a.join(' '));
@@ -244,7 +245,7 @@ describe('layer-contract check round-2 guards', () => {
   it('refuses --write-baseline when a tool is skipped', async () => {
     const { archCheck } = require('../arch.js');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-wb-'));
-    fs.writeFileSync(path.join(dir, '.layer-contract.yaml'), CONTRACT);
+    writeText(path.join(dir, '.layer-contract.yaml'), CONTRACT);
     const deps = { checkDrift: () => false, probe: () => false, runTool: () => [] };
     const logs = [];
     const orig = console.error;
@@ -273,7 +274,7 @@ describe('layer-contract check round-3 guards', () => {
   it('production runTool path (injected spawnSync) parses clean output and exits 0', async () => {
     const { archCheck } = require('../arch.js');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-spawn-'));
-    fs.writeFileSync(path.join(dir, '.layer-contract.yaml'), CONTRACT);
+    writeText(path.join(dir, '.layer-contract.yaml'), CONTRACT);
     const spawnSync = () => ({ stdout: 'Contracts: 0 broken', status: 0, error: null });
     const code = await archCheck([dir], { checkDrift: () => false, probe: () => true, spawnSync });
     expect(code).toBe(0);
@@ -282,7 +283,7 @@ describe('layer-contract check round-3 guards', () => {
   it('production runTool path parses tool violations even on nonzero exit', async () => {
     const { archCheck } = require('../arch.js');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-spawn2-'));
-    fs.writeFileSync(path.join(dir, '.layer-contract.yaml'), CONTRACT);
+    writeText(path.join(dir, '.layer-contract.yaml'), CONTRACT);
     const spawnSync = () => ({ stdout: '  src/app/x.py:5: forbidden import\n', status: 1, error: null });
     const code = await archCheck([dir], { checkDrift: () => false, probe: () => true, spawnSync });
     expect(code).toBe(1); // error violation blocks
