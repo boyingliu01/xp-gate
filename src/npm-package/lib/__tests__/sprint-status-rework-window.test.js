@@ -43,17 +43,21 @@ function commit(subject, minutesAgo) {
 
 /** Write a sprint-state.json carrying the fields the check reads. */
 function writeState(over = {}) {
-  const state = {
-    id: 'sprint-test-01',
-    started_at: new Date(Date.now() - 120 * 60000).toISOString(),
-    metrics: { completed_at: new Date(Date.now() - 10 * 60000).toISOString() },
-    ...over,
-  };
-  const dir = path.join(tmpDir, '.sprint-state');
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, 'sprint-state.json');
-  fs.writeFileSync(file, JSON.stringify(state, null, 2));
-  return { file, state };
+  try {
+    const state = {
+      id: 'sprint-test-01',
+      started_at: new Date(Date.now() - 120 * 60000).toISOString(),
+      metrics: { completed_at: new Date(Date.now() - 10 * 60000).toISOString() },
+      ...over,
+    };
+    const dir = path.join(tmpDir, '.sprint-state');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, 'sprint-state.json');
+    fs.writeFileSync(file, JSON.stringify(state, null, 2));
+    return { file, state };
+  } catch (err) {
+    throw new Error(`cannot write sprint state in ${tmpDir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 function capture(run) {

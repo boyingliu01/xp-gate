@@ -22,10 +22,14 @@ import { getAllRules } from '../index';
 
 /** A directory named `*.ts`: resolves a TS adapter, then cannot be read. */
 function unreadableTsPath(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-analyze-'));
-  const asDir = path.join(dir, 'broken.ts');
-  fs.mkdirSync(asDir);
-  return asDir;
+  try {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-analyze-'));
+    const asDir = path.join(dir, 'broken.ts');
+    fs.mkdirSync(asDir);
+    return asDir;
+  } catch (err) {
+    throw new Error(`cannot build the unreadable .ts fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 describe('AC-623-04: an unreadable file is recorded, not swallowed', () => {
@@ -58,9 +62,14 @@ describe('AC-623-04: an unreadable file is recorded, not swallowed', () => {
 
 describe('AC-623-05: a healthy run records no errors', () => {
   it('leaves errors empty when every file reads', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-analyze-ok-'));
-    const good = path.join(dir, 'good.ts');
-    fs.writeFileSync(good, 'export const value = 1;\n', 'utf8');
+    let good: string;
+    try {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-analyze-ok-'));
+      good = path.join(dir, 'good.ts');
+      fs.writeFileSync(good, 'export const value = 1;\n', 'utf8');
+    } catch (err) {
+      throw new Error(`cannot write the readable .ts fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
 
     const result = await analyze([good], getAllRules(), getAdapterForFile);
 

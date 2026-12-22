@@ -87,12 +87,8 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
-  "src/npm-package/lib/__tests__/arch.test.js": {
-    "totalWarnings": 5,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
   "src/npm-package/lib/__tests__/baseline-completeness.test.js": {
-    "totalWarnings": 6,
+    "totalWarnings": 4,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/npm-package/lib/__tests__/check-tools-list.test.js": {
@@ -101,14 +97,6 @@
   },
   "src/npm-package/lib/__tests__/check-version.test.js": {
     "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "src/npm-package/lib/__tests__/crap.test.js": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.662Z"
-  },
-  "src/npm-package/lib/__tests__/delphi-channel-uninstall.test.js": {
-    "totalWarnings": 3,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/npm-package/lib/__tests__/delphi-setup.test.js": {
@@ -136,7 +124,7 @@
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/npm-package/lib/__tests__/doctor-opencode-plugin-version.test.js": {
-    "totalWarnings": 2,
+    "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.662Z"
   },
   "src/npm-package/lib/__tests__/doctor-spawn-capability.test.js": {
@@ -192,7 +180,7 @@
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/sprint-audit.test.js": {
-    "totalWarnings": 4,
+    "totalWarnings": 3,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/sprint-init.test.js": {
@@ -200,7 +188,7 @@
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/sprint-status-rework-window.test.js": {
-    "totalWarnings": 3,
+    "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/npm-package/lib/__tests__/sprint-status-rework.test.js": {
@@ -247,16 +235,8 @@
     "totalWarnings": 1,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
-  "src/npm-package/scripts/__tests__/check-mattpocock-license.test.js": {
-    "totalWarnings": 2,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
   "src/npm-package/scripts/__tests__/sync-package-content.test.js": {
     "totalWarnings": 1,
-    "lastAnalyzed": "2026-12-08T10:06:02.663Z"
-  },
-  "src/principles/__tests__/analyze-read-failure.test.ts": {
-    "totalWarnings": 2,
     "lastAnalyzed": "2026-12-08T10:06:02.663Z"
   },
   "src/principles/__tests__/dip-composition-root.test.ts": {

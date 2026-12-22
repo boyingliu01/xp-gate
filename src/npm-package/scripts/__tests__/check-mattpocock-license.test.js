@@ -67,18 +67,23 @@ function buildEnv(tmpDir, licenseUrl) {
 }
 
 function runScript(args, env) {
-  const result = spawnSync(process.execPath, [SCRIPT, ...args], {
-    env,
-    stdio: 'pipe',
-    timeout: 30000,
-  });
-  const verdictPath = env.XPGATE_LICENSE_VERDICT;
-  return {
-    status: result.status,
-    stderr: (result.stderr || Buffer.alloc(0)).toString(),
-    stdout: (result.stdout || Buffer.alloc(0)).toString(),
-    verdict: fs.existsSync(verdictPath) ? JSON.parse(fs.readFileSync(verdictPath, 'utf8')) : null,
-  };
+  try {
+    const result = spawnSync(process.execPath, [SCRIPT, ...args], {
+      env,
+      stdio: 'pipe',
+      timeout: 30000,
+    });
+    if (result.error) throw result.error;
+    const verdictPath = env.XPGATE_LICENSE_VERDICT;
+    return {
+      status: result.status,
+      stderr: (result.stderr || Buffer.alloc(0)).toString(),
+      stdout: (result.stdout || Buffer.alloc(0)).toString(),
+      verdict: fs.existsSync(verdictPath) ? JSON.parse(fs.readFileSync(verdictPath, 'utf8')) : null,
+    };
+  } catch (err) {
+    throw new Error(`cannot run the license script: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 /**
@@ -96,20 +101,25 @@ function runScript(args, env) {
  * could respond.
  */
 function runScriptAsync(args, env) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [SCRIPT, ...args], { env, stdio: 'pipe' });
     let stderr = '';
     let stdout = '';
+    child.on('error', (err) => {
+      reject(new Error(`cannot spawn the license script: ${err instanceof Error ? err.message : String(err)}`, { cause: err }));
+    });
     child.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
     child.stdout.on('data', (chunk) => { stdout += chunk.toString(); });
     child.on('close', (code) => {
-      const verdictPath = env.XPGATE_LICENSE_VERDICT;
-      resolve({
-        status: code,
-        stderr,
-        stdout,
-        verdict: fs.existsSync(verdictPath) ? JSON.parse(fs.readFileSync(verdictPath, 'utf8')) : null,
-      });
+      let verdict = null;
+      try {
+        const verdictPath = env.XPGATE_LICENSE_VERDICT;
+        verdict = fs.existsSync(verdictPath) ? JSON.parse(fs.readFileSync(verdictPath, 'utf8')) : null;
+      } catch (err) {
+        reject(new Error(`cannot read the license verdict: ${err instanceof Error ? err.message : String(err)}`, { cause: err }));
+        return;
+      }
+      resolve({ status: code, stderr, stdout, verdict });
     });
   });
 }

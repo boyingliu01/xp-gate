@@ -49,18 +49,22 @@ describe('baseline completeness — a language must not vanish silently', () => 
    * @param {string} jsBody statements to run, as JS
    */
   function writeLintStub(binDir, name, jsBody) {
-    const js = `#!/usr/bin/env node\n${jsBody}\n`;
-    if (process.platform === 'win32') {
-      const cmdPath = path.join(binDir, `${name}.cmd`);
-      // A .cmd shim that hands the script to node, mirroring npm's own launcher.
-      const jsPath = path.join(binDir, `${name}-stub.js`);
-      fs.writeFileSync(jsPath, js);
-      fs.writeFileSync(cmdPath, `@node "%~dp0${name}-stub.js" %*\r\n`);
-      return;
+    try {
+      const js = `#!/usr/bin/env node\n${jsBody}\n`;
+      if (process.platform === 'win32') {
+        const cmdPath = path.join(binDir, `${name}.cmd`);
+        // A .cmd shim that hands the script to node, mirroring npm's own launcher.
+        const jsPath = path.join(binDir, `${name}-stub.js`);
+        fs.writeFileSync(jsPath, js);
+        fs.writeFileSync(cmdPath, `@node "%~dp0${name}-stub.js" %*\r\n`);
+        return;
+      }
+      const stub = path.join(binDir, name);
+      fs.writeFileSync(stub, js);
+      fs.chmodSync(stub, 0o755);
+    } catch (err) {
+      throw new Error(`cannot write the lint stub ${name}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
     }
-    const stub = path.join(binDir, name);
-    fs.writeFileSync(stub, js);
-    fs.chmodSync(stub, 0o755);
   }
 
   beforeEach(() => {

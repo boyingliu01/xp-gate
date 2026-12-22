@@ -46,9 +46,13 @@ describe('doctor: OpenCode plugin version (#896)', () => {
 
   /** Install a plugin manifest at the path doctor inspects. */
   function installPlugin(version) {
-    const dir = path.join(home, '.config', 'opencode', 'node_modules', '@boyingliu01', 'opencode-plugin');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: '@boyingliu01/opencode-plugin', version }));
+    try {
+      const dir = path.join(home, '.config', 'opencode', 'node_modules', '@boyingliu01', 'opencode-plugin');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: '@boyingliu01/opencode-plugin', version }));
+    } catch (err) {
+      throw new Error(`cannot install the opencode plugin fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
   }
 
   /** A registry stub that records what it was asked and answers with `latest`. */
