@@ -8,12 +8,12 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { readText, writeText, listDir, isFile } = require('./helpers/fs-fixture.js');
 
 const BUNDLED_SKILLS = path.join(__dirname, '..', '..', 'skills');
 
 function listDirs(root) {
-  return fs
-    .readdirSync(root, { withFileTypes: true })
+  return listDir(root, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .sort();
@@ -78,11 +78,7 @@ describe('install-skill', () => {
   function setupValidDeps() {
     ['superpowers', 'gstack'].forEach((name) => {
       const dir = path.join(skillsDir(), name);
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(
-        path.join(dir, 'package.json'),
-        JSON.stringify({ version: '2.0.0' })
-      );
+      writeText(path.join(dir, 'package.json'), JSON.stringify({ version: '2.0.0' }));
     });
   }
 
@@ -97,8 +93,7 @@ describe('install-skill', () => {
 
   it('returns 1 + error when gstack dep is missing (superpowers present)', async () => {
     const dir = path.join(skillsDir(), 'superpowers');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ version: '2.0.0' }));
+    writeText(path.join(dir, 'package.json'), JSON.stringify({ version: '2.0.0' }));
 
     const { installSkill } = require('../install-skill');
     const result = await installSkill('sprint-flow');
@@ -111,11 +106,7 @@ describe('install-skill', () => {
   it('returns 1 + error when dep version is too old (versionMismatch branch)', async () => {
     ['superpowers', 'gstack'].forEach((name) => {
       const dir = path.join(skillsDir(), name);
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(
-        path.join(dir, 'package.json'),
-        JSON.stringify({ version: '0.5.0' })
-      );
+      writeText(path.join(dir, 'package.json'), JSON.stringify({ version: '0.5.0' }));
     });
 
     const { installSkill } = require('../install-skill');
@@ -153,14 +144,13 @@ describe('install-skill', () => {
     // leftover skill from an older package must never be wiped by a failed install.
     setupValidDeps();
     const target = path.join(skillsDir(), 'removed-in-this-version');
-    fs.mkdirSync(target, { recursive: true });
-    fs.writeFileSync(path.join(target, 'SKILL.md'), 'keep me');
+    writeText(path.join(target, 'SKILL.md'), 'keep me');
 
     const { installSkill } = require('../install-skill');
     const result = await installSkill('removed-in-this-version');
 
     expect(result).toBe(1);
-    expect(fs.readFileSync(path.join(target, 'SKILL.md'), 'utf8')).toBe('keep me');
+    expect(readText(path.join(target, 'SKILL.md'))).toBe('keep me');
   });
 
   it('returns 0 and installs the bundled skill when install succeeds', async () => {
@@ -171,8 +161,8 @@ describe('install-skill', () => {
 
     expect(result).toBe(0);
     const installedFile = path.join(skillsDir(), 'sprint-flow', 'SKILL.md');
-    expect(fs.readFileSync(installedFile, 'utf8'))
-      .toBe(fs.readFileSync(path.join(BUNDLED_SKILLS, 'sprint-flow', 'SKILL.md'), 'utf8'));
+    expect(readText(installedFile))
+      .toBe(readText(path.join(BUNDLED_SKILLS, 'sprint-flow', 'SKILL.md')));
     expect(console.log).toHaveBeenCalledWith('✓ sprint-flow installed');
   });
 
@@ -184,14 +174,14 @@ describe('install-skill', () => {
 
     const configFile = path.join(configDir(), 'xp-gate.json');
     expect(fs.existsSync(configFile)).toBe(true);
-    const config = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+    const config = JSON.parse(readText(configFile));
     expect(config.installedSkills).toHaveProperty('delphi-review');
     // Read the version dynamically so a bump never breaks this test. The source
     // is package.json, not the repo's VERSION: that file is a release stamp
     // ('0.35.23.0'), is not shipped in the npm package, and resolving it from
     // __dirname only works inside a checkout (#713).
     const expectedVersion = JSON.parse(
-      fs.readFileSync(path.join(__dirname, '..', '..', 'package.json'), 'utf8')
+      readText(path.join(__dirname, '..', '..', 'package.json'))
     ).version;
     expect(config.installedSkills['delphi-review'].version).toBe(expectedVersion);
     expect(config.installedSkills['delphi-review'].installedAt).toMatch(/^\d{4}-/);
@@ -200,8 +190,7 @@ describe('install-skill', () => {
   it('returns 1 + already-installed error when target exists and force=false', async () => {
     setupValidDeps();
     const target = path.join(skillsDir(), 'sprint-flow');
-    fs.mkdirSync(target, { recursive: true });
-    fs.writeFileSync(path.join(target, 'SKILL.md'), 'existing');
+    writeText(path.join(target, 'SKILL.md'), 'existing');
 
     const { installSkill } = require('../install-skill');
     const result = await installSkill('sprint-flow');
@@ -213,25 +202,24 @@ describe('install-skill', () => {
   it('backs up and replaces when target exists and force=true', async () => {
     setupValidDeps();
     const target = path.join(skillsDir(), 'sprint-flow');
-    fs.mkdirSync(target, { recursive: true });
-    fs.writeFileSync(path.join(target, 'OLD.md'), 'old-content');
+    writeText(path.join(target, 'OLD.md'), 'old-content');
 
     const { installSkill } = require('../install-skill');
     const result = await installSkill('sprint-flow', { force: true });
 
     expect(result).toBe(0);
     const skillMd = path.join(target, 'SKILL.md');
-    expect(fs.readFileSync(skillMd, 'utf8'))
-      .toBe(fs.readFileSync(path.join(BUNDLED_SKILLS, 'sprint-flow', 'SKILL.md'), 'utf8'));
+    expect(readText(skillMd))
+      .toBe(readText(path.join(BUNDLED_SKILLS, 'sprint-flow', 'SKILL.md')));
     expect(fs.existsSync(path.join(target, 'OLD.md'))).toBe(false);
 
     const backupRoot = path.join(configDir(), 'backup');
     expect(fs.existsSync(backupRoot)).toBe(true);
-    const backups = fs.readdirSync(backupRoot);
+    const backups = listDir(backupRoot);
     expect(backups.length).toBeGreaterThan(0);
     const backedUpFile = path.join(backupRoot, backups[0], 'OLD.md');
     expect(fs.existsSync(backedUpFile)).toBe(true);
-    expect(fs.readFileSync(backedUpFile, 'utf8')).toBe('old-content');
+    expect(readText(backedUpFile)).toBe('old-content');
   });
 
   it('verbose=true prints Installing and Installed-to logs', async () => {
@@ -246,20 +234,16 @@ describe('install-skill', () => {
 
   it('merges new skill into existing installedSkills config', async () => {
     setupValidDeps();
-    fs.mkdirSync(configDir(), { recursive: true });
-    fs.writeFileSync(
-      path.join(configDir(), 'xp-gate.json'),
-      JSON.stringify({
+    writeText(path.join(configDir(), 'xp-gate.json'), JSON.stringify({
         installedSkills: { 'other-skill': { version: '0.1.0' } },
         otherSetting: true,
-      })
-    );
+      }));
 
     const { installSkill } = require('../install-skill');
     await installSkill('delphi-review');
 
     const config = JSON.parse(
-      fs.readFileSync(path.join(configDir(), 'xp-gate.json'), 'utf8')
+      readText(path.join(configDir(), 'xp-gate.json'))
     );
     expect(config.installedSkills).toHaveProperty('other-skill');
     expect(config.installedSkills).toHaveProperty('delphi-review');
@@ -268,8 +252,7 @@ describe('install-skill', () => {
 
   it('handles malformed config JSON during update (catch returns {})', async () => {
     setupValidDeps();
-    fs.mkdirSync(configDir(), { recursive: true });
-    fs.writeFileSync(path.join(configDir(), 'xp-gate.json'), '{not-valid-json');
+    writeText(path.join(configDir(), 'xp-gate.json'), '{not-valid-json');
 
     const { installSkill } = require('../install-skill');
     const result = await installSkill('sprint-flow');
@@ -308,7 +291,7 @@ describe('install-skill #713 CLI version reporting', () => {
    * package.json rather than with whatever VERSION happens to sit above the tree.
    */
   it('AC-713-04: unknown-skill error reports the package version, not 0.0.0 and not repo VERSION', async () => {
-    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'package.json'), 'utf8'));
+    const pkg = JSON.parse(readText(path.join(__dirname, '..', '..', 'package.json')));
 
     // install-skill destructures checkDeps at require time, so a spy on the
     // module object cannot intercept it. Inject a stub into the require cache
@@ -349,8 +332,7 @@ describe('install-skill #713 CLI version reporting', () => {
     const opencodeSkills = path.join(fx.tmpHome, '.config', 'opencode', 'skills');
     const SKILL = 'sprint-flow';
     for (const root of [qoderSkills, opencodeSkills]) {
-      fs.mkdirSync(path.join(root, SKILL), { recursive: true });
-      fs.writeFileSync(path.join(root, SKILL, 'SKILL.md'), '# stale copy\n');
+      writeText(path.join(root, SKILL, 'SKILL.md'), '# stale copy\n');
     }
 
     const detectPath = require.resolve('../detect-deps.js');
@@ -372,7 +354,7 @@ describe('install-skill #713 CLI version reporting', () => {
     for (const root of [qoderSkills, opencodeSkills]) {
       const installed = path.join(root, SKILL, 'SKILL.md');
       expect(fs.existsSync(installed)).toBe(true);
-      const body = fs.readFileSync(installed, 'utf8');
+      const body = readText(installed);
       expect(body).not.toBe('# stale copy\n');
       expect(body.length).toBeGreaterThan(100);
     }
@@ -386,10 +368,8 @@ describe('install-skill #713 CLI version reporting', () => {
     const qoderSkills = path.join(fx.tmpHome, '.qoder', 'skills');
     const opencodeSkills = path.join(fx.tmpHome, '.config', 'opencode', 'skills');
     const SKILL = 'sprint-flow';
-    fs.mkdirSync(path.dirname(qoderSkills), { recursive: true });
-    fs.writeFileSync(qoderSkills, 'not a directory');
-    fs.mkdirSync(path.join(opencodeSkills, SKILL), { recursive: true });
-    fs.writeFileSync(path.join(opencodeSkills, SKILL, 'SKILL.md'), '# stale copy\n');
+    writeText(qoderSkills, 'not a directory');
+    writeText(path.join(opencodeSkills, SKILL, 'SKILL.md'), '# stale copy\n');
 
     const detectPath = require.resolve('../detect-deps.js');
     require.cache[detectPath] = {
@@ -408,9 +388,9 @@ describe('install-skill #713 CLI version reporting', () => {
     // The readable platform must still have been written.
     const healthy = path.join(opencodeSkills, SKILL, 'SKILL.md');
     expect(fs.existsSync(healthy)).toBe(true);
-    expect(fs.readFileSync(healthy, 'utf8')).not.toBe('# stale copy\n');
+    expect(readText(healthy)).not.toBe('# stale copy\n');
     // The unreadable root must not have been silently "updated" into a file.
-    expect(fs.statSync(qoderSkills).isFile()).toBe(true);
+    expect(isFile(qoderSkills)).toBe(true);
     expect(code).toBe(0);
   });
 });
