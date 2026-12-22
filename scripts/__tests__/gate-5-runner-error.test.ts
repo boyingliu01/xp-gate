@@ -444,6 +444,20 @@ function hookResult(
   return { stdout, exitCode: exitMatch ? Number(exitMatch[1]) : e.status ?? 1, callsFile };
 }
 
+/** Env for a nested hook run: drop the OUTER run's change-set cache so the
+ *  sandbox's Gate 5 judges the sandbox's own staged index. Gate 0 exports
+ *  XP_STAGED_ACM on every hook (and the scenario runner sets XP_GATE_STAGED_*),
+ *  so without this the fixture saw the caller's staged files instead of its own
+ *  -- reproduced by running this file inside a commit's Gate 5. */
+function nestedHookEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env, XP_GATE_ALLOW_NESTED_HOOKS: '1', XP_GATE_HOOK_DEPTH: '' };
+  delete env.XP_STAGED_ACM;
+  delete env.XP_GATE_STAGED_A;
+  delete env.XP_GATE_STAGED_D;
+  delete env.XP_GATE_STAGED_M;
+  return env;
+}
+
 function runHookWithVitestOutput(vitestOutput: string, vitestExit: number): StubResult {
   const { project, bin, callsFile } = prepareHookSandbox(vitestOutput, vitestExit);
   try {
@@ -455,7 +469,7 @@ function runHookWithVitestOutput(vitestOutput: string, vitestExit: number): Stub
       // test runs the hook FROM a commit's Gate 5 -- where XP_GATE_HOOK_DEPTH is
       // already 1 in the inherited environment. Resetting it here says "this is a
       // deliberate fresh run", which is exactly what the escape hatch is for.
-      env: { ...process.env, XP_GATE_ALLOW_NESTED_HOOKS: '1', XP_GATE_HOOK_DEPTH: '' },
+      env: nestedHookEnv(),
     });
     const exitMatch = /__HOOK_EXIT=(\d+)/.exec(stdout);
     return { stdout, exitCode: exitMatch ? Number(exitMatch[1]) : 0, callsFile };
@@ -492,7 +506,7 @@ function runHookWithVitestOutputAsync(vitestOutput: string, vitestExit: number):
         maxBuffer: MAX_BUFFER_BYTES,
         // #823: same reason as the sync path -- this runs the hook from a commit's
         // Gate 5, where the inherited XP_GATE_HOOK_DEPTH is already 1.
-        env: { ...process.env, XP_GATE_ALLOW_NESTED_HOOKS: '1', XP_GATE_HOOK_DEPTH: '' },
+        env: nestedHookEnv(),
       },
       (err, stdout, _stderr) => {
         if (!err) {

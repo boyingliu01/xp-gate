@@ -141,13 +141,15 @@ describe('REQ-CHECK-SCENARIO pre-push change set handoff', () => {
       g('add', '.');
       g('commit', '-q', '-m', 'change');
 
-      const { seen } = await runScenarioSpied('pre-push', tmp, 'ambient');
+      const { seen, afterRun } = await runScenarioSpied('pre-push', tmp, 'ambient');
       expect(seen.length).toBe(1);
       // Implementation resolves base via merge-base against main/origin/main
       // etc. — the pushed set here is exactly b.ts.
       expect(seen[0]).toContain('b.ts');
       expect(seen[0]).not.toBe('ambient');
-      expect(process.env.XP_STAGED_ACM ?? 'ambient').toBe('ambient');
+      // afterRun is captured before the helper restores the caller's env, so the
+      // assertion does not depend on whether the caller had XP_STAGED_ACM set.
+      expect(afterRun).toBe('ambient');
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }

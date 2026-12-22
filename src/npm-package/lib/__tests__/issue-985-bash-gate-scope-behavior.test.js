@@ -29,9 +29,17 @@ const { runBashGate } = require('../gate-runner.js');
 
 describe('#985 runBashGate hands bash gates the whole tree under --all', () => {
   let calls;
+  let savedStagedAcm;
+  let savedScope;
   beforeEach(() => {
     calls = [];
     delete process.env.XP_GATE_CONTEXT_READY;
+    // Hermetic: Gate 0 exports XP_STAGED_ACM on every hook, so an inherited
+    // change-set cache must not decide what the child env looks like here.
+    savedStagedAcm = process.env.XP_STAGED_ACM;
+    savedScope = process.env.XP_GATE_SCOPE;
+    delete process.env.XP_STAGED_ACM;
+    delete process.env.XP_GATE_SCOPE;
     spawnStub = (...args) => {
       calls.push(args);
       return { status: 0, stdout: '', stderr: '' };
@@ -39,6 +47,10 @@ describe('#985 runBashGate hands bash gates the whole tree under --all', () => {
   });
 
   afterEach(() => {
+    if (savedStagedAcm === undefined) delete process.env.XP_STAGED_ACM;
+    else process.env.XP_STAGED_ACM = savedStagedAcm;
+    if (savedScope === undefined) delete process.env.XP_GATE_SCOPE;
+    else process.env.XP_GATE_SCOPE = savedScope;
     childProcess.spawnSync = realSpawnSync;
     childProcess.execFileSync = realExecFileSync;
   });
