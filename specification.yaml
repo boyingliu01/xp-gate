@@ -11783,3 +11783,23 @@ specification:
         - id: AC-790-B-01
           criteria: npm pack --dry-run 产出的 tarball 含全部 8 棵生成镜像树（adapters/principles/hooks/lib/build-integrity/skills/mutation/mock-policy/gates）
           test_type: integration
+
+    # ============================================================
+    # REQ-1127: Gate 1 双重 fail-open（#1127）
+    # ============================================================
+    - id: REQ-1127
+      description: Gate 1 在 --all 汇总把 SKIP 算 PASS、hook 侧 ESLint 解析崩溃仍报 PASS（#1127）
+      priority: high
+      acceptance_criteria:
+        - id: AC-1127-01
+          criteria: bash gate body 的 SKIP 状态经 XP_GATE_STATUS_FILE 暴露给 CLI，exit 0 不再被当 clean pass
+          test_type: unit
+        - id: AC-1127-02
+          criteria: ESLint JSON 解析失败（含 npm warn 污染）时 BLOCK 而非 PASS
+          test_type: unit
+        - id: AC-1127-03
+          criteria: 空的 ESLint 结果 [] 被拒绝而非静默 PASS
+          test_type: unit
+        - id: AC-1127-04
+          criteria: set -e 下 ESLint 解析失败不会在 fail-closed 守卫前终止 shell
+          test_type: unit
