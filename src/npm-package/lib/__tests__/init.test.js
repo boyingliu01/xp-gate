@@ -98,6 +98,18 @@ describe('init', () => {
     });
   }
 
+  /** Load init() fresh and run it with the given args. */
+  async function runInit(args) {
+    const { init } = require('../init');
+    return init(args);
+  }
+
+  /** Prepare a git project fixture with a hooks dir and the standard exec mocks. */
+  function setupGitProject() {
+    ensureDir(path.join(tmpProject, '.git', 'hooks'));
+    mockExecSuccess();
+  }
+
   function stubSpawnGitClone(status = 0, stderr = '') {
     vi.spyOn(childProcess, 'spawnSync').mockImplementation((cmd, args) => {
       if (cmd === 'git' && Array.isArray(args) && args[0] === 'clone') {
@@ -145,8 +157,7 @@ describe('init', () => {
   }
 
   it('init([]) prints usage and returns 0', async () => {
-    const { init } = require('../init');
-    const result = await init([]);
+    const result = await runInit([]);
     expect(result).toBe(0);
     expect(logSpy).toHaveBeenCalledWith('Choose installation mode:');
     expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('Usage:'));
@@ -154,48 +165,27 @@ describe('init', () => {
 
   it('init([]) with valid deps logs Dependencies: OK', async () => {
     setupValidDeps();
-    const { init } = require('../init');
-    const result = await init([]);
+    const result = await runInit([]);
     expect(result).toBe(0);
     expect(logSpy).toHaveBeenCalledWith('Dependencies: OK\n');
   });
 
   it('init([]) with missing superpowers warns Missing dependencies', async () => {
-    vi.spyOn(childProcess, 'spawnSync').mockImplementation((cmd, args) => {
-      if (cmd === 'git' && Array.isArray(args) && args[0] === 'clone') {
-        return {
-          status: 1,
-          stdout: Buffer.from(''),
-          stderr: Buffer.from('git clone not available in test'),
-        };
-      }
-      return { status: 0, stdout: Buffer.from(''), stderr: Buffer.from('') };
-    });
-    const { init } = require('../init');
-    const result = await init([]);
+    stubSpawnGitClone(1, 'git clone not available in test');
+    const result = await runInit([]);
     expect(result).toBe(0);
     expect(warnSpy).toHaveBeenCalledWith('Warning: Missing dependencies');
     expect(warnSpy).toHaveBeenCalledWith('  - superpowers (required)');
   });
 
   it('init([]) with versionMismatch warns version detail', async () => {
-    vi.spyOn(childProcess, 'spawnSync').mockImplementation((cmd, args) => {
-      if (cmd === 'git' && Array.isArray(args) && args[0] === 'clone') {
-        return {
-          status: 1,
-          stdout: Buffer.from(''),
-          stderr: Buffer.from('git clone not available in test'),
-        };
-      }
-      return { status: 0, stdout: Buffer.from(''), stderr: Buffer.from('') };
-    });
+    stubSpawnGitClone(1, 'git clone not available in test');
     const sp = path.join(skillsDir(), 'superpowers');
     writeText(path.join(sp, 'package.json'), JSON.stringify({ version: '0.0.1' }));
     const gs = path.join(skillsDir(), 'gstack');
     writeText(path.join(gs, 'package.json'), JSON.stringify({ version: '2.0.0' }));
 
-    const { init } = require('../init');
-    const result = await init([]);
+    const result = await runInit([]);
     expect(result).toBe(0);
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringContaining('superpowers: need 1.0.0, found 0.0.1')
@@ -205,8 +195,7 @@ describe('init', () => {
   it('init --global creates global hooks/adapters dirs and writes config', async () => {
     setupValidDeps();
     mockExecSuccess();
-    const { init } = require('../init');
-    const result = await init(['--global']);
+    const result = await runInit(['--global']);
     expect(result).toBe(0);
     expect(fs.existsSync(path.join(tmpHome, '.config', 'xp-gate', 'hooks'))).toBe(true);
     expect(fs.existsSync(path.join(tmpHome, '.config', 'xp-gate', 'adapters'))).toBe(true);
@@ -218,18 +207,15 @@ describe('init', () => {
 
   it('init --core-only fails when not in git repo (returns 1)', async () => {
     mockExecFail();
-    const { init } = require('../init');
-    const result = await init(['--core-only']);
+    const result = await runInit(['--core-only']);
     expect(result).toBe(1);
     expect(errorSpy).toHaveBeenCalledWith('Error: Not a git repository');
     expect(errorSpy).toHaveBeenCalledWith('Run xp-gate init from inside a git repository');
   });
 
   it('init --core-only succeeds in git repo: creates hooks dir + githooks dir + config', async () => {
-    ensureDir(path.join(tmpProject, '.git', 'hooks'));
-    mockExecSuccess();
-    const { init } = require('../init');
-    const result = await init(['--core-only']);
+    setupGitProject();
+    const result = await runInit(['--core-only']);
     expect(result).toBe(0);
     expect(fs.existsSync(path.join(tmpProject, 'githooks', 'adapters'))).toBe(true);
     expect(fs.existsSync(configFile())).toBe(true);
@@ -238,10 +224,8 @@ describe('init', () => {
   });
 
   it('init --full takes the same installLocal path', async () => {
-    ensureDir(path.join(tmpProject, '.git', 'hooks'));
-    mockExecSuccess();
-    const { init } = require('../init');
-    const result = await init(['--full']);
+    setupGitProject();
+    const result = await runInit(['--full']);
     expect(result).toBe(0);
     expect(fs.existsSync(path.join(tmpProject, 'githooks', 'adapters'))).toBe(true);
   });
@@ -251,8 +235,7 @@ describe('init', () => {
     mockExecSuccess();
     writeText(configFile(), JSON.stringify({ existing: 'data' }));
 
-    const { init } = require('../init');
-    const result = await init(['--global']);
+    const result = await runInit(['--global']);
     expect(result).toBe(0);
     const cfg = JSON.parse(readText(configFile()));
     expect(cfg.existing).toBe('data');
@@ -264,8 +247,7 @@ describe('init', () => {
     mockExecSuccess();
     writeText(configFile(), '{ invalid json');
 
-    const { init } = require('../init');
-    const result = await init(['--global']);
+    const result = await runInit(['--global']);
     expect(result).toBe(0);
     const cfg = JSON.parse(readText(configFile()));
     expect(cfg.mode).toBe('global');
@@ -274,8 +256,7 @@ describe('init', () => {
   it('init --global warns when git config --global throws', async () => {
     setupValidDeps();
     mockExecGitDirOnly();
-    const { init } = require('../init');
-    const result = await init(['--global']);
+    const result = await runInit(['--global']);
     expect(result).toBe(0);
     expect(warnSpy).toHaveBeenCalledWith('Warning: Could not set git core.hooksPath config');
   });
@@ -283,8 +264,7 @@ describe('init', () => {
   it('init --global logs success messages including final summary', async () => {
     setupValidDeps();
     mockExecSuccess();
-    const { init } = require('../init');
-    await init(['--global']);
+    await runInit(['--global']);
     expect(logSpy).toHaveBeenCalledWith('\nGlobal setup complete!');
     expect(logSpy).toHaveBeenCalledWith(
       'All git repositories will now use xp-gate quality gates.'
@@ -292,10 +272,8 @@ describe('init', () => {
   });
 
   it('init --core-only logs final installation complete', async () => {
-    ensureDir(path.join(tmpProject, '.git', 'hooks'));
-    mockExecSuccess();
-    const { init } = require('../init');
-    await init(['--core-only']);
+    setupGitProject();
+    await runInit(['--core-only']);
     expect(logSpy).toHaveBeenCalledWith('\nInstallation complete!');
     expect(logSpy).toHaveBeenCalledWith('Run git commit to trigger quality gates');
   });
@@ -311,8 +289,7 @@ describe('init', () => {
     // realSrcDir = src/npm-package
     const hooksSrcDir = path.join(realSrcDir, 'hooks');
     // Don't pollute repo — just verify the dest dir is created even if hooks not present
-    const { init } = require('../init');
-    const result = await init(['--global']);
+    const result = await runInit(['--global']);
     expect(result).toBe(0);
     const destHooks = path.join(tmpHome, '.config', 'xp-gate', 'hooks');
     expect(fs.existsSync(destHooks)).toBe(true);
@@ -323,10 +300,8 @@ describe('init', () => {
   });
 
   it('init --core-only also creates template dir under HOME', async () => {
-    ensureDir(path.join(tmpProject, '.git', 'hooks'));
-    mockExecSuccess();
-    const { init } = require('../init');
-    const result = await init(['--core-only']);
+    setupGitProject();
+    const result = await runInit(['--core-only']);
     expect(result).toBe(0);
     const tplDir = path.join(tmpHome, '.config', 'opencode', 'git-hooks-template');
     expect(fs.existsSync(tplDir)).toBe(true);
@@ -334,8 +309,7 @@ describe('init', () => {
   });
 
   it('init prints XP-Gate Initialization header', async () => {
-    const { init } = require('../init');
-    await init([]);
+    await runInit([]);
     expect(logSpy).toHaveBeenCalledWith('XP-Gate Initialization');
     expect(logSpy).toHaveBeenCalledWith('====================\n');
   });
@@ -343,14 +317,12 @@ describe('init', () => {
   // --- injectKarpathyPrinciples tests ---
 
   it('injectKarpathyPrinciples appends section when AGENTS.md exists without Karpathy Principles', async () => {
-    ensureDir(path.join(tmpProject, '.git', 'hooks'));
-    mockExecSuccess();
+    setupGitProject();
     setupValidDeps();
     const agentsMd = path.join(tmpProject, 'AGENTS.md');
     writeText(agentsMd, '# Project\n\nSome content.\n');
 
-    const { init } = require('../init');
-    const result = await init(['--core-only']);
+    const result = await runInit(['--core-only']);
     expect(result).toBe(0);
 
     const content = readText(agentsMd);
@@ -360,15 +332,13 @@ describe('init', () => {
   });
 
   it('injectKarpathyPrinciples is idempotent — second init does not duplicate section', async () => {
-    ensureDir(path.join(tmpProject, '.git', 'hooks'));
-    mockExecSuccess();
+    setupGitProject();
     setupValidDeps();
     const agentsMd = path.join(tmpProject, 'AGENTS.md');
     writeText(agentsMd, '# Project\n\nSome content.\n');
 
-    const { init } = require('../init');
-    await init(['--core-only']);
-    await init(['--core-only']);
+    await runInit(['--core-only']);
+    await runInit(['--core-only']);
 
     const content = readText(agentsMd);
     const matches = content.match(/## AI CODING DISCIPLINE \(Karpathy Principles\)/g);
@@ -377,25 +347,21 @@ describe('init', () => {
   });
 
   it('injectKarpathyPrinciples appends when AGENTS.md has reference to Karpathy but no section header', async () => {
-    ensureDir(path.join(tmpProject, '.git', 'hooks'));
-    mockExecSuccess();
+    setupGitProject();
     setupValidDeps();
     const agentsMd = path.join(tmpProject, 'AGENTS.md');
     writeText(agentsMd, '# Project\n\nSee Karpathy Principles at https://example.com\n');
 
-    const { init } = require('../init');
-    await init(['--core-only']);
+    await runInit(['--core-only']);
 
     const content = readText(agentsMd);
     expect(content).toContain('## AI CODING DISCIPLINE (Karpathy Principles)');
   });
 
   it('injectKarpathyPrinciples skips gracefully when AGENTS.md does not exist', async () => {
-    ensureDir(path.join(tmpProject, '.git', 'hooks'));
-    mockExecSuccess();
+    setupGitProject();
     setupValidDeps();
-    const { init } = require('../init');
-    const result = await init(['--core-only']);
+    const result = await runInit(['--core-only']);
     expect(result).toBe(0);
   });
 
