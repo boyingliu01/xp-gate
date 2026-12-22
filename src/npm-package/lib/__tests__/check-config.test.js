@@ -50,8 +50,12 @@ function tempDir() {
 }
 
 function writeJson(file, data) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(data));
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(data));
+  } catch (err) {
+    throw new Error(`cannot write config fixture ${file}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 function expectConfigError(fn) {

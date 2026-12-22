@@ -21,10 +21,14 @@ const doctor = require('../doctor.js');
 let tmp;
 
 function makeTree(spec) {
-  for (const [rel, content] of Object.entries(spec)) {
-    const p = path.join(tmp, rel);
-    fs.mkdirSync(path.dirname(p), { recursive: true });
-    fs.writeFileSync(p, content);
+  try {
+    for (const [rel, content] of Object.entries(spec)) {
+      const p = path.join(tmp, rel);
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, content);
+    }
+  } catch (err) {
+    throw new Error(`cannot build fixture tree in ${tmp}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
 }
 

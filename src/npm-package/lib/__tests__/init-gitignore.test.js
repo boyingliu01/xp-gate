@@ -13,11 +13,15 @@ const os = require('os');
 const { ensureGitignoreEntries, gitignoreEntriesForInit } = require('../init');
 
 function makeProject(gitignoreContent) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-gitignore-'));
-  if (gitignoreContent !== undefined) {
-    fs.writeFileSync(path.join(root, '.gitignore'), gitignoreContent);
+  try {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-gitignore-'));
+    if (gitignoreContent !== undefined) {
+      fs.writeFileSync(path.join(root, '.gitignore'), gitignoreContent);
+    }
+    return root;
+  } catch (err) {
+    throw new Error(`cannot write .gitignore fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
-  return root;
 }
 
 describe('init .gitignore management (#767)', () => {

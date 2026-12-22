@@ -15,11 +15,15 @@ import { describe, expect, it } from 'vitest';
 const doctor = require('../doctor.js');
 
 function repoWithLedger(rows) {
-  const root = mkdtempSync(join(tmpdir(), 'xp-gate-ledger-'));
-  mkdirSync(join(root, '.xp-gate'), { recursive: true });
-  const nl = String.fromCharCode(10);
-  writeFileSync(join(root, '.xp-gate', 'audit.jsonl'), rows.map((r) => JSON.stringify(r)).join(nl) + nl);
-  return root;
+  try {
+    const root = mkdtempSync(join(tmpdir(), 'xp-gate-ledger-'));
+    mkdirSync(join(root, '.xp-gate'), { recursive: true });
+    const nl = String.fromCharCode(10);
+    writeFileSync(join(root, '.xp-gate', 'audit.jsonl'), rows.map((r) => JSON.stringify(r)).join(nl) + nl);
+    return root;
+  } catch (err) {
+    throw new Error(`cannot build ledger fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 describe('doctor audit-ledger health (P0 telemetry)', () => {

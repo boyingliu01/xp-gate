@@ -62,8 +62,12 @@ function withHome(fn) {
 /** Write a tui.json into `home` with the given plugin list. */
 function seedTuiJson(home, plugins) {
   const dir = path.join(home, '.config', 'opencode');
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'tui.json'), JSON.stringify({ plugin: plugins }));
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'tui.json'), JSON.stringify({ plugin: plugins }));
+  } catch (err) {
+    throw new Error(`cannot seed tui.json in ${dir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 it('AC-839-01: the entry the tool registers is an export the package declares', () => {
