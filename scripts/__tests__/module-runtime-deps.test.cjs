@@ -50,6 +50,30 @@ const MODULE_DIRS = ['mutation', 'gates', 'principles', 'build-integrity'];
  *
  * @returns {Map<string, string>} package name -> one file that imports it
  */
+
+/**
+ * Import specifiers of one shipped file, comments stripped FIRST.
+ *
+ * Without the strip the matcher reads prose: a doc comment containing
+ * `recovered from 'the backup itself failed'` became an "undeclared dependency"
+ * and drowned the real ones.
+ */
+function importedSpecifiers(rel) {
+  let text;
+  try {
+    text = fs.readFileSync(path.join(PKG, '..', '..', rel), 'utf8');
+  } catch (err) {
+    throw new Error(`cannot read ${rel}: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  const code = text
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/^[ \t]*\/\/.*$/gm, ' ');
+  return [
+    ...code.matchAll(/\bfrom\s+['"]([^'"]+)['"]/g),
+    ...code.matchAll(/\brequire\(\s*['"]([^'"]+)['"]\s*\)/g),
+  ].map((m) => m[1]);
+}
+
 function importedPackages() {
   const found = new Map();
   for (const dir of MODULE_DIRS) {
@@ -73,25 +97,7 @@ function importedPackages() {
       throw new Error(`cannot enumerate ${dir}: ${err instanceof Error ? err.message : String(err)}`);
     }
     for (const rel of files) {
-      let text;
-      try {
-        text = fs.readFileSync(path.join(PKG, '..', '..', rel), 'utf8');
-      } catch (err) {
-        throw new Error(`cannot read ${rel}: ${err instanceof Error ? err.message : String(err)}`);
-      }
-      // Comments are stripped FIRST. Without this the matcher reads prose: a
-      // doc comment containing `recovered from 'the backup itself failed'` became
-      // an "undeclared dependency" and drowned the real ones.
-      const code = text
-        .replace(/\/\*[\s\S]*?\*\//g, ' ')
-        .replace(/^[ \t]*\/\/.*$/gm, ' ');
-
-      const specs = [
-        ...code.matchAll(/\bfrom\s+['"]([^'"]+)['"]/g),
-        ...code.matchAll(/\brequire\(\s*['"]([^'"]+)['"]\s*\)/g),
-      ].map((m) => m[1]);
-
-      for (const spec of specs) {
+      for (const spec of importedSpecifiers(rel)) {
         if (spec.startsWith('.') || spec.startsWith('node:')) continue;
         const name = spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0];
         if (BUILTIN.has(name) || TEST_ONLY.has(name)) continue;
