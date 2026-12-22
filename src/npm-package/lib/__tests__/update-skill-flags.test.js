@@ -16,12 +16,18 @@ const BIN = path.join(__dirname, '..', '..', 'bin', 'xp-gate.js');
 
 /** Run the real CLI against a throwaway HOME so no real install is touched. */
 function runCli(args, home) {
-  const env = { ...process.env, HOME: home, USERPROFILE: home };
-  return spawnSync(process.execPath, [BIN, ...args], {
-    encoding: 'utf8',
-    env,
-    timeout: 120000,
-  });
+  try {
+    const env = { ...process.env, HOME: home, USERPROFILE: home };
+    const result = spawnSync(process.execPath, [BIN, ...args], {
+      encoding: 'utf8',
+      env,
+      timeout: 120000,
+    });
+    if (result.error) throw result.error;
+    return result;
+  } catch (err) {
+    throw new Error(`cannot run xp-gate CLI: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 describe('update-skill flag parsing (#725)', () => {

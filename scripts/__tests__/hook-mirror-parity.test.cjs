@@ -81,7 +81,13 @@ describe('hook mirror validation', () => {
   });
 
   function validate(cwd) {
-    return spawnSync(BASH, [script], { cwd, encoding: 'utf8' });
+    try {
+      const result = spawnSync(BASH, [script], { cwd, encoding: 'utf8' });
+      if (result.error) throw result.error;
+      return result;
+    } catch (err) {
+      throw new Error(`cannot validate hook mirrors in ${cwd}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
   }
 
   beforeEach(() => {

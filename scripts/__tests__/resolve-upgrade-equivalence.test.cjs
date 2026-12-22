@@ -63,11 +63,15 @@ function buildLayout(root) {
     global: path.join(root, 'global'),
     script: path.join(root, 'hookdir'),
   };
-  for (const dir of Object.values(layout)) fs.mkdirSync(dir, { recursive: true });
-  // 三个 tier 各放一份内容不同的 adapter-common.sh，用 MARKER 区分
-  fs.writeFileSync(path.join(layout.project, 'adapter-common.sh'), 'TIER_MARKER=PROJECT\n');
-  fs.writeFileSync(path.join(layout.global, 'adapter-common.sh'), 'TIER_MARKER=GLOBAL\n');
-  fs.writeFileSync(path.join(layout.script, 'adapter-common.sh'), 'TIER_MARKER=SCRIPT\n');
+  try {
+    for (const dir of Object.values(layout)) fs.mkdirSync(dir, { recursive: true });
+    // 三个 tier 各放一份内容不同的 adapter-common.sh，用 MARKER 区分
+    fs.writeFileSync(path.join(layout.project, 'adapter-common.sh'), 'TIER_MARKER=PROJECT\n');
+    fs.writeFileSync(path.join(layout.global, 'adapter-common.sh'), 'TIER_MARKER=GLOBAL\n');
+    fs.writeFileSync(path.join(layout.script, 'adapter-common.sh'), 'TIER_MARKER=SCRIPT\n');
+  } catch (err) {
+    throw new Error(`cannot build tier layout fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
   return layout;
 }
 

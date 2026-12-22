@@ -27,7 +27,12 @@ function literalsIn(block) {
 }
 
 function readBlocks() {
-  const source = fs.readFileSync(CONFIG, 'utf8');
+  let source;
+  try {
+    source = fs.readFileSync(CONFIG, 'utf8');
+  } catch (err) {
+    throw new Error(`cannot read ${CONFIG}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
   const testAt = source.indexOf('test: {');
   const coverageAt = source.indexOf('coverage: {');
   expect(testAt).toBeGreaterThan(-1);

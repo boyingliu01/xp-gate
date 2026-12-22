@@ -48,22 +48,31 @@ function manifestFor() {
   expectStrictEqual(typeof generateGlobalManifest, 'function',
     'init-manifest.js must export generateGlobalManifest so the manifest it writes can be inspected');
 
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'init-837-'));
+  let dir;
+  try {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'init-837-'));
+  } catch (err) {
+    throw new Error(`cannot create manifest fixture dir: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
   // Cleanup is owned by the describe's afterEach: `t.after` is a node:test API that
   // vitest does not provide, and this file runs under both.
   scratch.push(dir);
 
-  const hooksDir = path.join(dir, 'hooks');
-  const adaptersDir = path.join(dir, 'adapters');
-  fs.mkdirSync(hooksDir, { recursive: true });
-  fs.mkdirSync(adaptersDir, { recursive: true });
+  try {
+    const hooksDir = path.join(dir, 'hooks');
+    const adaptersDir = path.join(dir, 'adapters');
+    fs.mkdirSync(hooksDir, { recursive: true });
+    fs.mkdirSync(adaptersDir, { recursive: true });
 
-  for (const rel of [...HOOK_FILES, ...MODULE_FILES]) {
-    const full = path.join(hooksDir, rel);
-    fs.mkdirSync(path.dirname(full), { recursive: true });
-    fs.writeFileSync(full, `#!/bin/sh\n# ${rel}\n`);
+    for (const rel of [...HOOK_FILES, ...MODULE_FILES]) {
+      const full = path.join(hooksDir, rel);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, `#!/bin/sh\n# ${rel}\n`);
+    }
+    fs.writeFileSync(path.join(adaptersDir, 'adapter-common.sh'), '#!/bin/sh\n');
+  } catch (err) {
+    throw new Error(`cannot build manifest fixture: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
-  fs.writeFileSync(path.join(adaptersDir, 'adapter-common.sh'), '#!/bin/sh\n');
 
   return generateGlobalManifest(dir);
 }

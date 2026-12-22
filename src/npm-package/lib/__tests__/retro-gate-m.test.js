@@ -36,8 +36,9 @@ function cleanDir() {
 /** Write pre-push journals. `runs` is a list of Gate M detail objects. */
 function writeJournals(runs) {
   const dir = path.join(TMP_DIR, '.xp-gate', 'reports', 'pre-push');
-  fs.mkdirSync(dir, { recursive: true });
-  runs.forEach((gateM, i) => {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    runs.forEach((gateM, i) => {
     const stamp = `2026-10-${String(10 + i).padStart(2, '0')}T00:00:00Z`;
     fs.writeFileSync(
       path.join(dir, `${stamp.replace(/[:]/g, '-')}.json`),
@@ -53,7 +54,10 @@ function writeJournals(runs) {
         errors: [],
       })
     );
-  });
+    });
+  } catch (err) {
+    throw new Error(`cannot write pre-push journals: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+  }
 }
 
 async function runRetro(args = ['--days', '30']) {
