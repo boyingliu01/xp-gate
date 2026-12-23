@@ -51,7 +51,8 @@ function settledBy(verdict: ExpertVerdict, findings: readonly Finding[], roundNo
   // A report that no longer blocks consensus (e.g. only major/minor concerns
   // in design mode) is settled for the ledger too; otherwise an old critical
   // would stay open forever while the seat itself approves the material.
-  const settled = verdict.verdict === "APPROVED" || verdict.blocksConsensus === false
+  const settled = verdict.verdict === "APPROVED"
+    || (verdict.verdict === "REQUEST_CHANGES" && verdict.blocksConsensus === false)
   if (!settled) return []
   const owned = findings.filter((f) => f.status === "open" && ownedBy(f, verdict.role))
   // `statusChangedAtRound` records WHEN the entry changed, and it used to be

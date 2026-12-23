@@ -122,6 +122,15 @@ describe("T11/T12 台账：已修的不再重复阻断，驳回的可冻结", ()
     expect(second.findings[0].status).toBe("open")
   })
 
+  it("ERROR verdicts never settle findings even when their blocksConsensus flag is false", () => {
+    const first = updateLedger(emptyLedger(), round(1, [verdict("technical", "REQUEST_CHANGES", report())]))
+    const second = updateLedger(
+      { findings: first.findings, round: 1 },
+      round(2, [verdict("technical", "ERROR", "### Findings\nNONE")]),
+    )
+    expect(second.findings[0].status).toBe("open")
+  })
+
   it("design 模式下后续只报 major 的 REQUEST_CHANGES 会关闭更早的 critical 条目", () => {
     const first = updateLedger(emptyLedger(), round(1, [verdict("technical", "REQUEST_CHANGES", report())]))
     const majorRow = "| M1 | major | exit code discarded | src/run.ts:42 | propagate it |"

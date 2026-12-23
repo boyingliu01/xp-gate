@@ -5,6 +5,7 @@
  * @covers AC-DSH-016-01 AC-DSH-016-08
  */
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { execFileSync } from "node:child_process"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
@@ -61,6 +62,8 @@ describe("delphi repo tools", () => {
     expect(runRepoTool(toolCall("read_file", { path: "../outside" }), root)).toContain("outside the repository")
     expect(runRepoTool(toolCall("grep", { pattern: "[" }), root)).toContain("invalid regular expression")
     expect(runRepoTool({ function: { name: "grep", arguments: "{" } }, root)).toContain("could not parse")
+    writeFileSync(join(root, "..hidden.txt"), "dot-dot name\n", "utf8")
+    expect(runRepoTool(toolCall("read_file", { path: "..hidden.txt" }), root)).toContain("dot-dot name")
   })
 
   it.skipIf(process.platform === "win32")("rejects symlinks that escape the repository", () => {
@@ -77,6 +80,32 @@ describe("delphi repo tools", () => {
       "outside the repository",
     )
     expect(runRepoTool(toolCall("grep", { pattern: "outside-secret" }), root)).toBe("no matches")
+  })
+
+  it("restricts git repositories to tracked non-sensitive paths", () => {
+    const root = makeRepo()
+    tempDirs.push(root)
+    writeFileSync(join(root, "src", ".env"), "API_KEY=secret\n", "utf8")
+    writeFileSync(join(root, "src", "untracked.txt"), "untracked-secret\n", "utf8")
+    execFileSync("git", ["init", "-q"], { cwd: root })
+    execFileSync("git", ["add", "src/note.txt", "src/other.ts", "src/.env"], { cwd: root })
+    expect(runRepoTool(toolCall("read_file", { path: "src/.env" }), root)).toContain("sensitive path")
+    expect(runRepoTool(toolCall("read_file", { path: ".git/config" }), root)).toContain("sensitive path")
+    expect(runRepoTool(toolCall("read_file", { path: "src/untracked.txt" }), root)).toContain("not tracked")
+    expect(runRepoTool(toolCall("read_file", { path: "src/note.txt" }), root)).toContain("needle-token")
+    expect(runRepoTool(toolCall("grep", { pattern: "untracked-secret" }), root)).toBe("no matches")
+    expect(runRepoTool(toolCall("grep", { pattern: "API_KEY" }), root)).toBe("no matches")
+    expect(runRepoTool(toolCall("list_files", { dir: "src" }), root)).not.toContain("untracked.txt")
+  })
+
+  it("bounds adversarial grep regex execution time", () => {
+    const root = makeRepo()
+    tempDirs.push(root)
+    writeFileSync(join(root, "src", "redos.txt"), `${"a".repeat(80)}!\n`, "utf8")
+    const started = Date.now()
+    const result = runRepoTool(toolCall("grep", { pattern: "^(a+)+$" }), root)
+    expect(Date.now() - started).toBeLessThan(5000)
+    expect(result).toContain("timed out")
   })
 
   it("offers the tools to each seat in repoRoot mode and feeds results back", async () => {

@@ -14,6 +14,8 @@
  */
 import * as fs from "node:fs"
 import * as path from "node:path"
+import * as vm from "node:vm"
+import { execFileSync } from "node:child_process"
 
 /** One OpenAI-compatible tool call as it arrives in an assistant message. */
 export interface RepoToolCall {
@@ -81,7 +83,50 @@ const MAX_TOOL_ROUNDS = 8
 const GREP_MAX_HITS = 200
 const LIST_MAX_FILES = 500
 const GREP_LINE_PREVIEW = 200
+const GREP_TIMEOUT_MS = 1500
+const GIT_MAX_BUFFER = 16 * 1024 * 1024
+const PROC_FD_DIR = "/proc/self/fd"
 const SKIP_DIRS = new Set(["node_modules", ".git", "coverage", "dist", ".stryker-tmp", ".xp-gate", ".worktrees"])
+const SENSITIVE_DIRS = new Set([".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".dsh", ".password-store"])
+const SENSITIVE_FILES = [
+  /^\.env(?:\..*)?$/i,
+  /^\.npmrc$/i,
+  /^\.pypirc$/i,
+  /^\.netrc$/i,
+  /^\.git-credentials$/i,
+  /^\.htpasswd$/i,
+  /^id_(?:rsa|dsa|ecdsa|ed25519)(?:\.pub)?$/i,
+  /\.(?:pem|key|p12|pfx|jks|keystore)$/i,
+]
+
+/** Whether a repository-relative path names a secret-bearing path. */
+function isSensitiveRel(rel: string): boolean {
+  const parts = rel.split("/").filter(Boolean)
+  if (parts.some((part) => SENSITIVE_DIRS.has(part) || part === ".git")) return true
+  const base = parts[parts.length - 1] ?? ""
+  return SENSITIVE_FILES.some((pattern) => pattern.test(base))
+}
+
+/** Git-tracked files, or null when `root` is not a readable git repository. */
+function trackedRepoFiles(root: string): Set<string> | null {
+  try {
+    const out = execFileSync("git", ["-C", root, "ls-files", "-z"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      maxBuffer: GIT_MAX_BUFFER,
+    })
+    return new Set(out.split("\0").filter(Boolean).map((p) => p.replace(/\\/g, "/")))
+  } catch {
+    return null
+  }
+}
+
+/** Files a tool may expose: non-sensitive and, in a git repo, tracked only. */
+function allowedRepoFiles(root: string, tracked: Set<string> | null): string[] {
+  return walkRepoFiles(root).filter(
+    (rel) => !isSensitiveRel(rel) && (tracked === null || tracked.has(rel)),
+  )
+}
 
 /** Canonical repository root, so a symlinked path component cannot widen it. */
 function canonicalRoot(root: string): string {
@@ -95,7 +140,8 @@ function canonicalRoot(root: string): string {
 /** True when `target` is the root or a descendant of it. */
 function isInside(root: string, target: string): boolean {
   const rel = path.relative(root, target)
-  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel))
+  const outsideParent = rel === ".." || rel.startsWith(`..${path.sep}`)
+  return rel === "" || (!outsideParent && !path.isAbsolute(rel))
 }
 
 /** Resolve a model-supplied path inside `root`, or null when it escapes. */
@@ -116,6 +162,30 @@ export function resolveInRepo(root: string, relPath: unknown): string | null {
   }
 }
 
+/**
+ * Open and read a file without following symlinks, then verify the opened
+ * descriptor's real target on Linux so a swapped parent symlink is caught too.
+ */
+function readConfined(root: string, abs: string): string {
+  const noFollow = fs.constants.O_NOFOLLOW || 0
+  const fd = fs.openSync(abs, fs.constants.O_RDONLY | noFollow)
+  try {
+    if (process.platform === "linux" && fs.existsSync(PROC_FD_DIR)) {
+      const opened = fs.realpathSync(`${PROC_FD_DIR}/${fd}`)
+      if (!isInside(canonicalRoot(root), opened)) {
+        throw new Error("path escapes the repository")
+      }
+    }
+    return fs.readFileSync(fd, "utf8")
+  } finally {
+    try {
+      fs.closeSync(fd)
+    } catch {
+      // Closing after a completed read/error does not change the outcome.
+    }
+  }
+}
+
 /** The valid 1-based line range for a file, clamping to its length. */
 function lineRange(args: Record<string, unknown>, lineCount: number): { start: number; end: number } {
   const start = Number.isInteger(args.start_line) ? Math.max(1, args.start_line as number) : 1
@@ -127,23 +197,22 @@ function lineRange(args: Record<string, unknown>, lineCount: number): { start: n
 function toolReadFile(args: Record<string, unknown>, root: string): string {
   const abs = resolveInRepo(root, args.path)
   if (!abs) return `error: ${String(args.path)} is outside the repository`
+  const rootAbs = path.resolve(root)
+  const lexicalAbs = path.resolve(rootAbs, String(args.path))
+  const lexicalRel = path.relative(rootAbs, lexicalAbs).split(path.sep).join("/")
+  const rel = path.relative(canonicalRoot(root), abs).split(path.sep).join("/")
+  if (isSensitiveRel(lexicalRel) || isSensitiveRel(rel)) {
+    return `error: ${String(args.path)} is a sensitive path and cannot be read`
+  }
+  const tracked = trackedRepoFiles(root)
+  if (tracked && (!tracked.has(lexicalRel) || !tracked.has(rel))) {
+    return `error: ${String(args.path)} is not tracked by git`
+  }
   let text: string
-  let fd: number | undefined
   try {
-    // Read through a descriptor opened with O_NOFOLLOW as a second layer against
-    // a symlink swapped in after realpathSync.
-    fd = fs.openSync(abs, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0))
-    text = fs.readFileSync(fd, "utf8")
+    text = readConfined(root, abs)
   } catch (err) {
     return `error: cannot read ${String(args.path)}: ${(err as Error).message}`
-  } finally {
-    if (fd !== undefined) {
-      try {
-        fs.closeSync(fd)
-      } catch {
-        // Best-effort close; the read result/error is already determined.
-      }
-    }
   }
   const lines = text.split("\n")
   const { start, end } = lineRange(args, lines.length)
@@ -180,7 +249,7 @@ function walkRepoFiles(root: string, dir: string = root, acc: string[] = []): st
     return acc
   }
   for (const entry of entries) {
-    if (SKIP_DIRS.has(entry.name)) continue
+    if (SKIP_DIRS.has(entry.name) || SENSITIVE_DIRS.has(entry.name)) continue
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) {
       walkRepoFiles(root, full, acc)
@@ -191,17 +260,42 @@ function walkRepoFiles(root: string, dir: string = root, acc: string[] = []): st
   return acc
 }
 
-/** Append one file's regex matches to `out`, up to the global hit cap. */
-function grepOneFile(root: string, rel: string, re: RegExp, out: string[]): void {
-  let text: string
-  try {
-    text = fs.readFileSync(path.join(root, rel), "utf8")
-  } catch {
-    return
+const GREP_SCRIPT = `(function (files, re, maxHits, preview, read) {
+  const out = [];
+  for (let fi = 0; fi < files.length; fi += 1) {
+    const rel = files[fi];
+    let text;
+    try { text = read(rel); } catch { continue; }
+    const lines = text.split("\\n");
+    for (let i = 0; i < lines.length && out.length < maxHits; i += 1) {
+      if (re.test(lines[i])) {
+        out.push(rel + ":" + (i + 1) + ": " + lines[i].trim().slice(0, preview));
+      }
+    }
+    if (out.length >= maxHits) break;
   }
-  const lines = text.split("\n")
-  for (let i = 0; i < lines.length && out.length < GREP_MAX_HITS; i += 1) {
-    if (re.test(lines[i])) out.push(`${rel}:${i + 1}: ${lines[i].trim().slice(0, GREP_LINE_PREVIEW)}`)
+  return out;
+})`
+
+/** Run grep under a VM timeout so a catastrophic regex cannot stall the host. */
+function grepWithTimeout(files: readonly string[], re: RegExp, repoRoot: string): string[] | string {
+  const read = (rel: string): string => {
+    const abs = resolveInRepo(repoRoot, rel)
+    if (!abs) throw new Error("path escapes the repository")
+    return readConfined(repoRoot, abs)
+  }
+  try {
+    const out = vm.runInNewContext(
+      `${GREP_SCRIPT}(files, re, maxHits, preview, read)`,
+      { files, re, maxHits: GREP_MAX_HITS, preview: GREP_LINE_PREVIEW, read },
+      { timeout: GREP_TIMEOUT_MS },
+    )
+    return out as string[]
+  } catch (err) {
+    const message = (err as Error).message
+    return message.includes("timed out")
+      ? "error: grep timed out (pattern too expensive)"
+      : `error: grep failed: ${message}`
   }
 }
 
@@ -210,12 +304,11 @@ function toolGrep(args: Record<string, unknown>, root: string): string {
   const { re, error } = grepPattern(args.pattern)
   if (error || !re) return error ?? "error: pattern is required"
   const repoRoot = canonicalRoot(root)
-  const out: string[] = []
-  for (const rel of walkRepoFiles(repoRoot)) {
-    if (!matchesGlob(rel, args.glob)) continue
-    if (out.length >= GREP_MAX_HITS) break
-    grepOneFile(repoRoot, rel, re, out)
-  }
+  const tracked = trackedRepoFiles(root)
+  const files = allowedRepoFiles(repoRoot, tracked).filter((rel) => matchesGlob(rel, args.glob))
+  const result = grepWithTimeout(files, re, repoRoot)
+  if (typeof result === "string") return result
+  const out = result
   return out.length > 0 ? out.join("\n") : "no matches"
 }
 
@@ -231,8 +324,10 @@ function toolListFiles(args: Record<string, unknown>, root: string): string {
   if (!abs) return `error: ${String(args.dir)} is outside the repository`
   const repoRoot = canonicalRoot(root)
   const relDir = path.relative(repoRoot, abs).split(path.sep).join("/")
+  if (isSensitiveRel(relDir)) return `error: ${String(args.dir)} is a sensitive path`
+  const tracked = trackedRepoFiles(root)
   const out: string[] = []
-  for (const rel of walkRepoFiles(repoRoot)) {
+  for (const rel of allowedRepoFiles(repoRoot, tracked)) {
     if (!inListedDir(rel, relDir)) continue
     if (!matchesGlob(rel.split("/").pop() ?? rel, args.glob)) continue
     out.push(rel)
