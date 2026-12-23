@@ -179,14 +179,15 @@ specification:
       description: >-
         用 DSH 原生 tools/pre-execute 与 tools/post-execute seam 复刻 Claude Code 插件已有能力：
         编辑类工具在 sprint 未获 delphi-review APPROVED 前被拒绝；写入后对源文件跑 principles
-        并以附加上下文告知模型。降级语义沿用已验证的 Claude Code 守卫：无 .sprint-state 即放行。
+        并以附加上下文告知模型。降级语义沿用已验证的 Claude Code 守卫：无 .sprint-state 即放行；
+        目标文件所属 worktree 决定守卫状态且不越过 .git 边界；流程产物/文档放行；评审共识达成时记录 verdict。
       priority: high
       acceptance_criteria:
         - id: AC-DSH-015-01
           criteria: 无 .sprint-state 放行；有目录无 verdict 拒绝；verdict≠APPROVED 拒绝且 reason 含实际 verdict；APPROVED 放行
           test_type: unit
         - id: AC-DSH-015-02
-          criteria: 只拦 write/edit/str_replace_editor；损坏的 verdict 文件按"未评审"处理且不抛错
+          criteria: 只放行只读/逃生工具；write/edit/str_replace_editor/bash 及未知工具均受守卫约束；损坏的 verdict 文件按"未评审"处理且不抛错
           test_type: unit
         - id: AC-DSH-015-03
           criteria: 保存即检只对 principles 覆盖的源码扩展名触发，.md/.json/.yaml 直接跳过
@@ -196,6 +197,15 @@ specification:
           test_type: unit
         - id: AC-DSH-015-05
           criteria: 插件 config 提供 principlesCheck/delphiGuard 开关，off 时对应 hook 不注册
+          test_type: unit
+        - id: AC-DSH-015-06
+          criteria: 目标文件所属 worktree 决定守卫状态，不同 worktree 互不阻断；无自身状态的 worktree 不继承祖先 .git 边界外的 .sprint-state
+          test_type: unit
+        - id: AC-DSH-015-07
+          criteria: 评审前允许写 .sprint-state/phase-outputs/** 与 .md 等文档文件，但 .sprint-state/delphi-reviewed.json 与源码仍不可经普通写工具写入
+          test_type: unit
+        - id: AC-DSH-015-08
+          criteria: delphi-review 在共识达成时写入 .sprint-state/delphi-reviewed.json（含 mode/timestamp/verdict/consensus_ratio），未达成共识或非 sprint 目录不写
           test_type: unit
 
     - id: REQ-DSH-012

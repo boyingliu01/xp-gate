@@ -9,11 +9,11 @@
  * would punish every ordinary repository that installed the plugin.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { delphiGuardDecision } from "./hooks.js"
+import { delphiGuardDecision, recordSprintVerdict } from "./hooks.js"
 
 let dir: string
 
@@ -177,11 +177,11 @@ describe("delphiGuardDecision deadlock", () => {
 })
 
 /**
- * @test REQ-DSH-016 worktrees do not gate each other
+ * @test REQ-DSH-015 worktrees do not gate each other
  * @intent 复现并锁定「worktree 互锁」：判定只读会话 cwd 下的 .sprint-state，
  *         不看目标文件属于哪个 worktree，导致 A worktree 的未通过评审
  *         拦住 B worktree 的写入（反之亦然）。
- * @covers AC-DSH-016-01 AC-DSH-016-02
+ * @covers AC-DSH-015-06
  *
  * `.sprint-state/` is gitignored, so every worktree carries its OWN copy and every
  * sprint runs its review inside its own worktree. Measured against a real session
@@ -243,5 +243,111 @@ describe("delphiGuardDecision across worktrees", () => {
     // worktree, which is the only root the guard can attribute it to.
     const rejected = checkout("REQUEST_CHANGES")
     expect(delphiGuardDecision(rejected, "bash")).toBeDefined()
+  })
+})
+
+/**
+ * @test REQ-DSH-015 sprint-phase writes are gated the way the IDE plugin gates them
+ * @intent Lock the flow-artifact exemptions and the repository-boundary rule:
+ *         design docs/phase outputs are writable before review, code and the
+ *         verdict file stay gated, and an ancestor checkout's sprint state cannot
+ *         leak into a descendant worktree.
+ * @covers AC-DSH-015-06 AC-DSH-015-07
+ */
+describe("delphiGuardDecision flow artifacts and worktree boundary", () => {
+  it("allows design documents and phase outputs before the review, while keeping code and the verdict gated", () => {
+    const root = project("no-verdict")
+    expect(
+      delphiGuardDecision(root, "write", { path: join(root, "docs", "plans", "design.md") }),
+      "design documents must be writable before the review",
+    ).toBeUndefined()
+    expect(
+      delphiGuardDecision(root, "write", {
+        path: join(root, ".sprint-state", "phase-outputs", "requirements-reviewed.json"),
+      }),
+      "phase reports must be writable before the review",
+    ).toBeUndefined()
+    expect(
+      delphiGuardDecision(root, "write", { path: join(root, "src", "impl.ts") }),
+      "source code must stay gated",
+    ).toBeDefined()
+    expect(
+      delphiGuardDecision(root, "write", { path: join(root, ".sprint-state", "delphi-reviewed.json") }),
+      "the verdict file must not be forgeable through a normal write tool",
+    ).toBeDefined()
+  })
+
+  it("stops at the .git boundary so an ancestor checkout's sprint state cannot leak", () => {
+    const repo = mkdtempSync(join(dir, "repo-"))
+    mkdirSync(join(repo, ".git"), { recursive: true })
+    mkdirSync(join(repo, ".sprint-state"), { recursive: true })
+    writeFileSync(
+      join(repo, ".sprint-state", "sprint-state.json"),
+      JSON.stringify({ id: "sprint-parent", phase: 4, status: "in_progress" }),
+      "utf8",
+    )
+    const worktree = join(repo, ".agents", "worktrees", "child")
+    mkdirSync(worktree, { recursive: true })
+    writeFileSync(join(worktree, ".git"), "gitdir: /tmp/not-a-real-gitdir\n", "utf8")
+    expect(
+      delphiGuardDecision(worktree, "write", { path: join(worktree, "src", "impl.ts") }),
+      "a child worktree with no .sprint-state must not inherit the parent checkout's guard",
+    ).toBeUndefined()
+  })
+
+  it("does not apply the session worktree's state to a target worktree that has none", () => {
+    const rejected = project("rejected")
+    const other = mkdtempSync(join(dir, "other-"))
+    writeFileSync(join(other, ".git"), "gitdir: /tmp/not-a-real-gitdir\n", "utf8")
+    expect(
+      delphiGuardDecision(rejected, "write", { path: join(other, "src", "impl.ts") }),
+      "the session's rejected verdict must not gate a different worktree without state",
+    ).toBeUndefined()
+  })
+})
+
+/**
+ * @test REQ-DSH-015 delphi-review records the APPROVED verdict on consensus
+ * @intent The guard requires .sprint-state/delphi-reviewed.json, but no DSH tool
+ *         wrote it; a completed consensus review must record the verdict so the
+ *         sprint can proceed, and a non-consensus review must not.
+ * @covers AC-DSH-015-08
+ */
+describe("recordSprintVerdict", () => {
+  const outcome = (consensus: boolean, finalRatio: number, totalRounds = 2) => ({
+    consensus,
+    finalRatio,
+    totalRounds,
+  })
+
+  it("does not write a verdict when consensus is not reached", () => {
+    const root = project("no-verdict")
+    expect(recordSprintVerdict(root, outcome(false, 0.66))).toBe(false)
+    expect(() =>
+      readFileSync(join(root, ".sprint-state", "delphi-reviewed.json"), "utf8"),
+    ).toThrow()
+    expect(delphiGuardDecision(root, "write", { path: join(root, "src", "impl.ts") })).toBeDefined()
+  })
+
+  it("writes the APPROVED record with the required fields and unlocks the guard", () => {
+    const root = project("no-verdict")
+    expect(recordSprintVerdict(root, outcome(true, 1, 3))).toBe(true)
+    const record = JSON.parse(
+      readFileSync(join(root, ".sprint-state", "delphi-reviewed.json"), "utf8"),
+    ) as Record<string, unknown>
+    expect(record).toMatchObject({
+      mode: "design",
+      verdict: "APPROVED",
+      consensus_ratio: 1,
+      rounds: 3,
+    })
+    expect(typeof record.timestamp).toBe("string")
+    expect(Number.isNaN(Date.parse(String(record.timestamp)))).toBe(false)
+    expect(delphiGuardDecision(root, "write", { path: join(root, "src", "impl.ts") })).toBeUndefined()
+  })
+
+  it("writes nothing when the directory is not a sprint", () => {
+    const root = project("none")
+    expect(recordSprintVerdict(root, outcome(true, 1))).toBe(false)
   })
 })

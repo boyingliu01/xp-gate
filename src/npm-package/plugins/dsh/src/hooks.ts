@@ -20,7 +20,7 @@
  */
 
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs"
-import { dirname, isAbsolute, join, resolve } from "node:path"
+import { dirname, isAbsolute, join, relative, resolve } from "node:path"
 
 /**
  * Tools the sprint guard must never block. Everything else is gated.
@@ -171,6 +171,17 @@ const VERDICT_FILE = "delphi-reviewed.json"
 const STATE_FILE = "sprint-state.json"
 /** Field in sprint-state.json naming the session that owns this sprint. */
 const GUARD_OWNER_FIELD = "guard_owner_session_id"
+/** Repository/worktree boundary marker used to stop the state walk. */
+const GIT_MARKER = ".git"
+/** Non-code document extensions that may be written before the review. */
+const DOCUMENT_EXTENSIONS: ReadonlySet<string> = new Set([
+  ".md",
+  ".markdown",
+  ".mdx",
+  ".txt",
+  ".rst",
+  ".adoc",
+])
 
 /**
  * #994: the session id that owns a sprint, or undefined.
@@ -225,17 +236,21 @@ function guardRoot(cwd: string, target?: GuardTarget): string {
 }
 
 /**
- * Walk up from `start` to the nearest directory holding `.sprint-state`, and report
- * the worktree root that directory belongs to.
+ * Walk up from `start` to the nearest directory holding `.sprint-state` or a
+ * repository/worktree boundary (`.git`), and report that directory.
  *
  * Stopping at the first `.sprint-state` is what keeps two worktrees apart: each has
  * its own, so the walk finds the closest one rather than a parent checkout's.
+ * Stopping at `.git` is the other half: a worktree with no state of its own must
+ * not inherit an ancestor checkout's guard. `.agents/worktrees/*` are nested under
+ * the main checkout, so an unbounded walk finds the parent's `.sprint-state`.
  */
 function findWorktreeRoot(start: string): string | undefined {
   let dir = start
   // Bounded: a malformed tree must not spin, and a real path never needs more.
   for (let depth = 0; depth < MAX_DIR_WALK_DEPTH; depth += 1) {
     if (existsSync(join(dir, SPRINT_STATE_DIR))) return dir
+    if (existsSync(join(dir, GIT_MARKER))) return dir
     const parent = dirname(dir)
     if (parent === dir) break
     dir = parent
@@ -246,6 +261,36 @@ function findWorktreeRoot(start: string): string | undefined {
 /** The worktree root a cwd sits in, whether or not it has sprint state yet. */
 function resolveWorktreeRoot(cwd: string): string {
   return findWorktreeRoot(cwd) ?? cwd
+}
+
+/**
+ * Is this a human-readable document rather than code?
+ *
+ * Design docs, reviews and phase reports are workflow outputs; gating them
+ * deadlocks the sprint before the review they exist to request can run.
+ */
+function isDocumentationPath(absolutePath: string): boolean {
+  const lowered = absolutePath.toLowerCase()
+  const slash = Math.max(lowered.lastIndexOf("/"), lowered.lastIndexOf("\\"))
+  const dot = lowered.lastIndexOf(".")
+  if (dot <= slash) return false
+  return DOCUMENT_EXTENSIONS.has(lowered.slice(dot))
+}
+
+/**
+ * Is this file inside `.sprint-state/phase-outputs/`?
+ *
+ * Reports (including the JSON review artifacts) are written before the verdict;
+ * the top-level verdict and state files are deliberately NOT exempt so a normal
+ * write tool cannot forge them.
+ */
+function isSprintPhaseOutputPath(stateRoot: string, absolutePath: string): boolean {
+  const rel = relative(join(stateRoot, SPRINT_STATE_DIR), absolutePath)
+  if (!rel || isAbsolute(rel) || rel === ".." || rel.startsWith("../") || rel.startsWith("..\\")) {
+    return false
+  }
+  const parts = rel.split(/[\\/]/)
+  return parts.length > 1 && parts[0] === "phase-outputs"
 }
 
 /** The file extensions the principles engine actually covers. */
@@ -339,6 +384,42 @@ export function claimSprintOwner(root: string, sessionId: string): boolean {
   }
 }
 
+/** The outcome a Delphi review must have reached before a verdict is recorded. */
+interface SprintVerdictOutcome {
+  readonly consensus: boolean
+  readonly finalRatio: number
+  readonly totalRounds: number
+}
+
+/**
+ * Record an APPROVED sprint verdict after a Delphi review reaches consensus.
+ *
+ * The guard is the file the review writes only inside this package; no DSH tool
+ * wrote it, so a successful review left the sprint permanently gated. Recording
+ * from the review outcome closes that loop without making the verdict writable
+ * through ordinary file tools. Non-consensus outcomes and non-sprint directories
+ * write nothing and return false.
+ */
+export function recordSprintVerdict(cwd: string, outcome: SprintVerdictOutcome): boolean {
+  if (!outcome.consensus) return false
+  const root = resolveWorktreeRoot(cwd)
+  const stateDir = join(root, SPRINT_STATE_DIR)
+  if (!existsSync(stateDir)) return false
+  const record = {
+    mode: "design",
+    timestamp: new Date().toISOString(),
+    verdict: "APPROVED",
+    consensus_ratio: outcome.finalRatio,
+    rounds: outcome.totalRounds,
+  }
+  try {
+    writeFileSync(join(stateDir, VERDICT_FILE), `${JSON.stringify(record, null, 2)}\n`, "utf8")
+    return true
+  } catch {
+    return false
+  }
+}
+
 /**
  * The action that ALWAYS works, printed with every denial.
  *
@@ -422,6 +503,38 @@ function readVerdict(root: string): { verdict?: string; unreadable?: string } {
   }
 }
 
+/** Is this path a pre-review workflow artifact (document or phase output)? */
+function isPreReviewPath(root: string, stateRoot: string, target?: GuardTarget): boolean {
+  if (target?.path === undefined) return false
+  const absolute = isAbsolute(target.path) ? target.path : resolve(root, target.path)
+  return isDocumentationPath(absolute) || isSprintPhaseOutputPath(stateRoot, absolute)
+}
+
+/** Denial for a missing, unreadable, or non-APPROVED verdict. */
+function verdictDenial(stateRoot: string): GuardDenial | undefined {
+  const verdictFile = join(stateRoot, SPRINT_STATE_DIR, VERDICT_FILE)
+  if (!existsSync(verdictFile)) {
+    return { kind: "deny", reason: denialReason("delphiGuardDecision") }
+  }
+  const { verdict, unreadable } = readVerdict(stateRoot)
+  if (unreadable !== undefined) {
+    return {
+      kind: "deny",
+      reason: `${VERDICT_FILE} is not readable as JSON (${unreadable}). Re-run delphi-review.`,
+    }
+  }
+  if (verdict !== "APPROVED") {
+    return {
+      kind: "deny",
+      reason:
+        `delphi-review verdict is "${verdict || "(missing)"}", not APPROVED. ` +
+        "Address the findings and re-run delphi-review, then retry. " +
+        ESCAPE_HATCH,
+    }
+  }
+  return undefined
+}
+
 /**
  * Decide whether an edit may proceed.
  *
@@ -440,6 +553,7 @@ export function delphiGuardDecision(
   if (!mayModifyFiles(toolName)) return undefined
   const stateRoot = guardRoot(root, target)
   if (!existsSync(join(stateRoot, SPRINT_STATE_DIR))) return undefined
+  if (isPreReviewPath(root, stateRoot, target)) return undefined
 
   // #994: only the session that owns the sprint is jailed. A different session
   // that merely shares the directory must not be blocked by A's sprint state.
@@ -456,26 +570,5 @@ export function delphiGuardDecision(
   const age = sprintAgeDays(stateRoot)
   if (age !== null && age > STALE_SPRINT_DAYS) return undefined
 
-  const verdictFile = join(stateRoot, SPRINT_STATE_DIR, VERDICT_FILE)
-  if (!existsSync(verdictFile)) {
-    return { kind: "deny", reason: denialReason("delphiGuardDecision") }
-  }
-
-  const { verdict, unreadable } = readVerdict(stateRoot)
-  if (unreadable !== undefined) {
-    return {
-      kind: "deny",
-      reason: `${VERDICT_FILE} is not readable as JSON (${unreadable}). Re-run delphi-review.`,
-    }
-  }
-  if (verdict !== "APPROVED") {
-    return {
-      kind: "deny",
-      reason:
-        `delphi-review verdict is "${verdict || "(missing)"}", not APPROVED. ` +
-        "Address the findings and re-run delphi-review, then retry. " +
-        ESCAPE_HATCH,
-    }
-  }
-  return undefined
+  return verdictDenial(stateRoot)
 }
