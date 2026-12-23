@@ -51,10 +51,20 @@ gate_selection_active() {
 
 gate_enabled() {
   gate_selection_active || return 0
-  case ",${XP_GATE_ONLY_GATE//[[:space:]]/}," in
+  local _selected=",${XP_GATE_ONLY_GATE//[[:space:]]/},"
+  case "$_selected" in
     *",$1,"*) return 0 ;;
-    *) return 1 ;;
   esac
+  if declare -p GATE_G_ALIASES >/dev/null 2>&1; then
+    local _pair _gid _legacy
+    for _pair in "${GATE_G_ALIASES[@]}"; do
+      _gid="${_pair%%|*}"; _legacy="${_pair##*|}"
+      case "$_selected" in
+        *",$_gid,"*) [ "$_legacy" = "$1" ] && return 0 ;;
+      esac
+    done
+  fi
+  return 1
 }
 
 # JSON string-content contract: escape quote (U+0022), reverse solidus (U+005C),

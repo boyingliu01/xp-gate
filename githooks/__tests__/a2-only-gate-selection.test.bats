@@ -30,6 +30,8 @@ setup() {
   eval "$(sed -n '/^# ── A2: run a SUBSET of gates/,/^}/p' "$BATS_TEST_DIRNAME/../pre-commit")"
   eval "$(sed -n '/^gate_selection_active()/,/^}/p' "$BATS_TEST_DIRNAME/../pre-commit")"
   eval "$(sed -n '/^gate_enabled()/,/^}/p' "$BATS_TEST_DIRNAME/../pre-commit")"
+  # shellcheck source=/dev/null
+  . "$BATS_TEST_DIRNAME/../gate-registry.sh"
   unset XP_GATE_ONLY_GATE
   XP_GATE_ONLY_GATE_STATE=""
 }
@@ -57,6 +59,18 @@ setup() {
   gate_enabled 5
   ! gate_enabled 4
   ! gate_enabled 1
+}
+
+@test "AC-GATESEL-06: G-* compatibility aliases select their legacy gates" {
+  export XP_GATE_ONLY_GATE=G-CCN
+  gate_enabled 3
+  ! gate_enabled 4
+  export XP_GATE_ONLY_GATE=G-TEST
+  gate_enabled 5
+  ! gate_enabled 6
+  export XP_GATE_ONLY_GATE=g-lint
+  gate_enabled 1
+  ! gate_enabled 2
 }
 
 @test "AC-GATESEL-02: a comma list enables each member and nothing else" {

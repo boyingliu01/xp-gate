@@ -176,6 +176,58 @@ export GATE_REPORT_KEY_OVERRIDES=(
   "code-quality|gate1_static_analysis"
 )
 
+# G-* compatibility aliases for env/CLI gate selection (design §4.3 migration).
+# Each entry is "G-ID|legacy-number" (uppercase and lowercase forms), generated
+# from the manifest registry rows so the shell selector cannot drift from it.
+export GATE_G_ALIASES=(
+  "G-VERSION|0"
+  "g-version|0"
+  "G-LINT|1"
+  "g-lint|1"
+  "G-DUPLICATE|2"
+  "g-duplicate|2"
+  "G-CCN|3"
+  "g-ccn|3"
+  "G-PRINCIPLES|4"
+  "g-principles|4"
+  "G-COVERAGE|5"
+  "g-coverage|5"
+  "G-TEST|5"
+  "g-test|5"
+  "G-ARCH|6"
+  "g-arch|6"
+  "G-IAC|7"
+  "g-iac|7"
+  "G-SECRET|8"
+  "g-secret|8"
+  "G-BUILD|9"
+  "g-build|9"
+  "G-SAST|10"
+  "g-sast|10"
+  "G-SPRINT|11"
+  "g-sprint|11"
+  "G-HYGIENE|12"
+  "g-hygiene|12"
+  "G-MIRROR|12b"
+  "g-mirror|12b"
+  "G-PROBE|12c"
+  "g-probe|12c"
+  "G-COMPILER|13"
+  "g-compiler|13"
+  "G-MUTATION|M"
+  "g-mutation|M"
+  "G-MOCK|ML"
+  "g-mock|ML"
+  "G-UI|UI"
+  "g-ui|UI"
+  "G-WALKTHROUGH|MW"
+  "g-walkthrough|MW"
+  "G-PREPUSH-SPRINT|S"
+  "g-prepush-sprint|S"
+  "G-MIRROR-HOOK|MP"
+  "g-mirror-hook|MP"
+)
+
 # Human-readable title for each name. Kept separate from the row above so the
 # title can change without touching the lookup keys.
 _gate_title() {

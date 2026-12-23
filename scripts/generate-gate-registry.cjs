@@ -49,6 +49,19 @@ function renderOverrides() {
   );
 }
 
+function renderGateAliases() {
+  const map = new Map();
+  for (const row of GATE_MANIFEST.legacy.registryRows) {
+    for (const gateId of row.gates || []) {
+      if (typeof gateId !== 'string' || !gateId.startsWith('G-')) continue;
+      const key = gateId.toLowerCase();
+      if (map.has(key)) continue;
+      map.set(key, [`  "${gateId}|${row.number}"`, `  "${key}|${row.number}"`]);
+    }
+  }
+  return [...map.values()].flat();
+}
+
 function replaceBlock(lines, header, generated) {
   const { start, end } = findBlock(lines, header);
   const comments = lines.slice(start + 1, end).filter((line) => line.trim().startsWith('#'));
@@ -66,6 +79,7 @@ function render() {
   lines = replaceBlock(lines, 'GATE_REGISTRY_ROWS=(', renderRows());
   lines = replaceBlock(lines, 'export GATE_SCOPES=(', renderScopes());
   lines = replaceBlock(lines, 'export GATE_REPORT_KEY_OVERRIDES=(', renderOverrides());
+  lines = replaceBlock(lines, 'export GATE_G_ALIASES=(', renderGateAliases());
   return lines.join('\n');
 }
 
