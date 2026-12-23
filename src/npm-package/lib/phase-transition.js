@@ -137,10 +137,10 @@ function validateRequirementsExpertEvidence(data) {
     return validationErrors;
   }
 
-  const expectedRoles = new Set(['architecture', 'technical', 'feasibility']);
+  const expectedRoles = new Set(['architecture', 'technical', 'security']);
   const roles = data.expert_verdicts.map(expert => expert?.role);
   if (roles.some(role => !expectedRoles.has(role)) || new Set(roles).size !== expectedRoles.size) {
-    validationErrors.push('expert_verdicts roles must be exactly architecture, technical, and feasibility');
+    validationErrors.push('expert_verdicts roles must be exactly architecture, technical, and security');
   }
   if (data.expert_verdicts.some(expert => expert?.verdict !== 'APPROVED')) {
     validationErrors.push('every expert verdict must be APPROVED');

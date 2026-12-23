@@ -72,12 +72,12 @@
 
 ### 执行方式
 
-architecture、technical、feasibility 三位专家分别独立收到：需求陈述 + CONTEXT.md + grill session 摘要 + "独立评审需求完整性，不知道其他专家意见"。三次执行必须全部成功，且每份结果都记录 `result_type=delphi_expert_result` 和实际请求的 `requested_model`；模型 ID、provider、vendor、gateway 和国籍不受限制。
+architecture、technical、security 三位专家分别独立收到：需求陈述 + CONTEXT.md + grill session 摘要 + "独立评审需求完整性，不知道其他专家意见"。三次执行必须全部成功，且每份结果都记录 `result_type=delphi_expert_result` 和实际请求的 `requested_model`；模型 ID、provider、vendor、gateway 和国籍不受限制。
 
 ### 输出格式
 
 ```markdown
-## Requirements Review - Expert [A(architecture)/B(technical)/C(feasibility)]
+## Requirements Review - Expert [A(architecture)/B(technical)/C(security)]
 
 ### 需求摘要
 [被评审需求的简短概括]
@@ -115,7 +115,7 @@ architecture、technical、feasibility 三位专家分别独立收到：需求�
 ### 输出格式
 
 ```markdown
-## Requirements Review Round [2-5] - Expert [A(architecture)/B(technical)/C(feasibility)]
+## Requirements Review Round [2-5] - Expert [A(architecture)/B(technical)/C(security)]
 
 ### Round 1 缺口修复验证
 | Round 1 Gap | 状态 | 说明 |

@@ -6,7 +6,7 @@
 
 **核心原则**:
 - 所有级别**必须经过 Delphi 评审**，不可跳过
-- 所有级别都采用 architecture、technical、feasibility 三专家 Delphi；Round 1 独立执行并验证三份成功结果
+- 所有级别都采用 architecture、technical、security 三专家 Delphi；Round 1 独立执行并验证三份成功结果
 - 模型 ID、provider、vendor、gateway 和国籍不受限制；`requested_model` trimmed 后必须 distinct
 - 评审达到 ≥90% 共识，最多 5 轮；失败或无法验证时阻断
 - 自动升级机制：当出现风险信号时强制升级级别
@@ -134,7 +134,7 @@ AUTO-ESTIMATE 输出 → Force Levels 执行 → 自动升级机制（如触发�
   "sprint_id": "sprint-2026-06-05-01",
   "level": "轻量",
   "delphi_review": {
-    "experts": ["architecture-model", "technical-model", "feasibility-model"],
+    "experts": ["architecture-model", "technical-model", "security-model"],
     "rounds": 1,
     "votes": {
       "expert_a": "APPROVED",
@@ -184,13 +184,13 @@ AUTO-ESTIMATE 输出 → Force Levels 执行 → 自动升级机制（如触发�
 - 公共 API 重大变更
 
 **执行流程**:
-1. architecture、technical、feasibility 三位专家使用用户配置的任意可执行模型独立评审
+1. architecture、technical、security 三位专家使用用户配置的任意可执行模型独立评审
 2. 最多 5 轮评审
 3. 三份成功结果聚合达到 ≥90% 且全部 APPROVED 才通过
 4. 评审通过后写入 `.sprint-state/delphi-reviewed.json`
 
 **分歧处理**:
-- 每轮都保持同一组 architecture、technical、feasibility 三个角色，不新增仲裁者，也不减少执行
+- 每轮都保持同一组 architecture、technical、security 三个角色，不新增仲裁者，也不减少执行
 - Round 5 仍未达到批准共识时 BLOCK 进入 Phase 3/6 BUILD
 
 ---

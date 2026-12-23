@@ -54,7 +54,7 @@ describe('readConfig: model IDs', () => {
           experts: {
             architecture: { provider: 'gateway', model: ' qwen3.7-max ' },
             technical: { provider: 'gateway', model: 'model-b' },
-            feasibility: { provider: 'gateway', model: 'model-c' },
+            security: { provider: 'gateway', model: 'model-c' },
           },
         },
       },

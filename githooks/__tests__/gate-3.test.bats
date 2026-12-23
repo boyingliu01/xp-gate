@@ -210,7 +210,7 @@ PY
 }
 
 # ============================================================================
-# --all feasibility and ratchet fail-closed.
+# --all security and ratchet fail-closed.
 #
 # Under `xp-gate check . --all` the population is the whole tree. Two defects
 # made that mode unusable on Windows and, worse, silently green:

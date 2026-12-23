@@ -31,7 +31,7 @@ const baseConfig = {
       experts: [
         { id: "Expert A", role: "architecture", model: "g-glm-5.3-flash", max_tokens: 32000 },
         { id: "Expert B", role: "technical", model: "g-qwen3.8-flash" },
-        { id: "Expert C", role: "feasibility", model: "g-deepseek-flash" },
+        { id: "Expert C", role: "security", model: "g-deepseek-flash" },
       ],
       consensus: { threshold_percent: 90, max_review_rounds: 5 },
     },

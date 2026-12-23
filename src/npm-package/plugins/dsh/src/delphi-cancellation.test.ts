@@ -33,7 +33,7 @@ const options: DelphiOptions = {
   seats: [
     { role: "architecture", model: "model-a" },
     { role: "technical", model: "model-b" },
-    { role: "feasibility", model: "model-c" },
+    { role: "security", model: "model-c" },
   ] as unknown as DelphiOptions["seats"],
   thresholdPercent: Number("90"),
   maxRounds: Number("5"),

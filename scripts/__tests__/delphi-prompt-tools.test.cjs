@@ -12,11 +12,11 @@
  *         (`globals: true`), matching every other file in this directory: a
  *         `require('node:test')` variant collects as "No test suite found"
  *         under vitest even though `node --test` runs it fine.
- * @covers AC-DSH-016-03
+ * @covers AC-DSH-016-03 AC-DSH-016-06
  */
 
 const path = require('node:path');
-const { SYSTEM_PROMPTS, REPO_TOOL_GUIDANCE, toolGuidance } = require('../delphi-prompts.cjs');
+const { SYSTEM_PROMPTS, MODE_FOCUS_PROMPTS, REPO_TOOL_GUIDANCE, toolGuidance } = require('../delphi-prompts.cjs');
 const { runRepoTool } = require('../delphi-repo-tools.cjs');
 
 describe('席位 prompt 中的工具指引 (#REQ-DSH-016)', () => {
@@ -47,17 +47,29 @@ describe('席位 prompt 中的工具指引 (#REQ-DSH-016)', () => {
     expect(REPO_TOOL_GUIDANCE.length).toBeGreaterThan(100);
   });
 
-  it('只对会读代码的模式注入：requirements 评审不被告知 grep', () => {
-    // A requirements review judges what a spec SAYS. Telling that seat to grep
-    // before asserting invites it to review the wrong artifact, and spends its
-    // prompt budget on guidance it cannot act on.
-    expect(toolGuidance('requirements')).toBe('')
-    expect(toolGuidance('code-walkthrough')).toContain('read_file')
-    expect(toolGuidance('design')).toContain('read_file')
+  it('all three modes inject the read-only tools; unknown mode does not', () => {
+    // Requirements and security reviews also verify existing behavior,
+    // contracts and auth/trust paths against the repository.
+    expect(toolGuidance('requirements')).toContain('read_file');
+    expect(toolGuidance('code-walkthrough')).toContain('read_file');
+    expect(toolGuidance('design')).toContain('read_file');
+    expect(toolGuidance('something-else')).toBe('');
   });
 
-  it('未知模式不注入，而不是默认注入', () => {
-    expect(toolGuidance('something-else')).toBe('')
+  it('roles are architecture/technical/security; technical absorbs feasibility, security owns threat modeling', () => {
+    expect(Object.keys(SYSTEM_PROMPTS)).toEqual(['architecture', 'technical', 'security']);
+    expect(SYSTEM_PROMPTS).not.toHaveProperty('feasibility');
+    expect(SYSTEM_PROMPTS.technical).toMatch(/回滚/);
+    expect(SYSTEM_PROMPTS.technical).toMatch(/依赖/);
+    expect(SYSTEM_PROMPTS.security).toMatch(/威胁建模/);
+    expect(SYSTEM_PROMPTS.security).toMatch(/信任边界/);
+  });
+
+  it('detail scope boundary lives in design/requirements, not code-walkthrough', () => {
+    expect(MODE_FOCUS_PROMPTS.design).toContain('实现细节层面');
+    expect(MODE_FOCUS_PROMPTS.requirements).toContain('实现细节层面');
+    expect(MODE_FOCUS_PROMPTS['code-walkthrough']).not.toContain('实现细节层面');
+    expect(MODE_FOCUS_PROMPTS['code-walkthrough']).toContain('代码的正确性');
   });
 });
 

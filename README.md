@@ -437,7 +437,7 @@ specification.yaml
 
 ### 模型选择（强制三个 distinct executable models）
 
-模型配置通过 `.delphi-config.json` 管理。**architecture、technical、feasibility 三个专家必须成功执行，且 requested_model trimmed 后互不相同**。Provider、vendor、gateway 和模型国籍均不受限制。`provider: local` fallback 不能计数，local hosted endpoint 可以作为普通 callable provider。具体模型名称以你的 provider API 文档为准，配置示例见下方[配置说明](#配置说明)。
+模型配置通过 `.delphi-config.json` 管理。**architecture、technical、security 三个专家必须成功执行，且 requested_model trimmed 后互不相同**。Provider、vendor、gateway 和模型国籍均不受限制。`provider: local` fallback 不能计数，local hosted endpoint 可以作为普通 callable provider。具体模型名称以你的 provider API 文档为准，配置示例见下方[配置说明](#配置说明)。
 
 ---
 
@@ -559,7 +559,7 @@ XP-Gate 内置 12 个专业 AI 技能，另在 Sprint Flow 中集成了多个外
       "experts": {
         "architecture": { "provider": "bailian-tp", "model": "qwen3-coder-plus" },
         "technical": { "provider": "bailian-tp", "model": "deepseek-v3.2" },
-        "feasibility": { "provider": "bailian-tp", "model": "kimi-k2.5" }
+        "security": { "provider": "bailian-tp", "model": "kimi-k2.5" }
       }
     }
   },

@@ -13,12 +13,17 @@ import type { ExpertSeat } from "./delphi.js"
 const seats: ExpertSeat[] = [
   { id: "A", role: "architecture", model: "g-glm-5.3-flash", maxTokens: 32000 },
   { id: "B", role: "technical", model: "g-qwen3.8-flash" },
-  { id: "C", role: "feasibility", model: "g-deepseek-flash" },
+  { id: "C", role: "security", model: "g-deepseek-flash" },
 ]
 
 describe("validateSeats", () => {
   it("accepts exactly three seats with distinct models", () => {
     expect(() => validateSeats(seats)).not.toThrow()
+  })
+
+  it("requires the architecture/technical/security roles and rejects retired feasibility", () => {
+    const old = [seats[0], seats[1], { ...seats[2], role: "feasibility" }]
+    expect(() => validateSeats(old)).toThrow(/technical, security|feasibility/)
   })
 
   it("rejects a panel that is not exactly three", () => {

@@ -17,6 +17,7 @@ import type { Finding } from "./delphi-finding.js"
 import { parseFindings } from "./delphi-findings-parse.js"
 import { blockingFindings } from "./delphi-seats.js"
 import type { ExpertVerdict, RoundResult } from "./delphi.js"
+import type { ReviewMode } from "./delphi-prompts.js"
 
 /** What one round did to the ledger. */
 export interface LedgerUpdate {
@@ -47,7 +48,12 @@ export function emptyLedger(): Ledger {
  * signal the protocol has ever had. Everything else stays open.
  */
 function settledBy(verdict: ExpertVerdict, findings: readonly Finding[], roundNo: number): Finding[] {
-  if (verdict.verdict !== "APPROVED") return []
+  // A report that no longer blocks consensus (e.g. only major/minor concerns
+  // in design mode) is settled for the ledger too; otherwise an old critical
+  // would stay open forever while the seat itself approves the material.
+  const settled = verdict.verdict === "APPROVED"
+    || (verdict.verdict === "REQUEST_CHANGES" && verdict.blocksConsensus === false)
+  if (!settled) return []
   const owned = findings.filter((f) => f.status === "open" && ownedBy(f, verdict.role))
   // `statusChangedAtRound` records WHEN the entry changed, and it used to be
   // assigned its own value back onto itself -- so a closed entry reported round 0
@@ -146,14 +152,14 @@ function ledgerRow(finding: Finding): string {
  * problem needs to see that the system recorded it as fixed, otherwise its
  * absence reads as "forgotten" and it re-raises the same issue.
  */
-export function ledgerPrompt(ledger: Ledger): string {
+export function ledgerPrompt(ledger: Ledger, mode: ReviewMode = "design"): string {
   if (ledger.findings.length === 0) return ""
-  return `\n\n## Finding ledger (${countLine(ledger.findings)})\n\n${tableOf(ledger.findings)}\n\n${LEDGER_INSTRUCTIONS}`
+  return `\n\n## Finding ledger (${countLine(ledger.findings, mode)})\n\n${tableOf(ledger.findings)}\n\n${LEDGER_INSTRUCTIONS}`
 }
 
 /** The heading's parenthetical: how much there is, and how much still blocks. */
-function countLine(findings: readonly Finding[]): string {
-  const blocking = blockingFindings(findings)
+function countLine(findings: readonly Finding[], mode: ReviewMode): string {
+  const blocking = blockingFindings(findings, mode)
   return `${findings.length} entries, ${blocking.length} still blocking`
 }
 

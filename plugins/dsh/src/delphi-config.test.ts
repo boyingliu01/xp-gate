@@ -23,7 +23,7 @@ const baseConfig = {
       experts: [
         { id: "Expert A", role: "architecture", model: "g-glm-5.3-flash", max_tokens: 32000 },
         { id: "Expert B", role: "technical", model: "g-qwen3.8-flash" },
-        { id: "Expert C", role: "feasibility", model: "g-deepseek-flash" },
+        { id: "Expert C", role: "security", model: "g-deepseek-flash" },
       ],
       consensus: { threshold_percent: 90, max_review_rounds: 5 },
     },
@@ -59,6 +59,20 @@ describe("resolveConfig", () => {
     expect(cfg.seats[0].maxTokens).toBe(32000)
     expect(cfg.thresholdPercent).toBe(90)
     expect(cfg.maxRounds).toBe(5)
+  })
+
+  it("rejects a consensus threshold outside 90-100", () => {
+    for (const bad of [60, 101]) {
+      const cfg = structuredClone(baseConfig)
+      cfg.profiles.whalecloud.consensus.threshold_percent = bad
+      expect(() => resolveConfig(cfg, { WHALECLOUD_API_KEY: "k" })).toThrow(/between 90 and 100/)
+    }
+  })
+
+  it("rejects the retired feasibility seat instead of silently running it", () => {
+    const cfg = structuredClone(baseConfig)
+    cfg.profiles.whalecloud.experts[2].role = "feasibility"
+    expect(() => resolveConfig(cfg, { WHALECLOUD_API_KEY: "k" })).toThrow(/technical, security|feasibility/)
   })
 
   it("names the missing environment variable instead of echoing the config", () => {
@@ -126,7 +140,7 @@ describe("resolveConfig with the real on-disk schema", () => {
         experts: {
           architecture: { provider: "whalecloud", model: "g-glm-5.3-flash" },
           technical: { provider: "whalecloud", model: "g-qwen3.8-flash" },
-          feasibility: { provider: "whalecloud", model: "g-deepseek-flash" },
+          security: { provider: "whalecloud", model: "g-deepseek-flash" },
         },
       },
     },
@@ -136,7 +150,7 @@ describe("resolveConfig with the real on-disk schema", () => {
   it("reads experts from the object form and uses the key as the role", () => {
     const cfg = resolveConfig(realWorld, { WHALECLOUD_API_KEY: "k" })
     expect(cfg.seats).toHaveLength(3)
-    expect(cfg.seats.map((s) => s.role)).toEqual(["architecture", "technical", "feasibility"])
+    expect(cfg.seats.map((s) => s.role)).toEqual(["architecture", "technical", "security"])
     expect(cfg.seats.map((s) => s.model)).toEqual([
       "g-glm-5.3-flash",
       "g-qwen3.8-flash",
@@ -160,7 +174,7 @@ describe("resolveConfig with the real on-disk schema", () => {
 
   it("still enforces three distinct models in the object form", () => {
     const dup = structuredClone(realWorld)
-    dup.profiles.whalecloud.experts.feasibility.model = "g-qwen3.8-flash"
+    dup.profiles.whalecloud.experts.security.model = "g-qwen3.8-flash"
     expect(() => resolveConfig(dup, { WHALECLOUD_API_KEY: "k" })).toThrow(/distinct/)
   })
 

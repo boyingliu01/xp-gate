@@ -34,7 +34,7 @@ seat_models() {
     const p = path.join(os.homedir(), ".config", "xp-gate", ".delphi-config.json");
     const d = JSON.parse(fs.readFileSync(p, "utf8"));
     const prof = d.profiles[d.active_profile];
-    for (const role of ["architecture", "technical", "feasibility"]) {
+    for (const role of ["architecture", "technical", "security"]) {
       const e = prof.experts[role];
       console.log(role + "=" + (e && e.model ? e.model : ""));
     }
@@ -69,7 +69,7 @@ setup() {
       "experts": {
         "architecture": { "provider": "fixture", "model": "fixture-arch" },
         "technical": { "provider": "fixture", "model": "fixture-tech" },
-        "feasibility": { "provider": "fixture", "model": "fixture-feas" }
+        "security": { "provider": "fixture", "model": "fixture-feas" }
       }
     }
   }
@@ -101,13 +101,13 @@ CFG
     case "$role" in
       architecture) export SEAT_ARCH_MODEL="$model" ;;
       technical)    export SEAT_TECH_MODEL="$model" ;;
-      feasibility)  export SEAT_FEAS_MODEL="$model" ;;
+      security)  export SEAT_FEAS_MODEL="$model" ;;
     esac
   done <<< "$(seat_models)"
   # resolved_model only has to be DISTINCT across seats and stable per run.
   export SEAT_ARCH_RESOLVED="resolved-architecture"
   export SEAT_TECH_RESOLVED="resolved-technical"
-  export SEAT_FEAS_RESOLVED="resolved-feasibility"
+  export SEAT_FEAS_RESOLVED="resolved-security"
   export HEAD_SHA="$(git rev-parse HEAD)"
   export PARENT_SHA="$(git rev-parse HEAD~1)"
   export BRANCH="$(git rev-parse --abbrev-ref HEAD)"
@@ -160,7 +160,7 @@ write_evidence() {
      "result_type": "delphi_expert_result",
      "requested_model": "${SEAT_TECH_MODEL}", "resolved_model": "${SEAT_TECH_RESOLVED}",
      "channel": "external"},
-    {"role": "feasibility", "verdict": "APPROVED", "confidence": 8,
+    {"role": "security", "verdict": "APPROVED", "confidence": 8,
      "result_type": "delphi_expert_result",
      "requested_model": "${SEAT_FEAS_MODEL}", "resolved_model": "${SEAT_FEAS_RESOLVED}",
      "channel": "external"}

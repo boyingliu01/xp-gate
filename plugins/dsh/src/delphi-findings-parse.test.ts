@@ -79,7 +79,7 @@ describe("parseFindings：把报告里的表变成条目", () => {
   it("Severity 别名（high/low）映射到 major/minor", () => {
     const found = parseFindings(
       report("| F1 | high | one | src/a.ts:1 | x |", "| F2 | low | two | src/b.ts:2 | y |"),
-      "feasibility",
+      "security",
     )
     expect(found.map((f) => f.severity)).toEqual(["major", "minor"])
   })

@@ -12,12 +12,14 @@ import { TOOL_ABORTED } from "@deepseek-ai/dsh-tools"
 import { HarnessError } from "@deepseek-ai/dsh-llm"
 
 import type { DelphiOptions, ExpertSeat, ExpertVerdict, RoundResult } from "./delphi.js"
-import { runRound } from "./delphi.js"
+import { runRound, validateReviewMode, validateThresholdPercent } from "./delphi.js"
 import type { Finding } from "./delphi-finding.js"
 import { blockingFindings } from "./delphi-seats.js"
 import { emptyLedger, ledgerPrompt, updateLedger } from "./delphi-ledger.js"
 import type { Ledger } from "./delphi-ledger.js"
-import { DEFAULT_MAX_ROUNDS, DEFAULT_THRESHOLD_PERCENT } from "./delphi-defaults.js"
+import { DEFAULT_MAX_ROUNDS } from "./delphi-defaults.js"
+import { systemPromptFor } from "./delphi-prompts.js"
+import type { ReviewMode } from "./delphi-prompts.js"
 
 /**
  * Raise TOOL_ABORTED once the caller's signal has fired.
@@ -71,6 +73,7 @@ function laterRoundPrompt(
   previous: RoundResult,
   addressed: string,
   ledgerText: string,
+  threshold: number,
 ): string {
   const tally = previous.verdicts
     .map((v) => `- ${v.role}: ${v.verdict}`)
@@ -80,7 +83,7 @@ function laterRoundPrompt(
     `You are the ${seat.role.toUpperCase()} expert. This is ROUND ${previous.round + 1} of a ` +
     `Delphi consensus review. Individual peer reports are anonymous; only this aggregate is shared:\n\n` +
     `${tally}\nApprovals: ${previous.approvals}/${previous.validCount} ` +
-    `(threshold ${DEFAULT_THRESHOLD_PERCENT}%).\n\n` +
+    `(threshold ${threshold}%).\n\n` +
     `${addressed ? `What changed since the last round:\n${addressed}\n\n` : ""}` +
     `${ledgerText ? `${ledgerText}\n\n` : ""}` +
     `Re-examine the material and revise or hold your position.\n\n${subject}\n\n` +
@@ -100,13 +103,14 @@ export async function runReview(
   addressed = "",
   signal?: AbortSignal,
 ): Promise<ReviewOutcome> {
-  const threshold = opts.thresholdPercent ?? DEFAULT_THRESHOLD_PERCENT
+  const threshold = validateThresholdPercent(opts.thresholdPercent)
+  const mode = validateReviewMode(opts.mode)
   const maxRounds = opts.maxRounds ?? DEFAULT_MAX_ROUNDS
   const rounds: RoundResult[] = []
   // A round swallows per-seat failures into ERROR verdicts, so cancellation has to
   // be checked around them: otherwise an abort would surface as three ERROR seats and
   // the review would grind on through every remaining round.
-  const effective: DelphiOptions = { ...opts, signal }
+  const effective: DelphiOptions = { ...opts, signal, mode }
   assertNotAborted(signal)
   let ledger: Ledger = emptyLedger()
 
@@ -114,7 +118,7 @@ export async function runReview(
     const result = await nextRound({ effective, rounds, subject, addressed, ledger, n, signal })
     rounds.push(result.round)
     ledger = result.ledger
-    if (reachedConsensus(result.round, opts.seats.length, threshold, ledger)) {
+    if (reachedConsensus(result.round, opts.seats.length, threshold, ledger, mode)) {
       return outcomeOf(rounds, true, result.round, opts.seats.length, ledger)
     }
   }
@@ -140,10 +144,12 @@ async function nextRound(input: {
 }): Promise<{ round: RoundResult; ledger: Ledger }> {
   const { effective, rounds, subject, addressed, ledger, n, signal } = input
   const previous = rounds[rounds.length - 1]
-  const system = "You are a rigorous senior code reviewer."
+  const mode = effective.mode ?? "design"
+  const threshold = validateThresholdPercent(effective.thresholdPercent)
+  const system = (seat: ExpertSeat) => systemPromptFor(seat.role, mode, Boolean(effective.repoRoot))
   const result = previous
     ? await runRound(effective, n, system, (seat) =>
-        laterRoundPrompt(seat, subject, previous, addressed, ledgerPrompt(ledger)),
+        laterRoundPrompt(seat, subject, previous, addressed, ledgerPrompt(ledger, mode), threshold),
       )
     : await runRound(effective, 1, system, (seat) => roundOnePrompt(seat, subject))
 
@@ -174,18 +180,20 @@ function outcomeOf(
  * The ratio is still `approvals / seats` against the same 90% bar -- this
  * change must never make a review EASIER to pass than the gate expects. What it
  * adds is the ledger's second condition: a round cannot be called consensus while
- * a critical or major finding is still open, even if every seat happened to
- * approve. That can only ever make the bar stricter, never looser.
+ * a mode-blocking finding is still open. Design/requirements block only on
+ * critical; code-walkthrough blocks on major and critical. That can only ever
+ * make the bar stricter, never looser.
  */
 function reachedConsensus(
   result: RoundResult,
   seats: number,
   threshold: number,
   ledger: Ledger,
+  mode: ReviewMode,
 ): boolean {
   const ratio = result.approvals / seats * 100
   if (ratio < threshold) return false
-  return blockingFindings(ledger.findings).length === 0
+  return blockingFindings(ledger.findings, mode).length === 0
 }
 
 /** Human-readable transcript for the tool result. */

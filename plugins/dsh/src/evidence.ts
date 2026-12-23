@@ -18,6 +18,7 @@
 
 /** The document Gate MW reads. Field names are the validator's, not ours. */
 export interface WalkthroughEvidence {
+  readonly mode: "code-walkthrough"
   readonly commit: string
   readonly branch: string
   readonly timestamp: string
@@ -169,6 +170,7 @@ export function buildEvidence(input: BuildEvidenceInput): WalkthroughEvidence {
   const reviewedPaths = normaliseReviewedPaths(input.reviewedPaths)
 
   return {
+    mode: "code-walkthrough",
     commit: input.head,
     branch: input.branch,
     timestamp: input.now.toISOString(),

@@ -49,7 +49,7 @@ const BRANCH = 'sprint/2026-10-22-seat-binding';
 const LOCAL_SEATS = {
   architecture: 'local-deepseek-v4-flash',
   technical: 'local-qwen3.8-flash',
-  feasibility: 'local-qwen3.8-27b',
+  security: 'local-qwen3.8-27b',
 };
 
 /**
@@ -79,8 +79,9 @@ function delphiConfig(seats = LOCAL_SEATS, active = 'local') {
  * @param seats role -> requested model map; resolved_model mirrors it
  */
 function evidenceFor(seats) {
-  const roles = ['architecture', 'technical', 'feasibility'];
+  const roles = ['architecture', 'technical', 'security'];
   return {
+    mode: 'code-walkthrough',
     commit: COMMIT,
     branch: BRANCH,
     verdict: 'APPROVED',
@@ -221,7 +222,7 @@ describe('#574 Gate MW binds evidence to the configured Delphi seats', () => {
     const drifted = {
       architecture: 's-deepseek-v4.1-flash',
       technical: 'g-deepseek-v4-pro',
-      feasibility: 'doubao-seed-2.0-pro',
+      security: 'doubao-seed-2.0-pro',
     };
 
     const result = run(evidenceFor(drifted), null);
@@ -235,7 +236,7 @@ describe('#574 Gate MW binds evidence to the configured Delphi seats', () => {
     const expensive = {
       architecture: 'b-claude-4.8-opus',
       technical: 'gpt-5.5',
-      feasibility: 'gemini-3-pro',
+      security: 'gemini-3-pro',
     };
 
     const result = run(evidenceFor(expensive), null);
@@ -249,7 +250,7 @@ describe('#574 Gate MW binds evidence to the configured Delphi seats', () => {
     const drifted = {
       architecture: 's-deepseek-v4.1-flash',
       technical: 'g-deepseek-v4-pro',
-      feasibility: 'doubao-seed-2.0-pro',
+      security: 'doubao-seed-2.0-pro',
     };
 
     const result = run(evidenceFor(drifted), delphiConfig());
@@ -260,12 +261,12 @@ describe('#574 Gate MW binds evidence to the configured Delphi seats', () => {
   });
 
   it('AC-574-03: one drifted seat out of three is enough to BLOCK', () => {
-    const oneDrifted = { ...LOCAL_SEATS, feasibility: 'doubao-seed-2.0-pro' };
+    const oneDrifted = { ...LOCAL_SEATS, security: 'doubao-seed-2.0-pro' };
 
     const result = run(evidenceFor(oneDrifted), delphiConfig());
 
     expect(result.exitCode).toBe(1);
-    expect(result.output).toMatch(/feasibility/);
+    expect(result.output).toMatch(/security/);
   });
 
   it('AC-574-04: seats swapped between roles are BLOCKED (identity, not just membership)', () => {
@@ -274,7 +275,7 @@ describe('#574 Gate MW binds evidence to the configured Delphi seats', () => {
     const swapped = {
       architecture: LOCAL_SEATS.technical,
       technical: LOCAL_SEATS.architecture,
-      feasibility: LOCAL_SEATS.feasibility,
+      security: LOCAL_SEATS.security,
     };
 
     const result = run(evidenceFor(swapped), delphiConfig());
@@ -292,7 +293,7 @@ describe('#574 Gate MW binds evidence to the configured Delphi seats', () => {
           experts: {
             architecture: { provider: 'whalecloud', model: LOCAL_SEATS.architecture },
             technical: { provider: 'whalecloud', model: LOCAL_SEATS.technical },
-            feasibility: { provider: 'whalecloud', model: LOCAL_SEATS.feasibility },
+            security: { provider: 'whalecloud', model: LOCAL_SEATS.security },
           },
         },
         // Deliberately different seats in the inactive profile: evidence matching
@@ -302,7 +303,7 @@ describe('#574 Gate MW binds evidence to the configured Delphi seats', () => {
           experts: {
             architecture: { provider: 'whalecloud', model: 'scratch-a' },
             technical: { provider: 'whalecloud', model: 'scratch-b' },
-            feasibility: { provider: 'whalecloud', model: 'scratch-c' },
+            security: { provider: 'whalecloud', model: 'scratch-c' },
           },
         },
       },
@@ -312,7 +313,7 @@ describe('#574 Gate MW binds evidence to the configured Delphi seats', () => {
     expect(activeMatch.exitCode).toBe(0);
 
     const inactiveMatch = run(
-      evidenceFor({ architecture: 'scratch-a', technical: 'scratch-b', feasibility: 'scratch-c' }),
+      evidenceFor({ architecture: 'scratch-a', technical: 'scratch-b', security: 'scratch-c' }),
       config
     );
     expect(inactiveMatch.exitCode).toBe(1);
@@ -361,7 +362,7 @@ describe('#574 Gate MW binds evidence to the configured Delphi seats', () => {
     const drifted = {
       architecture: 's-deepseek-v4.1-flash',
       technical: 'g-deepseek-v4-pro',
-      feasibility: 'doubao-seed-2.0-pro',
+      security: 'doubao-seed-2.0-pro',
     };
     const dir = makeTempDir();
     const evidencePath = join(dir, 'evidence.json');
@@ -388,7 +389,7 @@ describe('#574 Gate MW binds evidence to the configured Delphi seats', () => {
     const drifted = {
       architecture: 's-deepseek-v4.1-flash',
       technical: 'g-deepseek-v4-pro',
-      feasibility: 'doubao-seed-2.0-pro',
+      security: 'doubao-seed-2.0-pro',
     };
 
     const blocked = run(evidenceFor(drifted), null, { globalConfig: delphiConfig(LOCAL_SEATS) });
@@ -405,12 +406,12 @@ describe('#574 Gate MW binds evidence to the configured Delphi seats', () => {
     const projectSeats = {
       architecture: 'repo-a',
       technical: 'repo-b',
-      feasibility: 'repo-c',
+      security: 'repo-c',
     };
     const machineSeats = {
       architecture: 'machine-a',
       technical: 'machine-b',
-      feasibility: 'machine-c',
+      security: 'machine-c',
     };
 
     const usesProject = run(evidenceFor(projectSeats), delphiConfig(projectSeats), {
@@ -432,12 +433,12 @@ describe('#574 Gate MW binds evidence to the configured Delphi seats', () => {
     const projectSeats = {
       architecture: 'stale-a',
       technical: 'stale-b',
-      feasibility: 'stale-c',
+      security: 'stale-c',
     };
     const machineSeats = {
       architecture: 'fresh-a',
       technical: 'fresh-b',
-      feasibility: 'fresh-c',
+      security: 'fresh-c',
     };
 
     const result = run(evidenceFor(projectSeats), delphiConfig(projectSeats), {
@@ -454,7 +455,7 @@ describe('#574 Gate MW binds evidence to the configured Delphi seats', () => {
     const seats = {
       architecture: 'same-a',
       technical: 'same-b',
-      feasibility: 'same-c',
+      security: 'same-c',
     };
 
     const result = run(evidenceFor(seats), delphiConfig(seats), {
@@ -490,7 +491,7 @@ describe('#574 Gate MW binds evidence to the configured Delphi seats', () => {
     const drifted = {
       architecture: 's-deepseek-v4.1-flash',
       technical: 'g-deepseek-v4-pro',
-      feasibility: 'doubao-seed-2.0-pro',
+      security: 'doubao-seed-2.0-pro',
     };
 
     // No config in the named project root => the cwd config is NOT consulted.
@@ -534,7 +535,7 @@ describe('#574 Gate MW binds evidence to the configured Delphi seats', () => {
     const drifted = {
       architecture: 's-deepseek-v4.1-flash',
       technical: 'g-deepseek-v4-pro',
-      feasibility: 'doubao-seed-2.0-pro',
+      security: 'doubao-seed-2.0-pro',
     };
     const blocked = run(evidenceFor(drifted), config);
     expect(blocked.exitCode).toBe(1);

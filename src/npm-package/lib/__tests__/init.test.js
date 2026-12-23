@@ -448,7 +448,7 @@ describe('init', () => {
     it('pins every expert template to a distinct built-in model in "[Name](modelId)" form', () => {
       const templateDir = agentTemplateDir();
       const { readQoderModelId } = require('../init');
-      const models = ['delphi-architecture', 'delphi-technical', 'delphi-feasibility'].map(name => {
+      const models = ['delphi-architecture', 'delphi-technical', 'delphi-security'].map(name => {
         const modelId = readQoderModelId(path.join(templateDir, `${name}.md`));
         expect(modelId).not.toBeNull();
         return modelId;

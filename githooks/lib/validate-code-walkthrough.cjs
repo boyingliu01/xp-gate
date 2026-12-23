@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 
-const REQUIRED_ROLES = ['architecture', 'technical', 'feasibility'];
+const REQUIRED_ROLES = ['architecture', 'technical', 'security'];
 const VALIDITY_MS = 60 * 60 * 1000;
 /** Consensus is accepted at 90% or better. */
 const MIN_CONSENSUS_RATIO = 0.9;
@@ -607,7 +607,12 @@ function commitMatches(evidence, expectedCommit, coversHead) {
  * the code that is landing. The check still rejects a commit on another branch, and
  * still rejects a hypothetical one, since neither is an ancestor of HEAD.
  */
+function requireEvidenceMode(evidence) {
+  if (evidence.mode !== 'code-walkthrough') fail('mode must be code-walkthrough.');
+}
+
 function validateEvidenceIdentity(evidence, expectedCommit, expectedBranch, coversHead) {
+  requireEvidenceMode(evidence);
   if (!commitMatches(evidence, expectedCommit, coversHead)) fail('commit does not match HEAD.');
   if (evidence.branch !== expectedBranch) fail('branch does not match the current branch.');
   if (evidence.verdict !== 'APPROVED') fail('top-level verdict must be APPROVED.');

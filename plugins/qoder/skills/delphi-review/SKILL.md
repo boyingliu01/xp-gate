@@ -170,7 +170,7 @@ tools_allowed:
   - "Task(subagent_type=oracle)" # dispatch oracle for deep analysis
   - "Task(subagent_type=delphi-reviewer-architecture)"    # dispatch architecture expert
   - "Task(subagent_type=delphi-reviewer-technical)"     # dispatch technical expert
-  - "Task(subagent_type=delphi-reviewer-feasibility)"   # dispatch feasibility expert
+  - "Task(subagent_type=delphi-reviewer-security)"   # dispatch security expert
   - "Write(specification.yaml, .code-walkthrough-result.json, delphi-reviewed.json)"  # write output artifacts only
   - "Skill"                      # invoke related skills for context
   - "Question"                   # ask user at decision points
@@ -248,9 +248,9 @@ tools_denied:
 ## Workflow
 
 1. **Step 0: Input Validation** — Check input contains reviewable content (design doc/code/spec/diff). Empty input → `[DelphiReview:BLOCKED]`.
-2. **Round 1: Anonymous Independent Review** — Invoke architecture, technical, and feasibility independently without exposing their opinions to one another. Every successful result must use `result_type=delphi_expert_result`.
+2. **Round 1: Anonymous Independent Review** — Invoke architecture, technical, and security independently without exposing their opinions to one another. Every successful result must use `result_type=delphi_expert_result`.
 3. **Execution Verification** — Verify that all three results succeeded and that their `requested_model` values are three distinct trimmed IDs, confirmed against the platform's execution record rather than expert self-report alone (OpenCode: the provider call log; Qoder: the `model` field of `model.request.started` events under `~/.qoder/logs/sessions/<project>/<sessionId>/segments/*.jsonl` — the `--model` argv in `~/.qoder/logs/runs/*/manifest.json` is the session model and proves nothing about subagents). A local fallback (`provider: local`) is not an executed expert and cannot satisfy this check; a local hosted endpoint configured as an ordinary callable provider can. Each expert record must also carry an explicit `channel` of either `external` or `local`; the value is a whitelist and a missing or unknown value fails the gate (it is never defaulted, since defaulting would let a forged record pass by simply omitting the field). Where the platform pins subagents to the session model (current Qoder Custom Agent dispatch, see the Qoder section below), the check cannot pass on built-in models at all and the external provider path is required.
-4. **Consensus Check** — Aggregate all three successful expert results. Consensus >=90% AND all APPROVED → complete. One expert result is never global approval.
+4. **Consensus Check** — Aggregate all three successful expert results. With three seats and a >=90% bar, all three must be valid and count as approving. Design/requirements block only on open Critical findings; code-walkthrough blocks on open Major or Critical findings. One expert result is never global approval.
 5. **Rounds 2-5: Exchange and Final Positions** — If needed, expose prior aggregate evidence, re-evaluate, and stop at the first approved consensus or after five rounds.
 6. **Failure Handling** — Any expert failure, missing result, duplicate model ID, or unverifiable execution blocks the review. Do not substitute a local fallback or silently reduce the expert count.
 7. **Generate Output** — Write the consensus report and mode-specific evidence only after aggregation. For code walkthrough, bind the exact-HEAD result after aggregation.
@@ -292,7 +292,7 @@ Each round MUST output a structured round marker:
 | **受控反馈** | 每轮看到其他专家意见 |
 | **统计共识** | >=90% 一致才算共识 |
 | **Token 是投资** | 相比后期修复成本，评审消耗微不足道 |
-| **零容忍** | Critical/Major 全部必须处理，不可跳过 |
+| **按模式阻断** | design/requirements 仅 open Critical 阻断；code-walkthrough 的 open Major/Critical 都阻断 |
 
 ---
 
@@ -334,6 +334,8 @@ Each round MUST output a structured round marker:
 | `code-walkthrough` | `--mode code-walkthrough` | git push 前代码走查 | `.code-walkthrough-result.json` |
 | `requirements` | `--mode requirements` | Phase 2 THINK 阶段需求评审 | `.sprint-state/phase-outputs/requirements-reviewed.json` |
 
+**评审边界（仅 design / requirements）**：评审重点是需求、架构、行为契约、安全和验收条件；格式、风格、命名、注释措辞、局部实现写法等可由编译器/静态检查/测试工具立即发现的问题不要列为 finding，也不用于决定 verdict（至多作为 minor_concerns 建议）。不要求设计/需求文档包含可直接编译的实现代码。`code-walkthrough` 不受此收窄影响，保持完整代码正确性审查。
+
 **Code Walkthrough 模式**的完整规范 → 详见 `references/code-walkthrough.md`
 
 **Requirements 模式**的完整规范 → 详见 `references/requirements.md`
@@ -346,12 +348,12 @@ Each round MUST output a structured round marker:
 
 | 配置 | 专家 | 适用场景 |
 |------|------|---------|
-| 3 专家（固定） | A(架构) + B(实现) + C(可行性) | 所有评审模式 |
+| 3 专家（固定） | A(架构) + B(实现) + C(安全) | 所有评审模式 |
 
 ### 模型选择策略（强制 — 平台适配）
 
 **关键原则**：
-- ✅ 必须配置 architecture、technical、feasibility 三个专家角色
+- ✅ 必须配置 architecture、technical、security 三个专家角色
 - ✅ 三个角色必须使用三个不同的 trimmed、可执行模型 ID
 - ✅ 模型国籍、厂商、provider 和 gateway 不受限制
 - ✅ 三个角色可以共享一个 provider 和 token 计划
@@ -359,7 +361,7 @@ Each round MUST output a structured round marker:
 
 #### Qoder 平台（Custom Agent 模式 — 只能做到同模型三角色）
 
-**通道契约（native-first + external fallback，#414）**：每轮评审开始先探测 native 通道——三个 Custom Agent（`delphi-architecture/technical/feasibility`）是否存在且绑定互异（`xp-gate doctor delphi` 一条命令给出全部判定）。但 **native 通道已被实测证伪**（见下）：subagent 派发采纳 agent 提示词、丢弃 model 绑定，三席永远是会话模型。因此 Qoder 的通道决策表实际收敛为：
+**通道契约（native-first + external fallback，#414）**：每轮评审开始先探测 native 通道——三个 Custom Agent（`delphi-architecture/technical/security`）是否存在且绑定互异（`xp-gate doctor delphi` 一条命令给出全部判定）。但 **native 通道已被实测证伪**（见下）：subagent 派发采纳 agent 提示词、丢弃 model 绑定，三席永远是会话模型。因此 Qoder 的通道决策表实际收敛为：
 
 | 探测结果 | 通道 | 处置 |
 |---|---|---|
@@ -370,7 +372,7 @@ Each round MUST output a structured round marker:
 
 Qoder 的内置模型**没有本地推理端点**：推理请求由 Qoder 客户端经服务端代理发出，凭证是一次性 job token。所以不能照搬 OpenCode 的 `base_url + api_key` 直连方式；Qoder 侧内置模型的唯一入口是 **Custom Agent** —— 每个专家一个独立 agent 文件，frontmatter 用 `model` 字段声明模型。
 
-**契约结论（先说结论）**：这条路径**不满足**"三个不同可执行模型 ID"契约。2026-09-23 做过一次排除混杂因素的复测：先把 `~/.qoder/agents/delphi-*.md` 三份文件绑成三个不同的 0.1× 内置模型（`qfmodel` / `dfmodel` / `gfmodel`；架构角与会话模型同名，所以真正有判别力的是技术角与可行性角），**再**新开会话——新 CLI 进程，`session.config.loaded` 记录 `model: "qfmodel"`，注册表加载的必然是已修好的绑定——然后只派发三个 subagent，各回一句话、不调工具。结果：三个独立的 `is_subagent: true` turn，`turn.started` / `model.request.started` / `model.response.completed` 三处的 `model` 全为会话模型 `qfmodel`，`dfmodel` / `gfmodel` 出现 0 次；同时三份回复分别命中架构 / 技术 / 可行性视角，说明角色提示词确实生效、agent 也确实被加载。即 `subagent_type` 派发路径采纳 Custom Agent 的提示词，但**丢弃**它的 `model` 绑定。
+**契约结论（先说结论）**：这条路径**不满足**"三个不同可执行模型 ID"契约。2026-09-23 做过一次排除混杂因素的复测：先把 `~/.qoder/agents/delphi-*.md` 三份文件绑成三个不同的 0.1× 内置模型（`qfmodel` / `dfmodel` / `gfmodel`；架构角与会话模型同名，所以真正有判别力的是技术角与安全角），**再**新开会话——新 CLI 进程，`session.config.loaded` 记录 `model: "qfmodel"`，注册表加载的必然是已修好的绑定——然后只派发三个 subagent，各回一句话、不调工具。结果：三个独立的 `is_subagent: true` turn，`turn.started` / `model.request.started` / `model.response.completed` 三处的 `model` 全为会话模型 `qfmodel`，`dfmodel` / `gfmodel` 出现 0 次；同时三份回复分别命中架构 / 技术 / 安全视角，说明角色提示词确实生效、agent 也确实被加载。即 `subagent_type` 派发路径采纳 Custom Agent 的提示词，但**丢弃**它的 `model` 绑定。
 
 因此 Qoder 原生模式只能作为**同模型、三角色（persona）的自查**，其共识比例不能当作多模型交叉验证的证据，也不应用作 Gate MW 的三模型凭据。需要契约合规的 Delphi 时，按上面的外部 provider 方式配置 `.delphi-config.json`（Qoder 与 OpenCode 同用，条件是模型确有可调端点）。
 
@@ -378,7 +380,7 @@ Qoder 的内置模型**没有本地推理端点**：推理请求由 Qoder 客户
 |------|-----------|---------------|-------------|
 | Architecture (A) | `.qoder/agents/delphi-architecture.md` | `qfmodel` | 会话模型 |
 | Technical (B) | `.qoder/agents/delphi-technical.md` | `gfmodel` | 会话模型 |
-| Feasibility (C) | `.qoder/agents/delphi-feasibility.md` | `dfmodel` | 会话模型 |
+| Security (C) | `.qoder/agents/delphi-security.md` | `dfmodel` | 会话模型 |
 
 **安装位置**（`xp-gate init` 自动部署，已存在的文件不覆盖）：
 - 项目级：`<project>/.qoder/agents/`（`xp-gate init`）
@@ -418,7 +420,7 @@ xp-gate delphi-setup --uninstall --global
 
 **model 字段格式**：仍须写成 `"[DisplayName](modelId)"`。裸名字或已下线 ID 不会报错，会被平台静默忽略。`xp-gate init` 会审计已部署的 `delphi-*.md`，格式非法或 modelId 与本版本模板不一致时点名文件并给出"删除 → 重跑 `init` → 重启会话"提示；因为部署语义是"已存在不覆盖"，从 #417 之前的版本升级必须手工删旧文件再重跑 `init`。注意：修好绑定也只是让角色声明规范，并不改变上表的执行模型结论。
 
-**执行方式**：用 Agent tool 并行派发 3 个 subagent，`subagent_type` 分别取 `delphi-architecture`、`delphi-technical`、`delphi-feasibility`。**新建或修改 agent 文件后必须重开会话**——注册表只在会话启动时加载，否则报 `Unknown agent type`。
+**执行方式**：用 Agent tool 并行派发 3 个 subagent，`subagent_type` 分别取 `delphi-architecture`、`delphi-technical`、`delphi-security`。**新建或修改 agent 文件后必须重开会话**——注册表只在会话启动时加载，否则报 `Unknown agent type`。
 
 **客观验证（不要采信专家自述）**：`~/.qoder/logs/runs/*/manifest.json` 的 argv `--model` 记录的是**会话/进程启动模型**，对 subagent 没有判别力（历史上所有运行都是同一个 ID）。真正的证据在按会话分段的日志里：
 
@@ -450,6 +452,7 @@ DSH 的正确入口是插件提供的 **`delphi-review` 工具**（`@boyingliu01
 delphi-review(
   subject:   <待评审材料：diff / 设计 / 规格>,
   addressed: <可选：上一轮之后改了什么，用于后续轮次>,
+  mode:      <可选：design（默认）/ requirements / code-walkthrough>,
   maxRounds: <可选：覆盖默认 5 轮>
 )
 ```
@@ -523,7 +526,7 @@ delphi-review(
 
 1. 读取 `<项目根>/.delphi-config.json`，取 `active_profile` 指向的 profile。
    （查找顺序：项目根 → `~/.config/xp-gate/.delphi-config.json`；多份存在时以项目根为准。）
-2. 解出 `architecture` / `technical` / `feasibility` 三个席位的 `model`，**去空白**。
+2. 解出 `architecture` / `technical` / `security` 三个席位的 `model`，**去空白**。
 3. **原样打印**这三个 ID 与 `active_profile`，作为本轮派发的凭据。
 4. 只用这三个字面量派发；脚本里**不得出现配置中不存在的模型 ID**。
 5. 三席位必须互异 —— 若配置本身有重复，这是配置错误，BLOCK，不要去"挑一个换掉"。
@@ -552,7 +555,7 @@ WorkBuddy 侧以 Team 型专家团（示例：`delphi-review-team`，安装在 `
 | 主理人（衡定一，会话自身） | delphi-review-team-team-lead | 会话模型，固定用 `local-deepseek-v4-flash` | 零 credits |
 | Architecture (A) | delphi-arch-reviewer | `deepseek-v4.1-flash` | x0.11 |
 | Technical (B) | delphi-tech-reviewer | `glm-5.3-flash` | x0.06 |
-| Feasibility (C) | delphi-feasibility-reviewer | `hy3` | x0.00（免费） |
+| Security (C) | delphi-security-reviewer | `hy3` | x0.00（免费） |
 
 **执行方式**：
 - 主理人开场自检：会话模型不是 `local-deepseek-v4-flash` 时，先提醒用户切换再开始。
@@ -640,7 +643,7 @@ Phase 0: 准备 → Round 1: 匿名独立评审 → 共识检查
 ## 修复与重新评审
 
 如果最终裁决是 REQUEST_CHANGES 或 REJECTED：
-1. 修复所有 Critical Issues + 处理所有 Major Concerns
+1. 修复阻断项：design/requirements 修复所有 Critical Issues；code-walkthrough 修复所有 Critical + Major Concerns（非阻断建议可按需处理）
 2. 重新评审（从 Round 2 起步，不是 Round 1）
 3. 迭代直到 APPROVED
 
@@ -657,7 +660,7 @@ Phase 0: 准备 → Round 1: 匿名独立评审 → 共识检查
 
 ## Output Format (MANDATORY for L3)
 
-Every Delphi mode MUST use the full JSON schema below. Architecture, technical, and feasibility each output independently; the orchestrator verifies all three executions before aggregating `consensus_report`. There is no single-reviewer Delphi approval path.
+Every Delphi mode MUST use the full JSON schema below. Architecture, technical, and security each output independently; the orchestrator verifies all three executions before aggregating `consensus_report`. There is no single-reviewer Delphi approval path.
 
 ```json
 {
@@ -695,7 +698,7 @@ Every Delphi mode MUST use the full JSON schema below. Architecture, technical, 
   "expert_verdicts": [
     { "role": "architecture", "verdict": "APPROVED", "confidence": 9, "result_type": "delphi_expert_result", "requested_model": "provider/model-a", "resolved_model": "provider/model-a", "channel": "external" },
     { "role": "technical", "verdict": "APPROVED", "confidence": 8, "result_type": "delphi_expert_result", "requested_model": "provider/model-b", "resolved_model": "provider/model-b", "channel": "external" },
-    { "role": "feasibility", "verdict": "APPROVED", "confidence": 8, "result_type": "delphi_expert_result", "requested_model": "provider/model-c", "resolved_model": "provider/model-c", "channel": "external" }
+    { "role": "security", "verdict": "APPROVED", "confidence": 8, "result_type": "delphi_expert_result", "requested_model": "provider/model-c", "resolved_model": "provider/model-c", "channel": "external" }
   ],
   "requirements_statement": "<short summary of what was reviewed>",
   "gaps_found": [],
@@ -707,8 +710,8 @@ Every Delphi mode MUST use the full JSON schema below. Architecture, technical, 
 Schema-v2 Phase 2 requires `requirements_statement`, `timestamp`, `consensus_ratio`, `expert_verdicts`, `head_commit`, and `requirements_hash`. The hash is SHA-256 of the exact concatenation `requirements_statement + project-relative context file UTF-8 content if used + timestamp YYYY-MM-DD`; context paths must remain inside the project after realpath resolution.
 
 **Anti-patterns mapping:**
-- `Round 1 → "评审完成"` → MUST NOT have `verdict: APPROVED` if `critical_issues` exist
-- `只处理 Critical，忽略 Major` → MUST include `major_concerns` array
+- `Round 1 → "评审完成"` → MUST NOT have `verdict: APPROVED` if blocking concerns exist
+- `不记录 Major Concerns` → MUST include `major_concerns` array (advisory in design/requirements; blocking in code-walkthrough)
 - `用户说"时间紧急"就跳过` → MUST include `round` field proving multi-round process
 
 ---
@@ -718,7 +721,7 @@ Schema-v2 Phase 2 requires `requirements_statement`, `timestamp`, `consensus_rat
 - [ ] Phase 0 完成（文档验证 + 专家分配）
 - [ ] 已完成所需轮次（最多 5 轮，每轮三位专家均执行）
 - [ ] 问题共识比例 >=90%
-- [ ] 所有 Critical Issues 已解决，Major Concerns 已处理
+- [ ] design/requirements 的 Critical Issues 已解决；code-walkthrough 的 Critical/Major 已解决
 - [ ] 最终裁决是 **APPROVED** 或 **APPROVED_WITH_MINOR**
 - [ ] 共识报告生成并保存
 - [ ] IF REQUEST_CHANGES → 已修复 → 已重新评审 → APPROVED
@@ -751,8 +754,8 @@ Schema-v2 Phase 2 requires `requirements_statement`, `timestamp`, `consensus_rat
 | ❌ 错误 | ✅ 正确 |
 |---------|---------|
 | Round 1 未 APPROVED 就"评审完成" | 迭代直到 APPROVED，修复后重新评审 |
-| 只处理 Critical，忽略 Major | 零容忍：Critical/Major 全部必须处理 |
-| 单专家自评 | 必须运行 architecture、technical、feasibility 三位专家，并聚合三份成功结果 |
+| 把 Major 当 Critical 阻断 design/requirements | 按模式：design/requirements 只有 Critical 阻断；code-walkthrough 的 Major 也阻断 |
+| 单专家自评 | 必须运行 architecture、technical、security 三位专家，并聚合三份成功结果 |
 | 用户说"时间紧急"就跳过 | 评审是投资不是开销 |
 | "专家几乎一致"就通过 | "几乎" = 不一致，继续到 >=90% |
 | 使用任何国籍或厂商的模型 | 模型国籍和厂商均不受限制，仍必须满足三个 distinct executable model IDs |
@@ -771,7 +774,7 @@ Schema-v2 Phase 2 requires `requirements_statement`, `timestamp`, `consensus_rat
 | 要求跳过评审 | "skip review", "不用评审", "跳过评审" | → 提醒评审是投资而非开销 |
 | 时间压力 | "来不及", "时间紧", "emergency" | → 提醒时间紧迫正是需要评审的时刻 |
 | 提前终止 | Round 1 后用户说 "可以了", "够了" | → BLOCK: 评审未达终止条件 |
-| 单专家自评 | 用户仅指定 1 个专家 | → BLOCK：Delphi 必须执行 architecture、technical、feasibility 三位专家 |
+| 单专家自评 | 用户仅指定 1 个专家 | → BLOCK：Delphi 必须执行 architecture、technical、security 三位专家 |
 | 无文档输入 | 仅触发词，无设计/代码内容 | → `[DelphiReview:BLOCKED]` |
 
 ---
@@ -780,7 +783,7 @@ Schema-v2 Phase 2 requires `requirements_statement`, `timestamp`, `consensus_rat
 
 1. ✅ 所有专家裁决 APPROVED
 2. ✅ 问题共识 >=90%
-3. ✅ 所有 Critical Issues 已修复验证 + Major Concerns 已处理
+3. ✅ 按模式处理阻断项：design/requirements 的 Critical、code-walkthrough 的 Critical/Major 已修复验证
 4. ✅ 共识报告已生成，用户已确认
 5. ✅ 状态文件已写入
 

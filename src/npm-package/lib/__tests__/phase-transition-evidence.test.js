@@ -100,7 +100,7 @@ describe('phase-transition evidence validation', () => {
         expert_verdicts: [
           expert('architecture'),
           expert('technical'),
-          expert('feasibility'),
+          expert('security'),
         ],
         ...overrides,
       };
@@ -282,13 +282,13 @@ describe('phase-transition evidence validation', () => {
       ['too many expert_verdicts', { expert_verdicts: [
         expert('architecture'),
         expert('technical'),
-        expert('feasibility'),
+        expert('security'),
         expert('extra'),
       ] }, 'exactly 3'],
       ['duplicate role', { expert_verdicts: [
         expert('architecture'),
         expert('architecture', { requested_model: 'model-b' }),
-        expert('feasibility'),
+        expert('security'),
       ] }, 'roles'],
       ['missing role', { expert_verdicts: [
         expert('architecture'),
@@ -298,22 +298,22 @@ describe('phase-transition evidence validation', () => {
       ['non-approved expert verdict', { expert_verdicts: [
         expert('architecture'),
         { role: 'technical', verdict: 'REQUEST_CHANGES', result_type: 'delphi_expert_result', requested_model: 'model-b' },
-        expert('feasibility'),
+        expert('security'),
       ] }, 'APPROVED'],
       ['wrong result_type', { expert_verdicts: [
         { role: 'architecture', verdict: 'APPROVED', result_type: 'summary', requested_model: 'model-a' },
         expert('technical'),
-        expert('feasibility'),
+        expert('security'),
       ] }, 'result_type'],
       ['blank requested_model', { expert_verdicts: [
         expert('architecture', { requested_model: '   ' }),
         expert('technical'),
-        expert('feasibility'),
+        expert('security'),
       ] }, 'requested_model'],
       ['duplicate trimmed requested_model', { expert_verdicts: [
         expert('architecture'),
         expert('technical', { requested_model: ' model-a ' }),
-        expert('feasibility'),
+        expert('security'),
       ] }, 'distinct'],
     ])('BLOCKs schema-v2 requirements evidence with %s', (_label, overrides, expectedError) => {
       createSprintState(tmpDir, 2);
@@ -394,7 +394,7 @@ describe('phase-transition evidence validation', () => {
       ['expert failure marker', { expert_verdicts: [
         { role: 'architecture', verdict: 'APPROVED', result_type: 'delphi_expert_result', requested_model: 'model-a', error: true },
         expert('technical'),
-        expert('feasibility'),
+        expert('security'),
       ] }, 'error or fallback marker'],
       ['unresolved HEAD', null, 'resolve current Git HEAD'],
       ['stale HEAD', { head_commit: 'deadbeef00000000000000000000000000000000' }, 'head_commit mismatch'],

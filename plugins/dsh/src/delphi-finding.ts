@@ -137,7 +137,7 @@ const STOPWORDS = new Set([
 const SEAT_PREFIXES: Readonly<Record<string, string>> = {
   architecture: "AR",
   technical: "TC",
-  feasibility: "FC",
+  security: "SC",
 }
 
 /** What a brand-new entry starts as. */

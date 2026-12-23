@@ -56,7 +56,7 @@ _gate6_kotlin_konsist_declared() {
       return 0
     fi
   done
-  return 1
+  return 1 # no Konsist declaration
 }
 
 # ARCH-15 (#700): run Konsist architecture tests for a Kotlin project.
@@ -70,6 +70,7 @@ _gate6_kotlin_konsist_check() {
   if ! _gate6_kotlin_konsist_declared; then
     GATE6_KOTLIN_REASON="architecture_not_configured"
     echo "     ⏭️  SKIPPED - Architecture validation (Konsist not declared for kotlin)"
+    GATE_6_DETAIL="architecture_skipped: Konsist not declared for kotlin"
     return 0
   fi
   local _ktest

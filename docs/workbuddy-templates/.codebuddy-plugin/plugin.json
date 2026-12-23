@@ -12,7 +12,7 @@
     "./agents/delphi-review-team-team-lead.md",
     "./agents/delphi-arch-reviewer.md",
     "./agents/delphi-tech-reviewer.md",
-    "./agents/delphi-feasibility-reviewer.md"
+    "./agents/delphi-security-reviewer.md"
   ],
   "skills": ["./skills/delphi-review"],
 
@@ -23,7 +23,7 @@
     "memberAgents": [
       "delphi-arch-reviewer",
       "delphi-tech-reviewer",
-      "delphi-feasibility-reviewer"
+      "delphi-security-reviewer"
     ]
   },
 
@@ -79,10 +79,10 @@
       "role": "member"
     },
     {
-      "id": "delphi-feasibility-reviewer",
+      "id": "delphi-security-reviewer",
       "displayName": { "en": "Wen Luodi", "zh": "稳落地" },
-      "profession": { "en": "Feasibility Reviewer", "zh": "可行性评审官" },
-      "avatar": "avatars/delphi-feasibility-reviewer.png",
+      "profession": { "en": "Security Reviewer", "zh": "安全评审官" },
+      "avatar": "avatars/delphi-security-reviewer.png",
       "role": "member"
     }
   ]

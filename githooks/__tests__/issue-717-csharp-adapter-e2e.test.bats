@@ -101,7 +101,7 @@ exit 127
 # ---------------------------------------------------------------------------
 # AC-717-14: Gate 5's CONSUMPTION of the adapter, not just the adapter itself.
 #
-# R1 round 5 (feasibility FC-02) was right that verifying `run_tests` return
+# R1 round 5 (security FC-02) was right that verifying `run_tests` return
 # codes proves the adapter, not the gate: pre-commit turns a non-zero exit into
 # a final verdict via handle_test_failure, and if that layer maps everything to
 # BLOCKED the adapter's careful 2-vs-1 distinction is worthless. These assert

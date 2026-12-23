@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join, resolve } from "node:path"
 import type { ExpertSeat, DelphiOptions } from "./delphi.js"
-import { validateSeats } from "./delphi.js"
+import { validateSeats, validateThresholdPercent } from "./delphi.js"
 
 /** Shape of one expert entry in .delphi-config.json. */
 interface RawExpert {
@@ -369,12 +369,23 @@ function buildResult(
 
   // consensus may sit on the profile or at the document root; both occur.
   const consensus = profile.consensus ?? cfg.consensus
+  let thresholdPercent: number
+  try {
+    thresholdPercent = validateThresholdPercent(
+      consensus?.threshold_percent ?? Number(CONSENSUS_DEFAULTS.threshold_percent),
+    )
+  } catch (error) {
+    throw new DelphiSetupError(
+      `consensus.threshold_percent must be between 90 and 100; got ${String(consensus?.threshold_percent)}.`,
+      { cause: error },
+    )
+  }
 
   return {
     seats,
     baseUrl: chosen.baseUrl,
     apiKey: chosen.apiKey,
-    thresholdPercent: consensus?.threshold_percent ?? Number(CONSENSUS_DEFAULTS.threshold_percent),
+    thresholdPercent,
     maxRounds: consensus?.max_review_rounds ?? Number(CONSENSUS_DEFAULTS.max_review_rounds),
     provider: normalized[0].raw.provider ?? profile.provider ?? "",
   }

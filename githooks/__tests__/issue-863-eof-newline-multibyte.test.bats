@@ -170,7 +170,7 @@ scan() {
 }
 
 @test "AC-863-06: a scanner that REFUSED does not read as 'no findings'" {
-  # Delphi round-1 (feasibility seat): the scanner exits 3 in a character locale,
+  # Delphi round-1 (security seat): the scanner exits 3 in a character locale,
   # but its caller was `... | awk ... || return 0` -- so the refusal became
   # "nothing found" and the gate continued with empty sets. The guard existed and
   # the caller discarded its verdict, which is the same fail-open the guard was
@@ -193,7 +193,7 @@ scan() {
 }
 
 @test "AC-863-07: the scanner-failure report precedes every PASS path" {
-  # Delphi payload-B round 5 (feasibility seat, HIGH): `_g12_scan_blobs` sets the
+  # Delphi payload-B round 5 (security seat, HIGH): `_g12_scan_blobs` sets the
   # error and returns 0, so the report only reaches the reader if execution reaches
   # the verdict block. Both PASS branches are guarded by `HYGIENE_ISSUES -eq 0`,
   # and the failure increments it -- but that is an ORDERING property, and ordering

@@ -8,10 +8,12 @@
  * @test REQ-DSH-016
  * @intent 条目化只改变"何时可以停止询问"，不改变"什么叫通过"——
  *         释放席位不得把 REQUEST_CHANGES 变成 APPROVED，minor 与 disproved 不得阻断。
+ *         design/requirements 只有 critical 阻断；code-walkthrough 保留 major+critical。
  * @covers AC-DSH-016-03
  */
 
 import type { Finding } from "./delphi-finding.js"
+import type { ReviewMode } from "./delphi-prompts.js"
 
 /** A seat's state for one round. */
 export interface SeatState {
@@ -20,9 +22,20 @@ export interface SeatState {
   readonly released: boolean
 }
 
-/** Findings that still block consensus: open, and at least major. */
-export function blockingFindings(findings: readonly Finding[]): Finding[] {
-  return findings.filter((f) => f.status === "open" && f.severity !== "minor")
+/** Whether a finding of this severity blocks consensus in this review mode. */
+function blocksInMode(severity: Finding["severity"], mode: ReviewMode): boolean {
+  if (severity === "critical") return true
+  return mode === "code-walkthrough" && severity === "major"
+}
+
+/**
+ * Findings that still block consensus in the selected mode.
+ *
+ * Requirements/design: only open critical findings; major/minor stay advisory.
+ * Code-walkthrough keeps the stricter code-review bar: major and critical block.
+ */
+export function blockingFindings(findings: readonly Finding[], mode: ReviewMode): Finding[] {
+  return findings.filter((f) => f.status === "open" && blocksInMode(f.severity, mode))
 }
 
 /** Whether any finding is a NEW open critical that should re-engage released seats. */

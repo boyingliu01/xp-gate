@@ -76,7 +76,7 @@ describe('checkDistinctResolvedModels (AC-796-05)', () => {
     const r = checkDistinctResolvedModels([
       { expert_role: 'architecture', resolved_model: 'gpt-6' },
       { expert_role: 'technical', resolved_model: 'deepseek-v4' },
-      { expert_role: 'feasibility', resolved_model: 'qwen3' },
+      { expert_role: 'security', resolved_model: 'qwen3' },
     ]);
     expect(r.ok).toBe(true);
   });
@@ -116,7 +116,7 @@ describe('strict consensus wiring (AC-796-04)', () => {
           experts: {
             architecture: { provider: 'p', model: 'm1' },
             technical: { provider: 'p', model: 'm2' },
-            feasibility: { provider: 'p', model: 'm3' },
+            security: { provider: 'p', model: 'm3' },
           },
           providers: { p: { base_url: 'https://api.example.com/v1', api_key: 'test-key' } },
         },

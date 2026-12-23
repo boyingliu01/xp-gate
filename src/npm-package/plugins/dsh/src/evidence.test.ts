@@ -25,12 +25,13 @@ const NOW = new Date("2026-10-27T10:00:00.000Z")
 const seats = [
   { role: "architecture", model: "local-deepseek-v4-flash", resolved: "DeepSeek-V4-Flash" },
   { role: "technical", model: "local-qwen3.8-flash", resolved: "Qwen3_8-flash-next" },
-  { role: "feasibility", model: "local-qwen3.8-27b", resolved: "Qwen3_8-27b-next" },
+  { role: "security", model: "local-qwen3.8-27b", resolved: "Qwen3_8-27b-next" },
 ]
 
 describe("buildEvidence", () => {
   it("carries result_type on each expert, not at the top level", () => {
     const evidence = buildEvidence({ head: HEAD, branch: BRANCH, seats, verdict: "APPROVED", now: NOW })
+    expect(evidence.mode).toBe("code-walkthrough")
     // The validator reads expert.result_type. A top-level copy looks right and is not.
     expect(evidence).not.toHaveProperty("result_type")
     for (const expert of evidence.experts) {

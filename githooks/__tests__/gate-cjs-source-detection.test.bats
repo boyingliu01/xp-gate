@@ -78,7 +78,7 @@ setup_push_fixture() {
       "experts": {
         "architecture": { "provider": "fixture", "model": "model-a" },
         "technical": { "provider": "fixture", "model": "model-b" },
-        "feasibility": { "provider": "fixture", "model": "model-c" }
+        "security": { "provider": "fixture", "model": "model-c" }
       }
     }
   }
@@ -106,6 +106,7 @@ run_pre_push_with_files() {
   evidence_base="$(date -u +%s)"
   cat > .code-walkthrough-result.json << EOF
 {
+  "mode": "code-walkthrough",
   "commit": "$head_sha",
   "verdict": "APPROVED",
   "timestamp": "$(date -u -d "@$((evidence_base - 60))" +%Y-%m-%dT%H:%M:%SZ)",
@@ -115,7 +116,7 @@ run_pre_push_with_files() {
   "experts": [
     {"role":"architecture","verdict":"APPROVED","result_type":"delphi_expert_result","requested_model":"model-a","resolved_model":"model-a","channel":"external"},
     {"role":"technical","verdict":"APPROVED","result_type":"delphi_expert_result","requested_model":"model-b","resolved_model":"provider-model-b","channel":"external"},
-    {"role":"feasibility","verdict":"APPROVED","result_type":"delphi_expert_result","requested_model":"model-c","resolved_model":"model-c","channel":"external"}
+    {"role":"security","verdict":"APPROVED","result_type":"delphi_expert_result","requested_model":"model-c","resolved_model":"model-c","channel":"external"}
   ]
 }
 EOF

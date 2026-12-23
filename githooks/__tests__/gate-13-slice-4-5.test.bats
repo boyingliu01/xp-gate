@@ -11,7 +11,7 @@
 #         equivalent flag and errors out), and it emits NOTHING under
 #         `-fsyntax-only` — it needs real code generation, so it produces object
 #         files that must be discarded into a temp dir, never the work tree.
-#         Requirement round 2 (feasibility FC-04) scoped it to C files only.
+#         Requirement round 2 (security FC-04) scoped it to C files only.
 #
 #         SLICE-5: the gate is worthless if nothing calls it. These cases pin the
 #         registration in githooks/pre-commit, githooks/install.sh and

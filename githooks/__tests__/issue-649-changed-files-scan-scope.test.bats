@@ -80,7 +80,7 @@ docs/readme.md" ]
 }
 
 @test "AC-649-03b: mixed, empty and dependency-only inputs stay coherent" {
-  # Delphi round 1 (feasibility MN-03, architecture minor) asked whether a
+  # Delphi round 1 (security MN-03, architecture minor) asked whether a
   # commit whose paths are ALL filtered behaves like an empty commit. It must
   # not: `RAW_CHANGED_FILES` is non-empty there, so the hook must not take the
   # "No files changed" early exit -- that would silently skip every gate for a
@@ -287,7 +287,7 @@ README.md" ]
 }
 
 @test "AC-649-07: cache and bytecode directories are build output too" {
-  # Delphi round 2 (architecture MC-01, feasibility FC-01) asked whether the
+  # Delphi round 2 (architecture MC-01, security FC-01) asked whether the
   # directory list covers mainstream toolchains. It did not: __pycache__,
   # .pytest_cache, .mypy_cache and friends were missing, and __pycache__ is
   # written by CPython itself -- a Python project that commits its workspace

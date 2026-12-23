@@ -55,13 +55,13 @@ teardown() {
 evidence() {
   local ratio="$1" findings_json="${2:-null}" out="$WORK/ev.json"
   {
-    printf '{"commit":"%s","branch":"fixture","timestamp":"%s","expires":"%s",' "$HEAD_SHA" "$NOW" "$LATER"
+    printf '{"mode":"code-walkthrough","commit":"%s","branch":"fixture","timestamp":"%s","expires":"%s",' "$HEAD_SHA" "$NOW" "$LATER"
     printf '"consensus_ratio":%s,"verdict":"APPROVED",' "$ratio"
     if [ "$findings_json" != "null" ]; then printf '"findings":%s,' "$findings_json"; fi
     printf '"experts":['
     printf '{"role":"architecture","requested_model":"m1","resolved_model":"r1","result_type":"delphi_expert_result","channel":"external","verdict":"APPROVED"},'
     printf '{"role":"technical","requested_model":"m2","resolved_model":"r2","result_type":"delphi_expert_result","channel":"external","verdict":"APPROVED"},'
-    printf '{"role":"feasibility","requested_model":"m3","resolved_model":"r3","result_type":"delphi_expert_result","channel":"external","verdict":"APPROVED"}'
+    printf '{"role":"security","requested_model":"m3","resolved_model":"r3","result_type":"delphi_expert_result","channel":"external","verdict":"APPROVED"}'
     printf ']}'
   } > "$out"
   printf '%s' "$out"

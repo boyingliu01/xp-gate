@@ -32,7 +32,7 @@ function valid(): SeatedLayer {
     seats: [
       { role: "architecture", model: "g-glm-5.3-flash" },
       { role: "technical", model: "g-qwen3.8-flash" },
-      { role: "feasibility", model: "g-deepseek-flash" },
+      { role: "security", model: "g-deepseek-flash" },
     ],
     thresholdPercent: 90,
     maxRounds: 5,

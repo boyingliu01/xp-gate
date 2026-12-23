@@ -49,7 +49,7 @@ function healthyHome(tmpHome) {
   try {
     fs.mkdirSync(path.join(tmpHome, '.qoder', 'agents'), { recursive: true });
     fs.mkdirSync(path.join(tmpHome, '.qoder', 'skills', 'delphi-review'), { recursive: true });
-    for (const role of ['architecture', 'technical', 'feasibility']) {
+    for (const role of ['architecture', 'technical', 'security']) {
       fs.copyFileSync(
         path.join(repoRoot(), 'plugins', 'qoder', 'agents', `delphi-${role}.md`),
         path.join(tmpHome, '.qoder', 'agents', `delphi-${role}.md`),
@@ -83,7 +83,7 @@ function writeConfig(configPath, seats, extra = {}) {
           experts: {
             architecture: { provider: 'gw', model: seats.architecture },
             technical: { provider: 'gw', model: seats.technical },
-            feasibility: { provider: 'gw', model: seats.feasibility },
+            security: { provider: 'gw', model: seats.security },
           },
         },
       },
@@ -98,7 +98,7 @@ function writeConfig(configPath, seats, extra = {}) {
 const LOCAL_SEATS = {
   architecture: 'local-deepseek-v4-flash',
   technical: 'local-qwen3.8-flash',
-  feasibility: 'local-qwen3.8-27b',
+  security: 'local-qwen3.8-27b',
 };
 
 describe('Delphi install-time verification and pinned seats (#712)', () => {
@@ -169,7 +169,7 @@ describe('Delphi install-time verification and pinned seats (#712)', () => {
     const configPath = writeConfig(path.join(tmpHome, '.delphi-config.json'), {
       architecture: 'model-a',
       technical: 'model-b',
-      feasibility: 'model-c',
+      security: 'model-c',
     });
 
     const { code, output } = await runWithOutput(configPath);
@@ -184,7 +184,7 @@ describe('Delphi install-time verification and pinned seats (#712)', () => {
     const configPath = writeConfig(path.join(tmpHome, '.delphi-config.json'), {
       architecture: 'model-a',
       technical: 'model-b',
-      feasibility: 'model-c',
+      security: 'model-c',
     });
 
     const { output } = await runWithOutput(configPath);

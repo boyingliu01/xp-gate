@@ -45,7 +45,7 @@ describe('delphi-setup --uninstall (#646)', () => {
   function seedAgents(dir) {
     try {
       fs.mkdirSync(dir, { recursive: true });
-      for (const role of ['architecture', 'technical', 'feasibility']) {
+      for (const role of ['architecture', 'technical', 'security']) {
         fs.writeFileSync(path.join(dir, `delphi-${role}.md`), `model: "[x](x)"\n`, 'utf8');
       }
     } catch (err) {
@@ -105,7 +105,7 @@ describe('delphi-setup --uninstall (#646)', () => {
       '--uninstall',
       '--model', 'architecture=qfmodel',
       '--model', 'technical=gfmodel',
-      '--model', 'feasibility=dfmodel',
+      '--model', 'security=dfmodel',
     ]);
 
     // Rebinding and uninstalling are opposite verbs; guessing which one wins would
