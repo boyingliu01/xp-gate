@@ -63,7 +63,7 @@ afterEach(() => {
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
-describe("delphi repo tools", () => {
+describe.skipIf(process.platform !== "linux")("delphi repo tools", () => {
   it("read_file/grep/list_files work inside the repository", () => {
     const root = makeRepo()
     tempDirs.push(root)
@@ -226,6 +226,28 @@ describe("delphi repo tools", () => {
     expect(grep).not.toContain(jsonSecret)
     expect(grep).not.toContain(spaced)
     expect(grep).toContain("[REDACTED]")
+  })
+
+  it("keeps TypeScript annotations and redacts escaped quoted values", () => {
+    const root = makeRepo()
+    tempDirs.push(root)
+    writeFileSync(
+      join(root, "src", "types.ts"),
+      "type Cfg = { password: string; apiKey: string; secretKey: string }\n",
+      "utf8",
+    )
+    const escaped = String.raw`{"password": "a\"hidden-tail"}` + "\n"
+    writeFileSync(join(root, "src", "escaped.json"), escaped, "utf8")
+    execFileSync("git", ["add", "src/types.ts", "src/escaped.json"], { cwd: root })
+    gitCommit(root, "add types and escaped")
+    const readTypes = runRepoTool(toolCall("read_file", { path: "src/types.ts" }), root)
+    expect(readTypes).toContain("password: string")
+    expect(readTypes).toContain("apiKey: string")
+    expect(readTypes).toContain("secretKey: string")
+    expect(readTypes).not.toContain("[REDACTED]")
+    const readEscaped = runRepoTool(toolCall("read_file", { path: "src/escaped.json" }), root)
+    expect(readEscaped).not.toContain("hidden-tail")
+    expect(readEscaped).toContain("[REDACTED]")
   })
 
   it("reports grep byte-budget exhaustion instead of a false no-match", () => {

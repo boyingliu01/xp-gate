@@ -31,7 +31,7 @@ const RUNNER = path.join(__dirname, 'delphi-external-review.cjs');
  * A seat with an error / no verdict is NOT counted as APPROVED — it is an
  * error vote (AC-2), which can only lower the approval ratio.
  */
-function isApprovedVote(r, mode = 'code-walkthrough') {
+function isApprovedVote(r, mode = 'design') {
   return isApprovedVoteForMode(r, mode);
 }
 

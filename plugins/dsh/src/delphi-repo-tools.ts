@@ -105,6 +105,8 @@ const SENSITIVE_FILES = [
 ]
 const PRIVATE_KEY_BLOCK_SOURCE =
   "-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"
+const SECRET_KEY_PREFIX = String.raw`(?:"|')?(?:api[_-]?key|client[_-]?secret|secret[_-]?key|access[_-]?key|private[_-]?key|password|passwd|auth[_-]?token|authorization)(?:"|')?\s*[:=]\s*`
+const SECRET_TYPE_VALUE = String.raw`(?:string|number|boolean|object|unknown|any|null|undefined|void|never|symbol|bigint|true|false)\b`
 /** Secret-shaped values are redacted from every tool response, whatever the filename. */
 const SECRET_REDACTIONS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bBearer\s+[A-Za-z0-9._~+/-]{8,}=*/gi, "Bearer [REDACTED]"],
@@ -117,11 +119,15 @@ const SECRET_REDACTIONS: ReadonlyArray<readonly [RegExp, string]> = [
     "$1[REDACTED]$3",
   ],
   [
-    /((?:"|')?(?:api[_-]?key|client[_-]?secret|secret[_-]?key|access[_-]?key|private[_-]?key|password|passwd|auth[_-]?token|authorization)(?:"|')?\s*[:=]\s*)(["'])([^"'\n]*)\2/gi,
-    "$1$2[REDACTED]$2",
+    new RegExp(String.raw`(${SECRET_KEY_PREFIX})"((?:[^"\\\n]|\\.)*)"`, "gi"),
+    '$1"[REDACTED]"',
   ],
   [
-    /((?:"|')?(?:api[_-]?key|client[_-]?secret|secret[_-]?key|access[_-]?key|private[_-]?key|password|passwd|auth[_-]?token|authorization)(?:"|')?\s*[:=]\s*)([^"'\s,;}\]]{6,})/gi,
+    new RegExp(String.raw`(${SECRET_KEY_PREFIX})'((?:[^'\\\n]|\\.)*)'`, "gi"),
+    "$1'[REDACTED]'",
+  ],
+  [
+    new RegExp(String.raw`(${SECRET_KEY_PREFIX})(?!${SECRET_TYPE_VALUE})([^"'\s,;}\]]{6,})`, "gi"),
     "$1[REDACTED]",
   ],
 ]
@@ -218,14 +224,17 @@ export function resolveInRepo(root: string, relPath: unknown): string | null {
  * descriptor's real target on Linux so a swapped parent symlink is caught too.
  */
 function readConfined(root: string, abs: string, maxBytes = READ_MAX_BYTES): string {
+  // Without descriptor-target verification, a parent-directory symlink swap can
+  // escape the repository between resolveInRepo() and openSync(). Fail closed.
+  if (process.platform !== "linux" || !fs.existsSync(PROC_FD_DIR)) {
+    throw new Error("repository tools require Linux /proc/self/fd descriptor verification")
+  }
   const noFollow = fs.constants.O_NOFOLLOW || 0
   const fd = fs.openSync(abs, fs.constants.O_RDONLY | noFollow)
   try {
-    if (process.platform === "linux" && fs.existsSync(PROC_FD_DIR)) {
-      const opened = fs.realpathSync(`${PROC_FD_DIR}/${fd}`)
-      if (!isInside(canonicalRoot(root), opened)) {
-        throw new Error("path escapes the repository")
-      }
+    const opened = fs.realpathSync(`${PROC_FD_DIR}/${fd}`)
+    if (!isInside(canonicalRoot(root), opened)) {
+      throw new Error("path escapes the repository")
     }
     if (fs.fstatSync(fd).size > maxBytes) {
       throw new Error("file too large")
@@ -369,9 +378,10 @@ function grepWithTimeout(files: readonly string[], re: RegExp, repoRoot: string)
       state.exhausted = true
       throw new Error("grep byte budget exhausted")
     }
-    const text = readConfined(repoRoot, abs, Math.min(READ_MAX_BYTES, remaining))
-    totalBytes += Buffer.byteLength(text, "utf8")
-    return redactSecretText(text)
+    const raw = readConfined(repoRoot, abs, Math.min(READ_MAX_BYTES, remaining))
+    // Count the bytes actually read, before redaction can shrink a PEM block.
+    totalBytes += Buffer.byteLength(raw, "utf8")
+    return redactSecretText(raw)
   }
   try {
     const out = vm.runInNewContext(
