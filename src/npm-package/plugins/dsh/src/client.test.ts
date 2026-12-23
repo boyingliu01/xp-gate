@@ -16,6 +16,7 @@ import { readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
+import { DEFAULT_THRESHOLD_PERCENT, DEFAULT_MAX_ROUNDS } from "./delphi-defaults.js"
 
 const PKG_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)))
 
@@ -232,5 +233,13 @@ describe("delphi config save operations", () => {
     expect(seats[1].role).toBe("technical")
     expect(seats[2].role).toBe("feasibility")
     expect(seats[1].model).toBe("")
+  })
+
+  it("uses the same Delphi fallback defaults as the Host", () => {
+    const { exports } = loadClient()
+    expect(exports.DEFAULTS).toEqual({
+      thresholdPercent: DEFAULT_THRESHOLD_PERCENT,
+      maxRounds: DEFAULT_MAX_ROUNDS,
+    })
   })
 })
