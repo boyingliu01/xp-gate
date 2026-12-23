@@ -91,19 +91,29 @@ it('AC-GATEMANIFEST-04: every meta-gate case declares hook, gate, mode and mustB
   const corpus = path.join(REPO_ROOT, 'tests/meta-gate/corpus');
   const dirs = fs.readdirSync(corpus).filter((name) => fs.existsSync(path.join(corpus, name, 'case.json')));
   if (dirs.length === 0) throw new Error('meta-gate corpus is empty');
+  const seenHooks = new Set();
+  const seenModes = new Set();
   for (const name of dirs) {
     const parsed = JSON.parse(fs.readFileSync(path.join(corpus, name, 'case.json'), 'utf8'));
     if (parsed.hook !== 'pre-commit' && parsed.hook !== 'pre-push') {
       throw new Error(`${name}: hook must be pre-commit or pre-push`);
     }
+    seenHooks.add(parsed.hook);
     if (parsed.mode !== 'incremental' && parsed.mode !== 'full') {
       throw new Error(`${name}: mode must be incremental or full`);
     }
+    seenModes.add(parsed.mode);
     if (typeof parsed.gate !== 'string' || !parsed.gate) throw new Error(`${name}: gate missing`);
     if (typeof parsed.mustBlock !== 'boolean') throw new Error(`${name}: mustBlock must be boolean`);
     if (typeof parsed.regressionCommit !== 'string' || !parsed.regressionCommit) {
       throw new Error(`${name}: regressionCommit missing`);
     }
+  }
+  if (!seenHooks.has('pre-commit') || !seenHooks.has('pre-push')) {
+    throw new Error(`meta-gate corpus must cover both hooks, saw: ${[...seenHooks].join(', ')}`);
+  }
+  if (!seenModes.has('incremental') || !seenModes.has('full')) {
+    throw new Error(`meta-gate corpus must cover both modes, saw: ${[...seenModes].join(', ')}`);
   }
 });
 

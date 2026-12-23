@@ -235,7 +235,7 @@ function runGate(fixtureDir, gate, extraEnv = {}, hookName = 'pre-commit') {
   }
   const stdout = result.stdout ?? '';
   const stderr = result.stderr ?? '';
-  const row = parseGateRow(stdout, stderr, gate);
+  const row = parseGateRow(stdout, stderr, gate, hookName);
   if (!row) return null;
   // The exit code is part of the verdict, not a summary of it. #852 was exactly
   // this: the report said FAIL and the hook exited 0, so the commit landed. A
@@ -258,8 +258,22 @@ function runGate(fixtureDir, gate, extraEnv = {}, hookName = 'pre-commit') {
  * @param {string} stderr
  * @param {string} gate
  */
-function parseGateRow(stdout, stderr, gate) {
+function parseGateRow(stdout, stderr, gate, hookName = 'pre-commit') {
   const all = `${stdout}\n${stderr}`;
+  if (hookName === 'pre-push') {
+    // Pre-push gates print their own banner/status line instead of the
+    // pre-commit quality report: "❌ GATE MW: CODE WALKTHROUGH REQUIRED -
+    // PUSH BLOCKED", "⏭️ SKIPPED - Gate MP: ...", etc.
+    const line = all.split('\n').find((candidate) =>
+      new RegExp(`(?:^|\\s)GATE ${gate}:|SKIPPED\\s*-\\s*Gate ${gate}:`, 'i').test(candidate));
+    if (!line) return null;
+    const status = /BLOCKED|REQUIRED|STALE|FAILED|FAIL\b/i.test(line)
+      ? 'BLOCK'
+      : (/SKIP/i.test(line) ? 'SKIP' : 'PASS');
+    const paren = line.match(/\(([^)]*)\)/);
+    const detail = (paren ? paren[1] : line.trim()).replace(/^[^A-Za-z0-9]+/, '');
+    return { status, detail, raw: all };
+  }
   // The report prints one row per gate:
   //   "  Gate 6: Architecture + Boy Scout              FAIL"
   // A status may carry a parenthesised detail, e.g. "SKIP (warnings: 0)".

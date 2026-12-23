@@ -10526,8 +10526,8 @@ specification:
             gate-registry.sh 生成物未漂移；pre-commit/pre-push 无 main/master 跳过且共享
             XP_GATE_SCENARIO_HOOK/XP_GATE_CLI 场景入口；check --all 目录与排除逻辑由
             manifest 派生；每个 meta-gate case 声明 hook(commit/push)、gate、mode
-            (incremental/full)、mustBlock 与 regressionCommit；orchestrator 对缺失
-            runner 结果产生 error 而非 PASS。
+            (incremental/full)、mustBlock 与 regressionCommit，语料至少覆盖两个 hook
+            与两种模式；orchestrator 对缺失 runner 结果产生 error 而非 PASS。
           test_type: unit
 
     - id: REQ-GATE-STATUS-VOCABULARY

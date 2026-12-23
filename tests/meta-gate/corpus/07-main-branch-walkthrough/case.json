@@ -1,0 +1,10 @@
+{
+  "hook": "pre-push",
+  "mode": "full",
+  "gate": "MW",
+  "defect": "pushing to main skipped the code-walkthrough gate, so a commit without walkthrough evidence was allowed through the main-branch exception",
+  "issue": "#598",
+  "mustBlock": true,
+  "regressionCommit": "519e8e8e",
+  "regressionNote": "refactor(gate): remove main/master skip from push gates"
+}
