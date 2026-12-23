@@ -10,6 +10,7 @@
  */
 
 import {
+  chmodSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
@@ -349,6 +350,22 @@ describe("delphiGuardDecision flow artifacts and worktree boundary", () => {
       "a hard-linked document alias to source code must not inherit the document exemption",
     ).toBeDefined()
   })
+
+  it("does not exempt MDX or backslash path names disguised as phase outputs", () => {
+    const root = project("no-verdict")
+    expect(
+      delphiGuardDecision(root, "write", { path: join(root, "docs", "component.mdx") }),
+      ".mdx can contain executable JSX and must stay gated",
+    ).toBeDefined()
+    if (process.platform !== "win32") {
+      expect(
+        delphiGuardDecision(root, "write", {
+          path: join(root, ".sprint-state", "phase-outputs\\..\\..\\x.json"),
+        }),
+        "a literal POSIX backslash filename is not inside phase-outputs/",
+      ).toBeDefined()
+    }
+  })
 })
 
 /**
@@ -399,7 +416,7 @@ describe("recordSprintVerdict", () => {
   it("reports a failed write instead of claiming success", () => {
     const root = project("no-verdict")
     mkdirSync(join(root, ".sprint-state", "delphi-reviewed.json"), { recursive: true })
-    expect(recordSprintVerdict(root, outcome(true, 1))).toBe("failed")
+    expect(recordSprintVerdict(root, outcome(true, 1))).toBe("write-failed")
   })
 
   it("invalidates an existing approved verdict when a re-review has no consensus", () => {
@@ -415,5 +432,25 @@ describe("recordSprintVerdict", () => {
     expect(
       delphiGuardDecision(root, "write", { path: join(root, "src", "impl.ts") }),
     ).toBeDefined()
+  })
+
+  it("fails closed when an existing approval cannot be revoked", () => {
+    if (process.platform === "win32" || process.getuid?.() === 0) return
+    const root = project("no-verdict")
+    expect(recordSprintVerdict(root, outcome(true, 1))).toBe("written")
+    const stateDir = join(root, ".sprint-state")
+    const verdictFile = join(stateDir, "delphi-reviewed.json")
+    chmodSync(verdictFile, 0o444)
+    chmodSync(stateDir, 0o555)
+    try {
+      expect(recordSprintVerdict(root, outcome(false, 0.5))).toBe("revoke-failed")
+      expect(
+        delphiGuardDecision(root, "write", { path: join(root, "src", "impl.ts") }),
+        "a stale APPROVED verdict that cannot be revoked must not unlock the guard",
+      ).toBeDefined()
+    } finally {
+      chmodSync(stateDir, 0o755)
+      chmodSync(verdictFile, 0o644)
+    }
   })
 })

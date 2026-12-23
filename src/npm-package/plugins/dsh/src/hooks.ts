@@ -28,7 +28,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs"
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 
 /**
  * Tools the sprint guard must never block. Everything else is gated.
@@ -181,15 +181,16 @@ const STATE_FILE = "sprint-state.json"
 const GUARD_OWNER_FIELD = "guard_owner_session_id"
 /** Repository/worktree boundary marker used to stop the state walk. */
 const GIT_MARKER = ".git"
-/** Non-code document extensions that may be written before the review. */
+/** Plain-text document extensions that may be written before the review. */
 const DOCUMENT_EXTENSIONS: ReadonlySet<string> = new Set([
   ".md",
   ".markdown",
-  ".mdx",
   ".txt",
   ".rst",
   ".adoc",
 ])
+/** State roots whose failed revocation must remain closed in this process. */
+const revokedRoots = new Set<string>()
 
 /**
  * #994: the session id that owns a sprint, or undefined.
@@ -238,9 +239,18 @@ export interface GuardTarget {
  * keep the session cwd, which is the only root they can honestly be attributed to.
  */
 function guardRoot(cwd: string, target?: GuardTarget): string {
-  if (!target?.path) return cwd
-  const absolute = isAbsolute(target.path) ? target.path : resolve(cwd, target.path)
+  const absolute = absoluteTargetPath(cwd, target)
+  if (absolute === undefined) return cwd
   return findWorktreeRoot(dirname(absolute)) ?? resolveWorktreeRoot(cwd)
+}
+
+/**
+ * Absolute target path for a tool call. `root` is the session/caller cwd the
+ * relative `file_path`/`path` argument is resolved against.
+ */
+function absoluteTargetPath(root: string, target?: GuardTarget): string | undefined {
+  if (target?.path === undefined) return undefined
+  return isAbsolute(target.path) ? target.path : resolve(root, target.path)
 }
 
 /**
@@ -335,10 +345,10 @@ function isDocumentationPath(absolutePath: string): boolean {
 
 /** Lexical check for a path relative to the state directory. */
 function isPhaseOutputRelative(rel: string): boolean {
-  if (!rel || isAbsolute(rel) || rel === ".." || rel.startsWith("../") || rel.startsWith("..\\")) {
+  if (!rel || isAbsolute(rel) || rel === ".." || rel.startsWith(`..${sep}`)) {
     return false
   }
-  const parts = rel.split(/[\\/]/)
+  const parts = rel.split(sep)
   return parts.length > 1 && parts[0] === "phase-outputs"
 }
 
@@ -464,24 +474,47 @@ interface SprintVerdictOutcome {
  * wrote it, so a successful review left the sprint permanently gated. Recording
  * from the review outcome closes that loop without making the verdict writable
  * through ordinary file tools. A non-consensus review invalidates any existing
- * APPROVED verdict; a non-sprint directory is "skipped". Write or unlink failures
- * report "failed" instead of claiming success.
+ * APPROVED verdict (unlink, or overwrite with REQUEST_CHANGES when the file is
+ * immutable). A failed revocation keeps the root fail-closed in this process and
+ * is reported separately from a failed verdict write.
  */
+function revokeSprintVerdict(root: string, verdictFile: string): boolean {
+  let removed = true
+  try {
+    unlinkSync(verdictFile)
+  } catch {
+    removed = false
+  }
+  if (removed) {
+    revokedRoots.delete(root)
+    return true
+  }
+  try {
+    const revoked = {
+      mode: "design",
+      timestamp: new Date().toISOString(),
+      verdict: "REQUEST_CHANGES",
+      consensus_ratio: 0,
+    }
+    writeFileSync(verdictFile, `${JSON.stringify(revoked, null, 2)}\n`, "utf8")
+    revokedRoots.delete(root)
+    return true
+  } catch {
+    revokedRoots.add(root)
+    return false
+  }
+}
+
 export function recordSprintVerdict(
   cwd: string,
   outcome: SprintVerdictOutcome,
-): "written" | "invalidated" | "skipped" | "failed" {
+): "written" | "skipped" | "write-failed" | "invalidated" | "revoke-failed" {
   const root = resolveWorktreeRoot(cwd)
   const stateDir = join(root, SPRINT_STATE_DIR)
   const verdictFile = join(stateDir, VERDICT_FILE)
   if (!outcome.consensus) {
     if (!existsSync(verdictFile)) return "skipped"
-    try {
-      unlinkSync(verdictFile)
-      return "invalidated"
-    } catch {
-      return "failed"
-    }
+    return revokeSprintVerdict(root, verdictFile) ? "invalidated" : "revoke-failed"
   }
   if (!existsSync(stateDir)) return "skipped"
   const record = {
@@ -493,9 +526,10 @@ export function recordSprintVerdict(
   }
   try {
     writeFileSync(verdictFile, `${JSON.stringify(record, null, 2)}\n`, "utf8")
+    revokedRoots.delete(root)
     return "written"
   } catch {
-    return "failed"
+    return "write-failed"
   }
 }
 
@@ -584,8 +618,8 @@ function readVerdict(root: string): { verdict?: string; unreadable?: string } {
 
 /** Is this path a pre-review workflow artifact (document or phase output)? */
 function isPreReviewPath(root: string, stateRoot: string, target?: GuardTarget): boolean {
-  if (target?.path === undefined) return false
-  const absolute = isAbsolute(target.path) ? target.path : resolve(root, target.path)
+  const absolute = absoluteTargetPath(root, target)
+  if (absolute === undefined) return false
   return isDocumentationPath(absolute) || isSprintPhaseOutputPath(stateRoot, absolute)
 }
 
@@ -632,6 +666,15 @@ export function delphiGuardDecision(
   if (!mayModifyFiles(toolName)) return undefined
   const stateRoot = guardRoot(root, target)
   if (!existsSync(join(stateRoot, SPRINT_STATE_DIR))) return undefined
+  if (revokedRoots.has(stateRoot)) {
+    return {
+      kind: "deny",
+      reason:
+        "delphi-review could not invalidate a prior APPROVED verdict for this sprint. " +
+        "The guard is fail-closed; fix .sprint-state permissions and re-run delphi-review. " +
+        ESCAPE_HATCH,
+    }
+  }
   if (isPreReviewPath(root, stateRoot, target)) return undefined
 
   // #994: only the session that owns the sprint is jailed. A different session
