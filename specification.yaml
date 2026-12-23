@@ -10493,6 +10493,35 @@ specification:
             未知 report-key row、未知 config gate 映射、未知字段/版本均抛 GateManifestError。
           test_type: unit
 
+    - id: REQ-GATE-STATUS-VOCABULARY
+      description: >
+        统一门禁状态词表（S3 / 设计 §4.2 / #928）：六态 PASS、WARN、BLOCK、SKIP、
+        NOT_CHECKED、ERROR 只有一张权威表（gate-vocabulary.js），退出码、tally
+        分桶、检查结果状态与 TS 状态文件映射均由该表派生；SKIP/NOT_CHECKED/ERROR
+        独立计数且绝不读作 PASS；工具缺失记为 NOT_CHECKED 并在 detail 中给出工具名
+        与安装提示；ERROR fail-closed。
+      priority: high
+      acceptance_criteria:
+        - id: AC-GATEVOCAB-01
+          criteria: >
+            每个状态有唯一退出码、tally 分桶与检查结果状态，且 exitCodeFromStatus/
+            bucketFromStatus 返回表值；gate-exit-codes 的 GATE_WARN_EXIT=3、
+            GATE_NOT_CHECKED_EXIT=4、GATE_ERROR_EXIT=2、GATE_NOT_RUN 哨兵由词表派生。
+          test_type: unit
+        - id: AC-GATEVOCAB-02
+          criteria: >
+            仅 PASS 为 pass；SKIP（skipped）与 NOT_CHECKED（notChecked）与
+            ERROR（failed，fail-closed 阻断）分桶互不相同；statusFromExitCode 对
+            0/3/1/4/2/NOT_RUN 映射正确且未知值返回 ERROR；verdictFromStatusFile 将
+            NOT_CHECKED 映射为 4（非 SKIP）；bucketFor 覆盖全部状态退出码。
+          test_type: unit
+        - id: AC-GATEVOCAB-03
+          criteria: >
+            check-catalog 的 RESULT_STATUSES 由词表派生（clean/findings/
+            not_applicable/tool_missing/error）；formatToolMissing 输出包含缺失
+            工具名与安装提示（已知工具复用 detect-deps 安装命令，未知工具给出通用提示）。
+          test_type: unit
+
     - id: REQ-CHECK-CATALOG
       description: >
         检查目录与结果契约（检查 / 门禁设置 / 总控三层模型的 S2）：每个已注册

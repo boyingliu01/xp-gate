@@ -8,6 +8,7 @@ const { arch } = require('./arch.js');
 const { getGateInfo, runGate, resolveAlias, getAliases, GATE_NOT_RUN } = require('./gate-runner.js');
 const checkScenarioModule = require('./check-scenario.js');
 const { GATE_MANIFEST } = require('./gate-manifest.js');
+const vocabulary = require('./gate-vocabulary.js');
 // Resolve the function at call time through the module object so tests can
 // spy on runCheckScenario (review arch CI-01).
 const runCheckScenario = (...args) => checkScenarioModule.runCheckScenario(...args);
@@ -36,10 +37,10 @@ function gateRunnerLib() {
  */
 /** Windows command-line length ceiling for list arguments. */
 const MAX_COMMAND_LINE_LENGTH = 32767;
-/** Exit codes reported by gate scripts. */
-const GATE_WARN_EXIT_CODE = 3;
-const GATE_FAIL_EXIT_CODE = 1;
-const GATE_ERROR_EXIT_CODE = 2;
+/** Exit codes reported by gate scripts, derived from the unified vocabulary. */
+const GATE_WARN_EXIT_CODE = vocabulary.exitCodeFromStatus(vocabulary.STATUS.WARN);
+const GATE_FAIL_EXIT_CODE = vocabulary.exitCodeFromStatus(vocabulary.STATUS.BLOCK);
+const GATE_ERROR_EXIT_CODE = vocabulary.exitCodeFromStatus(vocabulary.STATUS.ERROR);
 /** Widths of the gate-id and description columns in the gate-list table. */
 const GATE_ID_COL_WIDTH = 4;
 const GATE_DESC_COL_WIDTH = 40;
@@ -575,10 +576,13 @@ function restoreGateEnv(saved) {
 /** Map a gate exit code to a check result object. */
 function gateCodeToResult(checkId, mode, gateId, code, duration) {
   const base = { check: checkId, mode, duration_ms: duration };
-  if (code === GATE_NOT_RUN) return { ...base, status: 'not_applicable', errors: 0, warnings: 0, findings: [], detail: 'gate returned NOT_RUN' };
-  if (code === 0) return { ...base, status: 'clean', errors: 0, warnings: 0, findings: [], detail: 'gate passed' };
-  if (code === GATE_WARN_EXIT_CODE) return { ...base, status: 'findings', errors: 0, warnings: 1, findings: [{ file: `.xp-gate/result/${gateId}`, severity: 'warning', message: 'gate reported WARN (exit 3)' }], detail: 'gate warned' };
-  if (code === GATE_FAIL_EXIT_CODE) return { ...base, status: 'findings', errors: 1, warnings: 0, findings: [{ file: `.xp-gate/result/${gateId}`, severity: 'error', message: 'gate reported failure (exit 1)' }], detail: 'gate failed' };
+  if (code === GATE_NOT_RUN) return { ...base, status: vocabulary.resultStatusFromExitCode(code), errors: 0, warnings: 0, findings: [], detail: 'gate did not run (not applicable)' };
+  if (code === 0) return { ...base, status: vocabulary.resultStatusFromExitCode(code), errors: 0, warnings: 0, findings: [], detail: 'gate passed' };
+  if (code === GATE_WARN_EXIT_CODE) return { ...base, status: 'findings', errors: 0, warnings: 1, findings: [{ file: `.xp-gate/result/${gateId}`, severity: 'warning', message: 'gate reported WARN' }], detail: 'gate warned' };
+  if (code === GATE_FAIL_EXIT_CODE) return { ...base, status: 'findings', errors: 1, warnings: 0, findings: [{ file: `.xp-gate/result/${gateId}`, severity: 'error', message: 'gate reported failure' }], detail: 'gate failed' };
+  if (code === vocabulary.TABLE.NOT_CHECKED.exitCode) {
+    return { ...base, status: vocabulary.TABLE.NOT_CHECKED.resultStatus, errors: 0, warnings: 0, findings: [], detail: vocabulary.formatToolMissing(checkId, 'gate reported NOT_CHECKED') };
+  }
   return { ...base, status: 'error', errors: 0, warnings: 0, findings: [], detail: `gate exited with code ${code}` };
 }
 
@@ -882,10 +886,11 @@ const COMMIT_TIME_GATES = ['1 lint', '5 tests', '6 Boy Scout', '7 IaC', '8 secre
  * @returns {'PASS'|'WARN'|'SKIP'|'BLOCK'} the verdict to print
  */
 function verdictLabel(code) {
-  if (code === 0) return 'PASS';
-  if (code === GATE_NOT_RUN) return 'SKIP';
-  if (code === GATE_WARN_EXIT) return 'WARN';
-  return 'BLOCK';
+  const status = vocabulary.statusFromExitCode(code);
+  if (status === vocabulary.STATUS.ERROR && code !== GATE_ERROR_EXIT_CODE) {
+    return vocabulary.STATUS.BLOCK;
+  }
+  return status;
 }
 
 /** Print the one-screen summary; returns the number of blocking gates. */
@@ -902,7 +907,7 @@ function printBriefSummary(changed, sourceFiles, results, ms) {
     // four-state machine as gate-status.sh, collapsed at the display instead of
     // at the count. Only a real BLOCK moves the blocking total.
     const verdict = verdictLabel(r.code);
-    if (verdict === 'BLOCK') failures += 1;
+    if (vocabulary.isBlocking(verdict)) failures += 1;
     console.log(`  Gate ${r.id} ${(BRIEF_GATE_NAMES[r.id] || r.id).padEnd(12)} ${verdict}`);
   }
   const rest = sourceFiles.length > 0 ? COMMIT_TIME_GATES.filter((g) => !/^(1 |5 |6 )/.test(g)) : COMMIT_TIME_GATES;

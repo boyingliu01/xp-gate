@@ -16,14 +16,10 @@
  *         result contract keeps tool errors distinct from clean runs.
  */
 
+const { CHECK_RESULT_STATUSES } = require('./gate-vocabulary.js');
+
 const CHECK_MODES = Object.freeze(['incremental', 'full']);
-const RESULT_STATUSES = Object.freeze([
-  'clean',
-  'findings',
-  'tool_missing',
-  'error',
-  'not_applicable',
-]);
+const RESULT_STATUSES = CHECK_RESULT_STATUSES;
 const CONSUMES_MODES = Object.freeze(['same', ...CHECK_MODES]);
 const REQUIRED_RESULT_KEYS = Object.freeze([
   'check',

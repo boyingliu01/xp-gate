@@ -373,7 +373,7 @@ function resolveTsGateTimeoutMs() {
  * inside the passed count, which is the same defect class as a vacuous pass
  * elsewhere -- a dimension nobody measured, scored as if measured.
  */
-const GATE_NOT_RUN = 'NOT_RUN';
+const GATE_NOT_RUN = require('./gate-exit-codes.js').GATE_NOT_RUN;
 
 /**
  * Exit code meaning "ran, but reached no verdict" (#928).
