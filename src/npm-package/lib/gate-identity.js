@@ -31,6 +31,7 @@ const ROW_FIELD_COUNT = 5;
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { GATE_MANIFEST } = require('./gate-manifest.js');
 
 const REGISTRY_FILENAME = 'gate-registry.sh';
 /**
@@ -400,6 +401,42 @@ function reportKey(row, overrides = EMPTY_OVERRIDES) {
 }
 
 /**
+ * G-* report-key aliases for a registry row (design §4.3 migration window):
+ * raw `G-BUILD` and normalized `G_BUILD`. Empty when no manifest row matches.
+ * @param {{name: string, number: string}} row
+ * @returns {string[]}
+ */
+function reportKeyAliases(row) {
+  const rowDef = GATE_MANIFEST.legacy.registryRows.find(
+    (candidate) => candidate.name === row.name && String(candidate.number) === String(row.number),
+  );
+  if (!rowDef) return [];
+  const aliases = [];
+  for (const gateId of rowDef.gates || []) {
+    if (typeof gateId !== 'string' || !gateId.startsWith('G-')) continue;
+    aliases.push(gateId);
+    aliases.push(gateId.replace(/-/g, '_'));
+  }
+  return [...new Set(aliases)];
+}
+
+/**
+ * Dual-read a gate artifact entry: legacy report key first, then G-* aliases.
+ * @param {object} gates
+ * @param {{name: string, number: string}} row
+ * @param {Map<string,string>} [overrides]
+ * @returns {object|undefined}
+ */
+function readReportEntry(gates, row, overrides = EMPTY_OVERRIDES) {
+  if (!gates || typeof gates !== 'object') return undefined;
+  const keys = [reportKey(row, overrides), ...reportKeyAliases(row)];
+  for (const key of keys) {
+    if (Object.prototype.hasOwnProperty.call(gates, key)) return gates[key];
+  }
+  return undefined;
+}
+
+/**
  * Build gate-coverage's table from registry rows — replacing the literal array
  * that carried the inversion.
  *
@@ -471,6 +508,8 @@ module.exports = {
   SCOPES_OF_RECORD,
   SCENARIOS_OF_RECORD,
   reportKey,
+  reportKeyAliases,
+  readReportEntry,
   deriveGateTable,
   checkCrossSurface,
 };

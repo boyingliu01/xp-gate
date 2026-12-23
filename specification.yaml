@@ -10495,6 +10495,12 @@ specification:
             重复绑定、未知或未实现的 consumes、legacy registry 重名/重号或未知 gate、
             未知 report-key row、未知 config gate 映射、未知字段/版本均抛 GateManifestError。
           test_type: unit
+        - id: AC-GATEMANIFEST-06
+          criteria: >
+            报告键双读（并迁移）：gate artifact 读取同时接受 legacy report key 与
+            manifest 行的 G-* 别名（原始 G-BUILD 与规范化 G_BUILD）；legacy key
+            保持优先，缺失时用 G-* 别名解析。
+          test_type: unit
         - id: AC-GATEMANIFEST-05
           criteria: >
             G-* 身份可作兼容别名解析：resolveAlias 将 G-VERSION/G-LINT/G-CCN/

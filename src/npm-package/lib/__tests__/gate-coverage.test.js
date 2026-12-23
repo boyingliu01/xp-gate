@@ -70,6 +70,21 @@ function artifact(overrides) {
 }
 
 describe('gate coverage — four states, never a false green (#636)', () => {
+  it('AC-GATEMANIFEST-06: G-* report keys are dual-read alongside legacy artifact keys', () => {
+    const artifactWithGKeys = artifact();
+    artifactWithGKeys.gates = {
+      'G-BUILD': { name: 'Build Integrity', status: 'PASS' },
+      G_SAST: { name: 'SAST Security', status: 'FAIL', message: 'sast finding' },
+    };
+    const rows = buildCoverageRows(artifactWithGKeys, {
+      headCommit: 'a0bceb9c0000000000000000000000000000000',
+    });
+    expect(rows.find((r) => r.gate === 9).status).toBe(STATUS.PASS);
+    const sast = rows.find((r) => r.gate === 10);
+    expect(sast.status).toBe(STATUS.FAIL);
+    expect(sast.debt).toContain('sast finding');
+  });
+
   it('AC-636-01: a gate that never ran is SKIP with a reason, never folded into PASS', () => {
     const rows = buildCoverageRows(artifact(), { headCommit: 'a0bceb9c0000000000000000000000000000000' });
     // Gates 0/1/5/11 are hook-only: they exist but the CLI cannot run them.

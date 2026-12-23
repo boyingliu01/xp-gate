@@ -81,7 +81,7 @@ const PRINCIPLES_ANALYSIS_TIMEOUT_MS = 180000;
  * now come from the registry at runtime rather than appearing as literals in
  * this file, so the scanner has nothing to match.
  */
-const { loadRegistry, parseRegistry, parseReportKeyOverrides, deriveGateTable, reportKey } = require('./gate-identity');
+const { loadRegistry, parseRegistry, parseReportKeyOverrides, deriveGateTable, reportKey, readReportEntry } = require('./gate-identity');
 
 /**
  * The derived gate table, computed ON FIRST USE rather than at require() time.
@@ -211,7 +211,8 @@ function parseArtifact(file) {
 /** Build one coverage row for a gate spec from its quality-status entry. */
 function rowForSpec(spec, gates) {
   // Look the gate up by its OWN report key, derived from the registry (#738).
-  const entry = gates[reportKey({ name: spec.slug, number: spec.gate })];
+  const entry = readReportEntry(gates, { name: spec.slug, number: spec.gate })
+    ?? gates[reportKey({ name: spec.slug, number: spec.gate })];
   const row = {
     gate: spec.gate,
     name: manifestGateForRowName(spec.slug)?.displayName || spec.slug,
