@@ -22,8 +22,11 @@
 import {
   existsSync,
   lstatSync,
+  mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
+  rmSync,
   statSync,
   unlinkSync,
   writeFileSync,
@@ -369,6 +372,73 @@ function isSprintPhaseOutputPath(stateRoot: string, absolutePath: string): boole
   )
 }
 
+/** Canonical sprint state directory, or undefined when symlinked/outside root. */
+function safeStateDir(root: string): string | undefined {
+  try {
+    const stateDir = join(root, SPRINT_STATE_DIR)
+    const stats = lstatSync(stateDir)
+    if (!stats.isDirectory() || stats.isSymbolicLink()) return undefined
+    const realRoot = realpathSync(root)
+    const realState = realpathSync(stateDir)
+    return relative(realRoot, realState) === SPRINT_STATE_DIR ? realState : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Is the verdict entry safe to read/write? Missing is allowed only when asked.
+ * Symlinks, hard links, directories and other special files fail closed.
+ */
+function isSafeVerdictEntry(verdictFile: string, allowMissing: boolean): boolean {
+  try {
+    const stats = lstatSync(verdictFile)
+    return stats.isFile() && !stats.isSymbolicLink() && stats.nlink === 1
+  } catch (error) {
+    return allowMissing && (error as NodeJS.ErrnoException).code === "ENOENT"
+  }
+}
+
+/** Whether any entry (including a dangling symlink) exists at the verdict path. */
+function verdictEntryExists(verdictFile: string): boolean {
+  try {
+    lstatSync(verdictFile)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Best-effort cleanup of an atomic-write temp directory. */
+function removeTree(path: string): void {
+  try {
+    rmSync(path, { recursive: true, force: true })
+  } catch {
+    // Cleanup must not replace the already-decided verdict result.
+  }
+}
+
+/**
+ * Write a verdict atomically without following a symlink or hardlink at the
+ * target path. The temp file is created in the validated state directory and
+ * renamed over the target; rename replaces the directory entry itself.
+ */
+function atomicWriteVerdict(stateDir: string, verdictFile: string, record: object): boolean {
+  let tmpDir: string | undefined
+  try {
+    tmpDir = mkdtempSync(join(stateDir, ".verdict-"))
+    const tmpFile = join(tmpDir, "delphi-reviewed.json")
+    writeFileSync(tmpFile, `${JSON.stringify(record, null, 2)}\n`, "utf8")
+    if (!isSafeVerdictEntry(verdictFile, true)) return false
+    renameSync(tmpFile, verdictFile)
+    return true
+  } catch {
+    return false
+  } finally {
+    if (tmpDir !== undefined) removeTree(tmpDir)
+  }
+}
+
 /** The file extensions the principles engine actually covers. */
 const CHECKABLE_EXTENSIONS: ReadonlySet<string> = new Set([
   ".ts",
@@ -478,28 +548,32 @@ interface SprintVerdictOutcome {
  * immutable). A failed revocation keeps the root fail-closed in this process and
  * is reported separately from a failed verdict write.
  */
-function revokeSprintVerdict(root: string, verdictFile: string): boolean {
-  let removed = true
+function revokeSprintVerdict(root: string, stateDir: string, verdictFile: string): boolean {
+  if (!isSafeVerdictEntry(verdictFile, true)) {
+    try {
+      unlinkSync(verdictFile)
+      revokedRoots.delete(root)
+      return true
+    } catch {
+      revokedRoots.add(root)
+      return false
+    }
+  }
   try {
     unlinkSync(verdictFile)
-  } catch {
-    removed = false
-  }
-  if (removed) {
     revokedRoots.delete(root)
     return true
-  }
-  try {
+  } catch {
     const revoked = {
       mode: "design",
       timestamp: new Date().toISOString(),
       verdict: "REQUEST_CHANGES",
       consensus_ratio: 0,
     }
-    writeFileSync(verdictFile, `${JSON.stringify(revoked, null, 2)}\n`, "utf8")
-    revokedRoots.delete(root)
-    return true
-  } catch {
+    if (atomicWriteVerdict(stateDir, verdictFile, revoked)) {
+      revokedRoots.delete(root)
+      return true
+    }
     revokedRoots.add(root)
     return false
   }
@@ -510,13 +584,22 @@ export function recordSprintVerdict(
   outcome: SprintVerdictOutcome,
 ): "written" | "skipped" | "write-failed" | "invalidated" | "revoke-failed" {
   const root = resolveWorktreeRoot(cwd)
-  const stateDir = join(root, SPRINT_STATE_DIR)
+  const rawStateDir = join(root, SPRINT_STATE_DIR)
+  if (!existsSync(rawStateDir)) return "skipped"
+  const stateDir = safeStateDir(root)
+  if (stateDir === undefined) {
+    revokedRoots.add(root)
+    return outcome.consensus ? "write-failed" : "revoke-failed"
+  }
   const verdictFile = join(stateDir, VERDICT_FILE)
   if (!outcome.consensus) {
-    if (!existsSync(verdictFile)) return "skipped"
-    return revokeSprintVerdict(root, verdictFile) ? "invalidated" : "revoke-failed"
+    if (!verdictEntryExists(verdictFile)) return "skipped"
+    return revokeSprintVerdict(root, stateDir, verdictFile) ? "invalidated" : "revoke-failed"
   }
-  if (!existsSync(stateDir)) return "skipped"
+  if (!isSafeVerdictEntry(verdictFile, true)) {
+    revokedRoots.add(root)
+    return "write-failed"
+  }
   const record = {
     mode: "design",
     timestamp: new Date().toISOString(),
@@ -524,13 +607,12 @@ export function recordSprintVerdict(
     consensus_ratio: outcome.finalRatio,
     rounds: outcome.totalRounds,
   }
-  try {
-    writeFileSync(verdictFile, `${JSON.stringify(record, null, 2)}\n`, "utf8")
-    revokedRoots.delete(root)
-    return "written"
-  } catch {
+  if (!atomicWriteVerdict(stateDir, verdictFile, record)) {
+    revokedRoots.add(root)
     return "write-failed"
   }
+  revokedRoots.delete(root)
+  return "written"
 }
 
 /**
@@ -629,6 +711,14 @@ function verdictDenial(stateRoot: string): GuardDenial | undefined {
   if (!existsSync(verdictFile)) {
     return { kind: "deny", reason: denialReason("delphiGuardDecision") }
   }
+  if (!isSafeVerdictEntry(verdictFile, false)) {
+    return {
+      kind: "deny",
+      reason:
+        `${VERDICT_FILE} is not a regular single-link file; refusing to honor a symlink, ` +
+        "hardlink, or unsafe entry. Remove it and re-run delphi-review.",
+    }
+  }
   const { verdict, unreadable } = readVerdict(stateRoot)
   if (unreadable !== undefined) {
     return {
@@ -666,6 +756,14 @@ export function delphiGuardDecision(
   if (!mayModifyFiles(toolName)) return undefined
   const stateRoot = guardRoot(root, target)
   if (!existsSync(join(stateRoot, SPRINT_STATE_DIR))) return undefined
+  if (safeStateDir(stateRoot) === undefined) {
+    return {
+      kind: "deny",
+      reason:
+        `${SPRINT_STATE_DIR} is not a real directory inside this worktree; ` +
+        "refusing to honor a symlinked or external sprint state.",
+    }
+  }
   if (revokedRoots.has(stateRoot)) {
     return {
       kind: "deny",

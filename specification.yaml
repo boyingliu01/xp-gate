@@ -205,7 +205,7 @@ specification:
           criteria: 评审前允许写 .sprint-state/phase-outputs/** 与纯文本/markdown 文档（解析符号链接并拒绝多硬链接别名；MDX 等可含可执行代码不豁免；真实指向源码或 verdict 必须拒绝），但 .sprint-state/delphi-reviewed.json 与源码仍不可经普通写工具写入
           test_type: unit
         - id: AC-DSH-015-08
-          criteria: delphi-review 在共识达成时把 verdict 写入被评审 worktree 的 .sprint-state/delphi-reviewed.json（含 mode/timestamp/verdict/consensus_ratio）；未达成共识时撤销既有 APPROVED verdict（撤销失败必须在进程内 fail-closed）；写入/撤销失败必须按不同原因在工具结果中报告，非 sprint 目录不写
+          criteria: delphi-review 在共识达成时把 verdict 写入被评审 worktree 的 .sprint-state/delphi-reviewed.json（含 mode/timestamp/verdict/consensus_ratio）；写入/撤销前校验状态目录和 verdict 路径非符号链接/硬链接别名并原子替换；未达成共识时撤销既有 APPROVED verdict（撤销失败必须在进程内 fail-closed）；写入/撤销失败必须按不同原因在工具结果中报告，非 sprint 目录不写
           test_type: unit
 
     - id: REQ-DSH-012

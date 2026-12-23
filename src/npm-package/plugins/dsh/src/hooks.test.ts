@@ -453,4 +453,50 @@ describe("recordSprintVerdict", () => {
       chmodSync(verdictFile, 0o644)
     }
   })
+
+  it("refuses to honor or write through symlinked or hardlinked verdicts", () => {
+    if (process.platform === "win32") return
+    const root = project("no-verdict")
+    const outside = join(dir, "outside-approved.json")
+    writeFileSync(
+      outside,
+      JSON.stringify({ verdict: "APPROVED", timestamp: new Date().toISOString() }),
+      "utf8",
+    )
+    symlinkSync(outside, join(root, ".sprint-state", "delphi-reviewed.json"))
+    expect(
+      delphiGuardDecision(root, "write", { path: join(root, "src", "impl.ts") }),
+      "an APPROVED verdict reached through a symlink must not be honored",
+    ).toBeDefined()
+    expect(recordSprintVerdict(root, outcome(true, 1))).toBe("write-failed")
+    expect(JSON.parse(readFileSync(outside, "utf8")).verdict).toBe("APPROVED")
+
+    const hard = project("no-verdict")
+    const outsideHard = join(dir, "hard-approved.json")
+    writeFileSync(
+      outsideHard,
+      JSON.stringify({ verdict: "APPROVED", timestamp: new Date().toISOString() }),
+      "utf8",
+    )
+    linkSync(outsideHard, join(hard, ".sprint-state", "delphi-reviewed.json"))
+    expect(
+      delphiGuardDecision(hard, "write", { path: join(hard, "src", "impl.ts") }),
+      "an APPROVED verdict reached through a hardlink must not be honored",
+    ).toBeDefined()
+
+    const symlinkedState = project("none")
+    const externalState = join(dir, "external-state")
+    mkdirSync(externalState, { recursive: true })
+    writeFileSync(
+      join(externalState, "delphi-reviewed.json"),
+      JSON.stringify({ verdict: "APPROVED", timestamp: new Date().toISOString() }),
+      "utf8",
+    )
+    symlinkSync(externalState, join(symlinkedState, ".sprint-state"))
+    expect(
+      delphiGuardDecision(symlinkedState, "write", { path: join(symlinkedState, "src", "impl.ts") }),
+      "a symlinked .sprint-state directory must not be honored",
+    ).toBeDefined()
+    expect(recordSprintVerdict(symlinkedState, outcome(true, 1))).toBe("write-failed")
+  })
 })
