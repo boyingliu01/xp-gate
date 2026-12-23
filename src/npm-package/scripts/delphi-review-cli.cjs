@@ -43,16 +43,25 @@ function isApprovedVote(r, mode = 'design') {
  * code-walkthrough blocks on Major and Critical. A refusal naming no findings
  * at all stays blocking.
  */
+function hasItem(r, field) {
+  return Array.isArray(r[field]) && r[field].length > 0;
+}
+
+function isVotingVerdict(r) {
+  return Boolean(r && !r.error && r.verdict && r.verdict !== 'REJECTED');
+}
+
+function hasBlockingConcerns(r, mode) {
+  if (hasItem(r, 'critical_issues')) return true;
+  return mode === 'code-walkthrough' && hasItem(r, 'major_concerns');
+}
+
 function isApprovedVoteForMode(r, mode) {
-  if (!r || r.error || !r.verdict || r.verdict === 'REJECTED') return false;
+  if (!isVotingVerdict(r)) return false;
   if (r.verdict === 'APPROVED') return true;
   if (r.verdict !== 'REQUEST_CHANGES') return false;
-  const critical = Array.isArray(r.critical_issues) ? r.critical_issues.length : 0;
-  const major = Array.isArray(r.major_concerns) ? r.major_concerns.length : 0;
-  const minor = Array.isArray(r.minor_concerns) ? r.minor_concerns.length : 0;
-  if (critical + major + minor === 0) return false;
-  if (critical > 0) return false;
-  return !(mode === 'code-walkthrough' && major > 0);
+  const fields = ['critical_issues', 'major_concerns', 'minor_concerns'];
+  return fields.some((field) => hasItem(r, field)) && !hasBlockingConcerns(r, mode);
 }
 
 function isErrorVote(r) {
