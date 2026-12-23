@@ -6611,6 +6611,16 @@ specification:
           criteria: >-
             只跳过的门禁其 verified 为 0，且既有 passed 计数保持不变
           test_type: integration
+        - id: AC-AUDIT-SKIP-03
+          criteria: >-
+            统一状态词表：NOT_CHECKED 与 SKIP 一样计为未验证（skipped），并按原因
+            聚合；缺 reason 的 SKIP/NOT_CHECKED 标记 unexplained。
+          test_type: unit
+        - id: AC-AUDIT-SKIP-04
+          criteria: >-
+            xp-gate audit --stats 对无原因 SKIP 行给出告警，并列出只出现跳过
+            （verified=0）的门禁。
+          test_type: integration
 
     - id: REQ-AUDIT-BLOCKING-EXIT-KEYS
       description: >-

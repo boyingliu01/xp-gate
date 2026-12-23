@@ -18,7 +18,7 @@ import { describe, it, expect } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { computeSkipReasons } from '../gate-audit';
+import { computeSkipReasons, aggregateByGate, computeStats } from '../gate-audit';
 
 /** Build a journal from minimal entries; only the fields the reducer reads. */
 function journal(entries: Array<Record<string, unknown>>): string {
@@ -140,6 +140,71 @@ describe('computeSkipReasons: unexplained skips are named', () => {
       expect(byReason['ccn_threshold=5; skip_reason=UNRECORDED'].unexplained).toBe(true);
       expect(byReason['no_iac_files_changed'].unexplained).toBe(false);
       expect(byReason['(no reason)'].unexplained).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('unified status vocabulary and audit warnings (design §4.2/§4.5)', () => {
+  /**
+   * @test REQ-AUDIT-SKIP-DISTINGUISHABLE
+   * @intent NOT_CHECKED is the unified-vocabulary status for "tool missing"; it
+   *         must be counted as unverified (like SKIP), never as a verified pass,
+   *         and audit must warn about unexplained skips and gates that only skip.
+   * @covers AC-AUDIT-SKIP-03, AC-AUDIT-SKIP-04
+   */
+  it('AC-AUDIT-SKIP-03: NOT_CHECKED rows count as skipped/unverified and are aggregated by reason', () => {
+    const dir = journal([
+      entry('gate-8', 'NOT_CHECKED', 'gitleaks missing'),
+      entry('gate-8', 'NOT_CHECKED', ''),
+      entry('gate-3', 'PASS'),
+    ]);
+    try {
+      const row = (status: string): Record<string, unknown> => ({
+        timestamp: '2026-11-24T00:00:00.000Z',
+        gate_id: 'gate-8',
+        gate_name: 'gate-8',
+        passed: true,
+        issues_found: 0,
+        duration_ms: 10,
+        trigger: 'commit',
+        repo_path: '/repo',
+        commit_hash: 'abc',
+        gate_status: status,
+      });
+      const bucket = aggregateByGate([row('NOT_CHECKED'), row('PASS')] as never).get('gate-8');
+      expect(bucket?.skipped).toBe(1);
+      expect(bucket?.verified).toBe(1);
+      const skipReasons = computeSkipReasons(dir);
+      const byReason = Object.fromEntries(skipReasons.map((b) => [b.reason, b]));
+      expect(byReason['gitleaks missing'].count).toBe(1);
+      expect(byReason['(no reason)'].unexplained).toBe(true);
+      const stats = computeStats(dir).find((s) => s.gate_id === 'gate-8');
+      expect(stats?.total).toBe(2);
+      expect(stats?.verified).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('AC-AUDIT-SKIP-04: audit --stats warns about unexplained SKIP rows and skip-only gates', () => {
+    const dir = journal([
+      entry('gate-8', 'SKIP', ''),
+      entry('gate-8', 'SKIP', ''),
+      entry('gate-3', 'PASS'),
+    ]);
+    try {
+      const { execFileSync } = require('node:child_process');
+      const cli = join(__dirname, '..', '..', 'bin', 'xp-gate.js');
+      const out = execFileSync(process.execPath, [cli, 'audit', '--stats'], {
+        cwd: dir,
+        encoding: 'utf8',
+        timeout: 120_000,
+      });
+      expect(out).toContain('recorded no reason');
+      expect(out).toContain('Gates that only ever skipped');
+      expect(out).toMatch(/gate-8/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
