@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.41.152.0] - 2026-12-23
+
+- DSH sprint guard 修复：
+  - `delphi-review` 达成共识后自动写入 `.sprint-state/delphi-reviewed.json`，解除评审完成但仍被守卫锁死的循环。
+  - 守卫在 `.git` 边界停止 worktree 状态查找，并按目标文件所属 worktree 判定；无自身 sprint state 的 worktree 不再继承祖先 checkout 的状态。
+  - 评审前放行 `.md` 等文档与 `.sprint-state/phase-outputs/**` 流程产物，但源码与 `delphi-reviewed.json` 仍不可经普通写工具绕过。
+  - 修正 `REQ-DSH-015` 的守卫工具范围与测试标注，补充 `AC-DSH-015-06/07/08`。
+
 ## [0.41.149.0] - 2026-12-21
 
 - Windows/PowerShell 门禁真实执行修复（由 windows-residual-cleaner 内部质量债驱动）：
@@ -13711,4 +13719,3 @@ TypeScript, Python, Go, Shell, Java, Kotlin, C++, Swift, Objective-C, Dart, Flut
 
 **第一次修错了**：在警告旁边直接改 `GATE_6_STATUS`，被 430 行后的 `GATE_6_STATUS="PASS"` 静默覆盖。
 改为设置 flag、在最终判定处消费，并用测试钉住「消费点必须在 PASS 升级之后」。
-
