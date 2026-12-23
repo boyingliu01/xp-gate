@@ -78,7 +78,7 @@ setup_push_fixture() {
       "experts": {
         "architecture": { "provider": "fixture", "model": "model-a" },
         "technical": { "provider": "fixture", "model": "model-b" },
-        "feasibility": { "provider": "fixture", "model": "model-c" }
+        "security": { "provider": "fixture", "model": "model-c" }
       }
     }
   }
@@ -115,7 +115,7 @@ run_pre_push_with_files() {
   "experts": [
     {"role":"architecture","verdict":"APPROVED","result_type":"delphi_expert_result","requested_model":"model-a","resolved_model":"model-a","channel":"external"},
     {"role":"technical","verdict":"APPROVED","result_type":"delphi_expert_result","requested_model":"model-b","resolved_model":"provider-model-b","channel":"external"},
-    {"role":"feasibility","verdict":"APPROVED","result_type":"delphi_expert_result","requested_model":"model-c","resolved_model":"model-c","channel":"external"}
+    {"role":"security","verdict":"APPROVED","result_type":"delphi_expert_result","requested_model":"model-c","resolved_model":"model-c","channel":"external"}
   ]
 }
 EOF

@@ -115,11 +115,22 @@ describe("T11/T12 台账：已修的不再重复阻断，驳回的可冻结", ()
     const second = updateLedger(
       { findings: first.findings, round: 1 },
       round(2, [
-        verdict("technical", "REQUEST_CHANGES", ""),
+        verdict("technical", "REQUEST_CHANGES", report()),
         verdict("architecture", "APPROVED", "### Findings\nNONE"),
       ]),
     )
     expect(second.findings[0].status).toBe("open")
+  })
+
+  it("design 模式下后续只报 major 的 REQUEST_CHANGES 会关闭更早的 critical 条目", () => {
+    const first = updateLedger(emptyLedger(), round(1, [verdict("technical", "REQUEST_CHANGES", report())]))
+    const majorRow = "| M1 | major | exit code discarded | src/run.ts:42 | propagate it |"
+    const second = updateLedger(
+      { findings: first.findings, round: 1 },
+      round(2, [verdict("technical", "REQUEST_CHANGES", report(majorRow))]),
+    )
+    expect(second.closed).toHaveLength(1)
+    expect(second.findings.find((f) => f.id === "TC-01")?.status).not.toBe("open")
   })
 
   it("T12: 同一席位下一轮重提同一条时，复用原 ID 而不是新建", () => {
@@ -225,7 +236,7 @@ describe("T16 multi 条目必须能被关闭", () => {
   })
 
   it("multi 条目在没有任何原席位批准时保持 open", () => {
-    expect(closeByAnyOwner(sharedFinding(), "feasibility")).toBe(0)
+    expect(closeByAnyOwner(sharedFinding(), "security")).toBe(0)
   })
 
   it("两个原席位都记录在 raisedBy 里，不只是先到的那个", () => {

@@ -46,7 +46,7 @@ function threeExperts() {
   return [
     expert({ role: 'architecture', requested_model: 'g-glm-5.3-flash', resolved_model: 'glm-5-3-flash-260826' }),
     expert({ role: 'technical', requested_model: 'g-qwen3.8-flash', resolved_model: 'qwen3.8-flash' }),
-    expert({ role: 'feasibility', requested_model: 'g-deepseek-flash', resolved_model: 'deepseek-flash' }),
+    expert({ role: 'security', requested_model: 'g-deepseek-flash', resolved_model: 'deepseek-flash' }),
   ];
 }
 
@@ -156,7 +156,7 @@ describe('#423 Gate MW requires explicit provenance', () => {
     const experts = [
       expert({ role: 'architecture', requested_model: 'a', resolved_model: 'deepseek-flash' }),
       expert({ role: 'technical', requested_model: 'b', resolved_model: 'deepseek-flash' }),
-      expert({ role: 'feasibility', requested_model: 'c', resolved_model: 'deepseek-flash' }),
+      expert({ role: 'security', requested_model: 'c', resolved_model: 'deepseek-flash' }),
     ];
 
     const result = runValidator(evidence(experts));

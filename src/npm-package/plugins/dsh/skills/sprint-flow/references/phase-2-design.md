@@ -62,10 +62,10 @@ grill 访谈达成共享理解后（或 CONTEXT.md 快速路径下读取已有�
 /delphi-review --mode requirements
 ```
 
-这是 Agent skill 调用，不是 `xp-gate` npm CLI 子命令。Skill orchestrator 必须分别调用 per-expert runner 三次，每次保留 `--expert <architecture|technical|feasibility> --mode requirements`，再聚合三份结果；禁止用一个 runner 进程执行全部模型。
+这是 Agent skill 调用，不是 `xp-gate` npm CLI 子命令。Skill orchestrator 必须分别调用 per-expert runner 三次，每次保留 `--expert <architecture|technical|security> --mode requirements`，再聚合三份结果；禁止用一个 runner 进程执行全部模型。
 
 **评审配置**：
-- 复用现有 3 专家（architecture/feasibility/technical），`--mode requirements` 切换评审焦点提示词
+- 复用现有 3 专家（architecture/security/technical），`--mode requirements` 切换评审焦点提示词
 - 所有路径固定使用 3 专家，Round 1 独立执行并验证 distinct model IDs，最多 5 轮
 - force level 只调整上下文深度与迭代预算；所有路径都执行 R1，不减少专家数
 
@@ -91,7 +91,7 @@ grill 访谈达成共享理解后（或 CONTEXT.md 快速路径下读取已有�
   "expert_verdicts": [
     { "role": "architecture", "verdict": "APPROVED", "result_type": "delphi_expert_result", "requested_model": "provider/model-a", "resolved_model": "provider/model-a", "channel": "external" },
     { "role": "technical", "verdict": "APPROVED", "result_type": "delphi_expert_result", "requested_model": "provider/model-b", "resolved_model": "provider/model-b", "channel": "external" },
-    { "role": "feasibility", "verdict": "APPROVED", "result_type": "delphi_expert_result", "requested_model": "provider/model-c", "resolved_model": "provider/model-c", "channel": "external" }
+    { "role": "security", "verdict": "APPROVED", "result_type": "delphi_expert_result", "requested_model": "provider/model-c", "resolved_model": "provider/model-c", "channel": "external" }
   ],
   "rounds": 1,
   "gaps": []

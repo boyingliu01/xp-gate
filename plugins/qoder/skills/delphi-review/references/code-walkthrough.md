@@ -72,7 +72,7 @@ pre-push hook
     │         │
     │         ├─→ Expert B (实现 + 代码质量) 匿名评审 (含 principles_findings)
     │         │
-    │         ├─→ Expert C (可行性) 匿名评审 (含 principles_findings)
+    │         ├─→ Expert C (安全) 匿名评审 (含 principles_findings)
     │         │
     │         ├─→ 共识检查
     │         │      │
@@ -95,11 +95,11 @@ pre-push hook
 |------|------|------|
 | Expert A | 架构 + 设计评审 | `.delphi-config.json` → `experts.architecture` |
 | Expert B | 实现 + 代码质量 | `.delphi-config.json` → `experts.technical` |
-| Expert C | 可行性评审 | `.delphi-config.json` → `experts.feasibility` |
+| Expert C | 安全评审 | `.delphi-config.json` → `experts.security` |
 
 > 必须成功执行三个专家角色，并验证三个 distinct trimmed requested_model。Provider、vendor、gateway 和模型国籍均不受限制。`provider: local` fallback 不能计数，local hosted endpoint 可作为普通 callable provider。
 
-**评审边界（用户 2026-12-18 确认，适用于全部三席）**：只把真实缺陷作为 finding / 决定 verdict（正确性错误、安全/数据风险、可观察的行为回归、契约违约）。实现细节层面、并可由编译器/静态检查/测试工具立刻发现的问题（格式、风格、命名、注释措辞、局部变量作用域、个别测试写法）**不得**作为 REQUEST_CHANGES/REJECTED 的理由——最多放进 minor_concerns 作为可选建议。
+**共识与阻塞（代码走查）**：三席都必须有效且认可（>=90% 即 3/3）；任何 open Critical 或 Major finding 都阻断共识，Minor 不阻断。代码走查保持完整代码正确性范围，不受 design/requirements 的实现细节收窄影响。
 
 ---
 
@@ -177,7 +177,7 @@ pre-push hook
     │                  │
     │                  ├─→ Expert A / architecture 评审 (含 principles_findings)
     │                  ├─→ Expert B / technical 评审 (含 principles_findings)
-    │                  ├─→ Expert C / feasibility 评审 (含 principles_findings)
+    │                  ├─→ Expert C / security 评审 (含 principles_findings)
     │                  └─→ 共识检查
     │
     └─→ 允许/阻塞推送
@@ -366,7 +366,7 @@ IF 任何检查失败:
   "experts": [
     { "id": "Expert A", "role": "architecture", "verdict": "APPROVED", "confidence": 9, "result_type": "delphi_expert_result", "requested_model": "provider/model-a", "resolved_model": "provider/model-a", "channel": "external" },
     { "id": "Expert B", "role": "technical", "verdict": "APPROVED", "confidence": 8, "result_type": "delphi_expert_result", "requested_model": "provider/model-b", "resolved_model": "provider/model-b", "channel": "external" },
-    { "id": "Expert C", "role": "feasibility", "verdict": "APPROVED", "confidence": 8, "result_type": "delphi_expert_result", "requested_model": "provider/model-c", "resolved_model": "provider/model-c", "channel": "external" }
+    { "id": "Expert C", "role": "security", "verdict": "APPROVED", "confidence": 8, "result_type": "delphi_expert_result", "requested_model": "provider/model-c", "resolved_model": "provider/model-c", "channel": "external" }
   ],
   "issues": [],
   "consensus_ratio": 1.0,

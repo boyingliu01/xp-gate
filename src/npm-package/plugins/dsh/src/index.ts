@@ -23,6 +23,8 @@ import type { DelphiOptions } from "./delphi.js"
 import { DelphiConfigError } from "./delphi.js"
 import type { DelphiSettingsLayer } from "./delphi-settings.js"
 import { seatsFromSettings } from "./delphi-settings.js"
+import { REVIEW_MODES } from "./delphi-prompts.js"
+import type { ReviewMode } from "./delphi-prompts.js"
 import type { ReviewOutcome } from "./delphi-run.js"
 import { formatOutcome, runReview } from "./delphi-run.js"
 import { buildEvidence } from "./evidence.js"
@@ -250,6 +252,7 @@ interface ReviewRequest {
   readonly addressed: string
   readonly maxRounds: number | undefined
   readonly cwd: string
+  readonly mode?: ReviewMode
   readonly resolveApiKey: ApiKeyResolver
   readonly signal: AbortSignal | undefined
   readonly writeEvidence: boolean
@@ -287,6 +290,8 @@ async function reviewOptions(
         seats: fromSettings.seats,
         thresholdPercent: fromSettings.thresholdPercent,
         maxRounds: request.maxRounds ?? fromSettings.maxRounds,
+        mode: request.mode ?? "design",
+        repoRoot: request.cwd,
       },
       provider: "settings",
       described: fromSettings.seats.map((s) => s.model).join(", "),
@@ -305,7 +310,12 @@ async function reviewOptions(
   const cfg = loadDelphiConfig(request.cwd, process.env, undefined, apiKeyOverrides)
   const options = toDelphiOptions(cfg)
   return {
-    options: { ...options, maxRounds: request.maxRounds ?? cfg.maxRounds },
+    options: {
+      ...options,
+      maxRounds: request.maxRounds ?? cfg.maxRounds,
+      mode: request.mode ?? "design",
+      repoRoot: request.cwd,
+    },
     provider: cfg.provider,
     described: cfg.seats.map((s) => s.model).join(", "),
     cfg,
@@ -411,7 +421,7 @@ async function runDelphiReview(subject: string, request: ReviewRequest): Promise
 
 /** Hoisted so `delphiReviewTool` stays inside the 50-line rule after #902 added a parameter. */
 const DELPHI_REVIEW_DESCRIPTION =
-  "Run a Delphi cross-review of a subject (a diff, a design, a spec) using three DISTINCT models from an external OpenAI-compatible provider. The seats come from the plugin's settings page (Plugins -> xp-gate -> Configure) when it holds any, otherwise from .delphi-config.json. Round 1 is anonymous and concurrent; later rounds feed back the aggregate until the approval ratio reaches the configured threshold (default 90%) or the round cap (default 5). Use this whenever a change needs independent multi-model review rather than a single model's opinion."
+  "Run a Delphi cross-review of a subject (a diff, a design, a spec) using three DISTINCT models from an external OpenAI-compatible provider. The seats come from the plugin's settings page (Plugins -> xp-gate -> Configure) when it holds any, otherwise from .delphi-config.json. Round 1 is anonymous and concurrent; later rounds feed back the aggregate until the approval ratio reaches the configured threshold (default 90%) or the round cap (default 5). Mode defaults to design (requirements/architecture focus, only Critical findings block consensus); requirements does the same for requirement statements; code-walkthrough reviews implemented code (Major and Critical findings block). Reviewers may call read-only repository tools to verify claims."
 
 /**
  * The `reviewedPaths` parameter (#902), hoisted so `delphiReviewTool` stays inside
@@ -438,6 +448,19 @@ const REVIEWED_PATHS_PARAM = {
     "Repository-relative paths this review actually read (#902). Gate MW requires this as a SUPERSET of the paths the push changes, so evidence written without it is rejected at push time. Pass the files you put into `subject` -- NOT every changed path, which would make the coverage check vacuously true.",
 } as const
 
+const MODE_PARAM = {
+  type: "string",
+  enum: [...REVIEW_MODES],
+  description:
+    "Review mode: design (default), requirements, or code-walkthrough. Design/requirements block consensus only on Critical findings; code-walkthrough keeps Major+Critical blocking. Pre-push code walkthrough must pass code-walkthrough.",
+} as const
+
+const ADDRESSED_PARAM = {
+  type: "string",
+  description:
+    "Optional description of what changed since a previous round, fed back to later rounds so reviewers can revise their position.",
+} as const
+
 function delphiReviewTool(resolveApiKey: ApiKeyResolver, settings: DelphiSettingsLayer | undefined) {
   return defineTool({
     name: "delphi-review",
@@ -450,11 +473,8 @@ function delphiReviewTool(resolveApiKey: ApiKeyResolver, settings: DelphiSetting
         description:
           "The material to review, inline. For a diff, pass the diff text (or a summarized form if very large).",
       },
-      addressed: {
-        type: "string",
-        description:
-          "Optional description of what changed since a previous round, fed back to later rounds so reviewers can revise their position.",
-      },
+      mode: MODE_PARAM,
+      addressed: ADDRESSED_PARAM,
       maxRounds: {
         type: "number",
         description: "Override the configured round cap (Delphi default is 5).",
@@ -476,6 +496,7 @@ function delphiReviewTool(resolveApiKey: ApiKeyResolver, settings: DelphiSetting
       const cwd = args.cwd ?? exec.agent?.session?.header?.cwd ?? process.cwd()
       return runDelphiReview(args.subject, {
         addressed: args.addressed ?? "",
+        mode: args.mode ?? "design",
         maxRounds: args.maxRounds,
         cwd,
         resolveApiKey,
@@ -615,7 +636,11 @@ export const Config = z.object({
         .default("")
         .description("Credential reference such as ${WHALECLOUD_API_KEY}; never a literal key."),
       seats: z.array(DelphiSeatSchema).default([]).description("The three Delphi reviewers."),
-      thresholdPercent: z.number().min(0).max(100).description("Approval bar; 3 seats at 90% means 3/3."),
+      thresholdPercent: z
+        .number()
+        .min(90)
+        .max(100)
+        .description("Approval bar, 90-100; with 3 seats 90 means 3/3 approvals."),
       maxRounds: z.number().min(1).max(MAX_DELPHI_ROUNDS).description("Round cap before the review reports NO CONSENSUS."),
     })
     .volatile()

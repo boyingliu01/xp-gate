@@ -38,17 +38,29 @@ function seat(overrides: Partial<SeatState> = {}): SeatState {
   return { seat: "architecture", verdict: "APPROVED", released: false, ...overrides }
 }
 
-describe("blockingFindings：只有 open 且至少 major 才阻断", () => {
-  it("open 的 critical 与 major 都阻断", () => {
+describe("blockingFindings：按模式区分阻塞级别", () => {
+  it("design/requirements 只有 open critical 阻断，major/minor 不阻断", () => {
     const findings = [
       finding({ id: "A", severity: "critical" }),
       finding({ id: "B", severity: "major" }),
+      finding({ id: "C", severity: "minor" }),
     ]
-    expect(blockingFindings(findings).map((f) => f.id)).toEqual(["A", "B"])
+    expect(blockingFindings(findings).map((f) => f.id)).toEqual(["A"])
+    expect(blockingFindings(findings, "requirements").map((f) => f.id)).toEqual(["A"])
+  })
+
+  it("code-walkthrough 保留更严的代码标准：open critical 与 major 都阻断", () => {
+    const findings = [
+      finding({ id: "A", severity: "critical" }),
+      finding({ id: "B", severity: "major" }),
+      finding({ id: "C", severity: "minor" }),
+    ]
+    expect(blockingFindings(findings, "code-walkthrough").map((f) => f.id)).toEqual(["A", "B"])
   })
 
   it("minor 不阻断", () => {
     expect(blockingFindings([finding({ severity: "minor" })])).toHaveLength(0)
+    expect(blockingFindings([finding({ severity: "minor" })], "code-walkthrough")).toHaveLength(0)
   })
 
   it("disproved 的 critical 不阻断——已被实测推翻的问题不能永远拖住评审", () => {

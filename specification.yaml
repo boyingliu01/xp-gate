@@ -1360,13 +1360,30 @@ specification:
     - id: REQ-DSH-016
       description: delphi-review 工具必须在 DSH 中注册，且三条 Delphi 不变量
         （恰好 3 位专家、requested_model 两两互异、>=90% 共识阈值）实现在代码里
-        而非仅存在于文档
+        而非仅存在于文档；三席角色为 architecture/technical/security，评审按 mode
+        注入共享提示词，并在提供仓库根时向席位开放受限只读仓库工具
       priority: high
       acceptance_criteria:
         - id: AC-DSH-016-01
           criteria: 插件源码注册 name 为 delphi-review 的工具并接线
             loadDelphiConfig/runReview；三不变量在代码中可判定（3 位专家、
             模型互异、阈值 90%），不是注释声明
+          test_type: unit
+        - id: AC-DSH-016-06
+          criteria: 三席角色恰好是 architecture/technical/security；technical
+            提示词吸收可行性、回滚与依赖约束，security 提示词覆盖威胁建模、
+            认证授权和数据保护；design/requirements 含实现细节评审边界而
+            code-walkthrough 不受该收窄影响
+          test_type: unit
+        - id: AC-DSH-016-07
+          criteria: delphi-review 工具接受 mode 参数（design/requirements/code-walkthrough）；
+            阈值低于 90 或非三席有效且全部认可时不得判共识；design/requirements
+            仅 Critical 阻断而 code-walkthrough 的 Major 与 Critical 均阻断
+          test_type: unit
+        - id: AC-DSH-016-08
+          criteria: 当插件提供 repoRoot 时，向三个席位发送 read_file/grep/list_files
+            只读 function tools 并执行有界工具循环，路径越界被拒绝；
+            未提供 repoRoot 时不发送 tools
           test_type: unit
 
     # ============================================================
@@ -7941,20 +7958,26 @@ specification:
     # REQ-904: 只有 critical 意见参与共识计算
     # ============================================================
     - id: REQ-904
-      description: REQUEST_CHANGES 若未列举 critical 意见则视为改进请求，不阻断共识
+      description: design/requirements 中 REQUEST_CHANGES 若未列举 critical 意见则视为
+        改进请求，不阻断共识；code-walkthrough 保留 Major+Critical 阻断
       priority: critical
       acceptance_criteria:
         - id: AC-904-01
-          criteria: 仅有 major/minor 的 REQUEST_CHANGES 计为通过
+          criteria: design/requirements 中仅有 major/minor 的 REQUEST_CHANGES 计为通过
           test_type: unit
         - id: AC-904-02
-          criteria: 含 critical 的 REQUEST_CHANGES 仍然阻断
+          criteria: 含 critical 的 REQUEST_CHANGES 仍然阻断；code-walkthrough 中含 major
+            的 REQUEST_CHANGES 也阻断
           test_type: unit
         - id: AC-904-03
           criteria: 各级 concern 保留进判定记录，不被丢弃
           test_type: unit
         - id: AC-904-04
           criteria: 无判定token的报告仍为 INVALID，绝不视为通过
+          test_type: unit
+        - id: AC-904-05
+          criteria: code-walkthrough 中 minor-only 的 REQUEST_CHANGES 计为通过；
+            design/requirements 仅 critical 阻断而 code-walkthrough 的 major 也阻断
           test_type: unit
 
     # ============================================================

@@ -59,7 +59,7 @@ window.__ModuleLoader__.load({
     /** Exactly three seats, matching the Delphi invariant the Host enforces. */
     var SEAT_COUNT = SEAT_COUNT_DEFAULT
     /** The roles xp-gate writes into `.delphi-config.json`; kept as the defaults. */
-    var DEFAULT_ROLES = ['architecture', 'technical', 'feasibility']
+    var DEFAULT_ROLES = ['architecture', 'technical', 'security']
 
     var en = {
       summary: 'Choose the three Delphi reviewer models. Saving here overrides .delphi-config.json.',

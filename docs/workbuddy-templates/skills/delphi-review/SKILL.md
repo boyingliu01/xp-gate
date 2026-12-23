@@ -1,6 +1,6 @@
 ---
 name: delphi-review
-description: Delphi 多专家匿名共识评审方法论。三位专家（架构/技术/可行性）匿名独立评审，多轮交换意见直至 ≥90% 统计共识。支持 design（默认）、requirements、code-walkthrough 三种模式。
+description: Delphi 多专家匿名共识评审方法论。三位专家（架构/技术/安全）匿名独立评审，多轮交换意见直至 ≥90% 统计共识。支持 design（默认）、requirements、code-walkthrough 三种模式。
 ---
 
 # Delphi 共识评审（执行细则）
@@ -11,13 +11,13 @@ description: Delphi 多专家匿名共识评审方法论。三位专家（架构
 
 | 模式 | 触发 | 用途 | 输出 |
 |------|------|------|------|
-| `design`（默认） | 用户要求评审设计/方案/PR | 架构+技术+可行性全面评审 | 共识报告 |
-| `requirements` | 编码前的需求评审 | 需求质量/完整性/可行性 | 共识报告 + 需求裁决 |
+| `design`（默认） | 用户要求评审设计/方案/PR | 架构+技术+安全全面评审 | 共识报告 |
+| `requirements` | 编码前的需求评审 | 需求质量/完整性/安全 | 共识报告 + 需求裁决 |
 | `code-walkthrough` | push 前代码走查 | 代码 diff 评审 | 共识报告（含 commit hash） |
 
 ## 共识参数
 
-- **专家数量**：3 位（架构 A / 技术 B / 可行性 C），不可降为单专家
+- **专家数量**：3 位（架构 A / 技术 B / 安全 C），不可降为单专家
 - **共识阈值**：≥90% 一致
 - **最大轮数**：3 轮（Round 1 匿名 → Round 2 交换意见 → Round 3 最终立场）
 - **裁决值**：`APPROVED` / `REQUEST_CHANGES` / `REJECTED`
@@ -42,7 +42,7 @@ description: Delphi 多专家匿名共识评审方法论。三位专家（架构
 你是 Delphi 评审专家（匿名，独立评审，不知道其他专家意见）。
 请对待评审材料输出结构化评审：
 
-## 独立评审 - Expert [A/B/C]（[架构/技术/可行性]）
+## 独立评审 - Expert [A/B/C]（[架构/技术/安全]）
 ### 优点
 1. [具体优点 + 材料位置]
 ### 问题清单
@@ -97,7 +97,7 @@ description: Delphi 多专家匿名共识评审方法论。三位专家（架构
 ## 各专家关键意见
 - Expert A（架构）：[摘要]
 - Expert B（技术）：[摘要]
-- Expert C（可行性）：[摘要]
+- Expert C（安全）：[摘要]
 
 ## 必须修复（Critical）
 1. ...

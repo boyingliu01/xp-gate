@@ -98,12 +98,18 @@ export function seatsFromSettings(layer: DelphiSettingsLayer | undefined): Setti
   // The invariants are the reason this module exists; they run before the
   // transport is even built.
   validateSeats(seats)
+  const thresholdPercent = configured.thresholdPercent ?? DEFAULT_THRESHOLD_PERCENT
+  if (!Number.isFinite(thresholdPercent) || thresholdPercent < 90 || thresholdPercent > 100) {
+    throw new DelphiSetupError(
+      `Delphi settings thresholdPercent must be between 90 and 100; got ${String(configured.thresholdPercent)}.`,
+    )
+  }
 
   return {
     seats,
     baseUrl: requireBaseUrl(configured),
     apiKeyExpression: configured.apiKey ?? "",
-    thresholdPercent: configured.thresholdPercent ?? DEFAULT_THRESHOLD_PERCENT,
+    thresholdPercent,
     maxRounds: configured.maxRounds ?? DEFAULT_MAX_ROUNDS,
   }
 }

@@ -85,7 +85,7 @@ Delphi 方法的价值**完全建立在「评审者是不同模型」之上**。
       "experts": {                              // 对象形式；key 即角色
         "architecture": { "provider": "whalecloud", "model": "g-glm-5.3-flash" },
         "technical":    { "provider": "whalecloud", "model": "g-qwen3.8-flash" },
-        "feasibility":  { "provider": "whalecloud", "model": "g-deepseek-flash" }
+        "security":  { "provider": "whalecloud", "model": "g-deepseek-flash" }
       }
     }
   },

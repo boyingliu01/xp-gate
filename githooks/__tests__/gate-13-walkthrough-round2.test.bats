@@ -4,7 +4,7 @@
 # @test REQ-002
 # @intent Gate 13 — fixes for the Phase-4 code-walkthrough ROUND 2 findings.
 #
-#         Round 2: technical and feasibility both APPROVED; architecture raised two
+#         Round 2: technical and security both APPROVED; architecture raised two
 #         more criticals. Both were verified before acting.
 #
 #         CI-03 (CONFIRMED, real bug, wrong consequence described) —

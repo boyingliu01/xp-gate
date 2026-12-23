@@ -49,7 +49,7 @@ function writeConfig(dir, providers) {
         experts: {
           architecture: { provider: Object.keys(providers)[0], model: 'm1' },
           technical: { provider: Object.keys(providers)[0], model: 'm2' },
-          feasibility: { provider: Object.keys(providers)[0], model: 'm3' },
+          security: { provider: Object.keys(providers)[0], model: 'm3' },
         },
       },
     },

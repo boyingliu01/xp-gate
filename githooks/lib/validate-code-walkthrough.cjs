@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 
-const REQUIRED_ROLES = ['architecture', 'technical', 'feasibility'];
+const REQUIRED_ROLES = ['architecture', 'technical', 'security'];
 const VALIDITY_MS = 60 * 60 * 1000;
 /** Consensus is accepted at 90% or better. */
 const MIN_CONSENSUS_RATIO = 0.9;

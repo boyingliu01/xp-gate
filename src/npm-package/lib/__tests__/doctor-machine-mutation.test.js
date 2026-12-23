@@ -77,7 +77,7 @@ describe('doctor machine-mutation boundary (#502/#495 Round 3)', () => {
     expect(DOCTOR).not.toMatch(/noBackup:/);
   });
 
-  // AC-502-06 (#488 Round 4, feasibility): removing the backup-less forced write
+  // AC-502-06 (#488 Round 4, security): removing the backup-less forced write
   // also removed the only recovery the old path had. The judgement is still the
   // right one — .bak litter is what #428's guard caught — but a user who does run
   // `--sync-hooks --force` must be told before the bytes are gone that nothing

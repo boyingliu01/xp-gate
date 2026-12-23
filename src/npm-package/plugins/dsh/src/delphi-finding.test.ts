@@ -253,7 +253,7 @@ describe("T5/T9 席位释放与召回：不得越过共识", () => {
     const seats = [
       { seat: "architecture", verdict: "APPROVED" as const, released: false },
       { seat: "technical", verdict: "REQUEST_CHANGES" as const, released: false },
-      { seat: "feasibility", verdict: "APPROVED" as const, released: false },
+      { seat: "security", verdict: "APPROVED" as const, released: false },
     ]
     const released = releaseSeats(seats, [])
     const technical = released.find((s) => s.seat === "technical")
@@ -293,14 +293,15 @@ describe("T14 阻断条目计算", () => {
     expect(blockingFindings(findings)).toHaveLength(0)
   })
 
-  it("open 的 critical/major 阻断，minor 不阻断", () => {
+  it("code-walkthrough 里 open critical/major 阻断；design 的 major 不阻断", () => {
     const findings: Finding[] = [
       settled({ status: "open", severity: "major" }),
       { ...settled({ id: "TC-02" }), status: "open", severity: "minor" },
     ]
-    const blocking = blockingFindings(findings)
+    const blocking = blockingFindings(findings, "code-walkthrough")
     expect(blocking).toHaveLength(1)
     expect(blocking[0].severity).toBe("major")
+    expect(blockingFindings(findings)).toHaveLength(0)
   })
 })
 

@@ -164,7 +164,7 @@ describe("delphi config save operations", () => {
       seats: [
         { role: "architecture", model: " g-glm-5.3-flash " },
         { role: "technical", model: "g-qwen3.8-flash" },
-        { role: "feasibility", model: "g-deepseek-flash" },
+        { role: "security", model: "g-deepseek-flash" },
       ],
       baseUrl: " https://gw.example/gpt-proxy ",
       apiKey: "${WHALECLOUD_API_KEY}",
@@ -231,7 +231,7 @@ describe("delphi config save operations", () => {
     })
     expect(seats).toHaveLength(3)
     expect(seats[1].role).toBe("technical")
-    expect(seats[2].role).toBe("feasibility")
+    expect(seats[2].role).toBe("security")
     expect(seats[1].model).toBe("")
   })
 

@@ -25,7 +25,7 @@ const NOW = new Date("2026-10-27T10:00:00.000Z")
 const seats = [
   { role: "architecture", model: "local-deepseek-v4-flash", resolved: "DeepSeek-V4-Flash" },
   { role: "technical", model: "local-qwen3.8-flash", resolved: "Qwen3_8-flash-next" },
-  { role: "feasibility", model: "local-qwen3.8-27b", resolved: "Qwen3_8-27b-next" },
+  { role: "security", model: "local-qwen3.8-27b", resolved: "Qwen3_8-27b-next" },
 ]
 
 describe("buildEvidence", () => {

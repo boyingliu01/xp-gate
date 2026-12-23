@@ -94,7 +94,7 @@ describe('Qoder Delphi agent templates (#417)', () => {
       path.join(repoRoot(), '.qoder', 'agents'),
       path.join(repoRoot(), 'src', 'npm-package', 'plugins', 'qoder', 'agents'),
     ];
-    const names = ['delphi-architecture', 'delphi-technical', 'delphi-feasibility'];
+    const names = ['delphi-architecture', 'delphi-technical', 'delphi-security'];
 
     for (const dir of mirrors) {
       const models = names.map(name => {
@@ -157,16 +157,16 @@ describe('Qoder Delphi agent templates (#417)', () => {
 
   it('warns when a preserved agent binds a different model than this version ships', () => {
     const dirs = tempAgentPair(
-      'delphi-feasibility.md',
-      agentTemplate('model: "[DeepSeek-Flash](dfmodel)"', 'delphi-feasibility'),
-      agentTemplate('model: "[GLM-5.3-Flash](gfmodel)"', 'delphi-feasibility')
+      'delphi-security.md',
+      agentTemplate('model: "[DeepSeek-Flash](dfmodel)"', 'delphi-security'),
+      agentTemplate('model: "[GLM-5.3-Flash](gfmodel)"', 'delphi-security')
     );
     withDirs(dirs, () => {
       configure(dirs);
 
       expect(warned()).toContain('binds "gfmodel"');
       expect(warned()).toContain('pins "dfmodel"');
-      expect(fs.existsSync(path.join(dirs.destAgents, 'delphi-feasibility.md'))).toBe(true);
+      expect(fs.existsSync(path.join(dirs.destAgents, 'delphi-security.md'))).toBe(true);
     });
   });
 
@@ -312,7 +312,7 @@ describe('Qoder Delphi agent templates (#417)', () => {
 
     const agentsDir = path.join(tmpHome, '.qoder', 'agents');
     const shipped = path.join(repoRoot(), 'plugins', 'qoder', 'agents');
-    for (const name of ['delphi-architecture', 'delphi-technical', 'delphi-feasibility']) {
+    for (const name of ['delphi-architecture', 'delphi-technical', 'delphi-security']) {
       const deployed = path.join(agentsDir, `${name}.md`);
       expect(fs.existsSync(deployed)).toBe(true);
       // Identical to the bundled template's binding, not merely present: a

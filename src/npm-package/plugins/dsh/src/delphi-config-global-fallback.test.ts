@@ -53,7 +53,7 @@ const globalStyle = JSON.stringify({
       experts: {
         architecture: { model: "local-deepseek-v4-flash" },
         technical: { model: "local-qwen3.8-flash" },
-        feasibility: { model: "local-qwen3.8-27b" },
+        security: { model: "local-qwen3.8-27b" },
       },
     },
   },
@@ -78,7 +78,7 @@ describe("loadDelphiConfig global fallback", () => {
         projectConfig({
           architecture: { model: "proj-a" },
           technical: { model: "proj-b" },
-          feasibility: { model: "proj-c" },
+          security: { model: "proj-c" },
         })
       )
       const cfg = loadDelphiConfig(project, {}, join(home, ".delphi-config.json"))

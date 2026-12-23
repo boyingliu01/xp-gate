@@ -27,7 +27,7 @@ python <expert-manager>/scripts/init_expert.py delphi-review-team --type team --
 #    agents/delphi-review-team-team-lead.md   主理人（编排 + 共识统计）
 #    agents/delphi-arch-reviewer.md           构远图 · 架构视角
 #    agents/delphi-tech-reviewer.md           严码关 · 技术视角
-#    agents/delphi-feasibility-reviewer.md    稳落地 · 可行性视角
+#    agents/delphi-security-reviewer.md    稳落地 · 安全视角
 #    skills/delphi-review/SKILL.md            团队执行细则（Delphi SOP）
 
 # 3. 校验 → 注册 → 打包

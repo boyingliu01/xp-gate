@@ -369,12 +369,18 @@ function buildResult(
 
   // consensus may sit on the profile or at the document root; both occur.
   const consensus = profile.consensus ?? cfg.consensus
+  const thresholdPercent = consensus?.threshold_percent ?? Number(CONSENSUS_DEFAULTS.threshold_percent)
+  if (!Number.isFinite(thresholdPercent) || thresholdPercent < 90 || thresholdPercent > 100) {
+    throw new DelphiSetupError(
+      `consensus.threshold_percent must be between 90 and 100; got ${String(consensus?.threshold_percent)}.`,
+    )
+  }
 
   return {
     seats,
     baseUrl: chosen.baseUrl,
     apiKey: chosen.apiKey,
-    thresholdPercent: consensus?.threshold_percent ?? Number(CONSENSUS_DEFAULTS.threshold_percent),
+    thresholdPercent,
     maxRounds: consensus?.max_review_rounds ?? Number(CONSENSUS_DEFAULTS.max_review_rounds),
     provider: normalized[0].raw.provider ?? profile.provider ?? "",
   }

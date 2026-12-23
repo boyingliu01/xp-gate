@@ -7,13 +7,13 @@ import type { ExpertSeat } from "./delphi.js"
  * @intent 验证多轮编排的收敛语义：首轮匿名、达阈值即停、未达阈值继续、
  *         触及轮次上限则如实返回 NO CONSENSUS；并验证一份畸形报告
  *         无法靠其余全票凑出共识（分母是全体席位）。
- * @covers AC-DSH-016-03
+ * @covers AC-DSH-016-03 AC-DSH-016-07
  */
 
 const seats: ExpertSeat[] = [
   { id: "A", role: "architecture", model: "m-a" },
   { id: "B", role: "technical", model: "m-b" },
-  { id: "C", role: "feasibility", model: "m-c" },
+  { id: "C", role: "security", model: "m-c" },
 ]
 
 /**
@@ -53,6 +53,20 @@ function review(plan: Array<Record<string, string>>, extra: Record<string, unkno
 const APPROVE = "### VERDICT\nAPPROVED\n### CONFIDENCE\n8"
 const REJECT = "### VERDICT\nREQUEST_CHANGES\n### CONFIDENCE\n7"
 
+function findingReport(severity: string): string {
+  return [
+    "### Findings",
+    "| ID | Severity | Description | Location | Fix |",
+    "|---|---|---|---|---|",
+    `| F1 | ${severity} | the fallback chain is unclear | src/run.ts | make it explicit |`,
+    "",
+    "### VERDICT",
+    "REQUEST_CHANGES",
+    "### CONFIDENCE",
+    "8",
+  ].join("\n")
+}
+
 describe("runReview", () => {
   it("stops at round 1 when the whole panel approves", async () => {
     const out = await review([{ "m-a": APPROVE, "m-b": APPROVE, "m-c": APPROVE }])
@@ -90,27 +104,58 @@ describe("runReview", () => {
     expect(out.finalRatio).toBeCloseTo(2 / 3, 5)
   })
 
-  it("uses the configured threshold rather than the default", async () => {
-    // 2/3 = 67%. Reachable at a 60% threshold, not at 90%.
+  it("rejects a threshold below 90 instead of letting two seats pass", async () => {
+    // 3 seats at 90% means all three must approve. 60 would make 2/3 pass.
     const mk = () =>
       scriptedFetch([{ "m-a": APPROVE, "m-b": APPROVE, "m-c": REJECT }])
-    const lax = await runReview(
+    await expect(runReview(
       { baseUrl: "u", apiKey: "k", seats, thresholdPercent: 60, fetchImpl: mk() },
       "s",
-    )
-    expect(lax.consensus).toBe(true)
-
-    const strict = await runReview(
-      { baseUrl: "u", apiKey: "k", seats, thresholdPercent: 90, fetchImpl: mk() },
-      "s",
-    )
-    expect(strict.consensus).toBe(false)
+    )).rejects.toThrow(/between 90 and 100/)
   })
 
   it("defaults to at most 5 rounds", async () => {
     const out = await review([{ "m-a": REJECT, "m-b": REJECT, "m-c": REJECT }])
     expect(out.totalRounds).toBe(5)
     expect(out.consensus).toBe(false)
+  })
+
+  it("design: major-only REQUEST_CHANGES counts as approval and reaches consensus", async () => {
+    const major = findingReport("major")
+    const out = await review([{ "m-a": major, "m-b": major, "m-c": major }], { maxRounds: 1 })
+    expect(out.consensus).toBe(true)
+    expect(out.rounds[0].approvals).toBe(3)
+    expect(out.findings.some((f) => f.severity === "major" && f.status === "open")).toBe(true)
+  })
+
+  it("requirements: only a critical finding blocks consensus", async () => {
+    const critical = findingReport("critical")
+    const out = await review(
+      [{ "m-a": critical, "m-b": APPROVE, "m-c": APPROVE }],
+      { maxRounds: 1, mode: "requirements" },
+    )
+    expect(out.rounds[0].approvals).toBe(2)
+    expect(out.consensus).toBe(false)
+  })
+
+  it("code-walkthrough: major findings still block consensus", async () => {
+    const major = findingReport("major")
+    const out = await review(
+      [{ "m-a": major, "m-b": major, "m-c": major }],
+      { maxRounds: 1, mode: "code-walkthrough" },
+    )
+    expect(out.rounds[0].approvals).toBe(0)
+    expect(out.consensus).toBe(false)
+  })
+
+  it("code-walkthrough: minor-only REQUEST_CHANGES counts as approval", async () => {
+    const minor = findingReport("minor")
+    const out = await review(
+      [{ "m-a": minor, "m-b": minor, "m-c": minor }],
+      { maxRounds: 1, mode: "code-walkthrough" },
+    )
+    expect(out.rounds[0].approvals).toBe(3)
+    expect(out.consensus).toBe(true)
   })
 })
 
