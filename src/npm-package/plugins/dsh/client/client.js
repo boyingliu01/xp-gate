@@ -31,6 +31,21 @@ window.__ModuleLoader__.load({
     var module = { exports: {} }
     var exports = module.exports
 
+    /** Defaults mirrored from the Host's delphi-defaults.ts; parity is tested in client.test.ts. */
+    const SEAT_COUNT_DEFAULT = 3;
+    const DEFAULT_THRESHOLD_PERCENT = 90;
+    const DEFAULT_MAX_ROUNDS = 5;
+    /** Shared style tokens for the configuration page. */
+    const STYLE_SPACING_TIGHT = 4;
+    const STYLE_SPACING = 8;
+    const STYLE_SPACING_WIDE = 12;
+    const STYLE_FONT_SIZE_HINT = 11;
+    const STYLE_FONT_SIZE_SMALL = 12;
+    const STYLE_FONT_SIZE_BODY = 13;
+    const STYLE_BORDER_RADIUS = 8;
+    const STYLE_SELECT_MAX_WIDTH = 260;
+    const SAVING_OPACITY = 0.6;
+
     /** Plugin package name, and the Loader row id its bundle patch declares. */
     var PKG = '@boyingliu01/dsh-plugin-xp-gate'
     var ROW_ID = 'tool-xp-gate'
@@ -42,7 +57,7 @@ window.__ModuleLoader__.load({
     var React = require('react')
 
     /** Exactly three seats, matching the Delphi invariant the Host enforces. */
-    var SEAT_COUNT = 3
+    var SEAT_COUNT = SEAT_COUNT_DEFAULT
     /** The roles xp-gate writes into `.delphi-config.json`; kept as the defaults. */
     var DEFAULT_ROLES = ['architecture', 'technical', 'feasibility']
 
@@ -163,8 +178,8 @@ window.__ModuleLoader__.load({
         seats: seatsOf(delphi),
         baseUrl: delphi.baseUrl || '',
         apiKey: delphi.apiKey || '',
-        thresholdPercent: typeof delphi.thresholdPercent === 'number' ? delphi.thresholdPercent : 90,
-        maxRounds: typeof delphi.maxRounds === 'number' ? delphi.maxRounds : 5,
+        thresholdPercent: typeof delphi.thresholdPercent === 'number' ? delphi.thresholdPercent : DEFAULT_THRESHOLD_PERCENT,
+        maxRounds: typeof delphi.maxRounds === 'number' ? delphi.maxRounds : DEFAULT_MAX_ROUNDS,
       }
     }
 
@@ -215,8 +230,8 @@ window.__ModuleLoader__.load({
     function Field(props) {
       return React.createElement(
         'label',
-        { style: { display: 'flex', flexDirection: 'column', gap: 4, flex: 1, minWidth: 0 } },
-        React.createElement('span', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' } }, props.label),
+        { style: { display: 'flex', flexDirection: 'column', gap: STYLE_SPACING_TIGHT, flex: 1, minWidth: 0 } },
+        React.createElement('span', { style: { fontSize: STYLE_FONT_SIZE_SMALL, color: 'var(--dsw-alias-label-tertiary)' } }, props.label),
         React.createElement('input', {
           type: 'text',
           value: props.value,
@@ -224,15 +239,15 @@ window.__ModuleLoader__.load({
           onChange: function (event) { props.onChange(event.target.value) },
           style: {
             padding: '6px 10px',
-            borderRadius: 8,
+            borderRadius: STYLE_BORDER_RADIUS,
             border: '1px solid var(--dsw-alias-border-l2)',
             background: 'var(--dsw-alias-bg-layer-2)',
             color: 'var(--dsw-alias-label-primary)',
-            fontSize: 13,
+            fontSize: STYLE_FONT_SIZE_BODY,
           },
         }),
         props.hint
-          ? React.createElement('span', { style: { fontSize: 11, color: 'var(--dsw-alias-label-tertiary)' } }, props.hint)
+          ? React.createElement('span', { style: { fontSize: STYLE_FONT_SIZE_HINT, color: 'var(--dsw-alias-label-tertiary)' } }, props.hint)
           : null,
       )
     }
@@ -258,10 +273,10 @@ window.__ModuleLoader__.load({
       if (props.catalogs.length === 0) return null
       return React.createElement(
         'label',
-        { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+        { style: { display: 'flex', flexDirection: 'column', gap: STYLE_SPACING_TIGHT } },
         React.createElement(
           'span',
-          { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' } },
+          { style: { fontSize: STYLE_FONT_SIZE_SMALL, color: 'var(--dsw-alias-label-tertiary)' } },
           props.t('pickModel'),
         ),
         React.createElement(
@@ -274,12 +289,12 @@ window.__ModuleLoader__.load({
             },
             style: {
               padding: '6px 10px',
-              borderRadius: 8,
+              borderRadius: STYLE_BORDER_RADIUS,
               border: '1px solid var(--dsw-alias-border-l2)',
               background: 'var(--dsw-alias-bg-layer-2)',
               color: 'var(--dsw-alias-label-primary)',
-              fontSize: 13,
-              maxWidth: 260,
+              fontSize: STYLE_FONT_SIZE_BODY,
+              maxWidth: STYLE_SELECT_MAX_WIDTH,
             },
           },
           React.createElement('option', { value: '' }, '—'),
@@ -295,7 +310,7 @@ window.__ModuleLoader__.load({
       var seat = props.seat
       return React.createElement(
         'div',
-        { style: { display: 'flex', gap: 8, alignItems: 'flex-end', padding: '4px 0' } },
+        { style: { display: 'flex', gap: STYLE_SPACING, alignItems: 'flex-end', padding: '4px 0' } },
         React.createElement(Field, {
           label: props.t('role'),
           value: seat.role,
@@ -333,12 +348,12 @@ window.__ModuleLoader__.load({
       children.push(
         React.createElement(
           'p',
-          { key: 'sum', style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)' } },
+          { key: 'sum', style: { fontSize: STYLE_FONT_SIZE_SMALL, color: 'var(--dsw-alias-label-tertiary)' } },
           t('summary'),
         ),
       )
       if (f.noSeats) {
-        children.push(React.createElement('p', { key: 'fb', style: { fontSize: 12 } }, t('fallbackNote')))
+        children.push(React.createElement('p', { key: 'fb', style: { fontSize: STYLE_FONT_SIZE_SMALL } }, t('fallbackNote')))
       }
 
       children.push(React.createElement(seatsSection, { key: 'seats', f: f }))
@@ -357,7 +372,7 @@ window.__ModuleLoader__.load({
 
     /** One red line of form feedback. */
     function errorLine(key, message) {
-      var style = { fontSize: 12, color: 'var(--dsw-alias-state-error-primary)' }
+      var style = { fontSize: STYLE_FONT_SIZE_SMALL, color: 'var(--dsw-alias-state-error-primary)' }
       return React.createElement('p', { key: key, role: 'alert', style: style }, message)
     }
 
@@ -368,10 +383,10 @@ window.__ModuleLoader__.load({
       return React.createElement(
         'section',
         null,
-        React.createElement('h4', { style: { margin: '12px 0 4px', fontSize: 13 } }, t('seats')),
+        React.createElement('h4', { style: { margin: '12px 0 4px', fontSize: STYLE_FONT_SIZE_BODY } }, t('seats')),
         React.createElement(
           'p',
-          { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)', margin: 0 } },
+          { style: { fontSize: STYLE_FONT_SIZE_SMALL, color: 'var(--dsw-alias-label-tertiary)', margin: 0 } },
           t('seatsHint'),
         ),
         f.draft.seats.map(function (seat, index) {
@@ -385,7 +400,7 @@ window.__ModuleLoader__.load({
           })
         }),
         f.catalogs.length === 0 && f.catalogError
-          ? React.createElement('p', { style: { fontSize: 12 } }, t('catalogFailed'))
+          ? React.createElement('p', { style: { fontSize: STYLE_FONT_SIZE_SMALL } }, t('catalogFailed'))
           : null,
       )
     }
@@ -396,7 +411,7 @@ window.__ModuleLoader__.load({
       var t = f.t
       return React.createElement(
         'section',
-        { style: { display: 'flex', gap: 8, marginTop: 12 } },
+        { style: { display: 'flex', gap: STYLE_SPACING, marginTop: STYLE_SPACING_WIDE } },
         React.createElement(Field, {
           label: t('gateway'),
           value: f.draft.baseUrl,
@@ -420,7 +435,7 @@ window.__ModuleLoader__.load({
       var t = f.t
       return React.createElement(
         'section',
-        { style: { display: 'flex', gap: 8, marginTop: 12 } },
+        { style: { display: 'flex', gap: STYLE_SPACING, marginTop: STYLE_SPACING_WIDE } },
         React.createElement(Field, {
           label: t('threshold'),
           value: String(f.draft.thresholdPercent),
@@ -442,17 +457,17 @@ window.__ModuleLoader__.load({
       var t = f.t
       var blockedStyle = {
         padding: '6px 14px',
-        borderRadius: 8,
+        borderRadius: STYLE_BORDER_RADIUS,
         border: '1px solid transparent',
         cursor: f.writing ? 'not-allowed' : 'pointer',
         background: 'var(--dsw-alias-brand-primary)',
         color: 'var(--dsw-alias-brand-primary-invert, #fff)',
-        fontSize: 13,
-        opacity: f.writing ? 0.6 : 1,
+        fontSize: STYLE_FONT_SIZE_BODY,
+        opacity: f.writing ? SAVING_OPACITY : 1,
       }
       return React.createElement(
         'div',
-        { style: { marginTop: 12 } },
+        { style: { marginTop: STYLE_SPACING_WIDE } },
         React.createElement(
           'button',
           { type: 'button', disabled: f.writing, onClick: f.save, style: blockedStyle },
@@ -733,6 +748,10 @@ window.__ModuleLoader__.load({
     module.exports.saveOperations = saveOperations
     module.exports.seatsOf = seatsOf
     module.exports.validationError = validationError
+    module.exports.DEFAULTS = {
+      thresholdPercent: DEFAULT_THRESHOLD_PERCENT,
+      maxRounds: DEFAULT_MAX_ROUNDS,
+    }
 
     /**
      * Mount the page.
