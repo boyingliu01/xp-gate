@@ -329,6 +329,17 @@ trap '_pre_push_report_on_exit' EXIT
 # A gate block that is not selected is skipped with its status variable left at
 # SKIP plus a reason — never silently reported as PASS.
 _PP_SCENARIO_GATE="${XP_GATE_PREPUSH_GATE:-}"
+# G-* compatibility aliases (design §4.3): XP_GATE_PREPUSH_GATE=G-WALKTHROUGH
+# resolves to the legacy id MW through the generated GATE_G_ALIASES table.
+if [ -n "$_PP_SCENARIO_GATE" ] && declare -p GATE_G_ALIASES >/dev/null 2>&1; then
+  for _pp_pair in "${GATE_G_ALIASES[@]}"; do
+    if [ "$_PP_SCENARIO_GATE" = "${_pp_pair%%|*}" ]; then
+      _PP_SCENARIO_GATE="${_pp_pair##*|}"
+      break
+    fi
+  done
+  unset _pp_pair
+fi
 _pp_gate_selected() {
   [ -z "$_PP_SCENARIO_GATE" ] && return 0
   [ "$1" = "$_PP_SCENARIO_GATE" ] && return 0

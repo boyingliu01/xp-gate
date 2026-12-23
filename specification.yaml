@@ -10930,6 +10930,11 @@ specification:
             pre-push 钩子包含 XP_GATE_PREPUSH_GATE 选择器，且 MP/S/M/ML/UI/T/MW
             各 gate 块均由 `if _pp_gate_selected <id>; then` 守护。
           test_type: integration
+        - id: AC-CHECK-PREPSELECT-03
+          criteria: >
+            XP_GATE_PREPUSH_GATE 接受 G-* 兼容别名（含小写），经 GATE_G_ALIASES 解析为
+            legacy push gate id（如 G-WALKTHROUGH→MW）。
+          test_type: integration
         - id: AC-CHECK-PREPSELECT-02
           criteria: >
             钩子语法合法；未设置选择器时 _pp_gate_selected 对所有 gate 返回 0
