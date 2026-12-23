@@ -71,9 +71,19 @@ function validatePolicy(policy, label) {
 function validateGate(id, gate) {
   if (!GATE_ID_PATTERN.test(id)) fail(`gate id "${id}" must match G-*`);
   assertObject(gate, `gates.${id}`);
-  assertKeys(gate, ['displayName', 'evidence', 'policy'], `gates.${id}`);
+  assertKeys(gate, ['displayName', 'evidence', 'policy', 'description', 'aliases'], `gates.${id}`);
   assertNonEmptyString(gate.displayName, `gates.${id}.displayName`);
   assertNonEmptyString(gate.evidence, `gates.${id}.evidence`);
+  if ('description' in gate) assertNonEmptyString(gate.description, `gates.${id}.description`);
+  if ('aliases' in gate) {
+    if (!Array.isArray(gate.aliases)) fail(`gates.${id}.aliases must be an array`);
+    const seenAliases = new Set();
+    for (const alias of gate.aliases) {
+      assertNonEmptyString(alias, `gates.${id}.aliases[]`);
+      if (seenAliases.has(alias)) fail(`gates.${id}.aliases: duplicate "${alias}"`);
+      seenAliases.add(alias);
+    }
+  }
   validatePolicy(gate.policy, `gates.${id}.policy`);
 }
 

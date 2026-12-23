@@ -96,7 +96,13 @@ describe('gate numbering matches the hook (#677)', () => {
       expect(info.prePushOnly, id).toBe(row.hook === 'pre-push');
       expect(info.preCommitOnly, id).toBe(row.hook === 'pre-commit' && typeof info.run !== 'function');
       const primary = (row.gates || []).map((gateId) => GATE_MANIFEST.gates[gateId]).find(Boolean);
-      if (primary) expect(info.name, id).toBe(primary.displayName);
+      if (primary) {
+        expect(info.name, id).toBe(primary.displayName);
+        if (primary.description) expect(info.description, id).toBe(primary.description);
+        if (primary.aliases) {
+          for (const alias of primary.aliases) expect(info.aliases, `${id}:${alias}`).toContain(alias);
+        }
+      }
     }
   });
 

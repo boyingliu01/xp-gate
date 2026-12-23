@@ -718,23 +718,14 @@ function findTsGateEntry(gateModule) {
 // allow: SIZE_OK - this module's bulk is the declarative gate registry below.
 const GATE_REGISTRY = {
   '0': {
-    name: 'Version Consistency',
-    description: 'Check VERSION file matches all package.json versions',
-    aliases: ['version', '0'],
     preCommitOnly: true,
     reason: 'Requires git-staged context to compare VERSION with package.json files',
   },
   '1': {
-    name: 'Code Quality',
-    description: 'Language-specific static analysis and linting (ESLint, Ruff, govet, etc.)',
-    aliases: ['lint', '1'],
     preCommitOnly: true,
     reason: 'Requires language detection from changed files and adapter routing',
   },
   '2': {
-    name: 'Duplicate Code',
-    description: 'jscpd duplicate code detection',
-    aliases: ['duplicates', 'dup', '2'],
     run: (targetPath) => {
       const args = buildJscpdArgs({ targetPath });
       const outcome = runJscpd(args, targetPath);
@@ -755,50 +746,32 @@ const GATE_REGISTRY = {
     },
   },
   '3': {
-    name: 'Cyclomatic Complexity',
-    description: 'lizard cyclomatic complexity analysis',
-    aliases: ['complexity', 'ccn', '3'],
     run: (targetPath, opts) => {
       return runTsGate('gate-3', targetPath, opts);
     },
   },
   '4': {
-    name: 'Clean Code + SOLID Principles',
-    description: '14 Clean Code/SOLID rules across 9 languages',
-    aliases: ['principles', 'principle', '4'],
     run: (targetPath) => {
       const { principles } = require('./principles.js');
       return principles([targetPath || '.']);
     },
   },
   '5': {
-    name: 'Tests + Coverage',
-    description: 'Unit test execution and code coverage enforcement (≥80%)',
-    aliases: ['tests', 'test', '5'],
     preCommitOnly: true,
     reason: 'Requires language detection and adapter-sourced test execution with coverage reports',
   },
   '6': {
-    name: 'Architecture + Boy Scout Rule',
-    description: 'Architecture layer boundary validation and warning baseline enforcement',
-    aliases: ['architecture', 'arch', '6'],
     run: () => {
       const { arch } = require('./arch.js');
       return arch([]);
     },
   },
   '7': {
-    name: 'IaC Security',
-    description: 'Infrastructure-as-Code security scanning (checkov, hadolint, kube-score, tflint)',
-    aliases: ['iac', 'infra', '7'],
     run: (targetPath, opts) => {
       return runTsGate('gate-7', targetPath, opts);
     },
   },
   '8': {
-    name: 'Secret Scanning',
-    description: 'gitleaks secret and credential detection',
-    aliases: ['secrets', 'secret', '8'],
     run: (targetPath, opts) => {
       return runTsGate('gate-8', targetPath, opts);
     },
@@ -811,24 +784,15 @@ const GATE_REGISTRY = {
   // green. The hook is the majority implementation and the one the error message
   // names, so its numbering wins.
   '9': {
-    name: 'Build Integrity',
-    description: 'TypeScript compilation, npm pack, and import validation',
-    aliases: ['build', '9'],
     preCommitOnly: true,
     reason: 'Build integrity checks require language detection and build tool context',
   },
   '10': {
-    name: 'SAST Security',
-    description: 'semgrep static application security testing',
-    aliases: ['sast', 'semgrep', '10'],
     run: (targetPath, opts) => {
       return runTsGate('gate-9', targetPath, opts);
     },
   },
   '11': {
-    name: 'Sprint Flow Enforcement',
-    description: 'Sprint state and delphi-review validation',
-    aliases: ['sprint', '11'],
     preCommitOnly: true,
     reason: 'Requires sprint state (.sprint-state/) and git branch context',
   },
@@ -839,30 +803,18 @@ const GATE_REGISTRY = {
   // build context the hook assembles, and a half-correct reimplementation that
   // answered PASS would be worse than saying so.
   '12': {
-    name: 'File Hygiene',
-    description: 'conflict markers (blocking) + YAML/JSON syntax (blocking) + whitespace warnings',
-    aliases: ['hygiene', 'file-hygiene', '12'],
     preCommitOnly: true,
     reason: 'File hygiene inspects the staged diff, which only exists inside the hook',
   },
   '12b': {
-    name: 'Mirror Parity',
-    description: 'canonical hook sources match their published src/npm-package mirrors (#654)',
-    aliases: ['mirror', 'mirror-parity', '12b'],
     preCommitOnly: true,
     reason: 'Mirror parity compares the staged pair of files against their canonical copies',
   },
   '12c': {
-    name: 'Probe Discipline',
-    description: 'no gate answers "is this tool installed?" by querying a registry',
-    aliases: ['probe', 'probe-discipline', '12c'],
     preCommitOnly: true,
     reason: 'Probe discipline scans hook sources in the staged change set',
   },
   '13': {
-    name: 'Compiler Strictness',
-    description: 'gcc/g++ -Wall -Wextra, javac -Xlint, Maven/Gradle warnings on changed files',
-    aliases: ['compiler', 'strictness', '13'],
     preCommitOnly: true,
     reason: 'Compiler strictness needs the changed-file set and a discovered toolchain',
   },
@@ -899,39 +851,21 @@ const GATE_REGISTRY = {
   // hook runs only that gate; `prePushOnly: true` marks them so the capability
   // report keeps reporting them as push-only.
   'M': {
-    name: 'Mutation Testing',
-    description: 'Incremental mutation testing on pre-push',
-    aliases: ['mutation', 'mutate', 'M'],
     prePushOnly: true,
   },
   'ML': {
-    name: 'Mock Layering',
-    description: 'Mock layering strategy checks on pre-push',
-    aliases: ['mock-layering', 'ML'],
     prePushOnly: true,
   },
   'UI': {
-    name: 'UI Sprint',
-    description: 'UI sprint detection and result validation on pre-push',
-    aliases: ['ui-sprint', 'UI'],
     prePushOnly: true,
   },
   'MW': {
-    name: 'Code Walkthrough',
-    description: 'Code walkthrough result validation on pre-push',
-    aliases: ['code-walkthrough', 'MW'],
     prePushOnly: true,
   },
   'S': {
-    name: 'Prepush Sprint',
-    description: 'Sprint flow enforcement on pre-push',
-    aliases: ['prepush-sprint', 'S'],
     prePushOnly: true,
   },
   'MP': {
-    name: 'Gate-Script Mirror Parity',
-    description: 'Gate-script mirror parity check on pre-push',
-    aliases: ['mirror-parity-hook', 'MP'],
     prePushOnly: true,
   },
 };
@@ -947,9 +881,14 @@ for (const [id, info] of Object.entries(GATE_REGISTRY)) {
   if (!row) continue;
   info.prePushOnly = row.hook === 'pre-push';
   info.preCommitOnly = row.hook === 'pre-commit' && typeof info.run !== 'function';
-  // Display name comes from the manifest gate the row is bound to.
+  // Display name, description and aliases come from the manifest gate the row
+  // is bound to; the literal values above are documentation/fallbacks.
   const primaryGate = (row.gates || []).map((gateId) => GATE_MANIFEST.gates[gateId]).find(Boolean);
-  if (primaryGate) info.name = primaryGate.displayName;
+  if (primaryGate) {
+    info.name = primaryGate.displayName;
+    if (typeof primaryGate.description === 'string') info.description = primaryGate.description;
+    if (Array.isArray(primaryGate.aliases)) info.aliases = [...primaryGate.aliases];
+  }
 }
 
 // Reverse-lookup: alias → gate ID (built once at module load)

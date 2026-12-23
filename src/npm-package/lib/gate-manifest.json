@@ -5,7 +5,9 @@
     "G-VERSION": {
       "displayName": "Version Consistency",
       "evidence": "VERSION and package.json",
-      "policy": { "blocking": "block" }
+      "policy": { "blocking": "block" },
+      "description": "Check VERSION file matches all package.json versions",
+      "aliases": ["version", "0"]
     },
     "G-LINT": {
       "displayName": "Code Quality",
@@ -14,22 +16,30 @@
         "blocking": "block",
         "boyScout": true,
         "baseline": ".xp-gate/lint-baseline.json"
-      }
+      },
+      "description": "Language-specific static analysis and linting (ESLint, Ruff, govet, etc.)",
+      "aliases": ["lint", "1"]
     },
     "G-DUPLICATE": {
       "displayName": "Duplicate Code",
       "evidence": "jscpd configuration",
-      "policy": { "blocking": "block" }
+      "policy": { "blocking": "block" },
+      "description": "jscpd duplicate code detection",
+      "aliases": ["duplicates", "dup", "2"]
     },
     "G-CCN": {
       "displayName": "Cyclomatic Complexity",
       "evidence": "ccn baseline",
-      "policy": { "blocking": "block" }
+      "policy": { "blocking": "block" },
+      "description": "lizard cyclomatic complexity analysis",
+      "aliases": ["complexity", "ccn", "3"]
     },
     "G-PRINCIPLES": {
       "displayName": "Clean Code + SOLID Principles",
       "evidence": "principles rc",
-      "policy": { "blocking": "block" }
+      "policy": { "blocking": "block" },
+      "description": "14 Clean Code/SOLID rules across 9 languages",
+      "aliases": ["principles", "principle", "4"]
     },
     "G-TEST": {
       "displayName": "Tests",
@@ -44,87 +54,121 @@
         "thresholds": {
           "coverage": { "min": 80 }
         }
-      }
+      },
+      "description": "Unit test execution and code coverage enforcement (\u226580%)",
+      "aliases": ["tests", "test", "5"]
     },
     "G-ARCH": {
       "displayName": "Architecture + Boy Scout Rule",
       "evidence": "warnings baseline (see .warnings-baseline.json)",
-      "policy": { "blocking": "block" }
+      "policy": { "blocking": "block" },
+      "description": "Architecture layer boundary validation and warning baseline enforcement",
+      "aliases": ["architecture", "arch", "6"]
     },
     "G-IAC": {
       "displayName": "IaC Security",
       "evidence": "iac scanner configuration",
-      "policy": { "blocking": "block" }
+      "policy": { "blocking": "block" },
+      "description": "Infrastructure-as-Code security scanning (checkov, hadolint, kube-score, tflint)",
+      "aliases": ["iac", "infra", "7"]
     },
     "G-SECRET": {
       "displayName": "Secret Scanning",
       "evidence": "secret scanner configuration",
-      "policy": { "blocking": "block" }
+      "policy": { "blocking": "block" },
+      "description": "gitleaks secret and credential detection",
+      "aliases": ["secrets", "secret", "8"]
     },
     "G-BUILD": {
       "displayName": "Build Integrity",
       "evidence": "typecheck and pack",
-      "policy": { "blocking": "block" }
+      "policy": { "blocking": "block" },
+      "description": "TypeScript compilation, npm pack, and import validation",
+      "aliases": ["build", "9"]
     },
     "G-SAST": {
       "displayName": "SAST Security",
       "evidence": "sast ruleset",
-      "policy": { "blocking": "block" }
+      "policy": { "blocking": "block" },
+      "description": "semgrep static application security testing",
+      "aliases": ["sast", "semgrep", "10"]
     },
     "G-SPRINT": {
       "displayName": "Sprint Flow Enforcement",
       "evidence": "specification",
-      "policy": { "blocking": "block" }
+      "policy": { "blocking": "block" },
+      "description": "Sprint state and delphi-review validation",
+      "aliases": ["sprint", "11"]
     },
     "G-HYGIENE": {
       "displayName": "File Hygiene",
       "evidence": "file hygiene script",
-      "policy": { "blocking": "block" }
+      "policy": { "blocking": "block" },
+      "description": "conflict markers (blocking) + YAML/JSON syntax (blocking) + whitespace warnings",
+      "aliases": ["hygiene", "file-hygiene", "12"]
     },
     "G-MIRROR": {
       "displayName": "Mirror Parity",
       "evidence": "mirror parity script",
-      "policy": { "blocking": "block" }
+      "policy": { "blocking": "block" },
+      "description": "canonical hook sources match their published src/npm-package mirrors (#654)",
+      "aliases": ["mirror", "mirror-parity", "12b"]
     },
     "G-PROBE": {
       "displayName": "Probe Discipline",
       "evidence": "probe discipline script",
-      "policy": { "blocking": "block" }
+      "policy": { "blocking": "block" },
+      "description": "no gate answers \"is this tool installed?\" by querying a registry",
+      "aliases": ["probe", "probe-discipline", "12c"]
     },
     "G-COMPILER": {
       "displayName": "Compiler Strictness",
       "evidence": "compiler strictness script",
-      "policy": { "blocking": "block" }
+      "policy": { "blocking": "block" },
+      "description": "gcc/g++ -Wall -Wextra, javac -Xlint, Maven/Gradle warnings on changed files",
+      "aliases": ["compiler", "strictness", "13"]
     },
     "G-MUTATION": {
       "displayName": "Mutation Testing",
       "evidence": "mutation report",
-      "policy": { "blocking": "block" }
+      "policy": { "blocking": "block" },
+      "description": "Incremental mutation testing on pre-push",
+      "aliases": ["mutation", "mutate", "M"]
     },
     "G-MOCK": {
       "displayName": "Mock Layering",
       "evidence": "mock layering report",
-      "policy": { "blocking": "block" }
+      "policy": { "blocking": "block" },
+      "description": "Mock layering strategy checks on pre-push",
+      "aliases": ["mock-layering", "ML"]
     },
     "G-UI": {
       "displayName": "UI Sprint",
       "evidence": "ui gate result",
-      "policy": { "blocking": "block" }
+      "policy": { "blocking": "block" },
+      "description": "UI sprint detection and result validation on pre-push",
+      "aliases": ["ui-sprint", "UI"]
     },
     "G-WALKTHROUGH": {
       "displayName": "Code Walkthrough",
       "evidence": "code walkthrough evidence",
-      "policy": { "blocking": "block" }
+      "policy": { "blocking": "block" },
+      "description": "Code walkthrough result validation on pre-push",
+      "aliases": ["code-walkthrough", "MW"]
     },
     "G-PREPUSH-SPRINT": {
       "displayName": "Prepush Sprint",
       "evidence": "sprint gate",
-      "policy": { "blocking": "block" }
+      "policy": { "blocking": "block" },
+      "description": "Sprint flow enforcement on pre-push",
+      "aliases": ["prepush-sprint", "S"]
     },
     "G-MIRROR-HOOK": {
       "displayName": "Gate-Script Mirror Parity",
       "evidence": "mirror parity hook script",
-      "policy": { "blocking": "block" }
+      "policy": { "blocking": "block" },
+      "description": "Gate-script mirror parity check on pre-push",
+      "aliases": ["mirror-parity-hook", "MP"]
     }
   },
   "checks": {

@@ -10492,7 +10492,8 @@ specification:
             门禁名并映射到存在的 G-*；
             legacy.checkToGate 覆盖全部 check，check --all 的 gate→check 目录由 manifest 派生；
             gate-runner 的 preCommitOnly/prePushOnly 标志由 manifest hook 列与直接 handler 存在性派生，
-            展示名 name 由 manifest 主 G-* gate 的 displayName 派生。
+            展示名 name、description 与 aliases 由 manifest 主 G-* gate 派生（manifest
+            gates 声明 description/aliases，gate-runner 字面量仅为 CLI-only 门禁保留）。
           test_type: unit
         - id: AC-GATEMANIFEST-03
           criteria: >
