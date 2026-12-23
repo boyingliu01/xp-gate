@@ -19,6 +19,7 @@
  * aborts the tool call, which is a worse failure than letting an edit through.
  */
 
+import { createHash } from "node:crypto"
 import {
   existsSync,
   lstatSync,
@@ -32,6 +33,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs"
+import { tmpdir } from "node:os"
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
 
 /**
@@ -402,11 +404,26 @@ function isSafeVerdictEntry(verdictFile: string, allowMissing: boolean): boolean
   }
 }
 
-/** Whether any entry (including a dangling symlink) exists at a path. */
-function pathEntryExists(path: string): boolean {
+type EntryProbe = "present" | "absent" | "unreadable"
+
+/**
+ * lstat probe that never collapses an unreadable path into "absent". Any error
+ * other than ENOENT is "unreadable" (fail closed for guard and revocation checks).
+ */
+function probeEntry(path: string): EntryProbe {
   try {
     lstatSync(path)
-    return true
+    return "present"
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? "absent" : "unreadable"
+  }
+}
+
+/** True only for a real directory, not a symlink or unreadable entry. */
+function isRealDirectory(path: string): boolean {
+  try {
+    const stats = lstatSync(path)
+    return stats.isDirectory() && !stats.isSymbolicLink()
   } catch {
     return false
   }
@@ -442,17 +459,26 @@ function atomicWriteVerdict(stateDir: string, verdictFile: string, record: objec
   }
 }
 
-/** Marker locations: private state dir first, then the worktree's .xp-gate dir. */
+/** Last-resort per-state-dir marker in the OS temp directory. */
+function globalRevocationMarker(stateDir: string): string {
+  const digest = createHash("sha256").update(stateDir).digest("hex")
+  return join(tmpdir(), `xp-gate-delphi-revoked-${digest}`)
+}
+
+/** Marker locations: state dir, worktree .xp-gate (validated by caller), tmp. */
 function revocationMarkerPaths(stateDir: string): string[] {
   return [
     join(stateDir, REVOKED_MARKER),
     join(dirname(stateDir), ".xp-gate", REVOKED_MARKER),
+    globalRevocationMarker(stateDir),
   ]
 }
 
 /** Create a marker without following an existing entry; an existing entry counts. */
 function createRevocationMarker(marker: string): boolean {
-  if (pathEntryExists(marker)) return true
+  const entry = probeEntry(marker)
+  if (entry === "present") return true
+  if (entry === "unreadable") return false
   try {
     writeFileSync(marker, `${new Date().toISOString()}\n`, { encoding: "utf8", flag: "wx" })
     return true
@@ -463,38 +489,60 @@ function createRevocationMarker(marker: string): boolean {
 
 /** Persist a revocation failure so a later process also refuses the stale verdict. */
 function markRevocation(stateDir: string): boolean {
-  const [inState, inWorktree] = revocationMarkerPaths(stateDir)
+  const [inState, inWorktree, inTmp] = revocationMarkerPaths(stateDir)
   if (createRevocationMarker(inState)) return true
   const xpDir = dirname(inWorktree)
-  try {
-    const stats = lstatSync(xpDir)
-    if (!stats.isDirectory() || stats.isSymbolicLink()) return false
-  } catch {
+  if (probeEntry(xpDir) === "absent") {
     try {
       mkdirSync(xpDir)
     } catch {
-      return false
+      // fall through to the temp marker
     }
   }
-  return createRevocationMarker(inWorktree)
+  if (isRealDirectory(xpDir) && createRevocationMarker(inWorktree)) return true
+  return createRevocationMarker(inTmp)
 }
 
 /** Any persistent or in-process revocation marker blocks the guard. */
 function revocationBlocked(stateDir: string): boolean {
-  return revokedRoots.has(stateDir) || revocationMarkerPaths(stateDir).some(pathEntryExists)
+  if (revokedRoots.has(stateDir)) return true
+  const [inState, inWorktree, inTmp] = revocationMarkerPaths(stateDir)
+  if (probeEntry(inState) !== "absent") return true
+  const xpDir = dirname(inWorktree)
+  const xpEntry = probeEntry(xpDir)
+  if (xpEntry === "unreadable") return true
+  if (xpEntry === "present") {
+    if (!isRealDirectory(xpDir)) return true
+    if (probeEntry(inWorktree) !== "absent") return true
+  }
+  return probeEntry(inTmp) !== "absent"
+}
+
+/** Clear one marker; unreadable or unlink failure fails closed. */
+function clearMarker(marker: string): boolean {
+  const entry = probeEntry(marker)
+  if (entry === "absent") return true
+  if (entry === "unreadable") return false
+  try {
+    unlinkSync(marker)
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** Remove persistent markers after a fresh consensus approval; fail closed on error. */
 function clearRevocationMarkers(stateDir: string): boolean {
-  let cleared = true
-  for (const marker of revocationMarkerPaths(stateDir)) {
-    if (!pathEntryExists(marker)) continue
-    try {
-      unlinkSync(marker)
-    } catch {
-      cleared = false
-    }
+  const [inState, inWorktree, inTmp] = revocationMarkerPaths(stateDir)
+  let cleared = clearMarker(inState)
+  const xpDir = dirname(inWorktree)
+  const xpEntry = probeEntry(xpDir)
+  if (xpEntry === "unreadable") {
+    cleared = false
+  } else if (xpEntry === "present") {
+    if (!isRealDirectory(xpDir) || !clearMarker(inWorktree)) cleared = false
   }
+  if (!clearMarker(inTmp)) cleared = false
   return cleared
 }
 
@@ -646,14 +694,16 @@ export function recordSprintVerdict(
 ): "written" | "skipped" | "write-failed" | "invalidated" | "revoke-failed" {
   const root = resolveWorktreeRoot(cwd)
   const rawStateDir = join(root, SPRINT_STATE_DIR)
-  if (!pathEntryExists(rawStateDir)) return "skipped"
+  const rawProbe = probeEntry(rawStateDir)
+  if (rawProbe === "absent") return "skipped"
+  if (rawProbe === "unreadable") return outcome.consensus ? "write-failed" : "revoke-failed"
   const stateDir = safeStateDir(root)
   if (stateDir === undefined) {
     return outcome.consensus ? "write-failed" : "revoke-failed"
   }
   const verdictFile = join(stateDir, VERDICT_FILE)
   if (!outcome.consensus) {
-    if (!pathEntryExists(verdictFile)) return "skipped"
+    if (probeEntry(verdictFile) === "absent") return "skipped"
     return revokeSprintVerdict(stateDir, verdictFile) ? "invalidated" : "revoke-failed"
   }
   if (!isSafeVerdictEntry(verdictFile, true)) {
@@ -775,8 +825,15 @@ function isPreReviewPath(root: string, stateRoot: string, target?: GuardTarget):
 /** Denial for a missing, unreadable, or non-APPROVED verdict. */
 function verdictDenial(stateRoot: string): GuardDenial | undefined {
   const verdictFile = join(stateRoot, SPRINT_STATE_DIR, VERDICT_FILE)
-  if (!existsSync(verdictFile)) {
+  const entry = probeEntry(verdictFile)
+  if (entry === "absent") {
     return { kind: "deny", reason: denialReason("delphiGuardDecision") }
+  }
+  if (entry === "unreadable") {
+    return {
+      kind: "deny",
+      reason: `${VERDICT_FILE} cannot be inspected; refusing to honor it. Fix permissions and re-run delphi-review.`,
+    }
   }
   if (!isSafeVerdictEntry(verdictFile, false)) {
     return {
@@ -805,24 +862,8 @@ function verdictDenial(stateRoot: string): GuardDenial | undefined {
   return undefined
 }
 
-/**
- * Decide whether an edit may proceed.
- *
- * Returns undefined to mean "allow" so the caller can `if (denial) return denial`.
- *
- * `target` is what the call is aimed at. When it names a file, that file's worktree
- * decides -- passing the session cwd alone is what let concurrent sprints jail each
- * other; see {@link guardRoot}.
- */
-export function delphiGuardDecision(
-  root: string,
-  toolName: string,
-  target?: GuardTarget,
-  sessionId?: string,
-): GuardDenial | undefined {
-  if (!mayModifyFiles(toolName)) return undefined
-  const stateRoot = guardRoot(root, target)
-  if (!pathEntryExists(join(stateRoot, SPRINT_STATE_DIR))) return undefined
+/** Deny when the state directory is unsafe or revocation is still blocking. */
+function stateSafetyDenial(stateRoot: string): GuardDenial | undefined {
   const stateDir = safeStateDir(stateRoot)
   if (stateDir === undefined) {
     return {
@@ -841,6 +882,38 @@ export function delphiGuardDecision(
         ESCAPE_HATCH,
     }
   }
+  return undefined
+}
+
+/**
+ * Decide whether an edit may proceed.
+ *
+ * Returns undefined to mean "allow" so the caller can `if (denial) return denial`.
+ *
+ * `target` is what the call is aimed at. When it names a file, that file's worktree
+ * decides -- passing the session cwd alone is what let concurrent sprints jail each
+ * other; see {@link guardRoot}.
+ */
+export function delphiGuardDecision(
+  root: string,
+  toolName: string,
+  target?: GuardTarget,
+  sessionId?: string,
+): GuardDenial | undefined {
+  if (!mayModifyFiles(toolName)) return undefined
+  const stateRoot = guardRoot(root, target)
+  const stateProbe = probeEntry(join(stateRoot, SPRINT_STATE_DIR))
+  if (stateProbe === "absent") return undefined
+  if (stateProbe === "unreadable") {
+    return {
+      kind: "deny",
+      reason:
+        `${SPRINT_STATE_DIR} cannot be inspected; refusing to treat it as absent. ` +
+        "Fix permissions and re-run delphi-review.",
+    }
+  }
+  const stateDenial = stateSafetyDenial(stateRoot)
+  if (stateDenial !== undefined) return stateDenial
   if (isPreReviewPath(root, stateRoot, target)) return undefined
 
   // #994: only the session that owns the sprint is jailed. A different session

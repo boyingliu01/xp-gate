@@ -471,6 +471,18 @@ describe("recordSprintVerdict", () => {
     expect(recordSprintVerdict(root, outcome(false, 0.5))).toBe("revoke-failed")
   })
 
+  it("fails closed when .xp-gate is not a real directory", () => {
+    if (process.platform === "win32") return
+    const root = project("no-verdict")
+    const outsideXp = join(dir, "external-xp")
+    mkdirSync(outsideXp, { recursive: true })
+    symlinkSync(outsideXp, join(root, ".xp-gate"))
+    expect(
+      delphiGuardDecision(root, "write", { path: join(root, "src", "impl.ts") }),
+      "a symlinked .xp-gate must not be trusted for revocation state",
+    ).toBeDefined()
+  })
+
   it("refuses to honor or write through symlinked or hardlinked verdicts", () => {
     if (process.platform === "win32") return
     const root = project("no-verdict")
