@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.41.152.0] - 2026-12-23
+
+- **Delphi 三席角色更新**：`feasibility` 职责并入 `technical`（依赖/约束、执行复杂度、迁移回滚、可测试性），第三席改为 `security`（威胁建模、认证与会话、授权与数据边界、数据保护、注入/重放与安全验收）；配置需把 `experts.feasibility` 改为 `experts.security`，旧角色会被拒绝。
+- **按模式的共识阻塞**：`design` / `requirements` 仅 open Critical 阻断（Major/Minor 作为建议）；`code-walkthrough` 保留 Critical + Major 阻断，Minor 不阻断；代码走查不受实现细节收窄影响。
+- **共识阈值**：强制 `90–100`（三席即需 3/3 有效认可）；非三席或存在错误/无效结果不能达成共识。
+- **统一提示词与仓库工具**：新增 `skills/delphi-review/references/prompts.json`，CLI 与 DSH 共用角色/模式提示；DSH `delphi-review` 新增 `mode` 参数并接入 `read_file` / `grep` / `list_files` 只读仓库工具（有界循环、仓库根限制）。
+- 同步更新 Qoder / WorkBuddy agent 模板、文档、`specification.yaml`（AC-DSH-016-06/07/08、AC-904-05）与测试。
+
 ## [0.41.149.0] - 2026-12-21
 
 - Windows/PowerShell 门禁真实执行修复（由 windows-residual-cleaner 内部质量债驱动）：
