@@ -10482,7 +10482,9 @@ specification:
             DEFAULT_CHECK_CATALOG 与 DEFAULT_CHECK_CONFIG 均由 manifest 构建（值等于
             buildCheckCatalog/buildDefaultCheckConfig 的结果）；默认 config 的 gate key
             为 G-*；githooks/gate-registry.sh 的行、scope 与 report-key override 与
-            manifest legacy 兼容表一致；所有 gate 均有旧配置门禁名并映射到存在的 G-*；
+            manifest legacy 兼容表一致；registry blocks 列与真实阻断行为一致
+            （file-hygiene/mirror-parity/probe-discipline 为 YES）；所有 gate 均有旧配置
+            门禁名并映射到存在的 G-*；
             legacy.checkToGate 覆盖全部 check，check --all 的 gate→check 目录由 manifest 派生。
           test_type: unit
         - id: AC-GATEMANIFEST-03
