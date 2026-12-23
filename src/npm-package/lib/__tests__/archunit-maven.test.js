@@ -37,7 +37,10 @@ function mvnTest(root) {
   }
 }
 
-const describeMaven = process.env.XP_GATE_SKIP_MAVEN ? describe.skip : describe;
+const hasMvn = (() => {
+  try { return spawnSync('mvn', ['--version'], { encoding: 'utf8' }).status === 0; } catch { return false; }
+})();
+const describeMaven = process.env.XP_GATE_SKIP_MAVEN || !hasMvn ? describe.skip : describe;
 
 describeMaven('ARCH-05 Maven integration (#692 AC-2/3/4)', () => {
   it('AC-692-02/04: scaffold compiles and all rules pass on a clean project', () => {

@@ -56,7 +56,7 @@ _gate6_kotlin_konsist_declared() {
       return 0
     fi
   done
-  return 0
+  return 1 # no Konsist declaration
 }
 
 # ARCH-15 (#700): run Konsist architecture tests for a Kotlin project.
