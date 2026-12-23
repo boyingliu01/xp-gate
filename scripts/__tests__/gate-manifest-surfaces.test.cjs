@@ -63,12 +63,18 @@ it('AC-GATEMANIFEST-02: hooks have no main/master skip and share the orchestrato
   if (/case "\$branch" in main\|master/.test(preCommit)) {
     throw new Error('pre-commit push rhythm must not special-case main/master');
   }
+  const hookLib = read('githooks/lib/hook-orchestrator.sh');
   for (const text of [preCommit, prePush]) {
     if (!text.includes('XP_GATE_SCENARIO_HOOK')) throw new Error('hook lacks XP_GATE_SCENARIO_HOOK');
-    if (!text.includes('XP_GATE_CLI')) throw new Error('hook lacks XP_GATE_CLI resolution');
+    if (!text.includes('xp_gate_run_scenario_hook')) throw new Error('hook lacks shared scenario startup call');
   }
-  if (!preCommit.includes('check --scenario pre-commit')) throw new Error('pre-commit lacks scenario call');
-  if (!prePush.includes('check --scenario pre-push')) throw new Error('pre-push lacks scenario call');
+  if (!preCommit.includes('xp_gate_run_scenario_hook pre-commit')) throw new Error('pre-commit lacks scenario call');
+  if (!prePush.includes('xp_gate_run_scenario_hook pre-push')) throw new Error('pre-push lacks scenario call');
+  if (!hookLib.includes('XP_GATE_CLI')) throw new Error('hook-orchestrator lacks XP_GATE_CLI resolution');
+  if (!hookLib.includes('command -v xp-gate')) throw new Error('hook-orchestrator lacks installed CLI resolution');
+  if (!hookLib.includes('check --scenario "$scenario" --manifest-hash')) {
+    throw new Error('hook-orchestrator lacks manifest-hash scenario call');
+  }
   if (!prePush.includes('XP_GATE_PREPUSH_GATE')) throw new Error('pre-push lacks single-gate selector');
 });
 

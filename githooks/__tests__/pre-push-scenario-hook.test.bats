@@ -7,16 +7,17 @@
 # @covers AC-CHECKHOOKSCENARIO-01
 setup() {
   HOOK="$BATS_TEST_DIRNAME/../pre-push"
+  LIB="$BATS_TEST_DIRNAME/../lib/hook-orchestrator.sh"
 }
 
 @test "AC-CHECKHOOKSCENARIO-01: pre-push has an opt-in scenario switch that fails closed when CLI is missing" {
   run grep -n 'XP_GATE_SCENARIO_HOOK' "$HOOK"
   [ "$status" -eq 0 ]
-  run grep -n 'check --scenario pre-push' "$HOOK"
+  run grep -n 'xp_gate_run_scenario_hook pre-push' "$HOOK"
   [ "$status" -eq 0 ]
-  run grep -n 'XP_GATE_CLI' "$HOOK"
+  run grep -n 'XP_GATE_CLI' "$LIB"
   [ "$status" -eq 0 ]
-  run grep -n 'command -v xp-gate' "$HOOK"
+  run grep -n 'command -v xp-gate' "$LIB"
   [ "$status" -eq 0 ]
   run grep -n 'XP_GATE_PREPUSH_GATE' "$HOOK"
   [ "$status" -eq 0 ]
@@ -25,10 +26,10 @@ setup() {
 }
 
 @test "AC-CHECKHOOKSCENARIO-02: scenario path passes the pinned manifest hash and fails closed without it" {
-  run grep -n 'GATE_MANIFEST_SHA256' "$HOOK"
+  run grep -n 'GATE_MANIFEST_SHA256' "$LIB"
   [ "$status" -eq 0 ]
-  run grep -n 'check --scenario pre-push --manifest-hash' "$HOOK"
+  run grep -n -- '--manifest-hash' "$LIB"
   [ "$status" -eq 0 ]
-  run grep -n 'hook registry lacks GATE_MANIFEST_SHA256' "$HOOK"
+  run grep -n 'hook registry lacks GATE_MANIFEST_SHA256' "$LIB"
   [ "$status" -eq 0 ]
 }
