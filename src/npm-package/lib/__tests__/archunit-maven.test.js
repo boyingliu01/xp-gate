@@ -37,10 +37,19 @@ function mvnTest(root) {
   }
 }
 
-const hasMvn = (() => {
-  try { return spawnSync('mvn', ['--version'], { encoding: 'utf8' }).status === 0; } catch { return false; }
-})();
-const describeMaven = process.env.XP_GATE_SKIP_MAVEN || !hasMvn ? describe.skip : describe;
+function canUseMavenOffline() {
+  if (process.env.XP_GATE_SKIP_MAVEN) return false;
+  try {
+    const version = spawnSync('mvn', ['--version'], { encoding: 'utf8' });
+    if (version.status !== 0) return false;
+    const resources = spawnSync('bash', ['-lc', 'test -d "$HOME/.m2/repository/org/apache/maven/plugins/maven-resources-plugin/3.4.0"'], { encoding: 'utf8' });
+    return resources.status === 0;
+  } catch {
+    return false;
+  }
+}
+
+const describeMaven = canUseMavenOffline() ? describe : describe.skip;
 
 describeMaven('ARCH-05 Maven integration (#692 AC-2/3/4)', () => {
   it('AC-692-02/04: scaffold compiles and all rules pass on a clean project', () => {
