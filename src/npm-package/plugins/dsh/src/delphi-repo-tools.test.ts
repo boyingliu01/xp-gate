@@ -184,6 +184,23 @@ describe("delphi repo tools", () => {
     expect(grep).toContain("[REDACTED]")
   })
 
+  it("caps large reads and grep scans and redacts PEM blocks before grep", () => {
+    const root = makeRepo()
+    tempDirs.push(root)
+    writeFileSync(join(root, "src", "large.txt"), "x".repeat(300 * 1024), "utf8")
+    const pemHeader = ["-----BEGIN", "PRIVATE", "KEY-----"].join(" ")
+    const pemFooter = ["-----END", "PRIVATE", "KEY-----"].join(" ")
+    const pemBody = ["MIIE", "FAKEBODY", "123456"].join("")
+    const pem = `${pemHeader}\n${pemBody}\n${pemFooter}\nconst after = 1\n`
+    writeFileSync(join(root, "src", "pem.txt"), pem, "utf8")
+    execFileSync("git", ["add", "src/large.txt", "src/pem.txt"], { cwd: root })
+    gitCommit(root, "add size and pem")
+    expect(runRepoTool(toolCall("read_file", { path: "src/large.txt" }), root)).toContain("too large")
+    expect(runRepoTool(toolCall("grep", { pattern: "PRIVATE" }), root)).not.toContain(pemBody)
+    expect(runRepoTool(toolCall("grep", { pattern: "PRIVATE" }), root)).toContain("[REDACTED PRIVATE KEY]")
+    expect(runRepoTool(toolCall("read_file", { path: "src/pem.txt" }), root)).not.toContain(pemBody)
+  })
+
   it("offers the tools to each seat in repoRoot mode and feeds results back", async () => {
     const root = makeRepo()
     tempDirs.push(root)

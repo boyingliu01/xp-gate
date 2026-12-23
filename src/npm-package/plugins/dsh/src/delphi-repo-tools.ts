@@ -84,6 +84,7 @@ const GREP_MAX_HITS = 200
 const LIST_MAX_FILES = 500
 const GREP_LINE_PREVIEW = 200
 const GREP_TIMEOUT_MS = 1500
+const GREP_TOTAL_BYTES = 8 * 1024 * 1024
 const GIT_MAX_BUFFER = 16 * 1024 * 1024
 const READ_MAX_BYTES = 256 * 1024
 const PROC_FD_DIR = "/proc/self/fd"
@@ -101,9 +102,10 @@ const SENSITIVE_FILES = [
   /^id_(?:rsa|dsa|ecdsa|ed25519)(?:\.pub)?$/i,
   /\.(?:pem|key|p12|pfx|jks|keystore|gpg|age|dump)$/i,
 ]
+const PRIVATE_KEY_BLOCK_SOURCE =
+  "-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"
 /** Secret-shaped values are redacted from every tool response, whatever the filename. */
 const SECRET_REDACTIONS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/gi, "[REDACTED PRIVATE KEY]"],
   [/\bBearer\s+[A-Za-z0-9._~+/-]{8,}=*/gi, "Bearer [REDACTED]"],
   [
     /\b(?:AKIA[0-9A-Z]{16}|sk[-_][A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|xox[baprs]-[A-Za-z0-9-]{10,})\b/g,
@@ -126,7 +128,11 @@ function isSensitiveRel(rel: string): boolean {
 
 /** Remove secret-shaped values from a tool response. */
 function redactSecretText(text: string): string {
-  let out = text
+  // Collapse a PEM block but preserve its newline count so grep line numbers stay stable.
+  let out = text.replace(new RegExp(PRIVATE_KEY_BLOCK_SOURCE, "gi"), (match) => {
+    const newlines = match.match(/\n/g)?.length ?? 0
+    return `[REDACTED PRIVATE KEY]${"\n".repeat(newlines)}`
+  })
   for (const [pattern, replacement] of SECRET_REDACTIONS) {
     out = out.replace(pattern, replacement)
   }
@@ -203,7 +209,7 @@ export function resolveInRepo(root: string, relPath: unknown): string | null {
  * Open and read a file without following symlinks, then verify the opened
  * descriptor's real target on Linux so a swapped parent symlink is caught too.
  */
-function readConfined(root: string, abs: string): string {
+function readConfined(root: string, abs: string, maxBytes = READ_MAX_BYTES): string {
   const noFollow = fs.constants.O_NOFOLLOW || 0
   const fd = fs.openSync(abs, fs.constants.O_RDONLY | noFollow)
   try {
@@ -212,6 +218,10 @@ function readConfined(root: string, abs: string): string {
       if (!isInside(canonicalRoot(root), opened)) {
         throw new Error("path escapes the repository")
       }
+    }
+    const size = fs.fstatSync(fd).size
+    if (size > maxBytes) {
+      throw new Error(`file too large (${size} > ${maxBytes} bytes)`)
     }
     return fs.readFileSync(fd, "utf8")
   } finally {
@@ -254,13 +264,11 @@ function toolReadFile(args: Record<string, unknown>, root: string): string {
   } catch (err) {
     return `error: cannot read ${String(args.path)}: ${(err as Error).message}`
   }
-  if (Buffer.byteLength(text, "utf8") > READ_MAX_BYTES) {
-    return `error: ${String(args.path)} is too large to read (limit ${READ_MAX_BYTES} bytes)`
-  }
+  text = redactSecretText(text)
   const lines = text.split("\n")
   const { start, end } = lineRange(args, lines.length)
   if (end < start) return `error: end_line ${end} is before start_line ${start}`
-  return redactSecretText(lines.slice(start - 1, end).join("\n"))
+  return lines.slice(start - 1, end).join("\n")
 }
 
 /** Compile the grep pattern, or return an error message. */
@@ -322,10 +330,15 @@ const GREP_SCRIPT = `(function (files, re, maxHits, preview, read) {
 
 /** Run grep under a VM timeout so a catastrophic regex cannot stall the host. */
 function grepWithTimeout(files: readonly string[], re: RegExp, repoRoot: string): string[] | string {
+  let totalBytes = 0
   const read = (rel: string): string => {
     const abs = resolveInRepo(repoRoot, rel)
     if (!abs) throw new Error("path escapes the repository")
-    return readConfined(repoRoot, abs)
+    const remaining = GREP_TOTAL_BYTES - totalBytes
+    if (remaining <= 0) throw new Error("grep byte budget exhausted")
+    const text = readConfined(repoRoot, abs, Math.min(READ_MAX_BYTES, remaining))
+    totalBytes += Buffer.byteLength(text, "utf8")
+    return redactSecretText(text)
   }
   try {
     const out = vm.runInNewContext(
@@ -357,7 +370,7 @@ function toolGrep(args: Record<string, unknown>, root: string): string {
   })
   const result = grepWithTimeout(files, re, repoRoot)
   if (typeof result === "string") return result
-  const out = result.map(redactSecretText)
+  const out = result
   return out.length > 0 ? out.join("\n") : "no matches"
 }
 
