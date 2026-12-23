@@ -82,6 +82,9 @@ describe('gate numbering matches the hook (#677)', () => {
     expect(resolveAlias('G-WALKTHROUGH')).toBe('MW');
     const { parseCheckArgs } = require('../check.js');
     expect(parseCheckArgs(['G-CCN', '.'])).toMatchObject({ gateNumber: '3', pathArg: '.' });
+    const { getAliases } = require('../gate-runner');
+    expect(getAliases('1')).toContain('G-LINT');
+    expect(getAliases('5')).toEqual(expect.arrayContaining(['G-TEST', 'G-COVERAGE']));
   });
 
   it('AC-GATEMANIFEST-02: registry hook flags are derived from the manifest rows', () => {

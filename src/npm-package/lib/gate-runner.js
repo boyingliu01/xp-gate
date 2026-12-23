@@ -960,7 +960,13 @@ const ALIAS_MAP = {};
   }
   // G-* compatibility aliases (design §4.3): one version cycle of overlap.
   for (const [gateId, legacyId] of Object.entries(buildGateAliasMap())) {
-    if (GATE_REGISTRY[legacyId]) ALIAS_MAP[gateId] = legacyId;
+    if (!GATE_REGISTRY[legacyId]) continue;
+    ALIAS_MAP[gateId] = legacyId;
+    const appended = gateId.toUpperCase();
+    if (Array.isArray(GATE_REGISTRY[legacyId].aliases)
+      && !GATE_REGISTRY[legacyId].aliases.includes(appended)) {
+      GATE_REGISTRY[legacyId].aliases.push(appended);
+    }
   }
 })();
 

@@ -10518,7 +10518,8 @@ specification:
             G-* 身份可作兼容别名解析：resolveAlias 将 G-VERSION/G-LINT/G-CCN/
             G-SECRET/G-BUILD/G-SAST/G-MUTATION/G-WALKTHROUGH 等解析到对应 legacy
             gate id；G-TEST 与 G-COVERAGE 均解析到 legacy gate 5（共享行以首个
-            registry row 为准）；check CLI 位置参数接受 G-* 并解析为对应 gate。
+            registry row 为准）；G-* 别名也出现在 getAliases/gate-list 的 aliases 列表中；
+            check CLI 位置参数接受 G-* 并解析为对应 gate。
           test_type: unit
         - id: AC-GATEMANIFEST-04
           criteria: >
