@@ -55,6 +55,22 @@ const SOURCE_FILE_EXTENSIONS = [
  * @param {string} [cwd] repository directory
  * @returns {string} newline-separated repo-relative paths, empty on any failure
  */
+/** Changed files for an incremental run: staged first, then diff vs HEAD. */
+function resolveDiffChangedFiles(cwd = process.cwd()) {
+  try {
+    const { spawnSync } = require('node:child_process');
+    const staged = spawnSync('git', ['diff', '--cached', '--name-only', '--diff-filter=ACM'], { cwd, encoding: 'utf8' });
+    let files = staged.status === 0 ? staged.stdout.split('\n').filter(Boolean) : [];
+    if (files.length === 0) {
+      const vsHead = spawnSync('git', ['diff', 'HEAD', '--name-only', '--diff-filter=ACM'], { cwd, encoding: 'utf8' });
+      files = vsHead.status === 0 ? vsHead.stdout.split('\n').filter(Boolean) : [];
+    }
+    return files;
+  } catch {
+    return [];
+  }
+}
+
 function resolveAllModeChangedFiles(cwd = process.cwd()) {
   // #937: the listing comes from `lib/enumerate-tracked.cjs`, the only place that
   // knows the buffer, the timeout and the NUL separator. This function used to run
@@ -726,8 +742,16 @@ const GATE_REGISTRY = {
     reason: 'Requires language detection from changed files and adapter routing',
   },
   '2': {
-    run: (targetPath) => {
-      const args = buildJscpdArgs({ targetPath });
+    run: (targetPath, opts = {}) => {
+      const allScope = opts && opts.scope === 'all';
+      const files = allScope ? null : resolveDiffChangedFiles(targetPath || process.cwd());
+      if (!allScope && files.length === 0) {
+        process.stderr.write(
+          '[gate-2] SKIP: no changed files in this run (scope: diff) -- nothing to compare.\n',
+        );
+        return GATE_NOT_RUN;
+      }
+      const args = buildJscpdArgs({ targetPath, files });
       const outcome = runJscpd(args, targetPath);
       // A run that examined nothing is NOT a pass. Say so with a reason, per the
       // SKIP contract both AGENTS.md files state: "not checked" must never be
@@ -1106,19 +1130,20 @@ const JSCPD_THRESHOLD = 15;
  * @param {{targetPath?: string}} opts
  * @returns {string[]}
  */
+function resolveJscpdScanTargets(opts, targetPath) {
+  // Incremental runs pass the change-set files (design §4.4: pre-commit is
+  // diff-scoped). An empty list must never fall back to scanning the whole
+  // tree -- the handler turns that into an honest SKIP instead.
+  if (Array.isArray(opts.files) && opts.files.length > 0) return [...opts.files];
+  // jscpd 4.x does not apply its glob ignore rules to an ABSOLUTE scan path;
+  // '.' with cwd = target keeps both the ignore rules and discovery working.
+  return [!targetPath || path.resolve(targetPath) === path.resolve(process.cwd()) ? '.' : targetPath];
+}
+
 function buildJscpdArgs(opts = {}) {
   const targetPath = opts.targetPath;
   const jscpdConfig = findJscpdConfig(targetPath);
-  // The scan root is '.' whenever we are running inside the target.
-  //
-  // jscpd 4.x does not apply its glob ignore rules to an ABSOLUTE scan path:
-  // measured on a fixture with three byte-identical files, one of them under
-  // .xp-gate/, `jscpd <abs-path> --ignore "**/.xp-gate/**,..."` reported 0
-  // clones while `jscpd . --ignore <same>` reported 2 (the copy excluded, the
-  // real duplicate kept). Passing '.' and running with cwd = target keeps both
-  // the ignore rules and the discovery working.
-  const scanRoot = !targetPath || path.resolve(targetPath) === path.resolve(process.cwd()) ? '.' : targetPath;
-  const args = [scanRoot];
+  const args = resolveJscpdScanTargets(opts, targetPath);
   // A config is passed only when jscpd can actually parse it. Measured on
   // jscpd 5.4.3: `--config <corrupt>` exits 1 with "key must be a string at line 1
   // column 3", which the gate forwards as a verdict -- so a typo in the project's
@@ -1693,7 +1718,7 @@ async function invokeGateHandler(gateId, gate, targetPath, opts) {
 
 module.exports = {
   describeGateInvocation, runBashGate, writeAllModeFileList, removeFileList, buildFileSourceLines, firstExisting, resolveBashForGates,
-  findConsumerGateVariant, GATE_REGISTRY, GATE_NOT_RUN, classifyJscpdRun, runJscpd, resolveGateImplementation, getGateInfo, getAllGates, runGate, resolveAlias, getAliases, runGateAdapter, findTsGateEntry, resolveGateScript, resolveTsxInvocation, findTsxCli, findJscpdEntry, buildJscpdArgs, JSCPD_THRESHOLD, buildGlobalPrefixes, SOURCE_FILE_EXTENSIONS, resolveAllModeChangedFiles, describeEmptyChangedFiles, describeChangedFilesScope,
+  findConsumerGateVariant, GATE_REGISTRY, GATE_NOT_RUN, classifyJscpdRun, runJscpd, resolveGateImplementation, getGateInfo, getAllGates, runGate, resolveAlias, getAliases, runGateAdapter, findTsGateEntry, resolveGateScript, resolveTsxInvocation, findTsxCli, findJscpdEntry, buildJscpdArgs, JSCPD_THRESHOLD, buildGlobalPrefixes, SOURCE_FILE_EXTENSIONS, resolveAllModeChangedFiles, resolveDiffChangedFiles, describeEmptyChangedFiles, describeChangedFilesScope,
   // AC-670-03 asserts the --all preamble END-TO-END: that an all-mode run hands
   // the security gates a non-empty file population sourced from the list file and
   // sets GATE_SCOPE="all". With these unexported, the case could only take its

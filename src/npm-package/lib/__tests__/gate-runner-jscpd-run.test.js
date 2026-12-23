@@ -19,7 +19,7 @@
 
 'use strict';
 
-const { runJscpd } = require('../gate-runner.js');
+const { runJscpd, runGate, buildJscpdArgs, GATE_NOT_RUN } = require('../gate-runner.js');
 
 function captureWrites(run) {
   const out = [];
@@ -181,5 +181,27 @@ describe('resolveGateImplementation', () => {
     });
     // The script is named `13-compiler-strictness.sh`, not `gate-13-...`.
     expect(asked).toBe('13');
+  });
+});
+
+describe('gate-2 incremental scope', () => {
+  it('passes the change-set files to jscpd instead of scanning the whole tree', () => {
+    const args = buildJscpdArgs({ targetPath: undefined, files: ['src/a.ts', 'src/b.ts'] });
+    expect(args[0]).toBe('src/a.ts');
+    expect(args[1]).toBe('src/b.ts');
+    expect(args).not.toContain('.');
+  });
+
+  it('returns GATE_NOT_RUN when there are no changed files in diff scope', async () => {
+    const os = require('node:os');
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate2-diff-empty-'));
+    try {
+      const code = await runGate('2', dir, {});
+      expect(code).toBe(GATE_NOT_RUN);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
