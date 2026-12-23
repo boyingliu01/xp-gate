@@ -1,0 +1,10 @@
+{
+  "hook": "pre-commit",
+  "mode": "incremental",
+  "gate": "11",
+  "defect": "the sprint-flow gate records a bare SKIP with no reason when the project has no sprint state, making an unverified gate indistinguishable from an explained decline",
+  "issue": "#806",
+  "mustBlock": false,
+  "regressionCommit": "7a69628b",
+  "regressionNote": "fix(gates): twelve journal call sites recorded no reason; now all thirty-five do"
+}

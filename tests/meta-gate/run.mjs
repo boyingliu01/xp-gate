@@ -267,11 +267,14 @@ function parseGateRow(stdout, stderr, gate) {
   const m = all.match(re);
   if (m) {
     // The gate body also prints an explicit reason line for skips; prefer it
-    // over the parenthesised summary because it names WHY.
+    // over the parenthesised summary because it names WHY. Some gates carry the
+    // reason only in their SKIPPED prose line ("⏭️  SKIPPED - Gate 11: ... (not a
+    // sprint project)") while the summary row stays "SKIP" with no parentheses.
     const reasonLine = all.match(new RegExp(`reason:\\s*([^\\n]+)`, 'i'));
+    const skipProse = all.match(new RegExp(`SKIPPED\\s*-\\s*Gate ${gate}:[^\\n]*\\(([^)]*)\\)`, 'i'));
     return {
       status: m[1].toUpperCase(),
-      detail: (m[2] ?? '').trim() || (reasonLine ? reasonLine[1].trim() : ''),
+      detail: (m[2] ?? '').trim() || (reasonLine ? reasonLine[1].trim() : (skipProse ? skipProse[1].trim() : '')),
       raw: all,
     };
   }

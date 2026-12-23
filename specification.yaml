@@ -5723,6 +5723,11 @@ specification:
             受保护分支上拒绝使用该选择器；生效中的选择必须打印可见的 PARTIAL GATE RUN
             横幅。
           test_type: integration
+        - id: AC-GATESEL-06
+          criteria: >-
+            XP_GATE_ONLY_GATE 接受 G-* 兼容别名（含小写形式），经生成的 GATE_G_ALIASES
+            映射到对应 legacy gate id；数字选择行为不变。
+          test_type: integration
 
     # ============================================================
     # REQ-776-DRIFT: pre-push 门禁表漂移守卫必须认得带后缀的单元格
