@@ -10,7 +10,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  gradeRatchet, ratchetKey, countRatchetNames, readBaseline, parseRatchetRows,
+  gradeRatchet, ratchetKey, countRatchetNames, readBaseline, hasBaselineFile, parseRatchetRows,
   type RatchetRow,
 } from '../ccn-ratchet';
 import fs from 'fs';
@@ -76,6 +76,31 @@ describe('REQ-936 CCN ratchet parity', () => {
       fs.writeFileSync(path.join(dir, '.ccn-baseline.json'), JSON.stringify({ entries: { 'a::b': 3 } }));
       expect(readBaseline(dir).get('a::b')).toBe(3);
     } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('treats a present empty baseline as an active ratchet and fails closed on unreadable ones', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ratchet-'));
+    const file = path.join(dir, '.ccn-baseline.json');
+    try {
+      expect(hasBaselineFile(dir)).toBe(false);
+      fs.writeFileSync(file, JSON.stringify({ entries: {} }));
+      expect(hasBaselineFile(dir)).toBe(true);
+      // Empty entries are graded as new code, never as "no baseline".
+      const verdicts = gradeRatchet(
+        [{ key: '', name: 'fresh', ccn: 11, file: 'src/a.ts', line: 1 }],
+        readBaseline(dir),
+      );
+      expect(verdicts[0].kind).toBe('BLOCK');
+      // Malformed and unreadable files remain present; the caller stays on the
+      // ratchet path instead of falling back to absolute thresholds.
+      fs.writeFileSync(file, '{bad json');
+      expect(hasBaselineFile(dir)).toBe(true);
+      fs.chmodSync(file, 0o000);
+      expect(hasBaselineFile(dir)).toBe(true);
+    } finally {
+      try { fs.chmodSync(file, 0o600); } catch { /* file may not exist */ }
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });

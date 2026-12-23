@@ -3,7 +3,7 @@
 ## [0.41.153.0] - 2026-12-24
 
 - CCN 基线策略调整：`.ccn-baseline.json` 只记录 CCN>10 的生产函数；CCN≤10 的函数不写入基线、不因基线比较而被 ratchet 阻断，仅保留 >5 的 WARN / >10 的 BLOCK 阈值。
-- Gate 3 TypeScript 路径：空 `.ccn-baseline.json` 仍视为启用的 ratchet（不再因 entries 为空回退到旧绝对阈值提示），缺失基线文件才回退。
+- Gate 3 TypeScript 路径：空 `.ccn-baseline.json` 仍视为启用的 ratchet（不再因 entries 为空回退到旧绝对阈值提示）；存在但不可读或不可解析的基线同样保持 ratchet 生效（fail closed），只有确认 ENOENT 才回退。
 - 重构 C# cast audit 的 `stripComments`（CCN 12→4）与 `auditCasts`（CCN 16→3），提取注释剥离、规则分类与 cast 站点解析 helper；文件内函数最高 CCN 5，基线 entries 清零、standing 0。
 - 修复 BATS：Gate 13 的 TypeScript 引号转义改用纯 bash、不依赖 sed；Gate 6 结构扫描限定到 `gate_6_run` 主体并钉住 Kotlin SKIP reason 到 GATE_6_DETAIL 的桥接；Gate 3 基线夹具与新 CCN 语义对齐。
 

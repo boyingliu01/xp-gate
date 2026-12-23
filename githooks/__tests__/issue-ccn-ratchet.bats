@@ -62,11 +62,16 @@ run_eval() { # baseline-json-file ; csv rows on stdin
   printf '%s\n' "$out" | grep -q '^LOWER big'
 }
 
-@test "function without a baseline entry falls back to the live threshold" {
+@test "empty baseline keeps the ratchet active: unrecorded rows use live thresholds" {
   printf '{}\n' > "$FIXTURE_REPO/base.json"
   # ccn 13 > block threshold 10 must BLOCK even with no entry.
   out=$(row 13 src/new.ts fresh 10 40 | run_eval "$FIXTURE_REPO/base.json")
   printf '%s\n' "$out" | grep -q '^BLOCK fresh'
+  # 5 < ccn <= 10 is WARN and <= 5 is OK: the ratchet is active, not skipped.
+  out=$(row 7 src/new.ts mid 10 40 | run_eval "$FIXTURE_REPO/base.json")
+  printf '%s\n' "$out" | grep -q '^WARN mid'
+  out=$(row 5 src/new.ts low 10 40 | run_eval "$FIXTURE_REPO/base.json")
+  printf '%s\n' "$out" | grep -q '^OK low'
 }
 
 @test "missing baseline file means pure legacy behavior" {

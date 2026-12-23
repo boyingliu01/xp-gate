@@ -79,13 +79,18 @@ export function readBaseline(root: string): Map<string, number> {
  * Whether `.ccn-baseline.json` is present. An empty entries map is a valid
  * baseline under the block-threshold policy, so callers cannot infer absence
  * from `readBaseline(root).size === 0`.
+ *
+ * Existence is checked with `stat`, not by reading the file: an existing but
+ * unreadable or unparseable baseline must keep the ratchet ACTIVE (fail closed
+ * with an empty map), never make it look absent and fall back to the legacy
+ * threshold path. Only a proven ENOENT means "no baseline".
  */
 export function hasBaselineFile(root: string): boolean {
   try {
-    fs.readFileSync(path.join(root, '.ccn-baseline.json'), 'utf8');
+    fs.statSync(path.join(root, '.ccn-baseline.json'));
     return true;
-  } catch {
-    return false;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code !== 'ENOENT';
   }
 }
 

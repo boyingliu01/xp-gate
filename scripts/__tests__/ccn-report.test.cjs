@@ -440,6 +440,23 @@ describe('ccn-report (per-file trustworthy measurement)', () => {
       expect(under).toEqual([]);
     });
 
+    it('keeps an empty entries map as an active ratchet, not as no baseline', () => {
+      const mod = require(reportPath);
+      const report = {
+        functions: [
+          row({ name: 'warn', ccn: 7 }),
+          row({ name: 'ok', ccn: 5 }),
+          row({ name: 'bad', ccn: 11 }),
+        ],
+        unverified_rows: [],
+      };
+      const findings = mod.ratchetFindings(report, {});
+      // Only blocking rows are returned; the WARN/OK rows still prove the
+      // ratchet graded them as new code with live thresholds.
+      expect(findings).toHaveLength(1);
+      expect(findings[0]).toContain('BLOCK src/a.ts:10 bad CCN=11');
+    });
+
     it('treats an unverifiable row as blocking, not as compliance', () => {
       const mod = require(reportPath);
       const findings = mod.ratchetFindings({ functions: [], unverified_rows: ['src/a.ts:10 f CCN=12'] }, {});
