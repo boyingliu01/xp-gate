@@ -107,6 +107,16 @@ describe('gate coverage — four states, never a false green (#636)', () => {
     expect(gate9.reason).toContain('ERROR');
   });
 
+  it('AC-GATEMANIFEST-08: render warns about gates skipped with no recorded reason', () => {
+    const artifactWithBadSkips = artifact();
+    artifactWithBadSkips.gates = { gate1_static_analysis: { status: 'SKIP' } };
+    const rows = buildCoverageRows(artifactWithBadSkips, {
+      headCommit: 'a0bceb9c0000000000000000000000000000000',
+    });
+    const text = renderGateCoverage(rows, {});
+    expect(text).toMatch(/skipped with no recorded reason/);
+  });
+
   it('AC-636-01: a gate that never ran is SKIP with a reason, never folded into PASS', () => {
     const rows = buildCoverageRows(artifact(), { headCommit: 'a0bceb9c0000000000000000000000000000000' });
     // Gates 0/1/5/11 are hook-only: they exist but the CLI cannot run them.

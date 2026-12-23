@@ -450,46 +450,47 @@ function describeBoyScoutDebt(boyScout) {
   return `${breakdown.actionable} actionable / ${breakdown.informational} informational (${boyScout.files} file(s))`;
 }
 
-/** Render rows as the human-readable overview. */
-function renderGateCoverage(rows, opts) {
-  const options = opts || {};
-  const lines = [];
-  const counts = { PASS: 0, DEBT: 0, SKIP: 0, FAIL: 0 };
-  for (const row of rows) counts[row.status] = (counts[row.status] || 0) + 1;
+/** Warning lines for gates skipped without a recorded reason (design §4.5). */
+function unexplainedSkipLines(rows) {
+  const unexplained = rows.filter((row) => row.status === STATUS.SKIP
+    && /UNRECORDED|no reason recorded/i.test(String(row.reason || '')));
+  return unexplained.length > 0
+    ? [`  ⚠️  ${unexplained.length} gate(s) skipped with no recorded reason — an unexplained SKIP is a gate defect.`]
+    : [];
+}
 
-  lines.push('');
-  lines.push('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-  lines.push('   GATE COVERAGE');
-  lines.push('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-
+/** Header, notices, counts and warnings for the coverage overview. */
+function coverageNoticeLines(rows, options, counts) {
+  const lines = ['', '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━', '   GATE COVERAGE', '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'];
   if (options.stale) {
-    // Never present a different commit's results as current. This artifact has
-    // sat at an old commit for days before; silence would have been a lie.
-    lines.push('');
-    lines.push(`  ⚠️  STALE — artifact was generated for ${options.artifactCommit || 'a different commit'}, `
-      + `HEAD is ${options.headCommit || 'unknown'}`);
-    lines.push('     Numbers below describe that commit, NOT the working tree.');
+    // Never present a different commit's results as current.
+    lines.push('', `  ⚠️  STALE — artifact was generated for ${options.artifactCommit || 'a different commit'}, `
+      + `HEAD is ${options.headCommit || 'unknown'}`,
+      '     Numbers below describe that commit, NOT the working tree.');
   }
-
   if (options.coverageThreshold && options.coverageThreshold.conflict) {
-    // #605: two live gates enforcing different numbers for the same thing. Reported
-    // here rather than resolved silently -- picking one side is how a repo ends up
-    // documented at 80% and enforced at 60%.
-    lines.push('');
-    lines.push(`  ⚠️  COVERAGE THRESHOLD CONFLICT — ${options.coverageThreshold.conflict.detail}`);
-    lines.push('     Both gates read the same number and disagree. Fix the declarations,');
-    lines.push('     not the reporting.');
+    // #605: two live gates enforcing different numbers for the same thing.
+    lines.push('', `  ⚠️  COVERAGE THRESHOLD CONFLICT — ${options.coverageThreshold.conflict.detail}`,
+      '     Both gates read the same number and disagree. Fix the declarations,',
+      '     not the reporting.');
   }
-
-  lines.push('');
-  lines.push(`  ${counts.PASS} PASS / ${counts.DEBT} DEBT / ${counts.SKIP} SKIP / ${counts.FAIL} FAIL`);
+  lines.push('', `  ${counts.PASS} PASS / ${counts.DEBT} DEBT / ${counts.SKIP} SKIP / ${counts.FAIL} FAIL`);
   if (counts.SKIP > 0) {
     // The one line that must never be quiet: SKIP is not green.
     lines.push(`  ${counts.SKIP} gate(s) did NOT run — see the Reason column before reading this as healthy.`);
   }
-  lines.push('');
-  lines.push('  Gate  Name                       Status  Debt / Reason                Evidence');
-  lines.push('  ────  ─────────────────────────  ──────  ───────────────────────────  ────────────────────────');
+  lines.push(...unexplainedSkipLines(rows));
+  return lines;
+}
+
+/** Render rows as the human-readable overview. */
+function renderGateCoverage(rows, opts) {
+  const options = opts || {};
+  const counts = { PASS: 0, DEBT: 0, SKIP: 0, FAIL: 0 };
+  for (const row of rows) counts[row.status] = (counts[row.status] || 0) + 1;
+  const lines = coverageNoticeLines(rows, options, counts);
+  lines.push('', '  Gate  Name                       Status  Debt / Reason                Evidence',
+    '  ────  ─────────────────────────  ──────  ───────────────────────────  ────────────────────────');
   for (const row of rows) {
     const id = String(row.gate).padStart(GATE_ID_WIDTH);
     const name = row.name.padEnd(GATE_NAME_WIDTH).slice(0, GATE_NAME_WIDTH);
