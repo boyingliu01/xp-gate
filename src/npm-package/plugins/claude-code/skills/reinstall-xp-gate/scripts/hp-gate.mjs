@@ -53,8 +53,11 @@ const ccnArg = argv.indexOf('--ccn');
 /** Same default as Gate 3's `CCN_THRESHOLD`; only the ignore list is wider. */
 const LIZARD_TIMEOUT_MS = 120000;
 const SYNTAX_CHECK_TIMEOUT_MS = 30000;
-const LIZARD_MAX_BUFFER_BYTES = 32 * 1024 * 1024;
-const CCN_THRESHOLD = ccnArg >= 0 ? Number(argv[ccnArg + 1]) : 5;
+const MEBIBYTE = 1024 * 1024;
+const LIZARD_MAX_BUFFER_MIB = 32;
+const LIZARD_MAX_BUFFER_BYTES = LIZARD_MAX_BUFFER_MIB * MEBIBYTE;
+const DEFAULT_CCN_THRESHOLD = 5;
+const CCN_THRESHOLD = ccnArg >= 0 ? Number(argv[ccnArg + 1]) : DEFAULT_CCN_THRESHOLD;
 
 const SOURCE_EXT = /\.(mjs|cjs)$/;
 

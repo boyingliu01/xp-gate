@@ -33,6 +33,11 @@ import { item, section, table, MARK } from './lib/report.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
 const has = (flag) => argv.includes(flag);
+const MEBIBYTE = 1024 * 1024;
+const AUDIT_MAX_BUFFER_MIB = 32;
+const AUDIT_MAX_BUFFER_BYTES = AUDIT_MAX_BUFFER_MIB * MEBIBYTE;
+const ERROR_DETAIL_MAX_WIDTH = 300;
+const TOP_CCN_COUNT = 5;
 
 if (has('--help') || has('-h')) {
   console.log(`Usage: node scripts/audit.mjs [--static] [--gates] [--json]
@@ -53,11 +58,11 @@ const wantGates = !has('--static');
 function runScriptJson(script, args) {
   const r = spawnSync(process.execPath, [path.join(here, script), ...args], {
     encoding: 'utf8',
-    maxBuffer: 32 * 1024 * 1024,
+    maxBuffer: AUDIT_MAX_BUFFER_BYTES,
   });
   const raw = String(r.stdout || '');
   const start = raw.indexOf('{');
-  if (start < 0) return { error: (r.stderr || raw).slice(0, 300) };
+  if (start < 0) return { error: (r.stderr || raw).slice(0, ERROR_DETAIL_MAX_WIDTH) };
   try {
     return JSON.parse(raw.slice(start));
   } catch (error) {
@@ -114,7 +119,7 @@ function topViolations(violations) {
   return violations
     .slice()
     .sort((a, b) => b.ccn - a.ccn)
-    .slice(0, 5)
+    .slice(0, TOP_CCN_COUNT)
     .map((v) => `${v.name}@${v.ccn} (${v.file})`);
 }
 

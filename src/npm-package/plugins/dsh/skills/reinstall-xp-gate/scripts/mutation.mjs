@@ -34,6 +34,10 @@ import { MUTATIONS } from './lib/mutations.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
 const verbose = argv.includes('--verbose');
+const MEBIBYTE = 1024 * 1024;
+const TEST_SUITE_MAX_BUFFER_MIB = 64;
+const TEST_SUITE_MAX_BUFFER_BYTES = TEST_SUITE_MAX_BUFFER_MIB * MEBIBYTE;
+const FAILURE_NAME_LIMIT = 3;
 
 
 function runSuite() {
@@ -51,7 +55,7 @@ function runSuite() {
       .filter((f) => f.endsWith('.test.mjs'))
       .map((f) => path.join('tests', f));
     r = spawnSync(process.execPath, ['--test', ...files], {
-      cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
+      cwd: root, encoding: 'utf8', maxBuffer: TEST_SUITE_MAX_BUFFER_BYTES,
     });
   } catch (err) { throw contextualError('cannot run test suite', err); }
   const out = `${r.stdout || ''}${r.stderr || ''}`;
@@ -85,7 +89,7 @@ for (const m of MUTATIONS) {
     }
     const killed = failed > 0;
     const names = killed && verbose
-      ? [...out.matchAll(/^\u2716 (.+?) \(\d/gm)].map((x) => x[1]).slice(0, 3)
+      ? [...out.matchAll(/^\u2716 (.+?) \(\d/gm)].map((x) => x[1]).slice(0, FAILURE_NAME_LIMIT)
       : [];
     results.push({ ...m, outcome: killed ? 'KILLED' : 'SURVIVED', failed, names });
   } finally {

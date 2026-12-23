@@ -3,6 +3,8 @@ import path from 'node:path';
 import { packageDir, gitConfig } from './proc.mjs';
 import { readJson } from './util.mjs';
 
+const ERROR_DETAIL_MAX_WIDTH = 500;
+
 /** xp-gate 包与版本；未安装时两者都为空。 */
 export function xpGateInfo(pkg = packageDir()) {
   return { packageDir: pkg, version: (pkg && readJson(path.join(pkg, 'package.json'))?.version) || '' };
@@ -17,6 +19,6 @@ export function delphiInfo(delphi) {
 }
 /** doctor 结果：能解析出 JSON 就投影关键字段，否则记下 stderr 便于排障。 */
 export function doctorInfo(doctor) {
-  if (!doctor.json) return { error: String(doctor.stderr || '').slice(0, 500) };
+  if (!doctor.json) return { error: String(doctor.stderr || '').slice(0, ERROR_DETAIL_MAX_WIDTH) };
   return { ok: doctor.json.ok, issues: doctor.json.issues, checks: doctor.json.checks };
 }

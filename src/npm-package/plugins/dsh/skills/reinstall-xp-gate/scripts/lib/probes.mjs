@@ -1,6 +1,7 @@
 import { runNpm, which, run } from './proc.mjs';
 export { fetchJsonVersion, pypiLatest, githubLatest } from './registry-http.mjs';
 export { pythonBin, pipShowVersion, pipLatest } from './python-probe.mjs';
+const INT32_BYTES = 4;
 
 /**
  * Asking each package manager what version is installed, and what is newest.
@@ -24,6 +25,8 @@ export { pythonBin, pipShowVersion, pipLatest } from './python-probe.mjs';
  * really is one budget for one kind of operation.
  */
 export const PACKAGE_INSTALL_TIMEOUT_MS = 600000;
+/** Budget for one direct `npm view` version lookup. */
+export const NPM_VIEW_TIMEOUT_MS = 60000;
 
 /**
  * Budget for ONE `npm view` attempt.
@@ -64,7 +67,9 @@ export const NPM_LOOKUP_TOTAL_BUDGET_MS = 120000;
 const ATTEMPT_SHARE = 0.6;
 
 /** Attempts per lookup, and the delay before each retry (exponential, no jitter: fixed inputs must be reproducible in tests). */
-const NPM_RETRY_DELAYS_MS = [1000, 2000];
+const NPM_FIRST_RETRY_DELAY_MS = 1000;
+const NPM_SECOND_RETRY_DELAY_MS = 2000;
+const NPM_RETRY_DELAYS_MS = [NPM_FIRST_RETRY_DELAY_MS, NPM_SECOND_RETRY_DELAY_MS];
 
 /** The most any single attempt may be given. */
 export const NPM_LOOKUP_TIMEOUT_MS = Math.floor(NPM_LOOKUP_TOTAL_BUDGET_MS * ATTEMPT_SHARE);
@@ -251,7 +256,7 @@ export function npmLatestDetail(pkg, runNpmImpl = runNpm, sleepImpl = defaultSle
 
 /** Synchronous delay; injected in tests so they do not actually wait. */
 function defaultSleep(ms) {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(INT32_BYTES)), 0, 0, ms);
 }
 
 /** The official registry, asked explicitly rather than via whatever `~/.npmrc` points at. */
@@ -290,5 +295,3 @@ export function npmLatestOfficialDetail(pkg, runNpmImpl = runNpm, sleepImpl = de
     sleepImpl
   );
 }
-
-

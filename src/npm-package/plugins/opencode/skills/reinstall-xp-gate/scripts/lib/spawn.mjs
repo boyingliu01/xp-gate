@@ -6,8 +6,11 @@ import { isFile, stripNul } from './util.mjs';
 const DEFAULT_TIMEOUT_MS = 120000;
 const NPM_TIMEOUT_MS = 180000;
 const WIN_PROBE_TIMEOUT_MS = 15000;
-const MAX_BUFFER_BYTES = 32 * 1024 * 1024;
-const PROBE_MAX_BUFFER_BYTES = 8 * 1024 * 1024;
+const MEBIBYTE = 1024 * 1024;
+const MAX_BUFFER_MIB = 32;
+const PROBE_MAX_BUFFER_MIB = 8;
+const MAX_BUFFER_BYTES = MAX_BUFFER_MIB * MEBIBYTE;
+const PROBE_MAX_BUFFER_BYTES = PROBE_MAX_BUFFER_MIB * MEBIBYTE;
 const SHELL_CMD_NOT_FOUND_STATUS = 127; // POSIX sh: 127 = command not found
 
 import {

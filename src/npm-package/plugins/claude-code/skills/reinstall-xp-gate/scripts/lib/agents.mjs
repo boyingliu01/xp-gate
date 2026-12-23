@@ -36,6 +36,7 @@ const SKIP_RE = /(^|[\\/])(node_modules|\.git|\.pnpm|skills-marketplace|connecto
 
 /** Qoder's own Delphi agent files: `delphi-<seat>.md` in an `agents/` directory. */
 const DELPHI_AGENT_RE = /^delphi-.*\.md$/i;
+const MS_PER_DAY = 86400000;
 
 function safeReaddir(dir) {
   try {
@@ -101,7 +102,7 @@ function daysSinceWrite(dir) {
   } catch {
     /* 目录不可读按残留处理 */
   }
-  return mtime ? Math.max(0, Math.floor((Date.now() - mtime) / 86400000)) : Infinity;
+  return mtime ? Math.max(0, Math.floor((Date.now() - mtime) / MS_PER_DAY)) : Infinity;
 }
 
 /** Format an idle-day count for the report; Infinity is not a number a human can read. */
