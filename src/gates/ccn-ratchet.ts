@@ -76,6 +76,20 @@ export function readBaseline(root: string): Map<string, number> {
 }
 
 /**
+ * Whether `.ccn-baseline.json` is present. An empty entries map is a valid
+ * baseline under the block-threshold policy, so callers cannot infer absence
+ * from `readBaseline(root).size === 0`.
+ */
+export function hasBaselineFile(root: string): boolean {
+  try {
+    fs.readFileSync(path.join(root, '.ccn-baseline.json'), 'utf8');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Compute the baseline key for a function row, mirroring baselineKey() in
  * scripts/ccn-report.cjs: `file::name`, with `@line` for anonymous or duplicate
  * names so two rows cannot share one entry and regress against each other.
