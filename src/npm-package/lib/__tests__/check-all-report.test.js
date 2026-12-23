@@ -112,6 +112,17 @@ describe('REQ-CHECK-ALL-REPORT check --all inventory', () => {
     expect(reasons.coverage).toBe('requires excluded check tests');
   });
 
+  it('AC-CHECKALL-06: --exclude accepts G-* ids and drops dependent consumers with reasons', async () => {
+    replaceRegistry({ 5: stubGate(0), 3: stubGate(0) });
+    const { code, report } = await runJson('.', { exclude: ['G-TEST', 'G-CCN'] });
+    expect(code).toBe(0);
+    expect(report.checks).toEqual([]);
+    const reasons = Object.fromEntries(report.excluded.map((e) => [e.check, e.reason]));
+    expect(reasons.tests).toBe('excluded by --exclude');
+    expect(reasons.coverage).toBe('requires excluded check tests');
+    expect(reasons.complexity).toBe('excluded by --exclude');
+  });
+
   it('AC-CHECKALL-06: an unknown --exclude entry fails loudly with exit 1', async () => {
     replaceRegistry({ 2: stubGate(0) });
     vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
