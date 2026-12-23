@@ -1,0 +1,10 @@
+{
+  "hook": "pre-push",
+  "mode": "full",
+  "gate": "M",
+  "defect": "the mutation gate reports PASS when the pushed project is not a TypeScript project instead of an explained SKIP",
+  "issue": "#557",
+  "mustBlock": false,
+  "regressionCommit": "18d6ca56",
+  "regressionNote": "fix(gates): record skip reasons, register the gates that already run, clear the suite"
+}

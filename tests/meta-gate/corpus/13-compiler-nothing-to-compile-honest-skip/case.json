@@ -1,0 +1,10 @@
+{
+  "hook": "pre-commit",
+  "mode": "incremental",
+  "gate": "13",
+  "defect": "a project with no staged C/C++ source reports PASS instead of an explained compiler-strictness SKIP",
+  "issue": "#701",
+  "mustBlock": false,
+  "regressionCommit": "9f14b057",
+  "regressionNote": "fix(gate-13): an uncompilable new file counted as zero warnings, and \"nothing to compile\" was recorded as PASS"
+}

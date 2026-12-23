@@ -1,0 +1,10 @@
+{
+  "hook": "pre-commit",
+  "mode": "incremental",
+  "gate": "1",
+  "defect": "a staged shell script with shellcheck errors is reported clean by the code-quality gate",
+  "issue": "#823",
+  "mustBlock": true,
+  "regressionCommit": "7916b6f3",
+  "regressionNote": "feat(adapters): tier the shell verdict instead of blocking on everything"
+}

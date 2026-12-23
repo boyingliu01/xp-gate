@@ -88,7 +88,7 @@ being read; the count is the signal and it is printed on every run.
 ```
 tests/meta-gate/corpus/<NN-class-name>/
   fixture/     a self-contained tree carrying ONE defect
-  case.json    { hook, mode, gate, defect, issue, mustBlock, regressionCommit, regressionNote?, env? }
+  case.json    { hook, mode, gate, defect, issue, mustBlock, regressionCommit, regressionNote?, env?, onlyGate? }
   setup.sh     materialise `fixture/` as a throwaway git repo
 ```
 

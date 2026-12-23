@@ -10529,6 +10529,12 @@ specification:
             registry row 为准）；G-* 别名也出现在 getAliases/gate-list 的 aliases 列表中；
             check CLI 位置参数接受 G-* 并解析为对应 gate。
           test_type: unit
+        - id: AC-GATEMANIFEST-09
+          criteria: >
+            meta-gate 语料覆盖 Single Manifest 的每一个 gate（至少每个 G-* gate 1 个
+            defect fixture）；coverage 守卫按 manifest legacy.registryRows 的 number→gates
+            映射校验，缺失任一 gate 即失败。
+          test_type: unit
         - id: AC-GATEMANIFEST-04
           criteria: >
             meta-gate 完整性守卫：默认 config gate key/场景检查全部来自 manifest，

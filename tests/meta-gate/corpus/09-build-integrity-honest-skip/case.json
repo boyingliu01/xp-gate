@@ -1,0 +1,10 @@
+{
+  "hook": "pre-commit",
+  "mode": "incremental",
+  "gate": "9",
+  "defect": "the build-integrity gate reports PASS for a language with no build half instead of an explained SKIP",
+  "issue": "#928",
+  "mustBlock": false,
+  "regressionCommit": "519d85fb",
+  "regressionNote": "fix(gate-9,gate-t): two cases where \"unknown\" was reported as \"failing\" (#928)"
+}

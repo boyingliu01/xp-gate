@@ -1,0 +1,10 @@
+{
+  "hook": "pre-commit",
+  "mode": "incremental",
+  "gate": "10",
+  "defect": "a semgrep runtime error is recorded as a clean SAST pass instead of an explained SKIP",
+  "issue": "#852",
+  "mustBlock": false,
+  "regressionCommit": "4ca914ef",
+  "regressionNote": "fix(gate-7,gate-10): stop two gates from recording verdicts they never reached"
+}

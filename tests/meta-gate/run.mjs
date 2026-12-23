@@ -173,6 +173,9 @@ function loadCases() {
         // its own bypass flag -- the corpus would then certify a gate it had
         // switched off.
         env: parsed.env && typeof parsed.env.PATH === 'string' ? { PATH: parsed.env.PATH } : {},
+        // Gate-0 fixtures need the full hook on a protected branch: the
+        // XP_GATE_ONLY_GATE guard intentionally refuses narrowing there.
+        onlyGate: parsed.onlyGate !== false,
       };
     })
     .filter(Boolean)
@@ -189,7 +192,7 @@ function loadCases() {
  * @param {Record<string,string>} [extraEnv] case-declared environment
  * @returns {{status:string, detail:string, raw:string}|null}
  */
-function runGate(fixtureDir, gate, extraEnv = {}, hookName = 'pre-commit') {
+function runGate(fixtureDir, gate, extraEnv = {}, hookName = 'pre-commit', onlyGate = true) {
   // Run the REAL hook, not `xp-gate check`: the CLI and the hook are different
   // execution surfaces (that divergence is #715/#778), and the surface that
   // decides whether a commit lands is the hook. Measured 2026-11-29:
@@ -214,11 +217,11 @@ function runGate(fixtureDir, gate, extraEnv = {}, hookName = 'pre-commit') {
     if (hookName === 'pre-push') {
       // Pre-push selects one gate through XP_GATE_PREPUSH_GATE and reads the
       // pushed refs from stdin (an empty stdin stands gates down as a false clean).
-      env.XP_GATE_PREPUSH_GATE = gate;
+      if (onlyGate) env.XP_GATE_PREPUSH_GATE = gate;
       const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: fixtureDir, encoding: 'utf8' }).trim();
       const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: fixtureDir, encoding: 'utf8' }).trim() || 'main';
       spawnOpts.input = `refs/heads/${branch} ${head} refs/heads/${branch} ${'0'.repeat(40)}\n`;
-    } else {
+    } else if (onlyGate) {
       // Only the gate under test is selected for every fixture, so one gate's
       // unrelated failure cannot decide another fixture's outcome.
       env.XP_GATE_ONLY_GATE = gate;
@@ -261,18 +264,42 @@ function runGate(fixtureDir, gate, extraEnv = {}, hookName = 'pre-commit') {
 function parseGateRow(stdout, stderr, gate, hookName = 'pre-commit') {
   const all = `${stdout}\n${stderr}`;
   if (hookName === 'pre-push') {
-    // Pre-push gates print their own banner/status line instead of the
-    // pre-commit quality report: "❌ GATE MW: CODE WALKTHROUGH REQUIRED -
-    // PUSH BLOCKED", "⏭️ SKIPPED - Gate MP: ...", etc.
-    const line = all.split('\n').find((candidate) =>
-      new RegExp(`(?:^|\\s)GATE ${gate}:|SKIPPED\\s*-\\s*Gate ${gate}:`, 'i').test(candidate));
-    if (!line) return null;
-    const status = /BLOCKED|REQUIRED|STALE|FAILED|FAIL\b/i.test(line)
-      ? 'BLOCK'
-      : (/SKIP/i.test(line) ? 'SKIP' : 'PASS');
-    const paren = line.match(/\(([^)]*)\)/);
-    const detail = (paren ? paren[1] : line.trim()).replace(/^[^A-Za-z0-9]+/, '');
-    return { status, detail, raw: all };
+    // Pre-push gates print banners/status lines instead of the pre-commit
+    // quality report: "❌ GATE MW: CODE WALKTHROUGH REQUIRED - PUSH BLOCKED",
+    // "SKIP — Gate M.", "SKIP — module not found" under the GATE ML banner, etc.
+    const lines = all.split('\n');
+    const esc = String(gate).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const blockRe = new RegExp(`GATE ${esc}\\b[^\\n]*(?:BLOCKED|REQUIRED|STALE|FAILED|FAIL\\b)|Gate ${esc}\\b[^\\n]*(?:BLOCKED|REQUIRED)`, 'i');
+    const skipGateRe = new RegExp(`SKIP(?:PED)?\\s*[—-]?\\s*Gate ${esc}\\b|Gate ${esc}\\b[^\\n]*(?:SKIP|skipping|not verified|not_run)`, 'i');
+    const blockLine = lines.find((l) => blockRe.test(l));
+    if (blockLine) return { status: 'BLOCK', detail: blockLine.trim(), raw: all };
+    const skipLine = lines.find((l) => skipGateRe.test(l));
+    if (skipLine) return { status: 'SKIP', detail: skipLine.trim(), raw: all };
+    // Gate S (sprint-gate.sh) reports a JSON decision/reason line.
+    if (String(gate) === 'S') {
+      const decision = all.match(/"decision"\s*:\s*"(skip|pass|block|fail)"(?:[^}]*"reason"\s*:\s*"([^"]*)")?/i);
+      if (decision) {
+        const status = decision[1].toLowerCase() === 'skip' ? 'SKIP' : 'BLOCK';
+        return { status, detail: decision[2] || decision[0], raw: all };
+      }
+    }
+    // Section-based: from the GATE <gate> banner to the next banner.
+    const start = lines.findIndex((l) => new RegExp(`^\\s*GATE ${esc}\\b`).test(l));
+    if (start >= 0) {
+      let end = lines.length;
+      for (let i = start + 1; i < lines.length; i += 1) {
+        if (/^\s*GATE [A-Z0-9]+\b/.test(lines[i]) || /ALL CHECKS PASSED|NO BLOCKING FAILURES|Proceeding with push/.test(lines[i])) {
+          end = i;
+          break;
+        }
+      }
+      const section = lines.slice(start + 1, end);
+      const skipSect = section.find((l) => /SKIP|skipping|not verified|not_run/i.test(l));
+      if (skipSect) return { status: 'SKIP', detail: skipSect.trim(), raw: all };
+      const passSect = section.find((l) => /ALL CHECKS PASSED|\bPASS\b/.test(l));
+      if (passSect) return { status: 'PASS', detail: passSect.trim(), raw: all };
+    }
+    return null;
   }
   // The report prints one row per gate:
   //   "  Gate 6: Architecture + Boy Scout              FAIL"
@@ -281,16 +308,43 @@ function parseGateRow(stdout, stderr, gate, hookName = 'pre-commit') {
   const m = all.match(re);
   if (m) {
     // The gate body also prints an explicit reason line for skips; prefer it
-    // over the parenthesised summary because it names WHY. Some gates carry the
-    // reason only in their SKIPPED prose line ("⏭️  SKIPPED - Gate 11: ... (not a
-    // sprint project)") while the summary row stays "SKIP" with no parentheses.
+    // over the parenthesised summary because it names WHY.
     const reasonLine = all.match(new RegExp(`reason:\\s*([^\\n]+)`, 'i'));
     const skipProse = all.match(new RegExp(`SKIPPED\\s*-\\s*Gate ${gate}:[^\\n]*\\(([^)]*)\\)`, 'i'));
-    return {
-      status: m[1].toUpperCase(),
-      detail: (m[2] ?? '').trim() || (reasonLine ? reasonLine[1].trim() : (skipProse ? skipProse[1].trim() : '')),
-      raw: all,
-    };
+    const wanted = (m[2] ?? '').trim() || (reasonLine ? reasonLine[1].trim() : (skipProse ? skipProse[1].trim() : ''));
+    if (wanted) return { status: m[1].toUpperCase(), detail: wanted, raw: all };
+    // Some gates print the reason only inside their own output block, without
+    // a "Gate N:" prefix (gate 2 "SKIPPED - Duplicate code (jscpd analysed no
+    // files)", gate 10 "SKIPPED - SAST (semgrep runtime error)", gate 13
+    // "XP_G13_REASON: ..."). The summary row is "SKIP" with no parens.
+    const lines = all.split('\n');
+    const escPc = String(gate).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const startIdx = lines.findIndex((l) => new RegExp(`(?:→|Gate)\\s*Gate ${escPc}:|Gate ${escPc}:`).test(l));
+    let detail = '';
+    if (startIdx >= 0) {
+      const block = [];
+      for (let i = startIdx; i < lines.length; i += 1) {
+        if (i > startIdx && /→ Gate \d|Quality Report|📊/.test(lines[i])) break;
+        block.push(lines[i]);
+      }
+      const section = block.join('\n');
+      const xpReason = section.match(/XP_G\d+_REASON:\s*([^\n]+)/);
+      if (xpReason) detail = xpReason[1].trim();
+      if (!detail) {
+        const sk = section.match(/(?:⏭️|⚠️|❌)?\s*SKIPPED\s*[-—]\s*([^\n]+)/);
+        if (sk) detail = sk[1].trim();
+      }
+    }
+    return { status: m[1].toUpperCase(), detail, raw: all };
+  }
+  // Gate 0 has no summary row: its verdict is the banner/text block. On a
+  // protected branch the hook stops at Gate 0 with the ERROR text.
+  if (String(gate) === '0') {
+    if (/VERSION CONSISTENCY CHECK \(Gate 0\)/.test(all) && /\bERROR:/.test(all)) {
+      return { status: 'BLOCK', detail: 'production source on protected branch without VERSION/CHANGELOG', raw: all };
+    }
+    const g0pass = all.match(/PASSED - Gate 0:[^\n]*/);
+    if (g0pass) return { status: 'PASS', detail: g0pass[0].trim(), raw: all };
   }
   // No numeric report row: some prelude gates (12b/12c) only print a prose
   // status line, e.g. "❌ BLOCKED - Gate 12b: ... has no mirror". Read that
@@ -479,6 +533,9 @@ function verifyFixtures(ctx) {
     if (c.mode !== 'incremental' && c.mode !== 'full') {
       problems.push(`${name}: mode must be incremental or full (got ${JSON.stringify(c.mode)})`);
     }
+    if ('onlyGate' in c && typeof c.onlyGate !== 'boolean') {
+      problems.push(`${name}: onlyGate must be a boolean (got ${JSON.stringify(c.onlyGate)})`);
+    }
     const sha = c.regressionCommit;
     if (typeof sha !== 'string' || !/^[0-9a-f]{7,40}$/.test(sha)) {
       problems.push(`${name}: no regressionCommit -- nobody has shown this fixture can fail`);
@@ -548,7 +605,7 @@ function runCase(c) {
       caught: false, why: 'the fixture could not be materialised, so nothing was verified',
     };
   }
-  const row = runGate(fixtureDir, c.gate, resolveCaseEnv(c, fixtureDir), c.hook);
+  const row = runGate(fixtureDir, c.gate, resolveCaseEnv(c, fixtureDir), c.hook, c.onlyGate);
   const { caught, why } = judge(row, c.mustBlock);
   return {
     name: c.name, hook: c.hook, mode: c.mode, gate: c.gate, defect: c.defect, issue: c.issue,
