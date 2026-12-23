@@ -45,7 +45,11 @@ if ! gate_enabled 7; then
 fi
 
 if any_changed_files_match "\.tf$" "\.tfvars$" "Dockerfile" "\.kube/" "\.ya?ml$"; then
+# Propagate the sourced gate's return value: a blocked IaC scan returns 1, and
+# `source` alone would let execution continue to the unconditional return 0.
 source "$GATE_DIR/gate-7.sh"
+_g7_rc=$?
+[ "$_g7_rc" -eq 0 ] || return "$_g7_rc"
 else
   echo "⏭️  SKIPPED - No IaC files changed, skipping Gate 7."
   GATE_7_STATUS="SKIP"
