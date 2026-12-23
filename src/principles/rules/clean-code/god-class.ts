@@ -1,6 +1,8 @@
 import { Rule, Violation, Severity } from '../../types';
 import { getActiveConfig } from '../../config';
 
+const DEFAULT_GOD_CLASS_METHOD_THRESHOLD = 15;
+
 /** The config shape this rule reads. */
 interface GodClassSettings {
   threshold?: number;
@@ -17,13 +19,13 @@ function checkGodClass(file: string, adapter: unknown): Violation[] {
   return extractClasses(adapter)
     // The rule's own default, not 0: a missing threshold must not turn every class into
     // a violation (review MC-01, same shape as `deep-nesting`).
-    .flatMap((cls) => violationFor(cls, file, settings, settings.threshold ?? godClassRule.threshold ?? 15));
+    .flatMap((cls) => violationFor(cls, file, settings, settings.threshold ?? godClassRule.threshold ?? DEFAULT_GOD_CLASS_METHOD_THRESHOLD));
 }
 
 export const godClassRule: Rule = {
   id: 'clean-code.god-class',
   name: 'God Class Rule',
-  threshold: 15,
+  threshold: DEFAULT_GOD_CLASS_METHOD_THRESHOLD,
   severity: 'warning',
   check: checkGodClass,
 };

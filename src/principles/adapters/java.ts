@@ -565,6 +565,7 @@ export class JavaAdapter extends BaseAdapter implements Adapter {
   private toFunctionInfo(match: RegExpExecArray, maskedContent: string): JavaFunctionInfo {
     const code = javaParse.extractBracedBlock(maskedContent, match.index) ?? '';
     const line = javaParse.lineOf(maskedContent, match.index);
+    const [, , , paramList] = match;
     return {
       name: match[2],
       type: 'method',
@@ -572,7 +573,7 @@ export class JavaAdapter extends BaseAdapter implements Adapter {
       line,
       startLine: line,
       length: code ? code.split('\n').length : 0,
-      paramCount: javaParse.countParams(match[3] ?? ''),
+      paramCount: javaParse.countParams(paramList ?? ''),
       nestingDepth: javaParse.braceDepth(code),
       hasTryCatch: /catch\s*\(/.test(code),
       ioOperations: ioOperationsIn(code),
@@ -595,11 +596,12 @@ export class JavaAdapter extends BaseAdapter implements Adapter {
     const maskedContent = javaParse.maskCode(this.fileContent);
     while ((match = classRegex.exec(maskedContent)) !== null) {
       const code = javaParse.extractBracedBlock(maskedContent, match.index) ?? '';
+      const [, , , className] = match;
       // srp reads `cls.methodCount` directly, with no code re-scan fallback,
       // so an adapter omitting it makes SRP structurally dead on Java -- #507 S4.
       const methods = javaParse.countMembers(code);
       classMatches.push({
-        name: match[3],
+        name: className,
         type: 'class',
         modifiers: [match[1], match[2]].filter(m => m && m.trim()),
         line: javaParse.lineOf(maskedContent, match.index),

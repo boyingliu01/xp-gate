@@ -10,6 +10,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+const DEFAULT_FLUSH_INTERVAL_MS = 5000;
+
 export interface BatchExporterOptions {
   projectRoot: string;
   batch_size?: number;
@@ -173,7 +175,7 @@ export function createBatchExporter(options: BatchExporterOptions) {
     flushTimer: null,
     shutdownRequested: false,
     batchSize: options.batch_size ?? 10,
-    flushIntervalMs: options.flush_interval_ms ?? 5000,
+    flushIntervalMs: options.flush_interval_ms ?? DEFAULT_FLUSH_INTERVAL_MS,
     exportDir: createExportDir(options.projectRoot),
   };
 

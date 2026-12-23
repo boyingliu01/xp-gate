@@ -21,6 +21,8 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { contextualError } = require('./io-error');
+const BASH_PROBE_TIMEOUT_MS = 10000;
+const SYNTAX_CHECK_TIMEOUT_MS = 30000;
 
 /**
  * Ask a bash binary whether it is a Windows bash rather than WSL.
@@ -36,7 +38,7 @@ const { contextualError } = require('./io-error');
  */
 function isWindowsBash(bin) {
   let probe;
-  try { probe = spawnSync(bin, ['-c', 'uname -s'], { encoding: 'utf8', timeout: 10000 }); }
+  try { probe = spawnSync(bin, ['-c', 'uname -s'], { encoding: 'utf8', timeout: BASH_PROBE_TIMEOUT_MS }); }
   catch (err) { throw contextualError(`cannot probe bash ${bin}`, err); }
   if (probe.error || probe.status !== 0) return false;
   return /MINGW|MSYS|CYGWIN/i.test(String(probe.stdout || ''));
@@ -79,7 +81,7 @@ function findBash() {
       continue;
     }
     let probe;
-    try { probe = spawnSync(c, ['--version'], { encoding: 'utf8', timeout: 10000 }); }
+    try { probe = spawnSync(c, ['--version'], { encoding: 'utf8', timeout: BASH_PROBE_TIMEOUT_MS }); }
     catch (err) { throw contextualError(`cannot probe bash ${c}`, err); }
     if (probe.error || probe.status !== 0) continue;
     if (process.platform === 'win32' && !isWindowsBash(c)) continue;
@@ -131,7 +133,7 @@ function checkParseable(filePath, bashBin) {
   let res;
   try {
     res = spawnSync(bashBin, ['-n', toPosixPath(filePath)], {
-      encoding: 'utf8', timeout: 30000,
+      encoding: 'utf8', timeout: SYNTAX_CHECK_TIMEOUT_MS,
     });
   } catch (err) { return { checked: false, ok: true, detail: `bash -n could not run: ${err.message}` }; }
   if (res.error) return { checked: false, ok: true, detail: `bash -n could not run: ${res.error.message}` };

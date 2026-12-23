@@ -30,6 +30,11 @@ const path = require('path');
 const REPO = path.resolve(__dirname, '..');
 const FIXTURE = path.join(REPO, '.perf-measure', 'fixture-no-input');
 const TSX_CLI = path.join(REPO, 'node_modules', 'tsx', 'dist', 'cli.mjs');
+const BUSY_WAIT_MS = 300;
+const GATE_TIMEOUT_MS = 300000;
+const VERDICT_MAX_WIDTH = 70;
+const DEFAULT_ROUNDS = 5;
+const LABEL_ARG_INDEX = 3;
 
 const GATES = [
   { name: 'gate-9', entry: path.join(REPO, 'src', 'gates', 'gate-9.ts') },
@@ -53,7 +58,7 @@ function cpuLoad() {
   const snap = () => os.cpus().map(c => ({ idle: c.times.idle, total: Object.values(c.times).reduce((x, y) => x + y, 0) }));
   const a = snap();
   const t0 = Date.now();
-  while (Date.now() - t0 < 300) { /* busy wait for a usable delta */ }
+  while (Date.now() - t0 < BUSY_WAIT_MS) { /* busy wait for a usable delta */ }
   const b = snap();
   let idle = 0, total = 0;
   b.forEach((c, i) => {
@@ -70,7 +75,7 @@ function timeGate(gate) {
     r = spawnSync(
       process.execPath,
       [TSX_CLI, gate.entry, '--run', '--cwd', FIXTURE],
-      { encoding: 'utf-8', cwd: FIXTURE, timeout: 300000 }
+      { encoding: 'utf-8', cwd: FIXTURE, timeout: GATE_TIMEOUT_MS }
     );
   } catch (err) {
     throw new Error(`cannot launch gate ${gate.name}: ${err instanceof Error ? err.message : String(err)}`);
@@ -94,7 +99,7 @@ function recordSample(d, gate) {
   d.samples.push(Math.round(res.ms));
   d.loads.push(load);
   const m = res.out.match(/SKIPPED[^\n]*|WARN[^\n]*|PASSED[^\n]*|BLOCKED[^\n]*|Python:[^\n]*/);
-  d.verdicts.push({ rc: res.rc, verdict: (m ? m[0] : '?').trim().slice(0, 70) });
+  d.verdicts.push({ rc: res.rc, verdict: (m ? m[0] : '?').trim().slice(0, VERDICT_MAX_WIDTH) });
   if (res.spawnError) d.errors.push(`${gate.name}: ${res.spawnError} (out: ${res.out.slice(0, 200)})`);
 }
 
@@ -124,8 +129,8 @@ function printReport(report, label) {
 }
 
 function main() {
-  const rounds = +(process.argv[2] || 5);
-  const label = process.argv[3] || 'run';
+  const rounds = +(process.argv[2] || DEFAULT_ROUNDS);
+  const label = process.argv[LABEL_ARG_INDEX] || 'run';
 
   if (!fs.existsSync(TSX_CLI)) { console.error('tsx CLI missing at ' + TSX_CLI); process.exit(1); }
   makeFixture();

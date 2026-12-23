@@ -8,6 +8,10 @@
  * @covers AC-001-01, AC-001-02, AC-001-03, AC-001-04
  */
 
+const HEX_RADIX = 16;
+const SPAN_ID_END = 10;
+const TRACE_ID_END = 18;
+
 /**
  * Span kind枚举 — 对齐 OTel SpanKind
  */
@@ -152,12 +156,12 @@ export function createSpan(params: {
  * Generate a random span ID (8 hex chars)
  */
 function generateSpanId(): string {
-  return Math.random().toString(16).slice(2, 10);
+  return Math.random().toString(HEX_RADIX).slice(2, SPAN_ID_END);
 }
 
 /**
  * Generate a random trace ID (16 hex chars)
  */
 export function generateTraceId(): string {
-  return Math.random().toString(16).slice(2, 18);
+  return Math.random().toString(HEX_RADIX).slice(2, TRACE_ID_END);
 }

@@ -178,12 +178,22 @@ describe('ARCHITECTURE.md cannot contradict the code it describes', () => {
         offenders.push(`${ruleId}: source ${rel} missing -- documentation NOT verified`);
         continue;
       }
-      const m = src.match(/threshold:\s*(\d+)/);
+      const m = src.match(/threshold:\s*(\d+|[A-Z][A-Z0-9_]*)/);
       if (!m) {
         offenders.push(`${ruleId}: no \`threshold:\` field in ${rel} -- documentation NOT verified`);
         continue;
       }
-      const real = Number(m[1]);
+      let real;
+      if (/^\d+$/.test(m[1])) {
+        real = Number(m[1]);
+      } else {
+        const constant = src.match(new RegExp(`const\\s+${m[1]}\\s*=\\s*(\\d+)\\s*;`));
+        if (!constant) {
+          offenders.push(`${ruleId}: threshold constant ${m[1]} not found in ${rel} -- documentation NOT verified`);
+          continue;
+        }
+        real = Number(constant[1]);
+      }
 
       const row = docLines.find((l) => l.includes('`' + ruleId + '`'));
       if (!row) {

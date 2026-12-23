@@ -1,6 +1,8 @@
 import { Rule, Violation, Severity } from '../../types';
 import { getActiveConfig } from '../../config';
 
+const DEFAULT_MAX_NESTING_DEPTH = 4;
+
 /** One function as the adapter reports it. */
 interface FunctionFacts {
   name?: string;
@@ -32,7 +34,7 @@ function nestingViolation(
 export const deepNestingRule: Rule = {
   id: 'clean-code.deep-nesting',
   name: 'Deep Nesting Rule',
-  threshold: 4,
+  threshold: DEFAULT_MAX_NESTING_DEPTH,
   severity: 'warning',
   check: checkDeepNesting,
 };
@@ -51,7 +53,7 @@ function checkDeepNesting(file: string, adapter: unknown): Violation[] {
   // nested block would be reported and the gate would become noise. Falling back to the
   // declared threshold keeps the worst case "unchanged" instead of "everything violates"
   // (review MC-02).
-  const maxDepth = settings.threshold ?? deepNestingRule.threshold ?? 4;
+  const maxDepth = settings.threshold ?? deepNestingRule.threshold ?? DEFAULT_MAX_NESTING_DEPTH;
   const severity = (settings.severity as Severity) ?? 'warning';
   const functions = (adapter as TypedAdapter).extractFunctions?.() || [];
   return functions

@@ -1,6 +1,9 @@
 import { Rule, Violation } from '../../types';
 import { getActiveConfig } from '../../config';
 
+const DEFAULT_SRP_METHOD_THRESHOLD = 15;
+const MAX_IMPORT_CATEGORIES = 3;
+
 /** The shape the adapter hands us for one class. */
 interface RawClass {
   code?: string;
@@ -47,7 +50,7 @@ function methodViolation(
 function importViolation(
   facts: ClassFacts, file: string, severity: 'error' | 'warning' | 'info',
 ): Violation | null {
-  if (facts.importCategories <= 3) return null;
+  if (facts.importCategories <= MAX_IMPORT_CATEGORIES) return null;
   return {
     file,
     line: facts.line,
@@ -60,7 +63,7 @@ function importViolation(
 export const srpRule: Rule = {
   id: 'solid.srp',
   name: 'Single Responsibility Principle Rule',
-  threshold: 15,
+  threshold: DEFAULT_SRP_METHOD_THRESHOLD,
   severity: 'warning',
   check: checkSrp,
 };

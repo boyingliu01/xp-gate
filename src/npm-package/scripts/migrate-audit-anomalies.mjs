@@ -19,7 +19,8 @@ const configPath = join(repoRoot, '.xp-gate-config.json');
 const dryRun = process.argv.includes('--dry-run');
 
 // Read max_duration_ms from config (default 7200000)
-let maxDurationMs = 7200000;
+const DEFAULT_MAX_DURATION_MS = 7200000;
+let maxDurationMs = DEFAULT_MAX_DURATION_MS;
 if (existsSync(configPath)) {
   try {
     const config = JSON.parse(readFileSync(configPath, 'utf8'));

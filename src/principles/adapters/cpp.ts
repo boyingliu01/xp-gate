@@ -15,6 +15,7 @@ interface CppLexState {
 
 /** Quote characters in C and C++. Neither has a verbatim-string prefix. */
 const CPP_QUOTES = new Set(['"', "'"]);
+const DEFAULT_MAX_FALLBACK = 200;
 
 /**
  * Note that a string opens here and report how far the lexer consumed.
@@ -52,7 +53,8 @@ export class CppAdapter extends BaseAdapter implements Adapter {
     let match;
 
     while ((match = fnRegex.exec(this.fileContent)) !== null) {
-      const funcName = match[3] || 'unknown';
+      const [, , , rawFuncName] = match;
+      const funcName = rawFuncName || 'unknown';
       const fullName = match[2] ? match[2] + funcName : funcName;
 
       functionMatches.push(this.createCodeMatch(fullName.replace(/::$/, ''), 'function', match.index));
@@ -171,7 +173,7 @@ export class CppAdapter extends BaseAdapter implements Adapter {
     return 1;
   }
 
-  override extractCodeBlock(startPos: number, maxFallback: number = 200): string {
+  override extractCodeBlock(startPos: number, maxFallback: number = DEFAULT_MAX_FALLBACK): string {
     const state = { inBlock: false, braceCount: 0 };
     const lex: CppLexState = { inString: false, stringChar: '', inBlockComment: false };
     let endPos = startPos;

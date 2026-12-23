@@ -1,7 +1,8 @@
 /** CLI helpers + log rotation for the audit module (split to keep exports ≤10). */
 import { existsSync, statSync, renameSync, writeFileSync } from 'node:fs';
+import { MAX_PLAUSIBLE_DURATION_MS } from './gate-audit-constants.js';
+export { MAX_PLAUSIBLE_DURATION_MS } from './gate-audit-constants.js';
 
-const MAX_PLAUSIBLE_DURATION_MS = 6 * 60 * 60 * 1000;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_ARCHIVES = 3;
 
@@ -113,5 +114,3 @@ export function sanitizeDurationMs(
   }
   return { duration_ms: raw };
 }
-
-

@@ -6,6 +6,9 @@ const os = require('os');
 const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
 
 const CONFIG_DIR = path.join(HOME, '.config', 'xp-gate');
+const SEMVER_WITH_REVISION_PARTS = 4;
+const SEMVER_REVISION_INDEX = 3;
+const SEMVER_CORE_PARTS = 3;
 
 /**
  * The skill names this package ships.
@@ -166,7 +169,9 @@ function sameVersion(a, b) {
   // form; anything else is compared as-is so a real difference is never hidden.
   const norm = (v) => {
     const parts = String(v).split('.');
-    return parts.length === 4 && parts[3] === '0' ? parts.slice(0, 3).join('.') : String(v);
+    return parts.length === SEMVER_WITH_REVISION_PARTS && parts[SEMVER_REVISION_INDEX] === '0'
+      ? parts.slice(0, SEMVER_CORE_PARTS).join('.')
+      : String(v);
   };
   return norm(a) === norm(b);
 }
@@ -341,11 +346,11 @@ async function updateSingleSkill(name, verbose) {
   // into an unrecoverable loss.
   const { installSkill } = require('./install-skill.js');
   const result = await installSkill(name, { force: true, verbose });
-  
+
   if (result === 0) {
     console.log(`✓ ${name} updated`);
   }
-  
+
   return result;
 }
 

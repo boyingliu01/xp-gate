@@ -71,7 +71,10 @@ function rowsFromText(text) {
   const rows = [];
   for (const line of text.split(/\r?\n/)) {
     const m = line.match(/^\s*(\S+\.py):(\d+):\s*(.+)$/);
-    if (m) rows.push({ file: m[1], line: Number(m[2]), name: m[3], severity: 'error' });
+    if (m) {
+      const [, file, lineText, name] = m;
+      rows.push({ file, line: Number(lineText), name, severity: 'error' });
+    }
   }
   return rows;
 }

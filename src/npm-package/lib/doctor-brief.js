@@ -27,6 +27,7 @@ const { execFileSync } = require('node:child_process');
 /** The fact groups `--brief` promises. Tests pin this list; adding a group here
  *  without teaching the model to use it only adds output, so keep it deliberate. */
 const BRIEF_FACTS = ['hooks', 'language', 'adapters', 'coverage', 'gateState'];
+const PROBE_TIMEOUT_MS = 5000;
 
 /** Run a command, returning trimmed stdout or null. Never throws. */
 function tryExec(cmd, args, cwd) {
@@ -34,7 +35,7 @@ function tryExec(cmd, args, cwd) {
     const out = execFileSync(cmd, args, {
       cwd,
       encoding: 'utf8',
-      timeout: 5000,
+      timeout: PROBE_TIMEOUT_MS,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
     return out.trim();

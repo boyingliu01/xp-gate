@@ -34,6 +34,9 @@ const path = require('path');
 // the git-invocation count is measured here. A test that cannot observe the call
 // cannot pin it, and an unpinned call count drifts back to one-per-side unnoticed.
 const childProcess = require('child_process');
+const MEBIBYTE = 1024 * 1024;
+const MAX_GIT_OUTPUT_MIB = 64;
+const MAX_GIT_OUTPUT_BYTES = MAX_GIT_OUTPUT_MIB * MEBIBYTE;
 
 /**
  * The checkout root, derived from this file's location rather than from the
@@ -317,7 +320,7 @@ function listTrackedFiles(root, dir) {
     const out = childProcess.execFileSync('git', ['ls-files', '-z', '--', dir], {
       cwd: root,
       encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
+      maxBuffer: MAX_GIT_OUTPUT_BYTES,
     });
     tracked = underDir(parseLsFiles(out), dir);
   } catch {
@@ -365,7 +368,7 @@ function readBothSides(root, canonical, mirror) {
     const out = childProcess.execFileSync('git', ['ls-files', '-z', '--', canonical, mirror], {
       cwd: root,
       encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
+      maxBuffer: MAX_GIT_OUTPUT_BYTES,
     });
     repoPaths = parseLsFiles(out);
   } catch {

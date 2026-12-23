@@ -35,8 +35,10 @@ let execWithTimeout = null;
 // Host-owned constants. They live in doctor.js next to the code that also uses
 // them; copying their values here would be a second source of truth that drifts
 // silently the day one side changes.
-let MIN_NODE_MAJOR_VALUE = 18;
-let NPM_PROBE_TIMEOUT_MS_VALUE = 8000;
+const FALLBACK_MIN_NODE_MAJOR = 18;
+const FALLBACK_NPM_PROBE_TIMEOUT_MS = 8000;
+let MIN_NODE_MAJOR_VALUE = FALLBACK_MIN_NODE_MAJOR;
+let NPM_PROBE_TIMEOUT_MS_VALUE = FALLBACK_NPM_PROBE_TIMEOUT_MS;
 
 /**
  * Wire the host module's shared pieces. Called once by doctor.js at load time.

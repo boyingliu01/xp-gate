@@ -11,6 +11,7 @@ import type {
 } from './types';
 
 const GOMUTANTS_REPORT_PATH = '.gomutants-report.json';
+const PROBE_TIMEOUT_MS = 5000;
 
 /**
  * gomutants mutation runner for Go files.
@@ -28,7 +29,7 @@ export class GoMutantRunner implements MutationRunner {
     try {
       const result = spawnSync('gomutants', ['--version'], {
         stdio: 'pipe',
-        timeout: 5000,
+        timeout: PROBE_TIMEOUT_MS,
       });
       return result.status !== null && result.status === 0;
     } catch {

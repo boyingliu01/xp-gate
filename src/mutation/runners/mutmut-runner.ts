@@ -12,6 +12,8 @@ import { runMutationCommand } from './spawn-with-capture';
 
 type Platform = NodeJS.Platform;
 type MutmutRoute = 'native' | 'wsl' | 'unavailable' | 'unresolved';
+const PROBE_TIMEOUT_MS = 5000;
+const WSL_PROBE_TIMEOUT_MS = 10000;
 
 /**
  * mutmut mutation runner for Python files.
@@ -176,7 +178,7 @@ export class MutmutRunner implements MutationRunner {
   async isAvailable(): Promise<boolean> {
     if (this.platform !== 'win32') {
       try {
-        execSync('mutmut --version', { stdio: 'pipe', timeout: 5000 });
+        execSync('mutmut --version', { stdio: 'pipe', timeout: PROBE_TIMEOUT_MS });
         this.route = 'native';
         return true;
       } catch {
@@ -192,7 +194,7 @@ export class MutmutRunner implements MutationRunner {
     // gate blocked on a structurally unachievable check. The route is decided
     // by the WSL probe alone so an unavailable WSL yields a clean SKIP.
     try {
-      execSync('wsl mutmut --version', { stdio: 'pipe', timeout: 10000 });
+      execSync('wsl mutmut --version', { stdio: 'pipe', timeout: WSL_PROBE_TIMEOUT_MS });
       this.route = 'wsl';
       return true;
     } catch {

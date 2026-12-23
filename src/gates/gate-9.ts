@@ -21,6 +21,9 @@ import { runGateCli } from './gate-scope';
 // two messages that tell the user which command to re-run by hand; three copies of a
 // string that decides what gets scanned is a drift waiting to happen.
 export const SEMGREP_RULESET = 'p/security-audit';
+const SEMGREP_STDERR_TAIL_LINES = 10;
+const ANALYZER_ERROR_LINES = 2;
+const ANALYZER_ERROR_MAX_WIDTH = 400;
 
 /**
  * Fixed flags every Gate 9 semgrep run carries (#640).
@@ -161,7 +164,7 @@ function pushStderrDiagnostics(messages: string[], stderr: string): void {
     return;
   }
   messages.push('     ── what semgrep reported ──');
-  messages.push(...stderr.split('\n').slice(-10).map(l => `     ${l}`));
+  messages.push(...stderr.split('\n').slice(-SEMGREP_STDERR_TAIL_LINES).map(l => `     ${l}`));
 }
 
 function countBySeverity(results: SemgrepFinding[]): { blocking: number; warnings: number } {
@@ -707,7 +710,7 @@ function runPowerShellSAST(
 
 /** WARN when the analyzer itself failed: a broken tool must not read as a clean repo. */
 function warnAnalyzerFailed(startMs: number, messages: string[], stderr = ''): GateOutput {
-  const detail = stderr.trim().split('\n').slice(0, 2).join(' | ').slice(0, 400);
+  const detail = stderr.trim().split('\n').slice(0, ANALYZER_ERROR_LINES).join(' | ').slice(0, ANALYZER_ERROR_MAX_WIDTH);
   messages.push(`     ⚠️  PSScriptAnalyzer security check failed, skipping${detail ? `: ${detail}` : ''}`);
   recordAudit('gate-9', 'sast-security', 'WARN', 0, startMs);
   return { status: 'WARN', messages, exitCode: 0 };

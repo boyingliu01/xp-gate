@@ -35,13 +35,14 @@ export class PythonAdapter extends BaseAdapter implements Adapter {
     while ((match = fnRegex.exec(this.fileContent)) !== null) {
       const code = this.getCodeBlock(match.index);
       const line = this.getLineNumber(match.index);
+      const [, , , paramList] = match;
       functionMatches.push({
         name: match[2],
         type: match[1] ? 'async_function' : 'function',
         line,
         startLine: line,
         length: code.split('\n').length,
-        params: match[3] ? match[3].split(',').filter(p => p.trim()).length : 0,
+        params: paramList ? paramList.split(',').filter(p => p.trim()).length : 0,
         code
       });
     }
@@ -97,7 +98,7 @@ export class PythonAdapter extends BaseAdapter implements Adapter {
   private getCodeBlock(startPos: number): string {
     const lines = this.fileContent.split('\n');
     const startLine = this.getLineNumber(startPos) - 1;
-    
+
     const codeLines = [];
     let indentLevel = -1;
 

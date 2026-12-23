@@ -63,12 +63,18 @@ export type GateStatus = 'PASS' | 'SKIP' | 'NOT_CHECKED' | 'WARN' | 'BLOCK'
  * number for the same status; `verdict-contract.json` holds the cases both sides
  * are tested against.
  */
+const RANK_PASS = 1;
+const RANK_SKIP = 2;
+const RANK_NOT_CHECKED = 3;
+const RANK_WARN = 4;
+const RANK_BLOCK = 5;
+
 const RANKS: Record<GateStatus, number> = {
-  PASS: 1,
-  SKIP: 2,
-  NOT_CHECKED: 3,
-  WARN: 4,
-  BLOCK: 5,
+  PASS: RANK_PASS,
+  SKIP: RANK_SKIP,
+  NOT_CHECKED: RANK_NOT_CHECKED,
+  WARN: RANK_WARN,
+  BLOCK: RANK_BLOCK,
 }
 
 /**

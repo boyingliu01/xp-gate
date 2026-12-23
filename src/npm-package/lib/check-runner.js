@@ -34,6 +34,7 @@
  */
 const fs = require('node:fs');
 const { GATE_NOT_RUN } = require('./gate-runner.js');
+const { GATE_WARN_EXIT } = require('./gate-exit-codes.js');
 
 function synthesizeFindingFile(check) {
   return `.xp-gate/result/${check}`;
@@ -114,15 +115,15 @@ async function runGateAsCheck(input) {
   if (code === 0) {
     return mkResult(check, mode, 'clean', duration, decorate('gate passed'));
   }
-  if (code === 3 || code === 1) {
+  if (code === GATE_WARN_EXIT || code === 1) {
     const exported = readExportedFindings(input.findingsFile);
     if (exported) {
       const errors = exported.filter((f) => f.severity === 'error').length;
       const warnings = exported.filter((f) => f.severity === 'warning').length;
-      return mkResult(check, mode, 'findings', duration, decorate(code === 3 ? 'gate reported warnings (exit 3)' : 'gate reported failure (exit 1)'), { errors, warnings, findings: exported });
+      return mkResult(check, mode, 'findings', duration, decorate(code === GATE_WARN_EXIT ? `gate reported warnings (exit ${GATE_WARN_EXIT})` : 'gate reported failure (exit 1)'), { errors, warnings, findings: exported });
     }
-    if (code === 3) {
-      return mkResult(check, mode, 'findings', duration, decorate('gate reported warnings (exit 3)'), { warnings: 1, findings: [{ file: synthesizeFindingFile(check), severity: 'warning', message: 'gate reported WARN (exit 3)' }] });
+    if (code === GATE_WARN_EXIT) {
+      return mkResult(check, mode, 'findings', duration, decorate(`gate reported warnings (exit ${GATE_WARN_EXIT})`), { warnings: 1, findings: [{ file: synthesizeFindingFile(check), severity: 'warning', message: `gate reported WARN (exit ${GATE_WARN_EXIT})` }] });
     }
     return mkResult(check, mode, 'findings', duration, decorate('gate reported failure (exit 1)'), { errors: 1, findings: [{ file: synthesizeFindingFile(check), severity: 'error', message: 'gate reported failure (exit 1)' }] });
   }

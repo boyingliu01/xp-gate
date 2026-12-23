@@ -12,6 +12,7 @@ import { readGateScope, runGateCli, type GateScope } from './gate-scope';
 import { readBaseline, parseRatchetRows, gradeRatchet } from './ccn-ratchet';
 
 const CCN_THRESHOLD = 5;
+const GETCONF_TIMEOUT_MS = 5000;
 
 /** SKIP for a documentation-only project: there is no code to measure. */
 function skipDocumentationProject(startMs: number, messages: string[]): GateOutput {
@@ -285,7 +286,7 @@ const CMD_EXE_ARG_MAX = 8191;
 /** Read ARG_MAX from getconf, or null when unavailable (pure-ish probe). */
 function getconfArgMax(): number | null {
   try {
-    const out = spawnSync('getconf', ['ARG_MAX'], { encoding: 'utf8', timeout: 5000 });
+    const out = spawnSync('getconf', ['ARG_MAX'], { encoding: 'utf8', timeout: GETCONF_TIMEOUT_MS });
     const value = Number.parseInt(String(out.stdout ?? '').trim(), 10);
     return Number.isFinite(value) && value > 0 ? value : null;
   } catch {

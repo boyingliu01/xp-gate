@@ -5,6 +5,7 @@ import { join, relative, extname } from 'path';
 import { collectUiMatches, parseRenamedFile } from './ui-detector';
 
 const RESULT_FILE = '.ui-gate-result.json';
+const MAX_FALLBACK_WALK_DEPTH = 3;
 
 export interface UiReviewResult {
   commit: string;
@@ -57,7 +58,7 @@ export function getFallbackFileList(): string[] {
       } catch { /* skip inaccessible entries */ }
     }
     function walk(dir: string, depth: number) {
-      if (depth > 3) return;
+      if (depth > MAX_FALLBACK_WALK_DEPTH) return;
       try {
         for (const entry of readdirSync(dir)) handleEntry(entry, dir, depth);
       } catch { /* skip inaccessible directories */ }
