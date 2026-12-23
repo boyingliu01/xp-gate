@@ -10584,6 +10584,11 @@ specification:
             0/3/1/4/2/NOT_RUN 映射正确且未知值返回 ERROR；verdictFromStatusFile 将
             NOT_CHECKED 映射为 4（非 SKIP）；bucketFor 覆盖全部状态退出码。
           test_type: unit
+        - id: AC-GATEVOCAB-04
+          criteria: >
+            单门禁入口退出码一致：check <gate> / gate-N / 命名门禁命令对 GATE_NOT_RUN
+            （SKIP 哨兵）均返回非零（2），绝不像 ran clean 一样返回 0。
+          test_type: unit
         - id: AC-GATEVOCAB-03
           criteria: >
             check-catalog 的 RESULT_STATUSES 由词表派生（clean/findings/

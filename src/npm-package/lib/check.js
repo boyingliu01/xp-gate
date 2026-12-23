@@ -374,15 +374,19 @@ function parseCheckArgs(args) {
 }
 
 /**
- * Coerce a runGate() verdict into a valid process exit code (#657). The only
- * non-numeric verdict is GATE_NOT_RUN (a string sentinel meaning "did not run");
- * it must become 0, because a gate that honestly reported nothing to analyse is
- * not a failure — and passing the string to process.exit() crashes Node.
+ * Coerce a runGate() verdict into a valid process exit code (#657).
+ *
+ * The only non-numeric verdict is GATE_NOT_RUN (the SKIP string sentinel).
+ * Passing it to process.exit() crashes Node, so it is mapped to a number.
+ * #618 fixed the numbered gate commands to exit 2 for "did not run" (never the
+ * same exit status as "ran clean"); `check <gate>` and `--gates` must agree
+ * (design §3.4 / §4.2 one exit-code mapping).
  * @param {number|string} verdict
  * @returns {number}
  */
 function normalizeGateExit(verdict) {
-  return typeof verdict === 'number' ? verdict : 0;
+  if (typeof verdict === 'number') return verdict;
+  return verdict === GATE_NOT_RUN ? GATE_ERROR_EXIT_CODE : 0;
 }
 
 /** Print the `xp-gate check` usage block. */
