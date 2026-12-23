@@ -10866,18 +10866,21 @@ specification:
 
     - id: REQ-CHECK-HOOK-SCENARIO
       description: >
-        pre-commit 钩子提供显式场景开关 XP_GATE_SCENARIO_HOOK=1：经共享总控
-        （xp-gate check --scenario pre-commit）按配置场景表执行；未设置时仍走
-        legacy XP_GATE_ORDER 链（默认 OFF，直到场景路径通过完整钩子回归）。
-        开关打开但总控 CLI 不可用 → fail-closed 报错退出。
+        pre-commit 与 pre-push 钩子提供显式场景开关 XP_GATE_SCENARIO_HOOK=1：
+        经共享总控（xp-gate check --scenario pre-commit|pre-push）按配置场景表
+        执行；CLI 依次从 XP_GATE_CLI、源码 checkout、已安装 xp-gate 解析。
+        未设置时仍走 legacy 链（默认 OFF，直到场景路径通过完整钩子回归）。
+        开关打开但总控 CLI 不可用 → fail-closed 报错退出；pre-push 的单门禁
+        选择模式（XP_GATE_PREPUSH_GATE）不进入场景分支以避免递归。
       priority: high
       acceptance_criteria:
         - id: AC-CHECKHOOKSCENARIO-01
           criteria: >
-            pre-commit 钩子包含 XP_GATE_SCENARIO_HOOK 分支，调用
-            `node <root>/src/npm-package/bin/xp-gate.js check --scenario pre-commit`
-            且 CLI 缺失时非 0 退出；默认分支仍调用 _xp_gate_run_chain；
-            钩子 bash -n 语法合法。
+            pre-commit 与 pre-push 钩子均包含 XP_GATE_SCENARIO_HOOK 分支，
+            支持 XP_GATE_CLI / 源码 checkout / 已安装 xp-gate 解析并调用
+            `check --scenario pre-commit|pre-push`，CLI 缺失时非 0 退出；
+            pre-commit 默认分支仍调用 _xp_gate_run_chain；pre-push 单门禁选择
+            模式不递归；钩子 bash -n 语法合法。
           test_type: integration
 
     - id: REQ-CHECK-TSC-SINGLE-SPAWN

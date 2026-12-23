@@ -1,0 +1,25 @@
+#!/usr/bin/env bats
+# @test REQ-CHECK-HOOK-SCENARIO
+# @intent The pre-push hook can route a push through the configured scenario via
+#         the shared orchestrator. Default stays on the legacy body path until
+#         the scenario path completes full hook regression; XP_GATE_PREPUSH_GATE
+#         single-gate invocations must not recurse into the scenario runner.
+# @covers AC-CHECKHOOKSCENARIO-01
+setup() {
+  HOOK="$BATS_TEST_DIRNAME/../pre-push"
+}
+
+@test "AC-CHECKHOOKSCENARIO-01: pre-push has an opt-in scenario switch that fails closed when CLI is missing" {
+  run grep -n 'XP_GATE_SCENARIO_HOOK' "$HOOK"
+  [ "$status" -eq 0 ]
+  run grep -n 'check --scenario pre-push' "$HOOK"
+  [ "$status" -eq 0 ]
+  run grep -n 'XP_GATE_CLI' "$HOOK"
+  [ "$status" -eq 0 ]
+  run grep -n 'command -v xp-gate' "$HOOK"
+  [ "$status" -eq 0 ]
+  run grep -n 'XP_GATE_PREPUSH_GATE' "$HOOK"
+  [ "$status" -eq 0 ]
+  run bash -n "$HOOK"
+  [ "$status" -eq 0 ]
+}

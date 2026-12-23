@@ -15,6 +15,10 @@ setup() {
   [ "$status" -eq 0 ]
   run grep -n 'check --scenario pre-commit' "$HOOK"
   [ "$status" -eq 0 ]
+  run grep -n 'XP_GATE_CLI' "$HOOK"
+  [ "$status" -eq 0 ]
+  run grep -n 'command -v xp-gate' "$HOOK"
+  [ "$status" -eq 0 ]
   run bash -n "$HOOK"
   [ "$status" -eq 0 ]
   # Default path still calls the legacy chain (no silent switch).

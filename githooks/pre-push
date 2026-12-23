@@ -680,6 +680,48 @@ _pp_gate_selected S && GATE_S_STATUS="PASS"
 PROJECT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || PROJECT_ROOT=""
 PROJECT_ROOT=$(printf '%s' "$PROJECT_ROOT" | tr -d '
 '); [ -n "$PROJECT_ROOT" ] || PROJECT_ROOT="."
+
+# ── Scenario mode (three-layer model) ───────────────────────────────────────
+# Opt-in route to the same orchestrator as pre-commit. A single-gate selector
+# invocation (XP_GATE_PREPUSH_GATE set by the scenario runner) must stay on the
+# legacy body path or the hook would recurse into the scenario runner.
+if [ "${XP_GATE_SCENARIO_HOOK:-0}" = "1" ] && [ -z "${XP_GATE_PREPUSH_GATE:-}" ]; then
+  _pp_orchestrator_cmd=()
+  _pp_resolve_orchestrator_cli() {
+    _pp_orchestrator_cmd=()
+    if [ -n "${XP_GATE_CLI:-}" ]; then
+      if [ -f "$XP_GATE_CLI" ]; then
+        command -v node >/dev/null 2>&1 || return 1
+        _pp_orchestrator_cmd=(node "$XP_GATE_CLI")
+        return 0
+      fi
+      if [ -x "$XP_GATE_CLI" ]; then
+        _pp_orchestrator_cmd=("$XP_GATE_CLI")
+        return 0
+      fi
+      return 1
+    fi
+    local _local_cli="$PROJECT_ROOT/src/npm-package/bin/xp-gate.js"
+    if [ -f "$_local_cli" ] && command -v node >/dev/null 2>&1; then
+      _pp_orchestrator_cmd=(node "$_local_cli")
+      return 0
+    fi
+    if command -v xp-gate >/dev/null 2>&1; then
+      _pp_orchestrator_cmd=(xp-gate)
+      return 0
+    fi
+    return 1
+  }
+  if ! _pp_resolve_orchestrator_cli; then
+    echo "❌ BLOCKED - XP_GATE_SCENARIO_HOOK=1 but no orchestrator CLI is available (set XP_GATE_CLI, install xp-gate, or run from a source checkout)." >&2
+    exit 1
+  fi
+  if ! "${_pp_orchestrator_cmd[@]}" check --scenario pre-push "$PROJECT_ROOT"; then
+    exit 1
+  fi
+  exit 0
+fi
+
 SPRINT_GATE_SCRIPT=""
 
 # Same chain as pre-commit's Gate 11 (#476). The two tiers here both point at

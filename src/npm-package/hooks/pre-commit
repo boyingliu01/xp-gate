@@ -1382,19 +1382,45 @@ _xp_gate_load_entries "$XP_GATE_CHAIN_DIR/gate-entries" || exit 1
 # (`xp-gate check --scenario pre-commit`). Default is OFF (legacy chain) until
 # the scenario path is verified against the full hook regression suite; the
 # switch is the same command a caller can run by hand.
+# Resolve the CLI: explicit XP_GATE_CLI, then a source checkout, then installed.
+_wp_orchestrator_cmd=()
+_wp_resolve_orchestrator_cli() {
+  _wp_orchestrator_cmd=()
+  if [ -n "${XP_GATE_CLI:-}" ]; then
+    if [ -f "$XP_GATE_CLI" ]; then
+      command -v node >/dev/null 2>&1 || return 1
+      _wp_orchestrator_cmd=(node "$XP_GATE_CLI")
+      return 0
+    fi
+    if [ -x "$XP_GATE_CLI" ]; then
+      _wp_orchestrator_cmd=("$XP_GATE_CLI")
+      return 0
+    fi
+    return 1
+  fi
+  local _local_cli="${PROJECT_ROOT:-$(pwd)}/src/npm-package/bin/xp-gate.js"
+  if [ -f "$_local_cli" ] && command -v node >/dev/null 2>&1; then
+    _wp_orchestrator_cmd=(node "$_local_cli")
+    return 0
+  fi
+  if command -v xp-gate >/dev/null 2>&1; then
+    _wp_orchestrator_cmd=(xp-gate)
+    return 0
+  fi
+  return 1
+}
 _wp_run_scenario=0
 if [ "${XP_GATE_SCENARIO_HOOK:-0}" = "1" ]; then
-  _wp_cli="${PROJECT_ROOT:-$(pwd)}/src/npm-package/bin/xp-gate.js"
-  if [ -f "$_wp_cli" ] && command -v node >/dev/null 2>&1; then
+  if _wp_resolve_orchestrator_cli; then
     _wp_run_scenario=1
   else
-    echo "❌ BLOCKED - XP_GATE_SCENARIO_HOOK=1 but the orchestrator CLI is unavailable ($_wp_cli)." >&2
+    echo "❌ BLOCKED - XP_GATE_SCENARIO_HOOK=1 but no orchestrator CLI is available (set XP_GATE_CLI, install xp-gate, or run from a source checkout)." >&2
     exit 1
   fi
 fi
 
 if [ "$_wp_run_scenario" = "1" ]; then
-  if ! node "$_wp_cli" check --scenario pre-commit "$PROJECT_ROOT"; then
+  if ! "${_wp_orchestrator_cmd[@]}" check --scenario pre-commit "$PROJECT_ROOT"; then
     exit 1
   fi
 else
