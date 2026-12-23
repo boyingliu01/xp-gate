@@ -135,10 +135,10 @@
     "probe-discipline": { "modes": ["incremental", "full"] },
     "secret-scanning": { "modes": ["incremental", "full"] },
     "eslint": { "modes": ["incremental", "full"] },
-    "tsc": { "modes": ["incremental", "full"] },
+    "tsc": { "modes": ["full"] },
     "tests": { "modes": ["incremental", "full"] },
     "coverage": {
-      "modes": ["incremental", "full"],
+      "modes": ["full"],
       "consumes": [
         { "check": "tests", "mode": "same", "options": { "coverage": true } }
       ]
@@ -151,18 +151,18 @@
     "sast": { "modes": ["incremental", "full"] },
     "iac-security": { "modes": ["incremental", "full"] },
     "build-integrity": {
-      "modes": ["incremental", "full"],
+      "modes": ["full"],
       "consumes": [{ "check": "tsc", "mode": "same" }]
     },
     "compiler-strictness": {
-      "modes": ["incremental", "full"],
+      "modes": ["full"],
       "consumes": [{ "check": "tsc", "mode": "same" }]
     },
-    "code-walkthrough": { "modes": ["incremental", "full"] },
-    "mock-layering": { "modes": ["incremental", "full"] },
-    "ui-sprint": { "modes": ["incremental", "full"] },
-    "prepush-sprint": { "modes": ["incremental", "full"] },
-    "mirror-parity-hook": { "modes": ["incremental", "full"] }
+    "code-walkthrough": { "modes": ["full"] },
+    "mock-layering": { "modes": ["full"] },
+    "ui-sprint": { "modes": ["full"] },
+    "prepush-sprint": { "modes": ["full"] },
+    "mirror-parity-hook": { "modes": ["full"] }
   },
   "scenarios": {
     "pre-commit": [

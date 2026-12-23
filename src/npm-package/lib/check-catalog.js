@@ -3,10 +3,11 @@
 /**
  * Check catalogue and check-result contract for the three-layer gate model.
  *
- * A check is a tool-level unit that declares and implements BOTH modes:
- * `incremental` (change-set driven, fast feedback) and `full` (whole tree,
- * complete). The catalogue is the single source for which checks exist, which
- * modes each implements and which other checks it consumes.
+ * A check is a tool-level unit that declares and implements its supported
+ * modes: `incremental` (change-set driven, fast feedback) when safe, and
+ * `full` (whole tree, complete, required for `check --all`). The catalogue is
+ * the single source for which checks exist, which modes each implements and
+ * which other checks it consumes.
  *
  * @test REQ-CHECK-CATALOG
  * @intent The gate model must not let "check mode missing" become "silently
@@ -131,9 +132,7 @@ function validateCatalogEntry(id, meta, catalog) {
   }
   if (!Array.isArray(meta.modes)) fail(`check "${id}": modes must be an array`);
   for (const mode of meta.modes) if (!CHECK_MODES.includes(mode)) fail(`check "${id}": unknown mode "${mode}"`);
-  for (const required of CHECK_MODES) {
-    if (!meta.modes.includes(required)) fail(`check "${id}": must implement both incremental and full (missing "${required}")`);
-  }
+  if (!meta.modes.includes('full')) fail(`check "${id}": must implement full`);
   if ('description' in meta && typeof meta.description !== 'string') fail(`check "${id}": description must be a string`);
   if ('consumes' in meta) validateConsumes(meta.consumes, id, catalog);
 }

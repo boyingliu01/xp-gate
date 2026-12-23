@@ -249,12 +249,12 @@ describe('REQ-CHECK-GATE-MODEL configuration layer', () => {
     expect(() => validateCheckConfig(reuse, { knownChecks: KNOWN })).not.toThrow();
   });
 
-  it('AC-CHECKMODEL-CONFIG-04: built-in defaults validate and every check declares both modes', () => {
+  it('AC-CHECKMODEL-CONFIG-04: built-in defaults validate and every check declares a mode set with full', () => {
     expect(() => validateCheckConfig(DEFAULT_CHECK_CONFIG, { knownChecks: DEFAULT_CHECK_MODES })).not.toThrow();
 
     for (const [id, modes] of Object.entries(DEFAULT_CHECK_MODES)) {
       expect(Array.isArray(modes), id).toBe(true);
-      expect(modes).toContain('incremental');
+      expect(modes.length, id).toBeGreaterThan(0);
       expect(modes).toContain('full');
     }
 

@@ -85,6 +85,7 @@ function validateModes(modes, id) {
     if (seen.has(mode)) fail(`check "${id}": duplicate mode "${mode}"`);
     seen.add(mode);
   }
+  if (!modes.includes('full')) fail(`check "${id}": must declare full mode`);
 }
 
 function validateConsume(id, dependency, checks) {

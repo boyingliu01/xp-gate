@@ -10452,7 +10452,7 @@ specification:
           test_type: unit
         - id: AC-CHECKMODEL-CONFIG-04
           criteria: >
-            内置默认配置与默认检查模式表校验通过；每个 check 同时实现 incremental 与
+            内置默认配置与默认检查模式表校验通过；每个 check 声明非空模式且包含
             full；默认 pre-commit 包含 version-consistency/sprint-flow/file-hygiene/
             mirror-parity/probe-discipline/secret-scanning/eslint/duplicate-code/
             complexity/principles/architecture/sast/iac-security/tests（均 incremental，
@@ -10495,7 +10495,8 @@ specification:
     - id: REQ-CHECK-CATALOG
       description: >
         检查目录与结果契约（检查 / 门禁设置 / 总控三层模型的 S2）：每个已注册
-        检查必须同时声明并实现 incremental 与 full；`consumes` 声明检查间共享
+        检查必须声明非空模式集合并包含 full（无法安全增量的检查仅声明 full）；
+        `consumes` 声明检查间共享
         工具结果的依赖（按 (check,mode) 展开，支持 same、options；环检测与
         options 冲突在加载期报错）；检查结果对象必须自洽（errors/warnings 与
         findings 计数一致，clean 不能带 findings，tool_missing/error 绝不当
@@ -10504,14 +10505,14 @@ specification:
       acceptance_criteria:
         - id: AC-CHECKCATALOG-01
           criteria: >
-            默认检查目录覆盖默认配置两个场景全部检查；每个检查声明 incremental 与
-            full 两模式；catalogue 自校验通过；build-integrity/compiler-strictness
+            默认检查目录覆盖默认配置两个场景全部检查（含 consumes 依赖）；每个检查
+            声明非空模式且包含 full；catalogue 自校验通过；build-integrity/compiler-strictness
             声明 consumes tsc（same），coverage 声明 consumes tests（same, options
             coverage:true）；默认配置用该目录校验通过。
           test_type: unit
         - id: AC-CHECKCATALOG-02
           criteria: >
-            缺少任一模式的检查、未知 mode、catalogue 条目未知字段、consumes 未知
+            缺少 full 模式的检查、未知 mode、catalogue 条目未知字段、consumes 未知
             目标检查或不支持的模式、consumes 依赖环（直接 A↔B 或自环）、同一被
             消费 (check,mode) 的不同 canonical options（键顺序归一后相同的 options
             不算冲突）→ CheckCatalogError。
