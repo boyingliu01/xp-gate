@@ -947,6 +947,9 @@ for (const [id, info] of Object.entries(GATE_REGISTRY)) {
   if (!row) continue;
   info.prePushOnly = row.hook === 'pre-push';
   info.preCommitOnly = row.hook === 'pre-commit' && typeof info.run !== 'function';
+  // Display name comes from the manifest gate the row is bound to.
+  const primaryGate = (row.gates || []).map((gateId) => GATE_MANIFEST.gates[gateId]).find(Boolean);
+  if (primaryGate) info.name = primaryGate.displayName;
 }
 
 // Reverse-lookup: alias → gate ID (built once at module load)

@@ -10491,7 +10491,8 @@ specification:
             （file-hygiene/mirror-parity/probe-discipline 为 YES）；所有 gate 均有旧配置
             门禁名并映射到存在的 G-*；
             legacy.checkToGate 覆盖全部 check，check --all 的 gate→check 目录由 manifest 派生；
-            gate-runner 的 preCommitOnly/prePushOnly 标志由 manifest hook 列与直接 handler 存在性派生。
+            gate-runner 的 preCommitOnly/prePushOnly 标志由 manifest hook 列与直接 handler 存在性派生，
+            展示名 name 由 manifest 主 G-* gate 的 displayName 派生。
           test_type: unit
         - id: AC-GATEMANIFEST-03
           criteria: >

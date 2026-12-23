@@ -27,7 +27,7 @@
       "policy": { "blocking": "block" }
     },
     "G-PRINCIPLES": {
-      "displayName": "Principles",
+      "displayName": "Clean Code + SOLID Principles",
       "evidence": "principles rc",
       "policy": { "blocking": "block" }
     },
@@ -47,7 +47,7 @@
       }
     },
     "G-ARCH": {
-      "displayName": "Architecture + Boy Scout",
+      "displayName": "Architecture + Boy Scout Rule",
       "evidence": "warnings baseline (see .warnings-baseline.json)",
       "policy": { "blocking": "block" }
     },
@@ -72,7 +72,7 @@
       "policy": { "blocking": "block" }
     },
     "G-SPRINT": {
-      "displayName": "Sprint Flow",
+      "displayName": "Sprint Flow Enforcement",
       "evidence": "specification",
       "policy": { "blocking": "block" }
     },
@@ -117,12 +117,12 @@
       "policy": { "blocking": "block" }
     },
     "G-PREPUSH-SPRINT": {
-      "displayName": "Pre-push Sprint",
+      "displayName": "Prepush Sprint",
       "evidence": "sprint gate",
       "policy": { "blocking": "block" }
     },
     "G-MIRROR-HOOK": {
-      "displayName": "Mirror Parity (Hook)",
+      "displayName": "Gate-Script Mirror Parity",
       "evidence": "mirror parity hook script",
       "policy": { "blocking": "block" }
     }
