@@ -324,6 +324,7 @@ const BOOLEAN_FLAGS = {
 
 const VALUE_FLAGS = {
   '--scenario': 'scenario',
+  '--manifest-hash': 'manifestHash',
 };
 
 /**
@@ -344,6 +345,7 @@ function applyCheckArg(args, i, flags, posArgs) {
   if (boolField) { flags[boolField] = true; return 1; }
   if (VALUE_FLAGS[arg] && i + 1 < args.length) { flags[VALUE_FLAGS[arg]] = args[i + 1]; return 2; }
   if (arg.startsWith('--scenario=')) { flags.scenario = arg.slice('--scenario='.length); return 1; }
+  if (arg.startsWith('--manifest-hash=')) { flags.manifestHash = arg.slice('--manifest-hash='.length); return 1; }
   if (arg === '--gates' && i + 1 < args.length) { flags.gateIds = splitGateIds(args[i + 1]); return 2; }
   if (arg.startsWith('--gates=')) { flags.gateIds = splitGateIds(arg.slice('--gates='.length)); return 1; }
   if (arg === '--exclude' && i + 1 < args.length) { flags.exclude = splitGateIds(args[i + 1]); return 2; }
@@ -353,7 +355,7 @@ function applyCheckArg(args, i, flags, posArgs) {
 }
 
 function parseCheckArgs(args) {
-  const flags = { all: false, list: false, gateIds: null, changed: false, brief: false, allowExec: false, json: false, exclude: null, scenario: null };
+  const flags = { all: false, list: false, gateIds: null, changed: false, brief: false, allowExec: false, json: false, exclude: null, scenario: null, manifestHash: null };
   const posArgs = [];
   let i = 0;
   while (i < args.length) {
@@ -411,9 +413,22 @@ function printCheckUsage() {
   console.error('  xp-gate check --list                            # List available gates');
 }
 
+/** Fail-closed startup check: hook-pinned manifest hash must match this CLI. */
+function verifyHookManifestHash(expected) {
+  const { verifyManifestHash } = require('./gate-manifest-integrity.js');
+  const result = verifyManifestHash(expected);
+  if (!result.ok) {
+    console.error(`[xp-gate check] manifest integrity check failed: ${result.reason}`);
+    console.error('  Reinstall the hooks and CLI from the same release: xp-gate doctor --sync-hooks');
+    return false;
+  }
+  return true;
+}
+
 async function check(args) {
   const opts = parseCheckArgs(args);
 
+  if (opts.manifestHash !== null && !verifyHookManifestHash(opts.manifestHash)) return 1;
   if (opts.list) return listGates();
   if (opts.changed) return runChangedBrief();
   if (opts.scenario) {

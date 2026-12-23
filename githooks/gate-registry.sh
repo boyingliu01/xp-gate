@@ -62,6 +62,10 @@
 # plus a helper that renders the verdict, name the helper: `impl` answers "which
 # file do I edit to change this gate", and `inline` answered that wrongly for
 # gate 6 (#715) — the layer verdict comes from gate-6-layers.sh.
+# sha256 of src/npm-package/lib/gate-manifest.json, pinned at generation time.
+# Hooks pass this to `xp-gate check --scenario ... --manifest-hash`; a mismatch
+# fails closed with a reinstall hint (design §4.1 / §4.5 layer 5).
+export GATE_MANIFEST_SHA256="697c233c7ac71ac0e977953331a0337c3ea5626a8f7510c40bb85c922e039991"
 GATE_REGISTRY_ROWS=(
   # 12b and 12c were named in XP_GATE_ORDER and their bodies ran, but they had
   # no row here. Everything that reads the registry therefore could not see them:

@@ -1430,7 +1430,11 @@ if [ "${XP_GATE_SCENARIO_HOOK:-0}" = "1" ]; then
 fi
 
 if [ "$_wp_run_scenario" = "1" ]; then
-  if ! "${_wp_orchestrator_cmd[@]}" check --scenario pre-commit "$PROJECT_ROOT"; then
+  if [ -z "${GATE_MANIFEST_SHA256:-}" ]; then
+    echo "❌ BLOCKED - hook registry lacks GATE_MANIFEST_SHA256 (stale install); reinstall: xp-gate doctor --sync-hooks" >&2
+    exit 1
+  fi
+  if ! "${_wp_orchestrator_cmd[@]}" check --scenario pre-commit --manifest-hash "$GATE_MANIFEST_SHA256" "$PROJECT_ROOT"; then
     exit 1
   fi
 else

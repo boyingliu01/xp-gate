@@ -13,6 +13,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { GATE_MANIFEST } = require('../src/npm-package/lib/gate-manifest.js');
+const { computeManifestHash } = require('../src/npm-package/lib/gate-manifest-integrity.js');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const REGISTRY_PATH = path.join(REPO_ROOT, 'githooks', 'gate-registry.sh');
@@ -80,6 +81,10 @@ function render() {
   lines = replaceBlock(lines, 'export GATE_SCOPES=(', renderScopes());
   lines = replaceBlock(lines, 'export GATE_REPORT_KEY_OVERRIDES=(', renderOverrides());
   lines = replaceBlock(lines, 'export GATE_G_ALIASES=(', renderGateAliases());
+  const hashLine = `export GATE_MANIFEST_SHA256="${computeManifestHash()}"`;
+  const hashIdx = lines.findIndex((line) => line.startsWith('export GATE_MANIFEST_SHA256='));
+  if (hashIdx === -1) throw new Error('gate-registry: GATE_MANIFEST_SHA256 line not found');
+  lines[hashIdx] = hashLine;
   return lines.join('\n');
 }
 

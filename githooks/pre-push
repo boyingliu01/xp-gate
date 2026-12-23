@@ -727,7 +727,11 @@ if [ "${XP_GATE_SCENARIO_HOOK:-0}" = "1" ] && [ -z "${XP_GATE_PREPUSH_GATE:-}" ]
     echo "❌ BLOCKED - XP_GATE_SCENARIO_HOOK=1 but no orchestrator CLI is available (set XP_GATE_CLI, install xp-gate, or run from a source checkout)." >&2
     exit 1
   fi
-  if ! "${_pp_orchestrator_cmd[@]}" check --scenario pre-push "$PROJECT_ROOT"; then
+  if [ -z "${GATE_MANIFEST_SHA256:-}" ]; then
+    echo "❌ BLOCKED - hook registry lacks GATE_MANIFEST_SHA256 (stale install); reinstall: xp-gate doctor --sync-hooks" >&2
+    exit 1
+  fi
+  if ! "${_pp_orchestrator_cmd[@]}" check --scenario pre-push --manifest-hash "$GATE_MANIFEST_SHA256" "$PROJECT_ROOT"; then
     exit 1
   fi
   exit 0

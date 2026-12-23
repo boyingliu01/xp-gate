@@ -23,3 +23,12 @@ setup() {
   run bash -n "$HOOK"
   [ "$status" -eq 0 ]
 }
+
+@test "AC-CHECKHOOKSCENARIO-02: scenario path passes the pinned manifest hash and fails closed without it" {
+  run grep -n 'GATE_MANIFEST_SHA256' "$HOOK"
+  [ "$status" -eq 0 ]
+  run grep -n 'check --scenario pre-push --manifest-hash' "$HOOK"
+  [ "$status" -eq 0 ]
+  run grep -n 'hook registry lacks GATE_MANIFEST_SHA256' "$HOOK"
+  [ "$status" -eq 0 ]
+}

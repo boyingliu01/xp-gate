@@ -10539,6 +10539,13 @@ specification:
             registry row 为准）；G-* 别名也出现在 getAliases/gate-list 的 aliases 列表中；
             check CLI 位置参数接受 G-* 并解析为对应 gate。
           test_type: unit
+        - id: AC-GATEMANIFEST-10
+          criteria: >
+            启动清单完整性：generator 将 sha256(gate-manifest.json) 生成到
+            gate-registry.sh 的 GATE_MANIFEST_SHA256；pre-commit/pre-push 场景入口传递
+            --manifest-hash，缺失该值时 fail-closed；CLI 校验不匹配/畸形哈希返回非零并
+            提示重装。
+          test_type: unit
         - id: AC-GATEMANIFEST-09
           criteria: >
             meta-gate 语料覆盖 Single Manifest 的每一个 gate（至少每个 G-* gate 1 个
@@ -11002,6 +11009,11 @@ specification:
             `check --scenario pre-commit|pre-push`，CLI 缺失时非 0 退出；
             pre-commit 默认分支仍调用 _xp_gate_run_chain；pre-push 单门禁选择
             模式不递归；钩子 bash -n 语法合法。
+          test_type: integration
+        - id: AC-CHECKHOOKSCENARIO-02
+          criteria: >
+            场景入口启动时校验清单哈希：钩子传 --manifest-hash "$GATE_MANIFEST_SHA256"
+            给 check --scenario；registry 缺少该变量时 fail-closed 退出并提示重装。
           test_type: integration
 
     - id: REQ-CHECK-TSC-SINGLE-SPAWN
