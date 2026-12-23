@@ -210,8 +210,10 @@ function parseArtifact(file) {
  */
 /** Build one coverage row for a gate spec from its quality-status entry. */
 function rowForSpec(spec, gates) {
-  // Look the gate up by its OWN report key, derived from the registry (#738).
-  const entry = readReportEntry(gates, { name: spec.slug, number: spec.gate })
+  // Look the gate up by its OWN report key (spec.reportKey already carries the
+  // registry override), then fall back to G-* alias dual-read (#738, design §4.3).
+  const entry = (spec.reportKey ? gates[spec.reportKey] : undefined)
+    ?? readReportEntry(gates, { name: spec.slug, number: spec.gate })
     ?? gates[reportKey({ name: spec.slug, number: spec.gate })];
   const row = {
     gate: spec.gate,
@@ -221,7 +223,22 @@ function rowForSpec(spec, gates) {
   if (!entry) { row.status = STATUS.SKIP; row.reason = missingGateReason(spec); return row; }
   const raw = String(entry.status || '').toUpperCase();
   if (raw === 'FAIL') { row.status = STATUS.FAIL; row.debt = entry.message || 'gate reported failure'; return row; }
-  if (raw === 'SKIP') { row.status = STATUS.SKIP; row.reason = entry.reason || 'not-applicable'; return row; }
+  if (raw === 'SKIP') {
+    row.status = STATUS.SKIP;
+    const recorded = typeof entry.reason === 'string' ? entry.reason.trim() : '';
+    // Design §4.5 layer 4: a SKIP with no recorded reason is a warning, never
+    // quietly relabelled as "not-applicable".
+    row.reason = recorded || 'UNRECORDED: gate skipped without a reason';
+    return row;
+  }
+  if (raw === 'NOT_CHECKED' || raw === 'TOOL_MISSING' || raw === 'ERROR') {
+    // NOT_CHECKED / ERROR are not PASS. The coverage view has four states, so
+    // they appear as SKIP with their own status and reason preserved.
+    row.status = STATUS.SKIP;
+    const why = entry.reason || entry.message || '';
+    row.reason = why ? `${raw}: ${why}` : `${raw}: no reason recorded`;
+    return row;
+  }
   row.status = STATUS.PASS;
   return row;
 }

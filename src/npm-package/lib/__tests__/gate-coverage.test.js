@@ -85,6 +85,28 @@ describe('gate coverage — four states, never a false green (#636)', () => {
     expect(sast.debt).toContain('sast finding');
   });
 
+  it('AC-GATEMANIFEST-08: unexplained SKIP and NOT_CHECKED never render as PASS', () => {
+    const artifactWithBadSkips = artifact();
+    artifactWithBadSkips.gates = {
+      gate1_static_analysis: { status: 'SKIP' },
+      gate10_sast: { status: 'NOT_CHECKED', reason: 'semgrep missing' },
+      gate9_build_integrity: { status: 'ERROR', message: 'tool crashed' },
+    };
+    const rows = buildCoverageRows(artifactWithBadSkips, {
+      headCommit: 'a0bceb9c0000000000000000000000000000000',
+    });
+    const gate1 = rows.find((r) => r.gate === 1);
+    expect(gate1.status).toBe(STATUS.SKIP);
+    expect(gate1.reason).toMatch(/UNRECORDED|without a reason/i);
+    const gate10 = rows.find((r) => r.gate === 10);
+    expect(gate10.status).toBe(STATUS.SKIP);
+    expect(gate10.reason).toContain('NOT_CHECKED');
+    expect(gate10.reason).toContain('semgrep missing');
+    const gate9 = rows.find((r) => r.gate === 9);
+    expect(gate9.status).toBe(STATUS.SKIP);
+    expect(gate9.reason).toContain('ERROR');
+  });
+
   it('AC-636-01: a gate that never ran is SKIP with a reason, never folded into PASS', () => {
     const rows = buildCoverageRows(artifact(), { headCommit: 'a0bceb9c0000000000000000000000000000000' });
     // Gates 0/1/5/11 are hook-only: they exist but the CLI cannot run them.

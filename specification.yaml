@@ -10500,6 +10500,12 @@ specification:
             重复绑定、未知或未实现的 consumes、legacy registry 重名/重号或未知 gate、
             未知 report-key row、未知 config gate 映射、未知字段/版本均抛 GateManifestError。
           test_type: unit
+        - id: AC-GATEMANIFEST-08
+          criteria: >
+            gate-coverage 不得把 NOT_CHECKED/TOOL_MISSING/ERROR 或缺少 reason 的 SKIP
+            渲染成 PASS：它们显示为 SKIP 并保留原状态/UNRECORDED 原因；artifact 查找
+            先使用 spec.reportKey（含 registry 覆盖键）再做 G-* 别名双读。
+          test_type: unit
         - id: AC-GATEMANIFEST-07
           criteria: >
             旧 hook 环境选择兼容 G-*：registry 生成 GATE_G_ALIASES（G-* 与
