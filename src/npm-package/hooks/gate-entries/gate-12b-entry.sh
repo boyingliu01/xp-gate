@@ -43,7 +43,7 @@ gate_12b_run() {
 # four other gates. One start stamp, recorded on every exit path below.
 GATE_12B_START=$(gate_start_ms)
 if ! gate_enabled 12b; then
-  echo "⏭️  SKIPPED - Gate 12b: Vendor exclusion (not selected by XP_GATE_ONLY_GATE)"
+  echo "⏭️  SKIPPED - Gate 12b: Mirror Parity (not selected by XP_GATE_ONLY_GATE)"
   GATE_12B_STATUS="SKIP"
   GATE_12B_DETAIL="not_selected"
   record_gate_audit "gate-12b" "mirror-parity" "$GATE_12B_STATUS" "0" "$GATE_12B_START" "$GATE_12B_DETAIL"
