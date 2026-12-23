@@ -202,10 +202,10 @@ specification:
           criteria: 目标文件所属 worktree 决定守卫状态，不同 worktree 互不阻断；无自身状态的 worktree 不继承祖先 .git 边界外的 .sprint-state
           test_type: unit
         - id: AC-DSH-015-07
-          criteria: 评审前允许写 .sprint-state/phase-outputs/** 与 .md 等文档文件（按真实路径解析符号链接，指向源码或 verdict 的链接必须拒绝），但 .sprint-state/delphi-reviewed.json 与源码仍不可经普通写工具写入
+          criteria: 评审前允许写 .sprint-state/phase-outputs/** 与 .md 等文档文件（解析符号链接并拒绝多硬链接别名；真实指向源码或 verdict 必须拒绝），但 .sprint-state/delphi-reviewed.json 与源码仍不可经普通写工具写入
           test_type: unit
         - id: AC-DSH-015-08
-          criteria: delphi-review 在共识达成时把 verdict 写入被评审 worktree 的 .sprint-state/delphi-reviewed.json（含 mode/timestamp/verdict/consensus_ratio）；写入失败必须在工具结果中报告，未达成共识或非 sprint 目录不写
+          criteria: delphi-review 在共识达成时把 verdict 写入被评审 worktree 的 .sprint-state/delphi-reviewed.json（含 mode/timestamp/verdict/consensus_ratio）；未达成共识时撤销既有 APPROVED verdict；写入/撤销失败必须在工具结果中报告，非 sprint 目录不写
           test_type: unit
 
     - id: REQ-DSH-012

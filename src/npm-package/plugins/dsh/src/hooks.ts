@@ -19,7 +19,15 @@
  * aborts the tool call, which is a worse failure than letting an edit through.
  */
 
-import { existsSync, lstatSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  lstatSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
 
 /**
@@ -281,6 +289,15 @@ function isSymlinkPath(path: string): boolean {
   }
 }
 
+/** True when the file has more than one hard link, so the path can alias another file. */
+function hasMultipleHardLinks(path: string): boolean {
+  try {
+    return lstatSync(path).nlink > 1
+  } catch {
+    return false
+  }
+}
+
 /**
  * Resolve symlinks for policy decisions. Undefined means the real target cannot
  * be established (e.g. a dangling symlink), so the caller fails closed.
@@ -307,7 +324,13 @@ function resolveForPolicy(path: string): string | undefined {
  */
 function isDocumentationPath(absolutePath: string): boolean {
   const real = resolveForPolicy(absolutePath)
-  return real !== undefined && hasDocumentExtension(absolutePath) && hasDocumentExtension(real)
+  return (
+    real !== undefined &&
+    !hasMultipleHardLinks(absolutePath) &&
+    !hasMultipleHardLinks(real) &&
+    hasDocumentExtension(absolutePath) &&
+    hasDocumentExtension(real)
+  )
 }
 
 /** Lexical check for a path relative to the state directory. */
@@ -329,6 +352,7 @@ function isSprintPhaseOutputPath(stateRoot: string, absolutePath: string): boole
   const realState = resolveForPolicy(stateDir)
   const realTarget = resolveForPolicy(absolutePath)
   if (realState === undefined || realTarget === undefined) return false
+  if (hasMultipleHardLinks(absolutePath) || hasMultipleHardLinks(realTarget)) return false
   return (
     isPhaseOutputRelative(relative(stateDir, absolutePath)) &&
     isPhaseOutputRelative(relative(realState, realTarget))
@@ -439,17 +463,26 @@ interface SprintVerdictOutcome {
  * The guard is the file the review writes only inside this package; no DSH tool
  * wrote it, so a successful review left the sprint permanently gated. Recording
  * from the review outcome closes that loop without making the verdict writable
- * through ordinary file tools. Non-consensus outcomes and non-sprint directories
- * write nothing ("skipped"); a failed write reports "failed" instead of claiming
- * success.
+ * through ordinary file tools. A non-consensus review invalidates any existing
+ * APPROVED verdict; a non-sprint directory is "skipped". Write or unlink failures
+ * report "failed" instead of claiming success.
  */
 export function recordSprintVerdict(
   cwd: string,
   outcome: SprintVerdictOutcome,
-): "written" | "skipped" | "failed" {
-  if (!outcome.consensus) return "skipped"
+): "written" | "invalidated" | "skipped" | "failed" {
   const root = resolveWorktreeRoot(cwd)
   const stateDir = join(root, SPRINT_STATE_DIR)
+  const verdictFile = join(stateDir, VERDICT_FILE)
+  if (!outcome.consensus) {
+    if (!existsSync(verdictFile)) return "skipped"
+    try {
+      unlinkSync(verdictFile)
+      return "invalidated"
+    } catch {
+      return "failed"
+    }
+  }
   if (!existsSync(stateDir)) return "skipped"
   const record = {
     mode: "design",
@@ -459,7 +492,7 @@ export function recordSprintVerdict(
     rounds: outcome.totalRounds,
   }
   try {
-    writeFileSync(join(stateDir, VERDICT_FILE), `${JSON.stringify(record, null, 2)}\n`, "utf8")
+    writeFileSync(verdictFile, `${JSON.stringify(record, null, 2)}\n`, "utf8")
     return "written"
   } catch {
     return "failed"

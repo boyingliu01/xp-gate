@@ -9,7 +9,15 @@
  * would punish every ordinary repository that installed the plugin.
  */
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import {
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
@@ -328,6 +336,19 @@ describe("delphiGuardDecision flow artifacts and worktree boundary", () => {
       "a phase-output symlink to source code must not inherit the phase-output exemption",
     ).toBeDefined()
   })
+
+  it("rejects hard-linked document aliases to code", () => {
+    if (process.platform === "win32") return
+    const root = project("no-verdict")
+    mkdirSync(join(root, "src"), { recursive: true })
+    writeFileSync(join(root, "src", "impl.ts"), "export const x = 1\n", "utf8")
+    mkdirSync(join(root, "docs"), { recursive: true })
+    linkSync(join(root, "src", "impl.ts"), join(root, "docs", "alias.md"))
+    expect(
+      delphiGuardDecision(root, "write", { path: join(root, "docs", "alias.md") }),
+      "a hard-linked document alias to source code must not inherit the document exemption",
+    ).toBeDefined()
+  })
 })
 
 /**
@@ -379,5 +400,20 @@ describe("recordSprintVerdict", () => {
     const root = project("no-verdict")
     mkdirSync(join(root, ".sprint-state", "delphi-reviewed.json"), { recursive: true })
     expect(recordSprintVerdict(root, outcome(true, 1))).toBe("failed")
+  })
+
+  it("invalidates an existing approved verdict when a re-review has no consensus", () => {
+    const root = project("no-verdict")
+    expect(recordSprintVerdict(root, outcome(true, 1))).toBe("written")
+    expect(
+      delphiGuardDecision(root, "write", { path: join(root, "src", "impl.ts") }),
+    ).toBeUndefined()
+    expect(recordSprintVerdict(root, outcome(false, 0.66))).toBe("invalidated")
+    expect(() =>
+      readFileSync(join(root, ".sprint-state", "delphi-reviewed.json"), "utf8"),
+    ).toThrow()
+    expect(
+      delphiGuardDecision(root, "write", { path: join(root, "src", "impl.ts") }),
+    ).toBeDefined()
   })
 })
