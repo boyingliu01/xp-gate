@@ -9,6 +9,10 @@ const os = require('node:os');
 
 const REQUIRED_ROLES = ['architecture', 'technical', 'feasibility'];
 const VALIDITY_MS = 60 * 60 * 1000;
+/** Consensus is accepted at 90% or better. */
+const MIN_CONSENSUS_RATIO = 0.9;
+/** ISO-8601 timestamps carry at most three fractional-second digits. */
+const MILLISECOND_DIGITS = 3;
 
 /**
  * Project-level Delphi seat configuration.
@@ -55,7 +59,7 @@ const TIMESTAMP_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1
 function buildUtcDate(match) {
   const parts = match.slice(1, 7).map(Number);
   const [year, month, day, hour, minute, second] = parts;
-  const milliseconds = Number((match[7] || '').padEnd(3, '0') || 0);
+  const milliseconds = Number((match[7] || '').padEnd(MILLISECOND_DIGITS, '0') || 0);
   const date = new Date(0);
   date.setUTCFullYear(year, month - 1, day);
   date.setUTCHours(hour, minute, second, milliseconds);
@@ -625,7 +629,7 @@ function validateEvidenceTimestamps(evidence, now) {
 
 /** The three experts must have agreed at 90% or better. */
 function validateConsensusRatio(ratio) {
-  if (typeof ratio !== 'number' || !Number.isFinite(ratio) || ratio < 0.90 || ratio > 1) {
+  if (typeof ratio !== 'number' || !Number.isFinite(ratio) || ratio < MIN_CONSENSUS_RATIO || ratio > 1) {
     fail('consensus_ratio must be a finite number from 0.90 through 1.');
   }
 }
@@ -688,7 +692,7 @@ function validateFindingsLedger(evidence) {
  * the loop rather than per expert.
  */
 function validateExperts(experts, bindingSeats) {
-  if (!Array.isArray(experts) || experts.length !== 3) {
+  if (!Array.isArray(experts) || experts.length !== REQUIRED_ROLES.length) {
     fail('experts must contain exactly three records.');
   }
   const roles = new Set();

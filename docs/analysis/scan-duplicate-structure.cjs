@@ -16,6 +16,9 @@ const { enumerateTracked } = require('../../src/npm-package/lib/enumerate-tracke
 const fs = require('node:fs');
 const ts = require('typescript');
 
+/** Minimum AST-shape length for a function to be reported as a candidate. */
+const MIN_FUNCTION_SHAPE_LENGTH = 150;
+
 /** Whether a tracked path is a scannable source file (not test/mirror/coverage). */
 function isScannableFile(f) {
   return /\.(ts|tsx|js|mjs|cjs)$/.test(f)
@@ -45,7 +48,7 @@ for (const f of files) {
   (function v(n) {
     if (ts.isFunctionDeclaration(n) && n.body && n.name) {
       const s = shape(n.body);
-      if (s.length > 150) {
+      if (s.length > MIN_FUNCTION_SHAPE_LENGTH) {
         fns.push({ f, line: sf.getLineAndCharacterOfPosition(n.pos).line + 1, name: n.name.text, shape: s, len: s.length });
       }
     }

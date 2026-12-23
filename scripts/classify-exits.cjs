@@ -17,6 +17,10 @@
 const fs = require('fs');
 const path = require('path');
 
+/** Column widths for the printed exit report. */
+const LINE_NUMBER_WIDTH = 5;
+const MAX_LINE_WIDTH = 70;
+
 const dir = path.resolve(process.argv[2] || path.join(__dirname, '..', 'githooks', 'gate-entries'));
 const files = fs.readdirSync(dir).filter((f) => f.endsWith('.sh')).sort();
 
@@ -75,7 +79,7 @@ for (const r of report) {
   console.log(r.f + '  total=' + r.exits.length + '  toplevel=' + r.top.length + '  subshell=' + r.sub.length);
   for (const e of r.exits) {
     const tag = e.depth === 0 ? 'TOPLEVEL ' : 'SUBSHELL ';
-    console.log('   ' + tag + 'L' + String(e.line).padStart(5) + ' d=' + String(e.depth).padStart(2) + '  ' + e.text.slice(0, 70));
+    console.log('   ' + tag + 'L' + String(e.line).padStart(LINE_NUMBER_WIDTH) + ' d=' + String(e.depth).padStart(2) + '  ' + e.text.slice(0, MAX_LINE_WIDTH));
   }
 }
 console.log('');

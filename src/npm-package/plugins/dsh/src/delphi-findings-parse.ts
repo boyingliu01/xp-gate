@@ -127,13 +127,8 @@ function rowToCandidate(row: RawRow, seat: string): CandidateFinding | null {
 
 /** Read the five columns positionally, the order the prompt asks for. */
 function toRawRow(cells: readonly string[]): RawRow {
-  return {
-    id: cells[0] ?? "",
-    severity: cells[1] ?? "",
-    description: cells[2] ?? "",
-    location: cells[3] ?? "",
-    fix: cells[4] ?? "",
-  }
+  const [id, severity, description, location, fix] = cells
+  return { id: id ?? "", severity: severity ?? "", description: description ?? "", location: location ?? "", fix: fix ?? "" }
 }
 
 /**

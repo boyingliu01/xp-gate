@@ -39,6 +39,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const DEFAULT_PATH = '.secrets.baseline';
+/** ASCII code for carriage return, the CR in a CRLF terminator. */
+const CARRIAGE_RETURN_CODE = 13;
 
 /** True when `p` contains a Windows path separator. */
 function hasBackslash(p) {
@@ -206,7 +208,7 @@ function detectEol(text) {
   // CR" test below. (An earlier attempt required a CRLF to sit at the start of
   // the text or after another newline — that counted ZERO terminators in a pure
   // CRLF file, because a CRLF is preceded by the line's last character.)
-  const CR = String.fromCharCode(13);
+  const CR = String.fromCharCode(CARRIAGE_RETURN_CODE);
   const LF = String.fromCharCode(10);
   const { crlf, lfOnly } = countTerminators(text, CR, LF);
   if (crlf === 0) return LF;

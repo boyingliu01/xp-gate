@@ -12,6 +12,8 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const SKIP_ENV = 'XP_GATE_SKIP_WORKTREE_GUARD';
+/** `git status --porcelain` reserves the first three columns for status and space. */
+const PORCELAIN_STATUS_WIDTH = 3;
 
 /**
  * A `git status` that could not run, expressed as the same shape a successful
@@ -95,7 +97,7 @@ const RENAME_ARROW = ' -> ';
  * the old one would make a rename look like a deletion plus an addition.
  */
 function pathOf(line) {
-  const file = line.slice(3);
+  const file = line.slice(PORCELAIN_STATUS_WIDTH);
   const arrow = file.indexOf(RENAME_ARROW);
   return (arrow === -1 ? file : file.slice(arrow + RENAME_ARROW.length)).trim();
 }

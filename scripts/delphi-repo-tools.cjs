@@ -15,6 +15,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+/** Maximum number of files a list_files tool result returns. */
+const MAX_LISTED_FILES = 500;
+/** Sampling temperature for the reviewers' tool-using rounds. */
+const DEFAULT_TEMPERATURE = 0.3;
+
 // ── Repo access tools ─────────────────────────────────────────────────
 //
 // The review sends a SLICE of the repository, and a slice cannot answer the question the
@@ -182,7 +187,7 @@ function toolListFiles(args, root) {
   for (const rel of walkRepoFiles(root)) {
     if (!isInListScope(rel, root, abs, args)) continue;
     out.push(rel);
-    if (out.length >= 500) break;
+    if (out.length >= MAX_LISTED_FILES) break;
   }
   return formatToolOutput(out, 'no files');
 }
@@ -228,7 +233,7 @@ function buildToolBody(model, messages, lastRound) {
   return {
     model,
     messages,
-    temperature: 0.3,
+    temperature: DEFAULT_TEMPERATURE,
     ...(lastRound ? {} : { tools: REPO_TOOLS, tool_choice: 'auto' }),
   };
 }

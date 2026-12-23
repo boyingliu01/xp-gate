@@ -5,6 +5,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const PORT = 3333;
+const HTTP_OK = 200;
+const HTTP_NOT_FOUND = 404;
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DIR = path.join(__dirname, '..');
@@ -20,14 +22,14 @@ const server = http.createServer((req, res) => {
   let filePath = path.join(DIR, req.url === '/' ? 'dashboard/index.html' : req.url);
   const ext = path.extname(filePath);
   const contentType = MIME_TYPES[ext] || 'text/plain';
-  
+
   fs.readFile(filePath, (err, data) => {
     if (err) {
-      res.writeHead(404);
+      res.writeHead(HTTP_NOT_FOUND);
       res.end('Not found');
       return;
     }
-    res.writeHead(200, { 'Content-Type': contentType });
+    res.writeHead(HTTP_OK, { 'Content-Type': contentType });
     res.end(data);
   });
 });

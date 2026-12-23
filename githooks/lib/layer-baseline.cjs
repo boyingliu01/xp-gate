@@ -28,6 +28,8 @@
 const fs = require('fs');
 
 const SEVERITY_EXIT_UNREADABLE = 4;
+/** A ledger key is the first four diagnostic fields: file, from, to, imports. */
+const LEDGER_KEY_FIELDS = 4;
 
 /** Normalise one ledger entry to the tab-joined form used on stdin. */
 function toKey(entry) {
@@ -63,7 +65,7 @@ function filterFindings(raw, known) {
     // whole lines made every ledgered entry stop matching the moment the 5th
     // column appeared, silently turning accepted debt back into blocking
     // violations -- caught as two red tests, not by reading the code.
-    .filter((line) => !known.has(line.split('\t').slice(0, 4).join('\t')));
+    .filter((line) => !known.has(line.split('\t').slice(0, LEDGER_KEY_FIELDS).join('\t')));
 }
 
 function main() {

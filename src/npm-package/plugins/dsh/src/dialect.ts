@@ -90,8 +90,8 @@ export function detectDialectForShell(
  * file lacks its execute bit. `127` is "not found". Both describe a broken
  * INVOCATION rather than a verdict about the code.
  */
-const COULD_NOT_EXECUTE = 126
-const COMMAND_NOT_FOUND = 127
+const COULD_NOT_EXECUTE = 126;
+const COMMAND_NOT_FOUND = 127;
 
 /**
  * Whether a failed run is explained by the WRONG DIALECT, and should be retried

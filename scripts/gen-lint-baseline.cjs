@@ -38,6 +38,11 @@ const { enumerateTracked } = require('../src/npm-package/lib/enumerate-tracked.c
 const fs = require('node:fs');
 const path = require('node:path');
 
+const MEBIBYTE = 1024 * 1024;
+/** Upper bound for shellcheck's JSON output on a full-tree run. */
+const MAX_SHELLCHECK_BUFFER_MIB = 64;
+const MAX_SHELLCHECK_BUFFER_BYTES = MAX_SHELLCHECK_BUFFER_MIB * MEBIBYTE;
+
 const ROOT = process.cwd();
 const BASELINE = path.join(ROOT, '.xp-gate', 'lint-baseline.json');
 
@@ -95,7 +100,7 @@ function runShellcheck(files) {
     return execFileSync('shellcheck', ['-f', 'json', ...files], {
       cwd: ROOT,
       encoding: 'utf-8',
-      maxBuffer: 64 * 1024 * 1024,
+      maxBuffer: MAX_SHELLCHECK_BUFFER_BYTES,
     });
   } catch (err) {
     if (err.code === 'ENOENT') {

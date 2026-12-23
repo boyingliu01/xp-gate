@@ -20,6 +20,10 @@
 const fs = require('fs');
 const path = require('path');
 
+/** Markdown headings have at most six leading hashes. */
+const MAX_HEADING_LEVEL = 6;
+const HEADING_LINE_PATTERN = new RegExp('^\\s*#{1,' + MAX_HEADING_LEVEL + '}\\s');
+
 /**
  * Patterns that indicate "a value copied from somewhere real". Each one must be
  * followed (within the same or an adjacent non-blank line) by a citation marker.
@@ -34,7 +38,7 @@ const VALUE_PATTERNS = Object.freeze([
   // requiring two dots would have let the original mistake through.
   /\b[a-zA-Z_$][\w$]*\.[a-zA-Z_$][\w$]*\b/,
   // capitalised ALL_CAPS constant referenced as a value
-  /\b[A-Z][A-Z0-9]{2,}_[A-Z0-9_]+\b/,
+  /\b[A-Z][A-Z\d]{2,}_[A-Z\d_]+\b/,
   // path.join(...) style path construction
   /path\.join\s*\(/,
 ]);
@@ -68,7 +72,7 @@ const FENCE_SOURCE_HINT = Object.freeze([
 /** Lines that are structural rather than asserting a measured value. */
 const SKIP_LINE_PATTERNS = Object.freeze([
   /^\s*$/,                          // blank
-  /^\s*#{1,6}\s/,                   // heading
+  HEADING_LINE_PATTERN,             // heading
   /^\s*```/,                        // fence
   /^\s*\|?\s*:?-{3,}/,              // table separator
   /^\s*\|?\s*#/,                    // table header / comment

@@ -24,6 +24,14 @@ const { execFileSync } = require('child_process');
 const SRC_GITHOOKS = path.join(__dirname, '..', 'githooks');
 /** Coverage percentage written into the fixture coverage-summary.json. */
 const FULL_COVERAGE_PCT = 90;
+const MEBIBYTE = 1024 * 1024;
+/** Upper bound for the hook's captured output. */
+const MAX_OUTPUT_BUFFER_MIB = 64;
+const MAX_OUTPUT_BUFFER_BYTES = MAX_OUTPUT_BUFFER_MIB * MEBIBYTE;
+/** Exit status used when the hook could not be spawned at all. */
+const SPAWN_FAILURE_EXIT_STATUS = -2;
+/** Column width for the scenario label in the recorder summary. */
+const SCENARIO_COLUMN_WIDTH = 34;
 
 // Volatile output that differs run-to-run but carries no behavioural meaning.
 function normalise(s) {
@@ -73,7 +81,7 @@ function execOptions(cwd, env) {
     encoding: 'utf8',
     stdio: ['pipe', 'pipe', 'pipe'],
     input: '',
-    maxBuffer: 64 * 1024 * 1024,
+    maxBuffer: MAX_OUTPUT_BUFFER_BYTES,
   };
 }
 
@@ -86,7 +94,7 @@ function execOptions(cwd, env) {
  */
 function failureResult(e) {
   const out = (e.stdout || '') + (e.stderr || '');
-  if (isSpawnFailure(out, e.status)) return { status: -2, out: 'SPAWN FAILED: ' + e.message };
+  if (isSpawnFailure(out, e.status)) return { status: SPAWN_FAILURE_EXIT_STATUS, out: 'SPAWN FAILED: ' + e.message };
   return { status: exitStatusOf(e.status), out };
 }
 
@@ -428,5 +436,5 @@ const res = record(path.resolve(hookPath));
 fs.writeFileSync(outPath, JSON.stringify(res, null, 2));
 console.log('recorded ' + Object.keys(res).length + ' scenarios -> ' + outPath);
 for (const [k, v] of Object.entries(res)) {
-  console.log('  ' + k.padEnd(34) + ' exit=' + v.status + '  outLen=' + v.out.length);
+  console.log('  ' + k.padEnd(SCENARIO_COLUMN_WIDTH) + ' exit=' + v.status + '  outLen=' + v.out.length);
 }

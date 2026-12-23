@@ -76,6 +76,8 @@ const DEFAULT_TIMEOUT_MS = 120_000
 // Multi-round reviews over large inputs are slow; the transport applies its
 // own per-request timeout on top of this ceiling.
 const DELPHI_TIMEOUT_MS = 900_000
+/** Upper bound for the Delphi round cap in the settings schema. */
+const MAX_DELPHI_ROUNDS = 20;
 
 /** The document Gate MW reads at push time. */
 const EVIDENCE_FILE = ".code-walkthrough-result.json"
@@ -614,7 +616,7 @@ export const Config = z.object({
         .description("Credential reference such as ${WHALECLOUD_API_KEY}; never a literal key."),
       seats: z.array(DelphiSeatSchema).default([]).description("The three Delphi reviewers."),
       thresholdPercent: z.number().min(0).max(100).description("Approval bar; 3 seats at 90% means 3/3."),
-      maxRounds: z.number().min(1).max(20).description("Round cap before the review reports NO CONSENSUS."),
+      maxRounds: z.number().min(1).max(MAX_DELPHI_ROUNDS).description("Round cap before the review reports NO CONSENSUS."),
     })
     .volatile()
     .description(

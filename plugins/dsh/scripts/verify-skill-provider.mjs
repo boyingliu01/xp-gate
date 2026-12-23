@@ -17,6 +17,7 @@ import { pathToFileURL } from "node:url"
 import { join } from "node:path"
 
 const EXPECTED = 12
+const DSH_ROOT_ARG_INDEX = 3;
 
 /**
  * Build a real Cordis Context and mount the DSH SkillRegistry service on it.
@@ -127,7 +128,7 @@ export async function verifySkillProvider(pluginDir, dshRoot) {
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href
 if (isMain) {
   const pluginDir = process.argv[2]
-  const dshRoot = process.argv[3] ?? join(pluginDir, "node_modules")
+  const dshRoot = process.argv[DSH_ROOT_ARG_INDEX] ?? join(pluginDir, "node_modules")
   if (!pluginDir) {
     console.error("usage: node scripts/verify-skill-provider.mjs <pluginDir> [dshNodeModulesRoot]")
     process.exit(2)

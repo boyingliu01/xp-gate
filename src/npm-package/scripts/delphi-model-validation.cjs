@@ -25,9 +25,12 @@ function isPlainObject(value) {
   return prototype === Object.prototype || prototype === null;
 }
 
+/** Bounds for a provider timeout in milliseconds. */
+const MIN_TIMEOUT_MS = 1000;
+const MAX_TIMEOUT_MS = 600000;
 
 function isValidTimeoutMs(value) {
-  return Number.isInteger(value) && value >= 1000 && value <= 600000;
+  return Number.isInteger(value) && value >= MIN_TIMEOUT_MS && value <= MAX_TIMEOUT_MS;
 }
 
 // ── Distinct-model validation ───────────────────────────────────────────
@@ -100,7 +103,7 @@ const PROVIDER_RULES = [
   {
     fails: (_expert, provider) => provider?.timeout_ms !== undefined
       && !isValidTimeoutMs(provider.timeout_ms),
-    message: (role, _provider, expert) => `Expert ${role} provider ${expert.provider} timeout_ms must be an integer between 1000 and 600000.`,
+    message: (role, _provider, expert) => `Expert ${role} provider ${expert.provider} timeout_ms must be an integer between ${MIN_TIMEOUT_MS} and ${MAX_TIMEOUT_MS}.`,
   },
 ];
 

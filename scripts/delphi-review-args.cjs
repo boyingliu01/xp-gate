@@ -22,7 +22,11 @@ const VALID_MODES = ['design', 'code-walkthrough', 'requirements'];
  * @param {string[]} argv flags after `delphi review`
  * @returns {{ok:true, args:object}|{ok:false, error:string, field:string}}
  */
-const DEFAULT_THRESHOLD = 90;
+const MIN_THRESHOLD_PERCENT = 90;
+const MAX_THRESHOLD_PERCENT = 100;
+const DEFAULT_THRESHOLD = MIN_THRESHOLD_PERCENT;
+const MIN_ROUNDS = 1;
+const MAX_ROUNDS = 5;
 
 function requireFlagValue(argv, i, flag) {
   const value = argv[i + 1];
@@ -36,9 +40,9 @@ function handleSubject(argv, i, args) {
 
 function handleRounds(argv, i, args) {
   const value = requireFlagValue(argv, i, '--rounds');
-  if (!value || !/^\d+$/.test(value)) return failArg('rounds', `--rounds needs an integer 1-5, got ${JSON.stringify(value)}`);
+  if (!value || !/^\d+$/.test(value)) return failArg('rounds', `--rounds needs an integer ${MIN_ROUNDS}-${MAX_ROUNDS}, got ${JSON.stringify(value)}`);
   const n = Number(value);
-  if (n < 1 || n > 5) return failArg('rounds', `--rounds must be between 1 and 5, got ${n}`);
+  if (n < MIN_ROUNDS || n > MAX_ROUNDS) return failArg('rounds', `--rounds must be between ${MIN_ROUNDS} and ${MAX_ROUNDS}, got ${n}`);
   args.rounds = n;
   return { ok: true, consumed: 1 };
 }
@@ -119,8 +123,8 @@ function consensusThresholdRaw(consensus) {
 }
 
 function invalidThresholdError(raw) {
-  if (typeof raw !== 'number' || !Number.isFinite(raw)) return 'consensus.threshold_percent must be a number in [90, 100]';
-  if (raw < 90 || raw > 100) return `consensus.threshold_percent must be in [90, 100], got ${raw}`;
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return `consensus.threshold_percent must be a number in [${MIN_THRESHOLD_PERCENT}, ${MAX_THRESHOLD_PERCENT}]`;
+  if (raw < MIN_THRESHOLD_PERCENT || raw > MAX_THRESHOLD_PERCENT) return `consensus.threshold_percent must be in [${MIN_THRESHOLD_PERCENT}, ${MAX_THRESHOLD_PERCENT}], got ${raw}`;
   return null;
 }
 
