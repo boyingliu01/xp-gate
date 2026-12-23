@@ -106,18 +106,41 @@ function inspectGate2(deps, lang, exts, ctx) {
  * @param {'ccn'|'principles'} family
  * @returns {string[]} alternation bodies from the classifier, empty when absent
  */
+/** Collect `NAME=value` assignments from the classifier shell file. */
+function classifierVariables(src) {
+  const vars = new Map();
+  for (const line of src.split('\n')) {
+    const m = line.match(/^\s*(?:export\s+)?(XP_GATE_[A-Z0-9_]+)=(['"])(.*?)\2\s*$/);
+    if (m) vars.set(m[1], m[3]);
+  }
+  return vars;
+}
+
+/** Expand `${VAR}` / `$VAR` references against collected shell variables. */
+function expandClassifierValue(value, vars, depth = 0) {
+  if (depth > 10) return value;
+  return value.replace(
+    /\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g,
+    (match, braced, bare) => {
+      const name = braced || bare;
+      if (!vars.has(name)) return match;
+      return expandClassifierValue(vars.get(name), vars, depth + 1);
+    },
+  );
+}
+
 function classifierExtensionAlternations(ctx, family) {
   const src = ctx.read('githooks/lib/file-classifier.sh');
   if (src === null) return [];
   const varName = family === 'ccn' ? 'XP_GATE_CCN_EXTS' : 'XP_GATE_PRINCIPLES_EXTS';
+  const vars = classifierVariables(src);
   const out = [];
   for (const line of src.split('\n')) {
     if (!line.includes(`${varName}=`)) continue;
-    // The value is `"${XP_GATE_JS_TS_EXTS}|py|go|...|cs|php"`. The JS/TS part is
-    // another variable, so it stays unresolved; an extension that is spelled out
-    // here is what `hasExtensionToken` can recognise.
-    const m = line.match(/XP_GATE_[A-Z_]+_EXTS="([^"]*)"/);
-    if (m) out.push(m[1]);
+    // The value is `"${XP_GATE_JS_TS_EXTS}|py|go|...|cs|php"`: expand variable
+    // references so ts/tsx are recognised too.
+    const m = line.match(new RegExp(`${varName}=(['"])(.*?)\\1`));
+    if (m) out.push(expandClassifierValue(m[2], vars));
   }
   return out;
 }

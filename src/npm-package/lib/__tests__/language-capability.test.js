@@ -319,4 +319,42 @@ describe('real repository invariants', () => {
     const gap = rows.find((r) => r.state === STATE.NOT_IMPLEMENTED);
     expect(gap.surface).toBe('gate-9');
   });
+
+  /**
+   * @test REQ-LANG-CAPABILITY
+   * @intent `classifierExtensionAlternations` 曾把
+   *         `XP_GATE_CCN_EXTS="${XP_GATE_JS_TS_EXTS}|py|..."` 原样返回，未展开
+   *         `${XP_GATE_JS_TS_EXTS}`，于是 typescript 的 ts/tsx 被误报 Gate 3/4
+   *         NOT WIRED（实际 file-classifier.sh 已含 ts/tsx）。诊断工具不可信。
+   * @covers AC-LANG-CAP-06
+   */
+  it('expands nested classifier variables so typescript gate-3/gate-4 are wired', () => {
+    const rows = inspectAll({ root: REPO_ROOT }).filter((r) => r.language === 'typescript');
+    for (const surface of ['gate-3', 'gate-4']) {
+      const row = rows.find((r) => r.surface === surface);
+      expect(row.state, `${surface} should see ts/tsx via expanded classifier vars`).toBe(STATE.CHECKED);
+    }
+  });
+
+  it('expands nested classifier variables in a fixture without literal ts', () => {
+    const { root, cleanup } = fixture({
+      'githooks/lib/file-classifier.sh': [
+        "XP_GATE_JS_TS_EXTS='mjs|cjs|js|ts|tsx'",
+        'XP_GATE_CCN_EXTS="${XP_GATE_JS_TS_EXTS}|py|cs"',
+        'XP_GATE_PRINCIPLES_EXTS="${XP_GATE_JS_TS_EXTS}|py|cs"',
+      ].join('\n'),
+      'githooks/adapters/gate-3.sh': 'echo xp_gate_source_exts ccn\n',
+      'githooks/adapters/gate-4.sh': 'PRINCIPLES_FILES=$(xp_gate_ext_regex principles)\n',
+      'src/principles/analyzer.ts': "adapterMap = { '.ts': a, '.tsx': b }\n",
+    });
+    try {
+      const rows = inspectAll({ root }).filter((r) => r.language === 'typescript');
+      for (const surface of ['gate-3', 'gate-4']) {
+        const row = rows.find((r) => r.surface === surface);
+        expect(row.state, surface).toBe(STATE.CHECKED);
+      }
+    } finally {
+      cleanup();
+    }
+  });
 });
