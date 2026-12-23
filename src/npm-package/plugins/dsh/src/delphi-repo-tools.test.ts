@@ -147,6 +147,43 @@ describe("delphi repo tools", () => {
     expect(runRepoTool(toolCall("grep", { pattern: "hello" }), root)).toContain("git worktree")
   })
 
+  it("tracks files when repoRoot is a subdirectory of the git worktree", () => {
+    const root = makeRepo()
+    tempDirs.push(root)
+    const sub = join(root, "src")
+    expect(runRepoTool(toolCall("read_file", { path: "note.txt" }), sub)).toContain("needle-token")
+    expect(runRepoTool(toolCall("list_files", { dir: "." }), sub)).toContain("note.txt")
+    expect(runRepoTool(toolCall("grep", { pattern: "needle" }), sub)).toContain("note.txt")
+  })
+
+  it("blocks sensitive directories and redacts secret-shaped content", () => {
+    const root = makeRepo()
+    tempDirs.push(root)
+    mkdirSync(join(root, "src", "secrets"), { recursive: true })
+    writeFileSync(join(root, "src", "secrets", "api.json"), '{"api_key":"nested-secret"}\n', "utf8")
+    const secret = ["sk", "live", "ABCDEFGH", "12345678"].join("-")
+    const dbPassword = ["super", "secret"].join("")
+    const bearerToken = ["abcdef", "1234567890"].join("")
+    writeFileSync(
+      join(root, "src", "config.js"),
+      `export const apiKey = '${secret}'\nexport const db = 'postgres://user:${dbPassword}@db.local/app'\nexport const header = "Authorization: Bearer ${bearerToken}"\n`,
+      "utf8",
+    )
+    execFileSync("git", ["add", "src/secrets/api.json", "src/config.js"], { cwd: root })
+    gitCommit(root, "add secrets")
+    expect(runRepoTool(toolCall("read_file", { path: "src/secrets/api.json" }), root)).toContain("sensitive path")
+    expect(runRepoTool(toolCall("grep", { pattern: "nested-secret" }), root)).toBe("no matches")
+    expect(runRepoTool(toolCall("list_files", { dir: "src" }), root)).not.toContain("secrets")
+    const read = runRepoTool(toolCall("read_file", { path: "src/config.js" }), root)
+    expect(read).not.toContain(secret)
+    expect(read).not.toContain(dbPassword)
+    expect(read).not.toContain(bearerToken)
+    expect(read).toContain("[REDACTED]")
+    const grep = runRepoTool(toolCall("grep", { pattern: "apiKey" }), root)
+    expect(grep).not.toContain(secret)
+    expect(grep).toContain("[REDACTED]")
+  })
+
   it("offers the tools to each seat in repoRoot mode and feeds results back", async () => {
     const root = makeRepo()
     tempDirs.push(root)

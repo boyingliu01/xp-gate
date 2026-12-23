@@ -85,6 +85,7 @@ const LIST_MAX_FILES = 500
 const GREP_LINE_PREVIEW = 200
 const GREP_TIMEOUT_MS = 1500
 const GIT_MAX_BUFFER = 16 * 1024 * 1024
+const READ_MAX_BYTES = 256 * 1024
 const PROC_FD_DIR = "/proc/self/fd"
 const SKIP_DIRS = new Set(["node_modules", ".git", "coverage", "dist", ".stryker-tmp", ".xp-gate", ".worktrees"])
 const SENSITIVE_DIRS = new Set([".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".dsh", ".password-store"])
@@ -100,24 +101,60 @@ const SENSITIVE_FILES = [
   /^id_(?:rsa|dsa|ecdsa|ed25519)(?:\.pub)?$/i,
   /\.(?:pem|key|p12|pfx|jks|keystore|gpg|age|dump)$/i,
 ]
+/** Secret-shaped values are redacted from every tool response, whatever the filename. */
+const SECRET_REDACTIONS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/gi, "[REDACTED PRIVATE KEY]"],
+  [/\bBearer\s+[A-Za-z0-9._~+/-]{8,}=*/gi, "Bearer [REDACTED]"],
+  [
+    /\b(?:AKIA[0-9A-Z]{16}|sk[-_][A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|xox[baprs]-[A-Za-z0-9-]{10,})\b/g,
+    "[REDACTED]",
+  ],
+  [/([a-z][a-z0-9+.-]*:\/\/[^:\s/]+:)([^@\s/]+)(@)/gi, "$1[REDACTED]$3"],
+  [
+    /((?:api[_-]?key|client[_-]?secret|secret[_-]?key|access[_-]?key|private[_-]?key|password|passwd|auth[_-]?token|authorization)\s*[:=]\s*["']?)([^"'\s,;}\]]{6,})(["']?)/gi,
+    "$1[REDACTED]$3",
+  ],
+]
 
 /** Whether a repository-relative path names a secret-bearing path. */
 function isSensitiveRel(rel: string): boolean {
   const parts = rel.split("/").filter(Boolean)
-  if (parts.some((part) => SENSITIVE_DIRS.has(part) || part === ".git")) return true
-  const base = parts[parts.length - 1] ?? ""
-  return SENSITIVE_FILES.some((pattern) => pattern.test(base))
+  return parts.some(
+    (part) => SENSITIVE_DIRS.has(part) || part === ".git" || SENSITIVE_FILES.some((pattern) => pattern.test(part)),
+  )
+}
+
+/** Remove secret-shaped values from a tool response. */
+function redactSecretText(text: string): string {
+  let out = text
+  for (const [pattern, replacement] of SECRET_REDACTIONS) {
+    out = out.replace(pattern, replacement)
+  }
+  return out
 }
 
 /** Git-tracked files, or null when `root` is not a readable git repository. */
 function trackedRepoFiles(root: string): Set<string> | null {
   try {
-    const out = execFileSync("git", ["-C", root, "ls-tree", "-r", "--name-only", "-z", "HEAD"], {
+    const top = execFileSync("git", ["-C", root, "rev-parse", "--show-toplevel"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim()
+    const out = execFileSync("git", ["-C", top, "ls-tree", "-r", "--name-only", "-z", "HEAD"], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
       maxBuffer: GIT_MAX_BUFFER,
     })
-    return new Set(out.split("\0").filter(Boolean).map((p) => p.replace(/\\/g, "/")))
+    const prefix = path.relative(canonicalRoot(top), canonicalRoot(root)).split(path.sep).join("/")
+    if (prefix.startsWith("..") || path.isAbsolute(prefix)) return null
+    const tracked = new Set<string>()
+    for (const raw of out.split("\0")) {
+      if (!raw) continue
+      const normalized = raw.replace(/\\/g, "/")
+      if (prefix === "") tracked.add(normalized)
+      else if (normalized.startsWith(`${prefix}/`)) tracked.add(normalized.slice(prefix.length + 1))
+    }
+    return tracked
   } catch {
     return null
   }
@@ -217,10 +254,13 @@ function toolReadFile(args: Record<string, unknown>, root: string): string {
   } catch (err) {
     return `error: cannot read ${String(args.path)}: ${(err as Error).message}`
   }
+  if (Buffer.byteLength(text, "utf8") > READ_MAX_BYTES) {
+    return `error: ${String(args.path)} is too large to read (limit ${READ_MAX_BYTES} bytes)`
+  }
   const lines = text.split("\n")
   const { start, end } = lineRange(args, lines.length)
   if (end < start) return `error: end_line ${end} is before start_line ${start}`
-  return lines.slice(start - 1, end).join("\n")
+  return redactSecretText(lines.slice(start - 1, end).join("\n"))
 }
 
 /** Compile the grep pattern, or return an error message. */
@@ -311,10 +351,13 @@ function toolGrep(args: Record<string, unknown>, root: string): string {
   if (tracked === null) {
     return "error: repository tools require a git worktree with a readable HEAD"
   }
-  const files = allowedRepoFiles(repoRoot, tracked).filter((rel) => matchesGlob(rel, args.glob))
+  const files = allowedRepoFiles(repoRoot, tracked).filter((rel) => {
+    const base = rel.split("/").pop() ?? rel
+    return matchesGlob(base, args.glob) || matchesGlob(rel, args.glob)
+  })
   const result = grepWithTimeout(files, re, repoRoot)
   if (typeof result === "string") return result
-  const out = result
+  const out = result.map(redactSecretText)
   return out.length > 0 ? out.join("\n") : "no matches"
 }
 

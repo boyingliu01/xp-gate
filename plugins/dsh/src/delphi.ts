@@ -524,7 +524,9 @@ export async function runRound(
   //
   // An INVALID report is still `counted: false` (see the interface), so this cannot
   // turn a missing verdict into agreement.
-  const approvals = counted.filter((v) => !v.blocksConsensus).length
+  // Non-blocking REQUEST_CHANGES counts as approval in design/requirements;
+  // code-walkthrough blocks on major and critical. Mirrors CLI isApprovedVoteForMode.
+  const approvals = counted.filter((v) => v.counted && !v.blocksConsensus).length
   // Consensus is measured over VALID responses: a malformed report is not a
   // dissent, but it cannot be counted as agreement either.
   const ratio = counted.length === 0 ? 0 : approvals / counted.length
