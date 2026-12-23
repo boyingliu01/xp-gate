@@ -192,8 +192,9 @@ mistaken for a defect.
 - **TDD mandatory**: RED → GREEN → REFACTOR. The failing test comes first.
 - **Verify in-session and record it.** An unverified change is invisible to the
   traceability chain.
-- **Three gates skip on main/master pushes by design** (pre-reviewed via PR).
-  That is intentional; do not "fix" it.
+- **No gate skips by branch name.** The gate-system refactor removed the old
+  main/master exception for the walkthrough and reminder paths: a branch name is
+  not evidence that a gate ran. Do not reintroduce a branch-name skip.
 
 ## DELPHI SEATS — pick three VENDORS, not three model IDs
 

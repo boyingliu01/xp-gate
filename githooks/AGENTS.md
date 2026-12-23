@@ -199,7 +199,8 @@ serial with a warning rather than failing.
   must not be able to excuse a mismatch.
 - Pre-push validates the code-walkthrough artifact against the current HEAD; it
   does not run the review, and it must not invoke a CLI to do so.
-- On main/master pushes a few gates are skipped **by design**, because the change
-  was already reviewed via PR. That is intentional.
+- No gate skips on main/master. The old protected-branch exception was removed
+  by the gate-system refactor: every push is gated the same way, and meta-gate
+  fixtures assert that a defect is still caught on a main-branch fixture.
 - Mutation testing in CI is narrowed to the files a PR touches for budget
   reasons, not because the full suite is broken.
