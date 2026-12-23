@@ -403,9 +403,14 @@ function printCheckUsage() {
   console.error('  --list            List all available gates');
   console.error('');
   console.error('Available Gates:');
-  console.error('  0/version    1/lint         2/duplicates   3/complexity');
-  console.error('  4/principles 5/tests        6/architecture 7/iac');
-  console.error('  8/secrets    9/sast         10/build       11/sprint');
+  // Derived from the Single Manifest registry rows — the previous hand-written
+  // list had 9/sast and 10/build swapped (#717 family).
+  const rows = GATE_MANIFEST.legacy.registryRows
+    .filter((row) => row.gates && row.gates.length > 0)
+    .map((row) => `${row.number}/${row.name}`);
+  for (let i = 0; i < rows.length; i += 3) {
+    console.error(`  ${rows.slice(i, i + 3).join('  ')}`);
+  }
   console.error('');
   console.error('Examples:');
   console.error('  xp-gate check src/                              # Default: principles + architecture');
