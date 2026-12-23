@@ -67,39 +67,10 @@ function failResult(message) {
   throw new CheckResultError(message);
 }
 
-/** The built-in check catalogue. Every check declares both modes. */
-const DEFAULT_CHECK_CATALOG = {
-  'version-consistency': { modes: CHECK_MODES },
-  'sprint-flow': { modes: CHECK_MODES },
-  'file-hygiene': { modes: CHECK_MODES },
-  'mirror-parity': { modes: CHECK_MODES },
-  'probe-discipline': { modes: CHECK_MODES },
-  'secret-scanning': { modes: CHECK_MODES },
-  eslint: { modes: CHECK_MODES },
-  tsc: { modes: CHECK_MODES },
-  tests: { modes: CHECK_MODES },
-  // Coverage derives from the test run, not from a second test invocation.
-  coverage: {
-    modes: CHECK_MODES,
-    consumes: [{ check: 'tests', mode: 'same', options: { coverage: true } }],
-  },
-  mutation: { modes: CHECK_MODES },
-  'duplicate-code': { modes: CHECK_MODES },
-  complexity: { modes: CHECK_MODES },
-  principles: { modes: CHECK_MODES },
-  architecture: { modes: CHECK_MODES },
-  sast: { modes: CHECK_MODES },
-  'iac-security': { modes: CHECK_MODES },
-  // Build integrity and compiler strictness consume the type-check result
-  // instead of each spawning their own tsc (the duplicated compile defect).
-  'build-integrity': { modes: CHECK_MODES, consumes: [{ check: 'tsc', mode: 'same' }] },
-  'compiler-strictness': { modes: CHECK_MODES, consumes: [{ check: 'tsc', mode: 'same' }] },
-  'code-walkthrough': { modes: CHECK_MODES },
-  'mock-layering': { modes: CHECK_MODES },
-  'ui-sprint': { modes: CHECK_MODES },
-  'prepush-sprint': { modes: CHECK_MODES },
-  'mirror-parity-hook': { modes: CHECK_MODES },
-};
+const { GATE_MANIFEST, buildCheckCatalog } = require('./gate-manifest.js');
+
+/** The built-in check catalogue, projected from the Single Manifest. */
+const DEFAULT_CHECK_CATALOG = buildCheckCatalog(GATE_MANIFEST);
 
 /** id -> implemented modes for any catalogue (default: the built-in one). */
 function getCheckModes(catalog = DEFAULT_CHECK_CATALOG) {

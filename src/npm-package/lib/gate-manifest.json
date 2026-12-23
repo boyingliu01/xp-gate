@@ -1,0 +1,259 @@
+{
+  "schemaVersion": 1,
+  "configVersion": 1,
+  "gates": {
+    "G-VERSION": {
+      "displayName": "Version Consistency",
+      "evidence": "VERSION and package.json",
+      "policy": { "blocking": "block" }
+    },
+    "G-LINT": {
+      "displayName": "Code Quality",
+      "evidence": "adapter lint output",
+      "policy": {
+        "blocking": "block",
+        "boyScout": true,
+        "baseline": ".xp-gate/lint-baseline.json"
+      }
+    },
+    "G-DUPLICATE": {
+      "displayName": "Duplicate Code",
+      "evidence": "jscpd configuration",
+      "policy": { "blocking": "block" }
+    },
+    "G-CCN": {
+      "displayName": "Cyclomatic Complexity",
+      "evidence": "ccn baseline",
+      "policy": { "blocking": "block" }
+    },
+    "G-PRINCIPLES": {
+      "displayName": "Principles",
+      "evidence": "principles rc",
+      "policy": { "blocking": "block" }
+    },
+    "G-TEST": {
+      "displayName": "Tests",
+      "evidence": "test runner summary",
+      "policy": { "blocking": "block" }
+    },
+    "G-COVERAGE": {
+      "displayName": "Tests + Coverage",
+      "evidence": "coverage summary",
+      "policy": {
+        "blocking": "block",
+        "thresholds": {
+          "coverage": { "min": 80 }
+        }
+      }
+    },
+    "G-ARCH": {
+      "displayName": "Architecture + Boy Scout",
+      "evidence": "warnings baseline (see .warnings-baseline.json)",
+      "policy": { "blocking": "block" }
+    },
+    "G-IAC": {
+      "displayName": "IaC Security",
+      "evidence": "iac scanner configuration",
+      "policy": { "blocking": "block" }
+    },
+    "G-SECRET": {
+      "displayName": "Secret Scanning",
+      "evidence": "secret scanner configuration",
+      "policy": { "blocking": "block" }
+    },
+    "G-BUILD": {
+      "displayName": "Build Integrity",
+      "evidence": "typecheck and pack",
+      "policy": { "blocking": "block" }
+    },
+    "G-SAST": {
+      "displayName": "SAST Security",
+      "evidence": "sast ruleset",
+      "policy": { "blocking": "block" }
+    },
+    "G-SPRINT": {
+      "displayName": "Sprint Flow",
+      "evidence": "specification",
+      "policy": { "blocking": "block" }
+    },
+    "G-HYGIENE": {
+      "displayName": "File Hygiene",
+      "evidence": "file hygiene script",
+      "policy": { "blocking": "block" }
+    },
+    "G-MIRROR": {
+      "displayName": "Mirror Parity",
+      "evidence": "mirror parity script",
+      "policy": { "blocking": "block" }
+    },
+    "G-PROBE": {
+      "displayName": "Probe Discipline",
+      "evidence": "probe discipline script",
+      "policy": { "blocking": "block" }
+    },
+    "G-COMPILER": {
+      "displayName": "Compiler Strictness",
+      "evidence": "compiler strictness script",
+      "policy": { "blocking": "block" }
+    },
+    "G-MUTATION": {
+      "displayName": "Mutation Testing",
+      "evidence": "mutation report",
+      "policy": { "blocking": "block" }
+    },
+    "G-MOCK": {
+      "displayName": "Mock Layering",
+      "evidence": "mock layering report",
+      "policy": { "blocking": "block" }
+    },
+    "G-UI": {
+      "displayName": "UI Sprint",
+      "evidence": "ui gate result",
+      "policy": { "blocking": "block" }
+    },
+    "G-WALKTHROUGH": {
+      "displayName": "Code Walkthrough",
+      "evidence": "code walkthrough evidence",
+      "policy": { "blocking": "block" }
+    },
+    "G-PREPUSH-SPRINT": {
+      "displayName": "Pre-push Sprint",
+      "evidence": "sprint gate",
+      "policy": { "blocking": "block" }
+    },
+    "G-MIRROR-HOOK": {
+      "displayName": "Mirror Parity (Hook)",
+      "evidence": "mirror parity hook script",
+      "policy": { "blocking": "block" }
+    }
+  },
+  "checks": {
+    "version-consistency": { "modes": ["incremental", "full"] },
+    "sprint-flow": { "modes": ["incremental", "full"] },
+    "file-hygiene": { "modes": ["incremental", "full"] },
+    "mirror-parity": { "modes": ["incremental", "full"] },
+    "probe-discipline": { "modes": ["incremental", "full"] },
+    "secret-scanning": { "modes": ["incremental", "full"] },
+    "eslint": { "modes": ["incremental", "full"] },
+    "tsc": { "modes": ["incremental", "full"] },
+    "tests": { "modes": ["incremental", "full"] },
+    "coverage": {
+      "modes": ["incremental", "full"],
+      "consumes": [
+        { "check": "tests", "mode": "same", "options": { "coverage": true } }
+      ]
+    },
+    "mutation": { "modes": ["incremental", "full"] },
+    "duplicate-code": { "modes": ["incremental", "full"] },
+    "complexity": { "modes": ["incremental", "full"] },
+    "principles": { "modes": ["incremental", "full"] },
+    "architecture": { "modes": ["incremental", "full"] },
+    "sast": { "modes": ["incremental", "full"] },
+    "iac-security": { "modes": ["incremental", "full"] },
+    "build-integrity": {
+      "modes": ["incremental", "full"],
+      "consumes": [{ "check": "tsc", "mode": "same" }]
+    },
+    "compiler-strictness": {
+      "modes": ["incremental", "full"],
+      "consumes": [{ "check": "tsc", "mode": "same" }]
+    },
+    "code-walkthrough": { "modes": ["incremental", "full"] },
+    "mock-layering": { "modes": ["incremental", "full"] },
+    "ui-sprint": { "modes": ["incremental", "full"] },
+    "prepush-sprint": { "modes": ["incremental", "full"] },
+    "mirror-parity-hook": { "modes": ["incremental", "full"] }
+  },
+  "scenarios": {
+    "pre-commit": [
+      { "check": "version-consistency", "mode": "incremental", "gate": "G-VERSION" },
+      { "check": "sprint-flow", "mode": "incremental", "gate": "G-SPRINT" },
+      { "check": "file-hygiene", "mode": "incremental", "gate": "G-HYGIENE" },
+      { "check": "mirror-parity", "mode": "incremental", "gate": "G-MIRROR" },
+      { "check": "probe-discipline", "mode": "incremental", "gate": "G-PROBE" },
+      { "check": "secret-scanning", "mode": "incremental", "gate": "G-SECRET" },
+      { "check": "eslint", "mode": "incremental", "gate": "G-LINT" },
+      { "check": "tsc", "mode": "incremental", "gate": "G-LINT" },
+      { "check": "tests", "mode": "incremental", "gate": "G-TEST" },
+      { "check": "duplicate-code", "mode": "incremental", "gate": "G-DUPLICATE" },
+      { "check": "complexity", "mode": "incremental", "gate": "G-CCN" }
+    ],
+    "pre-push": [
+      { "check": "tsc", "mode": "full", "gate": "G-LINT" },
+      { "check": "tests", "mode": "full", "gate": "G-COVERAGE" },
+      { "check": "coverage", "mode": "full", "gate": "G-COVERAGE" },
+      { "check": "mutation", "mode": "incremental", "gate": "G-MUTATION" },
+      { "check": "duplicate-code", "mode": "full", "gate": "G-DUPLICATE" },
+      { "check": "complexity", "mode": "full", "gate": "G-CCN" },
+      { "check": "principles", "mode": "full", "gate": "G-PRINCIPLES" },
+      { "check": "architecture", "mode": "full", "gate": "G-ARCH" },
+      { "check": "sast", "mode": "full", "gate": "G-SAST" },
+      { "check": "iac-security", "mode": "full", "gate": "G-IAC" },
+      { "check": "build-integrity", "mode": "full", "gate": "G-BUILD" },
+      { "check": "compiler-strictness", "mode": "full", "gate": "G-COMPILER" },
+      { "check": "code-walkthrough", "mode": "full", "gate": "G-WALKTHROUGH" },
+      { "check": "mock-layering", "mode": "full", "gate": "G-MOCK" },
+      { "check": "ui-sprint", "mode": "full", "gate": "G-UI" },
+      { "check": "prepush-sprint", "mode": "full", "gate": "G-PREPUSH-SPRINT" },
+      { "check": "mirror-parity-hook", "mode": "full", "gate": "G-MIRROR-HOOK" }
+    ]
+  },
+  "legacy": {
+    "registryRows": [
+      { "name": "version-consistency", "number": "0", "impl": "inline", "blocks": "YES", "hook": "pre-commit", "gates": ["G-VERSION"], "scopes": ["diff", "diff", "all"] },
+      { "name": "code-quality", "number": "1", "impl": "inline", "blocks": "YES", "hook": "pre-commit", "gates": ["G-LINT"], "scopes": ["diff", "diff", "all"] },
+      { "name": "duplicate-code", "number": "2", "impl": "inline", "blocks": "NO", "hook": "pre-commit", "gates": ["G-DUPLICATE"], "scopes": ["diff", "diff", "all"] },
+      { "name": "complexity", "number": "3", "impl": "gate-3.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-CCN"], "scopes": ["diff", "diff", "all"] },
+      { "name": "principles", "number": "4", "impl": "gate-4.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-PRINCIPLES"], "scopes": ["diff", "diff", "all"] },
+      { "name": "tests-coverage", "number": "5", "impl": "inline", "blocks": "YES", "hook": "pre-commit", "gates": ["G-TEST", "G-COVERAGE"], "scopes": ["diff", "diff", "all *"] },
+      { "name": "architecture", "number": "6", "impl": "gate-6-layers.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-ARCH"], "scopes": ["diff", "diff", "all"] },
+      { "name": "iac-security", "number": "7", "impl": "gate-7.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-IAC"], "scopes": ["diff", "diff", "all"] },
+      { "name": "secret-scanning", "number": "8", "impl": "gate-8.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-SECRET"], "scopes": ["diff", "diff", "all"] },
+      { "name": "build-integrity", "number": "9", "impl": "inline", "blocks": "YES", "hook": "pre-commit", "gates": ["G-BUILD"], "scopes": ["diff", "diff", "all *"] },
+      { "name": "sast", "number": "10", "impl": "gate-10.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-SAST"], "scopes": ["diff", "diff", "all"] },
+      { "name": "sprint-flow", "number": "11", "impl": "sprint-gate.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-SPRINT"], "scopes": ["diff", "none", "none"] },
+      { "name": "file-hygiene", "number": "12", "impl": "gate-12-file-hygiene.sh", "blocks": "NO", "hook": "pre-commit", "gates": ["G-HYGIENE"], "scopes": ["diff", "diff", "n/a"] },
+      { "name": "mirror-parity", "number": "12b", "impl": "inline", "blocks": "NO", "hook": "pre-commit", "gates": ["G-MIRROR"], "scopes": ["diff", "diff", "n/a"] },
+      { "name": "probe-discipline", "number": "12c", "impl": "inline", "blocks": "NO", "hook": "pre-commit", "gates": ["G-PROBE"], "scopes": ["diff", "diff", "n/a"] },
+      { "name": "compiler-strictness", "number": "13", "impl": "gate-13-compiler-strictness.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-COMPILER"], "scopes": ["diff", "diff", "all"] },
+      { "name": "mutation", "number": "M", "impl": "inline", "blocks": "YES", "hook": "pre-push", "gates": ["G-MUTATION"], "scopes": ["none", "diff", "none"] },
+      { "name": "mock-layering", "number": "ML", "impl": "inline", "blocks": "YES", "hook": "pre-push", "gates": ["G-MOCK"], "scopes": ["none", "diff", "none"] },
+      { "name": "ui-sprint", "number": "UI", "impl": "inline", "blocks": "YES", "hook": "pre-push", "gates": ["G-UI"], "scopes": ["none", "diff", "none"] },
+      { "name": "code-walkthrough", "number": "MW", "impl": "inline", "blocks": "YES", "hook": "pre-push", "gates": ["G-WALKTHROUGH"], "scopes": ["none", "diff", "none"] },
+      { "name": "prepush-sprint", "number": "S", "impl": "sprint-gate.sh", "blocks": "YES", "hook": "pre-push", "gates": ["G-PREPUSH-SPRINT"], "scopes": ["none", "diff", "none"] },
+      { "name": "mirror-parity-hook", "number": "MP", "impl": "inline", "blocks": "YES", "hook": "pre-push", "gates": ["G-MIRROR-HOOK"], "scopes": ["none", "diff", "none"] },
+      { "name": "full-regression", "number": "T", "impl": "stage-split.sh", "blocks": "YES", "hook": "pre-push", "gates": ["G-COVERAGE"], "scopes": ["none", "all", "none"], "absorbed": true },
+      { "name": "python-health", "number": "python-health", "impl": "inline", "blocks": "NO", "hook": "cli", "gates": [], "scopes": ["none", "none", "all *"], "role": "cli" },
+      { "name": "test-layers", "number": "test-layers", "impl": "inline", "blocks": "NO", "hook": "cli", "gates": [], "scopes": ["none", "none", "all *"], "role": "cli" },
+      { "name": "pbt", "number": "pbt", "impl": "inline", "blocks": "NO", "hook": "cli", "gates": [], "scopes": ["none", "none", "all *"], "role": "cli" }
+    ],
+    "reportKeyOverrides": {
+      "code-quality": "gate1_static_analysis"
+    },
+    "configGateNames": {
+      "version-consistency": "G-VERSION",
+      "sprint-flow": "G-SPRINT",
+      "file-hygiene": "G-HYGIENE",
+      "mirror-parity": "G-MIRROR",
+      "probe-discipline": "G-PROBE",
+      "secret-scanning": "G-SECRET",
+      "code-quality": "G-LINT",
+      "tests": "G-TEST",
+      "tests-coverage": "G-COVERAGE",
+      "mutation": "G-MUTATION",
+      "duplicate-code": "G-DUPLICATE",
+      "complexity": "G-CCN",
+      "principles": "G-PRINCIPLES",
+      "architecture": "G-ARCH",
+      "sast": "G-SAST",
+      "iac-security": "G-IAC",
+      "build-integrity": "G-BUILD",
+      "compiler-strictness": "G-COMPILER",
+      "code-walkthrough": "G-WALKTHROUGH",
+      "mock-layering": "G-MOCK",
+      "ui-sprint": "G-UI",
+      "prepush-sprint": "G-PREPUSH-SPRINT",
+      "mirror-parity-hook": "G-MIRROR-HOOK"
+    }
+  }
+}

@@ -10458,6 +10458,34 @@ specification:
             不含 eslint；所有场景 entry 的 gate 存在；code-quality 默认开启 boyScout。
           test_type: unit
 
+    - id: REQ-GATE-MANIFEST
+      description: >
+        门禁体系 Single Manifest（S1）：唯一 manifest 声明 G-* 门禁身份、检查模式与
+        consumes、场景绑定、门禁策略、展示/证据元数据及 legacy 兼容映射；检查目录与
+        默认配置由 manifest 派生，legacy shell registry 的行与 scope 由 drift 测试校验。
+      priority: high
+      acceptance_criteria:
+        - id: AC-GATEMANIFEST-01
+          criteria: >
+            每个 gate 使用唯一 G-* ID，声明 displayName/evidence/policy；每个 check 声明
+            非空 modes 并至少绑定一个场景；两个场景的并集覆盖全部 check 与 gate；
+            同一 (check,mode) 只绑定一次；依赖引用的 check/mode 必须存在且无环。
+          test_type: unit
+        - id: AC-GATEMANIFEST-02
+          criteria: >
+            DEFAULT_CHECK_CATALOG 与 DEFAULT_CHECK_CONFIG 均由 manifest 构建（值等于
+            buildCheckCatalog/buildDefaultCheckConfig 的结果）；默认 config 的 gate key
+            为 G-*；githooks/gate-registry.sh 的行、scope 与 report-key override 与
+            manifest legacy 兼容表一致；所有 gate 均有旧配置门禁名并映射到存在的 G-*。
+          test_type: unit
+        - id: AC-GATEMANIFEST-03
+          criteria: >
+            validateGateManifest 对非法 manifest fail-closed：非 G-* gate ID、未知
+            check/gate、未绑定场景的 check 或 gate、未知/重复 mode、同一 (check,mode)
+            重复绑定、未知或未实现的 consumes、legacy registry 重名/重号或未知 gate、
+            未知 report-key row、未知 config gate 映射、未知字段/版本均抛 GateManifestError。
+          test_type: unit
+
     - id: REQ-CHECK-CATALOG
       description: >
         检查目录与结果契约（检查 / 门禁设置 / 总控三层模型的 S2）：每个已注册

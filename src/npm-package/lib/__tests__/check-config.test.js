@@ -282,10 +282,10 @@ describe('REQ-CHECK-GATE-MODEL configuration layer', () => {
     expect(scenarioEntries('pre-commit').find((e) => e.check === 'tsc').mode).toBe('incremental');
     expect(scenarioEntries('pre-push').find((e) => e.check === 'tsc').mode).toBe('full');
 
-    // Every scenario entry names a real gate, and code-quality opts into Boy Scout.
+    // Every scenario entry names a real gate, and G-LINT opts into Boy Scout.
     for (const entry of [...scenarioEntries('pre-commit'), ...scenarioEntries('pre-push')]) {
       expect(DEFAULT_CHECK_CONFIG.gates[entry.gate]).toBeDefined();
     }
-    expect(DEFAULT_CHECK_CONFIG.gates['code-quality'].policy.boyScout).toBe(true);
+    expect(DEFAULT_CHECK_CONFIG.gates['G-LINT'].policy.boyScout).toBe(true);
   });
 });
