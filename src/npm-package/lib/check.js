@@ -600,34 +600,31 @@ function classifyFullScenarioGates(allGates, scopes, allowExec) {
   return { executed, notApplicable, skipped };
 }
 
+/** Checks bound to one legacy gate, primaries first (from the Single Manifest). */
+function checksForLegacyGate(gateId) {
+  return Object.entries(GATE_MANIFEST.legacy.checkToGate)
+    .filter(([, target]) => String(target) === String(gateId))
+    .map(([check]) => check);
+}
+
 /** Build the tool-level check catalogue for --all (one check per executing gate). */
 function buildAllGateCatalog(executed) {
   // ONE id vocabulary for --all: every catalog key is the tool-level check id.
-  const PRIMARY_CHECK_FOR_GATE = {
-    '0': 'version-consistency', '1': 'tsc', '2': 'duplicate-code', '3': 'complexity',
-    '4': 'principles', '5': 'tests', '6': 'architecture', '7': 'iac-security',
-    '8': 'secret-scanning', '9': 'build-integrity', '10': 'sast', '11': 'sprint-flow',
-    '12': 'file-hygiene', '12b': 'mirror-parity', '12c': 'probe-discipline',
-    '13': 'compiler-strictness', 'M': 'mutation', 'ML': 'mock-layering', 'UI': 'ui-sprint',
-    'MW': 'code-walkthrough', 'S': 'prepush-sprint', 'MP': 'mirror-parity-hook',
-  };
-  const CATALOG_CONSUMES = {
-    'build-integrity': [{ check: 'tsc', mode: 'same' }],
-    'compiler-strictness': [{ check: 'tsc', mode: 'same' }],
-  };
+  const { DEFAULT_CHECK_CATALOG, CHECK_MODES } = require('./check-catalog.js');
   const catalog = {};
-  const checkIdForGate = (gateId) => PRIMARY_CHECK_FOR_GATE[String(gateId)] || String(gateId);
+  const checkIdForGate = (gateId) => checksForLegacyGate(gateId)[0] || String(gateId);
   for (const gate of executed) {
-    const checkId = checkIdForGate(gate.id);
-    const meta = { modes: ['incremental', 'full'] };
-    if (CATALOG_CONSUMES[checkId]) meta.consumes = CATALOG_CONSUMES[checkId];
-    catalog[checkId] = meta;
-  }
-  // Gate 1 = eslint + tsc, gate 5 = tests + coverage: each sub-check needs its
-  // own catalog entry so the selector env runs the right arm (CI-01).
-  if (executed.some(g => String(g.id) === '1')) catalog.eslint = { modes: ['incremental', 'full'] };
-  if (executed.some(g => String(g.id) === '5')) {
-    catalog.coverage = { modes: ['incremental', 'full'], consumes: [{ check: 'tests', mode: 'same', options: { coverage: true } }] };
+    const mapped = checksForLegacyGate(gate.id);
+    for (const checkId of mapped.length > 0 ? mapped : [String(gate.id)]) {
+      const base = DEFAULT_CHECK_CATALOG[checkId];
+      if (!base) {
+        catalog[checkId] = { modes: [...CHECK_MODES] };
+        continue;
+      }
+      const meta = { modes: [...base.modes] };
+      if (base.consumes) meta.consumes = JSON.parse(JSON.stringify(base.consumes));
+      catalog[checkId] = meta;
+    }
   }
   return { catalog, checkIdForGate };
 }
