@@ -5,6 +5,7 @@ const { execSync, execFileSync, spawnSync } = require('node:child_process');
 const { enumerateTracked } = require('./enumerate-tracked.cjs');
 const { contextualError } = require('./io-error');
 const { gateSpawnStdio } = require('./gate-stdio.js');
+const { buildGateAliasMap } = require('./gate-manifest.js');
 
 /**
  * jscpd can emit a large report: the previous inline limit was 64 MB, and it was
@@ -943,6 +944,10 @@ const ALIAS_MAP = {};
     for (const alias of aliases) {
       ALIAS_MAP[String(alias).toLowerCase()] = id;
     }
+  }
+  // G-* compatibility aliases (design §4.3): one version cycle of overlap.
+  for (const [gateId, legacyId] of Object.entries(buildGateAliasMap())) {
+    if (GATE_REGISTRY[legacyId]) ALIAS_MAP[gateId] = legacyId;
   }
 })();
 

@@ -326,6 +326,25 @@ function buildDefaultCheckConfig(manifest = GATE_MANIFEST) {
   return { version: manifest.configVersion, gates, scenarios };
 }
 
+/**
+ * G-* gate id -> legacy gate id, derived from the manifest registry rows.
+ * First row wins for a gate shared by two rows (G-COVERAGE is owned by the
+ * tests-coverage row; the absorbed T row must not capture it).
+ * @param {object} [manifest]
+ * @returns {Record<string,string>} lowercase G-* id -> legacy number/id
+ */
+function buildGateAliasMap(manifest = GATE_MANIFEST) {
+  const map = {};
+  for (const row of manifest.legacy.registryRows) {
+    for (const gateId of row.gates || []) {
+      if (typeof gateId !== 'string' || !gateId.startsWith('G-')) continue;
+      const key = gateId.toLowerCase();
+      if (!(key in map)) map[key] = String(row.number);
+    }
+  }
+  return map;
+}
+
 module.exports = {
   CHECK_MODES,
   SCENARIO_NAMES,
@@ -336,4 +355,5 @@ module.exports = {
   validateGateManifest,
   buildCheckCatalog,
   buildDefaultCheckConfig,
+  buildGateAliasMap,
 };

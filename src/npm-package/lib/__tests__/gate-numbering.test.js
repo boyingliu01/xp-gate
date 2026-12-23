@@ -68,6 +68,22 @@ describe('gate numbering matches the hook (#677)', () => {
     expect(resolveAlias('build')).toBe('9');
   });
 
+  it('AC-GATEMANIFEST-05: G-* ids resolve as compatibility aliases', () => {
+    expect(resolveAlias('G-VERSION')).toBe('0');
+    expect(resolveAlias('G-LINT')).toBe('1');
+    expect(resolveAlias('g-ccn')).toBe('3');
+    expect(resolveAlias('G-SECRET')).toBe('8');
+    expect(resolveAlias('G-BUILD')).toBe('9');
+    expect(resolveAlias('G-SAST')).toBe('10');
+    // G-TEST and G-COVERAGE share the legacy gate-5 row.
+    expect(resolveAlias('G-TEST')).toBe('5');
+    expect(resolveAlias('G-COVERAGE')).toBe('5');
+    expect(resolveAlias('G-MUTATION')).toBe('M');
+    expect(resolveAlias('G-WALKTHROUGH')).toBe('MW');
+    const { parseCheckArgs } = require('../check.js');
+    expect(parseCheckArgs(['G-CCN', '.'])).toMatchObject({ gateNumber: '3', pathArg: '.' });
+  });
+
   it('AC-686-03: gates 12 and 13 are registered instead of "Unknown gate(s)"', () => {
     // Both block commits in the hook. Answering "Unknown gate" for a gate that just
     // blocked the user is the same category of wrong as running the wrong one.
