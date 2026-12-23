@@ -8,6 +8,12 @@
 - **升级说明（兼容性）**：Delphi 共识阈值强制 90–100（三席 = 3/3）；低于 90 的旧配置会明确报错/按既有 CLI clamp 记录 warning，不再静默放宽。第三席 `feasibility` 已由 `security` 取代，旧配置需改名（technical 吸收 feasibility 职责）。
 - **统一提示词与仓库工具**：新增 `skills/delphi-review/references/prompts.json`，CLI 与 DSH 共用角色/模式提示；DSH `delphi-review` 新增 `mode` 参数并接入 `read_file` / `grep` / `list_files` 只读仓库工具（有界循环、仓库根与符号链接越界防护、仅限 git 跟踪文件、拒绝敏感路径、正则搜索超时上限）；Gate MW 证据强制 `mode=code-walkthrough`。
 - 同步更新 Qoder / WorkBuddy agent 模板、文档、`specification.yaml`（AC-DSH-016-06/07/08、AC-904-05）与测试。
+- DSH sprint guard 修复：
+  - `delphi-review` 达成共识后自动写入 `.sprint-state/delphi-reviewed.json`，解除评审完成但仍被守卫锁死的循环。
+  - 守卫在 `.git` 边界停止 worktree 状态查找，并按目标文件所属 worktree 判定；无自身 sprint state 的 worktree 不再继承祖先 checkout 的状态。
+  - 评审前放行 `.md` 等文档与 `.sprint-state/phase-outputs/**` 流程产物，但源码与 `delphi-reviewed.json` 仍不可经普通写工具绕过。
+  - 豁免路径与 verdict 读写/撤销均校验真实路径并拒绝符号/硬链接别名，verdict 采用原子替换；非共识复审会撤销既有 `APPROVED` verdict，撤销失败 fail-closed，写入与撤销失败分别报告。
+  - 修正 `REQ-DSH-015` 的守卫工具范围与测试标注，补充 `AC-DSH-015-06/07/08`。
 
 ## [0.41.149.0] - 2026-12-21
 

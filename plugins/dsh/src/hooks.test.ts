@@ -9,11 +9,21 @@
  * would punish every ordinary repository that installed the plugin.
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  existsSync,
+  linkSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { delphiGuardDecision } from "./hooks.js"
+import { delphiGuardDecision, recordSprintVerdict } from "./hooks.js"
 
 let dir: string
 
@@ -177,11 +187,11 @@ describe("delphiGuardDecision deadlock", () => {
 })
 
 /**
- * @test REQ-DSH-016 worktrees do not gate each other
+ * @test REQ-DSH-015 worktrees do not gate each other
  * @intent 复现并锁定「worktree 互锁」：判定只读会话 cwd 下的 .sprint-state，
  *         不看目标文件属于哪个 worktree，导致 A worktree 的未通过评审
  *         拦住 B worktree 的写入（反之亦然）。
- * @covers AC-DSH-016-01 AC-DSH-016-02
+ * @covers AC-DSH-015-06
  *
  * `.sprint-state/` is gitignored, so every worktree carries its OWN copy and every
  * sprint runs its review inside its own worktree. Measured against a real session
@@ -243,5 +253,279 @@ describe("delphiGuardDecision across worktrees", () => {
     // worktree, which is the only root the guard can attribute it to.
     const rejected = checkout("REQUEST_CHANGES")
     expect(delphiGuardDecision(rejected, "bash")).toBeDefined()
+  })
+})
+
+/**
+ * @test REQ-DSH-015 sprint-phase writes are gated the way the IDE plugin gates them
+ * @intent Lock the flow-artifact exemptions and the repository-boundary rule:
+ *         design docs/phase outputs are writable before review, code and the
+ *         verdict file stay gated, and an ancestor checkout's sprint state cannot
+ *         leak into a descendant worktree.
+ * @covers AC-DSH-015-06 AC-DSH-015-07
+ */
+describe("delphiGuardDecision flow artifacts and worktree boundary", () => {
+  it("allows design documents and phase outputs before the review, while keeping code and the verdict gated", () => {
+    const root = project("no-verdict")
+    expect(
+      delphiGuardDecision(root, "write", { path: join(root, "docs", "plans", "design.md") }),
+      "design documents must be writable before the review",
+    ).toBeUndefined()
+    expect(
+      delphiGuardDecision(root, "write", {
+        path: join(root, ".sprint-state", "phase-outputs", "requirements-reviewed.json"),
+      }),
+      "phase reports must be writable before the review",
+    ).toBeUndefined()
+    expect(
+      delphiGuardDecision(root, "write", { path: join(root, "src", "impl.ts") }),
+      "source code must stay gated",
+    ).toBeDefined()
+    expect(
+      delphiGuardDecision(root, "write", { path: join(root, ".sprint-state", "delphi-reviewed.json") }),
+      "the verdict file must not be forgeable through a normal write tool",
+    ).toBeDefined()
+  })
+
+  it("stops at the .git boundary so an ancestor checkout's sprint state cannot leak", () => {
+    const repo = mkdtempSync(join(dir, "repo-"))
+    mkdirSync(join(repo, ".git"), { recursive: true })
+    mkdirSync(join(repo, ".sprint-state"), { recursive: true })
+    writeFileSync(
+      join(repo, ".sprint-state", "sprint-state.json"),
+      JSON.stringify({ id: "sprint-parent", phase: 4, status: "in_progress" }),
+      "utf8",
+    )
+    const worktree = join(repo, ".agents", "worktrees", "child")
+    mkdirSync(worktree, { recursive: true })
+    writeFileSync(join(worktree, ".git"), "gitdir: /tmp/not-a-real-gitdir\n", "utf8")
+    expect(
+      delphiGuardDecision(worktree, "write", { path: join(worktree, "src", "impl.ts") }),
+      "a child worktree with no .sprint-state must not inherit the parent checkout's guard",
+    ).toBeUndefined()
+  })
+
+  it("does not apply the session worktree's state to a target worktree that has none", () => {
+    const rejected = project("rejected")
+    const other = mkdtempSync(join(dir, "other-"))
+    writeFileSync(join(other, ".git"), "gitdir: /tmp/not-a-real-gitdir\n", "utf8")
+    expect(
+      delphiGuardDecision(rejected, "write", { path: join(other, "src", "impl.ts") }),
+      "the session's rejected verdict must not gate a different worktree without state",
+    ).toBeUndefined()
+  })
+
+  it("rejects symlinked docs and phase outputs whose real target is code", () => {
+    if (process.platform === "win32") return
+    const root = project("no-verdict")
+    mkdirSync(join(root, "src"), { recursive: true })
+    writeFileSync(join(root, "src", "impl.ts"), "export const x = 1\n", "utf8")
+    mkdirSync(join(root, "docs"), { recursive: true })
+    symlinkSync(join("..", "src", "impl.ts"), join(root, "docs", "design.md"))
+    expect(
+      delphiGuardDecision(root, "write", { path: join(root, "docs", "design.md") }),
+      "a docs symlink to source code must not inherit the document exemption",
+    ).toBeDefined()
+    mkdirSync(join(root, ".sprint-state", "phase-outputs"), { recursive: true })
+    symlinkSync(
+      join("..", "..", "src", "impl.ts"),
+      join(root, ".sprint-state", "phase-outputs", "steal.json"),
+    )
+    expect(
+      delphiGuardDecision(root, "write", {
+        path: join(root, ".sprint-state", "phase-outputs", "steal.json"),
+      }),
+      "a phase-output symlink to source code must not inherit the phase-output exemption",
+    ).toBeDefined()
+  })
+
+  it("rejects hard-linked document aliases to code", () => {
+    if (process.platform === "win32") return
+    const root = project("no-verdict")
+    mkdirSync(join(root, "src"), { recursive: true })
+    writeFileSync(join(root, "src", "impl.ts"), "export const x = 1\n", "utf8")
+    mkdirSync(join(root, "docs"), { recursive: true })
+    linkSync(join(root, "src", "impl.ts"), join(root, "docs", "alias.md"))
+    expect(
+      delphiGuardDecision(root, "write", { path: join(root, "docs", "alias.md") }),
+      "a hard-linked document alias to source code must not inherit the document exemption",
+    ).toBeDefined()
+  })
+
+  it("does not exempt MDX or backslash path names disguised as phase outputs", () => {
+    const root = project("no-verdict")
+    expect(
+      delphiGuardDecision(root, "write", { path: join(root, "docs", "component.mdx") }),
+      ".mdx can contain executable JSX and must stay gated",
+    ).toBeDefined()
+    if (process.platform !== "win32") {
+      expect(
+        delphiGuardDecision(root, "write", {
+          path: join(root, ".sprint-state", "phase-outputs\\..\\..\\x.json"),
+        }),
+        "a literal POSIX backslash filename is not inside phase-outputs/",
+      ).toBeDefined()
+    }
+  })
+})
+
+/**
+ * @test REQ-DSH-015 delphi-review records the APPROVED verdict on consensus
+ * @intent The guard requires .sprint-state/delphi-reviewed.json, but no DSH tool
+ *         wrote it; a completed consensus review must record the verdict so the
+ *         sprint can proceed, and a non-consensus review must not.
+ * @covers AC-DSH-015-08
+ */
+describe("recordSprintVerdict", () => {
+  const outcome = (consensus: boolean, finalRatio: number, totalRounds = 2) => ({
+    consensus,
+    finalRatio,
+    totalRounds,
+  })
+
+  it("does not write a verdict when consensus is not reached", () => {
+    const root = project("no-verdict")
+    expect(recordSprintVerdict(root, outcome(false, 0.66))).toBe("skipped")
+    expect(() =>
+      readFileSync(join(root, ".sprint-state", "delphi-reviewed.json"), "utf8"),
+    ).toThrow()
+    expect(delphiGuardDecision(root, "write", { path: join(root, "src", "impl.ts") })).toBeDefined()
+  })
+
+  it("writes the APPROVED record with the required fields and unlocks the guard", () => {
+    const root = project("no-verdict")
+    expect(recordSprintVerdict(root, outcome(true, 1, 3))).toBe("written")
+    const record = JSON.parse(
+      readFileSync(join(root, ".sprint-state", "delphi-reviewed.json"), "utf8"),
+    ) as Record<string, unknown>
+    expect(record).toMatchObject({
+      mode: "design",
+      verdict: "APPROVED",
+      consensus_ratio: 1,
+      rounds: 3,
+    })
+    expect(typeof record.timestamp).toBe("string")
+    expect(Number.isNaN(Date.parse(String(record.timestamp)))).toBe(false)
+    expect(delphiGuardDecision(root, "write", { path: join(root, "src", "impl.ts") })).toBeUndefined()
+  })
+
+  it("writes nothing when the directory is not a sprint", () => {
+    const root = project("none")
+    expect(recordSprintVerdict(root, outcome(true, 1))).toBe("skipped")
+  })
+
+  it("reports a failed write instead of claiming success", () => {
+    const root = project("no-verdict")
+    mkdirSync(join(root, ".sprint-state", "delphi-reviewed.json"), { recursive: true })
+    expect(recordSprintVerdict(root, outcome(true, 1))).toBe("write-failed")
+  })
+
+  it("invalidates an existing approved verdict when a re-review has no consensus", () => {
+    const root = project("no-verdict")
+    expect(recordSprintVerdict(root, outcome(true, 1))).toBe("written")
+    expect(
+      delphiGuardDecision(root, "write", { path: join(root, "src", "impl.ts") }),
+    ).toBeUndefined()
+    expect(recordSprintVerdict(root, outcome(false, 0.66))).toBe("invalidated")
+    expect(() =>
+      readFileSync(join(root, ".sprint-state", "delphi-reviewed.json"), "utf8"),
+    ).toThrow()
+    expect(
+      delphiGuardDecision(root, "write", { path: join(root, "src", "impl.ts") }),
+    ).toBeDefined()
+  })
+
+  it("fails closed when an existing approval cannot be revoked", () => {
+    if (process.platform === "win32" || process.getuid?.() === 0) return
+    const root = project("no-verdict")
+    expect(recordSprintVerdict(root, outcome(true, 1))).toBe("written")
+    const stateDir = join(root, ".sprint-state")
+    const verdictFile = join(stateDir, "delphi-reviewed.json")
+    chmodSync(verdictFile, 0o444)
+    chmodSync(stateDir, 0o555)
+    try {
+      expect(recordSprintVerdict(root, outcome(false, 0.5))).toBe("revoke-failed")
+      expect(
+        existsSync(join(root, ".xp-gate", "delphi-review-revoked")),
+        "a durable revocation marker must survive process-local state",
+      ).toBe(true)
+      expect(
+        delphiGuardDecision(root, "write", { path: join(root, "src", "impl.ts") }),
+        "a stale APPROVED verdict that cannot be revoked must not unlock the guard",
+      ).toBeDefined()
+    } finally {
+      chmodSync(stateDir, 0o755)
+      chmodSync(verdictFile, 0o644)
+    }
+  })
+
+  it("fails closed for a dangling .sprint-state symlink instead of skipping", () => {
+    if (process.platform === "win32") return
+    const root = project("none")
+    symlinkSync(join(dir, "missing-state-target"), join(root, ".sprint-state"))
+    expect(
+      delphiGuardDecision(root, "write", { path: join(root, "src", "impl.ts") }),
+      "a dangling state symlink must be detected and denied",
+    ).toBeDefined()
+    expect(recordSprintVerdict(root, outcome(true, 1))).toBe("write-failed")
+    expect(recordSprintVerdict(root, outcome(false, 0.5))).toBe("revoke-failed")
+  })
+
+  it("fails closed when .xp-gate is not a real directory", () => {
+    if (process.platform === "win32") return
+    const root = project("no-verdict")
+    const outsideXp = join(dir, "external-xp")
+    mkdirSync(outsideXp, { recursive: true })
+    symlinkSync(outsideXp, join(root, ".xp-gate"))
+    expect(
+      delphiGuardDecision(root, "write", { path: join(root, "src", "impl.ts") }),
+      "a symlinked .xp-gate must not be trusted for revocation state",
+    ).toBeDefined()
+  })
+
+  it("refuses to honor or write through symlinked or hardlinked verdicts", () => {
+    if (process.platform === "win32") return
+    const root = project("no-verdict")
+    const outside = join(dir, "outside-approved.json")
+    writeFileSync(
+      outside,
+      JSON.stringify({ verdict: "APPROVED", timestamp: new Date().toISOString() }),
+      "utf8",
+    )
+    symlinkSync(outside, join(root, ".sprint-state", "delphi-reviewed.json"))
+    expect(
+      delphiGuardDecision(root, "write", { path: join(root, "src", "impl.ts") }),
+      "an APPROVED verdict reached through a symlink must not be honored",
+    ).toBeDefined()
+    expect(recordSprintVerdict(root, outcome(true, 1))).toBe("write-failed")
+    expect(JSON.parse(readFileSync(outside, "utf8")).verdict).toBe("APPROVED")
+
+    const hard = project("no-verdict")
+    const outsideHard = join(dir, "hard-approved.json")
+    writeFileSync(
+      outsideHard,
+      JSON.stringify({ verdict: "APPROVED", timestamp: new Date().toISOString() }),
+      "utf8",
+    )
+    linkSync(outsideHard, join(hard, ".sprint-state", "delphi-reviewed.json"))
+    expect(
+      delphiGuardDecision(hard, "write", { path: join(hard, "src", "impl.ts") }),
+      "an APPROVED verdict reached through a hardlink must not be honored",
+    ).toBeDefined()
+
+    const symlinkedState = project("none")
+    const externalState = join(dir, "external-state")
+    mkdirSync(externalState, { recursive: true })
+    writeFileSync(
+      join(externalState, "delphi-reviewed.json"),
+      JSON.stringify({ verdict: "APPROVED", timestamp: new Date().toISOString() }),
+      "utf8",
+    )
+    symlinkSync(externalState, join(symlinkedState, ".sprint-state"))
+    expect(
+      delphiGuardDecision(symlinkedState, "write", { path: join(symlinkedState, "src", "impl.ts") }),
+      "a symlinked .sprint-state directory must not be honored",
+    ).toBeDefined()
+    expect(recordSprintVerdict(symlinkedState, outcome(true, 1))).toBe("write-failed")
   })
 })
