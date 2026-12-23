@@ -16,6 +16,7 @@ const AUDIT_LOG_FILE = '.audit-log.jsonl';
 const MAX_ENTRIES = 100;
 const ROLLING_WINDOW_DAYS = 30;
 const MAX_BYPASS_THRESHOLD = 3;
+const RECENT_BYPASS_LIMIT = 5;
 
 export function appendAuditEntry(entry: Omit<AuditEntry, 'gate_count'>, repoRoot: string = process.cwd()): AuditEntry {
   const logPath = join(repoRoot, AUDIT_LOG_FILE);
@@ -71,7 +72,7 @@ export function formatRetroReport(entries: AuditEntry[], bypassType: string = 'u
   }
   if (total.length > 0) {
     report += `  Recent bypasses:\n`;
-    total.slice(-5).forEach(e => {
+    total.slice(-RECENT_BYPASS_LIMIT).forEach(e => {
       report += `    - ${e.timestamp} | ${e.branch} | ${e.user}: "${e.reason}"\n`;
     });
   }

@@ -47,6 +47,9 @@ const path = require('path');
 const crypto = require('crypto');
 const https = require('https');
 const http = require('http');
+const HTTP_OK = 200;
+const HTTP_REDIRECT_MIN = 300;
+const HTTP_REDIRECT_LIMIT = 400;
 
 const PKG_ROOT = path.resolve(__dirname, '..');
 const REPO_ROOT = path.resolve(PKG_ROOT, '..', '..');
@@ -123,13 +126,13 @@ function fetchUrl(url, options) {
 
     const req = mod.get(url, (res) => {
       const status = res.statusCode || 0;
-      if (status >= 300 && status < 400 && res.headers.location && redirectsLeft > 0) {
+      if (status >= HTTP_REDIRECT_MIN && status < HTTP_REDIRECT_LIMIT && res.headers.location && redirectsLeft > 0) {
         res.resume();
         const next = new URL(res.headers.location, url).toString();
         fetchUrl(next, { timeoutMs, redirectsLeft: redirectsLeft - 1 }).then(resolve, reject);
         return;
       }
-      if (status !== 200) {
+      if (status !== HTTP_OK) {
         res.resume();
         reject(new Error(`HTTP ${status} for ${url}`));
         return;

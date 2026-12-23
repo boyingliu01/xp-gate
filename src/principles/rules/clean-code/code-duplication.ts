@@ -1,6 +1,8 @@
 import { Rule, Violation, Severity, DuplicationReport } from '../../types';
 import { getActiveConfig } from '../../config';
 
+const DEFAULT_DUPLICATION_THRESHOLD = 15;
+
 /**
  * Resolve the duplication percentage to judge.
  *
@@ -54,7 +56,7 @@ function formatPercentage(value: number): string {
 export const codeDuplicationRule: Rule = {
   id: 'clean-code.code-duplication',
   name: 'Code Duplication Rule',
-  threshold: 15,
+  threshold: DEFAULT_DUPLICATION_THRESHOLD,
   severity: 'warning',
   check: (file: string, adapter: unknown): Violation[] => {
     const violations: Violation[] = [];

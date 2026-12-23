@@ -10,6 +10,8 @@ import type {
   MutationRunResult,
 } from './types';
 
+const PROBE_TIMEOUT_MS = 5000;
+
 /** JSON shape emitted by PITest when run with -DoutputFormats=JSON */
 interface PitestJsonReport {
   mutations?: {
@@ -62,7 +64,7 @@ function hasGradleBuild(cwd: string): boolean {
  */
 function toolResponds(command: string): boolean {
   try {
-    execSync(command, { stdio: 'pipe', timeout: 5000 });
+    execSync(command, { stdio: 'pipe', timeout: PROBE_TIMEOUT_MS });
     return true;
   } catch {
     return false;
@@ -211,7 +213,7 @@ export class PitestRunner implements MutationRunner {
  */
 function commandRuns(command: string): boolean {
   try {
-    execSync(command, { stdio: 'pipe', timeout: 5000 });
+    execSync(command, { stdio: 'pipe', timeout: PROBE_TIMEOUT_MS });
     return true;
   } catch {
     return false;

@@ -34,6 +34,9 @@ const path = require('path');
 
 /** Repository-relative paths whose canonical source lives elsewhere. */
 const MIRROR_PREFIXES = ['src/npm-package/'];
+const DEFAULT_CRAP_THRESHOLD = 6;
+const CSV_MIN_COLUMNS = 8;
+const CSV_FILE_COLUMN = 6;
 
 function isMirrorPath(filePath) {
   if (!filePath) return false;
@@ -153,7 +156,7 @@ function joinCoverage(functions, coverage) {
  *   `mirrors: true` also ranks the generated mirror tree; default false.
  */
 function buildCrapReport(functions, options = {}) {
-  const threshold = Number.isFinite(options.threshold) ? options.threshold : 6;
+  const threshold = Number.isFinite(options.threshold) ? options.threshold : DEFAULT_CRAP_THRESHOLD;
   const excludeMirrors = options.mirrors !== true;
 
   const scored = [];
@@ -297,14 +300,14 @@ function parseLizardCsv(csvText) {
   for (const line of String(csvText || '').split(/\r?\n/)) {
     if (!line.trim()) continue;
     const cells = line.match(/("([^"]|"")*"|[^,]*)(,|$)/g);
-    if (!cells || cells.length < 8) continue;
+    if (!cells || cells.length < CSV_MIN_COLUMNS) continue;
     const clean = (i) => cells[i].replace(/,$/, '').replace(/^"|"$/g, '');
 
     const ccn = Number(clean(1));
     if (!Number.isFinite(ccn)) continue; // header row
 
     functions.push({
-      file: toRepoRelative(clean(6)),
+      file: toRepoRelative(clean(CSV_FILE_COLUMN)),
       name: clean(7),
       ccn,
     });

@@ -11,6 +11,7 @@ import type {
 
 const STRYKER_REPORT_PATH = '.stryker-report.json';
 const STRYKER_PREPUSH_CONFIG = 'stryker.prepush.conf.json';
+const PROBE_TIMEOUT_MS = 5000;
 
 /**
  * Stryker mutation runner for TypeScript files.
@@ -26,7 +27,7 @@ export class StrykerRunner implements MutationRunner {
       const result = spawnSync('npx', ['stryker', '--version'], {
         stdio: 'pipe',
         shell: true,
-        timeout: 5000,
+        timeout: PROBE_TIMEOUT_MS,
       });
       return result.status !== null && result.status === 0;
     } catch {

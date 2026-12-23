@@ -17,6 +17,7 @@ const path = require('path');
 const EXCEPTIONS_FILE = '.xp-gate/exceptions.yaml';
 const DEFAULT_EXPIRING_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const VALIDATOR_ERROR_EXIT_CODE = 3;
 
 /**
  * Core red lines: these must never be self-exempted. Kept as a closed set so a
@@ -137,7 +138,7 @@ function handleExceptions(argv = []) {
     // Exit-code contract for the gate bridge (see exception-validator.sh):
     //   0 = registered & unexpired; 1 = not registered/expired;
     //   3 = validator error (registry unreadable/malformed).
-    if (problems.length > 0) { process.exit(3); return 3; }
+    if (problems.length > 0) { process.exit(VALIDATOR_ERROR_EXIT_CODE); return VALIDATOR_ERROR_EXIT_CODE; }
     const entry = exceptions.find((e) => e.id === id);
     const lapsed = expired.some((e) => e.id === id);
     const verdict = entry && !lapsed ? 0 : 1;

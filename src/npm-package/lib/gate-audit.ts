@@ -15,6 +15,7 @@ import {
   rmSync,
 } from 'fs';
 import { join } from 'path';
+import { MAX_PLAUSIBLE_DURATION_MS } from './gate-audit-constants.js';
 import { sanitizeDurationMs, resolveCommitHash, rotateIfNeeded, parseCliOptions } from './gate-audit-cli.js';
 export { parseCliOptions, getCommitHash, resolveCommitHash, sanitizeDurationMs, rotateIfNeeded, AUDIT_ANOMALY_SINCE } from './gate-audit-cli.js';
 
@@ -22,7 +23,9 @@ export { parseCliOptions, getCommitHash, resolveCommitHash, sanitizeDurationMs, 
 
 const AUDIT_DIR = '.xp-gate';
 const AUDIT_FILE = 'audit.jsonl';
-const MAX_PLAUSIBLE_DURATION_MS = 6 * 60 * 60 * 1000; // 6h — no single gate runs longer
+const DEFAULT_TAIL_ENTRY_COUNT = 20;
+const FAILURE_REASON_MAX_WIDTH = 300;
+const GATE_STATUS_MAX_WIDTH = 20;
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -188,7 +191,7 @@ function rmSyncSafe(p: string): void {
  * Read the last N entries from the audit log.
  */
 export function readTailEntries(
-  count: number = 20,
+  count: number = DEFAULT_TAIL_ENTRY_COUNT,
   repoRoot: string = process.cwd(),
 ): GateAuditEntry[] {
   const logPath = join(repoRoot, AUDIT_DIR, AUDIT_FILE);
@@ -555,10 +558,10 @@ function recordAuditEntry(opts: Record<string, string>): void {
     ...(opts['duration-anomaly'] === 'true' ? { duration_anomaly: true } : {}),
     ...(durationReason ? { duration_reason: durationReason as 'poisoned_start_ms' | 'clock_skew' } : {}),
     ...(opts['detail'] ? { detail: opts['detail'] } : {}),
-    ...(opts['failure-reason'] ? { failure_reason: String(opts['failure-reason']).slice(0, 300) } : {}),
+    ...(opts['failure-reason'] ? { failure_reason: String(opts['failure-reason']).slice(0, FAILURE_REASON_MAX_WIDTH) } : {}),
     ...(opts['attempt'] ? { attempt: Number.parseInt(String(opts['attempt']), 10) || 1 } : {}),
     ...(opts['quarantined'] === 'true' ? { quarantined: true } : {}),
-    ...(opts['gate-status'] ? { gate_status: String(opts['gate-status']).slice(0, 20) } : {}),
+    ...(opts['gate-status'] ? { gate_status: String(opts['gate-status']).slice(0, GATE_STATUS_MAX_WIDTH) } : {}),
   };
   // Pre-commit (trigger=commit) stages for a commit that does not exist yet: blank
   // commit_hash until post-commit stamps the real one (avoids the off-by-one).

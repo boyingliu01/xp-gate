@@ -1,12 +1,14 @@
 import { Rule, Violation, Severity } from '../../types';
 import { getActiveConfig } from '../../config';
 
+const DEFAULT_LARGE_FILE_LINE_LIMIT = 1150;
+
 export const largeFileRule: Rule = {
   id: 'clean-code.large-file',
   name: 'Large File Rule',
   // Static field mirrors the built-in default. The ENFORCED value comes from
   // getActiveConfig() inside check(), so `.principlesrc` is honoured (#457).
-  threshold: 1150,
+  threshold: DEFAULT_LARGE_FILE_LINE_LIMIT,
   severity: 'warning',
   check: checkLargeFile,
 };

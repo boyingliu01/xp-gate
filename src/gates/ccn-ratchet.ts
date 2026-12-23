@@ -18,6 +18,8 @@ import path from 'path';
 /** Default thresholds, matching the shell gate's CCN_WARN/CCN_BLOCK defaults. */
 export const RATCHET_WARN_THRESHOLD = 5;
 export const RATCHET_BLOCK_THRESHOLD = 10;
+const CSV_FILE_COLUMN = 6;
+const CSV_LINE_COLUMN = 9;
 
 /** A single graded function row. */
 export interface RatchetRow {
@@ -121,9 +123,9 @@ function parseRatchetRow(line: string): RatchetRow | null {
   if (cols.length < 7) return null;
   const ccn = parseCcnText(cols);
   if (ccn === null) return null;
-  const file = parseCsvCell(cols[6]).replace(/\\/g, '/');
+  const file = parseCsvCell(cols[CSV_FILE_COLUMN]).replace(/\\/g, '/');
   const name = parseCsvCell(cols[7]);
-  const lineNo = parseInt(cols[9] ?? '0', 10) || 0;
+  const lineNo = parseInt(cols[CSV_LINE_COLUMN] ?? '0', 10) || 0;
   return { key: '', name, ccn, file, line: lineNo };
 }
 

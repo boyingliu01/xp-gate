@@ -4,6 +4,7 @@ import { exec } from 'child_process';
 import { promisify } from 'util';
 
 const execAsync = promisify(exec);
+const BASELINE_INIT_TIMEOUT_MS = 600000;
 
 interface MutantStatus {
   id: string;
@@ -131,7 +132,7 @@ async function runStryker(): Promise<void> {
   try {
     const { stdout, stderr } = await execAsync('npx stryker run', {
       cwd: process.cwd(),
-      timeout: 600000
+      timeout: BASELINE_INIT_TIMEOUT_MS
     });
     console.log(stdout);
     if (stderr) {

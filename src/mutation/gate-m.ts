@@ -28,6 +28,8 @@ registerAllRunners();
 
 const DEFAULT_THRESHOLD = 60;
 const CRITICAL_PATH_THRESHOLD = 80;
+const DEFAULT_TIMEOUT_MS = 120000;
+const DEFAULT_MAX_SURVIVORS = 20;
 
 type ArgHandler = (options: GateMOptions, args: string[], i: number) => void;
 
@@ -43,7 +45,7 @@ function parseArgs(args: string[]): GateMOptions {
     changedFiles: [],
     baselinePath: '.mutation-baseline.json',
     criticalPathsPath: '.mutation-critical-paths',
-    timeoutMs: 120000,
+    timeoutMs: DEFAULT_TIMEOUT_MS,
   };
 
   for (let i = 0; i < args.length; i++) {
@@ -668,7 +670,7 @@ export function summarizeSurvivors(
 ): SurvivorSummary | null {
   if (!report || !report.files) return null;
 
-  const limit = options.limit ?? 20;
+  const limit = options.limit ?? DEFAULT_MAX_SURVIVORS;
   const survivors: Array<[string, number]> = [];
   let mutants = 0;
   let killed = 0;

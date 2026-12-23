@@ -38,6 +38,8 @@ interface CSharpLexState {
  */
 const METHOD_DECLARATION =
   /(?:^|\n)[ \t]*(?:(?:public|private|protected|internal|static|async|override|virtual|sealed|abstract|extern|unsafe|new|partial)\s+)*(?:[\w.<>\[\],?]+\s+)?([A-Za-z_]\w*)\s*(?:<[^>]*>)?\s*\(([^)]*)\)\s*(?:where\s[^{;]*)?(?:=>|\{|;)/g;
+const DEFAULT_MAX_FALLBACK = 200;
+const RAW_STRING_QUOTE_RUN = 3;
 
 /**
  * Constructors: `public Foo(...)` has no return type, so METHOD_DECLARATION can
@@ -314,7 +316,7 @@ export class CSharpAdapter extends BaseAdapter implements Adapter {
     'await', 'typeof', 'sizeof', 'nameof', 'default', 'checked', 'unchecked',
   ]);
 
-  override extractCodeBlock(startPos: number, maxFallback: number = 200): string {
+  override extractCodeBlock(startPos: number, maxFallback: number = DEFAULT_MAX_FALLBACK): string {
     const state = { inBlock: false, braceCount: 0 };
     const lex: CSharpLexState = {
       inString: false,
@@ -452,7 +454,7 @@ export class CSharpAdapter extends BaseAdapter implements Adapter {
 function openDoubleQuoteString(content: string, i: number, lex: CSharpLexState): number {
   let run = 0;
   while (content[i + run] === '"') run++;
-  if (run >= 3) {
+  if (run >= RAW_STRING_QUOTE_RUN) {
     lex.inRawString = true;
     lex.rawStringQuoteCount = run;
     return run;

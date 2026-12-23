@@ -25,6 +25,7 @@ const path = require('node:path');
 const { CHECK_MODES, getDefaultCheckModes } = require('./check-catalog.js');
 
 const CONFIG_VERSION = 1;
+const DEFAULT_COVERAGE_MIN_PERCENT = 80;
 const SCENARIO_NAMES = Object.freeze(['pre-commit', 'pre-push']);
 const BOOLEAN_POLICY_KEYS = Object.freeze(['boyScout']);
 const POLICY_KEYS = Object.freeze(['blocking', 'boyScout', 'baseline', 'thresholds']);
@@ -63,7 +64,7 @@ const DEFAULT_CHECK_CONFIG = {
     },
     tests: { policy: { blocking: 'block' } },
     'tests-coverage': {
-      policy: { blocking: 'block', thresholds: { coverage: { min: 80 } } },
+      policy: { blocking: 'block', thresholds: { coverage: { min: DEFAULT_COVERAGE_MIN_PERCENT } } },
     },
     mutation: { policy: { blocking: 'block' } },
     'duplicate-code': { policy: { blocking: 'block' } },

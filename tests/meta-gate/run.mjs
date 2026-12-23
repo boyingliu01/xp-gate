@@ -83,6 +83,8 @@ const REPO_ROOT = join(HERE, '..', '..');
  * current gates could be pointed at.
  */
 const DEFAULT_AUDIT_WINDOW = 200;
+const ERROR_DETAIL_MAX_WIDTH = 300;
+const SHORT_SHA_LENGTH = 8;
 
 /**
  * Read a directory, or throw with the path in the message.
@@ -571,7 +573,7 @@ function gitOutput(args, timeoutMs) {
     throw new Error(`git ${args.join(' ')} could not be spawned: ${String(error).slice(0, 200)}`);
   }
   if (r.error || r.status !== 0) {
-    const detail = String(r.error ?? r.stderr ?? '').trim().slice(0, 300);
+    const detail = String(r.error ?? r.stderr ?? '').trim().slice(0, ERROR_DETAIL_MAX_WIDTH);
     throw new Error(`git ${args.join(' ')} failed: ${detail}`);
   }
   return String(r.stdout ?? '');
@@ -595,7 +597,7 @@ function readCommitWindow(count) {
     .map((chunk) => {
       const [head, ...rest] = chunk.split('\n');
       const [sha, subject] = head.split('\u001f');
-      return { sha: (sha ?? '').slice(0, 8), subject: subject ?? '', files: rest.filter((l) => l.trim()) };
+      return { sha: (sha ?? '').slice(0, SHORT_SHA_LENGTH), subject: subject ?? '', files: rest.filter((l) => l.trim()) };
     });
 }
 

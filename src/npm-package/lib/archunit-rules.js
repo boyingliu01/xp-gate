@@ -15,6 +15,9 @@
 'use strict';
 
 /** The 33 rules. Template A (layered) = 21, Template B (ddd) = 12. */
+const EXPECTED_TOTAL_RULES = 33;
+const EXPECTED_LAYERED_RULES = 21;
+const EXPECTED_DDD_RULES = 12;
 const ARCHUNIT_RULES = [
   // ---------- Template A: layered (21) ----------
   { id: 'R01', name: '严格四层依赖方向', severity: 'ERROR', template: 'layered', method: 'strict_layer_dependency',
@@ -145,9 +148,9 @@ function validateCatalog(rules = ARCHUNIT_RULES) {
     if (!['layered', 'ddd'].includes(r.template)) errors.push(`${r.id}: invalid template ${r.template}`);
     if (!['ERROR', 'WARNING'].includes(r.severity)) errors.push(`${r.id}: invalid severity ${r.severity}`);
   }
-  if (rules.length !== 33) errors.push(`expected 33 rules, got ${rules.length}`);
-  if (TEMPLATE_A_RULES.length !== 21) errors.push(`expected 21 layered rules, got ${TEMPLATE_A_RULES.length}`);
-  if (TEMPLATE_B_RULES.length !== 12) errors.push(`expected 12 ddd rules, got ${TEMPLATE_B_RULES.length}`);
+  if (rules.length !== EXPECTED_TOTAL_RULES) errors.push(`expected ${EXPECTED_TOTAL_RULES} rules, got ${rules.length}`);
+  if (TEMPLATE_A_RULES.length !== EXPECTED_LAYERED_RULES) errors.push(`expected ${EXPECTED_LAYERED_RULES} layered rules, got ${TEMPLATE_A_RULES.length}`);
+  if (TEMPLATE_B_RULES.length !== EXPECTED_DDD_RULES) errors.push(`expected ${EXPECTED_DDD_RULES} ddd rules, got ${TEMPLATE_B_RULES.length}`);
   return errors;
 }
 

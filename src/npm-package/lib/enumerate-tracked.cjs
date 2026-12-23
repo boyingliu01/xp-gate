@@ -33,7 +33,9 @@ const path = require('node:path');
  * fixture lists 1,430,000 bytes for 110,000 paths. The throw is `ENOBUFS`, and
  * every caller's catch used to turn it into "no files".
  */
-const MAX_BUFFER_BYTES = 64 * 1024 * 1024;
+const MEBIBYTE = 1024 * 1024;
+const MAX_BUFFER_MIB = 64;
+const MAX_BUFFER_BYTES = MAX_BUFFER_MIB * MEBIBYTE;
 
 /** How long git gets before the listing is treated as unavailable. */
 const TIMEOUT_MS = 30_000;

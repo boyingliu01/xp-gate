@@ -16,7 +16,7 @@
 import { pathToFileURL } from "node:url"
 import { join } from "node:path"
 
-const EXPECTED = 12
+const EXPECTED = 12;
 const DSH_ROOT_ARG_INDEX = 3;
 
 /**

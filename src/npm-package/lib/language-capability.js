@@ -142,9 +142,11 @@ const SAST_BASELINE_LANGUAGES = new Set([
  * @param {string} [startDir]
  * @returns {string|null} directory containing `githooks/`, or null
  */
+const MAX_ANCESTOR_WALK = 8;
+
 function findHooksRoot(startDir = __dirname) {
   let dir = path.resolve(startDir);
-  for (let i = 0; i < 8; i += 1) {
+  for (let i = 0; i < MAX_ANCESTOR_WALK; i += 1) {
     if (fs.existsSync(path.join(dir, 'githooks', 'pre-commit'))) return dir;
     const parent = path.dirname(dir);
     if (parent === dir) break;
