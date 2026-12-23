@@ -39,9 +39,6 @@
       ".ts"
     ]
   },
-  "standing": 2,
-  "entries": {
-    "src/principles/adapters/csharp-cast-audit.ts::stripComments": 12,
-    "src/principles/adapters/csharp-cast-audit.ts::auditCasts": 16
-  }
+  "standing": 0,
+  "entries": {}
 }
