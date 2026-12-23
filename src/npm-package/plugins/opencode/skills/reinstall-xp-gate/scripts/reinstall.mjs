@@ -14,7 +14,7 @@ import {
   makeRunDir, snapshotConfig, collectBaseline, writeBaseline,
 } from './lib/baseline.mjs';
 import { toolReport, upgradeTool } from './lib/tools.mjs';
-import { OFFICIAL_REGISTRY } from './lib/probes.mjs';
+import { OFFICIAL_REGISTRY, NPM_VIEW_TIMEOUT_MS } from './lib/probes.mjs';
 import { defaultSource, syncSelf } from './lib/selfsync.mjs';
 import {
   backupThenRemove, hasXpGateMarker, scanSkillResidue, pruneDeadRoots,
@@ -34,15 +34,19 @@ const PKG = '@boyingliu01/xp-gate';
 
 /** A full re-verification runs every check in turn: its own, longer budget. */
 const VERIFY_TIMEOUT_MS = 600000;
-const NPM_VIEW_TIMEOUT_MS = 60000;
 const NPM_INSTALL_TIMEOUT_MS = 900000;
 const SKILL_INSTALL_TIMEOUT_MS = 240000;
+const DEFAULT_TAIL_MAX_CHARS = 400;
+const SHORT_TAIL_MAX_CHARS = 200;
+const MEDIUM_TAIL_MAX_CHARS = 600;
+const DETAIL_TAIL_MAX_CHARS = 800;
+const UNINSTALL_TAIL_MAX_CHARS = 2000;
 
 function log(text) {
   console.log(`${tag} ${text}`);
 }
 
-function tail(result, max = 400) {
+function tail(result, max = DEFAULT_TAIL_MAX_CHARS) {
   const text = `${result.stdout || ''}${result.stderr || ''}`.trim();
   return text.length > max ? `...${text.slice(-max)}` : text;
 }
@@ -119,8 +123,8 @@ if (apply) {
   const un = xp(['uninstall', '--global', '--purge', '--force'], { timeout: XP_GATE_SLOW_OP_TIMEOUT_MS });
   log(`uninstall 退出码 ${un.status}`);
   if (un.status !== 0) {
-    item('WARN', `uninstall 非 0 退出：${tail(un, 600)}`);
-    if (!/uninstall|not installed|no .* config/i.test(tail(un, 2000))) {
+    item('WARN', `uninstall 非 0 退出：${tail(un, MEDIUM_TAIL_MAX_CHARS)}`);
+    if (!/uninstall|not installed|no .* config/i.test(tail(un, UNINSTALL_TAIL_MAX_CHARS))) {
       log('继续执行清理（卸载失败可能留下未清理项，verify 会复核）');
     }
   }
@@ -204,11 +208,11 @@ if (apply) {
 
   const init = xp(['install', '--global'], { timeout: NPM_INSTALL_TIMEOUT_MS });
   log(`xp-gate install --global 退出码 ${init.status}（该命令恒返回 0，正确性由 verify 判定）`);
-  if (init.status !== 0) log(tail(init, 800));
+  if (init.status !== 0) log(tail(init, DETAIL_TAIL_MAX_CHARS));
 
   const hooks = xp(['update-hooks', '--global'], { timeout: XP_GATE_SLOW_OP_TIMEOUT_MS });
   log(`xp-gate update-hooks --global 退出码 ${hooks.status}`);
-  if (hooks.status !== 0) log(tail(hooks, 600));
+  if (hooks.status !== 0) log(tail(hooks, MEDIUM_TAIL_MAX_CHARS));
 }
 
 section('3/6 依赖工具');
@@ -240,7 +244,7 @@ if (apply) {
   const { names } = planSkillCopies(pkg, roots);
   for (const name of names) {
     const r = xp(['install-skill', name, '--force'], { timeout: SKILL_INSTALL_TIMEOUT_MS });
-    log(`install-skill ${name} → 退出码 ${r.status}${r.status === 0 ? '' : ` (${tail(r, 200)})`}`);
+    log(`install-skill ${name} → 退出码 ${r.status}${r.status === 0 ? '' : ` (${tail(r, SHORT_TAIL_MAX_CHARS)})`}`);
   }
 
   const plan = planSkillCopies(pkg, roots);

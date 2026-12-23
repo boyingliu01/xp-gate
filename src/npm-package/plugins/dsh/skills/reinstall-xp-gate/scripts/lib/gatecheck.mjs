@@ -139,9 +139,13 @@ function gateRun(dir, gateId) {
  * permanently red for a bug this repo cannot fix, and counting them as passes
  * would hide a real hole.
  */
+const SECRET_SCAN_GATE_ID = 8;
+const COMPLEXITY_GATE_ID = 3;
+const DUPLICATE_FIXTURE_LINES = 20;
+
 export const CASES = [
   {
-    id: 8,
+    id: SECRET_SCAN_GATE_ID,
     name: 'Gate 8 blocks a planted AWS key + GitHub token',
     plant: (dir) => {
       fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
@@ -150,7 +154,7 @@ export const CASES = [
     expect: 'blocked',
   },
   {
-    id: 3,
+    id: COMPLEXITY_GATE_ID,
     name: 'Gate 3 blocks a function above the CCN threshold',
     plant: (dir) => {
       fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
@@ -174,7 +178,7 @@ export const CASES = [
       fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
       // Two files with an identical 20-line body: above jscpd's default
       // min-tokens, so it is a genuine clone rather than boilerplate.
-      const body = Array.from({ length: 20 }, (_, i) =>
+      const body = Array.from({ length: DUPLICATE_FIXTURE_LINES }, (_, i) =>
         `function part${i}(x) { return x * ${i} + ${i}; }`).join('\n');
       fs.writeFileSync(path.join(dir, 'src', 'a.js'), `${body}\nmodule.exports = 1;\n`);
       fs.writeFileSync(path.join(dir, 'src', 'b.js'), `${body}\nmodule.exports = 2;\n`);

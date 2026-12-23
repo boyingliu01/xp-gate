@@ -5,6 +5,7 @@ import { hashTree, isDir, isFile, listFiles, rmrf } from './util.mjs';
 
 /** 标记扫描上限：避免一个巨大的第三方目录拖住卸载流程。 */
 export const MARKER_SCAN_LIMIT = 300;
+const FRONTMATTER_SCAN_LINES = 20;
 
 const XP_GATE_MARKER = /xp-gate/i;
 
@@ -201,7 +202,7 @@ function isOurSelfCopy(dir) {
     // suppressed finding is one nobody reads. Splitting the field is exact, which
     // is what this predicate needs anyway: `name: reinstall-xp-gate-fork` is a
     // different skill and must not be swept as ours.
-    const lines = fs.readFileSync(skillFile, 'utf8').split('\n').slice(0, 20);
+    const lines = fs.readFileSync(skillFile, 'utf8').split('\n').slice(0, FRONTMATTER_SCAN_LINES);
     const nameLine = lines.find((line) => line.trim().startsWith('name:'));
     if (!nameLine) return false;
     const declared = nameLine.slice(nameLine.indexOf(':') + 1).trim();

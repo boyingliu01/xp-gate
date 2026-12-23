@@ -31,6 +31,9 @@
  *   function branchy(n){ if..if.. return -1 }           -> 5,3,25,...   CCN 3
  */
 
+const CSV_FILE_COLUMN = 6;
+const CSV_START_LINE_COLUMN = 9;
+
 /** One CSV record from lizard, or null when the line is not a function row. */
 function functionRow(line) {
   // A malformed or non-function line must not be counted as CCN 0.
@@ -39,8 +42,8 @@ function functionRow(line) {
   const row = {
     nloc: Number(cells[0]),
     ccn: Number(cells[1]),
-    file: cells[6],
-    line: Number(cells[9]),
+    file: cells[CSV_FILE_COLUMN],
+    line: Number(cells[CSV_START_LINE_COLUMN]),
     name: cells[7],
   };
   return Number.isFinite(row.ccn) && Number.isFinite(row.nloc) && Number.isFinite(row.line) ? row : null;

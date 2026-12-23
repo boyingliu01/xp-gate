@@ -7,7 +7,7 @@ import {
 import { discoverSkillRoots, nativeDelphiAgents, agentInstalled } from './lib/agents.mjs';
 import { planSkillCopies, summarizeRows } from './lib/skills.mjs';
 import { toolReport, cmpVersion } from './lib/tools.mjs';
-import { npmLatestOfficial } from './lib/probes.mjs';
+import { npmLatestOfficial, NPM_VIEW_TIMEOUT_MS } from './lib/probes.mjs';
 import { readJson, isDir, isFile } from './lib/util.mjs';
 import { delphiSeats, seatModel, distinctModels } from './lib/delphi.mjs';
 import { section, table, note } from './lib/report.mjs';
@@ -16,6 +16,7 @@ const args = process.argv.slice(2);
 const quick = args.includes('--quick');
 const asJson = args.includes('--json');
 const checks = [];
+const REQUIRED_DELPHI_SEATS = 3;
 
 function add(name, status, detail) {
   checks.push({ name, status, detail });
@@ -30,7 +31,7 @@ if (!pkg || !version) {
 }
 
 if (!quick && version) {
-  const latest = String(runNpm(['view', '@boyingliu01/xp-gate', 'version', '--prefer-online'], { timeout: 60000 }).stdout || '').trim();
+  const latest = String(runNpm(['view', '@boyingliu01/xp-gate', 'version', '--prefer-online'], { timeout: NPM_VIEW_TIMEOUT_MS }).stdout || '').trim();
   // Ask the official registry too: the configured registry may be a mirror that
   // has not synced the newest release yet, and "mirror latest" is not "latest".
   const official = npmLatestOfficial('@boyingliu01/xp-gate');
@@ -126,8 +127,8 @@ if (!delphi) {
     : 'pinned_models';
   if (!channels.includes('external')) add('delphi channels', 'FAIL', `channels=${JSON.stringify(channels)}，缺少 external`);
   else add('delphi channels', 'PASS', JSON.stringify(channels));
-  if (seats.length < 3) add('delphi pinned seats', 'FAIL', `只有 ${seats.length} 席（期望 3 席，取自 ${where}）`);
-  else if (distinct.size < 3) add('delphi pinned seats', 'FAIL', `${seats.length} 席但只有 ${distinct.size} 个不同模型`);
+  if (seats.length < REQUIRED_DELPHI_SEATS) add('delphi pinned seats', 'FAIL', `只有 ${seats.length} 席（期望 ${REQUIRED_DELPHI_SEATS} 席，取自 ${where}）`);
+  else if (distinct.size < REQUIRED_DELPHI_SEATS) add('delphi pinned seats', 'FAIL', `${seats.length} 席但只有 ${distinct.size} 个不同模型`);
   else add('delphi pinned seats', 'PASS', seats.map(([k, v]) => `${k}=${seatModel(v)}`).join(', '));
 }
 

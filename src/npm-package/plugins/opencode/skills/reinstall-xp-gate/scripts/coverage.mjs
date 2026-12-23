@@ -29,6 +29,11 @@ import { spawnSync } from 'node:child_process';
 import { contextualError } from './lib/io-error.mjs';
 
 const LINE_FLOOR = 80;
+const MIN_FILE_ROW_CELLS = 4;
+const MEBIBYTE = 1024 * 1024;
+const COVERAGE_MAX_BUFFER_MIB = 64;
+const COVERAGE_MAX_BUFFER_BYTES = COVERAGE_MAX_BUFFER_MIB * MEBIBYTE;
+const COVERAGE_FAILURE_TAIL_LINES = 15;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /** A coverage cell: digits with an optional decimal part. */
@@ -65,7 +70,7 @@ export function reportLines(text) {
 /** One `file | line% | branch% | funcs% | ...` row, or null if it is not one. */
 export function fileRow(line) {
   const cells = line.split('|').map((c) => c.trim());
-  if (cells.length < 4) return null;
+  if (cells.length < MIN_FILE_ROW_CELLS) return null;
   const [file, lines, branches, funcs] = cells;
   // A blank cell must not become 0%: `Number('')` is 0, not NaN, so an empty
   // directory header would enter the average as a fully uncovered file and drag
@@ -98,7 +103,7 @@ function collect() {
       .filter((f) => f.endsWith('.test.mjs'))
       .map((f) => path.join('tests', f));
     r = spawnSync(process.execPath, ['--experimental-test-coverage', '--test', ...files], {
-      cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
+      cwd: root, encoding: 'utf8', maxBuffer: COVERAGE_MAX_BUFFER_BYTES,
     });
   } catch (err) { throw contextualError('cannot run coverage suite', err); }
   const out = `${r.stdout || ''}${r.stderr || ''}`;
@@ -112,7 +117,7 @@ function main() {
     // whole lesson of scripts/hp-gate.mjs, where an empty parse read as a clean
     // pass and reported a tree with a CCN-22 function as compliant.
     console.error('coverage: node produced no per-file rows -- cannot report a percentage');
-    console.error(out.split(/\r?\n/).slice(-15).join('\n'));
+    console.error(out.split(/\r?\n/).slice(-COVERAGE_FAILURE_TAIL_LINES).join('\n'));
     process.exit(1);
   }
 

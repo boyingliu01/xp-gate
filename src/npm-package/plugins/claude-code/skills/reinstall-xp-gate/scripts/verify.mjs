@@ -18,6 +18,7 @@ const args = process.argv.slice(2);
 const quick = args.includes('--quick');
 const asJson = args.includes('--json');
 const checks = [];
+const REQUIRED_DELPHI_SEATS = 3;
 
 function add(name, status, detail) {
   checks.push({ name, status, detail });
@@ -145,8 +146,8 @@ if (!delphi) {
     : 'pinned_models';
   if (!channels.includes('external')) add('delphi channels', 'FAIL', `channels=${JSON.stringify(channels)}，缺少 external`);
   else add('delphi channels', 'PASS', JSON.stringify(channels));
-  if (seats.length < 3) add('delphi pinned seats', 'FAIL', `只有 ${seats.length} 席（期望 3 席，取自 ${where}）`);
-  else if (distinct.size < 3) add('delphi pinned seats', 'FAIL', `${seats.length} 席但只有 ${distinct.size} 个不同模型`);
+  if (seats.length < REQUIRED_DELPHI_SEATS) add('delphi pinned seats', 'FAIL', `只有 ${seats.length} 席（期望 ${REQUIRED_DELPHI_SEATS} 席，取自 ${where}）`);
+  else if (distinct.size < REQUIRED_DELPHI_SEATS) add('delphi pinned seats', 'FAIL', `${seats.length} 席但只有 ${distinct.size} 个不同模型`);
   else add('delphi pinned seats', 'PASS', seats.map(([k, v]) => `${k}=${seatModel(v)}`).join(', '));
 }
 

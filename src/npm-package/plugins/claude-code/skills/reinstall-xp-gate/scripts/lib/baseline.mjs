@@ -10,6 +10,7 @@ export { xpGateInfo, configInfo, delphiInfo, doctorInfo } from './baseline-info.
 
 /** Files in `~/.config/xp-gate` that are USER configuration, not install state. */
 const USER_CONFIG_FILES = ['.delphi-config.json', 'xp-gate.json'];
+const NPM_VERSION_TIMEOUT_MS = 20000;
 
 export function cfgDir() {
   return path.join(HOME, '.config', 'xp-gate');
@@ -76,7 +77,7 @@ export function snapshotConfig(runDir) {
 }
 
 function npmVersion() {
-  return String(runNpm(['-v'], { timeout: 20000 }).stdout || '').trim();
+  return String(runNpm(['-v'], { timeout: NPM_VERSION_TIMEOUT_MS }).stdout || '').trim();
 }
 
 /**

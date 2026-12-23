@@ -28,6 +28,7 @@
 
 /** HMR is only active when the host supplies a profile context (dsh web does). */
 export const HMR_ENTRY = 'hmr';
+const START_TIME_TICKS_INDEX = 19;
 
 /**
  * @typedef {'loaded'|'hot-swappable'|'stale-needs-restart'|'unknown'} LoadVerdict
@@ -133,7 +134,7 @@ export function startTimeMs(pid, readFileSync, clkTick) {
   // The command name is parenthesised and may contain spaces, so count from the
   // closing paren: field 3 onward.
   const tail = stat.slice(stat.lastIndexOf(')') + 1).trim().split(/\s+/);
-  const ticks = Number(tail[19]);   // field 22 overall = index 19 after field 3
+  const ticks = Number(tail[START_TIME_TICKS_INDEX]);   // field 22 overall = index 19 after field 3
   if (!Number.isFinite(ticks) || !btime) return 0;
   return Math.round(Number(btime[1]) * 1000 + (ticks / clkTick) * 1000);
 }
