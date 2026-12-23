@@ -19,8 +19,8 @@
  * aborts the tool call, which is a worse failure than letting an edit through.
  */
 
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs"
-import { dirname, isAbsolute, join, relative, resolve } from "node:path"
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs"
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path"
 
 /**
  * Tools the sprint guard must never block. Everything else is gated.
@@ -263,34 +263,76 @@ function resolveWorktreeRoot(cwd: string): string {
   return findWorktreeRoot(cwd) ?? cwd
 }
 
-/**
- * Is this a human-readable document rather than code?
- *
- * Design docs, reviews and phase reports are workflow outputs; gating them
- * deadlocks the sprint before the review they exist to request can run.
- */
-function isDocumentationPath(absolutePath: string): boolean {
-  const lowered = absolutePath.toLowerCase()
+/** True when a lexical path ends in a documentation extension. */
+function hasDocumentExtension(path: string): boolean {
+  const lowered = path.toLowerCase()
   const slash = Math.max(lowered.lastIndexOf("/"), lowered.lastIndexOf("\\"))
   const dot = lowered.lastIndexOf(".")
   if (dot <= slash) return false
   return DOCUMENT_EXTENSIONS.has(lowered.slice(dot))
 }
 
+/** True when the path itself is a symlink (including a dangling one). */
+function isSymlinkPath(path: string): boolean {
+  try {
+    return lstatSync(path).isSymbolicLink()
+  } catch {
+    return false
+  }
+}
+
 /**
- * Is this file inside `.sprint-state/phase-outputs/`?
- *
- * Reports (including the JSON review artifacts) are written before the verdict;
- * the top-level verdict and state files are deliberately NOT exempt so a normal
- * write tool cannot forge them.
+ * Resolve symlinks for policy decisions. Undefined means the real target cannot
+ * be established (e.g. a dangling symlink), so the caller fails closed.
  */
-function isSprintPhaseOutputPath(stateRoot: string, absolutePath: string): boolean {
-  const rel = relative(join(stateRoot, SPRINT_STATE_DIR), absolutePath)
+function resolveForPolicy(path: string): string | undefined {
+  try {
+    return realpathSync(path)
+  } catch {
+    if (isSymlinkPath(path)) return undefined
+    const parent = dirname(path)
+    if (parent === path) return undefined
+    const realParent = resolveForPolicy(parent)
+    if (realParent === undefined) return undefined
+    return join(realParent, basename(path))
+  }
+}
+
+/**
+ * Is this a human-readable document rather than code?
+ *
+ * Both the lexical path and its resolved target must look like a document, so
+ * `docs/design.md -> src/impl.ts` is not exempt. Design docs and phase reports
+ * are workflow outputs; gating them deadlocks the sprint before its review runs.
+ */
+function isDocumentationPath(absolutePath: string): boolean {
+  const real = resolveForPolicy(absolutePath)
+  return real !== undefined && hasDocumentExtension(absolutePath) && hasDocumentExtension(real)
+}
+
+/** Lexical check for a path relative to the state directory. */
+function isPhaseOutputRelative(rel: string): boolean {
   if (!rel || isAbsolute(rel) || rel === ".." || rel.startsWith("../") || rel.startsWith("..\\")) {
     return false
   }
   const parts = rel.split(/[\\/]/)
   return parts.length > 1 && parts[0] === "phase-outputs"
+}
+
+/**
+ * Is this file inside `.sprint-state/phase-outputs/`, both lexically and after
+ * resolving symlinks? Reports are written before the verdict; the top-level
+ * verdict and state files are deliberately NOT exempt.
+ */
+function isSprintPhaseOutputPath(stateRoot: string, absolutePath: string): boolean {
+  const stateDir = join(stateRoot, SPRINT_STATE_DIR)
+  const realState = resolveForPolicy(stateDir)
+  const realTarget = resolveForPolicy(absolutePath)
+  if (realState === undefined || realTarget === undefined) return false
+  return (
+    isPhaseOutputRelative(relative(stateDir, absolutePath)) &&
+    isPhaseOutputRelative(relative(realState, realTarget))
+  )
 }
 
 /** The file extensions the principles engine actually covers. */
@@ -398,13 +440,17 @@ interface SprintVerdictOutcome {
  * wrote it, so a successful review left the sprint permanently gated. Recording
  * from the review outcome closes that loop without making the verdict writable
  * through ordinary file tools. Non-consensus outcomes and non-sprint directories
- * write nothing and return false.
+ * write nothing ("skipped"); a failed write reports "failed" instead of claiming
+ * success.
  */
-export function recordSprintVerdict(cwd: string, outcome: SprintVerdictOutcome): boolean {
-  if (!outcome.consensus) return false
+export function recordSprintVerdict(
+  cwd: string,
+  outcome: SprintVerdictOutcome,
+): "written" | "skipped" | "failed" {
+  if (!outcome.consensus) return "skipped"
   const root = resolveWorktreeRoot(cwd)
   const stateDir = join(root, SPRINT_STATE_DIR)
-  if (!existsSync(stateDir)) return false
+  if (!existsSync(stateDir)) return "skipped"
   const record = {
     mode: "design",
     timestamp: new Date().toISOString(),
@@ -414,9 +460,9 @@ export function recordSprintVerdict(cwd: string, outcome: SprintVerdictOutcome):
   }
   try {
     writeFileSync(join(stateDir, VERDICT_FILE), `${JSON.stringify(record, null, 2)}\n`, "utf8")
-    return true
+    return "written"
   } catch {
-    return false
+    return "failed"
   }
 }
 

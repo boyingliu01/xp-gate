@@ -9,7 +9,7 @@
  * would punish every ordinary repository that installed the plugin.
  */
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
@@ -304,6 +304,30 @@ describe("delphiGuardDecision flow artifacts and worktree boundary", () => {
       "the session's rejected verdict must not gate a different worktree without state",
     ).toBeUndefined()
   })
+
+  it("rejects symlinked docs and phase outputs whose real target is code", () => {
+    if (process.platform === "win32") return
+    const root = project("no-verdict")
+    mkdirSync(join(root, "src"), { recursive: true })
+    writeFileSync(join(root, "src", "impl.ts"), "export const x = 1\n", "utf8")
+    mkdirSync(join(root, "docs"), { recursive: true })
+    symlinkSync(join("..", "src", "impl.ts"), join(root, "docs", "design.md"))
+    expect(
+      delphiGuardDecision(root, "write", { path: join(root, "docs", "design.md") }),
+      "a docs symlink to source code must not inherit the document exemption",
+    ).toBeDefined()
+    mkdirSync(join(root, ".sprint-state", "phase-outputs"), { recursive: true })
+    symlinkSync(
+      join("..", "..", "src", "impl.ts"),
+      join(root, ".sprint-state", "phase-outputs", "steal.json"),
+    )
+    expect(
+      delphiGuardDecision(root, "write", {
+        path: join(root, ".sprint-state", "phase-outputs", "steal.json"),
+      }),
+      "a phase-output symlink to source code must not inherit the phase-output exemption",
+    ).toBeDefined()
+  })
 })
 
 /**
@@ -322,7 +346,7 @@ describe("recordSprintVerdict", () => {
 
   it("does not write a verdict when consensus is not reached", () => {
     const root = project("no-verdict")
-    expect(recordSprintVerdict(root, outcome(false, 0.66))).toBe(false)
+    expect(recordSprintVerdict(root, outcome(false, 0.66))).toBe("skipped")
     expect(() =>
       readFileSync(join(root, ".sprint-state", "delphi-reviewed.json"), "utf8"),
     ).toThrow()
@@ -331,7 +355,7 @@ describe("recordSprintVerdict", () => {
 
   it("writes the APPROVED record with the required fields and unlocks the guard", () => {
     const root = project("no-verdict")
-    expect(recordSprintVerdict(root, outcome(true, 1, 3))).toBe(true)
+    expect(recordSprintVerdict(root, outcome(true, 1, 3))).toBe("written")
     const record = JSON.parse(
       readFileSync(join(root, ".sprint-state", "delphi-reviewed.json"), "utf8"),
     ) as Record<string, unknown>
@@ -348,6 +372,12 @@ describe("recordSprintVerdict", () => {
 
   it("writes nothing when the directory is not a sprint", () => {
     const root = project("none")
-    expect(recordSprintVerdict(root, outcome(true, 1))).toBe(false)
+    expect(recordSprintVerdict(root, outcome(true, 1))).toBe("skipped")
+  })
+
+  it("reports a failed write instead of claiming success", () => {
+    const root = project("no-verdict")
+    mkdirSync(join(root, ".sprint-state", "delphi-reviewed.json"), { recursive: true })
+    expect(recordSprintVerdict(root, outcome(true, 1))).toBe("failed")
   })
 })

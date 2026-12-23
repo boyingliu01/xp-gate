@@ -405,8 +405,12 @@ async function runDelphiReview(subject: string, request: ReviewRequest): Promise
     const suffix = writeEvidence && cfg !== undefined
       ? await writeWalkthroughEvidence(cwd, cfg, outcome, reviewedPaths, evidenceDir)
       : ""
-    recordSprintVerdict(cwd, outcome)
-    return `${formatOutcome(outcome)}\n\n${formatPluginFooter(provider, described)}${suffix}`
+    const targetDir = evidenceDir === undefined ? cwd : resolve(cwd, evidenceDir)
+    const verdictResult = recordSprintVerdict(targetDir, outcome)
+    const verdictNote = verdictResult === "failed"
+      ? "\n\nSPRINT VERDICT NOT WRITTEN: .sprint-state/delphi-reviewed.json could not be recorded after consensus; the sprint guard remains locked. Check permissions and retry."
+      : ""
+    return `${formatOutcome(outcome)}\n\n${formatPluginFooter(provider, described)}${suffix}${verdictNote}`
   } catch (e) {
     // Config problems are the common failure; report them as guidance
     // rather than a stack trace.
