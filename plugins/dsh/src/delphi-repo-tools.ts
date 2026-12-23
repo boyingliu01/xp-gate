@@ -83,14 +83,37 @@ const LIST_MAX_FILES = 500
 const GREP_LINE_PREVIEW = 200
 const SKIP_DIRS = new Set(["node_modules", ".git", "coverage", "dist", ".stryker-tmp", ".xp-gate", ".worktrees"])
 
+/** Canonical repository root, so a symlinked path component cannot widen it. */
+function canonicalRoot(root: string): string {
+  try {
+    return fs.realpathSync(path.resolve(root))
+  } catch {
+    return path.resolve(root)
+  }
+}
+
+/** True when `target` is the root or a descendant of it. */
+function isInside(root: string, target: string): boolean {
+  const rel = path.relative(root, target)
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel))
+}
+
 /** Resolve a model-supplied path inside `root`, or null when it escapes. */
 export function resolveInRepo(root: string, relPath: unknown): string | null {
   if (typeof relPath !== "string" || relPath === "") return null
   const repoRoot = path.resolve(root)
   const abs = path.resolve(repoRoot, relPath)
-  const rel = path.relative(repoRoot, abs)
-  if (rel.startsWith("..") || path.isAbsolute(rel)) return null
-  return abs
+  if (!isInside(repoRoot, abs)) return null
+  // Existing targets are checked after following symlinks, so a link inside the
+  // repository cannot expose a file outside it (e.g. a committed symlink to a
+  // credential file). Missing targets stay lexical so the tool reports "cannot
+  // read" rather than a misleading escape error.
+  try {
+    const real = fs.realpathSync(abs)
+    return isInside(canonicalRoot(root), real) ? real : null
+  } catch {
+    return abs
+  }
 }
 
 /** The valid 1-based line range for a file, clamping to its length. */
@@ -105,10 +128,22 @@ function toolReadFile(args: Record<string, unknown>, root: string): string {
   const abs = resolveInRepo(root, args.path)
   if (!abs) return `error: ${String(args.path)} is outside the repository`
   let text: string
+  let fd: number | undefined
   try {
-    text = fs.readFileSync(abs, "utf8")
+    // Read through a descriptor opened with O_NOFOLLOW as a second layer against
+    // a symlink swapped in after realpathSync.
+    fd = fs.openSync(abs, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0))
+    text = fs.readFileSync(fd, "utf8")
   } catch (err) {
     return `error: cannot read ${String(args.path)}: ${(err as Error).message}`
+  } finally {
+    if (fd !== undefined) {
+      try {
+        fs.closeSync(fd)
+      } catch {
+        // Best-effort close; the read result/error is already determined.
+      }
+    }
   }
   const lines = text.split("\n")
   const { start, end } = lineRange(args, lines.length)
@@ -174,11 +209,12 @@ function grepOneFile(root: string, rel: string, re: RegExp, out: string[]): void
 function toolGrep(args: Record<string, unknown>, root: string): string {
   const { re, error } = grepPattern(args.pattern)
   if (error || !re) return error ?? "error: pattern is required"
+  const repoRoot = canonicalRoot(root)
   const out: string[] = []
-  for (const rel of walkRepoFiles(root)) {
+  for (const rel of walkRepoFiles(repoRoot)) {
     if (!matchesGlob(rel, args.glob)) continue
     if (out.length >= GREP_MAX_HITS) break
-    grepOneFile(root, rel, re, out)
+    grepOneFile(repoRoot, rel, re, out)
   }
   return out.length > 0 ? out.join("\n") : "no matches"
 }
@@ -193,9 +229,10 @@ function inListedDir(rel: string, relDir: string): boolean {
 function toolListFiles(args: Record<string, unknown>, root: string): string {
   const abs = resolveInRepo(root, args.dir ?? ".")
   if (!abs) return `error: ${String(args.dir)} is outside the repository`
-  const relDir = path.relative(path.resolve(root), abs).split(path.sep).join("/")
+  const repoRoot = canonicalRoot(root)
+  const relDir = path.relative(repoRoot, abs).split(path.sep).join("/")
   const out: string[] = []
-  for (const rel of walkRepoFiles(path.resolve(root))) {
+  for (const rel of walkRepoFiles(repoRoot)) {
     if (!inListedDir(rel, relDir)) continue
     if (!matchesGlob(rel.split("/").pop() ?? rel, args.glob)) continue
     out.push(rel)

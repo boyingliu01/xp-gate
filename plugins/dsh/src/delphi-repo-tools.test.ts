@@ -4,7 +4,7 @@
  *         调用循环，并且所有路径都被限制在仓库根内；未提供 repoRoot 时不发 tools。
  * @covers AC-DSH-016-01 AC-DSH-016-08
  */
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
@@ -61,6 +61,22 @@ describe("delphi repo tools", () => {
     expect(runRepoTool(toolCall("read_file", { path: "../outside" }), root)).toContain("outside the repository")
     expect(runRepoTool(toolCall("grep", { pattern: "[" }), root)).toContain("invalid regular expression")
     expect(runRepoTool({ function: { name: "grep", arguments: "{" } }, root)).toContain("could not parse")
+  })
+
+  it.skipIf(process.platform === "win32")("rejects symlinks that escape the repository", () => {
+    const root = makeRepo()
+    const outside = mkdtempSync(join(tmpdir(), "ds-delphi-outside-"))
+    tempDirs.push(root, outside)
+    writeFileSync(join(outside, "secret.txt"), "outside-secret\n", "utf8")
+    symlinkSync(join(outside, "secret.txt"), join(root, "src", "escape.txt"))
+    symlinkSync(outside, join(root, "src", "escape-dir"))
+    expect(runRepoTool(toolCall("read_file", { path: "src/escape.txt" }), root)).toContain(
+      "outside the repository",
+    )
+    expect(runRepoTool(toolCall("list_files", { dir: "src/escape-dir" }), root)).toContain(
+      "outside the repository",
+    )
+    expect(runRepoTool(toolCall("grep", { pattern: "outside-secret" }), root)).toBe("no matches")
   })
 
   it("offers the tools to each seat in repoRoot mode and feeds results back", async () => {
