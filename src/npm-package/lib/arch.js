@@ -1,7 +1,7 @@
 'use strict';
-
 const { spawnSync, execFileSync } = require('child_process');
 const { GATE_NOT_CHECKED_EXIT } = require('./gate-exit-codes.js');
+const { gateSpawnStdio } = require('./gate-stdio.js');
 const fs = require('fs');
 const path = require('path');
 // #447: `xp-gate arch` used to shell out to
@@ -242,7 +242,7 @@ function runArchlint(resolved, args, { cwd, capture = false } = {}) {
     result = spawnSync(command, commandArgs, {
       cwd,
       encoding: 'utf8',
-      stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
+      stdio: capture ? ['ignore', 'pipe', 'pipe'] : gateSpawnStdio(),
       shell: useShell,
       maxBuffer: MAX_OUTPUT_BYTES,
     });

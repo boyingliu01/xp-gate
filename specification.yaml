@@ -10375,17 +10375,17 @@ specification:
     # REQ-970-S4: --all 区分「读全树」与「执行项目代码」
     # ============================================================
     - id: REQ-970-S4
-      description: 执行型门禁（5/9/python-health/test-layers/pbt）的 full 作用域为 `all *`，须 --allow-exec 才运行；汇总行区分 executed/not-applicable/skipped（issue #970 S4）
+      description: 执行型门禁（5/9/python-health/test-layers/pbt）的 full 作用域仍记录为 `all *`；质量门禁体系重构（S4）后 `check --all` 是全量报告，不再因缺少 --allow-exec 跳过执行型门禁（--allow-exec 仅保留兼容解析）；汇总区分 executed/not-applicable/skipped（issue #970 S4）
       priority: high
       acceptance_criteria:
         - id: AC-970-04
-          criteria: 无 --allow-exec 时 5/9/python-health/test-layers/pbt 不执行（反向判据）
+          criteria: 无 --allow-exec 时执行型门禁仍在 check --all 计划中执行（不得出现 requires --allow-exec 跳过）；作用域表仍以 `all *` 标记执行型门禁
           test_type: integration
         - id: AC-970-05
-          criteria: 带 --allow-exec 时这些门禁确实执行
+          criteria: --allow-exec 仍被 parseCheckArgs 接受（兼容标志）
           test_type: integration
         - id: AC-970-06
-          criteria: 汇总行区分 not-applicable 与 skipped 并给出各自 id
+          criteria: 汇总行区分 not-applicable 与 skipped 并给出各自 id/原因
           test_type: integration
 
     # ============================================================
@@ -10677,8 +10677,11 @@ specification:
     - id: REQ-CHECK-ALL-RUNNER
       description: >
         `xp-gate check --all` 走总控且为 report-only（已确认需求）：对全部已注册
-        检查执行 full 模式、不套门禁策略、完整列出结果、退出码 0（即使有 findings
-        或 error）。旧实现（失败返回 1、--allow-exec 跳过）属于旧模型。
+        检查（含执行型 tests/build/coverage/mutation 与 push-only 门禁）执行 full
+        模式、不套门禁策略、不应用 baseline/阈值、完整列出结果、默认退出码 0（即使
+        有 findings/tool_missing/error）。旧实现（失败返回 1、--allow-exec 跳过）
+        属于旧模型。缺工具→NOT_CHECKED、缺语言/不适用→SKIP、ERROR fail-closed 计数，
+        绝不静默跳过；支持 --json 稳定盘点与显式 --exclude（排除项显示原因）。
       priority: high
       acceptance_criteria:
         - id: AC-CHECKALL-01
@@ -10696,6 +10699,27 @@ specification:
             catalog 中任何 check 键在 --all 结果里缺失时，tally 明确输出
             "no result recorded for: <key>" 并把它计为错误（不静默丢弃），
             同时 --all 仍返回 0（report-only）。
+          test_type: unit
+        - id: AC-CHECKALL-04
+          criteria: >
+            check --all 默认执行全部已注册检查（含执行型与 pre-push-only 门禁），
+            仅 full scope 为 n/a 的门禁标为 not-applicable；不因 --allow-exec 跳过；
+            tool_missing/error/not_applicable 分别计数。
+          test_type: unit
+        - id: AC-CHECKALL-05
+          criteria: >
+            --json 在 stdout 输出单一可解析 JSON 文档：schemaVersion/scenario/target/
+            gating/exitCode/summary/checks/notApplicable/skipped/excluded/missingResults；
+            每个 check 含 check/mode/gate/status/errors/warnings/findings/detail/
+            duration_ms，finding 带稳定 id、file、line、column、rule、severity、message；
+            同输入两次运行 finding id 一致；其他输出不得污染 stdout。
+          test_type: unit
+        - id: AC-CHECKALL-06
+          criteria: >
+            --exclude 接受 check id、gate id/别名、G-* id（--exclude a,b 与
+            --exclude=a,b 两种形式）；被排除 check 进入 excluded 且 reason 为
+            excluded by --exclude；因依赖被排除而无法运行的消费者以
+            requires excluded check <dep> 进入 excluded；未知条目报错并退出 1。
           test_type: unit
 
     - id: REQ-CHECK-BASELINE

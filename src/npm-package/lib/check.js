@@ -9,6 +9,7 @@ const { getGateInfo, runGate, resolveAlias, getAliases, GATE_NOT_RUN } = require
 const checkScenarioModule = require('./check-scenario.js');
 const { GATE_MANIFEST } = require('./gate-manifest.js');
 const vocabulary = require('./gate-vocabulary.js');
+const { gateSpawnStdio } = require('./gate-stdio.js');
 // Resolve the function at call time through the module object so tests can
 // spy on runCheckScenario (review arch CI-01).
 const runCheckScenario = (...args) => checkScenarioModule.runCheckScenario(...args);
@@ -127,7 +128,7 @@ function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
     const e = { ...process.env, XP_GATE_PREPUSH_GATE: String(gate.id) };
     delete e.XP_STAGED_ACM;
     delete e.XP_GATE_STAGED_A; delete e.XP_GATE_STAGED_D; delete e.XP_GATE_STAGED_M;
-    const ret = spawnSync('bash', [hook], { cwd: pathArg, stdio: 'inherit', env: e, input: refLine });
+    const ret = spawnSync('bash', [hook], { cwd: pathArg, stdio: gateSpawnStdio(), env: e, input: refLine });
     return ret.status === null ? 2 : ret.status;
   }
   const inv = gateRunner.describeGateInvocation(gate.id);
@@ -318,6 +319,7 @@ const BOOLEAN_FLAGS = {
   // probes). `--all` scans the whole tree; running a repository's suite is a larger
   // commitment, so it needs this explicit opt-in.
   '--allow-exec': 'allowExec',
+  '--json': 'json',
 };
 
 const VALUE_FLAGS = {
@@ -344,12 +346,14 @@ function applyCheckArg(args, i, flags, posArgs) {
   if (arg.startsWith('--scenario=')) { flags.scenario = arg.slice('--scenario='.length); return 1; }
   if (arg === '--gates' && i + 1 < args.length) { flags.gateIds = splitGateIds(args[i + 1]); return 2; }
   if (arg.startsWith('--gates=')) { flags.gateIds = splitGateIds(arg.slice('--gates='.length)); return 1; }
+  if (arg === '--exclude' && i + 1 < args.length) { flags.exclude = splitGateIds(args[i + 1]); return 2; }
+  if (arg.startsWith('--exclude=')) { flags.exclude = splitGateIds(arg.slice('--exclude='.length)); return 1; }
   posArgs.push(arg);
   return 1;
 }
 
 function parseCheckArgs(args) {
-  const flags = { all: false, list: false, gateIds: null, changed: false, brief: false, allowExec: false, scenario: null };
+  const flags = { all: false, list: false, gateIds: null, changed: false, brief: false, allowExec: false, json: false, exclude: null, scenario: null };
   const posArgs = [];
   let i = 0;
   while (i < args.length) {
@@ -386,6 +390,8 @@ function printCheckUsage() {
   console.error('Options:');
   console.error('  --gates <ids>    Run specific gates (comma-separated IDs or aliases, e.g. "version,4,secrets")');
   console.error('  --all             Run all invokable gates (full checks, report-only, exit 0)');
+  console.error('  --json            With --all: machine-readable JSON report (pure stdout)');
+  console.error('  --exclude <ids>   With --all: exclude checks/gates (excluded entries are shown with reason)');
   console.error('  --scenario <name> Run a configured scenario (pre-commit | pre-push) through the gate-policy layer');
   console.error('  --changed --brief Fast: run only the gates the current diff can trip, one-screen summary');
   console.error('  --list            List all available gates');
@@ -432,7 +438,7 @@ async function check(args) {
   if (opts.gateNumber && !opts.all && !opts.gateIds) {
     return normalizeGateExit(await runGate(opts.gateNumber, opts.pathArg));
   }
-  if (opts.all) return checkAllGates(opts.pathArg, { allowExec: opts.allowExec });
+  if (opts.all) return checkAllGates(opts.pathArg, { allowExec: opts.allowExec, json: opts.json, exclude: opts.exclude });
   if (opts.gateIds && opts.gateIds.length > 0) return runGatesByIds(opts.gateIds, opts.pathArg);
 
   if (!opts.pathArg) { printCheckUsage(); return 1; }
@@ -586,19 +592,22 @@ function gateCodeToResult(checkId, mode, gateId, code, duration) {
   return { ...base, status: 'error', errors: 0, warnings: 0, findings: [], detail: `gate exited with code ${code}` };
 }
 
-/** Classify gates into executed / not-applicable / skipped for the full scenario. */
-function classifyFullScenarioGates(allGates, scopes, allowExec) {
+/**
+ * Classify gates for the full scenario. Everything runs; gates whose declared
+ * full scope is `n/a` (they need a staged diff the full scenario does not have)
+ * are reported as not-applicable rather than silently skipped.
+ */
+function classifyFullScenarioGates(allGates, scopes) {
   const executed = [];
   const notApplicable = [];
   const skipped = [];
   for (const gate of allGates) {
     const entry = scopes.get(String(gate.id));
     const full = entry ? entry.full : 'all';
-    // Push-only gates run on git push only; no standalone full-scenario body.
-    if (gate.prePushOnly) { skipped.push({ gate, why: 'push-only gate; runs on git push (pre-push hook)' }); continue; }
-    if (full === 'none') { skipped.push({ gate, why: 'does not run in the full scenario' }); continue; }
-    if (full === 'n/a') { notApplicable.push({ gate, why: 'the full scenario has no staged diff for it to read' }); continue; }
-    if (full === 'all *' && !allowExec) { skipped.push({ gate, why: 'executes project code; requires --allow-exec' }); continue; }
+    if (full === 'n/a') {
+      notApplicable.push({ gate, why: 'the full scenario has no staged diff for it to read' });
+      continue;
+    }
     executed.push(gate);
   }
   return { executed, notApplicable, skipped };
@@ -633,27 +642,6 @@ function buildAllGateCatalog(executed) {
   return { catalog, checkIdForGate };
 }
 
-/** Tally and report --all results (missing results counted as errors, never skipped). */
-function reportAllGateResults(results, catalog, notApplicable, skipped) {
-  const codes = [];
-  const missingResults = [];
-  // Derive counted keys from the catalog (not a second hardcoded list) so
-  // eslint/coverage sub-checks stay in step with the runner (MC-01).
-  for (const key of Object.keys(catalog)) {
-    const result = results[`${key}/full`];
-    if (!result) { missingResults.push(key); codes.push(2); continue; }
-    if (result.status === 'clean') codes.push(0);
-    else if (result.status === 'not_applicable') codes.push(GATE_NOT_RUN);
-    else if (result.status === 'findings') codes.push(result.errors > 0 ? GATE_FAIL_EXIT_CODE : GATE_WARN_EXIT_CODE);
-    else codes.push(2);
-  }
-  if (missingResults.length > 0) console.log(`[xp-gate check --all] no result recorded for: ${missingResults.join(', ')} (counted as errors)`);
-  const tallyWithNA = tallyWithNotApplicable(codes, 0, notApplicable.length);
-  console.log(`[xp-gate check --all] ${formatGateTally(tallyWithNA)}`);
-  if (notApplicable.length > 0) console.log(`[xp-gate check --all] not applicable here: ${notApplicable.map(n => `${n.gate.id}`).join(', ')} (no staged diff in the full scenario)`);
-  if (tallyWithNA.skipped > 0) console.log(`[xp-gate check --all] did not run: ${skipped.map(x => `${x.gate.id}`).join(', ') || tallyWithNA.skipped} (see the reasons above)`);
-}
-
 /** Build the --all runner: resolve gate from check id, run with env isolation. */
 function makeAllGateRunner(allGates, checkIdForGate, target) {
   const { runBashGate, runGate } = require('./gate-runner.js');
@@ -672,9 +660,13 @@ function makeAllGateRunner(allGates, checkIdForGate, target) {
       // Bash gate must receive the SAME scope as non-bash, else a clean tree
       // reads as "no changed files" — the SKIP this removes.
       const inv = gateRunnerLib().describeGateInvocation(gate.id);
-      code = inv && inv.needsHookContext
-        ? await runBashGateWithVerdict(gate.id, target, mode === 'full' ? 'all' : 'diff')
-        : await runGate(gate.id, target, { scope: mode === 'full' ? 'all' : 'diff' });
+      if (inv && inv.prePushOnly) {
+        code = await runScenarioGate(gate, gateRunnerLib(), target, target, {});
+      } else if (inv && inv.needsHookContext) {
+        code = await runBashGateWithVerdict(gate.id, target, mode === 'full' ? 'all' : 'diff');
+      } else {
+        code = await runGate(gate.id, target, { scope: mode === 'full' ? 'all' : 'diff' });
+      }
     } finally { restoreGateEnv(savedEnv); }
     const duration = Date.now() - t0;
     // Result's check id MUST be the catalog key (`checkId`) — validateCheckResult
@@ -685,10 +677,30 @@ function makeAllGateRunner(allGates, checkIdForGate, target) {
   };
 }
 
+/** Run fn with stdout reserved for the JSON document when json mode is on. */
+async function withJsonStdout(json, fn) {
+  if (!json) return fn();
+  const prevEnv = process.env.XP_GATE_JSON_OUT;
+  const prevLog = console.log;
+  const prevError = console.error;
+  process.env.XP_GATE_JSON_OUT = '1';
+  console.log = (...args) => process.stderr.write(`${args.join(' ')}\n`);
+  console.error = (...args) => process.stderr.write(`${args.join(' ')}\n`);
+  try {
+    return await fn();
+  } finally {
+    console.log = prevLog;
+    console.error = prevError;
+    if (prevEnv === undefined) delete process.env.XP_GATE_JSON_OUT;
+    else process.env.XP_GATE_JSON_OUT = prevEnv;
+  }
+}
+
 async function checkAllGatesViaOrchestrator(target, opts = {}) {
-  const { getAllGates, runBashGate, runGate, GATE_NOT_RUN } = require('./gate-runner.js');
+  const { getAllGates } = require('./gate-runner.js');
   const { loadGateScopes, loadRegistry } = require('./gate-identity.js');
-  const { validateCheckResult } = require('./check-catalog.js');
+  const { buildAllReport, printAllReport } = require('./check-all-report.js');
+  const { resolveExcludeTokens, applyExclusions } = require('./check-all-exclude.js');
 
   const allGates = getAllGates();
   let scopes = new Map();
@@ -698,16 +710,38 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
     scopes = new Map();
   }
 
-  const { executed, notApplicable, skipped } = classifyFullScenarioGates(allGates, scopes, opts.allowExec);
+  const exclude = resolveExcludeTokens(opts.exclude);
+  if (exclude.unknown.length > 0) {
+    console.error(`[xp-gate check --all] unknown --exclude entry: ${exclude.unknown.join(', ')}`);
+    return 1;
+  }
 
+  const { executed, notApplicable, skipped } = classifyFullScenarioGates(allGates, scopes);
   const { catalog, checkIdForGate } = buildAllGateCatalog(executed);
+  const excluded = applyExclusions(catalog, exclude);
   const runner = makeAllGateRunner(allGates, checkIdForGate, target);
 
-  const execution = await runCheckScenario({ scenario: 'all', catalog, runner });
-
-  reportAllGateResults(execution.results, catalog, notApplicable, skipped);
-  // Report-only: no gate policy, exit 0 regardless of findings.
-  return 0;
+  const json = Boolean(opts.json);
+  return withJsonStdout(json, async () => {
+    const execution = await runCheckScenario({ scenario: 'all', catalog, runner });
+    const checkToGate = {};
+    for (const checkId of Object.keys(catalog)) {
+      checkToGate[checkId] = CHECK_TO_GATE[checkId] ? String(CHECK_TO_GATE[checkId]) : null;
+    }
+    const report = buildAllReport({
+      execution,
+      catalog,
+      checkToGate,
+      notApplicable,
+      skipped,
+      excluded,
+      target: path.resolve(target || process.cwd()),
+    });
+    if (json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    else printAllReport(report);
+    // Report-only: no gate policy, exit 0 regardless of findings.
+    return 0;
+  });
 }
 
 /**

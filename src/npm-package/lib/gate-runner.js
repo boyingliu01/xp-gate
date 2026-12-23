@@ -4,6 +4,7 @@
 const { execSync, execFileSync, spawnSync } = require('node:child_process');
 const { enumerateTracked } = require('./enumerate-tracked.cjs');
 const { contextualError } = require('./io-error');
+const { gateSpawnStdio } = require('./gate-stdio.js');
 
 /**
  * jscpd can emit a large report: the previous inline limit was 64 MB, and it was
@@ -282,7 +283,7 @@ function runGateAdapter(scriptPath, cwd = process.cwd(), opts = {}) {
       // (empty), fell back to <repo>/githooks/lib, and falsely BLOCKED on any
       // project without vendored gates. The fragment lives beside its lib/, so
       // point GATE_DIR at its own directory.
-      { stdio: 'inherit', cwd, env: { ...process.env, GATE_DIR: scriptDir } }
+      { stdio: gateSpawnStdio(), cwd, env: { ...process.env, GATE_DIR: scriptDir } }
     );
   } finally {
     removeFileList(listFile);
@@ -663,7 +664,7 @@ function runTsGate(gateModule, targetPath, opts = {}) {
   const { command, args: commandArgs, viaNpx } = resolveTsxInvocation(args, { cwd: targetCwd });
   try {
     const result = spawnSync(command, commandArgs, {
-      stdio: 'inherit', cwd: targetCwd, timeout: TS_GATE_TIMEOUT_MS,
+      stdio: gateSpawnStdio(), cwd: targetCwd, timeout: TS_GATE_TIMEOUT_MS,
       // #820: without this the module cannot distinguish --all from a commit.
       env: buildTsGateEnv(opts, process.env),
     });
@@ -1635,7 +1636,7 @@ function runBashGate(gateId, targetPath, opts = {}) {
       ['--noprofile', '--norc', '-c',
         '. "$1"; xp_gate_context_prepare "$3" >/dev/null 2>&1; xp_gate_run_gate_entry "$2" "$3"',
         'xp-gate', runner, String(gateId), cwd],
-      { stdio: 'inherit', cwd, env }
+      { stdio: gateSpawnStdio(), cwd, env }
     );
   } catch (err) { throw contextualError(`cannot run gate ${gateId}`, err); }
   // Remember that a context now exists, so the remaining gates reuse it.

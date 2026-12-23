@@ -1,0 +1,129 @@
+/**
+ * @test REQ-CHECK-ALL-REPORT
+ * @intent `xp-gate check --all` is a full report: every registered check runs in
+ *         full mode (including execution-capable and push-only gates), no gate
+ *         policy is applied, exit is 0, and `--json` emits one parseable
+ *         inventory document on stdout with stable finding ids. `--exclude`
+ *         removes checks explicitly and every exclusion carries a reason.
+ * @covers AC-CHECKALL-04 AC-CHECKALL-05 AC-CHECKALL-06
+ */
+'use strict';
+
+const checkModule = require('../check.js');
+const gateRunner = require('../gate-runner.js');
+
+const { GATE_REGISTRY } = gateRunner;
+let ORIGINAL_REGISTRY;
+
+beforeAll(() => {
+  ORIGINAL_REGISTRY = { ...GATE_REGISTRY };
+});
+afterEach(() => {
+  for (const id of Object.keys(GATE_REGISTRY)) delete GATE_REGISTRY[id];
+  Object.assign(GATE_REGISTRY, ORIGINAL_REGISTRY);
+  vi.restoreAllMocks();
+});
+
+function replaceRegistry(next) {
+  for (const id of Object.keys(GATE_REGISTRY)) delete GATE_REGISTRY[id];
+  Object.assign(GATE_REGISTRY, next);
+}
+
+function stubGate(code, extra = {}) {
+  return {
+    name: 'stub gate',
+    description: 'test double',
+    aliases: [],
+    run: () => code,
+    ...extra,
+  };
+}
+
+async function runJson(target, opts = {}) {
+  let captured = '';
+  vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+    captured += String(chunk);
+    return true;
+  });
+  vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+  const code = await checkModule.checkAllGates(target, { json: true, ...opts });
+  return { code, stdout: captured, report: JSON.parse(captured) };
+}
+
+describe('REQ-CHECK-ALL-REPORT check --all inventory', () => {
+  it('AC-CHECKALL-05: --json emits one parseable document with stable finding ids', async () => {
+    replaceRegistry({ 2: stubGate(1), 3: stubGate(0) });
+    const { code, report } = await runJson('.');
+    expect(code).toBe(0);
+    expect(report.schemaVersion).toBe(1);
+    expect(report.scenario).toBe('all');
+    expect(report.gating).toBe(false);
+    expect(report.exitCode).toBe(0);
+    expect(report.summary).toMatchObject({ passed: 1, failed: 1, total: 2 });
+    const duplicate = report.checks.find((c) => c.check === 'duplicate-code');
+    expect(duplicate).toMatchObject({ mode: 'full', gate: '2', status: 'findings', errors: 1 });
+    expect(duplicate.findings.length).toBe(1);
+    const finding = duplicate.findings[0];
+    expect(finding).toMatchObject({ file: '.xp-gate/result/2', severity: 'error', rule: 'gate' });
+    expect(typeof finding.id).toBe('string');
+    expect(finding.id).toContain('duplicate-code:.xp-gate/result/2');
+    // Same input serializes to the same stable id.
+    const again = await runJson('.');
+    expect(again.report.checks.find((c) => c.check === 'duplicate-code').findings[0].id).toBe(finding.id);
+  });
+
+  it('AC-CHECKALL-04: execution-capable gates run without --allow-exec and statuses stay distinct', async () => {
+    const vocab = require('../gate-vocabulary.js');
+    const calls = [];
+    replaceRegistry({
+      5: stubGate(0, { run: (_target, opts) => { calls.push(opts && opts.scope); return 0; } }),
+      2: stubGate(vocab.TABLE.NOT_CHECKED.exitCode),
+      3: stubGate(vocab.TABLE.ERROR.exitCode),
+    });
+    const { code, report } = await runJson('.');
+    expect(code).toBe(0);
+    // Gate 5 has two checks (tests + coverage); both ran without an allow flag.
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.every((scope) => scope === 'all')).toBe(true);
+    const byStatus = Object.fromEntries(report.checks.map((c) => [c.check, c.status]));
+    expect(byStatus['duplicate-code']).toBe('tool_missing');
+    expect(byStatus['complexity']).toBe('error');
+    expect(report.summary.notChecked).toBe(1);
+    expect(report.summary.failed).toBe(1);
+  });
+
+  it('AC-CHECKALL-06: --exclude drops the named check and records why', async () => {
+    replaceRegistry({ 2: stubGate(0), 3: stubGate(0) });
+    const { code, report } = await runJson('.', { exclude: ['duplicate-code'] });
+    expect(code).toBe(0);
+    expect(report.checks.map((c) => c.check)).toEqual(['complexity']);
+    expect(report.excluded).toEqual([
+      { check: 'duplicate-code', gate: '2', reason: 'excluded by --exclude' },
+    ]);
+  });
+
+  it('AC-CHECKALL-06: excluding a consumed dependency also excludes its consumer with a reason', async () => {
+    replaceRegistry({ 5: stubGate(0) });
+    const { code, report } = await runJson('.', { exclude: ['tests'] });
+    expect(code).toBe(0);
+    expect(report.checks).toEqual([]);
+    const reasons = Object.fromEntries(report.excluded.map((e) => [e.check, e.reason]));
+    expect(reasons.tests).toBe('excluded by --exclude');
+    expect(reasons.coverage).toBe('requires excluded check tests');
+  });
+
+  it('AC-CHECKALL-06: an unknown --exclude entry fails loudly with exit 1', async () => {
+    replaceRegistry({ 2: stubGate(0) });
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const code = await checkModule.checkAllGates('.', { exclude: ['not-a-check'] });
+    expect(code).toBe(1);
+  });
+
+  it('AC-CHECKALL-05: parseCheckArgs reads --json and --exclude in both shapes', () => {
+    expect(checkModule.parseCheckArgs(['--all', '--json'])).toMatchObject({ all: true, json: true });
+    expect(checkModule.parseCheckArgs(['--all', '--exclude', 'tests, coverage'])).toMatchObject({
+      exclude: ['tests', 'coverage'],
+    });
+    expect(checkModule.parseCheckArgs(['--all', '--exclude=eslint']).exclude).toEqual(['eslint']);
+  });
+});

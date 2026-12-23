@@ -1,6 +1,7 @@
 'use strict';
 
 const { spawnSync } = require('child_process');
+const { gateSpawnStdio } = require('./gate-stdio.js');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -418,7 +419,7 @@ function runPrinciplesPlan(plan) {
   let result;
   try {
     result = spawnSync(plan.command, plan.args, {
-      stdio: 'inherit',
+      stdio: gateSpawnStdio(),
       // Never a shell: `shell: true` is what reached cmd.exe's 8191-character ceiling.
       shell: plan.useShell,
     });

@@ -1,14 +1,12 @@
 /**
- * @test REQ-970-S4 `--all` distinguishes "read the tree" from "run the project's code".
+ * @test REQ-970-S4 (superseded by the gate-system refactor design)
  *
- * @intent `xp-gate check --all` runs gate bodies. Some of them execute the project's own
- *         code: Gate 5 runs the test suite, Gate 9 runs the build, python-health,
- *         test-layers and pbt invoke toolchains. Running a repository's test suite is a
- *         much larger commitment than reading its files — it can install dependencies,
- *         touch the network, and take minutes — so `--all` must not do it implicitly.
- *
- *         The scope table (S1) records this as `all *`: scan the whole tree, but only when
- *         the caller asked for execution. `--allow-exec` is that ask.
+ * @intent The old model made execution-capable gates skip without --allow-exec.
+ *         The refactor's `check --all` is a report that runs every registered
+ *         check in full mode (including tests/build/coverage/mutation) and exits
+ *         0; `--allow-exec` remains accepted as a compatibility flag but no
+ *         longer gates execution. Scopes keep recording which gates execute
+ *         project code, so a future policy can still opt out deliberately.
  *
  * @covers AC-970-04, AC-970-05, AC-970-06
  */
@@ -20,38 +18,40 @@ const path = require('node:path');
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 const identity = require('../gate-identity.js');
 
-/** Gates whose `full` scope executes project code and therefore needs --allow-exec. */
+/** Gates whose `full` scope executes project code. */
 const EXEC_GATES = ['5', '9', 'python-health', 'test-layers', 'pbt'];
 
-describe('REQ-970-S4 --all does not run project code without --allow-exec', () => {
-  it('AC-970-04: the execution-capable gates are marked as requiring opt-in', () => {
+describe('REQ-970-S4 execution-capable scopes and --all report', () => {
+  it('AC-970-04: the execution-capable gates are still marked in the scope table', () => {
     const scopes = identity.loadGateScopes(identity.loadRegistry().text);
     const missing = [];
     for (const id of EXEC_GATES) {
       const entry = scopes.get(id);
       if (!entry) { missing.push(`${id} (absent)`); continue; }
-      // `all *` is the recorded spelling: whole tree, but only on request.
       if (entry.full !== 'all *') missing.push(`${id} (${entry.full})`);
     }
     expect(missing).toEqual([]);
   });
 
-  it('AC-970-05: --allow-exec is a recognised flag', () => {
+  it('AC-970-04: --all no longer skips execution-capable gates without --allow-exec', () => {
+    const src = fs.readFileSync(path.join(REPO_ROOT, 'src', 'npm-package', 'lib', 'check.js'), 'utf8');
+    expect(src).not.toContain('requires --allow-exec');
+    expect(src).not.toMatch(/full === 'all \*' && !allowExec/);
+  });
+
+  it('AC-970-05: --allow-exec is still a recognised flag', () => {
     const src = fs.readFileSync(path.join(REPO_ROOT, 'src', 'npm-package', 'lib', 'check.js'), 'utf8');
     expect(src).toContain('--allow-exec');
   });
 
-  it('AC-970-06: the summary names the three counts it now distinguishes', () => {
+  it('AC-970-06: the summary names the counts it distinguishes', () => {
     const src = fs.readFileSync(path.join(REPO_ROOT, 'src', 'npm-package', 'lib', 'check.js'), 'utf8');
-    // executed / not-applicable / skipped are different facts; a two-way split is
-    // what made "10/10 passed" possible while five gates never ran.
     expect(src).toMatch(/not-applicable|notApplicable/);
   });
 
-  it('AC-970-06 (reverse): a gate that is NOT execution-capable keeps a plain scope', () => {
-    // Anti-vacuity: marking everything `all *` would make the flag meaningless.
+  it('AC-970-06 (reverse): a gate that does NOT execute project code keeps a plain scope', () => {
     const scopes = identity.loadGateScopes(identity.loadRegistry().text);
-    const g2 = scopes.get('2'); // duplicate-code: reads files, runs no project code
+    const g2 = scopes.get('2');
     expect(g2.full).toBe('all');
   });
 });
