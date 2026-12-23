@@ -196,9 +196,61 @@ describe("delphi repo tools", () => {
     execFileSync("git", ["add", "src/large.txt", "src/pem.txt"], { cwd: root })
     gitCommit(root, "add size and pem")
     expect(runRepoTool(toolCall("read_file", { path: "src/large.txt" }), root)).toContain("too large")
-    expect(runRepoTool(toolCall("grep", { pattern: "PRIVATE" }), root)).not.toContain(pemBody)
-    expect(runRepoTool(toolCall("grep", { pattern: "PRIVATE" }), root)).toContain("[REDACTED PRIVATE KEY]")
+    const grepPem = runRepoTool(toolCall("grep", { pattern: "PRIVATE" }), root)
+    expect(grepPem).not.toContain(pemBody)
+    expect(grepPem).toContain("[REDACTED PRIVATE KEY]")
+    expect(grepPem).toContain("incomplete")
+    const skipped = runRepoTool(toolCall("grep", { pattern: "zzz-no-match" }), root)
+    expect(skipped).toContain("incomplete")
+    expect(skipped).toContain("skipped")
+    expect(skipped).not.toBe("no matches")
     expect(runRepoTool(toolCall("read_file", { path: "src/pem.txt" }), root)).not.toContain(pemBody)
+  })
+
+  it("redacts JSON and quoted credentials with spaces", () => {
+    const root = makeRepo()
+    tempDirs.push(root)
+    const jsonSecret = ["hunter", "22"].join("")
+    const spaced = ["correct", "horse", "battery"].join(" ")
+    writeFileSync(join(root, "src", "cred.json"), `{"password": "${jsonSecret}", "note": "ok"}\n`, "utf8")
+    writeFileSync(join(root, "src", "quoted.txt"), `password: "${spaced}"\n`, "utf8")
+    execFileSync("git", ["add", "src/cred.json", "src/quoted.txt"], { cwd: root })
+    gitCommit(root, "add quoted creds")
+    const readJson = runRepoTool(toolCall("read_file", { path: "src/cred.json" }), root)
+    expect(readJson).not.toContain(jsonSecret)
+    expect(readJson).toContain("[REDACTED]")
+    const readQuoted = runRepoTool(toolCall("read_file", { path: "src/quoted.txt" }), root)
+    expect(readQuoted).not.toContain(spaced)
+    expect(readQuoted).toContain("[REDACTED]")
+    const grep = runRepoTool(toolCall("grep", { pattern: "password" }), root)
+    expect(grep).not.toContain(jsonSecret)
+    expect(grep).not.toContain(spaced)
+    expect(grep).toContain("[REDACTED]")
+  })
+
+  it("reports grep byte-budget exhaustion instead of a false no-match", () => {
+    const root = makeRepo()
+    tempDirs.push(root)
+    execFileSync("git", ["rm", "--cached", "-q", "src/note.txt", "src/other.ts"], { cwd: root })
+    const big = `${"x".repeat(255 * 1024)}\n`
+    const bulkCount = 8
+    const bulkFiles: string[] = []
+    for (let i = 0; i < bulkCount; i += 1) {
+      const rel = `src/bulk-${i}.txt`
+      writeFileSync(join(root, rel), big, "utf8")
+      bulkFiles.push(rel)
+    }
+    const budgetFill = 2 * 1024 * 1024 - bulkCount * (255 * 1024 + 1)
+    writeFileSync(join(root, "src", "bulk-8.txt"), "y".repeat(budgetFill), "utf8")
+    writeFileSync(join(root, "src", "bulk-9.txt"), "MAGIC\n", "utf8")
+    bulkFiles.push("src/bulk-8.txt", "src/bulk-9.txt")
+    execFileSync("git", ["add", ...bulkFiles], { cwd: root })
+    gitCommit(root, "add bulk")
+    const result = runRepoTool(toolCall("grep", { pattern: "MAGIC" }), root)
+    expect(result).toContain("incomplete")
+    expect(result).toContain("byte budget exhausted")
+    expect(result).not.toBe("no matches")
+    expect(result).not.toContain("MAGIC\n")
   })
 
   it("offers the tools to each seat in repoRoot mode and feeds results back", async () => {

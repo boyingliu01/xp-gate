@@ -12,8 +12,21 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const PROMPTS_PATH = path.join(__dirname, '..', 'skills', 'delphi-review', 'references', 'prompts.json');
-const PROMPT_DATA = JSON.parse(fs.readFileSync(PROMPTS_PATH, 'utf8'));
+const PROMPT_CANDIDATES = [
+  path.join(__dirname, '..', 'skills', 'delphi-review', 'references', 'prompts.json'),
+  path.join(__dirname, '..', 'plugins', 'dsh', 'skills', 'delphi-review', 'references', 'prompts.json'),
+];
+
+/** Resolve prompt data in the source checkout and in the packed npm package. */
+function resolvePromptsPath() {
+  const found = PROMPT_CANDIDATES.find((candidate) => fs.existsSync(candidate));
+  if (!found) {
+    throw new Error(`delphi prompt data not found; looked in: ${PROMPT_CANDIDATES.join(', ')}`);
+  }
+  return found;
+}
+
+const PROMPT_DATA = JSON.parse(fs.readFileSync(resolvePromptsPath(), 'utf8'));
 
 const SYSTEM_PROMPTS = Object.fromEntries(
   Object.entries(PROMPT_DATA.roles).map(([role, text]) => [role, `${text}${PROMPT_DATA.cliOutput[role] || ''}`]),

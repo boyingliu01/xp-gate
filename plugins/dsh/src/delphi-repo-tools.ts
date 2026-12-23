@@ -83,10 +83,11 @@ const MAX_TOOL_ROUNDS = 8
 const GREP_MAX_HITS = 200
 const LIST_MAX_FILES = 500
 const GREP_LINE_PREVIEW = 200
-const GREP_TIMEOUT_MS = 1500
-const GREP_TOTAL_BYTES = 8 * 1024 * 1024
+const GREP_TIMEOUT_MS = 3000
+const GREP_TOTAL_BYTES = 2 * 1024 * 1024
 const GIT_MAX_BUFFER = 16 * 1024 * 1024
 const READ_MAX_BYTES = 256 * 1024
+const READ_CHUNK_BYTES = 64 * 1024
 const PROC_FD_DIR = "/proc/self/fd"
 const SKIP_DIRS = new Set(["node_modules", ".git", "coverage", "dist", ".stryker-tmp", ".xp-gate", ".worktrees"])
 const SENSITIVE_DIRS = new Set([".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".dsh", ".password-store"])
@@ -111,10 +112,17 @@ const SECRET_REDACTIONS: ReadonlyArray<readonly [RegExp, string]> = [
     /\b(?:AKIA[0-9A-Z]{16}|sk[-_][A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|xox[baprs]-[A-Za-z0-9-]{10,})\b/g,
     "[REDACTED]",
   ],
-  [/([a-z][a-z0-9+.-]*:\/\/[^:\s/]+:)([^@\s/]+)(@)/gi, "$1[REDACTED]$3"],
   [
-    /((?:api[_-]?key|client[_-]?secret|secret[_-]?key|access[_-]?key|private[_-]?key|password|passwd|auth[_-]?token|authorization)\s*[:=]\s*["']?)([^"'\s,;}\]]{6,})(["']?)/gi,
+    /(\b(?:https?|ftp|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqps?|smtps?):\/\/[^:\s/]+:)([^@\s/]+)(@)/gi,
     "$1[REDACTED]$3",
+  ],
+  [
+    /((?:"|')?(?:api[_-]?key|client[_-]?secret|secret[_-]?key|access[_-]?key|private[_-]?key|password|passwd|auth[_-]?token|authorization)(?:"|')?\s*[:=]\s*)(["'])([^"'\n]*)\2/gi,
+    "$1$2[REDACTED]$2",
+  ],
+  [
+    /((?:"|')?(?:api[_-]?key|client[_-]?secret|secret[_-]?key|access[_-]?key|private[_-]?key|password|passwd|auth[_-]?token|authorization)(?:"|')?\s*[:=]\s*)([^"'\s,;}\]]{6,})/gi,
+    "$1[REDACTED]",
   ],
 ]
 
@@ -219,11 +227,22 @@ function readConfined(root: string, abs: string, maxBytes = READ_MAX_BYTES): str
         throw new Error("path escapes the repository")
       }
     }
-    const size = fs.fstatSync(fd).size
-    if (size > maxBytes) {
-      throw new Error(`file too large (${size} > ${maxBytes} bytes)`)
+    if (fs.fstatSync(fd).size > maxBytes) {
+      throw new Error("file too large")
     }
-    return fs.readFileSync(fd, "utf8")
+    const chunk = Buffer.alloc(READ_CHUNK_BYTES)
+    const chunks: Buffer[] = []
+    let total = 0
+    for (;;) {
+      const want = Math.min(chunk.length, maxBytes + 1 - total)
+      if (want <= 0) throw new Error("file too large")
+      const read = fs.readSync(fd, chunk, 0, want, null)
+      if (read === 0) break
+      total += read
+      if (total > maxBytes) throw new Error("file too large")
+      chunks.push(Buffer.from(chunk.subarray(0, read)))
+    }
+    return Buffer.concat(chunks).toString("utf8")
   } finally {
     try {
       fs.closeSync(fd)
@@ -311,12 +330,16 @@ function walkRepoFiles(root: string, dir: string = root, acc: string[] = []): st
   return acc
 }
 
-const GREP_SCRIPT = `(function (files, re, maxHits, preview, read) {
+const GREP_SCRIPT = `(function (files, re, maxHits, preview, read, state) {
   const out = [];
   for (let fi = 0; fi < files.length; fi += 1) {
     const rel = files[fi];
     let text;
-    try { text = read(rel); } catch { continue; }
+    try { text = read(rel); } catch (err) {
+      state.skipped.push(rel + ": " + (err && err.message ? err.message : String(err)));
+      if (state.exhausted) break;
+      continue;
+    }
     const lines = text.split("\\n");
     for (let i = 0; i < lines.length && out.length < maxHits; i += 1) {
       if (re.test(lines[i])) {
@@ -328,25 +351,35 @@ const GREP_SCRIPT = `(function (files, re, maxHits, preview, read) {
   return out;
 })`
 
+interface GrepScan {
+  readonly hits: string[]
+  readonly skipped: string[]
+  readonly exhausted: boolean
+}
+
 /** Run grep under a VM timeout so a catastrophic regex cannot stall the host. */
-function grepWithTimeout(files: readonly string[], re: RegExp, repoRoot: string): string[] | string {
+function grepWithTimeout(files: readonly string[], re: RegExp, repoRoot: string): GrepScan | string {
   let totalBytes = 0
+  const state = { skipped: [] as string[], exhausted: false }
   const read = (rel: string): string => {
     const abs = resolveInRepo(repoRoot, rel)
     if (!abs) throw new Error("path escapes the repository")
     const remaining = GREP_TOTAL_BYTES - totalBytes
-    if (remaining <= 0) throw new Error("grep byte budget exhausted")
+    if (remaining <= 0) {
+      state.exhausted = true
+      throw new Error("grep byte budget exhausted")
+    }
     const text = readConfined(repoRoot, abs, Math.min(READ_MAX_BYTES, remaining))
     totalBytes += Buffer.byteLength(text, "utf8")
     return redactSecretText(text)
   }
   try {
     const out = vm.runInNewContext(
-      `${GREP_SCRIPT}(files, re, maxHits, preview, read)`,
-      { files, re, maxHits: GREP_MAX_HITS, preview: GREP_LINE_PREVIEW, read },
+      `${GREP_SCRIPT}(files, re, maxHits, preview, read, state)`,
+      { files, re, maxHits: GREP_MAX_HITS, preview: GREP_LINE_PREVIEW, read, state },
       { timeout: GREP_TIMEOUT_MS },
     )
-    return out as string[]
+    return { hits: out as string[], skipped: state.skipped, exhausted: state.exhausted }
   } catch (err) {
     const message = (err as Error).message
     return message.includes("timed out")
@@ -370,8 +403,15 @@ function toolGrep(args: Record<string, unknown>, root: string): string {
   })
   const result = grepWithTimeout(files, re, repoRoot)
   if (typeof result === "string") return result
-  const out = result
-  return out.length > 0 ? out.join("\n") : "no matches"
+  const sections: string[] = []
+  if (result.hits.length > 0) sections.push(result.hits.join("\n"))
+  if (result.skipped.length > 0) {
+    const shown = result.skipped.slice(0, 10).join("; ")
+    const more = result.skipped.length > 10 ? `; ... (+${result.skipped.length - 10} more)` : ""
+    const budget = result.exhausted ? " (byte budget exhausted)" : ""
+    sections.push(`warning: grep incomplete — skipped ${result.skipped.length} file(s)${budget}: ${shown}${more}`)
+  }
+  return sections.length > 0 ? sections.join("\n") : "no matches"
 }
 
 /** Whether a repo-relative file is under the listed directory. */
