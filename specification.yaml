@@ -10539,6 +10539,12 @@ specification:
             registry row 为准）；G-* 别名也出现在 getAliases/gate-list 的 aliases 列表中；
             check CLI 位置参数接受 G-* 并解析为对应 gate。
           test_type: unit
+        - id: AC-GATEMANIFEST-11
+          criteria: >
+            场景完整性守卫：pre-commit 与 pre-push 展开后的 check plan 并集覆盖 manifest
+            中所有 checks（含 consumes 引入的 tsc）；每个 manifest gate 至少绑定一个
+            场景；每个 check 显式声明非空 modes；每个 plan 节点带显式 mode。
+          test_type: unit
         - id: AC-GATEMANIFEST-10
           criteria: >
             启动清单完整性：generator 将 sha256(gate-manifest.json) 生成到

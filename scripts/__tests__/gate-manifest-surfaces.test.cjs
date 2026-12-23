@@ -7,7 +7,7 @@
  *         orchestrator scenario entry, the meta-gate corpus declares hook/mode,
  *         and the orchestrator turns a missing runner result into ERROR rather
  *         than PASS.
- * @covers AC-GATEMANIFEST-02, AC-GATEMANIFEST-04
+ * @covers AC-GATEMANIFEST-02, AC-GATEMANIFEST-04, AC-GATEMANIFEST-11
  */
 'use strict';
 
@@ -114,6 +114,37 @@ it('AC-GATEMANIFEST-04: every meta-gate case declares hook, gate, mode and mustB
   }
   if (!seenModes.has('incremental') || !seenModes.has('full')) {
     throw new Error(`meta-gate corpus must cover both modes, saw: ${[...seenModes].join(', ')}`);
+  }
+});
+
+it('AC-GATEMANIFEST-11: both scenarios expanded plans cover every check and gate with explicit modes', () => {
+  const { GATE_MANIFEST } = require(path.join(REPO_ROOT, 'src/npm-package/lib/gate-manifest.js'));
+  const { DEFAULT_CHECK_CONFIG } = require(path.join(REPO_ROOT, 'src/npm-package/lib/check-config.js'));
+  const { buildCheckPlan } = require(path.join(REPO_ROOT, 'src/npm-package/lib/check-orchestrator.js'));
+  const coveredChecks = new Set();
+  const coveredGates = new Set();
+  for (const scenario of ['pre-commit', 'pre-push']) {
+    const plan = buildCheckPlan({ scenario, config: DEFAULT_CHECK_CONFIG });
+    for (const node of plan.nodes) {
+      coveredChecks.add(node.check);
+      if (typeof node.mode !== 'string' || !node.mode) {
+        throw new Error(`${scenario}: plan node ${node.check} has no explicit mode`);
+      }
+    }
+    for (const entry of GATE_MANIFEST.scenarios[scenario]) coveredGates.add(entry.gate);
+  }
+  const missingChecks = Object.keys(GATE_MANIFEST.checks).filter((id) => !coveredChecks.has(id));
+  if (missingChecks.length > 0) {
+    throw new Error(`checks reachable in neither scenario plan: ${missingChecks.join(', ')}`);
+  }
+  const missingGates = Object.keys(GATE_MANIFEST.gates).filter((id) => !coveredGates.has(id));
+  if (missingGates.length > 0) {
+    throw new Error(`gates bound to no scenario: ${missingGates.join(', ')}`);
+  }
+  for (const [id, check] of Object.entries(GATE_MANIFEST.checks)) {
+    if (!Array.isArray(check.modes) || check.modes.length === 0) {
+      throw new Error(`check ${id} declares no modes`);
+    }
   }
 });
 
