@@ -79,6 +79,18 @@ else
   PRE_PUSH_REGISTRY_STATUS="missing"
 fi
 
+# Shared scenario startup (CLI resolution + manifest-hash contract); same file
+# the pre-commit hook sources, so the two hooks cannot drift.
+for _xp_ho_lib in "$_PRE_PUSH_GATE_DIR/lib/hook-orchestrator.sh" \
+                  "$(git rev-parse --show-toplevel 2>/dev/null)/githooks/lib/hook-orchestrator.sh"; do
+  if [ -n "$_xp_ho_lib" ] && [ -f "$_xp_ho_lib" ]; then
+    # shellcheck source=/dev/null
+    . "$_xp_ho_lib"
+    break
+  fi
+done
+unset _xp_ho_lib
+
 # shellcheck disable=SC2329  # invoked via trap/caller, not textually inline (write_pre_push_report)
 write_pre_push_report() {
   local exit_code="$1"
@@ -697,41 +709,11 @@ PROJECT_ROOT=$(printf '%s' "$PROJECT_ROOT" | tr -d '
 # invocation (XP_GATE_PREPUSH_GATE set by the scenario runner) must stay on the
 # legacy body path or the hook would recurse into the scenario runner.
 if [ "${XP_GATE_SCENARIO_HOOK:-0}" = "1" ] && [ -z "${XP_GATE_PREPUSH_GATE:-}" ]; then
-  _pp_orchestrator_cmd=()
-  _pp_resolve_orchestrator_cli() {
-    _pp_orchestrator_cmd=()
-    if [ -n "${XP_GATE_CLI:-}" ]; then
-      if [ -f "$XP_GATE_CLI" ]; then
-        command -v node >/dev/null 2>&1 || return 1
-        _pp_orchestrator_cmd=(node "$XP_GATE_CLI")
-        return 0
-      fi
-      if [ -x "$XP_GATE_CLI" ]; then
-        _pp_orchestrator_cmd=("$XP_GATE_CLI")
-        return 0
-      fi
-      return 1
-    fi
-    local _local_cli="$PROJECT_ROOT/src/npm-package/bin/xp-gate.js"
-    if [ -f "$_local_cli" ] && command -v node >/dev/null 2>&1; then
-      _pp_orchestrator_cmd=(node "$_local_cli")
-      return 0
-    fi
-    if command -v xp-gate >/dev/null 2>&1; then
-      _pp_orchestrator_cmd=(xp-gate)
-      return 0
-    fi
-    return 1
-  }
-  if ! _pp_resolve_orchestrator_cli; then
-    echo "❌ BLOCKED - XP_GATE_SCENARIO_HOOK=1 but no orchestrator CLI is available (set XP_GATE_CLI, install xp-gate, or run from a source checkout)." >&2
+  if ! declare -F xp_gate_run_scenario_hook >/dev/null 2>&1; then
+    echo "❌ BLOCKED - hook-orchestrator.sh is missing (stale install); reinstall: xp-gate doctor --sync-hooks" >&2
     exit 1
   fi
-  if [ -z "${GATE_MANIFEST_SHA256:-}" ]; then
-    echo "❌ BLOCKED - hook registry lacks GATE_MANIFEST_SHA256 (stale install); reinstall: xp-gate doctor --sync-hooks" >&2
-    exit 1
-  fi
-  if ! "${_pp_orchestrator_cmd[@]}" check --scenario pre-push --manifest-hash "$GATE_MANIFEST_SHA256" "$PROJECT_ROOT"; then
+  if ! xp_gate_run_scenario_hook pre-push "$PROJECT_ROOT"; then
     exit 1
   fi
   exit 0

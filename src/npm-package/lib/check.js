@@ -399,6 +399,7 @@ function printCheckUsage() {
   console.error('  --json            With --all: machine-readable JSON report (pure stdout)');
   console.error('  --exclude <ids>   With --all: exclude checks/gates (excluded entries are shown with reason)');
   console.error('  --scenario <name> Run a configured scenario (pre-commit | pre-push) through the gate-policy layer');
+  console.error('  --manifest-hash <sha> Expected manifest sha256; hooks pass the pinned hash (fail closed on mismatch)');
   console.error('  --changed --brief Fast: run only the gates the current diff can trip, one-screen summary');
   console.error('  --list            List all available gates');
   console.error('');

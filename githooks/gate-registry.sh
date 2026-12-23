@@ -140,14 +140,13 @@ GATE_REGISTRY_ROWS=(
 #   none = gate does not run in this scenario
 # A SIDE BLOCK, not a 6th column: parseRegistry accepts exactly 4-5 fields so older
 # readers keep working. Same pattern as GATE_REPORT_KEY_OVERRIDES.
-# NOTHING READS THIS YET -- it records current behaviour, pinned by
-# scripts/__tests__/issue-970-s1-gate-scopes.test.cjs. The slice that wires it up must
-# update AC-S1-07 with it.
+# Consumed by `xp-gate check --all` (via lib/check.js -> gate-identity
+# loadGateScopes) and pinned by scripts/__tests__/issue-970-s1-gate-scopes.test.cjs.
 export GATE_SCOPES=(
 # Five gates EXECUTE the project's own code in the full scenario: the test suite
 # (5), the build (9), and the three toolchain probes. Running them can install
-# dependencies, touch the network and take minutes, so the table records `all *` --
-# whole tree, but only when the caller asked with --allow-exec (#970 S4).
+# dependencies, touch the network and take minutes, so the table records `all *`.
+# `xp-gate check --all` runs them as part of the full inventory (no policy).
   "0|diff|diff|all"
   "1|diff|diff|all"
   "2|diff|diff|all"
