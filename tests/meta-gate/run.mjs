@@ -292,7 +292,20 @@ function parseGateRow(stdout, stderr, gate, hookName = 'pre-commit') {
       raw: all,
     };
   }
-  // No row: the gate did not take part in the report at all.
+  // No numeric report row: some prelude gates (12b/12c) only print a prose
+  // status line, e.g. "❌ BLOCKED - Gate 12b: ... has no mirror". Read that
+  // line rather than reporting the fixture as a MISS on a formatting detail.
+  const escapedGate = String(gate).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const prosePatterns = [
+    { status: 'BLOCK', re: new RegExp(`BLOCKED\\s*-\\s*Gate ${escapedGate}:[^\\n]*`, 'i') },
+    { status: 'SKIP', re: new RegExp(`SKIPPED\\s*-\\s*Gate ${escapedGate}:[^\\n]*`, 'i') },
+    { status: 'PASS', re: new RegExp(`PASSED\\s*-\\s*Gate ${escapedGate}:[^\\n]*`, 'i') },
+  ];
+  for (const { status, re } of prosePatterns) {
+    const hit = all.match(re);
+    if (hit) return { status, detail: hit[0].trim(), raw: all };
+  }
+  // No row and no prose: the gate did not take part in the report at all.
   return null;
 }
 

@@ -1,0 +1,10 @@
+{
+  "hook": "pre-commit",
+  "mode": "incremental",
+  "gate": "12b",
+  "defect": "a staged canonical hook file with no published mirror is reported as PASS instead of blocking, so mirror drift can be committed",
+  "issue": "#542",
+  "mustBlock": true,
+  "regressionCommit": "eb103de4",
+  "regressionNote": "fix(prelude): gates 12b and 12c recorded a PASS while checking nothing"
+}
