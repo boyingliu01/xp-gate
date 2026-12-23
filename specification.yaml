@@ -10453,9 +10453,14 @@ specification:
         - id: AC-CHECKMODEL-CONFIG-04
           criteria: >
             内置默认配置与默认检查模式表校验通过；每个 check 同时实现 incremental 与
-            full；默认 pre-commit 包含快速检查（eslint/tsc/tests 增量无 coverage、
-            不含 mutation）；pre-push 含 tsc/tests/coverage 全量、mutation 仅增量、
-            不含 eslint；所有场景 entry 的 gate 存在；code-quality 默认开启 boyScout。
+            full；默认 pre-commit 包含 version-consistency/sprint-flow/file-hygiene/
+            mirror-parity/probe-discipline/secret-scanning/eslint/duplicate-code/
+            complexity/principles/architecture/sast/iac-security/tests（均 incremental，
+            不含 tsc/coverage/mutation）；pre-push 含 build-integrity/compiler-strictness/
+            coverage/code-walkthrough/mock-layering/ui-sprint/prepush-sprint/
+            mirror-parity-hook full 与 mutation incremental（tsc/tests 作为 consumes 依赖；
+            不含 eslint/duplicate-code/complexity/principles/architecture/sast/
+            iac-security）；所有场景 entry 的 gate 存在；G-LINT 默认开启 boyScout。
           test_type: unit
 
     - id: REQ-GATE-MANIFEST
@@ -10468,7 +10473,8 @@ specification:
         - id: AC-GATEMANIFEST-01
           criteria: >
             每个 gate 使用唯一 G-* ID，声明 displayName/evidence/policy；每个 check 声明
-            非空 modes 并至少绑定一个场景；两个场景的并集覆盖全部 check 与 gate；
+            非空 modes 并至少绑定一个场景（显式或经 consumes 依赖）；两个场景的并集
+            覆盖全部 check 与 gate；
             同一 (check,mode) 只绑定一次；依赖引用的 check/mode 必须存在且无环。
           test_type: unit
         - id: AC-GATEMANIFEST-02
@@ -10724,10 +10730,9 @@ specification:
     - id: REQ-CHECK-SCENARIO-HOOKS
       description: >
         hook 与 CLI 共用同一场景服务（S4）：`xp-gate check --scenario pre-commit`
-        / `pre-push` 通过 runCheckScenario 加载 `.xp-gate/checks.json` 场景表，
-        pre-commit 只运行快速检查（eslint/tsc 增量 + tests 增量，不含 coverage/
-        mutation）；pre-push 运行 tests/coverage 全量 + mutation 增量，不重复 eslint。
-        结果经门禁策略判定后作为退出码返回。
+        / `pre-push` 通过 runCheckScenario 加载 `.xp-gate/checks.json` 场景表
+        （缺省场景由 Single Manifest 生成：pre-commit 增量快集、pre-push 全量/混合集）；
+        服务按配置执行检查并按门禁策略返回退出码。
       priority: high
       acceptance_criteria:
         - id: AC-CHECKSCENARIO-HOOKS-01
@@ -10883,36 +10888,40 @@ specification:
       acceptance_criteria:
         - id: AC-CHECKTSCSINGLE-01
           criteria: >
-            pre-push 场景（tsc full + build-integrity + compiler-strictness +
-            tests + coverage）中 tsc 只被调用一次，两个消费者收到与 tsc 相同的
-            sharedResultEnv 文件（tsc_full.json）；pre-commit（tsc incremental）
+            pre-push 场景（build-integrity + compiler-strictness + coverage，依赖
+            tsc/full 与 tests/full）中 tsc 只被调用一次，两个消费者收到与 tsc 相同的
+            sharedResultEnv 文件（tsc_full.json）；包含 tsc incremental 的配置场景中
             同样只调用一次。
           test_type: unit
 
     - id: REQ-CHECK-SCENARIO-DEFAULTS
       description: >
-        内置默认场景分配即契约（AC-3）：pre-commit 只含快速增量集（不含 mutation/
-        coverage/principles/architecture/sast/iac-security/build-integrity/
-        compiler-strictness）；pre-push 为混合集（tsc/tests/coverage full，
-        mutation incremental，不含 eslint），coverage 依赖 tests(full)，
-        build-integrity/compiler-strictness 依赖 tsc(full)。未列出的检查在
-        该场景计划中没有任何节点。
+        内置默认场景分配即契约（AC-3）：默认场景由 Single Manifest 生成；
+        pre-commit 只含快速增量集（不含 tsc/mutation/coverage/build-integrity/
+        compiler-strictness/code-walkthrough/mock-layering/ui-sprint/prepush-sprint/
+        mirror-parity-hook）；pre-push 为全量/混合集（build-integrity/compiler-strictness/
+        coverage/code-walkthrough/mock-layering/ui-sprint/prepush-sprint/
+        mirror-parity-hook full，mutation incremental），不含 eslint/duplicate-code/
+        complexity/principles/architecture/sast/iac-security；coverage 依赖 tests(full)，
+        build-integrity/compiler-strictness 依赖 tsc(full)。依赖注入节点 gate 为 null，
+        未列出的检查在该场景计划中没有任何节点。
       priority: high
       acceptance_criteria:
         - id: AC-CHECKSCENARIO-DEFAULTS-01
           criteria: >
             DEFAULT_CHECK_CONFIG 的 pre-commit 计划包含 version-consistency/
             sprint-flow/file-hygiene/mirror-parity/probe-discipline/
-            secret-scanning/eslint/tsc/tests/duplicate-code/complexity（均
+            secret-scanning/eslint/tests/duplicate-code/complexity/principles/
+            architecture/sast/iac-security（均
             incremental），且不含 pre-push-only 检查，整个计划全为 incremental。
           test_type: unit
         - id: AC-CHECKSCENARIO-DEFAULTS-02
           criteria: >
-            pre-push 计划含 17 个条目（tsc/tests/coverage full、mutation
-            incremental、duplicate-code/complexity/principles/architecture/
-            sast/iac-security/build-integrity/compiler-strictness/
-            code-walkthrough/mock-layering/ui-sprint/prepush-sprint/
-            mirror-parity-hook full），不含 mutation/full 与 eslint/*；
+            pre-push 计划含 11 个节点（tsc/full 与 tests/full 依赖节点 gate 为 null、
+            build-integrity/compiler-strictness/coverage/code-walkthrough/mock-layering/
+            ui-sprint/prepush-sprint/mirror-parity-hook full、mutation incremental），
+            不含 mutation/full 与 eslint/duplicate-code/complexity/principles/
+            architecture/sast/iac-security；
             coverage 依赖 tests/full，build-integrity 与 compiler-strictness
             依赖 tsc/full。
           test_type: unit
@@ -10949,10 +10958,11 @@ specification:
       acceptance_criteria:
         - id: AC-CHECKPLAN-GOLDEN-01
           criteria: >
-            默认配置的 pre-commit golden 为 11 条（全 incremental）；pre-push
-            golden 为 17 条（tsc/tests/coverage full、mutation incremental、
-            coverage<-tests/full、build-integrity/compiler-strictness<-tsc/full
-            等）；与构建结果完全一致。
+            默认配置的 pre-commit golden 为 14 条（全 incremental）；pre-push
+            golden 为 11 条（tsc/full 与 tests/full 依赖节点 gate 为 null，
+            build-integrity/compiler-strictness/coverage/... full、mutation
+            incremental，coverage<-tests/full、build-integrity/compiler-strictness
+            <-tsc/full）；与构建结果完全一致。
           test_type: unit
 
     - id: REQ-CHECK-NOT-IN-SCENARIO

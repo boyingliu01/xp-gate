@@ -272,15 +272,23 @@ describe('REQ-CHECK-GATE-MODEL configuration layer', () => {
     expect(pushChecks.has('mutation')).toBe(true);
     expect(scenarioEntries('pre-push').find((e) => e.check === 'mutation').mode).toBe('incremental');
 
-    // Tests: incremental without coverage at commit; full tests + full coverage at push.
+    // Tests: incremental without coverage at commit; coverage(full) consumes full tests at push.
     expect(scenarioEntries('pre-commit').find((e) => e.check === 'tests').mode).toBe('incremental');
     expect(commitChecks.has('coverage')).toBe(false);
-    expect(scenarioEntries('pre-push').find((e) => e.check === 'tests').mode).toBe('full');
     expect(scenarioEntries('pre-push').find((e) => e.check === 'coverage').mode).toBe('full');
+    expect(scenarioEntries('pre-push').some((e) => e.check === 'tests')).toBe(false);
 
-    // tsc incremental in commit, full in push.
-    expect(scenarioEntries('pre-commit').find((e) => e.check === 'tsc').mode).toBe('incremental');
-    expect(scenarioEntries('pre-push').find((e) => e.check === 'tsc').mode).toBe('full');
+    for (const check of ['principles', 'architecture', 'sast', 'iac-security']) {
+      expect(commitChecks.has(check), check).toBe(true);
+      expect(pushChecks.has(check), check).toBe(false);
+    }
+    for (const check of ['build-integrity', 'compiler-strictness', 'code-walkthrough',
+      'mock-layering', 'ui-sprint', 'prepush-sprint', 'mirror-parity-hook']) {
+      expect(commitChecks.has(check), check).toBe(false);
+      expect(pushChecks.has(check), check).toBe(true);
+      expect(scenarioEntries('pre-push').find((e) => e.check === check).mode, check).toBe('full');
+    }
+    expect(scenarioEntries('pre-push').some((e) => e.check === 'tsc')).toBe(false);
 
     // Every scenario entry names a real gate, and G-LINT opts into Boy Scout.
     for (const entry of [...scenarioEntries('pre-commit'), ...scenarioEntries('pre-push')]) {

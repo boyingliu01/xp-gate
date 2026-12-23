@@ -48,18 +48,31 @@ describe('REQ-GATE-MANIFEST single manifest and derived surfaces', () => {
     }
     expect(Object.keys(GATE_MANIFEST.scenarios).sort()).toEqual([...SCENARIO_NAMES].sort());
     const pairs = new Set();
-    const boundChecks = new Set();
+    const explicitChecks = new Set();
     const boundGates = new Set();
     for (const scenario of SCENARIO_NAMES) {
       for (const entry of GATE_MANIFEST.scenarios[scenario]) {
         const pair = `${entry.check}/${entry.mode}`;
         expect(pairs.has(pair), pair).toBe(false);
         pairs.add(pair);
-        boundChecks.add(entry.check);
+        explicitChecks.add(entry.check);
         boundGates.add(entry.gate);
       }
     }
-    expect([...boundChecks].sort()).toEqual(Object.keys(GATE_MANIFEST.checks).sort());
+    const reachable = new Set(explicitChecks);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const id of [...reachable]) {
+        for (const dependency of GATE_MANIFEST.checks[id].consumes || []) {
+          if (!reachable.has(dependency.check)) {
+            reachable.add(dependency.check);
+            changed = true;
+          }
+        }
+      }
+    }
+    expect([...reachable].sort()).toEqual(Object.keys(GATE_MANIFEST.checks).sort());
     expect([...boundGates].sort()).toEqual(Object.keys(GATE_MANIFEST.gates).sort());
   });
 

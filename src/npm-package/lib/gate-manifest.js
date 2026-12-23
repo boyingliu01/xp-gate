@@ -160,6 +160,16 @@ function validateScenarioEntry(entry, label, manifest, bound) {
   bound.gates.add(entry.gate);
 }
 
+function bindCheckDependencies(checks, id, bound, visiting) {
+  if (visiting.has(id)) return;
+  visiting.add(id);
+  for (const dependency of checks[id].consumes || []) {
+    bound.add(dependency.check);
+    bindCheckDependencies(checks, dependency.check, bound, visiting);
+  }
+  visiting.delete(id);
+}
+
 function validateScenarios(manifest) {
   assertObject(manifest.scenarios, 'scenarios');
   assertKeys(manifest.scenarios, SCENARIO_NAMES, 'scenarios');
@@ -169,6 +179,7 @@ function validateScenarios(manifest) {
     if (!Array.isArray(entries) || entries.length === 0) fail(`scenarios.${name} must be a non-empty array`);
     entries.forEach((entry, index) => validateScenarioEntry(entry, `scenarios.${name}[${index}]`, manifest, bound));
   }
+  for (const id of [...bound.checks]) bindCheckDependencies(manifest.checks, id, bound.checks, new Set());
   for (const id of Object.keys(manifest.checks)) {
     if (!bound.checks.has(id)) fail(`check "${id}" is not bound to any scenario`);
   }
