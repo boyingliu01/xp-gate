@@ -29,7 +29,13 @@ import { buildEvidence } from "./evidence.js"
 import { resolveEvidenceDir } from "./evidence-target.js"
 import type { EvidenceFinding } from "./evidence.js"
 import { readGitContext } from "./git-context.js"
-import { claimSprintOwner, delphiGuardDecision, isCheckablePath, isEditTool } from "./hooks.js"
+import {
+  claimSprintOwner,
+  delphiGuardDecision,
+  isCheckablePath,
+  isEditTool,
+  recordSprintVerdict,
+} from "./hooks.js"
 import { buildDelphiStatus, type DelphiStatusInput } from "./delphi-status.js"
 import { PHASE_STATUSES, SPRINT_SUBCOMMANDS, buildSprintCommand } from "./sprint.js"
 import { createSkillProvider } from "./skill-provider.js"
@@ -399,7 +405,14 @@ async function runDelphiReview(subject: string, request: ReviewRequest): Promise
     const suffix = writeEvidence && cfg !== undefined
       ? await writeWalkthroughEvidence(cwd, cfg, outcome, reviewedPaths, evidenceDir)
       : ""
-    return `${formatOutcome(outcome)}\n\n${formatPluginFooter(provider, described)}${suffix}`
+    const targetDir = evidenceDir === undefined ? cwd : resolve(cwd, evidenceDir)
+    const verdictResult = recordSprintVerdict(targetDir, outcome)
+    const verdictNote = verdictResult === "write-failed"
+      ? "\n\nSPRINT VERDICT NOT WRITTEN: consensus was reached but .sprint-state/delphi-reviewed.json could not be written; the sprint guard remains locked. Check permissions and retry."
+      : verdictResult === "revoke-failed"
+        ? "\n\nSPRINT VERDICT NOT INVALIDATED: the prior APPROVED verdict could not be removed or overwritten; the sprint guard is locked fail-closed for this session. Fix .sprint-state permissions and re-run delphi-review."
+        : ""
+    return `${formatOutcome(outcome)}\n\n${formatPluginFooter(provider, described)}${suffix}${verdictNote}`
   } catch (e) {
     // Config problems are the common failure; report them as guidance
     // rather than a stack trace.
