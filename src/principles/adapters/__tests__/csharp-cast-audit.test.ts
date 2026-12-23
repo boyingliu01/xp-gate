@@ -88,4 +88,15 @@ ${TAIL}`;
     expect(v.length).toBe(3);
     expect(new Set(v.map((x) => x.line)).size).toBe(3);
   });
+
+  it("comments are ignored without shifting reported line numbers", () => {
+    const src = `${HEAD}  // fake (int)u
+  /* (byte)i
+     fake */
+  public static int Real(uint u) => (int)u;${TAIL}`;
+    const v = violations(src);
+    expect(v).toHaveLength(1);
+    expect(v[0].line).toBe(5);
+    expect(v[0].rule).toBe("unsigned-to-signed");
+  });
 });

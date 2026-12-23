@@ -10,7 +10,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  gradeRatchet, ratchetKey, countRatchetNames, readBaseline, parseRatchetRows,
+  gradeRatchet, ratchetKey, countRatchetNames, readBaseline, hasBaselineFile, parseRatchetRows,
   type RatchetRow,
 } from '../ccn-ratchet';
 import fs from 'fs';
@@ -19,14 +19,14 @@ import path from 'path';
 
 describe('REQ-936 CCN ratchet parity', () => {
   it('AC-936-01: a registered function may stay or improve but not worsen', () => {
-    const baseline = new Map([['src/a.ts::work', 8], ['src/a.ts::other', 8]]);
+    const baseline = new Map([['src/a.ts::work', 12], ['src/a.ts::other', 12]]);
     const rows: RatchetRow[] = [
-      { key: '', name: 'work', ccn: 9, file: 'src/a.ts', line: 1 },
-      { key: '', name: 'other', ccn: 7, file: 'src/a.ts', line: 2 },
+      { key: '', name: 'work', ccn: 13, file: 'src/a.ts', line: 1 },
+      { key: '', name: 'other', ccn: 11, file: 'src/a.ts', line: 2 },
     ];
     const verdicts = gradeRatchet(rows, baseline);
     expect(verdicts[0].kind).toBe('BLOCK');
-    expect(verdicts[0].baseline).toBe(8);
+    expect(verdicts[0].baseline).toBe(12);
     expect(verdicts[1].kind).toBe('LOWER');
   });
 
@@ -42,14 +42,14 @@ describe('REQ-936 CCN ratchet parity', () => {
 
   it('AC-936-03: duplicate names are keyed by line so rows do not share an entry', () => {
     const rows: RatchetRow[] = [
-      { key: '', name: 'dup', ccn: 4, file: 'src/a.ts', line: 10 },
+      { key: '', name: 'dup', ccn: 12, file: 'src/a.ts', line: 10 },
       { key: '', name: 'dup', ccn: 9, file: 'src/a.ts', line: 20 },
     ];
     const counts = countRatchetNames(rows);
     expect(ratchetKey('src/a.ts', 'dup', 10, counts)).toBe('src/a.ts::dup@10');
     expect(ratchetKey('src/a.ts', 'dup', 20, counts)).toBe('src/a.ts::dup@20');
-    // Baseline holds only the first; the second must be graded as NEW (BLOCK >10? no, 9 -> WARN).
-    const verdicts = gradeRatchet(rows, new Map([['src/a.ts::dup@10', 4]]));
+    // Baseline holds only the first; the second must be graded as NEW (9 -> WARN).
+    const verdicts = gradeRatchet(rows, new Map([['src/a.ts::dup@10', 12]]));
     expect(verdicts[0].kind).toBe('OK');
     expect(verdicts[1].kind).toBe('WARN');
   });
@@ -76,6 +76,31 @@ describe('REQ-936 CCN ratchet parity', () => {
       fs.writeFileSync(path.join(dir, '.ccn-baseline.json'), JSON.stringify({ entries: { 'a::b': 3 } }));
       expect(readBaseline(dir).get('a::b')).toBe(3);
     } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('treats a present empty baseline as an active ratchet and fails closed on unreadable ones', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ratchet-'));
+    const file = path.join(dir, '.ccn-baseline.json');
+    try {
+      expect(hasBaselineFile(dir)).toBe(false);
+      fs.writeFileSync(file, JSON.stringify({ entries: {} }));
+      expect(hasBaselineFile(dir)).toBe(true);
+      // Empty entries are graded as new code, never as "no baseline".
+      const verdicts = gradeRatchet(
+        [{ key: '', name: 'fresh', ccn: 11, file: 'src/a.ts', line: 1 }],
+        readBaseline(dir),
+      );
+      expect(verdicts[0].kind).toBe('BLOCK');
+      // Malformed and unreadable files remain present; the caller stays on the
+      // ratchet path instead of falling back to absolute thresholds.
+      fs.writeFileSync(file, '{bad json');
+      expect(hasBaselineFile(dir)).toBe(true);
+      fs.chmodSync(file, 0o000);
+      expect(hasBaselineFile(dir)).toBe(true);
+    } finally {
+      try { fs.chmodSync(file, 0o600); } catch { /* file may not exist */ }
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -153,16 +178,29 @@ describe('ccn-ratchet helper extraction edge cases (CCN paydown)', () => {
 
   it('gradeRatchet preserves all five verdict kinds', () => {
     const rows = [
-      { key: '', name: 'worse', ccn: 8, file: 'a.ts', line: 1 },
-      { key: '', name: 'better', ccn: 3, file: 'a.ts', line: 2 },
-      { key: '', name: 'same', ccn: 5, file: 'a.ts', line: 3 },
+      { key: '', name: 'worse', ccn: 13, file: 'a.ts', line: 1 },
+      { key: '', name: 'better', ccn: 11, file: 'a.ts', line: 2 },
+      { key: '', name: 'same', ccn: 12, file: 'a.ts', line: 3 },
       { key: '', name: 'newBlock', ccn: 11, file: 'a.ts', line: 4 },
       { key: '', name: 'newWarn', ccn: 7, file: 'a.ts', line: 5 },
       { key: '', name: 'newOk', ccn: 2, file: 'a.ts', line: 6 },
     ];
-    const baseline = new Map([['a.ts::worse', 5], ['a.ts::better', 5], ['a.ts::same', 5]]);
+    const baseline = new Map([['a.ts::worse', 12], ['a.ts::better', 12], ['a.ts::same', 12]]);
     const verdicts = gradeRatchet(rows, baseline);
     expect(verdicts.map(v => v.kind)).toEqual(['BLOCK', 'LOWER', 'OK', 'BLOCK', 'WARN', 'OK']);
     expect(gradeRatchet([], baseline)[0].kind).toBe('UNVERIFIED');
+  });
+
+  it('baseline entries at or below the block threshold do not ratchet or restrict', () => {
+    const rows: RatchetRow[] = [
+      { key: '', name: 'low', ccn: 9, file: 'a.ts', line: 1 },
+      { key: '', name: 'lowOk', ccn: 4, file: 'a.ts', line: 2 },
+      { key: '', name: 'cross', ccn: 11, file: 'a.ts', line: 3 },
+    ];
+    const baseline = new Map([['a.ts::low', 8], ['a.ts::lowOk', 2], ['a.ts::cross', 4]]);
+    const verdicts = gradeRatchet(rows, baseline);
+    expect(verdicts[0].kind).not.toBe('BLOCK');
+    expect(verdicts[1].kind).toBe('OK');
+    expect(verdicts[2].kind).toBe('BLOCK');
   });
 });

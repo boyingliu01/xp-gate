@@ -76,6 +76,25 @@ export function readBaseline(root: string): Map<string, number> {
 }
 
 /**
+ * Whether `.ccn-baseline.json` is present. An empty entries map is a valid
+ * baseline under the block-threshold policy, so callers cannot infer absence
+ * from `readBaseline(root).size === 0`.
+ *
+ * Existence is checked with `stat`, not by reading the file: an existing but
+ * unreadable or unparseable baseline must keep the ratchet ACTIVE (fail closed
+ * with an empty map), never make it look absent and fall back to the legacy
+ * threshold path. Only a proven ENOENT means "no baseline".
+ */
+export function hasBaselineFile(root: string): boolean {
+  try {
+    fs.statSync(path.join(root, '.ccn-baseline.json'));
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code !== 'ENOENT';
+  }
+}
+
+/**
  * Compute the baseline key for a function row, mirroring baselineKey() in
  * scripts/ccn-report.cjs: `file::name`, with `@line` for anonymous or duplicate
  * names so two rows cannot share one entry and regress against each other.
@@ -187,7 +206,7 @@ function gradeOneRow(
 ): RatchetVerdict {
   const key = ratchetKey(r.file, r.name, r.line, counts);
   const recorded = baseline.get(key);
-  if (recorded !== undefined) return gradeAgainstRecorded(r, recorded);
+  if (recorded !== undefined && recorded > block) return gradeAgainstRecorded(r, recorded);
   return gradeAsNew(r, warn, block);
 }
 

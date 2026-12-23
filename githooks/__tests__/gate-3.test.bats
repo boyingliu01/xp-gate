@@ -557,7 +557,7 @@ PY
   cat > "$work/.ccn-baseline.json" <<'JSON'
 {
   "population": { "roots": ["lib"], "extensions": [".ts"] },
-  "entries": { "lib/inside.ts::inside": 9 }
+  "entries": { "lib/inside.ts::inside": 12 }
 }
 JSON
   # The verifier is a MODULE: ccn-report.cjs requires eight siblings

@@ -62,11 +62,16 @@ run_eval() { # baseline-json-file ; csv rows on stdin
   printf '%s\n' "$out" | grep -q '^LOWER big'
 }
 
-@test "function without a baseline entry falls back to the live threshold" {
+@test "empty baseline keeps the ratchet active: unrecorded rows use live thresholds" {
   printf '{}\n' > "$FIXTURE_REPO/base.json"
   # ccn 13 > block threshold 10 must BLOCK even with no entry.
   out=$(row 13 src/new.ts fresh 10 40 | run_eval "$FIXTURE_REPO/base.json")
   printf '%s\n' "$out" | grep -q '^BLOCK fresh'
+  # 5 < ccn <= 10 is WARN and <= 5 is OK: the ratchet is active, not skipped.
+  out=$(row 7 src/new.ts mid 10 40 | run_eval "$FIXTURE_REPO/base.json")
+  printf '%s\n' "$out" | grep -q '^WARN mid'
+  out=$(row 5 src/new.ts low 10 40 | run_eval "$FIXTURE_REPO/base.json")
+  printf '%s\n' "$out" | grep -q '^OK low'
 }
 
 @test "missing baseline file means pure legacy behavior" {
@@ -106,10 +111,10 @@ run_eval() { # baseline-json-file ; csv rows on stdin
   # A file holds many callbacks. Keying them all as file::(anonymous) kept only
   # one baseline entry, so every other callback was graded against the number of
   # a different function — unchanged code reported as a regression.
-  printf '{"src/a.ts::(anonymous)@70": 3}\n' > "$FIXTURE_REPO/base.json"
+  printf '{"src/a.ts::(anonymous)@70": 12}\n' > "$FIXTURE_REPO/base.json"
   printf '10,2,5,1,10,"(anonymous)@10-20@src/a.ts","src/a.ts","(anonymous)","x",10,20\n' \
     | run_eval "$FIXTURE_REPO/base.json" > "$FIXTURE_REPO/out1"
-  printf '10,3,5,1,10,"(anonymous)@70-80@src/a.ts","src/a.ts","(anonymous)","x",70,80\n' \
+  printf '10,12,5,1,10,"(anonymous)@70-80@src/a.ts","src/a.ts","(anonymous)","x",70,80\n' \
     | run_eval "$FIXTURE_REPO/base.json" > "$FIXTURE_REPO/out2"
   # The callback at line 10 has no entry of its own: it must NOT be compared
   # against the line-70 entry (that would print a bogus LOWER), it falls through
@@ -117,7 +122,7 @@ run_eval() { # baseline-json-file ; csv rows on stdin
   grep -q '^OK (anonymous) CCN=2 *$' "$FIXTURE_REPO/out1"
   ! grep -q 'baseline=' "$FIXTURE_REPO/out1"
   # The listed one matches its own entry exactly.
-  grep -q '^OK (anonymous) CCN=3 at baseline' "$FIXTURE_REPO/out2"
+  grep -q '^OK (anonymous) CCN=12 at baseline' "$FIXTURE_REPO/out2"
 }
 
 @test "a name declared twice in one file is keyed by line, not shared" {
@@ -131,13 +136,13 @@ run_eval() { # baseline-json-file ; csv rows on stdin
   # Both rows must arrive in ONE invocation: the duplicate-name tally is computed
   # per file from the rows being graded, exactly as ccn-report keys a whole
   # report at once.
-  printf '{"src/a.ts::walk@79": 8}\n' > "$FIXTURE_REPO/base.json"
+  printf '{"src/a.ts::walk@79": 12}\n' > "$FIXTURE_REPO/base.json"
   {
-    row 8 src/a.ts walk 79 92
+    row 12 src/a.ts walk 79 92
     row 7 src/a.ts walk 184 196
   } | run_eval "$FIXTURE_REPO/base.json" > "$FIXTURE_REPO/out"
   # The line-79 row matches its own entry.
-  grep -q '^OK walk CCN=8 at baseline' "$FIXTURE_REPO/out"
+  grep -q '^OK walk CCN=12 at baseline' "$FIXTURE_REPO/out"
   # The line-184 row has no entry of its own. It must NOT be compared against the
   # line-79 entry (no bogus BLOCK/LOWER on it); at CCN 7 it is above the warn
   # threshold (5) but under block, so it WARNs as new code.
@@ -182,7 +187,7 @@ run_eval() { # baseline-json-file ; csv rows on stdin
       const out = {};
       for (const line of s.split("\n").filter(Boolean)) {
         const [, key] = JSON.parse(line);
-        out[key] = 8;
+        out[key] = 12;
       }
       require("fs").writeFileSync(process.argv[1], JSON.stringify(out));
     });
@@ -191,14 +196,14 @@ run_eval() { # baseline-json-file ; csv rows on stdin
   # walk@79 (duplicated name -> line-suffixed key), solo (unique -> bare key),
   # and the anonymous row must all resolve against the CJS-written baseline.
   {
-    row 8 src/a.ts walk 79 92
-    row 8 src/a.ts walk 184 196
-    row 8 src/b.ts solo 12 20
-    row 8 src/c.ts '(anonymous)' 30 40
+    row 12 src/a.ts walk 79 92
+    row 12 src/a.ts walk 184 196
+    row 12 src/b.ts solo 12 20
+    row 12 src/c.ts '(anonymous)' 30 40
   } | run_eval "$base" > "$FIXTURE_REPO/out"
-  grep -q '^OK walk CCN=8 at baseline' "$FIXTURE_REPO/out"
-  grep -q '^OK solo CCN=8 at baseline' "$FIXTURE_REPO/out"
-  grep -q '^OK (anonymous) CCN=8 at baseline' "$FIXTURE_REPO/out"
+  grep -q '^OK walk CCN=12 at baseline' "$FIXTURE_REPO/out"
+  grep -q '^OK solo CCN=12 at baseline' "$FIXTURE_REPO/out"
+  grep -q '^OK (anonymous) CCN=12 at baseline' "$FIXTURE_REPO/out"
 }
 
 @test "local gate 3 fails closed when the verifier is unavailable, like CI" {

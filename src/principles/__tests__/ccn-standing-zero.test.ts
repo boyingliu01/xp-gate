@@ -1,9 +1,11 @@
 /**
  * @test REQ-734
- * @intent The P1 CCN paydown drove standing debt to zero: every production
- *         function in the baseline is within the CCN-5 warn threshold. This
- *         pins that terminal state so a future unrecorded high-CCN function
- *         cannot silently reintroduce the debt the paydown removed.
+ * @intent Baseline records only production functions over the CCN block
+ *         threshold (10); functions at or below it neither need an entry nor
+ *         are restricted by the ratchet. Standing debt is still a measured
+ *         non-negative total, never omitted. This pins both halves so a low
+ *         function cannot re-enter the baseline and the standing total cannot
+ *         disappear silently.
  * @covers AC-734-01, AC-734-02
  */
 import { describe, it, expect } from 'vitest';
@@ -15,16 +17,21 @@ const baseline = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../.c
   entries: Record<string, number>;
 };
 
-describe('standing CCN debt is zero (P1 paydown complete)', () => {
-  it('records standing 0 and no function over the warn threshold', () => {
-    expect(baseline.standing).toBe(0);
-    const over = Object.entries(baseline.entries).filter(([, ccn]) => ccn > 5);
-    expect(over).toEqual([]);
+describe('standing CCN baseline under the block-threshold policy', () => {
+  it('records only over-threshold entries and a measured standing total', () => {
+    expect(Number.isInteger(baseline.standing)).toBe(true);
+    expect(baseline.standing).toBeGreaterThanOrEqual(0);
+    const entries = Object.entries(baseline.entries);
+    expect(entries).toEqual(entries.filter(([, ccn]) => ccn > 10));
+    expect(baseline.standing).toBeGreaterThanOrEqual(entries.filter(([, ccn]) => ccn > 5).length);
   });
-  it('includes the final probe-timing helpers at or below the threshold', () => {
+  it('does not record probe-timing helpers at or below the block threshold', () => {
+    const probeEntries = Object.keys(baseline.entries)
+      .filter((key) => key.startsWith('.perf-measure/probe-timing.cjs::'));
+    expect(probeEntries).toEqual([]);
     for (const name of ['main', 'recordSample', 'measureRounds', 'printReport']) {
       const key = `.perf-measure/probe-timing.cjs::${name}`;
-      expect(baseline.entries[key], key).toBeLessThanOrEqual(5);
+      expect(baseline.entries[key], key).toBeUndefined();
     }
   });
 });

@@ -37,22 +37,26 @@ setup() {
 }
 
 @test "AC-GATE6-REC-01: every blocking return in Gate 6 sets a failing status first" {
-  # Scan each `return 1` and require a GATE_6_STATUS assignment between it and the
-  # previous `return`/`fi` boundary that is close enough to be its partner. A
-  # window of 40 lines was chosen by measurement: the widest legitimate gap in this
-  # file is the config-missing branch, whose explanation runs 20 lines.
+  # Scan each `return 1` in gate_6_run() and require a GATE_6_STATUS assignment
+  # within 40 lines before it. Helper predicates (for example the Kotlin Konsist
+  # declaration probe) return 1 to their caller without deciding the gate verdict;
+  # their return values must not be mistaken for blocking gate returns. The gate
+  # body is the verdict surface, so locate it explicitly instead of scanning the
+  # whole file. Forty lines is the widest legitimate gap measured in the body.
   local offenders
   offenders=$(awk '
-    { lines[NR] = $0 }
+    /^gate_6_run\(\)[[:space:]]*\{/ { in_entry = 1; found = 1 }
+    { if (in_entry) { lines[++n] = $0; nums[n] = NR } }
     END {
-      for (i = 1; i <= NR; i++) {
+      if (!found) { print "NO gate_6_run()"; exit }
+      for (i = 1; i <= n; i++) {
         if (lines[i] ~ /^[ \t]*return 1[ \t]*$/) {
-          found = 0
+          found_status = 0
           lo = i - 40; if (lo < 1) lo = 1
           for (j = lo; j < i; j++) {
-            if (lines[j] ~ /GATE_6_STATUS="(FAIL|WARN)"/) { found = 1 }
+            if (lines[j] ~ /GATE_6_STATUS="(FAIL|WARN)"/) { found_status = 1 }
           }
-          if (!found) printf "%d: %s\n", i, lines[i]
+          if (!found_status) printf "%d: %s\n", nums[i], lines[i]
         }
       }
     }

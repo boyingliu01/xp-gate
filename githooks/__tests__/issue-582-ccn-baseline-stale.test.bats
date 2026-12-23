@@ -49,7 +49,7 @@ recorded_ccn() {
   node -e "const raw=require(process.argv[1]);const b=(raw&&raw.entries)||raw;process.stdout.write(String(b['src/mutation/update-baseline.ts::' + process.argv[2]] ?? ''))" "$BASELINE" "$1"
 }
 
-@test "AC-582-01: the recorded CCN for saveBaseline matches the analyzer" {
+@test "AC-582-01: functions at or below the block threshold are not recorded in the baseline" {
   command -v lizard >/dev/null 2>&1 || skip "lizard not installed; this test needs the analyzer Gate 3 uses"
 
   local actual recorded
@@ -59,9 +59,12 @@ recorded_ccn() {
     echo "lizard did not report saveBaseline -- the anchor drifted"
     return 1
   }
-  [ "$actual" = "$recorded" ] || {
-    echo "baseline records saveBaseline CCN=$recorded but the analyzer reports CCN=$actual"
-    echo "a stale record makes the ratchet block on code that never got worse"
+  [ "$actual" -le 10 ] || {
+    echo "fixture expectation drifted: saveBaseline CCN=$actual exceeds the block threshold"
+    return 1
+  }
+  [ -z "$recorded" ] || {
+    echo "baseline wrongly records saveBaseline CCN=$recorded although CCN<=10 needs no entry"
     return 1
   }
 }

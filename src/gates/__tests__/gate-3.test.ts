@@ -144,7 +144,8 @@ describe('gate-3.ts', () => {
     expect(result.exitCode).toBe(1);
     // #936: when .ccn-baseline.json exists the ratchet grades functions against
     // recorded values; these fake functions are new, so the one above the block
-    // threshold (18 > 10) BLOCKs. The old absolute-threshold count is gone.
+    // threshold (18 > 10) BLOCKs. The empty baseline is still a configured
+    // ratchet and must not fall back to the legacy absolute-threshold path.
     expect(result.messages.some(m => m.includes('CCN ratchet'))).toBe(true);
   });
 

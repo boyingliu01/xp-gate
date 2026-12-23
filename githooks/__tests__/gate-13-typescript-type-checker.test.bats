@@ -48,10 +48,25 @@ load_adapter() {
   mkdir -p "$BATS_TEST_TMPDIR/bin"
   printf '#!/bin/sh\n' > "$BATS_TEST_TMPDIR/bin/tsc"
   chmod +x "$BATS_TEST_TMPDIR/bin/tsc"
-  run bash -c "cd '$BATS_TEST_TMPDIR' && touch tsconfig.json && PATH='$BATS_TEST_TMPDIR/bin:\$PATH' && source '$ADAPTER' && compiler_check_command"
+  run bash -c "cd '$BATS_TEST_TMPDIR' && touch tsconfig.json && PATH=\"$BATS_TEST_TMPDIR/bin:\$PATH\" && source '$ADAPTER' && compiler_check_command"
   [ "$status" -eq 0 ]
   [[ "$output" == *"tsc"* ]] || { echo "not a tsc command: [$output]"; return 1; }
   [[ "$output" == *"--noEmit"* ]] || { echo "missing --noEmit: [$output]"; return 1; }
+}
+
+# @covers the shell-quote helper uses bash builtins only; a gate command must not
+# depend on sed or any other PATH-resolved tool in a minimal environment.
+@test "the declared command survives a path with a single quote without external commands" {
+  run bash -c '
+    source "$1"
+    PATH=/nonexistent
+    item="a b$(printf "\047")c"
+    quoted=$(_xp_gate_shell_quote "$item")
+    eval "result=$quoted"
+    printf "%s" "$result"
+  ' _ "$ADAPTER"
+  [ "$status" -eq 0 ]
+  [ "$output" = "a b'c" ]
 }
 
 # @covers the gate resolves the adapters shipped BESIDE it, not the host's install

@@ -300,7 +300,7 @@ evaluate_ccn_ratchet() {
       key = path "::" name
       if (is_anon) key = path "::" anon_marker "@" start
       else if ((path "::" name) in dup) key = path "::" name "@" start
-      if (key in base) {
+      if ((key in base) && base[key] > block) {
         if (ccn > base[key])      printf "BLOCK %s CCN=%d baseline=%d (ratchet: worse than recorded)\n", name, ccn, base[key]
         else if (ccn < base[key]) printf "LOWER %s CCN=%d baseline=%d (improved — refresh baseline when convenient)\n", name, ccn, base[key]
         else                      printf "OK %s CCN=%d at baseline\n", name, ccn
