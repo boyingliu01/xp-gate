@@ -23,13 +23,9 @@ setup() {
   git init -q --bare "$TEST_DIR/remote.git"
   mkdir -p "$TEST_DIR/work"
   cd "$TEST_DIR/work" || exit 1
-  # #598: branch name must NOT be main/master. Gate MW is skipped on
-  # protected-branch pushes by design
-  #     ℹ️  Gate MW skipped (pushing to main — pre-reviewed via branch walkthrough)
-  # so every BLOCK case below was asserting on a code path the hook never
-  # entered. Those cases are about tags pointing at UNREVIEWED local commits, a
-  # situation that only exists off the protected branch — feature commits are
-  # reviewed by the branch walkthrough, release commits on main are not.
+  # #598: the fixture uses a feature branch name. Gate MW no longer skips
+  # main/master (the refactor removed every protected-branch skip); the feature
+  # branch still models the ordinary push shape.
   git init -q -b feature/tag-fixture
   git config user.email "test@test.com"
   git config user.name "Test"

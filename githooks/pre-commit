@@ -1453,8 +1453,9 @@ _xp_gate_push_rhythm_note() {
   local branch unpushed base
   branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null) || return 0
 
-  # main/master skip Gate MW by design, so there is nothing to warn about there.
-  case "$branch" in main|master|HEAD) return 0 ;; esac
+  # Detached HEAD has no branch to push; every branch, main/master included,
+  # gets the reminder (the design forbids main/master gate skips).
+  case "$branch" in HEAD) return 0 ;; esac
 
   if git rev-parse --verify --quiet '@{upstream}' >/dev/null 2>&1; then
     unpushed=$(git rev-list --count '@{upstream}..HEAD' 2>/dev/null) || return 0

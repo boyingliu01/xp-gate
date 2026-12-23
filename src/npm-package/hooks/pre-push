@@ -1879,7 +1879,6 @@ fi
 # GATE MW: VALIDATE CODE WALKTHROUGH RESULT FILE
 # ============================================================================
 RESULT_FILE=".code-walkthrough-result.json"
-MW_SKIPPED=0
 # Journal status (#557 follow-up). The journal already read GATE_DELPHI_STATUS
 # but nothing ever assigned it, so Gate MW reported its SKIP default in every
 # report -- including pushes where the walkthrough was in fact verified. The
@@ -1890,24 +1889,7 @@ GATE_DELPHI_STATUS="SKIP"
 # shellcheck disable=SC2034
 GATE_DELPHI_SKIP_REASON="not_run"
 
-# Skipped on main/master by design, exactly like Gate ML and Gate UI above.
-# Work is already walkthrough-reviewed on the feature branch before it lands, so
-# demanding a fresh three-model sweep against the merge commit would only
-# re-review identical code — and it made every release commit unpushable, since
-# the release commit itself changes nothing anyone reviewed. githooks/AGENTS.md
-# documented this skip; the code did not implement it (drift fixed here).
 if _pp_gate_selected MW; then
-if [ "$CURRENT_BRANCH" = "main" ] || [ "$CURRENT_BRANCH" = "master" ]; then
-  MW_SKIPPED=1
-  # Consumed by the journal heredoc (sourced/inherited boundary).
-  # shellcheck disable=SC2034
-  GATE_DELPHI_SKIP_REASON="main_branch_push"
-  echo ""
-  echo "   ℹ️  Gate MW skipped (pushing to ${CURRENT_BRANCH} — pre-reviewed via branch walkthrough)"
-  echo ""
-else
-
-
 if [ ! -f "$RESULT_FILE" ]; then
   echo ""
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
@@ -2000,7 +1982,6 @@ GATE_DELPHI_STATUS="PASS"
 # shellcheck disable=SC2034
 GATE_DELPHI_SKIP_REASON=""
 fi
-fi
 
 # ============================================================================
 # Closing banner. States what actually happened (#557): a gate that skipped is
@@ -2031,17 +2012,17 @@ fi
 # Say what actually happened. Printing "VERIFIED" on a skipped gate would be a
 # claim the hook cannot support — the same dishonesty (evidence asserting an
 # unperformed check) that Gate MW exists to prevent.
-if [ "$MW_SKIPPED" = "1" ]; then
-  echo "   ℹ️  GATE MW: CODE WALKTHROUGH SKIPPED (main-branch push)"
-else
+if [ "$GATE_DELPHI_STATUS" = "PASS" ]; then
   echo "   ✅ GATE MW: CODE WALKTHROUGH VERIFIED"
+else
+  echo "   ℹ️  GATE MW: CODE WALKTHROUGH NOT VERIFIED (${GATE_DELPHI_SKIP_REASON:-not_run})"
 fi
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo ""
 echo "Branch: $CURRENT_BRANCH"
 echo "Files changed: $FILES_CHANGED"
 echo "Lines: +$LINES_ADDED -$LINES_DELETED"
-if [ "$MW_SKIPPED" != "1" ] && [ -f "$RESULT_FILE" ]; then
+if [ "$GATE_DELPHI_STATUS" = "PASS" ] && [ -f "$RESULT_FILE" ]; then
   echo ""
   echo "Code walkthrough result:"
   echo "  Commit: $EXPECTED_COMMIT"

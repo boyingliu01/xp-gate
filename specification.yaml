@@ -2335,11 +2335,11 @@ specification:
     # 两半都是承重的。fixture 现在保持 feature 分支名，并显式把基线发布到 refs/heads/main。
     # ============================================================
     - id: REQ-598
-      description: "tag-push 测试的 fixture 必须同时避开受保护分支名并提供 origin/main 基线"
+      description: "tag-push 测试的 fixture 使用 feature 分支并提供 origin/main 基线；pre-push 不得存在 main/master 门禁跳过"
       priority: high
       acceptance_criteria:
         - id: AC-598-01
-          criteria: fixture 不得用 main/master 初始化（否则 Gate MW 被整体跳过）
+          criteria: fixture 使用非 main/master 分支且 pre-push 不含 main/master 跳过条件（设计禁止按分支名跳过门禁）
           test_type: unit
         - id: AC-598-02
           criteria: fixture 必须创建 refs/heads/main 远程基线（「已发布」判定依赖它）
