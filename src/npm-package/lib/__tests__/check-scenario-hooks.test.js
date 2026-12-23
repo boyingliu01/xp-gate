@@ -85,10 +85,15 @@ describe('REQ-CHECK-SCENARIO-HOOKS scenario service is the single entry for hook
   });
 
   it('AC-CHECKSCENARIO-HOOKS-04: scenario check ids resolve to legacy gate ids (eslint→1, tsc→1, coverage→5, mutation→M)', () => {
+    const { GATE_MANIFEST } = require('../gate-manifest.js');
+    expect(GATE_MANIFEST.legacy.checkToGate).toMatchObject({
+      eslint: '1',
+      tsc: '1',
+      coverage: '5',
+      mutation: 'M',
+    });
     const source = require('fs').readFileSync(require.resolve('../check.js'), 'utf8');
-    expect(source).toMatch(/CHECK_TO_GATE\s*=\s*\{[\s\S]*eslint:\s*'1'[\s\S]*tsc:\s*'1'/);
-    expect(source).toMatch(/coverage:\s*'5'/);
-    expect(source).toMatch(/mutation:\s*'M'/);
+    expect(source).toContain('GATE_MANIFEST.legacy.checkToGate');
     expect(source).toContain('resolveScenarioGate');
   });
 

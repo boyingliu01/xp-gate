@@ -7,6 +7,7 @@ const { principles } = require('./principles.js');
 const { arch } = require('./arch.js');
 const { getGateInfo, runGate, resolveAlias, getAliases, GATE_NOT_RUN } = require('./gate-runner.js');
 const checkScenarioModule = require('./check-scenario.js');
+const { GATE_MANIFEST } = require('./gate-manifest.js');
 // Resolve the function at call time through the module object so tests can
 // spy on runCheckScenario (review arch CI-01).
 const runCheckScenario = (...args) => checkScenarioModule.runCheckScenario(...args);
@@ -43,38 +44,8 @@ const GATE_ERROR_EXIT_CODE = 2;
 const GATE_ID_COL_WIDTH = 4;
 const GATE_DESC_COL_WIDTH = 40;
 
-const CHECK_TO_GATE = {
-  // Tool-level checks mapped to the gate that implements them. The explicit
-  // table is the contract: resolveScenarioGate falls back to it, not to the
-  // registry's semantic-name index (which depends on registry rows and their
-  // aliases — review FC-01 found those mismatched).
-  'version-consistency': '0',
-  'code-quality': '1',
-  'duplicate-code': '2',
-  'complexity': '3',
-  'principles': '4',
-  'tests-coverage': '5',
-  'architecture': '6',
-  'iac-security': '7',
-  'secret-scanning': '8',
-  'build-integrity': '9',
-  'sast': '10',
-  'sprint-flow': '11',
-  'file-hygiene': '12',
-  'mirror-parity': '12b',
-  'probe-discipline': '12c',
-  'compiler-strictness': '13',
-  eslint: '1',
-  tsc: '1',
-  tests: '5',
-  coverage: '5',
-  mutation: 'M',
-  'code-walkthrough': 'MW',
-  'mock-layering': 'ML',
-  'ui-sprint': 'UI',
-  'prepush-sprint': 'S',
-  'mirror-parity-hook': 'MP',
-};
+/** Tool-level check -> legacy gate id, from the Single Manifest. */
+const CHECK_TO_GATE = { ...GATE_MANIFEST.legacy.checkToGate };
 
 function resolveScenarioGate(gateRunner, checkId) {
   const gates = gateRunner.getAllGates();
@@ -684,13 +655,12 @@ function reportAllGateResults(results, catalog, notApplicable, skipped) {
 
 /** Build the --all runner: resolve gate from check id, run with env isolation. */
 function makeAllGateRunner(allGates, checkIdForGate, target) {
-  const EXTRA_CHECK_GATE = { eslint: '1', coverage: '5' };
   const { runBashGate, runGate } = require('./gate-runner.js');
   const { validateCheckResult } = require('./check-catalog.js');
   return async ({ check: checkId, mode, sharedResultEnv, options }) => {
     const gate = allGates.find(g => String(g.id) === String(checkId))
       || allGates.find(g => checkIdForGate(g.id) === String(checkId))
-      || (EXTRA_CHECK_GATE[checkId] ? allGates.find(g => String(g.id) === EXTRA_CHECK_GATE[checkId]) : undefined);
+      || (CHECK_TO_GATE[checkId] ? allGates.find(g => String(g.id) === CHECK_TO_GATE[checkId]) : undefined);
     if (!gate) throw new Error(`gate-backed check ${checkId} disappeared from the registry`);
     const savedEnv = selectGateEnv(checkId, options, sharedResultEnv);
     const gateInv = gateRunnerLib().describeGateInvocation(gate.id);

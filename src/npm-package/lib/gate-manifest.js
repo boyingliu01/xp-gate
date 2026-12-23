@@ -235,12 +235,32 @@ function validateConfigGateNames(names, gates) {
   }
 }
 
-function validateLegacy(legacy, gates) {
+function validateCheckToGate(mapping, checks, rows) {
+  assertObject(mapping, 'legacy.checkToGate');
+  const rowNumbers = new Set(rows.map((row) => row.number));
+  const mapped = new Set();
+  for (const [check, target] of Object.entries(mapping)) {
+    if (!Object.prototype.hasOwnProperty.call(checks, check)) {
+      fail(`legacy.checkToGate: unknown check "${check}"`);
+    }
+    assertNonEmptyString(target, `legacy.checkToGate.${check}`);
+    if (!rowNumbers.has(target)) {
+      fail(`legacy.checkToGate.${check}: unknown legacy gate "${target}"`);
+    }
+    mapped.add(check);
+  }
+  for (const id of Object.keys(checks)) {
+    if (!mapped.has(id)) fail(`legacy.checkToGate: check "${id}" has no legacy gate mapping`);
+  }
+}
+
+function validateLegacy(legacy, gates, checks) {
   assertObject(legacy, 'legacy');
-  assertKeys(legacy, ['registryRows', 'reportKeyOverrides', 'configGateNames'], 'legacy');
+  assertKeys(legacy, ['registryRows', 'reportKeyOverrides', 'configGateNames', 'checkToGate'], 'legacy');
   const rowNames = validateRegistryRows(legacy.registryRows, gates);
   validateReportOverrides(legacy.reportKeyOverrides, rowNames);
   validateConfigGateNames(legacy.configGateNames, gates);
+  validateCheckToGate(legacy.checkToGate, checks, legacy.registryRows);
 }
 
 function validateGateManifest(manifest) {
@@ -253,7 +273,7 @@ function validateGateManifest(manifest) {
   for (const [id, gate] of Object.entries(manifest.gates)) validateGate(id, gate);
   validateChecks(manifest.checks);
   validateScenarios(manifest);
-  validateLegacy(manifest.legacy, manifest.gates);
+  validateLegacy(manifest.legacy, manifest.gates, manifest.checks);
   return manifest;
 }
 

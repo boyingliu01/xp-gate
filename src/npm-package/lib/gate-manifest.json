@@ -205,7 +205,7 @@
       { "name": "duplicate-code", "number": "2", "impl": "inline", "blocks": "NO", "hook": "pre-commit", "gates": ["G-DUPLICATE"], "scopes": ["diff", "diff", "all"] },
       { "name": "complexity", "number": "3", "impl": "gate-3.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-CCN"], "scopes": ["diff", "diff", "all"] },
       { "name": "principles", "number": "4", "impl": "gate-4.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-PRINCIPLES"], "scopes": ["diff", "diff", "all"] },
-      { "name": "tests-coverage", "number": "5", "impl": "inline", "blocks": "YES", "hook": "pre-commit", "gates": ["G-TEST", "G-COVERAGE"], "scopes": ["diff", "diff", "all *"] },
+      { "name": "tests-coverage", "number": "5", "impl": "inline", "blocks": "YES", "hook": "pre-commit", "gates": ["G-COVERAGE", "G-TEST"], "scopes": ["diff", "diff", "all *"] },
       { "name": "architecture", "number": "6", "impl": "gate-6-layers.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-ARCH"], "scopes": ["diff", "diff", "all"] },
       { "name": "iac-security", "number": "7", "impl": "gate-7.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-IAC"], "scopes": ["diff", "diff", "all"] },
       { "name": "secret-scanning", "number": "8", "impl": "gate-8.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-SECRET"], "scopes": ["diff", "diff", "all"] },
@@ -254,6 +254,32 @@
       "ui-sprint": "G-UI",
       "prepush-sprint": "G-PREPUSH-SPRINT",
       "mirror-parity-hook": "G-MIRROR-HOOK"
+    },
+    "checkToGate": {
+      "version-consistency": "0",
+      "sprint-flow": "11",
+      "file-hygiene": "12",
+      "mirror-parity": "12b",
+      "probe-discipline": "12c",
+      "secret-scanning": "8",
+      "eslint": "1",
+      "tsc": "1",
+      "tests": "5",
+      "coverage": "5",
+      "mutation": "M",
+      "duplicate-code": "2",
+      "complexity": "3",
+      "principles": "4",
+      "architecture": "6",
+      "sast": "10",
+      "iac-security": "7",
+      "build-integrity": "9",
+      "compiler-strictness": "13",
+      "code-walkthrough": "MW",
+      "mock-layering": "ML",
+      "ui-sprint": "UI",
+      "prepush-sprint": "S",
+      "mirror-parity-hook": "MP"
     }
   }
 }

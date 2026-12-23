@@ -16,6 +16,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { GATE_MANIFEST } = require('./gate-manifest.js');
 
 /** The four states. `SKIP` and `DEBT` both mean "not clean", differently. */
 const STATUS = Object.freeze({
@@ -117,53 +118,12 @@ function gateByNumber() {
   return new Map(gateTable().map((row) => [row.gate, row]));
 }
 
-/**
- * Evidence pointer per gate. This is the ONE thing this file still owns: the
- * human-readable description of where a verdict comes from. It is keyed by
- * registry NAME (not number), so renumbering a gate cannot orphan an entry.
- */
-const EVIDENCE_BY_NAME = {
-  'version-consistency': 'VERSION and package.json',
-  'code-quality': 'adapter lint output',
-  'duplicate-code': 'jscpd configuration',
-  complexity: 'ccn baseline',
-  principles: 'principles rc',
-  'tests-coverage': 'coverage summary',
-  architecture: 'warnings baseline (see .warnings-baseline.json)',
-  'iac-security': 'iac scanner configuration',
-  'secret-scanning': 'secret scanner configuration',
-  'build-integrity': 'typecheck and pack',
-  sast: 'sast ruleset',
-  'sprint-flow': 'specification',
-  'file-hygiene': 'file hygiene script',
-  'compiler-strictness': 'compiler strictness script',
-};
-
-/**
- * Display names, keyed by registry SLUG.
- *
- * The slug is the identity and every comparison uses it. This map only makes
- * the report readable ("build-integrity" -> "Build Integrity"); a missing entry
- * degrades to the slug rather than to nothing, so adding a gate to the registry
- * never produces a blank row. Keying by slug (not number) means renumbering
- * cannot orphan an entry — which is the failure this whole sprint removes.
- */
-const GATE_DISPLAY_NAME = {
-  'version-consistency': 'Version Consistency',
-  'code-quality': 'Code Quality',
-  'duplicate-code': 'Duplicate Code',
-  complexity: 'Cyclomatic Complexity',
-  principles: 'Principles',
-  'tests-coverage': 'Tests + Coverage',
-  architecture: 'Architecture + Boy Scout',
-  'iac-security': 'IaC Security',
-  'secret-scanning': 'Secret Scanning',
-  'build-integrity': 'Build Integrity',
-  sast: 'SAST Security',
-  'sprint-flow': 'Sprint Flow',
-  'file-hygiene': 'File Hygiene',
-  'compiler-strictness': 'Compiler Strictness',
-};
+/** Resolve a legacy registry row name to its manifest gate. */
+function manifestGateForRowName(name) {
+  const row = GATE_MANIFEST.legacy.registryRows.find((candidate) => candidate.name === name);
+  const gateId = row && row.gates.length > 0 ? row.gates[0] : undefined;
+  return gateId ? GATE_MANIFEST.gates[gateId] : undefined;
+}
 
 const BOY_SCOUT_GATE = 6;
 
@@ -254,8 +214,8 @@ function rowForSpec(spec, gates) {
   const entry = gates[reportKey({ name: spec.slug, number: spec.gate })];
   const row = {
     gate: spec.gate,
-    name: GATE_DISPLAY_NAME[spec.slug] || spec.slug,
-    evidence: EVIDENCE_BY_NAME[spec.slug] || spec.impl,
+    name: manifestGateForRowName(spec.slug)?.displayName || spec.slug,
+    evidence: manifestGateForRowName(spec.slug)?.evidence || spec.impl,
   };
   if (!entry) { row.status = STATUS.SKIP; row.reason = missingGateReason(spec); return row; }
   const raw = String(entry.status || '').toUpperCase();

@@ -117,6 +117,9 @@ describe('REQ-GATE-MANIFEST single manifest and derived surfaces', () => {
     for (const gateId of Object.keys(GATE_MANIFEST.gates)) {
       expect(mapped.has(gateId), gateId).toBe(true);
     }
+    for (const checkId of Object.keys(GATE_MANIFEST.checks)) {
+      expect(GATE_MANIFEST.legacy.checkToGate[checkId], checkId).toBeDefined();
+    }
   });
 
   it('AC-GATEMANIFEST-03: rejects malformed manifest metadata fail-closed', () => {
@@ -164,6 +167,9 @@ describe('REQ-GATE-MANIFEST single manifest and derived surfaces', () => {
     });
     expectInvalid((manifest) => {
       manifest.legacy.configGateNames['version-consistency'] = 'G-NOPE';
+    });
+    expectInvalid((manifest) => {
+      manifest.legacy.checkToGate.eslint = 'NO_SUCH_GATE';
     });
     expectInvalid((manifest) => {
       delete manifest.gates['G-VERSION'];
