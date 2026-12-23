@@ -53,6 +53,7 @@ function threeExperts() {
 /** Full evidence document; `experts` defaults to three distinct external models. */
 function evidence(experts) {
   return {
+    mode: 'code-walkthrough',
     commit: COMMIT,
     branch: BRANCH,
     verdict: 'APPROVED',

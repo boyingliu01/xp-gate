@@ -81,6 +81,7 @@ function delphiConfig(seats = LOCAL_SEATS, active = 'local') {
 function evidenceFor(seats) {
   const roles = ['architecture', 'technical', 'security'];
   return {
+    mode: 'code-walkthrough',
     commit: COMMIT,
     branch: BRANCH,
     verdict: 'APPROVED',

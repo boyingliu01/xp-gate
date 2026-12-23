@@ -316,7 +316,7 @@ describe("T2: resolved 与 disproved 不得计入未决条目 (#877)", () => {
    */
 
   const blocking = (status: "open" | "resolved" | "disproved"): string[] =>
-    blockingFindings([settled({ severity: "critical", status, seat: "technical", statusChangedAtRound: 1 })])
+    blockingFindings([settled({ severity: "critical", status, seat: "technical", statusChangedAtRound: 1 })], "design")
       .map((f) => f.status)
 
   it("open 的 critical 计入阻断", () => {
@@ -337,10 +337,10 @@ describe("T2: resolved 与 disproved 不得计入未决条目 (#877)", () => {
     const seats = [{ seat: "technical", verdict: "APPROVED" as const, released: false }]
     const openEntry = settled({ severity: "critical", status: "open", seat: "technical", statusChangedAtRound: 1 })
 
-    expect(blockingFindings([openEntry])).toHaveLength(1)
+    expect(blockingFindings([openEntry], "design")).toHaveLength(1)
 
     const closedEntry = { ...openEntry, status: "resolved" as const, statusChangedAtRound: 2 }
-    expect(blockingFindings([closedEntry])).toEqual([])
+    expect(blockingFindings([closedEntry], "design")).toEqual([])
     expect(releaseSeats(seats, [closedEntry])[0].released).toBe(true)
     // ...and the seat's verdict is not rewritten by releasing it (T5).
     expect(releaseSeats(seats, [closedEntry])[0].verdict).toBe("APPROVED")

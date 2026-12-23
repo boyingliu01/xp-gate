@@ -42,11 +42,23 @@ function promptDataPath(): string {
   return found
 }
 
-const PROMPT_DATA = JSON.parse(readFileSync(promptDataPath(), "utf8")) as PromptData
+let promptCache: PromptData | null = null
+
+/** Load the shared data lazily so a missing file is a clear review error, not a plugin-load crash. */
+function promptData(): PromptData {
+  if (promptCache) return promptCache
+  try {
+    promptCache = JSON.parse(readFileSync(promptDataPath(), "utf8")) as PromptData
+    return promptCache
+  } catch (error) {
+    throw new Error(`delphi prompt data unavailable: ${(error as Error).message}`)
+  }
+}
 
 /** The role criteria for a seat, falling back to architecture for legacy ids. */
 export function rolePrompt(role: string): string {
-  return PROMPT_DATA.roles[role] ?? PROMPT_DATA.roles.architecture ?? ""
+  const data = promptData()
+  return data.roles[role] ?? data.roles.architecture ?? ""
 }
 
 /** Whether a review mode is one the prompts recognise. */
@@ -60,8 +72,9 @@ export function isReviewMode(value: unknown): value is ReviewMode {
  * DSH keeps its verdict format in the user message (markdown table); the CLI's
  * JSON output requirement is appended only there, by `scripts/delphi-prompts.cjs`.
  */
-export function systemPromptFor(role: string, mode: ReviewMode): string {
-  const focus = PROMPT_DATA.modes[mode] ?? ""
-  const tools = PROMPT_DATA.wantsTools[mode] === false ? "" : PROMPT_DATA.repoToolGuidance
+export function systemPromptFor(role: string, mode: ReviewMode, includeTools = true): string {
+  const data = promptData()
+  const focus = data.modes[mode] ?? ""
+  const tools = includeTools && data.wantsTools[mode] !== false ? data.repoToolGuidance : ""
   return `${rolePrompt(role)}${focus}${tools}`
 }

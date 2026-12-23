@@ -18,7 +18,7 @@
  */
 
 import { DEFAULT_THRESHOLD_PERCENT } from "./delphi-defaults.js"
-import { EXPERT_ROLES } from "./delphi-prompts.js"
+import { EXPERT_ROLES, isReviewMode } from "./delphi-prompts.js"
 import type { ReviewMode } from "./delphi-prompts.js"
 import { MAX_TOOL_ROUNDS, REPO_TOOLS, runRepoTool } from "./delphi-repo-tools.js"
 import type { RepoToolCall } from "./delphi-repo-tools.js"
@@ -123,6 +123,17 @@ export function validateThresholdPercent(value: number | undefined): number {
     )
   }
   return threshold
+}
+
+/** Validate a runtime review mode; an invalid value must not silently mean design. */
+export function validateReviewMode(value: unknown): ReviewMode {
+  if (value === undefined) return "design"
+  if (!isReviewMode(value)) {
+    throw new DelphiConfigError(
+      `invalid review mode ${JSON.stringify(value)}; expected design, requirements or code-walkthrough.`,
+    )
+  }
+  return value
 }
 
 /**
@@ -409,8 +420,7 @@ async function chatOnce(
     { role: "system", content: system },
     { role: "user", content: user },
   ]
-  const maxSteps = toolsEnabled ? MAX_TOOL_ROUNDS : 0
-  for (let step = 0; step <= maxSteps; step += 1) {
+  for (let step = 0; ; step += 1) {
     const allowTools = toolsEnabled && step < MAX_TOOL_ROUNDS
     const json = await requestChat(opts, seat, messages, maxTokens, allowTools)
     const message = json.choices?.[0]?.message
@@ -426,9 +436,11 @@ async function chatOnce(
       }
       continue
     }
+    if (calls.length > 0) {
+      throw new Error("model requested more tool rounds than the tool budget allows")
+    }
     return readContent(json, maxTokens)
   }
-  throw new Error("tool conversation exceeded its round budget")
 }
 
 /** A seat that failed to answer. Its silence is never counted as agreement. */
@@ -487,7 +499,7 @@ export async function runRound(
   system: string | ((seat: ExpertSeat) => string),
   buildPrompt: (seat: ExpertSeat) => string,
 ): Promise<RoundResult> {
-  const mode = opts.mode ?? "design"
+  const mode = validateReviewMode(opts.mode)
   const threshold = validateThresholdPercent(opts.thresholdPercent)
   const settled = await Promise.allSettled(
     opts.seats.map(async (seat) => {

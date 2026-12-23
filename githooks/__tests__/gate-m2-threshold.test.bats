@@ -127,6 +127,7 @@ PKG
   evidence_base="$(date -u +%s)"
   cat > .code-walkthrough-result.json << EOF
 {
+  "mode": "code-walkthrough",
   "commit": "$current_sha",
   "verdict": "APPROVED",
   "timestamp": "$(date -u -d "@$((evidence_base - 60))" +%Y-%m-%dT%H:%M:%SZ)",
@@ -183,6 +184,7 @@ run_pre_push() {
   evidence_base="$(date -u +%s)"
   cat > .code-walkthrough-result.json << EOF
 {
+  "mode": "code-walkthrough",
   "commit": "$local_sha",
   "verdict": "APPROVED",
   "timestamp": "$(date -u -d "@$((evidence_base - 60))" +%Y-%m-%dT%H:%M:%SZ)",

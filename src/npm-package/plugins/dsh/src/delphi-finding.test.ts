@@ -290,7 +290,7 @@ describe("T14 阻断条目计算", () => {
       settled({ status: "disproved", severity: "critical" }),
       { ...settled({ id: "TC-02" }), status: "open", severity: "minor" },
     ]
-    expect(blockingFindings(findings)).toHaveLength(0)
+    expect(blockingFindings(findings, "design")).toHaveLength(0)
   })
 
   it("code-walkthrough 里 open critical/major 阻断；design 的 major 不阻断", () => {
@@ -301,7 +301,7 @@ describe("T14 阻断条目计算", () => {
     const blocking = blockingFindings(findings, "code-walkthrough")
     expect(blocking).toHaveLength(1)
     expect(blocking[0].severity).toBe("major")
-    expect(blockingFindings(findings)).toHaveLength(0)
+    expect(blockingFindings(findings, "design")).toHaveLength(0)
   })
 })
 

@@ -31,6 +31,7 @@ const seats = [
 describe("buildEvidence", () => {
   it("carries result_type on each expert, not at the top level", () => {
     const evidence = buildEvidence({ head: HEAD, branch: BRANCH, seats, verdict: "APPROVED", now: NOW })
+    expect(evidence.mode).toBe("code-walkthrough")
     // The validator reads expert.result_type. A top-level copy looks right and is not.
     expect(evidence).not.toHaveProperty("result_type")
     for (const expert of evidence.experts) {

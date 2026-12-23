@@ -78,6 +78,7 @@ teardown() {
 write_stale_evidence() {
   cat > .code-walkthrough-result.json << 'EOF'
 {
+  "mode": "code-walkthrough",
   "commit": "0000000000000000000000000000000000000001",
   "verdict": "APPROVED",
   "timestamp": "2026-01-01T00:00:00Z",

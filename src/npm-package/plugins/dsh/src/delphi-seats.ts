@@ -34,7 +34,7 @@ function blocksInMode(severity: Finding["severity"], mode: ReviewMode): boolean 
  * Requirements/design: only open critical findings; major/minor stay advisory.
  * Code-walkthrough keeps the stricter code-review bar: major and critical block.
  */
-export function blockingFindings(findings: readonly Finding[], mode: ReviewMode = "design"): Finding[] {
+export function blockingFindings(findings: readonly Finding[], mode: ReviewMode): Finding[] {
   return findings.filter((f) => f.status === "open" && blocksInMode(f.severity, mode))
 }
 

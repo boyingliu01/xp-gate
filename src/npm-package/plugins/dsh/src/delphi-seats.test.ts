@@ -45,7 +45,7 @@ describe("blockingFindings：按模式区分阻塞级别", () => {
       finding({ id: "B", severity: "major" }),
       finding({ id: "C", severity: "minor" }),
     ]
-    expect(blockingFindings(findings).map((f) => f.id)).toEqual(["A"])
+    expect(blockingFindings(findings, "design").map((f) => f.id)).toEqual(["A"])
     expect(blockingFindings(findings, "requirements").map((f) => f.id)).toEqual(["A"])
   })
 
@@ -59,20 +59,20 @@ describe("blockingFindings：按模式区分阻塞级别", () => {
   })
 
   it("minor 不阻断", () => {
-    expect(blockingFindings([finding({ severity: "minor" })])).toHaveLength(0)
+    expect(blockingFindings([finding({ severity: "minor" })], "design")).toHaveLength(0)
     expect(blockingFindings([finding({ severity: "minor" })], "code-walkthrough")).toHaveLength(0)
   })
 
   it("disproved 的 critical 不阻断——已被实测推翻的问题不能永远拖住评审", () => {
-    expect(blockingFindings([finding({ status: "disproved" })])).toHaveLength(0)
+    expect(blockingFindings([finding({ status: "disproved" })], "design")).toHaveLength(0)
   })
 
   it("resolved 的 critical 不阻断", () => {
-    expect(blockingFindings([finding({ status: "resolved" })])).toHaveLength(0)
+    expect(blockingFindings([finding({ status: "resolved" })], "design")).toHaveLength(0)
   })
 
   it("空台账没有任何阻断", () => {
-    expect(blockingFindings([])).toHaveLength(0)
+    expect(blockingFindings([], "design")).toHaveLength(0)
   })
 })
 

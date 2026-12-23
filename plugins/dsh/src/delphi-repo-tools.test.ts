@@ -28,6 +28,8 @@ function makeRepo(): string {
   mkdirSync(join(root, "src"), { recursive: true })
   writeFileSync(join(root, "src", "note.txt"), "line one\nneedle-token\nline three\n", "utf8")
   writeFileSync(join(root, "src", "other.ts"), "export const auth = 'bearer'\n", "utf8")
+  execFileSync("git", ["init", "-q"], { cwd: root })
+  execFileSync("git", ["add", "src/note.txt", "src/other.ts"], { cwd: root })
   return root
 }
 
@@ -63,6 +65,7 @@ describe("delphi repo tools", () => {
     expect(runRepoTool(toolCall("grep", { pattern: "[" }), root)).toContain("invalid regular expression")
     expect(runRepoTool({ function: { name: "grep", arguments: "{" } }, root)).toContain("could not parse")
     writeFileSync(join(root, "..hidden.txt"), "dot-dot name\n", "utf8")
+    execFileSync("git", ["add", "..hidden.txt"], { cwd: root })
     expect(runRepoTool(toolCall("read_file", { path: "..hidden.txt" }), root)).toContain("dot-dot name")
   })
 
@@ -86,15 +89,19 @@ describe("delphi repo tools", () => {
     const root = makeRepo()
     tempDirs.push(root)
     writeFileSync(join(root, "src", ".env"), "API_KEY=secret\n", "utf8")
+    writeFileSync(join(root, "src", "secrets.json"), '{"api_key":"secret"}\n', "utf8")
+    writeFileSync(join(root, "src", "credentials.yaml"), "password: secret\n", "utf8")
     writeFileSync(join(root, "src", "untracked.txt"), "untracked-secret\n", "utf8")
-    execFileSync("git", ["init", "-q"], { cwd: root })
-    execFileSync("git", ["add", "src/note.txt", "src/other.ts", "src/.env"], { cwd: root })
+    execFileSync("git", ["add", "src/.env", "src/secrets.json", "src/credentials.yaml"], { cwd: root })
     expect(runRepoTool(toolCall("read_file", { path: "src/.env" }), root)).toContain("sensitive path")
+    expect(runRepoTool(toolCall("read_file", { path: "src/secrets.json" }), root)).toContain("sensitive path")
+    expect(runRepoTool(toolCall("read_file", { path: "src/credentials.yaml" }), root)).toContain("sensitive path")
     expect(runRepoTool(toolCall("read_file", { path: ".git/config" }), root)).toContain("sensitive path")
     expect(runRepoTool(toolCall("read_file", { path: "src/untracked.txt" }), root)).toContain("not tracked")
     expect(runRepoTool(toolCall("read_file", { path: "src/note.txt" }), root)).toContain("needle-token")
     expect(runRepoTool(toolCall("grep", { pattern: "untracked-secret" }), root)).toBe("no matches")
     expect(runRepoTool(toolCall("grep", { pattern: "API_KEY" }), root)).toBe("no matches")
+    expect(runRepoTool(toolCall("grep", { pattern: "api_key" }), root)).toBe("no matches")
     expect(runRepoTool(toolCall("list_files", { dir: "src" }), root)).not.toContain("untracked.txt")
   })
 
@@ -102,10 +109,20 @@ describe("delphi repo tools", () => {
     const root = makeRepo()
     tempDirs.push(root)
     writeFileSync(join(root, "src", "redos.txt"), `${"a".repeat(80)}!\n`, "utf8")
+    execFileSync("git", ["add", "src/redos.txt"], { cwd: root })
     const started = Date.now()
     const result = runRepoTool(toolCall("grep", { pattern: "^(a+)+$" }), root)
     expect(Date.now() - started).toBeLessThan(5000)
     expect(result).toContain("timed out")
+  })
+
+  it("fails closed when repoRoot is not a git worktree", () => {
+    const root = mkdtempSync(join(tmpdir(), "ds-delphi-nongit-"))
+    tempDirs.push(root)
+    writeFileSync(join(root, "a.txt"), "hello\n", "utf8")
+    expect(runRepoTool(toolCall("read_file", { path: "a.txt" }), root)).toContain("git worktree")
+    expect(runRepoTool(toolCall("list_files", { dir: "." }), root)).toContain("git worktree")
+    expect(runRepoTool(toolCall("grep", { pattern: "hello" }), root)).toContain("git worktree")
   })
 
   it("offers the tools to each seat in repoRoot mode and feeds results back", async () => {

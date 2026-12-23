@@ -12,7 +12,7 @@ import { TOOL_ABORTED } from "@deepseek-ai/dsh-tools"
 import { HarnessError } from "@deepseek-ai/dsh-llm"
 
 import type { DelphiOptions, ExpertSeat, ExpertVerdict, RoundResult } from "./delphi.js"
-import { runRound, validateThresholdPercent } from "./delphi.js"
+import { runRound, validateReviewMode, validateThresholdPercent } from "./delphi.js"
 import type { Finding } from "./delphi-finding.js"
 import { blockingFindings } from "./delphi-seats.js"
 import { emptyLedger, ledgerPrompt, updateLedger } from "./delphi-ledger.js"
@@ -104,7 +104,7 @@ export async function runReview(
   signal?: AbortSignal,
 ): Promise<ReviewOutcome> {
   const threshold = validateThresholdPercent(opts.thresholdPercent)
-  const mode = opts.mode ?? "design"
+  const mode = validateReviewMode(opts.mode)
   const maxRounds = opts.maxRounds ?? DEFAULT_MAX_ROUNDS
   const rounds: RoundResult[] = []
   // A round swallows per-seat failures into ERROR verdicts, so cancellation has to
@@ -146,7 +146,7 @@ async function nextRound(input: {
   const previous = rounds[rounds.length - 1]
   const mode = effective.mode ?? "design"
   const threshold = validateThresholdPercent(effective.thresholdPercent)
-  const system = (seat: ExpertSeat) => systemPromptFor(seat.role, mode)
+  const system = (seat: ExpertSeat) => systemPromptFor(seat.role, mode, Boolean(effective.repoRoot))
   const result = previous
     ? await runRound(effective, n, system, (seat) =>
         laterRoundPrompt(seat, subject, previous, addressed, ledgerPrompt(ledger, mode), threshold),

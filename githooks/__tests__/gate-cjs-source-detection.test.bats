@@ -106,6 +106,7 @@ run_pre_push_with_files() {
   evidence_base="$(date -u +%s)"
   cat > .code-walkthrough-result.json << EOF
 {
+  "mode": "code-walkthrough",
   "commit": "$head_sha",
   "verdict": "APPROVED",
   "timestamp": "$(date -u -d "@$((evidence_base - 60))" +%Y-%m-%dT%H:%M:%SZ)",

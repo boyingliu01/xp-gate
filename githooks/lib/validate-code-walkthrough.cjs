@@ -608,6 +608,7 @@ function commitMatches(evidence, expectedCommit, coversHead) {
  * still rejects a hypothetical one, since neither is an ancestor of HEAD.
  */
 function validateEvidenceIdentity(evidence, expectedCommit, expectedBranch, coversHead) {
+  if (evidence.mode !== 'code-walkthrough') fail('mode must be code-walkthrough.');
   if (!commitMatches(evidence, expectedCommit, coversHead)) fail('commit does not match HEAD.');
   if (evidence.branch !== expectedBranch) fail('branch does not match the current branch.');
   if (evidence.verdict !== 'APPROVED') fail('top-level verdict must be APPROVED.');

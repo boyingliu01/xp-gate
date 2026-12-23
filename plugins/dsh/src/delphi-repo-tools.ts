@@ -95,8 +95,10 @@ const SENSITIVE_FILES = [
   /^\.netrc$/i,
   /^\.git-credentials$/i,
   /^\.htpasswd$/i,
+  /^\.?(?:secrets?|credentials?)(?:\.(?:json|ya?ml|toml|ini|conf|cfg|txt|env|properties|xml))?$/i,
+  /(?:secret|credential|api[_-]?key|private[_-]?key|access[_-]?key|token|password|passwd).*\.(?:json|ya?ml|toml|ini|conf|cfg|txt|properties|xml)$/i,
   /^id_(?:rsa|dsa|ecdsa|ed25519)(?:\.pub)?$/i,
-  /\.(?:pem|key|p12|pfx|jks|keystore)$/i,
+  /\.(?:pem|key|p12|pfx|jks|keystore|gpg|age|dump)$/i,
 ]
 
 /** Whether a repository-relative path names a secret-bearing path. */
@@ -121,11 +123,9 @@ function trackedRepoFiles(root: string): Set<string> | null {
   }
 }
 
-/** Files a tool may expose: non-sensitive and, in a git repo, tracked only. */
-function allowedRepoFiles(root: string, tracked: Set<string> | null): string[] {
-  return walkRepoFiles(root).filter(
-    (rel) => !isSensitiveRel(rel) && (tracked === null || tracked.has(rel)),
-  )
+/** Files a tool may expose: non-sensitive and tracked by git. */
+function allowedRepoFiles(root: string, tracked: Set<string>): string[] {
+  return walkRepoFiles(root).filter((rel) => !isSensitiveRel(rel) && tracked.has(rel))
 }
 
 /** Canonical repository root, so a symlinked path component cannot widen it. */
@@ -205,7 +205,10 @@ function toolReadFile(args: Record<string, unknown>, root: string): string {
     return `error: ${String(args.path)} is a sensitive path and cannot be read`
   }
   const tracked = trackedRepoFiles(root)
-  if (tracked && (!tracked.has(lexicalRel) || !tracked.has(rel))) {
+  if (tracked === null) {
+    return "error: repository tools require a git worktree (git ls-files failed)"
+  }
+  if (!tracked.has(lexicalRel) || !tracked.has(rel)) {
     return `error: ${String(args.path)} is not tracked by git`
   }
   let text: string
@@ -305,6 +308,9 @@ function toolGrep(args: Record<string, unknown>, root: string): string {
   if (error || !re) return error ?? "error: pattern is required"
   const repoRoot = canonicalRoot(root)
   const tracked = trackedRepoFiles(root)
+  if (tracked === null) {
+    return "error: repository tools require a git worktree (git ls-files failed)"
+  }
   const files = allowedRepoFiles(repoRoot, tracked).filter((rel) => matchesGlob(rel, args.glob))
   const result = grepWithTimeout(files, re, repoRoot)
   if (typeof result === "string") return result
@@ -326,6 +332,9 @@ function toolListFiles(args: Record<string, unknown>, root: string): string {
   const relDir = path.relative(repoRoot, abs).split(path.sep).join("/")
   if (isSensitiveRel(relDir)) return `error: ${String(args.dir)} is a sensitive path`
   const tracked = trackedRepoFiles(root)
+  if (tracked === null) {
+    return "error: repository tools require a git worktree (git ls-files failed)"
+  }
   const out: string[] = []
   for (const rel of allowedRepoFiles(repoRoot, tracked)) {
     if (!inListedDir(rel, relDir)) continue

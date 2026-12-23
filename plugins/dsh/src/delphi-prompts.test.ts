@@ -55,4 +55,9 @@ describe("shared delphi prompts", () => {
     expect(isReviewMode("design")).toBe(true)
     expect(isReviewMode("unknown")).toBe(false)
   })
+
+  it("omits repo-tool guidance when tools are not offered", () => {
+    expect(systemPromptFor("technical", "design", false)).not.toContain("read_file")
+    expect(systemPromptFor("technical", "design", true)).toContain("read_file")
+  })
 })

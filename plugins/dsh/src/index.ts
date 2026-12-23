@@ -216,7 +216,11 @@ async function writeWalkthroughEvidence(
   outcome: ReviewOutcome,
   reviewedPaths: readonly string[] | undefined,
   evidenceDir: string | undefined,
+  mode: ReviewMode,
 ): Promise<string> {
+  if (mode !== "code-walkthrough") {
+    return "\nEvidence: not written — Gate MW evidence requires a code-walkthrough review."
+  }
   try {
     const lastRound = outcome.rounds[outcome.rounds.length - 1]
     const seats = lastRound.verdicts.map((v) => ({
@@ -406,8 +410,9 @@ async function runDelphiReview(subject: string, request: ReviewRequest): Promise
   try {
     const { options, provider, described, cfg } = await reviewOptions(request, resolveApiKey)
     const outcome = await runReview(options, subject, addressed, signal)
+    const mode = request.mode ?? "design"
     const suffix = writeEvidence && cfg !== undefined
-      ? await writeWalkthroughEvidence(cwd, cfg, outcome, reviewedPaths, evidenceDir)
+      ? await writeWalkthroughEvidence(cwd, cfg, outcome, reviewedPaths, evidenceDir, mode)
       : ""
     return `${formatOutcome(outcome)}\n\n${formatPluginFooter(provider, described)}${suffix}`
   } catch (e) {

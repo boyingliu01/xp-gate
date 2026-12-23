@@ -55,7 +55,7 @@ teardown() {
 evidence() {
   local ratio="$1" findings_json="${2:-null}" out="$WORK/ev.json"
   {
-    printf '{"commit":"%s","branch":"fixture","timestamp":"%s","expires":"%s",' "$HEAD_SHA" "$NOW" "$LATER"
+    printf '{"mode":"code-walkthrough","commit":"%s","branch":"fixture","timestamp":"%s","expires":"%s",' "$HEAD_SHA" "$NOW" "$LATER"
     printf '"consensus_ratio":%s,"verdict":"APPROVED",' "$ratio"
     if [ "$findings_json" != "null" ]; then printf '"findings":%s,' "$findings_json"; fi
     printf '"experts":['

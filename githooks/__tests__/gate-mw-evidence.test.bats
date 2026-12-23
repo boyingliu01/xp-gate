@@ -23,6 +23,7 @@ teardown() {
 write_valid_fixture() {
   cat > "$RESULT_FILE" <<JSON
 {
+  "mode": "code-walkthrough",
   "commit": "$EXPECTED_COMMIT",
   "branch": "$EXPECTED_BRANCH",
   "verdict": "APPROVED",
