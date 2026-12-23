@@ -187,7 +187,7 @@ function gradeOneRow(
 ): RatchetVerdict {
   const key = ratchetKey(r.file, r.name, r.line, counts);
   const recorded = baseline.get(key);
-  if (recorded !== undefined) return gradeAgainstRecorded(r, recorded);
+  if (recorded !== undefined && recorded > block) return gradeAgainstRecorded(r, recorded);
   return gradeAsNew(r, warn, block);
 }
 

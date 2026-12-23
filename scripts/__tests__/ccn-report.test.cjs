@@ -411,10 +411,10 @@ describe('ccn-report (per-file trustworthy measurement)', () => {
 
     it('blocks a function that got worse than its recorded baseline', () => {
       const mod = require(reportPath);
-      const findings = mod.ratchetFindings({ functions: [row({ ccn: 9 })], unverified_rows: [] }, { 'src/a.ts::f': 8 });
+      const findings = mod.ratchetFindings({ functions: [row({ ccn: 13 })], unverified_rows: [] }, { 'src/a.ts::f': 12 });
       expect(findings).toHaveLength(1);
       expect(findings[0]).toContain('BLOCK');
-      expect(findings[0]).toContain('baseline=8');
+      expect(findings[0]).toContain('baseline=12');
     });
 
     it('passes a function at or below its baseline', () => {
@@ -423,6 +423,12 @@ describe('ccn-report (per-file trustworthy measurement)', () => {
       const below = mod.ratchetFindings({ functions: [row({ ccn: 6 })], unverified_rows: [] }, { 'src/a.ts::f': 8 });
       expect(at).toEqual([]);
       expect(below).toEqual([]);
+    });
+
+    it('does not restrict a recorded function whose CCN stays at or below the block threshold', () => {
+      const mod = require(reportPath);
+      const findings = mod.ratchetFindings({ functions: [row({ ccn: 9 })], unverified_rows: [] }, { 'src/a.ts::f': 8 });
+      expect(findings).toEqual([]);
     });
 
     it('grades an unrecorded function against the flat thresholds', () => {
@@ -444,15 +450,15 @@ describe('ccn-report (per-file trustworthy measurement)', () => {
     it('keys two same-named functions by line so they cannot shadow each other', () => {
       const mod = require(reportPath);
       const report = {
-        functions: [row({ name: 'walk', ccn: 8, line: 79 }), row({ name: 'walk', ccn: 7, line: 184 })],
+        functions: [row({ name: 'walk', ccn: 12, line: 79 }), row({ name: 'walk', ccn: 9, line: 184 })],
         unverified_rows: [],
       };
       // Only the line-79 declaration is recorded. The line-184 one must not
-      // inherit that entry and be reported as an improvement to CCN 8.
-      const findings = mod.ratchetFindings(report, { 'src/a.ts::walk@79': 8 });
+      // inherit that entry and be reported as a baseline improvement.
+      const findings = mod.ratchetFindings(report, { 'src/a.ts::walk@79': 12 });
       expect(findings).toEqual([]);
       // Conversely, a regression on EITHER row is caught.
-      const regressed = mod.ratchetFindings(report, { 'src/a.ts::walk@79': 7 });
+      const regressed = mod.ratchetFindings(report, { 'src/a.ts::walk@79': 11 });
       expect(regressed).toHaveLength(1);
       expect(regressed[0]).toContain(':79');
     });

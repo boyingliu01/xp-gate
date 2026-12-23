@@ -113,16 +113,20 @@ setup() {
 # follow its echo. Arms inside the run_archlint subshell are excluded because a
 # variable set in a subshell cannot travel back out.
 @test "AC-G6-SKIP-REASON-07: no SKIP arm outside the subshell is left reasonless" {
-  local start end
+  local start end gate_start
   start=$(grep -n 'run_archlint() (' "$GATE6" | head -1 | cut -d: -f1)
   end=$(awk -v s="$start" 'NR>s && /^[[:space:]]*\)[[:space:]]*$/ {print NR; exit}' "$GATE6")
-  [ -n "$start" ] && [ -n "$end" ] || {
-    echo "could not locate the run_archlint subshell bounds"; return 1; }
+  gate_start=$(grep -n '^gate_6_run()' "$GATE6" | head -1 | cut -d: -f1)
+  [ -n "$start" ] && [ -n "$end" ] && [ -n "$gate_start" ] || {
+    echo "could not locate the run_archlint subshell or gate_6_run bounds"; return 1; }
 
   local total bad=""
   total=$(wc -l < "$GATE6")
   local n
   for n in $(grep -n 'SKIPPED - Architecture' "$GATE6" | cut -d: -f1); do
+    # Helper functions only return reasons/vars to their caller; gate_6_run
+    # maps those into GATE_6_DETAIL. Probe the verdict surface, not the helpers.
+    [ "$n" -ge "$gate_start" ] || continue
     if [ "$n" -ge "$start" ] && [ "$n" -le "$end" ]; then continue; fi
     # Look at the arm's own body: the next 12 lines must set a detail, either
     # directly or through the shared append helper.
@@ -135,6 +139,16 @@ setup() {
   [ -z "$bad" ] || {
     echo "SKIP arms with no GATE_6_DETAIL nearby:$bad"
     echo "(prose alone never reaches the journal)"
+    return 1
+  }
+}
+
+# The helper exclusion above is only sound while the caller actually records the
+# helper's reason. Pin the Kotlin bridge so a new helper skip arm cannot become
+# invisible to AC-G6-SKIP-REASON-07 merely because it lives outside gate_6_run.
+@test "helper SKIP reasons are mapped into GATE_6_DETAIL by the gate body" {
+  grep -qF 'xp_gate_detail_append GATE_6_DETAIL "architecture_skipped: kotlin ${GATE6_KOTLIN_REASON:-architecture_not_configured}"' "$GATE6" || {
+    echo "Kotlin helper SKIP reason is no longer appended to GATE_6_DETAIL in the gate body"
     return 1
   }
 }

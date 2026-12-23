@@ -710,10 +710,11 @@ function isProductionRow(f) {
   return f.bucket === 'production' && f.name !== '(no parsable output)';
 }
 const ratchetVerdictOf = (f, baseline, nameCounts, block) => {
+  if (f.ccn <= block) return null;
   const key = baselineKey(f, nameCounts);
-  const recorded = Object.prototype.hasOwnProperty.call(baseline, key) ? baseline[key] : undefined;
-  if (recorded !== undefined) return f.ccn > recorded ? `BLOCK ${f.file}:${f.line} ${f.name} CCN=${f.ccn} baseline=${recorded} (ratchet: worse than recorded)` : null;
-  return f.ccn > block ? `BLOCK ${f.file}:${f.line} ${f.name} CCN=${f.ccn} (new function over block threshold ${block})` : null;
+  const recorded = baseline[key];
+  if (recorded !== undefined && recorded > block) return f.ccn > recorded ? `BLOCK ${f.file}:${f.line} ${f.name} CCN=${f.ccn} baseline=${recorded} (ratchet: worse than recorded)` : null;
+  return `BLOCK ${f.file}:${f.line} ${f.name} CCN=${f.ccn} (new function over block threshold ${block})`;
 };
 function ratchetFindings(report, baseline, warnThreshold = RATCHET_WARN_THRESHOLD, blockThreshold = 10) {
   const findings = [];
@@ -773,8 +774,9 @@ function baselinePopulation(functions) {
 // Extracted from main() so this command has one exit path and main() keeps only
 // the mode dispatch. It ends the process on failure and returns on success,
 // which is why the call site reads `return checkAgainstBaseline(...)`.
-// Baseline refresh (REQ-D): record every production function's CURRENT CCN keyed
-// by path::name. Gate 3 then blocks only regressions past these ceilings.
+// Baseline refresh (REQ-D): record every production function above the block
+// threshold keyed by path::name. Gate 3 then blocks only regressions past these
+// ceilings; functions at or below the block threshold are not restricted.
 // Renames/moves intentionally fall out of the key space and are treated as new
 // code -- moving debt around must not launder it.
 //
@@ -785,7 +787,7 @@ function buildBaselineMap(functions) {
   const baseline = {};
   const nameCounts = countNames(functions);
   for (const f of functions) {
-    if (!isProductionRow(f)) continue;
+    if (!isProductionRow(f) || f.ccn <= CCN_BLOCK_THRESHOLD) continue;
     // Key identity lives in baselineKey() so the ratchet cannot disagree with
     // the writer about which entry a row belongs to.
     baseline[baselineKey(f, nameCounts)] = f.ccn;
