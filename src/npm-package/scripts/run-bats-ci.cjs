@@ -107,6 +107,39 @@ const BATS_DIR = path.join(ROOT, 'githooks', '__tests__');
 /** Shard-cost weight for suites that did not finish inside the profile's 45s budget
  *  (recorded as an over-estimate: they still start an `npx` tool install). */
 const UNFINISHED_SUITE_COST_MS = 50000;
+const GATE_13_SLICE_2_MS = 16100;
+const ISSUE_649_CHANGED_FILES_SCAN_SCOPE_MS = 15300;
+const GATE_13_SLICE_3_MS = 13000;
+const ISSUE_706_KOTLIN_STATIC_ANALYSIS_MS = 12000;
+const GATE_MW_EVIDENCE_MS = 11800;
+const ISSUE_577_PREPUSH_SCORE_MAJORITY_MS = 11500;
+const ISSUE_550_STAGED_SEMANTICS_MS = 11300;
+const GATE_13_WALKTHROUGH_ROUND2_MS = 10800;
+const ISSUE_599_INSTALL_HOOK_RESOLUTION_MS = 10500;
+const GATE_13_COMPILER_STRICTNESS_MS = 9300;
+const ISSUE_569_PREPUSH_SUMMARY_COUNTS_MS = 9000;
+const GATE_3_MS = 8100;
+const GATE_REGISTRY_MS = 6700;
+const GATE_ACTIVATION_MS = 6400;
+const GATE_10_VERDICT_MS = 6000;
+const INSTALL_HOOKS_LIB_MS = 5900;
+const ISSUE_798_GATE_ORDER_MS = 5400;
+const GATE_6_LAYERS_MS = 5000;
+const ISSUE_548_VENDORED_HOOK_MODULES_SHELLCHECK_MS = 4600;
+const ISSUE_404_GATE_M_JOURNAL_MS = 4200;
+const ISSUE_580_PREPUSH_SCORE_MS = 4100;
+const ISSUE_634_PYTEST_TEST_PATH_EXCLUSION_MS = 3900;
+const ISSUE_604_MODEL_INPUT_SAFETY_MS = 3800;
+const ISSUE_668_PRE_EXISTING_ASSERTIONS_MS = 3800;
+const POWERSHELL_STAGE2_COVERAGE_MS = 3600;
+const ADAPTER_COMMON_MS = 3500;
+const CPP_GATE_MS = 3400;
+const ISSUE_523_PYTHON_COVERAGE_PARSE_MS = 3300;
+const ISSUE_564_SCORE_DENOMINATOR_MS = 3300;
+const ISSUE_570_COVERAGE_FAIL_CLOSED_MS = 3300;
+const JAVA_STAGE2_COVERAGE_MS = 3300;
+const ISSUE_399_PYTHON_TEST_SELECTION_MS = 3200;
+const ISSUE_511_GITLEAKS_MIGRATION_MS = 3000;
 
 const MEASURED_MS = {
   'gate-1-tsc-test-files.test.bats': UNFINISHED_SUITE_COST_MS,
@@ -122,39 +155,39 @@ const MEASURED_MS = {
   'multilang-subdir-gate5a.test.bats': UNFINISHED_SUITE_COST_MS,
   'tag-push-gate-mw.test.bats': UNFINISHED_SUITE_COST_MS,
   'typecheck-local-tsc.test.bats': UNFINISHED_SUITE_COST_MS,
-  'gate-13-slice-2.test.bats': 16100,
-  'issue-649-changed-files-scan-scope.test.bats': 15300,
-  'gate-13-slice-3.test.bats': 13000,
-  'issue-706-kotlin-static-analysis.test.bats': 12000,
-  'gate-mw-evidence.test.bats': 11800,
-  'issue-577-prepush-score-majority.test.bats': 11500,
-  'issue-550-staged-semantics.test.bats': 11300,
-  'gate-13-walkthrough-round2.test.bats': 10800,
-  'issue-599-install-hook-resolution.test.bats': 10500,
-  'gate-13-compiler-strictness.test.bats': 9300,
-  'issue-569-prepush-summary-counts.test.bats': 9000,
-  'gate-3.test.bats': 8100,
-  'gate-registry.test.bats': 6700,
-  'gate-activation.test.bats': 6400,
-  'gate-10-verdict.test.bats': 6000,
-  'install-hooks-lib.test.bats': 5900,
-  'issue-798-gate-order.bats': 5400,
-  'gate-6-layers.test.bats': 5000,
-  'issue-548-vendored-hook-modules-shellcheck.test.bats': 4600,
-  'issue-404-gate-m-journal.test.bats': 4200,
-  'issue-580-prepush-score.test.bats': 4100,
-  'issue-634-pytest-test-path-exclusion.test.bats': 3900,
-  'issue-604-model-input-safety.test.bats': 3800,
-  'issue-668-pre-existing-assertions.test.bats': 3800,
-  'powershell-stage2-coverage.test.bats': 3600,
-  'adapter-common.test.bats': 3500,
-  'cpp-gate.test.bats': 3400,
-  'issue-523-python-coverage-parse.test.bats': 3300,
-  'issue-564-score-denominator.test.bats': 3300,
-  'issue-570-coverage-fail-closed.test.bats': 3300,
-  'java-stage2-coverage.test.bats': 3300,
-  'issue-399-python-test-selection.test.bats': 3200,
-  'issue-511-gitleaks-migration.test.bats': 3000,
+  'gate-13-slice-2.test.bats': GATE_13_SLICE_2_MS,
+  'issue-649-changed-files-scan-scope.test.bats': ISSUE_649_CHANGED_FILES_SCAN_SCOPE_MS,
+  'gate-13-slice-3.test.bats': GATE_13_SLICE_3_MS,
+  'issue-706-kotlin-static-analysis.test.bats': ISSUE_706_KOTLIN_STATIC_ANALYSIS_MS,
+  'gate-mw-evidence.test.bats': GATE_MW_EVIDENCE_MS,
+  'issue-577-prepush-score-majority.test.bats': ISSUE_577_PREPUSH_SCORE_MAJORITY_MS,
+  'issue-550-staged-semantics.test.bats': ISSUE_550_STAGED_SEMANTICS_MS,
+  'gate-13-walkthrough-round2.test.bats': GATE_13_WALKTHROUGH_ROUND2_MS,
+  'issue-599-install-hook-resolution.test.bats': ISSUE_599_INSTALL_HOOK_RESOLUTION_MS,
+  'gate-13-compiler-strictness.test.bats': GATE_13_COMPILER_STRICTNESS_MS,
+  'issue-569-prepush-summary-counts.test.bats': ISSUE_569_PREPUSH_SUMMARY_COUNTS_MS,
+  'gate-3.test.bats': GATE_3_MS,
+  'gate-registry.test.bats': GATE_REGISTRY_MS,
+  'gate-activation.test.bats': GATE_ACTIVATION_MS,
+  'gate-10-verdict.test.bats': GATE_10_VERDICT_MS,
+  'install-hooks-lib.test.bats': INSTALL_HOOKS_LIB_MS,
+  'issue-798-gate-order.bats': ISSUE_798_GATE_ORDER_MS,
+  'gate-6-layers.test.bats': GATE_6_LAYERS_MS,
+  'issue-548-vendored-hook-modules-shellcheck.test.bats': ISSUE_548_VENDORED_HOOK_MODULES_SHELLCHECK_MS,
+  'issue-404-gate-m-journal.test.bats': ISSUE_404_GATE_M_JOURNAL_MS,
+  'issue-580-prepush-score.test.bats': ISSUE_580_PREPUSH_SCORE_MS,
+  'issue-634-pytest-test-path-exclusion.test.bats': ISSUE_634_PYTEST_TEST_PATH_EXCLUSION_MS,
+  'issue-604-model-input-safety.test.bats': ISSUE_604_MODEL_INPUT_SAFETY_MS,
+  'issue-668-pre-existing-assertions.test.bats': ISSUE_668_PRE_EXISTING_ASSERTIONS_MS,
+  'powershell-stage2-coverage.test.bats': POWERSHELL_STAGE2_COVERAGE_MS,
+  'adapter-common.test.bats': ADAPTER_COMMON_MS,
+  'cpp-gate.test.bats': CPP_GATE_MS,
+  'issue-523-python-coverage-parse.test.bats': ISSUE_523_PYTHON_COVERAGE_PARSE_MS,
+  'issue-564-score-denominator.test.bats': ISSUE_564_SCORE_DENOMINATOR_MS,
+  'issue-570-coverage-fail-closed.test.bats': ISSUE_570_COVERAGE_FAIL_CLOSED_MS,
+  'java-stage2-coverage.test.bats': JAVA_STAGE2_COVERAGE_MS,
+  'issue-399-python-test-selection.test.bats': ISSUE_399_PYTHON_TEST_SELECTION_MS,
+  'issue-511-gitleaks-migration.test.bats': ISSUE_511_GITLEAKS_MIGRATION_MS,
 };
 
 /**
