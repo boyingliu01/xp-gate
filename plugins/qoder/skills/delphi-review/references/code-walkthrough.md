@@ -357,6 +357,7 @@ IF 任何检查失败:
 
 ```json
 {
+  "mode": "code-walkthrough",
   "commit": "abc123def456",
   "branch": "feature/xp-rewrite",
   "timestamp": "2026-04-14T10:30:00Z",
@@ -381,6 +382,7 @@ IF 任何检查失败:
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
+| `mode` | string | 必须为 `code-walkthrough`；Gate MW 拒绝 design/requirements 模式下生成的证据 |
 | `commit` | string | 当前 HEAD commit hash (git rev-parse HEAD) |
 | `branch` | string | 当前分支名 |
 | `timestamp` | string | 评审完成时间 (ISO 8601 UTC) |

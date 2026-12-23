@@ -23,6 +23,24 @@ const seats: ExpertSeat[] = [
 const APPROVED = "### VERDICT\nAPPROVED\n### CONFIDENCE\n8"
 
 /** A disposable repository with one readable file. */
+function gitCommit(root: string, message: string): void {
+  execFileSync(
+    "git",
+    [
+      "-c",
+      "core.hooksPath=/dev/null",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "-c",
+      "user.name=Fixture",
+      "commit",
+      "-qm",
+      message,
+    ],
+    { cwd: root },
+  )
+}
+
 function makeRepo(): string {
   const root = mkdtempSync(join(tmpdir(), "ds-delphi-tools-"))
   mkdirSync(join(root, "src"), { recursive: true })
@@ -30,6 +48,7 @@ function makeRepo(): string {
   writeFileSync(join(root, "src", "other.ts"), "export const auth = 'bearer'\n", "utf8")
   execFileSync("git", ["init", "-q"], { cwd: root })
   execFileSync("git", ["add", "src/note.txt", "src/other.ts"], { cwd: root })
+  gitCommit(root, "fixture")
   return root
 }
 
@@ -66,6 +85,7 @@ describe("delphi repo tools", () => {
     expect(runRepoTool({ function: { name: "grep", arguments: "{" } }, root)).toContain("could not parse")
     writeFileSync(join(root, "..hidden.txt"), "dot-dot name\n", "utf8")
     execFileSync("git", ["add", "..hidden.txt"], { cwd: root })
+    gitCommit(root, "add hidden")
     expect(runRepoTool(toolCall("read_file", { path: "..hidden.txt" }), root)).toContain("dot-dot name")
   })
 
@@ -93,6 +113,7 @@ describe("delphi repo tools", () => {
     writeFileSync(join(root, "src", "credentials.yaml"), "password: secret\n", "utf8")
     writeFileSync(join(root, "src", "untracked.txt"), "untracked-secret\n", "utf8")
     execFileSync("git", ["add", "src/.env", "src/secrets.json", "src/credentials.yaml"], { cwd: root })
+    gitCommit(root, "add sensitive")
     expect(runRepoTool(toolCall("read_file", { path: "src/.env" }), root)).toContain("sensitive path")
     expect(runRepoTool(toolCall("read_file", { path: "src/secrets.json" }), root)).toContain("sensitive path")
     expect(runRepoTool(toolCall("read_file", { path: "src/credentials.yaml" }), root)).toContain("sensitive path")
@@ -110,6 +131,7 @@ describe("delphi repo tools", () => {
     tempDirs.push(root)
     writeFileSync(join(root, "src", "redos.txt"), `${"a".repeat(80)}!\n`, "utf8")
     execFileSync("git", ["add", "src/redos.txt"], { cwd: root })
+    gitCommit(root, "add redos")
     const started = Date.now()
     const result = runRepoTool(toolCall("grep", { pattern: "^(a+)+$" }), root)
     expect(Date.now() - started).toBeLessThan(5000)

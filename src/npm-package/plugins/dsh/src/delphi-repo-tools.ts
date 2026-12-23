@@ -112,7 +112,7 @@ function isSensitiveRel(rel: string): boolean {
 /** Git-tracked files, or null when `root` is not a readable git repository. */
 function trackedRepoFiles(root: string): Set<string> | null {
   try {
-    const out = execFileSync("git", ["-C", root, "ls-files", "-z"], {
+    const out = execFileSync("git", ["-C", root, "ls-tree", "-r", "--name-only", "-z", "HEAD"], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
       maxBuffer: GIT_MAX_BUFFER,
@@ -206,7 +206,7 @@ function toolReadFile(args: Record<string, unknown>, root: string): string {
   }
   const tracked = trackedRepoFiles(root)
   if (tracked === null) {
-    return "error: repository tools require a git worktree (git ls-files failed)"
+    return "error: repository tools require a git worktree with a readable HEAD"
   }
   if (!tracked.has(lexicalRel) || !tracked.has(rel)) {
     return `error: ${String(args.path)} is not tracked by git`
@@ -309,7 +309,7 @@ function toolGrep(args: Record<string, unknown>, root: string): string {
   const repoRoot = canonicalRoot(root)
   const tracked = trackedRepoFiles(root)
   if (tracked === null) {
-    return "error: repository tools require a git worktree (git ls-files failed)"
+    return "error: repository tools require a git worktree with a readable HEAD"
   }
   const files = allowedRepoFiles(repoRoot, tracked).filter((rel) => matchesGlob(rel, args.glob))
   const result = grepWithTimeout(files, re, repoRoot)
@@ -333,7 +333,7 @@ function toolListFiles(args: Record<string, unknown>, root: string): string {
   if (isSensitiveRel(relDir)) return `error: ${String(args.dir)} is a sensitive path`
   const tracked = trackedRepoFiles(root)
   if (tracked === null) {
-    return "error: repository tools require a git worktree (git ls-files failed)"
+    return "error: repository tools require a git worktree with a readable HEAD"
   }
   const out: string[] = []
   for (const rel of allowedRepoFiles(repoRoot, tracked)) {
