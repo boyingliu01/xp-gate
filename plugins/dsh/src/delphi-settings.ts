@@ -19,7 +19,7 @@
  */
 
 import type { ExpertSeat } from "./delphi.js"
-import { validateSeats } from "./delphi.js"
+import { validateSeats, validateThresholdPercent } from "./delphi.js"
 import { DEFAULT_MAX_ROUNDS, DEFAULT_THRESHOLD_PERCENT } from "./delphi-defaults.js"
 import { DelphiSetupError } from "./delphi-config.js"
 
@@ -98,10 +98,15 @@ export function seatsFromSettings(layer: DelphiSettingsLayer | undefined): Setti
   // The invariants are the reason this module exists; they run before the
   // transport is even built.
   validateSeats(seats)
-  const thresholdPercent = configured.thresholdPercent ?? DEFAULT_THRESHOLD_PERCENT
-  if (!Number.isFinite(thresholdPercent) || thresholdPercent < 90 || thresholdPercent > 100) {
+  let thresholdPercent: number
+  try {
+    thresholdPercent = validateThresholdPercent(
+      configured.thresholdPercent ?? DEFAULT_THRESHOLD_PERCENT,
+    )
+  } catch (error) {
     throw new DelphiSetupError(
       `Delphi settings thresholdPercent must be between 90 and 100; got ${String(configured.thresholdPercent)}.`,
+      { cause: error },
     )
   }
 

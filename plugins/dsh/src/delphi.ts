@@ -22,6 +22,8 @@ import { EXPERT_ROLES, isReviewMode } from "./delphi-prompts.js"
 import type { ReviewMode } from "./delphi-prompts.js"
 import { MAX_TOOL_ROUNDS, REPO_TOOLS, runRepoTool } from "./delphi-repo-tools.js"
 import type { RepoToolCall } from "./delphi-repo-tools.js"
+import { DelphiConfigError } from "./delphi-config-error.js"
+export { DelphiConfigError } from "./delphi-config-error.js"
 
 /** One expert seat. `model` is the id sent to the provider. */
 export interface ExpertSeat {
@@ -104,8 +106,6 @@ const DEFAULT_TIMEOUT_MS = 180_000;
  */
 const REVIEW_TEMPERATURE = 0.2;
 
-/** Raised when the configured seats cannot satisfy the Delphi invariants. */
-export class DelphiConfigError extends Error {}
 
 const MAX_THRESHOLD_PERCENT = 100
 

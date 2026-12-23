@@ -250,6 +250,42 @@ describe.skipIf(process.platform !== "linux")("delphi repo tools", () => {
     expect(readEscaped).toContain("[REDACTED]")
   })
 
+  it("redacts compound cloud credential names, short values and auth schemes", () => {
+    const root = makeRepo()
+    tempDirs.push(root)
+    const awsKeyId = ["AKIA", "IOSFODNN7", "EXAMPLE"].join("")
+    const awsSecret = ["awsSecret", "Value123456"].join("")
+    const shortPass = ["abc", "12"].join("")
+    const basic = ["dXNlcj", "pwYXNz"].join("")
+    writeFileSync(
+      join(root, "src", "cloud.txt"),
+      `AWS_SECRET_ACCESS_KEY=${awsSecret}\nAWS_ACCESS_KEY_ID=${awsKeyId}\npassword=${shortPass}\nauthorization: Basic ${basic}\n`,
+      "utf8",
+    )
+    execFileSync("git", ["add", "src/cloud.txt"], { cwd: root })
+    gitCommit(root, "add cloud creds")
+    const text = runRepoTool(toolCall("read_file", { path: "src/cloud.txt" }), root)
+    expect(text).not.toContain(awsSecret)
+    expect(text).not.toContain(awsKeyId)
+    expect(text).not.toContain(shortPass)
+    expect(text).not.toContain(basic)
+    expect(text).toContain("[REDACTED]")
+    expect(text).toContain("[REDACTED AUTH]")
+  })
+
+  it("rejects tracked paths replaced by non-regular files", () => {
+    const root = makeRepo()
+    tempDirs.push(root)
+    const rel = "src/fifo.txt"
+    writeFileSync(join(root, rel), "placeholder\n", "utf8")
+    execFileSync("git", ["add", rel], { cwd: root })
+    gitCommit(root, "add fifo placeholder")
+    rmSync(join(root, rel))
+    execFileSync("mkfifo", [join(root, rel)])
+    const result = runRepoTool(toolCall("read_file", { path: rel }), root)
+    expect(result).toContain("not a regular file")
+  })
+
   it("reports grep byte-budget exhaustion instead of a false no-match", () => {
     const root = makeRepo()
     tempDirs.push(root)

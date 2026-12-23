@@ -105,13 +105,14 @@ const SENSITIVE_FILES = [
 ]
 const PRIVATE_KEY_BLOCK_SOURCE =
   "-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"
-const SECRET_KEY_PREFIX = String.raw`(?:"|')?(?:api[_-]?key|client[_-]?secret|secret[_-]?key|access[_-]?key|private[_-]?key|password|passwd|auth[_-]?token|authorization)(?:"|')?\s*[:=]\s*`
+const SECRET_KEY_PREFIX = String.raw`(?:"|')?(?:api[_-]?key|secret[_-]?access[_-]?key|access[_-]?key[_-]?id|client[_-]?secret|secret[_-]?key|access[_-]?key|private[_-]?key|password|passwd|auth[_-]?token|authorization|webhook[_-]?secret|session[_-]?secret|signing[_-]?secret)(?:"|')?\s*[:=]\s*`
 const SECRET_TYPE_VALUE = String.raw`(?:string|number|boolean|object|unknown|any|null|undefined|void|never|symbol|bigint|true|false)\b`
 /** Secret-shaped values are redacted from every tool response, whatever the filename. */
 const SECRET_REDACTIONS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/(?:"|')?authorization(?:"|')?\s*[:=]\s*(?:Basic|Digest)\s+[A-Za-z0-9+/=._~-]{4,}/gi, "[REDACTED AUTH]"],
   [/\bBearer\s+[A-Za-z0-9._~+/-]{8,}=*/gi, "Bearer [REDACTED]"],
   [
-    /\b(?:AKIA[0-9A-Z]{16}|sk[-_][A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|xox[baprs]-[A-Za-z0-9-]{10,})\b/g,
+    /\b(?:AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|sk[-_][A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|xox[baprs]-[A-Za-z0-9-]{10,})\b/g,
     "[REDACTED]",
   ],
   [
@@ -127,7 +128,7 @@ const SECRET_REDACTIONS: ReadonlyArray<readonly [RegExp, string]> = [
     "$1'[REDACTED]'",
   ],
   [
-    new RegExp(String.raw`(${SECRET_KEY_PREFIX})(?!${SECRET_TYPE_VALUE})([^"'\s,;}\]]{6,})`, "gi"),
+    new RegExp(String.raw`(${SECRET_KEY_PREFIX})(?!${SECRET_TYPE_VALUE})([^"'\s,;}\]]+)`, "gi"),
     "$1[REDACTED]",
   ],
 ]
@@ -230,13 +231,15 @@ function readConfined(root: string, abs: string, maxBytes = READ_MAX_BYTES): str
     throw new Error("repository tools require Linux /proc/self/fd descriptor verification")
   }
   const noFollow = fs.constants.O_NOFOLLOW || 0
-  const fd = fs.openSync(abs, fs.constants.O_RDONLY | noFollow)
+  const fd = fs.openSync(abs, fs.constants.O_RDONLY | noFollow | (fs.constants.O_NONBLOCK || 0))
   try {
     const opened = fs.realpathSync(`${PROC_FD_DIR}/${fd}`)
     if (!isInside(canonicalRoot(root), opened)) {
       throw new Error("path escapes the repository")
     }
-    if (fs.fstatSync(fd).size > maxBytes) {
+    const stat = fs.fstatSync(fd)
+    if (!stat.isFile()) throw new Error("not a regular file")
+    if (stat.size > maxBytes) {
       throw new Error("file too large")
     }
     const chunk = Buffer.alloc(READ_CHUNK_BYTES)
@@ -283,7 +286,7 @@ function toolReadFile(args: Record<string, unknown>, root: string): string {
   if (tracked === null) {
     return "error: repository tools require a git worktree with a readable HEAD"
   }
-  if (!tracked.has(lexicalRel) || !tracked.has(rel)) {
+  if (!tracked.has(rel)) {
     return `error: ${String(args.path)} is not tracked by git`
   }
   let text: string
