@@ -1,0 +1,13 @@
+{
+  "hook": "pre-commit",
+  "mode": "incremental",
+  "gate": "8",
+  "defect": "a gitleaks invocation that fails (nonzero exit) is treated as a clean scan, so secret scanning silently passes when the scanner could not run",
+  "issue": "#499",
+  "mustBlock": true,
+  "regressionCommit": "cd88b17a",
+  "regressionNote": "fix(gate-8): missing or failing gitleaks is fail-closed (#499)",
+  "env": {
+    "PATH": "$FIXTURE_DIR/bin:/usr/bin:/bin"
+  }
+}
