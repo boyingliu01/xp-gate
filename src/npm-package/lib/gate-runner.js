@@ -4,7 +4,7 @@
 const { execSync, execFileSync, spawnSync } = require('node:child_process');
 const { enumerateTracked } = require('./enumerate-tracked.cjs');
 const { contextualError } = require('./io-error');
-const { gateSpawnStdio } = require('./gate-stdio.js');
+const { gateSpawnStdio, gateReplayStdout } = require('./gate-stdio.js');
 const { buildGateAliasMap, GATE_MANIFEST } = require('./gate-manifest.js');
 
 /**
@@ -1309,7 +1309,7 @@ function executeJscpdAttempts(spawn, attempts, targetPath) {
         encoding: 'utf8',
         maxBuffer: JSCPD_MAX_OUTPUT_BYTES,
       });
-      if (result.stdout) process.stdout.write(result.stdout);
+      if (result.stdout) gateReplayStdout(result.stdout);
       if (result.stderr) process.stderr.write(result.stderr);
       if (result.error) throw result.error;
       const outcome = classifyJscpdRun(result.status, `${result.stdout || ''}\n${result.stderr || ''}`);

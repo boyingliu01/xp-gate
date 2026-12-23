@@ -16,6 +16,7 @@
  * @covers AC-GATE-RUNNER-JSCPD-RUN-01
  * @covers AC-GATE-RUNNER-JSCPD-RUN-02
  */
+
 'use strict';
 
 const { runJscpd } = require('../gate-runner.js');
@@ -33,6 +34,32 @@ function captureWrites(run) {
 }
 
 describe('runJscpd', () => {
+  it('replays jscpd output to stderr in check --all --json mode (pure JSON stdout)', () => {
+    const out = [];
+    const err = [];
+    const ow = process.stdout.write;
+    const ew = process.stderr.write;
+    const prev = process.env.XP_GATE_JSON_OUT;
+    process.stdout.write = (s) => { out.push(String(s)); return true; };
+    process.stderr.write = (s) => { err.push(String(s)); return true; };
+    process.env.XP_GATE_JSON_OUT = '1';
+    try {
+      const result = runJscpd(['.run'], undefined, {
+        findEntry: () => '/pkg/jscpd/bin/jscpd',
+        spawn: () => ({ status: 0, stdout: 'No duplicates found.\n', stderr: '' }),
+      });
+      expect(result).toBe('clean');
+    } finally {
+      process.stdout.write = ow;
+      process.stderr.write = ew;
+      if (prev === undefined) delete process.env.XP_GATE_JSON_OUT;
+      else process.env.XP_GATE_JSON_OUT = prev;
+    }
+    expect(out.join('')).toBe('');
+    expect(err.join('')).toContain('No duplicates found.');
+  });
+
+
   it('uses the resolved entry through node when one is found', () => {
     const calls = [];
     const { result } = captureWrites(() => runJscpd(['.run'], undefined, {

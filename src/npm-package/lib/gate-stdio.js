@@ -15,4 +15,15 @@ function gateSpawnStdio() {
     : 'inherit';
 }
 
-module.exports = { gateSpawnStdio };
+/**
+ * Write a gate's captured child stdout without contaminating a JSON document.
+ * In JSON mode the text goes to stderr (kept visible, never mixed into stdout).
+ * @param {string|undefined} text
+ */
+function gateReplayStdout(text) {
+  if (!text) return;
+  if (process.env.XP_GATE_JSON_OUT === '1') process.stderr.write(text);
+  else process.stdout.write(text);
+}
+
+module.exports = { gateSpawnStdio, gateReplayStdout };
