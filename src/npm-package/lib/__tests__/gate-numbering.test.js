@@ -84,6 +84,17 @@ describe('gate numbering matches the hook (#677)', () => {
     expect(parseCheckArgs(['G-CCN', '.'])).toMatchObject({ gateNumber: '3', pathArg: '.' });
   });
 
+  it('AC-GATEMANIFEST-02: registry hook flags are derived from the manifest rows', () => {
+    const { GATE_MANIFEST } = require('../gate-manifest.js');
+    const rows = new Map(GATE_MANIFEST.legacy.registryRows.map((row) => [String(row.number), row]));
+    for (const [id, info] of Object.entries(GATE_REGISTRY)) {
+      const row = rows.get(String(id));
+      expect(row, `registry row for ${id}`).toBeDefined();
+      expect(info.prePushOnly, id).toBe(row.hook === 'pre-push');
+      expect(info.preCommitOnly, id).toBe(row.hook === 'pre-commit' && typeof info.run !== 'function');
+    }
+  });
+
   it('AC-686-03: gates 12 and 13 are registered instead of "Unknown gate(s)"', () => {
     // Both block commits in the hook. Answering "Unknown gate" for a gate that just
     // blocked the user is the same category of wrong as running the wrong one.

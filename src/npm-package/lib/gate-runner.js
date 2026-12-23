@@ -5,7 +5,7 @@ const { execSync, execFileSync, spawnSync } = require('node:child_process');
 const { enumerateTracked } = require('./enumerate-tracked.cjs');
 const { contextualError } = require('./io-error');
 const { gateSpawnStdio } = require('./gate-stdio.js');
-const { buildGateAliasMap } = require('./gate-manifest.js');
+const { buildGateAliasMap, GATE_MANIFEST } = require('./gate-manifest.js');
 
 /**
  * jscpd can emit a large report: the previous inline limit was 64 MB, and it was
@@ -935,6 +935,19 @@ const GATE_REGISTRY = {
     prePushOnly: true,
   },
 };
+
+// Hook membership flags are derived from the Single Manifest row's `hook`
+// column and whether a direct handler exists; the literal flags above are
+// documentation and are normalized here so the manifest stays authoritative.
+const ROW_BY_NUMBER = new Map(
+  GATE_MANIFEST.legacy.registryRows.map((row) => [String(row.number), row]),
+);
+for (const [id, info] of Object.entries(GATE_REGISTRY)) {
+  const row = ROW_BY_NUMBER.get(String(id));
+  if (!row) continue;
+  info.prePushOnly = row.hook === 'pre-push';
+  info.preCommitOnly = row.hook === 'pre-commit' && typeof info.run !== 'function';
+}
 
 // Reverse-lookup: alias → gate ID (built once at module load)
 const ALIAS_MAP = {};
