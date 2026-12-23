@@ -187,8 +187,8 @@ XP-Gate 历史上三次把没生效的东西当成生效了——#561（覆盖�
 | MW | Code Walkthrough | **L2** | 校验 `.code-walkthrough-result.json` 与 HEAD 是否一致 |
 | S | Sprint Flow Enforcement | **L2** | sprint-gate.sh |
 
-> 推 main/master 时 **ML / UI / MW 三门按设计跳过**（PR 已预审）。「跳过」不是「通过」：
-> `xp-gate gate-coverage` 把这三门显示为 SKIP 并附原因，绝不会计为绿。
+> 重构后 **不再按分支名跳过任何门禁**：main/master 的 push 同样执行 ML / UI / MW 等门禁。
+> 未执行的检查仍以 SKIP 并附原因显示，绝不会计为绿。
 
 ### Clean Code 规则 (9 条)
 
