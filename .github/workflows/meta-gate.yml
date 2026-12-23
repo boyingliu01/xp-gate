@@ -17,6 +17,21 @@ name: Meta-Gate Recall
 on:
   schedule:
     - cron: '17 3 * * *'   # 03:17 UTC daily
+  # Path-filtered PR run (design S5): when a change touches the gate engine,
+  # hooks, manifest or the corpus itself, the defect corpus runs before merge.
+  # Application-only changes skip it (nightly still runs every day).
+  pull_request:
+    paths:
+      - 'src/npm-package/lib/check*.js'
+      - 'src/npm-package/lib/gate-*.js'
+      - 'src/npm-package/lib/gate-manifest.json'
+      - 'githooks/pre-commit'
+      - 'githooks/pre-push'
+      - 'githooks/gate-entries/**'
+      - 'githooks/gate-registry.sh'
+      - 'githooks/lib/file-classifier.sh'
+      - 'tests/meta-gate/**'
+      - 'scripts/generate-gate-registry.cjs'
   # No workflow_dispatch inputs: CKV_GHA_7 forbids them, because a user-supplied
   # parameter that reaches the build makes the output of a manual run
   # unreproducible. The `--only` filter therefore stays a LOCAL tool; to re-check

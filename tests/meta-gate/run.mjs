@@ -156,6 +156,8 @@ function loadCases() {
       return {
         name,
         dir,
+        hook: parsed.hook === 'pre-push' ? 'pre-push' : 'pre-commit',
+        mode: parsed.mode === 'full' ? 'full' : 'incremental',
         gate: String(parsed.gate),
         defect: parsed.defect,
         issue: parsed.issue ?? '',
@@ -187,7 +189,7 @@ function loadCases() {
  * @param {Record<string,string>} [extraEnv] case-declared environment
  * @returns {{status:string, detail:string, raw:string}|null}
  */
-function runGate(fixtureDir, gate, extraEnv = {}) {
+function runGate(fixtureDir, gate, extraEnv = {}, hookName = 'pre-commit') {
   // Run the REAL hook, not `xp-gate check`: the CLI and the hook are different
   // execution surfaces (that divergence is #715/#778), and the surface that
   // decides whether a commit lands is the hook. Measured 2026-11-29:
@@ -197,25 +199,31 @@ function runGate(fixtureDir, gate, extraEnv = {}) {
   // CLI would have certified the wrong surface.
   let result;
   try {
-    const hook = join(REPO_ROOT, 'githooks', 'pre-commit');
+    const hook = join(REPO_ROOT, 'githooks', hookName);
     if (!existsSync(hook)) throw new Error(`meta-gate: the hook is missing at ${hook}`);
-    result = spawnSync('bash', [hook], {
-      cwd: fixtureDir,
-      encoding: 'utf8',
-      timeout: 300_000,
-      env: {
-        ...process.env,
-        // Only the gate under test is selected for every fixture, so one gate's
-        // unrelated failure cannot decide another fixture's outcome.
-        XP_GATE_ONLY_GATE: gate,
-        // Never let a gate reach the network for a tool it is checking for.
-        XP_GATE_NPX_PROBE: '0',
-        // Last, so a case can shadow a tool (PATH) for its own gate run. Some
-        // defect classes ARE "the tool could not do the job" (#838), and those
-        // cannot be planted without controlling what the gate finds on PATH.
-        ...extraEnv,
-      },
-    });
+    const env = {
+      ...process.env,
+      // Never let a gate reach the network for a tool it is checking for.
+      XP_GATE_NPX_PROBE: '0',
+      // Last, so a case can shadow a tool (PATH) for its own gate run. Some
+      // defect classes ARE "the tool could not do the job" (#838), and those
+      // cannot be planted without controlling what the gate finds on PATH.
+      ...extraEnv,
+    };
+    const spawnOpts = { cwd: fixtureDir, encoding: 'utf8', timeout: 300_000, env };
+    if (hookName === 'pre-push') {
+      // Pre-push selects one gate through XP_GATE_PREPUSH_GATE and reads the
+      // pushed refs from stdin (an empty stdin stands gates down as a false clean).
+      env.XP_GATE_PREPUSH_GATE = gate;
+      const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: fixtureDir, encoding: 'utf8' }).trim();
+      const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: fixtureDir, encoding: 'utf8' }).trim() || 'main';
+      spawnOpts.input = `refs/heads/${branch} ${head} refs/heads/${branch} ${'0'.repeat(40)}\n`;
+    } else {
+      // Only the gate under test is selected for every fixture, so one gate's
+      // unrelated failure cannot decide another fixture's outcome.
+      env.XP_GATE_ONLY_GATE = gate;
+    }
+    result = spawnSync('bash', [hook], spawnOpts);
     if (result.error) {
       // A hook that could not be executed at all is not a verdict. Surfacing it as
       // a thrown error keeps the fixture from being counted as "caught" by
@@ -435,6 +443,12 @@ function verifyFixtures(ctx) {
       problems.push(`${name}: case.json is unreadable (${err.message})`);
       continue;
     }
+    if (c.hook !== 'pre-commit' && c.hook !== 'pre-push') {
+      problems.push(`${name}: hook must be pre-commit or pre-push (got ${JSON.stringify(c.hook)})`);
+    }
+    if (c.mode !== 'incremental' && c.mode !== 'full') {
+      problems.push(`${name}: mode must be incremental or full (got ${JSON.stringify(c.mode)})`);
+    }
     const sha = c.regressionCommit;
     if (typeof sha !== 'string' || !/^[0-9a-f]{7,40}$/.test(sha)) {
       problems.push(`${name}: no regressionCommit -- nobody has shown this fixture can fail`);
@@ -504,10 +518,10 @@ function runCase(c) {
       caught: false, why: 'the fixture could not be materialised, so nothing was verified',
     };
   }
-  const row = runGate(fixtureDir, c.gate, resolveCaseEnv(c, fixtureDir));
+  const row = runGate(fixtureDir, c.gate, resolveCaseEnv(c, fixtureDir), c.hook);
   const { caught, why } = judge(row, c.mustBlock);
   return {
-    name: c.name, gate: c.gate, defect: c.defect, issue: c.issue,
+    name: c.name, hook: c.hook, mode: c.mode, gate: c.gate, defect: c.defect, issue: c.issue,
     status: row?.status ?? '(none)', detail: row?.detail ?? '', caught, why,
   };
 }

@@ -1,4 +1,6 @@
 {
+  "hook": "pre-commit",
+  "mode": "incremental",
   "gate": "5",
   "defect": "a subset test run reports PASS for a coverage floor it never compared against (line prints 'global floor not checked', verdict says passed)",
   "issue": "#903",

@@ -10492,6 +10492,15 @@ specification:
             重复绑定、未知或未实现的 consumes、legacy registry 重名/重号或未知 gate、
             未知 report-key row、未知 config gate 映射、未知字段/版本均抛 GateManifestError。
           test_type: unit
+        - id: AC-GATEMANIFEST-04
+          criteria: >
+            meta-gate 完整性守卫：默认 config gate key/场景检查全部来自 manifest，
+            gate-registry.sh 生成物未漂移；pre-commit/pre-push 无 main/master 跳过且共享
+            XP_GATE_SCENARIO_HOOK/XP_GATE_CLI 场景入口；check --all 目录与排除逻辑由
+            manifest 派生；每个 meta-gate case 声明 hook(commit/push)、gate、mode
+            (incremental/full)、mustBlock 与 regressionCommit；orchestrator 对缺失
+            runner 结果产生 error 而非 PASS。
+          test_type: unit
 
     - id: REQ-GATE-STATUS-VOCABULARY
       description: >
