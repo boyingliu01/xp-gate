@@ -22,6 +22,7 @@
 import {
   existsSync,
   lstatSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -192,8 +193,10 @@ const DOCUMENT_EXTENSIONS: ReadonlySet<string> = new Set([
   ".rst",
   ".adoc",
 ])
-/** State roots whose failed revocation must remain closed in this process. */
+/** Canonical state dirs whose failed revocation must remain closed in this process. */
 const revokedRoots = new Set<string>()
+/** Persistent marker written when a sprint's verdict cannot be revoked. */
+const REVOKED_MARKER = "delphi-review-revoked"
 
 /**
  * #994: the session id that owns a sprint, or undefined.
@@ -399,10 +402,10 @@ function isSafeVerdictEntry(verdictFile: string, allowMissing: boolean): boolean
   }
 }
 
-/** Whether any entry (including a dangling symlink) exists at the verdict path. */
-function verdictEntryExists(verdictFile: string): boolean {
+/** Whether any entry (including a dangling symlink) exists at a path. */
+function pathEntryExists(path: string): boolean {
   try {
-    lstatSync(verdictFile)
+    lstatSync(path)
     return true
   } catch {
     return false
@@ -437,6 +440,62 @@ function atomicWriteVerdict(stateDir: string, verdictFile: string, record: objec
   } finally {
     if (tmpDir !== undefined) removeTree(tmpDir)
   }
+}
+
+/** Marker locations: private state dir first, then the worktree's .xp-gate dir. */
+function revocationMarkerPaths(stateDir: string): string[] {
+  return [
+    join(stateDir, REVOKED_MARKER),
+    join(dirname(stateDir), ".xp-gate", REVOKED_MARKER),
+  ]
+}
+
+/** Create a marker without following an existing entry; an existing entry counts. */
+function createRevocationMarker(marker: string): boolean {
+  if (pathEntryExists(marker)) return true
+  try {
+    writeFileSync(marker, `${new Date().toISOString()}\n`, { encoding: "utf8", flag: "wx" })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Persist a revocation failure so a later process also refuses the stale verdict. */
+function markRevocation(stateDir: string): boolean {
+  const [inState, inWorktree] = revocationMarkerPaths(stateDir)
+  if (createRevocationMarker(inState)) return true
+  const xpDir = dirname(inWorktree)
+  try {
+    const stats = lstatSync(xpDir)
+    if (!stats.isDirectory() || stats.isSymbolicLink()) return false
+  } catch {
+    try {
+      mkdirSync(xpDir)
+    } catch {
+      return false
+    }
+  }
+  return createRevocationMarker(inWorktree)
+}
+
+/** Any persistent or in-process revocation marker blocks the guard. */
+function revocationBlocked(stateDir: string): boolean {
+  return revokedRoots.has(stateDir) || revocationMarkerPaths(stateDir).some(pathEntryExists)
+}
+
+/** Remove persistent markers after a fresh consensus approval; fail closed on error. */
+function clearRevocationMarkers(stateDir: string): boolean {
+  let cleared = true
+  for (const marker of revocationMarkerPaths(stateDir)) {
+    if (!pathEntryExists(marker)) continue
+    try {
+      unlinkSync(marker)
+    } catch {
+      cleared = false
+    }
+  }
+  return cleared
 }
 
 /** The file extensions the principles engine actually covers. */
@@ -548,20 +607,21 @@ interface SprintVerdictOutcome {
  * immutable). A failed revocation keeps the root fail-closed in this process and
  * is reported separately from a failed verdict write.
  */
-function revokeSprintVerdict(root: string, stateDir: string, verdictFile: string): boolean {
+function revokeSprintVerdict(stateDir: string, verdictFile: string): boolean {
   if (!isSafeVerdictEntry(verdictFile, true)) {
     try {
       unlinkSync(verdictFile)
-      revokedRoots.delete(root)
+      revokedRoots.delete(stateDir)
       return true
     } catch {
-      revokedRoots.add(root)
+      revokedRoots.add(stateDir)
+      markRevocation(stateDir)
       return false
     }
   }
   try {
     unlinkSync(verdictFile)
-    revokedRoots.delete(root)
+    revokedRoots.delete(stateDir)
     return true
   } catch {
     const revoked = {
@@ -571,10 +631,11 @@ function revokeSprintVerdict(root: string, stateDir: string, verdictFile: string
       consensus_ratio: 0,
     }
     if (atomicWriteVerdict(stateDir, verdictFile, revoked)) {
-      revokedRoots.delete(root)
+      revokedRoots.delete(stateDir)
       return true
     }
-    revokedRoots.add(root)
+    revokedRoots.add(stateDir)
+    markRevocation(stateDir)
     return false
   }
 }
@@ -585,19 +646,19 @@ export function recordSprintVerdict(
 ): "written" | "skipped" | "write-failed" | "invalidated" | "revoke-failed" {
   const root = resolveWorktreeRoot(cwd)
   const rawStateDir = join(root, SPRINT_STATE_DIR)
-  if (!existsSync(rawStateDir)) return "skipped"
+  if (!pathEntryExists(rawStateDir)) return "skipped"
   const stateDir = safeStateDir(root)
   if (stateDir === undefined) {
-    revokedRoots.add(root)
     return outcome.consensus ? "write-failed" : "revoke-failed"
   }
   const verdictFile = join(stateDir, VERDICT_FILE)
   if (!outcome.consensus) {
-    if (!verdictEntryExists(verdictFile)) return "skipped"
-    return revokeSprintVerdict(root, stateDir, verdictFile) ? "invalidated" : "revoke-failed"
+    if (!pathEntryExists(verdictFile)) return "skipped"
+    return revokeSprintVerdict(stateDir, verdictFile) ? "invalidated" : "revoke-failed"
   }
   if (!isSafeVerdictEntry(verdictFile, true)) {
-    revokedRoots.add(root)
+    revokedRoots.add(stateDir)
+    markRevocation(stateDir)
     return "write-failed"
   }
   const record = {
@@ -608,10 +669,16 @@ export function recordSprintVerdict(
     rounds: outcome.totalRounds,
   }
   if (!atomicWriteVerdict(stateDir, verdictFile, record)) {
-    revokedRoots.add(root)
+    revokedRoots.add(stateDir)
+    markRevocation(stateDir)
     return "write-failed"
   }
-  revokedRoots.delete(root)
+  revokedRoots.delete(stateDir)
+  if (!clearRevocationMarkers(stateDir)) {
+    revokedRoots.add(stateDir)
+    markRevocation(stateDir)
+    return "write-failed"
+  }
   return "written"
 }
 
@@ -755,8 +822,9 @@ export function delphiGuardDecision(
 ): GuardDenial | undefined {
   if (!mayModifyFiles(toolName)) return undefined
   const stateRoot = guardRoot(root, target)
-  if (!existsSync(join(stateRoot, SPRINT_STATE_DIR))) return undefined
-  if (safeStateDir(stateRoot) === undefined) {
+  if (!pathEntryExists(join(stateRoot, SPRINT_STATE_DIR))) return undefined
+  const stateDir = safeStateDir(stateRoot)
+  if (stateDir === undefined) {
     return {
       kind: "deny",
       reason:
@@ -764,12 +832,12 @@ export function delphiGuardDecision(
         "refusing to honor a symlinked or external sprint state.",
     }
   }
-  if (revokedRoots.has(stateRoot)) {
+  if (revocationBlocked(stateDir)) {
     return {
       kind: "deny",
       reason:
         "delphi-review could not invalidate a prior APPROVED verdict for this sprint. " +
-        "The guard is fail-closed; fix .sprint-state permissions and re-run delphi-review. " +
+        "The guard is fail-closed; fix .sprint-state/.xp-gate permissions and re-run delphi-review. " +
         ESCAPE_HATCH,
     }
   }

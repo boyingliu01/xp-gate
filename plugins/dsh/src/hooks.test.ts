@@ -11,6 +11,7 @@
 
 import {
   chmodSync,
+  existsSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
@@ -445,6 +446,10 @@ describe("recordSprintVerdict", () => {
     try {
       expect(recordSprintVerdict(root, outcome(false, 0.5))).toBe("revoke-failed")
       expect(
+        existsSync(join(root, ".xp-gate", "delphi-review-revoked")),
+        "a durable revocation marker must survive process-local state",
+      ).toBe(true)
+      expect(
         delphiGuardDecision(root, "write", { path: join(root, "src", "impl.ts") }),
         "a stale APPROVED verdict that cannot be revoked must not unlock the guard",
       ).toBeDefined()
@@ -452,6 +457,18 @@ describe("recordSprintVerdict", () => {
       chmodSync(stateDir, 0o755)
       chmodSync(verdictFile, 0o644)
     }
+  })
+
+  it("fails closed for a dangling .sprint-state symlink instead of skipping", () => {
+    if (process.platform === "win32") return
+    const root = project("none")
+    symlinkSync(join(dir, "missing-state-target"), join(root, ".sprint-state"))
+    expect(
+      delphiGuardDecision(root, "write", { path: join(root, "src", "impl.ts") }),
+      "a dangling state symlink must be detected and denied",
+    ).toBeDefined()
+    expect(recordSprintVerdict(root, outcome(true, 1))).toBe("write-failed")
+    expect(recordSprintVerdict(root, outcome(false, 0.5))).toBe("revoke-failed")
   })
 
   it("refuses to honor or write through symlinked or hardlinked verdicts", () => {
