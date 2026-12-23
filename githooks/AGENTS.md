@@ -19,7 +19,8 @@
 
 | You want | Run / open |
 |---|---|
-| Gate name ↔ deciding file (the authority) | `githooks/gate-registry.sh` |
+| Gate name ↔ deciding file (the authority) | `githooks/gate-registry.sh` (generated from `src/npm-package/lib/gate-manifest.json`; `node scripts/generate-gate-registry.cjs --check` guards drift) |
+| Single manifest (G-* ids, modes, scenarios, policies) | `src/npm-package/lib/gate-manifest.json` |
 | Execution order and the chain loop | `XP_GATE_ORDER` in `githooks/gate-driver.sh` |
 | A gate's body | `githooks/gate-entries/gate-<KEY>-entry.sh` |
 | Every gate incl. push-only | `xp-gate gate-capability` |
@@ -65,10 +66,14 @@ TOP-LEVEL function, not nested inside its `gate_N_run()`. That separation is wha
 lets the epilogue call it even when that gate is disabled or skipped. Do not
 "tidy" it into the gate body.
 
-### `gate_enabled()` and `XP_GATE_ONLY_GATE` key off the gate NUMBER
+### `gate_enabled()` and `XP_GATE_ONLY_GATE` accept the gate NUMBER (and G-* aliases)
 
 Which is exactly why a number is a **label** bound by the registry, and never a
 position in the order list. Same for report keys, `doctor`, and `gate-coverage`.
+The generated `GATE_G_ALIASES` table also accepts the manifest's G-* ids (and
+their lowercase forms) in `XP_GATE_ONLY_GATE`; the scenario entry passes the
+pinned `GATE_MANIFEST_SHA256` to `xp-gate check --scenario` and fails closed if
+the registry lacks it or the CLI's manifest differs.
 
 ## THE VERDICT CONTRACT
 

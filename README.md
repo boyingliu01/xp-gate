@@ -358,6 +358,14 @@ xp-gate sprint-status --watch
 
 > 数字以 `xp-gate gate-list` / `xp-gate gate-capability` 为准，它们是生成的；本文手写，仅作概览。
 
+### 单一清单与 G-* 身份（重构契约）
+
+- **唯一数据源**：`src/npm-package/lib/gate-manifest.json` 声明 gate、check、模式、别名、场景与策略；`githooks/gate-registry.sh`、`check-catalog`、默认 check 配置、`gate-coverage` 标签与 `gate-list` 元数据都由它生成或派生。改动 manifest 后运行 `node scripts/generate-gate-registry.cjs`，`--check` 在提交/CI 中阻断漂移。
+- **G-* 身份 + 兼容别名**：manifest 的 `G-*` id 是唯一身份；旧编号/语义别名保持一个版本周期兼容，`xp-gate check <id-or-alias>`、`check --all --exclude`、`XP_GATE_ONLY_GATE`、`XP_GATE_PREPUSH_GATE` 都接受 G-* 形式（含小写）。
+- **全量盘点**：`xp-gate check . --all` 跑全部 checks（含 tests/build/coverage），不套门禁策略、默认退出 0，`--json` 输出稳定 finding 的 JSON，`--exclude` 排除项及级联原因都列在报告里。
+- **场景与启动校验**：`xp-gate check --scenario pre-commit|pre-push` 是统一总控入口；hook 的 scenario 入口从 `gate-registry.sh` 读取 `GATE_MANIFEST_SHA256` 并传给 CLI，缺失或不匹配时 fail-closed 并提示重装。
+- **防漏检**：`tests/meta-gate/` 要求每个 G-* gate 至少一个缺陷 fixture（`scripts/__tests__/meta-gate-corpus-coverage.test.cjs` 守卫）；修复 fail-open 必须同提交加 fixture；任何分支（含 main/master）都不跳过门禁。
+
 ### Pre-commit（16 道门禁）
 
 | 门禁 | 检查内容 | 失败行为 |

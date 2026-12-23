@@ -55,6 +55,14 @@ the single theme most of this file's warnings come back to.
 
 ## ARCHITECTURE INTENT — THE PARTS THAT CANNOT BE RE-DERIVED
 
+### One manifest generates the gate surface
+
+`src/npm-package/lib/gate-manifest.json` is the single data source for gate ids (G-*), check modes, scenario bindings and policies. The shell registry, check catalogue, default check config, `gate-list`/`gate-coverage` metadata and the G-* alias maps are generated or derived from it; `node scripts/generate-gate-registry.cjs --check` fails on drift. Do not hand-maintain a second registry or a parallel gate map — add to the manifest and regenerate.
+
+Compatibility is a one-version window: old numbers/aliases still resolve (`xp-gate check`, `--exclude`, `XP_GATE_ONLY_GATE`, `XP_GATE_PREPUSH_GATE` accept G-* and legacy forms). Hooks' scenario entry verifies `GATE_MANIFEST_SHA256` pinned in `gate-registry.sh` and fails closed on a stale install.
+
+Every manifest gate must have a meta-gate fixture under `tests/meta-gate/corpus/`; the corpus-coverage guard fails when a gate loses one. A fail-open fix lands with its fixture in the same commit.
+
 ### Order is data, never layout (#798)
 
 Gate bodies live in `githooks/gate-entries/gate-<KEY>-entry.sh`, one file each,
