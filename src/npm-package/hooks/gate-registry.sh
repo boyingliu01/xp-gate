@@ -63,19 +63,6 @@
 # file do I edit to change this gate", and `inline` answered that wrongly for
 # gate 6 (#715) — the layer verdict comes from gate-6-layers.sh.
 GATE_REGISTRY_ROWS=(
-  "version-consistency|0|inline|YES|pre-commit"
-  "code-quality|1|inline|YES|pre-commit"
-  "duplicate-code|2|inline|NO|pre-commit"
-  "complexity|3|gate-3.sh|YES|pre-commit"
-  "principles|4|gate-4.sh|YES|pre-commit"
-  "tests-coverage|5|inline|YES|pre-commit"
-  "architecture|6|gate-6-layers.sh|YES|pre-commit"
-  "iac-security|7|gate-7.sh|YES|pre-commit"
-  "secret-scanning|8|gate-8.sh|YES|pre-commit"
-  "build-integrity|9|inline|YES|pre-commit"
-  "sast|10|gate-10.sh|YES|pre-commit"
-  "sprint-flow|11|sprint-gate.sh|YES|pre-commit"
-  "file-hygiene|12|gate-12-file-hygiene.sh|NO|pre-commit"
   # 12b and 12c were named in XP_GATE_ORDER and their bodies ran, but they had
   # no row here. Everything that reads the registry therefore could not see them:
   # `gate-list` and `gate-capability` omitted both, so nothing told a user the
@@ -87,17 +74,9 @@ GATE_REGISTRY_ROWS=(
   # from scripts/ (check-hook-mirror.sh, check-no-npx-probe.sh), and neither can
   # run standalone in the sense the column asks about -- they need the staged
   # change set the driver assembles.
-  "mirror-parity|12b|inline|NO|pre-commit"
-  "probe-discipline|12c|inline|NO|pre-commit"
-  "compiler-strictness|13|gate-13-compiler-strictness.sh|YES|pre-commit"
   # pre-push. Registering these is identity bookkeeping only — pre-push keeps
   # deciding its own execution order and skip semantics. Before this the
   # registry knew nothing about half the gates this project runs (#769).
-  "mutation|M|inline|YES|pre-push"
-  "mock-layering|ML|inline|YES|pre-push"
-  "ui-sprint|UI|inline|YES|pre-push"
-  "code-walkthrough|MW|inline|YES|pre-push"
-  "prepush-sprint|S|sprint-gate.sh|YES|pre-push"
   # S0 (#970 follow-up). Measured before these rows existed: `pre-push` drives seven
   # gates and TWO of them -- MP and T -- had no row here or in gate-runner.js, so
   # `gate-capability` could not name them. T is the full regression suite plus the
@@ -111,12 +90,33 @@ GATE_REGISTRY_ROWS=(
   # `impl` column only resolves paths under `githooks/` or `githooks/lib/`
   # (AC-GATEID-002-02). T's deciding file IS under `githooks/lib/` -- stage-split.sh
   # holds the suite+coverage reading -- so it names the file.
-  "mirror-parity-hook|MP|inline|YES|pre-push"
-  "full-regression|T|stage-split.sh|YES|pre-push"
   # The three CLI-only gates lived exclusively in gate-runner.js's GATE_REGISTRY, so
   # the hook-side registry -- the one `gate-capability`, `gate-identity` and the
   # three-copy consistency check read -- did not know they existed. `cli` is their own
   # hook value: they run from a subcommand, never from a hook.
+  "version-consistency|0|inline|YES|pre-commit"
+  "code-quality|1|inline|YES|pre-commit"
+  "duplicate-code|2|inline|NO|pre-commit"
+  "complexity|3|gate-3.sh|YES|pre-commit"
+  "principles|4|gate-4.sh|YES|pre-commit"
+  "tests-coverage|5|inline|YES|pre-commit"
+  "architecture|6|gate-6-layers.sh|YES|pre-commit"
+  "iac-security|7|gate-7.sh|YES|pre-commit"
+  "secret-scanning|8|gate-8.sh|YES|pre-commit"
+  "build-integrity|9|inline|YES|pre-commit"
+  "sast|10|gate-10.sh|YES|pre-commit"
+  "sprint-flow|11|sprint-gate.sh|YES|pre-commit"
+  "file-hygiene|12|gate-12-file-hygiene.sh|NO|pre-commit"
+  "mirror-parity|12b|inline|NO|pre-commit"
+  "probe-discipline|12c|inline|NO|pre-commit"
+  "compiler-strictness|13|gate-13-compiler-strictness.sh|YES|pre-commit"
+  "mutation|M|inline|YES|pre-push"
+  "mock-layering|ML|inline|YES|pre-push"
+  "ui-sprint|UI|inline|YES|pre-push"
+  "code-walkthrough|MW|inline|YES|pre-push"
+  "prepush-sprint|S|sprint-gate.sh|YES|pre-push"
+  "mirror-parity-hook|MP|inline|YES|pre-push"
+  "full-regression|T|stage-split.sh|YES|pre-push"
   "python-health|python-health|inline|NO|cli"
   "test-layers|test-layers|inline|NO|cli"
   "pbt|pbt|inline|NO|cli"
@@ -140,15 +140,15 @@ GATE_REGISTRY_ROWS=(
 # scripts/__tests__/issue-970-s1-gate-scopes.test.cjs. The slice that wires it up must
 # update AC-S1-07 with it.
 export GATE_SCOPES=(
+# Five gates EXECUTE the project's own code in the full scenario: the test suite
+# (5), the build (9), and the three toolchain probes. Running them can install
+# dependencies, touch the network and take minutes, so the table records `all *` --
+# whole tree, but only when the caller asked with --allow-exec (#970 S4).
   "0|diff|diff|all"
   "1|diff|diff|all"
   "2|diff|diff|all"
   "3|diff|diff|all"
   "4|diff|diff|all"
-# Five gates EXECUTE the project's own code in the full scenario: the test suite
-# (5), the build (9), and the three toolchain probes. Running them can install
-# dependencies, touch the network and take minutes, so the table records `all *` --
-# whole tree, but only when the caller asked with --allow-exec (#970 S4).
   "5|diff|diff|all *"
   "6|diff|diff|all"
   "7|diff|diff|all"
