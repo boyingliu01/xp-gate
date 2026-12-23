@@ -28,7 +28,7 @@
  */
 
 /** Delphi's approval bar: the share of seats that must approve. */
-export const DEFAULT_THRESHOLD_PERCENT = 90
+export const DEFAULT_THRESHOLD_PERCENT = 90;
 
 /** Rounds before the panel stops and reports whatever consensus it reached. */
-export const DEFAULT_MAX_ROUNDS = 5
+export const DEFAULT_MAX_ROUNDS = 5;

@@ -270,6 +270,7 @@ function syncScripts() {
   // fixed in the split, and just as invisible in review.
   const scriptsToSync = [
     'delphi-external-review.cjs',
+    'delphi-review-args.cjs',
     'delphi-repo-tools.cjs',
     'delphi-model-validation.cjs',
     'delphi-config-read.cjs',

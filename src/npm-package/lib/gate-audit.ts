@@ -15,15 +15,13 @@ import {
   rmSync,
 } from 'fs';
 import { join } from 'path';
-import { AUDIT_ANOMALY_SINCE, sanitizeDurationMs, resolveCommitHash, rotateIfNeeded, parseCliOptions } from './gate-audit-cli.js';
+import { sanitizeDurationMs, resolveCommitHash, rotateIfNeeded, parseCliOptions } from './gate-audit-cli.js';
 export { parseCliOptions, getCommitHash, resolveCommitHash, sanitizeDurationMs, rotateIfNeeded, AUDIT_ANOMALY_SINCE } from './gate-audit-cli.js';
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
 const AUDIT_DIR = '.xp-gate';
 const AUDIT_FILE = 'audit.jsonl';
-const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
-const MAX_ARCHIVES = 3;
 const MAX_PLAUSIBLE_DURATION_MS = 6 * 60 * 60 * 1000; // 6h — no single gate runs longer
 
 // ── Types ────────────────────────────────────────────────────────────────────

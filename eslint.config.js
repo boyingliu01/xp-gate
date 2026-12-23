@@ -1,10 +1,12 @@
+const ECMA_VERSION = 2022;
+
 export default [
   {
     files: ["src/**/*.ts"],
     languageOptions: {
       parser: await import("@typescript-eslint/parser"),
       parserOptions: {
-        ecmaVersion: 2022,
+        ecmaVersion: ECMA_VERSION,
         sourceType: "module",
       },
     },

@@ -48,6 +48,11 @@ const path = require('path');
 
 /** The file name, kept in one place so the gate and the writer cannot disagree. */
 const COGNITIVE_BASELINE_FILE = '.cognitive-baseline.json';
+/** Lizard CSV layout: the cognitive column and the minimum field count to trust a row. */
+const LIZARD_CSV_COGNITIVE_COLUMN = 11;
+const LIZARD_CSV_MIN_FIELDS = 12;
+/** Upper bound for one lizard process on a single file. */
+const LIZARD_TIMEOUT_MS = 120000;
 
 /**
  * The hard ceiling above which a function is a BLOCK, not DEBT (#750).
@@ -289,8 +294,8 @@ function writeFromReport(report, keyTools) {
 function cognitiveRow(out, line) {
   if (!line.trim()) return;
   const parts = line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((s) => s.replace(/^"|"$/g, ''));
-  if (parts.length < 12) return;
-  const cog = parseInt(parts[11], 10);
+  if (parts.length < LIZARD_CSV_MIN_FIELDS) return;
+  const cog = parseInt(parts[LIZARD_CSV_COGNITIVE_COLUMN], 10);
   if (!Number.isFinite(cog)) return;
   out.set(`${parts[7]}@${parts[9]}`, cog);
 }
@@ -312,7 +317,7 @@ function cognitiveByFunction(rel, root) {
     csv = require('child_process').execFileSync(
       'lizard',
       ['-Ecognitive', '--csv', '-C', '1', rel],
-      { cwd: root, encoding: 'utf8', timeout: 120000 },
+      { cwd: root, encoding: 'utf8', timeout: LIZARD_TIMEOUT_MS },
     );
   } catch {
     return out;

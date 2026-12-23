@@ -17,6 +17,7 @@ interface OpenCodePluginInput {
 
 const CACHE_TTL_MS = 86_400_000 // 24h
 const FETCH_TIMEOUT_MS = 5_000
+const SQLITE_QUERY_TIMEOUT_MS = 5000;
 
 const XP_GATE_NPM_PKG = "@boyingliu01/xp-gate"
 const XP_GATE_CACHE_FILE = join(homedir(), ".xp-gate", "xp-gate-version-check.json")
@@ -360,7 +361,7 @@ async function runBackgroundUpdates(pluginDir: string): Promise<string | null> {
 }
 
 /** How long a gate command may run before it is treated as hung. */
-const CMD_TIMEOUT_MS = 30000
+const CMD_TIMEOUT_MS = 30000;
 
 /**
  * What to report when a command fails.
@@ -478,7 +479,7 @@ function generateSessionTitle(dbPath: string, sessionId: string): string {
     `
     const raw = execFileSync("sqlite3", [dbPath, sql], {
       encoding: "utf8",
-      timeout: 5000,
+      timeout: SQLITE_QUERY_TIMEOUT_MS,
     })
 
     if (!raw.trim()) return ""

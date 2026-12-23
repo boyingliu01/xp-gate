@@ -11,6 +11,10 @@
  */
 const fs = require('fs');
 
+/** Cap the differing lines shown per scenario and their printed width. */
+const MAX_DIFF_LINES = 12;
+const MAX_DIFF_LINE_WIDTH = 110;
+
 const [aPath, bPath] = process.argv.slice(2);
 if (!aPath || !bPath) {
   console.error('usage: node scripts/compare-hook-behaviour.cjs <before.json> <after.json>');
@@ -49,11 +53,11 @@ for (const name of names) {
     const lb = rb.out.split('\n');
     const max = Math.max(la.length, lb.length);
     let shown = 0;
-    for (let i = 0; i < max && shown < 12; i++) {
+    for (let i = 0; i < max && shown < MAX_DIFF_LINES; i++) {
       if (la[i] !== lb[i]) {
         console.log('    line ' + (i + 1));
-        console.log('      before: ' + JSON.stringify((la[i] || '').slice(0, 110)));
-        console.log('      after : ' + JSON.stringify((lb[i] || '').slice(0, 110)));
+        console.log('      before: ' + JSON.stringify((la[i] || '').slice(0, MAX_DIFF_LINE_WIDTH)));
+        console.log('      after : ' + JSON.stringify((lb[i] || '').slice(0, MAX_DIFF_LINE_WIDTH)));
         shown++;
       }
     }
