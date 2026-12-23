@@ -1,0 +1,10 @@
+{
+  "hook": "pre-commit",
+  "mode": "incremental",
+  "gate": "12c",
+  "defect": "probe discipline reports PASS when its checker script is missing instead of an honest SKIP that names the missing checker",
+  "issue": "#806",
+  "mustBlock": false,
+  "regressionCommit": "eb103de4",
+  "regressionNote": "fix(prelude): gates 12b and 12c recorded a PASS while checking nothing"
+}
