@@ -42,16 +42,16 @@ function stagedSnapshotRef(projectRoot) {
   // no staged content. If a `.git` entry DOES exist and git rejects it (corrupt,
   // unreadable, broken gitdir link), fail loudly instead of skipping the check.
   // This classifies by filesystem state, not by locale-dependent git prose.
-  // Explicit git discovery env vars declare a repo even without an ancestor
-  // .git directory; git's own success is authoritative in that case.
-  const envDeclaresRepo = Boolean(process.env.GIT_DIR || process.env.GIT_WORK_TREE);
+  // GIT_DIR explicitly declares the repository location; GIT_WORK_TREE only
+  // overrides the work tree after discovery and is not repo evidence.
+  const envDeclaresRepo = Boolean(process.env.GIT_DIR);
   const hasGit = envDeclaresRepo || hasGitEntry(projectRoot);
   try {
     execFileSync('git', ['-C', projectRoot, 'rev-parse', '--show-toplevel'], opts);
   } catch (error) {
     if (!hasGit) return null;
     const stderr = String(error.stderr || error.message || '').trim();
-    throw new Error(`git rev-parse failed for ${projectRoot} (present .git rejected): ${stderr}`);
+    throw new Error(`git rev-parse failed for ${projectRoot} (git repository rejected): ${stderr}`);
   }
 
   let tree;

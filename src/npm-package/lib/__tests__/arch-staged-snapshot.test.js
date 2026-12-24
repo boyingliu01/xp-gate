@@ -79,7 +79,7 @@ describe('stagedSnapshotRef repository classification', () => {
     try {
       fs.mkdirSync(path.join(dir, '.git'));
       fs.writeFileSync(path.join(dir, '.git', 'HEAD'), 'not-a-valid-head\n');
-      expect(() => stagedSnapshotRef(dir)).toThrow(/present \.git rejected/);
+      expect(() => stagedSnapshotRef(dir)).toThrow(/git repository rejected/);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
