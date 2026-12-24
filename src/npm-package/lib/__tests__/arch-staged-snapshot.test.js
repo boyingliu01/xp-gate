@@ -9,27 +9,19 @@
 
 const { execFileSync } = require('node:child_process');
 const GIT_ENV_VARS = [
-  'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY',
+  'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR',
+  'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES',
 ];
-/** Isolate fixture git calls from inherited discovery env vars. */
-function withCleanGitEnv(fn) {
-  const saved = {};
-  for (const key of GIT_ENV_VARS) {
-    if (process.env[key] !== undefined) saved[key] = process.env[key];
-    delete process.env[key];
-  }
-  try {
-    return fn();
-  } finally {
-    for (const key of GIT_ENV_VARS) {
-      if (saved[key] !== undefined) process.env[key] = saved[key];
-      else delete process.env[key];
-    }
-  }
+/** A sanitized env copy for fixture git calls — never mutates process.env. */
+function cleanGitEnv() {
+  const env = { ...process.env };
+  for (const key of GIT_ENV_VARS) delete env[key];
+  return env;
 }
 function git(dir, ...args) {
-  return withCleanGitEnv(() =>
-    execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim());
+  return execFileSync('git', ['-C', dir, ...args], {
+    encoding: 'utf8', env: cleanGitEnv(),
+  }).trim();
 }
 
 const fs = require('node:fs');
