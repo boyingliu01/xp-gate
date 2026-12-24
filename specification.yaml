@@ -10531,6 +10531,13 @@ specification:
             manifest 行的 G-* 别名（原始 G-BUILD 与规范化 G_BUILD）；legacy key
             保持优先，缺失时用 G-* 别名解析。
           test_type: unit
+        - id: AC-GATEMANIFEST-12
+          criteria: >
+            G-* 兼容期纪律：manifest 的 gates/scenarios/checks 键与新增代码/测试
+            不得引入新的 legacy gate id；legacy 名称只允许出现在 legacy.* 兼容映射、
+            报告键双读与旧测试断言中，兼容期为一个发布版本周期，到期由 AC-GATEMANIFEST-05
+            的别名测试与旧实现删除清单共同收口。
+          test_type: unit
         - id: AC-GATEMANIFEST-05
           criteria: >
             G-* 身份可作兼容别名解析：resolveAlias 将 G-VERSION/G-LINT/G-CCN/

@@ -124,6 +124,20 @@ it('AC-GATEMANIFEST-04: every meta-gate case declares hook, gate, mode and mustB
   }
 });
 
+it('AC-GATEMANIFEST-12: canonical manifest surfaces use only G-* gate ids; legacy ids stay in legacy.*', () => {
+  const { GATE_MANIFEST } = require(path.join(REPO_ROOT, 'src/npm-package/lib/gate-manifest.js'));
+  for (const id of Object.keys(GATE_MANIFEST.gates)) {
+    if (!/^G-[A-Z0-9-]+$/.test(id)) throw new Error(`non G-* gate id in manifest.gates: ${id}`);
+  }
+  for (const scenario of ['pre-commit', 'pre-push']) {
+    for (const entry of GATE_MANIFEST.scenarios[scenario]) {
+      if (!/^G-[A-Z0-9-]+$/.test(entry.gate)) {
+        throw new Error(`${scenario}: legacy gate id "${entry.gate}" in canonical scenario`);
+      }
+    }
+  }
+});
+
 it('AC-GATEMANIFEST-11: both scenarios expanded plans cover every check and gate with explicit modes', () => {
   const { GATE_MANIFEST } = require(path.join(REPO_ROOT, 'src/npm-package/lib/gate-manifest.js'));
   const { DEFAULT_CHECK_CONFIG } = require(path.join(REPO_ROOT, 'src/npm-package/lib/check-config.js'));
