@@ -128,3 +128,23 @@ describe('stagedSnapshotRef empty GIT_DIR', () => {
     }
   });
 });
+
+describe('stagedSnapshotRef GIT_DIR="" inside a real repo', () => {
+  it('fails loudly when GIT_DIR="" overrides discovery of an existing repo', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-empty-gitdir-repo-'));
+    const prev = process.env.GIT_DIR;
+    try {
+      git(dir, 'init', '-q');
+      git(dir, 'config', 'user.email', 't@e');
+      git(dir, 'config', 'user.name', 't');
+      process.env.GIT_DIR = '';
+      // Git refuses the explicit empty dir even though .git exists; our code
+      // detects the ancestor .git and surfaces the failure instead of null.
+      expect(() => stagedSnapshotRef(dir)).toThrow(/git repository rejected/);
+    } finally {
+      if (prev === undefined) delete process.env.GIT_DIR;
+      else process.env.GIT_DIR = prev;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
