@@ -10590,6 +10590,12 @@ specification:
             0/3/1/4/2/NOT_RUN 映射正确且未知值返回 ERROR；verdictFromStatusFile 将
             NOT_CHECKED 映射为 4（非 SKIP）；bucketFor 覆盖全部状态退出码。
           test_type: unit
+        - id: AC-GATEVOCAB-05
+          criteria: >
+            NOT_CHECKED 的阻断策略：orchestrator 将 tool_missing 计入 gateFailures
+            并 fail-closed（安全类 G-SECRET/G-SAST 默认阻断）；非安全类由 gate policy
+            配置；无论是否阻断，NOT_CHECKED 绝不计入 PASS，且必须带缺失工具名与安装提示。
+          test_type: unit
         - id: AC-GATEVOCAB-04
           criteria: >
             单门禁入口退出码一致：check <gate> / gate-N / 命名门禁命令对 GATE_NOT_RUN

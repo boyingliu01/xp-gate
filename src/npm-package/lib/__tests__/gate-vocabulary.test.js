@@ -101,3 +101,15 @@ describe('REQ-GATE-STATUS-VOCABULARY unified status table', () => {
     expect(unknown).toContain('install');
   });
 });
+
+describe('AC-GATEVOCAB-05: NOT_CHECKED is fail-closed in gate policy', () => {
+  it('tool_missing produces a gate failure, never a pass', () => {
+    const { evaluateGatePolicy } = require('../gate-policy.js');
+    const config = { gates: { G_SECRET: { policy: { blocking: 'block' } } } };
+    const plan = { nodes: [{ key: 'secret-scanning/full', check: 'secret-scanning', mode: 'full', gate: 'G_SECRET' }] };
+    const results = { 'secret-scanning/full': { check: 'secret-scanning', mode: 'full', status: 'tool_missing', errors: 0, warnings: 0, findings: [], detail: 'gitleaks missing' } };
+    const outcome = evaluateGatePolicy({ scenario: 'pre-push', plan, results, config, changedFiles: [] });
+    expect(outcome.exitCode).not.toBe(0);
+    expect(outcome.failures.some((f) => f.check === 'secret-scanning')).toBe(true);
+  });
+});
