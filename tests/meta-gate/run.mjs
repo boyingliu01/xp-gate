@@ -210,16 +210,18 @@ function runGate(fixtureDir, gate, extraEnv = {}, hookName = 'pre-commit', onlyG
       XP_GATE_NPX_PROBE: '0',
       // Fixture assertions parse legacy gate-body audit rows (parseGateRow):
       // pin the legacy chain explicitly here in an isolated local fixture
-      // context (clear CI/agent enforcement vars). The orchestrator scenario
+      // context (CI/agent vars deleted below). The orchestrator scenario
       // path is covered by scenario/startup tests and scenario hook suites.
-      CI: '',
-      XP_GATE_AGENT_SESSION: '',
       XP_GATE_SCENARIO_HOOK: '0',
       // Last, so a case can shadow a tool (PATH) for its own gate run. Some
       // defect classes ARE "the tool could not do the job" (#838), and those
       // cannot be planted without controlling what the gate finds on PATH.
       ...extraEnv,
     };
+    // True removal of CI/agent enforcement context (not empty strings) so
+    // presence-based consumers also see an unambiguous local fixture run.
+    delete env.CI;
+    delete env.XP_GATE_AGENT_SESSION;
     const spawnOpts = { cwd: fixtureDir, encoding: 'utf8', timeout: 300_000, env };
     if (hookName === 'pre-push') {
       // Pre-push selects one gate through XP_GATE_PREPUSH_GATE and reads the
