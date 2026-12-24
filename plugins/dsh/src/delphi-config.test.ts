@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest"
+import { describe, it, expect, vi } from "vitest"
 import { DelphiSetupError, expandEnv, resolveConfig } from "./delphi-config.js"
 
 /**
@@ -69,10 +69,17 @@ describe("resolveConfig", () => {
     }
   })
 
-  it("rejects the retired feasibility seat instead of silently running it", () => {
+  it("maps the retired feasibility role to security with a migration warning", () => {
     const cfg = structuredClone(baseConfig)
     cfg.profiles.whalecloud.experts[2].role = "feasibility"
-    expect(() => resolveConfig(cfg, { WHALECLOUD_API_KEY: "k" })).toThrow(/technical, security|feasibility/)
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+    try {
+      const resolved = resolveConfig(cfg, { WHALECLOUD_API_KEY: "k" })
+      expect(resolved.seats.map((seat) => seat.role)).toEqual(["architecture", "technical", "security"])
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("feasibility"))
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it("names the missing environment variable instead of echoing the config", () => {

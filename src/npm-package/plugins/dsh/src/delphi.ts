@@ -20,7 +20,7 @@
 import { DEFAULT_THRESHOLD_PERCENT } from "./delphi-defaults.js"
 import { EXPERT_ROLES, isReviewMode } from "./delphi-prompts.js"
 import type { ReviewMode } from "./delphi-prompts.js"
-import { MAX_TOOL_ROUNDS, REPO_TOOLS, runRepoTool } from "./delphi-repo-tools.js"
+import { MAX_TOOL_ROUNDS, REPO_TOOLS, repoToolsAvailable, runRepoTool } from "./delphi-repo-tools.js"
 import type { RepoToolCall } from "./delphi-repo-tools.js"
 import { DelphiConfigError } from "./delphi-config-error.js"
 export { DelphiConfigError } from "./delphi-config-error.js"
@@ -99,6 +99,8 @@ const REQUIRED_EXPERTS = 3;
 
 const DEFAULT_MAX_TOKENS = 8000;
 const DEFAULT_TIMEOUT_MS = 180_000;
+const MAX_TOOL_CALLS_PER_RESPONSE = 8;
+const TOOLS_UNAVAILABLE_NOTE = "Repository tools are unavailable in this environment; review from the provided material without claiming tool verification.";
 
 /**
  * Sampling temperature. Low on purpose: reviewers must apply the rubric the same
@@ -141,6 +143,11 @@ export function validateReviewMode(value: unknown): ReviewMode {
  * Checked BEFORE any network call so a misconfiguration never looks like a
  * provider failure.
  */
+/** Map the retired feasibility role to security; callers may warn when this returns true. */
+export function normalizeLegacyRole(role: string): string {
+  return role === "feasibility" ? "security" : role
+}
+
 export function validateSeats(seats: readonly ExpertSeat[]): void {
   if (seats.length !== REQUIRED_EXPERTS) {
     throw new DelphiConfigError(
@@ -166,8 +173,12 @@ export function validateSeats(seats: readonly ExpertSeat[]): void {
   if (missing.length > 0) {
     throw new DelphiConfigError(
       `Delphi requires exactly one expert each for ${EXPERT_ROLES.join(", ")}; missing: ${missing.join(", ")} ` +
-        `(feasibility is covered by technical; security is the third seat).`,
+        `(feasibility is mapped to security for legacy configs; security is the third seat).`,
     )
+  }
+  const roleList = seats.map((s) => s.role)
+  if (new Set(roleList).size !== roleList.length) {
+    throw new DelphiConfigError(`Delphi requires exactly one expert per role; got duplicate roles: ${roleList.join(", ")}`)
   }
 }
 
@@ -415,9 +426,9 @@ async function chatOnce(
   user: string,
 ): Promise<{ content: string; resolvedModel: string | null; finishReason: string }> {
   const maxTokens = seat.maxTokens ?? DEFAULT_MAX_TOKENS
-  const toolsEnabled = typeof opts.repoRoot === "string" && opts.repoRoot.length > 0
+  const toolsEnabled = repoToolsAvailable(opts.repoRoot)
   const messages: ChatMessage[] = [
-    { role: "system", content: system },
+    { role: "system", content: toolsEnabled ? system : system + "\n\n" + TOOLS_UNAVAILABLE_NOTE },
     { role: "user", content: user },
   ]
   for (let step = 0; ; step += 1) {
@@ -427,12 +438,27 @@ async function chatOnce(
     const calls = message?.tool_calls ?? []
     if (allowTools && calls.length > 0) {
       messages.push({ role: "assistant", content: message?.content ?? null, tool_calls: calls })
-      for (const call of calls) {
+      const limitedCalls = calls.slice(0, MAX_TOOL_CALLS_PER_RESPONSE)
+      for (const call of limitedCalls) {
+        if (opts.signal?.aborted) {
+          const error = new Error("tool call aborted")
+          error.name = "AbortError"
+          throw error
+        }
         messages.push({
           role: "tool",
           tool_call_id: call.id ?? "",
           content: runRepoTool(call, opts.repoRoot ?? ""),
         })
+      }
+      if (calls.length > limitedCalls.length) {
+        for (const call of calls.slice(MAX_TOOL_CALLS_PER_RESPONSE)) {
+          messages.push({
+            role: "tool",
+            tool_call_id: call.id ?? "",
+            content: `error: tool call limit exceeded (${MAX_TOOL_CALLS_PER_RESPONSE} per response)`,
+          })
+        }
       }
       continue
     }
