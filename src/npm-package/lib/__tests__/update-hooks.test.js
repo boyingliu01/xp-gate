@@ -85,6 +85,7 @@ describe('updateHooks', () => {
     fs.writeFileSync(path.join(tmpPackage, 'adapter-common.sh'), overrides['adapter-common.sh'] || '#!/bin/bash\necho "adapter-common-v2"');
     fs.writeFileSync(path.join(adaptersDir, 'typescript.sh'), overrides['adapters/typescript.sh'] || '#!/bin/bash\necho "ts-v2"');
     fs.writeFileSync(path.join(adaptersDir, 'python.sh'), overrides['adapters/python.sh'] || '#!/bin/bash\necho "py-v2"');
+    fs.writeFileSync(path.join(adaptersDir, 'php-semantic-check.php'), overrides['adapters/php-semantic-check.php'] || '<?php // semantic-v2');
     fs.writeFileSync(path.join(tmpPackage, 'gate-3.sh'), overrides['gate-3.sh'] || '#!/bin/bash\necho "gate3-v2"');
     fs.writeFileSync(path.join(tmpPackage, 'gate-4.sh'), overrides['gate-4.sh'] || '#!/bin/bash\necho "gate4-v2"');
 
@@ -170,6 +171,7 @@ describe('updateHooks', () => {
       expect(fs.readFileSync(path.join(dest, 'adapter-common.sh'), 'utf8')).toContain('adapter-common-v2');
       expect(fs.readFileSync(path.join(dest, 'adapters', 'typescript.sh'), 'utf8')).toContain('ts-v2');
       expect(fs.readFileSync(path.join(dest, 'adapters', 'python.sh'), 'utf8')).toContain('py-v2');
+      expect(fs.readFileSync(path.join(dest, 'adapters', 'php-semantic-check.php'), 'utf8')).toContain('semantic-v2');
     });
 
     it('creates adapters subdirectory if it does not exist', () => {
@@ -179,6 +181,44 @@ describe('updateHooks', () => {
       mod.copyAdapters(tmpPackage, dest, false, true);
 
       expect(fs.existsSync(path.join(dest, 'adapters', 'typescript.sh'))).toBe(true);
+    });
+
+    it('dry run does not create missing destination directories', () => {
+      const mod = setupModule();
+      const dest = path.join(tmpProject, 'dry-run-absent');
+      expect(() => mod.copyAdapters(tmpPackage, dest, true, true)).not.toThrow();
+      expect(fs.existsSync(dest)).toBe(false);
+    });
+
+    it('refuses symlinked adapter destinations and directories', () => {
+      const mod = setupModule();
+      const realDest = path.join(tmpProject, 'adapters-real');
+      fs.mkdirSync(path.join(realDest, 'adapters'), { recursive: true });
+      const linkedDest = path.join(tmpProject, 'adapters-linked');
+      fs.symlinkSync(realDest, linkedDest);
+      expect(() => mod.copyAdapters(tmpPackage, linkedDest, false, true))
+        .toThrow(/refusing symlinked/);
+
+      const dest = path.join(tmpProject, 'adapters-linked-file');
+      fs.mkdirSync(path.join(dest, 'adapters'), { recursive: true });
+      const sentinel = path.join(tmpProject, 'outside-sentinel.js');
+      fs.writeFileSync(sentinel, 'sentinel');
+      fs.symlinkSync(sentinel, path.join(dest, 'adapters', 'php-semantic-check.php'));
+      expect(() => mod.copyAdapters(tmpPackage, dest, false, true))
+        .toThrow(/refusing to overwrite symlink/);
+      expect(fs.readFileSync(sentinel, 'utf8')).toBe('sentinel');
+    });
+
+    it('refuses hard-linked adapter destinations', () => {
+      const mod = setupModule();
+      const dest = path.join(tmpProject, 'adapters-hard');
+      fs.mkdirSync(path.join(dest, 'adapters'), { recursive: true });
+      const sentinel = path.join(tmpProject, 'outside-hard.js');
+      fs.writeFileSync(sentinel, 'hard-sentinel');
+      fs.linkSync(sentinel, path.join(dest, 'adapters', 'php-semantic-check.php'));
+      expect(() => mod.copyAdapters(tmpPackage, dest, false, true))
+        .toThrow(/refusing to overwrite multiply linked/);
+      expect(fs.readFileSync(sentinel, 'utf8')).toBe('hard-sentinel');
     });
   });
 
@@ -414,6 +454,18 @@ describe('updateHooks', () => {
       expect(modified).toContain('adapters/typescript.sh');
     });
 
+    it('detects modified php adapter sub-files', () => {
+      const mod = setupModule();
+      const hooksDest = path.join(tmpProject, 'hooks-det-php');
+      const adaptersDest = path.join(tmpProject, 'adapters-det-php');
+      fs.mkdirSync(hooksDest, { recursive: true });
+      fs.mkdirSync(path.join(adaptersDest, 'adapters'), { recursive: true });
+      fs.writeFileSync(path.join(adaptersDest, 'adapters', 'php-semantic-check.php'), '<?php // custom');
+
+      const modified = mod.detectLocalModifications(tmpPackage, hooksDest, adaptersDest);
+      expect(modified).toContain('adapters/php-semantic-check.php');
+    });
+
     it('detects modified gate scripts', () => {
       const mod = setupModule();
       const hooksDest = path.join(tmpProject, 'hooks-det4');
@@ -487,6 +539,19 @@ describe('updateHooks', () => {
   // ===== updateHooks integration tests =====
 
   describe('updateHooks', () => {
+    it('fails before any mutation on unsupported platforms', () => {
+      const { mod, restorePackageRoot } = setupHooksModule();
+      const origExists = fs.existsSync;
+      vi.spyOn(fs, 'existsSync').mockImplementation((p) => (p === '/proc/self/fd' ? false : origExists(p)));
+      try {
+        expect(() => mod.updateHooks({ global: false, force: true, noBackup: true, scope: 'all' }))
+          .toThrow(/requires \/proc\/self\/fd/);
+      } finally {
+        vi.restoreAllMocks();
+        restorePackageRoot();
+      }
+    });
+
     it('returns 0 on success with force flag', () => {
       const { mod, restorePackageRoot } = setupHooksModule();
 

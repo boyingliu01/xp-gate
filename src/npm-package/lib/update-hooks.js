@@ -7,11 +7,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { GLOBAL_HOOKS_DIR, GLOBAL_ADAPTERS_DIR, GLOBAL_MODULES_DIR, CONFIG_DIR } = require('./shared-paths.js');
 const { contextualError } = require('./io-error');
+const { assertSupportedPlatform, preflight, assertSafeDirectory, ensureDirectory, assertSafeDestination, installFileAtomically, backupFileAtomically } = require('./adapter-destination.js');
 
 /**
  * Get the xp-gate package root directory (src/npm-package/).
  * @returns {string}
  */
+
 function getPackageRoot() {
   return path.resolve(__dirname, '..');
 }
@@ -52,7 +54,7 @@ function detectLocalModifications(srcDir, hooksDestDir, adaptersDestDir) {
     try { adapterFiles = fs.readdirSync(srcAdaptersDir); }
     catch (err) { throw contextualError(`cannot list ${srcAdaptersDir}`, err); }
     for (const f of adapterFiles) {
-      if (f.endsWith('.sh')) pushIfModified(path.join(srcAdaptersDir, f), path.join(adaptersDestDir, 'adapters', f), `adapters/${f}`, modified);
+      if (f.endsWith('.sh') || f.endsWith('.php')) pushIfModified(path.join(srcAdaptersDir, f), path.join(adaptersDestDir, 'adapters', f), `adapters/${f}`, modified);
     }
   }
 
@@ -166,23 +168,50 @@ function copyHooks(srcDir, destDir, dryRun, noBackup) {
  * @param {boolean} dryRun
  * @param {boolean} noBackup
  */
+function copyAdapterFile(src, dest, dryRun, noBackup, label) {
+  if (!fs.existsSync(src)) {
+    console.warn(`  ⚠ ${label} not found, skipping`);
+    return false;
+  }
+  if (dryRun) {
+    console.log(`  would update: ${label}`);
+    return true;
+  }
+  try {
+    assertSafeDestination(dest, label);
+    if (!noBackup && fs.existsSync(dest)) {
+      backupFileAtomically(dest, `${dest}.bak`, `${label}.bak`);
+    }
+    installFileAtomically(src, dest, label);
+  } catch (err) { throw contextualError(`cannot update ${label}`, err); }
+  console.log(`  ✓ ${label}`);
+  return true;
+}
+
 function copyAdapters(srcDir, destDir, dryRun, noBackup) {
+  if (dryRun) {
+    assertSafeDirectory(destDir, 'adapter destination directory');
+    assertSafeDirectory(path.join(destDir, 'adapters'), 'adapters directory');
+  } else {
+    ensureDirectory(destDir, 'adapter destination directory');
+    ensureDirectory(path.join(destDir, 'adapters'), 'adapters directory');
+  }
   // Copy adapter-common.sh from package root
   const adapterCommonSrc = path.join(srcDir, 'adapter-common.sh');
   const adapterCommonDest = path.join(destDir, 'adapter-common.sh');
-  atomicCopyFile(adapterCommonSrc, adapterCommonDest, dryRun, noBackup, 'adapter-common.sh');
+  copyAdapterFile(adapterCommonSrc, adapterCommonDest, dryRun, noBackup, 'adapter-common.sh');
 
-  // Copy adapters/*.sh
+  // Copy adapters/*.sh and adapters/*.php
   const srcAdaptersDir = path.join(srcDir, 'adapters');
   if (fs.existsSync(srcAdaptersDir)) {
     let adapterFiles;
     try { adapterFiles = fs.readdirSync(srcAdaptersDir); }
     catch (err) { throw contextualError(`cannot list ${srcAdaptersDir}`, err); }
     adapterFiles.forEach(f => {
-      if (f.endsWith('.sh')) {
+      if (f.endsWith('.sh') || f.endsWith('.php')) {
         const src = path.join(srcAdaptersDir, f);
         const dest = path.join(destDir, 'adapters', f);
-        atomicCopyFile(src, dest, dryRun, noBackup, `adapters/${f}`);
+        copyAdapterFile(src, dest, dryRun, noBackup, `adapters/${f}`);
       }
     });
   }
@@ -371,6 +400,7 @@ function printInfo(label) { console.log(`Updating ${label}...`); }
  */
 function updateHooks(options = {}) {
   const { global = false, force = false, dryRun = false, noBackup = false, scope = 'all' } = options;
+  assertSupportedPlatform();
   const srcDir = resolveSrcDir();
   const { hooksDestDir, adaptersDestDir, modulesDestDir } = resolveDirs(global);
 
@@ -396,6 +426,7 @@ module.exports = {
   copySprintGate,
   copyModules,
   warnMissingModuleDeps,
+  preflight,
   atomicCopyFile,
   getPackageRoot,
   getProjectHooksDir,

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -e
 
+
 HOOKS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # The deploy manifest is a bash array projection generated from
@@ -21,6 +22,10 @@ if [ ! -f "$DEPLOY_MANIFEST" ]; then
 fi
 # shellcheck source=/dev/null
 . "$DEPLOY_MANIFEST"
+# shellcheck source=/dev/null
+. "$HOOKS_DIR/lib/adapter-install.sh"
+
+xp_adapter_preflight || exit 1
 
 if ! git rev-parse --git-dir &>/dev/null; then
   echo "Error: Not a git repository. Must be run from within a project."
@@ -116,13 +121,9 @@ fi
 
 if [ -d "$TARGET_GITHOOKS" ]; then
   if [ "$1" != "--force" ]; then
-    mkdir -p "$TARGET_GITHOOKS/adapters"
-    if [ -f "$HOOKS_DIR/adapter-common.sh" ]; then
-      cp "$HOOKS_DIR/adapter-common.sh" "$TARGET_GITHOOKS/adapter-common.sh"
-      echo "  + adapter-common.sh -> $TARGET_GITHOOKS/"
-    fi
-    cp -n "$HOOKS_DIR/adapters/"*.sh "$TARGET_GITHOOKS/adapters/" 2>/dev/null || true
-    echo "  + adapters/*.sh (merged into $TARGET_GITHOOKS/adapters/)"
+    xp_adapter_install_batch "$HOOKS_DIR" "$TARGET_GITHOOKS" no-clobber || exit 1
+    echo "  + adapter-common.sh -> $TARGET_GITHOOKS/"
+    echo "  + adapters/*.{sh,php} (merged into $TARGET_GITHOOKS/adapters/)"
     echo ""
     echo "Git hooks and adapter infrastructure installed to current project."
 echo "  Hooks:    $TARGET_HOOKS/{pre-commit,pre-push,post-merge}"
@@ -133,12 +134,10 @@ echo "  Hooks:    $TARGET_HOOKS/{pre-commit,pre-push,post-merge}"
   fi
 fi
 
-mkdir -p "$TARGET_GITHOOKS/adapters"
-cp "$HOOKS_DIR/adapter-common.sh" "$TARGET_GITHOOKS/adapter-common.sh"
-cp "$HOOKS_DIR/adapters/"*.sh "$TARGET_GITHOOKS/adapters/"
+xp_adapter_install_batch "$HOOKS_DIR" "$TARGET_GITHOOKS" overwrite || exit 1
 
 echo "  + adapter-common.sh -> $TARGET_GITHOOKS/"
-echo "  + adapters/*.sh -> $TARGET_GITHOOKS/adapters/"
+echo "  + adapters/*.{sh,php} -> $TARGET_GITHOOKS/adapters/"
 echo ""
 echo "Git hooks and adapter infrastructure installed to current project."
 echo "  Hooks:    $TARGET_HOOKS/{pre-commit,pre-push}"

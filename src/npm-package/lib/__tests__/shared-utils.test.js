@@ -33,6 +33,7 @@ describe('shared-utils', () => {
       fs.writeFileSync(path.join(pkgRoot, 'sprint-gate.sh'), '# sprint-gate');
       fs.mkdirSync(path.join(pkgRoot, 'adapters'), { recursive: true });
       fs.writeFileSync(path.join(pkgRoot, 'adapters', 'typescript.sh'), '# ts');
+      fs.writeFileSync(path.join(pkgRoot, 'adapters', 'php-semantic-check.php'), '<?php // semantic');
 
       const destDir = path.join(tmpRoot, 'project-githooks');
       fs.mkdirSync(destDir, { recursive: true });
@@ -42,9 +43,69 @@ describe('shared-utils', () => {
 
       expect(fs.existsSync(path.join(destDir, 'adapter-common.sh'))).toBe(true);
       expect(fs.existsSync(path.join(destDir, 'typescript.sh'))).toBe(true);
+      expect(fs.existsSync(path.join(destDir, 'php-semantic-check.php'))).toBe(true);
       expect(fs.existsSync(path.join(destDir, 'gate-3.sh'))).toBe(true);
       expect(fs.existsSync(path.join(destDir, 'gate-12-file-hygiene.sh'))).toBe(true);
       expect(fs.existsSync(path.join(destDir, 'sprint-gate.sh'))).toBe(true);
+    });
+
+    it('refuses symlinked adapter destinations and directories', () => {
+      const pkgRoot = path.join(tmpRoot, 'pkg-sym');
+      fs.mkdirSync(path.join(pkgRoot, 'adapters'), { recursive: true });
+      fs.writeFileSync(path.join(pkgRoot, 'adapter-common.sh'), '# common');
+      fs.writeFileSync(path.join(pkgRoot, 'adapters', 'php-semantic-check.php'), '<?php // semantic');
+      const destDir = path.join(tmpRoot, 'dest-sym');
+      fs.mkdirSync(destDir, { recursive: true });
+      const sentinel = path.join(tmpRoot, 'outside-sentinel.php');
+      fs.writeFileSync(sentinel, 'sentinel');
+      fs.symlinkSync(sentinel, path.join(destDir, 'php-semantic-check.php'));
+
+      const { copyAdapters } = require('../shared-utils');
+      expect(() => copyAdapters(pkgRoot, destDir)).toThrow(/refusing to overwrite symlink/);
+      expect(fs.readFileSync(sentinel, 'utf8')).toBe('sentinel');
+
+      const destDir2 = path.join(tmpRoot, 'dest-sym2');
+      fs.mkdirSync(destDir2, { recursive: true });
+      const sentinelCommon = path.join(tmpRoot, 'outside-common');
+      fs.writeFileSync(sentinelCommon, 'sentinel-common');
+      fs.symlinkSync(sentinelCommon, path.join(destDir2, 'adapter-common.sh'));
+      expect(() => copyAdapters(pkgRoot, destDir2)).toThrow(/refusing to overwrite symlink/);
+      expect(fs.readFileSync(sentinelCommon, 'utf8')).toBe('sentinel-common');
+
+      const realDest = path.join(tmpRoot, 'real-dest');
+      fs.mkdirSync(realDest, { recursive: true });
+      const linkedDest = path.join(tmpRoot, 'linked-dest');
+      fs.symlinkSync(realDest, linkedDest);
+      expect(() => copyAdapters(pkgRoot, linkedDest)).toThrow(/refusing symlinked/);
+    });
+
+    it('refuses hard-linked adapter destinations', () => {
+      const pkgRoot = path.join(tmpRoot, 'pkg-hard');
+      fs.mkdirSync(path.join(pkgRoot, 'adapters'), { recursive: true });
+      fs.writeFileSync(path.join(pkgRoot, 'adapters', 'php.sh'), '# php');
+      const destDir = path.join(tmpRoot, 'dest-hard');
+      fs.mkdirSync(destDir, { recursive: true });
+      const sentinel = path.join(tmpRoot, 'outside-hard');
+      fs.writeFileSync(sentinel, 'hard-sentinel');
+      fs.linkSync(sentinel, path.join(destDir, 'php.sh'));
+
+      const { copyAdapters } = require('../shared-utils');
+      expect(() => copyAdapters(pkgRoot, destDir)).toThrow(/refusing to overwrite multiply linked/);
+      expect(fs.readFileSync(sentinel, 'utf8')).toBe('hard-sentinel');
+    });
+
+    it('refuses symlinked adapter sources', () => {
+      const pkgRoot = path.join(tmpRoot, 'pkg-src-sym');
+      fs.mkdirSync(path.join(pkgRoot, 'adapters'), { recursive: true });
+      const outside = path.join(tmpRoot, 'outside-source.php');
+      fs.writeFileSync(outside, '<?php // outside');
+      fs.symlinkSync(outside, path.join(pkgRoot, 'adapters', 'php-semantic-check.php'));
+      const destDir = path.join(tmpRoot, 'dest-src-sym');
+      fs.mkdirSync(destDir, { recursive: true });
+
+      const { copyAdapters } = require('../shared-utils');
+      expect(() => copyAdapters(pkgRoot, destDir)).toThrow(/refusing symlink adapter source/);
+      expect(fs.existsSync(path.join(destDir, 'php-semantic-check.php'))).toBe(false);
     });
 
     it('copies only gate-*.sh and sprint-gate.sh from the package root (filters other files)', () => {

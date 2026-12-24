@@ -138,6 +138,7 @@ const MODULE_FILES = Object.freeze([
   'lib/exception-validator.sh',
   'lib/file-classifier.sh',
   'lib/require-lib.sh',
+  'lib/adapter-install.sh',
   'lib/gate-12-blob-scan.awk',
   'lib/gate-5c-alignment.sh',
   'lib/gate-status.sh',
