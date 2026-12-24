@@ -11045,7 +11045,9 @@ specification:
         - id: AC-CHECKHOOKSCENARIO-02
           criteria: >
             场景入口启动时校验清单哈希：钩子传 --manifest-hash "$GATE_MANIFEST_SHA256"
-            给 check --scenario；registry 缺少该变量时 fail-closed 退出并提示重装。
+            给 check --scenario；registry 缺少该变量时 fail-closed 退出并提示重装；
+            generator 同时生成 gate-manifest-hash.json 信任锚，CLI 校验锚与已安装
+            manifest 字节哈希一致，篡改任一侧均 fail-closed。
           test_type: integration
 
     - id: REQ-CHECK-TSC-SINGLE-SPAWN

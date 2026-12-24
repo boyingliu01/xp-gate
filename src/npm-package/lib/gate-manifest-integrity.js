@@ -18,6 +18,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const MANIFEST_FILE = path.join(__dirname, 'gate-manifest.json');
+const ANCHOR_FILE = path.join(__dirname, 'gate-manifest-hash.json');
 const HASH_PATTERN = /^[0-9a-f]{64}$/;
 
 /**
@@ -44,8 +45,21 @@ function computeManifestHash(filePath = MANIFEST_FILE) {
  * @param {string} [filePath]
  * @returns {{ok: boolean, actual: string, reason?: string}}
  */
+function readPinnedAnchor(anchorFile = ANCHOR_FILE) {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(anchorFile, 'utf8'));
+    return typeof parsed && typeof parsed.manifestSha256 === 'string' ? parsed.manifestSha256 : null;
+  } catch {
+    return null;
+  }
+}
+
 function verifyManifestHash(expected, filePath = MANIFEST_FILE) {
   const actual = computeManifestHash(filePath);
+  const anchor = readPinnedAnchor();
+  if (anchor !== actual) {
+    return { ok: false, actual, reason: `pinned manifest hash anchor (${anchor}) does not match installed manifest (${actual})` };
+  }
   if (typeof expected !== 'string' || !HASH_PATTERN.test(expected)) {
     return { ok: false, actual, reason: 'expected manifest hash is missing or malformed' };
   }
@@ -59,4 +73,10 @@ function verifyManifestHash(expected, filePath = MANIFEST_FILE) {
   return { ok: true, actual };
 }
 
-module.exports = { MANIFEST_FILE, HASH_PATTERN, computeManifestHash, verifyManifestHash };
+module.exports = {
+  readPinnedAnchor,
+  MANIFEST_FILE,
+  HASH_PATTERN,
+  computeManifestHash,
+  verifyManifestHash,
+};

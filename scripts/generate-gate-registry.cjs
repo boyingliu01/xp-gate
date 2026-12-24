@@ -17,6 +17,7 @@ const { computeManifestHash } = require('../src/npm-package/lib/gate-manifest-in
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const REGISTRY_PATH = path.join(REPO_ROOT, 'githooks', 'gate-registry.sh');
+const ANCHOR_PATH = path.join(REPO_ROOT, 'src', 'npm-package', 'lib', 'gate-manifest-hash.json');
 
 function findBlock(lines, header) {
   const start = lines.findIndex((line) => line.trim() === header);
@@ -88,14 +89,18 @@ function render() {
   return lines.join('\n');
 }
 
+const anchor = `${JSON.stringify({ manifestSha256: computeManifestHash() }, null, 2)}\n`;
+const currentAnchor = fs.existsSync(ANCHOR_PATH) ? fs.readFileSync(ANCHOR_PATH, 'utf8') : '';
 const current = fs.readFileSync(REGISTRY_PATH, 'utf8');
 const next = render();
-if (current === next) {
-  console.log('gate-registry.sh is in sync with gate-manifest.json');
+const stale = current !== next || currentAnchor !== anchor;
+if (!stale) {
+  console.log('gate-registry.sh and manifest hash anchor are in sync with gate-manifest.json');
 } else if (process.argv.includes('--check')) {
-  console.error('gate-registry.sh is stale; run node scripts/generate-gate-registry.cjs');
+  console.error('gate-registry.sh or gate-manifest-hash.json is stale; run node scripts/generate-gate-registry.cjs');
   process.exitCode = 1;
 } else {
   fs.writeFileSync(REGISTRY_PATH, next);
-  console.log('Updated githooks/gate-registry.sh from gate-manifest.json');
+  fs.writeFileSync(ANCHOR_PATH, anchor);
+  console.log('Updated githooks/gate-registry.sh and gate-manifest-hash.json from gate-manifest.json');
 }

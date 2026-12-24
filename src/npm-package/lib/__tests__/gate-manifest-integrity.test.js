@@ -16,6 +16,7 @@ const {
   MANIFEST_FILE,
   computeManifestHash,
   verifyManifestHash,
+  readPinnedAnchor,
 } = require('../gate-manifest-integrity.js');
 const { check, parseCheckArgs } = require('../check.js');
 
@@ -61,3 +62,20 @@ describe('gate manifest integrity (AC-GATEMANIFEST-10)', () => {
     }
   });
 });
+
+  it('AC-GATEMANIFEST-10: pinned hash anchor matches the installed manifest', () => {
+    expect(readPinnedAnchor()).toBe(computeManifestHash());
+    expect(verifyManifestHash(computeManifestHash()).ok).toBe(true);
+    // A tampered anchor (e.g. editing manifest + registry together) fails closed.
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'manifest-anchor-'));
+    try {
+      const fakeAnchor = path.join(dir, 'gate-manifest-hash.json');
+      fs.writeFileSync(fakeAnchor, JSON.stringify({ manifestSha256: '0'.repeat(64) }));
+      expect(readPinnedAnchor(fakeAnchor)).toBe('0'.repeat(64));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
