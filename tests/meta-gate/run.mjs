@@ -192,6 +192,9 @@ function loadCases() {
  * @param {Record<string,string>} [extraEnv] case-declared environment
  * @returns {{status:string, detail:string, raw:string}|null}
  */
+/** CI/agent enforcement vars deleted from isolated local fixture runs. */
+const ISOLATED_FIXTURE_ENV_VARS = ['CI', 'XP_GATE_AGENT_SESSION'];
+
 function runGate(fixtureDir, gate, extraEnv = {}, hookName = 'pre-commit', onlyGate = true) {
   // Run the REAL hook, not `xp-gate check`: the CLI and the hook are different
   // execution surfaces (that divergence is #715/#778), and the surface that
@@ -204,24 +207,23 @@ function runGate(fixtureDir, gate, extraEnv = {}, hookName = 'pre-commit', onlyG
   try {
     const hook = join(REPO_ROOT, 'githooks', hookName);
     if (!existsSync(hook)) throw new Error(`meta-gate: the hook is missing at ${hook}`);
-    const env = {
-      ...process.env,
+    // True removal of CI/agent enforcement context (not empty strings) so
+    // presence-based consumers see an unambiguous local fixture run.
+    // Shared constant keeps the scrub list in one place for assertions.
+    const env = { ...process.env };
+    for (const key of ISOLATED_FIXTURE_ENV_VARS) delete env[key];
+    Object.assign(env, {
       // Never let a gate reach the network for a tool it is checking for.
       XP_GATE_NPX_PROBE: '0',
       // Fixture assertions parse legacy gate-body audit rows (parseGateRow):
-      // pin the legacy chain explicitly here in an isolated local fixture
-      // context (CI/agent vars deleted below). The orchestrator scenario
+      // pin the legacy chain explicitly here. The orchestrator scenario
       // path is covered by scenario/startup tests and scenario hook suites.
       XP_GATE_SCENARIO_HOOK: '0',
-      // Last, so a case can shadow a tool (PATH) for its own gate run. Some
-      // defect classes ARE "the tool could not do the job" (#838), and those
-      // cannot be planted without controlling what the gate finds on PATH.
+      // Last, so a case can shadow a tool (PATH) or opt into CI/agent context
+      // for its own gate run. Some defect classes ARE "the tool could not do
+      // the job" (#838), so cases must control what the gate finds on PATH.
       ...extraEnv,
-    };
-    // True removal of CI/agent enforcement context (not empty strings) so
-    // presence-based consumers also see an unambiguous local fixture run.
-    delete env.CI;
-    delete env.XP_GATE_AGENT_SESSION;
+    });
     const spawnOpts = { cwd: fixtureDir, encoding: 'utf8', timeout: 300_000, env };
     if (hookName === 'pre-push') {
       // Pre-push selects one gate through XP_GATE_PREPUSH_GATE and reads the

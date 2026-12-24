@@ -13,6 +13,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { test: nodeTest } = require('node:test');
+const assert = require('node:assert');
 
 const it = typeof globalThis.it === 'function' ? globalThis.it : nodeTest;
 const REPO_ROOT = path.join(__dirname, '..', '..');
@@ -48,4 +49,12 @@ it('AC-GATEMANIFEST-09: every manifest gate is covered by at least one meta-gate
   if (missing.length > 0) {
     throw new Error(`manifest gates with no meta-gate fixture: ${missing.join(', ')}`);
   }
+});
+
+nodeTest('AC-META-FIXTURE-ENV: isolated fixture env deletes CI/agent vars before extraEnv shadowing', () => {
+  const runner = fs.readFileSync(path.join(REPO_ROOT, 'tests', 'meta-gate', 'run.mjs'), 'utf8');
+  assert.match(runner, /const ISOLATED_FIXTURE_ENV_VARS = \['CI', 'XP_GATE_AGENT_SESSION'\]/);
+  const del = runner.indexOf('for (const key of ISOLATED_FIXTURE_ENV_VARS) delete env[key]');
+  const shadow = runner.indexOf('...extraEnv');
+  assert.ok(del >= 0 && shadow > del, 'scrub must precede extraEnv so cases can opt into CI/agent context');
 });
