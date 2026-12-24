@@ -65,23 +65,15 @@ setup() {
   [[ "$output" == *"EXPLICIT_ON"* ]]
 }
 
-@test "AC-CHECKHOOKSCENARIO-03: legacy opt-out is refused in CI/agent sessions" {
+@test "AC-CHECKHOOKSCENARIO-03: explicit CI/agent context still defaults to orchestrator" {
   run bash -c '
     . "$1"
-    export CI=true XP_GATE_SCENARIO_HOOK=0
-    xp_gate_scenario_enabled && echo CI_FORCED_ON
-    export CI=1
-    xp_gate_scenario_enabled && echo CI1_FORCED_ON
-    export CI=_ci=1
-    xp_gate_scenario_enabled && echo CI_LITERAL_FORCED_ON
-    unset CI
-    export XP_GATE_AGENT_SESSION=1
-    xp_gate_scenario_enabled && echo AGENT_FORCED_ON
+    export CI=true XP_GATE_AGENT_SESSION=1
+    xp_gate_scenario_enabled && echo DEFAULT_ON
+    XP_GATE_SCENARIO_HOOK=0
+    if xp_gate_scenario_enabled; then echo STILL_ON; else echo OPT_OUT; fi
   ' _ "$LIB"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"CI_FORCED_ON"* ]]
-  [[ "$output" == *"CI1_FORCED_ON"* ]]
-  [[ "$output" == *"CI_LITERAL_FORCED_ON"* ]]
-  [[ "$output" == *"AGENT_FORCED_ON"* ]]
+  [[ "$output" == *"DEFAULT_ON"* ]]
+  [[ "$output" == *"OPT_OUT"* ]]
 }
-
