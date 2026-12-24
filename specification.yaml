@@ -11015,11 +11015,11 @@ specification:
       acceptance_criteria:
         - id: AC-CHECKHOOKSCENARIO-01
           criteria: >
-            pre-commit 与 pre-push 钩子均包含 XP_GATE_SCENARIO_HOOK 分支，
-            支持 XP_GATE_CLI / 源码 checkout / 已安装 xp-gate 解析并调用
+            pre-commit 与 pre-push 钩子默认经共享启动库走 orchestrator 场景路径，
+            XP_GATE_SCENARIO_HOOK=0 为 legacy 链显式退出开关；支持 XP_GATE_CLI /
+            源码 checkout / 已安装 xp-gate 解析并调用
             `check --scenario pre-commit|pre-push`，CLI 缺失时非 0 退出；
-            pre-commit 默认分支仍调用 _xp_gate_run_chain；pre-push 单门禁选择
-            模式不递归；钩子 bash -n 语法合法。
+            pre-push 单门禁选择模式不递归；钩子 bash -n 语法合法。
           test_type: integration
         - id: AC-GATE-DIFF-SCOPE-01
           criteria: >
@@ -11037,6 +11037,11 @@ specification:
             snapshot（git write-tree + commit-tree），与 legacy Gate 6 一致，不受未暂存
             工作区噪声影响；全量模式仍扫描工作树。
           test_type: unit
+        - id: AC-CHECKHOOKSCENARIO-03
+          criteria: >
+            共享启动库 xp_gate_scenario_enabled 默认启用（orchestrator 唯一路径），
+            XP_GATE_SCENARIO_HOOK=0 显式退回 legacy 链。
+          test_type: integration
         - id: AC-CHECKHOOKSCENARIO-02
           criteria: >
             场景入口启动时校验清单哈希：钩子传 --manifest-hash "$GATE_MANIFEST_SHA256"

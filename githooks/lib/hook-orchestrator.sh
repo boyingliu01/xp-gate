@@ -43,9 +43,27 @@ _xp_orch_resolve_cli() {
 
 # xp_gate_run_scenario_hook <scenario> <project-root>
 # Returns the orchestrator's exit status, or 1 fail-closed with a reason.
+# Resolve the pinned manifest hash when the caller did not source gate-registry.sh
+# (e.g. a hook installed into .git/hooks/ without the registry beside it).
+# Sources the registry file, never an untrusted value from the target repo.
+xp_orch_resolve_manifest_hash() {
+  [ -n "${GATE_MANIFEST_SHA256:-}" ] && return 0
+  local _dir _cand
+  for _dir in "${XP_GATE_GITHOOKS:-}" "${BASH_SOURCE[0]%/*}/.." "${BASH_SOURCE[0]%/*}"; do
+    [ -n "$_dir" ] || continue
+    _cand="$_dir/gate-registry.sh"
+    if [ -f "$_cand" ]; then
+      # shellcheck source=/dev/null
+      . "$_cand"
+      [ -n "${GATE_MANIFEST_SHA256:-}" ] && return 0
+    fi
+  done
+  return 1
+}
+
 xp_gate_run_scenario_hook() {
   local scenario="$1" project_root="${2:-}"
-  if [ -z "${GATE_MANIFEST_SHA256:-}" ]; then
+  if ! xp_orch_resolve_manifest_hash; then
     echo "❌ BLOCKED - hook registry lacks GATE_MANIFEST_SHA256 (stale install); reinstall: xp-gate doctor --sync-hooks" >&2
     return 1
   fi
@@ -54,4 +72,15 @@ xp_gate_run_scenario_hook() {
     return 1
   fi
   "${_xp_orch_cmd[@]}" check --scenario "$scenario" --manifest-hash "$GATE_MANIFEST_SHA256" "$project_root"
+}
+
+# Default (design §4.1): the orchestrator scenario path is the single execution
+# path. `XP_GATE_SCENARIO_HOOK=0` is the explicit legacy-chain opt-out for
+# fixtures and migrations; pre-push single-gate invocations from the scenario
+# runner must stay on the legacy body to avoid recursion.
+xp_gate_scenario_enabled() {
+  case "${XP_GATE_SCENARIO_HOOK:-1}" in
+    0|false|off|no) return 1 ;;
+    *) return 0 ;;
+  esac
 }

@@ -12,7 +12,9 @@ setup() {
 }
 
 @test "AC-CHECKHOOKSCENARIO-01: the hook has an opt-in scenario switch that fails closed when CLI is missing" {
-  run grep -n 'XP_GATE_SCENARIO_HOOK' "$HOOK"
+  run grep -n 'xp_gate_scenario_enabled' "$HOOK"
+  [ "$status" -eq 0 ]
+  run grep -n 'XP_GATE_SCENARIO_HOOK' "$LIB"
   [ "$status" -eq 0 ]
   run grep -n 'xp_gate_run_scenario_hook pre-commit' "$HOOK"
   [ "$status" -eq 0 ]

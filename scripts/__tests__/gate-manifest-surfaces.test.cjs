@@ -65,11 +65,12 @@ it('AC-GATEMANIFEST-02: hooks have no main/master skip and share the orchestrato
   }
   const hookLib = read('githooks/lib/hook-orchestrator.sh');
   for (const text of [preCommit, prePush]) {
-    if (!text.includes('XP_GATE_SCENARIO_HOOK')) throw new Error('hook lacks XP_GATE_SCENARIO_HOOK');
+    if (!text.includes('xp_gate_scenario_enabled')) throw new Error('hook lacks shared scenario policy');
     if (!text.includes('xp_gate_run_scenario_hook')) throw new Error('hook lacks shared scenario startup call');
   }
   if (!preCommit.includes('xp_gate_run_scenario_hook pre-commit')) throw new Error('pre-commit lacks scenario call');
   if (!prePush.includes('xp_gate_run_scenario_hook pre-push')) throw new Error('pre-push lacks scenario call');
+  if (!hookLib.includes('XP_GATE_SCENARIO_HOOK')) throw new Error('hook-orchestrator lacks XP_GATE_SCENARIO_HOOK opt-out');
   if (!hookLib.includes('XP_GATE_CLI')) throw new Error('hook-orchestrator lacks XP_GATE_CLI resolution');
   if (!hookLib.includes('command -v xp-gate')) throw new Error('hook-orchestrator lacks installed CLI resolution');
   if (!hookLib.includes('check --scenario "$scenario" --manifest-hash')) {
