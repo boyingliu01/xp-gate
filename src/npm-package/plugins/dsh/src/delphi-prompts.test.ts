@@ -39,10 +39,10 @@ describe("shared delphi prompts", () => {
     expect(systemPromptFor("technical", "requirements")).toMatch(/实现细节层面/)
   })
 
-  it("code-walkthrough does not receive the design-only narrowing", () => {
+  it("code-walkthrough retains the explicit non-blocking detail boundary", () => {
     const prompt = systemPromptFor("technical", "code-walkthrough")
     expect(prompt).toMatch(/代码的正确性/)
-    expect(prompt).not.toMatch(/实现细节层面/)
+    expect(prompt).toMatch(/实现细节层面/)
   })
 
   it("every mode tells the seat the actual read-only tool names", () => {

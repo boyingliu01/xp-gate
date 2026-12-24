@@ -65,10 +65,10 @@ describe('席位 prompt 中的工具指引 (#REQ-DSH-016)', () => {
     expect(SYSTEM_PROMPTS.security).toMatch(/信任边界/);
   });
 
-  it('detail scope boundary lives in design/requirements, not code-walkthrough', () => {
+  it('detail scope boundary applies to all modes including code-walkthrough', () => {
     expect(MODE_FOCUS_PROMPTS.design).toContain('实现细节层面');
     expect(MODE_FOCUS_PROMPTS.requirements).toContain('实现细节层面');
-    expect(MODE_FOCUS_PROMPTS['code-walkthrough']).not.toContain('实现细节层面');
+    expect(MODE_FOCUS_PROMPTS['code-walkthrough']).toContain('实现细节层面');
     expect(MODE_FOCUS_PROMPTS['code-walkthrough']).toContain('代码的正确性');
   });
 });

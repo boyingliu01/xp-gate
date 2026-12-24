@@ -19,7 +19,7 @@
  */
 
 import type { ExpertSeat } from "./delphi.js"
-import { validateSeats, validateThresholdPercent } from "./delphi.js"
+import { normalizeLegacyRole, validateSeats, validateThresholdPercent } from "./delphi.js"
 import { DEFAULT_MAX_ROUNDS, DEFAULT_THRESHOLD_PERCENT } from "./delphi-defaults.js"
 import { DelphiSetupError } from "./delphi-config.js"
 
@@ -86,14 +86,20 @@ export function seatsFromSettings(layer: DelphiSettingsLayer | undefined): Setti
   const configured = layer as DelphiSettingsLayer
   const rawSeats = configured.seats ?? []
 
-  const seats: ExpertSeat[] = rawSeats.map((seat, index) => ({
-    id: seat.role || `Expert ${String.fromCharCode(65 + index)}`,
-    role: seat.role || `expert${index}`,
-    // Trim: a model id pasted from a catalog picker can carry padding, and
-    // `" model-a"` is not the model that was intended.
-    model: (seat.model ?? "").trim(),
-    maxTokens: seat.maxTokens,
-  }))
+  const seats: ExpertSeat[] = rawSeats.map((seat, index) => {
+    const role = normalizeLegacyRole(seat.role || `expert${index}`)
+    if (role !== (seat.role || `expert${index}`)) {
+      console.warn(`[delphi] retired expert role "feasibility" mapped to "security" for compatibility; update Delphi settings to "security".`)
+    }
+    return {
+      id: seat.role === "feasibility" ? "security" : (seat.role || `Expert ${String.fromCharCode(65 + index)}`),
+      role,
+      // Trim: a model id pasted from a catalog picker can carry padding, and
+      // `" model-a"` is not the model that was intended.
+      model: (seat.model ?? "").trim(),
+      maxTokens: seat.maxTokens,
+    }
+  })
 
   // The invariants are the reason this module exists; they run before the
   // transport is even built.

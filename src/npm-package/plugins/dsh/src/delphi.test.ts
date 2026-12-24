@@ -21,6 +21,11 @@ describe("validateSeats", () => {
     expect(() => validateSeats(seats)).not.toThrow()
   })
 
+  it("rejects duplicate roles even after legacy aliasing", () => {
+    const duplicated = [seats[0], seats[1], { ...seats[2], role: "feasibility" }, { ...seats[2], role: "security" }]
+    expect(() => validateSeats(duplicated)).toThrow(/exactly|duplicate/)
+  })
+
   it("requires the architecture/technical/security roles and rejects retired feasibility", () => {
     const old = [seats[0], seats[1], { ...seats[2], role: "feasibility" }]
     expect(() => validateSeats(old)).toThrow(/technical, security|feasibility/)

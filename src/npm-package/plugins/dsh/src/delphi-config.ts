@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { join, resolve } from "node:path"
 import type { ExpertSeat, DelphiOptions } from "./delphi.js"
-import { validateSeats, validateThresholdPercent } from "./delphi.js"
+import { normalizeLegacyRole, validateSeats, validateThresholdPercent } from "./delphi.js"
 
 /** Shape of one expert entry in .delphi-config.json. */
 interface RawExpert {
@@ -328,7 +328,14 @@ export function resolveConfig(
   )
   const resolvedProviders = resolveProviders(profile, providerNames, env, apiKeyOverrides)
 
-  const seats = normalized.map((e, i) => seatFromRaw(e.raw, i, e.role))
+  const seats = normalized.map((e, i) => {
+    const role = normalizeLegacyRole(e.role)
+    if (role !== e.role) {
+      console.warn(`[delphi] retired expert role "feasibility" mapped to "security" for compatibility; update .delphi-config.json to "security".`)
+    }
+    const seat = seatFromRaw({ ...e.raw, role }, i, role)
+    return role !== e.role && seat.id.toLowerCase() === "feasibility" ? { ...seat, id: "security" } : seat
+  })
   // Surface an unexpanded placeholder as a config error, not a provider 404.
   for (const s of seats) {
     if (s.model.includes("${") || s.model.includes("{env:")) {

@@ -27,6 +27,7 @@ import { REVIEW_MODES } from "./delphi-prompts.js"
 import type { ReviewMode } from "./delphi-prompts.js"
 import type { ReviewOutcome } from "./delphi-run.js"
 import { formatOutcome, runReview } from "./delphi-run.js"
+import { repoToolsAvailable } from "./delphi-repo-tools.js"
 import { buildEvidence } from "./evidence.js"
 import { resolveEvidenceDir } from "./evidence-target.js"
 import type { EvidenceFinding } from "./evidence.js"
@@ -414,6 +415,9 @@ export function formatPluginFooter(provider: string, described: string): string 
 async function runDelphiReview(subject: string, request: ReviewRequest): Promise<string> {
   const { addressed, cwd, resolveApiKey, signal, writeEvidence, reviewedPaths, evidenceDir } = request
   try {
+    if (request.writeEvidence && request.mode !== "code-walkthrough") {
+      throw new DelphiSetupError("writeEvidence requires mode=code-walkthrough; run with --mode code-walkthrough or disable writeEvidence.")
+    }
     const { options, provider, described, cfg } = await reviewOptions(request, resolveApiKey)
     const outcome = await runReview(options, subject, addressed, signal)
     const mode = request.mode ?? "design"
@@ -427,7 +431,8 @@ async function runDelphiReview(subject: string, request: ReviewRequest): Promise
       : verdictResult === "revoke-failed"
         ? "\n\nSPRINT VERDICT NOT INVALIDATED: the prior APPROVED verdict could not be removed or overwritten; the sprint guard is locked fail-closed for this session. Fix .sprint-state permissions and re-run delphi-review."
         : ""
-    return `${formatOutcome(outcome)}\n\n${formatPluginFooter(provider, described)}${suffix}${verdictNote}`
+    const toolsNote = options.repoRoot && repoToolsAvailable(options.repoRoot) ? "" : "\n\nRepository verification tools were unavailable for this review."
+    return `${formatOutcome(outcome)}\n\n${formatPluginFooter(provider, described)}${suffix}${toolsNote}${verdictNote}`
   } catch (e) {
     // Config problems are the common failure; report them as guidance
     // rather than a stack trace.

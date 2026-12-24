@@ -76,7 +76,7 @@ function laterRoundPrompt(
   threshold: number,
 ): string {
   const tally = previous.verdicts
-    .map((v) => `- ${v.role}: ${v.verdict}`)
+    .map((v) => `- ${v.role}: ${v.verdict}${v.counted && !v.blocksConsensus && v.verdict === "REQUEST_CHANGES" ? " (non-blocking; counted as approval)" : ""}`)
     .join("\n")
 
   return (

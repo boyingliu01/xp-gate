@@ -273,7 +273,7 @@ describe.skipIf(process.platform !== "linux")("delphi repo tools", () => {
     expect(text).toContain("[REDACTED AUTH]")
   })
 
-  it("rejects tracked paths replaced by non-regular files", () => {
+  it("reads committed HEAD content even when the working-tree path is non-regular", () => {
     const root = makeRepo()
     tempDirs.push(root)
     const rel = "src/fifo.txt"
@@ -283,25 +283,24 @@ describe.skipIf(process.platform !== "linux")("delphi repo tools", () => {
     rmSync(join(root, rel))
     execFileSync("mkfifo", [join(root, rel)])
     const result = runRepoTool(toolCall("read_file", { path: rel }), root)
-    expect(result).toContain("not a regular file")
+    expect(result).toBe("placeholder\n")
   })
 
-  it("reports grep byte-budget exhaustion instead of a false no-match", () => {
+  it("reports grep byte-budget exhaustion instead of a false no-match", async () => {
     const root = makeRepo()
     tempDirs.push(root)
     execFileSync("git", ["rm", "--cached", "-q", "src/note.txt", "src/other.ts"], { cwd: root })
     const big = `${"x".repeat(255 * 1024)}\n`
-    const bulkCount = 8
     const bulkFiles: string[] = []
-    for (let i = 0; i < bulkCount; i += 1) {
+    for (let i = 0; i < 9; i += 1) {
       const rel = `src/bulk-${i}.txt`
       writeFileSync(join(root, rel), big, "utf8")
       bulkFiles.push(rel)
     }
-    const budgetFill = 2 * 1024 * 1024 - bulkCount * (255 * 1024 + 1)
-    writeFileSync(join(root, "src", "bulk-8.txt"), "y".repeat(budgetFill), "utf8")
-    writeFileSync(join(root, "src", "bulk-9.txt"), "MAGIC\n", "utf8")
-    bulkFiles.push("src/bulk-8.txt", "src/bulk-9.txt")
+    // Add the match after the budget is consumed; budget must report incomplete,
+    // not a false "no matches".
+    writeFileSync(join(root, "src", "zz-match.txt"), "MAGIC\n", "utf8")
+    bulkFiles.push("src/zz-match.txt")
     execFileSync("git", ["add", ...bulkFiles], { cwd: root })
     gitCommit(root, "add bulk")
     const result = runRepoTool(toolCall("grep", { pattern: "MAGIC" }), root)

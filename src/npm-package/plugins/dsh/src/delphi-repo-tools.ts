@@ -87,8 +87,6 @@ const GREP_TIMEOUT_MS = 3000
 const GREP_TOTAL_BYTES = 2 * 1024 * 1024
 const GIT_MAX_BUFFER = 16 * 1024 * 1024
 const READ_MAX_BYTES = 256 * 1024
-const READ_CHUNK_BYTES = 64 * 1024
-const PROC_FD_DIR = "/proc/self/fd"
 const SKIP_DIRS = new Set(["node_modules", ".git", "coverage", "dist", ".stryker-tmp", ".xp-gate", ".worktrees"])
 const SENSITIVE_DIRS = new Set([".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".dsh", ".password-store"])
 const SENSITIVE_FILES = [
@@ -105,7 +103,7 @@ const SENSITIVE_FILES = [
 ]
 const PRIVATE_KEY_BLOCK_SOURCE =
   "-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"
-const SECRET_KEY_PREFIX = String.raw`(?:"|')?(?:api[_-]?key|secret[_-]?access[_-]?key|access[_-]?key[_-]?id|client[_-]?secret|secret[_-]?key|access[_-]?key|private[_-]?key|password|passwd|auth[_-]?token|authorization|webhook[_-]?secret|session[_-]?secret|signing[_-]?secret)(?:"|')?\s*[:=]\s*`
+const SECRET_KEY_PREFIX = String.raw`(?:"|')?(?:api[_-]?key|secret[_-]?access[_-]?key|access[_-]?key[_-]?id|client[_-]?secret|secret[_-]?key|access[_-]?key|private[_-]?key|password|passwd|auth[_-]?token|authorization|webhook[_-]?secret|session[_-]?secret|signing[_-]?secret|(?:api[_-]?|access[_-]?|auth[_-]?|refresh[_-]?|session[_-]?|secret[_-]?|private[_-]?|bearer[_-]?|webhook[_-]?|id[_-]?)?token)(?:"|')?\s*[:=]\s*`
 const SECRET_TYPE_VALUE = String.raw`(?:string|number|boolean|object|unknown|any|null|undefined|void|never|symbol|bigint|true|false)\b`
 /** Secret-shaped values are redacted from every tool response, whatever the filename. */
 const SECRET_REDACTIONS: ReadonlyArray<readonly [RegExp, string]> = [
@@ -220,55 +218,46 @@ export function resolveInRepo(root: string, relPath: unknown): string | null {
   }
 }
 
-/**
- * Open and read a file without following symlinks, then verify the opened
- * descriptor's real target on Linux so a swapped parent symlink is caught too.
- */
-function readConfined(root: string, abs: string, maxBytes = READ_MAX_BYTES): string {
-  // Without descriptor-target verification, a parent-directory symlink swap can
-  // escape the repository between resolveInRepo() and openSync(). Fail closed.
-  if (process.platform !== "linux" || !fs.existsSync(PROC_FD_DIR)) {
-    throw new Error("repository tools require Linux /proc/self/fd descriptor verification")
-  }
-  const noFollow = fs.constants.O_NOFOLLOW || 0
-  const fd = fs.openSync(abs, fs.constants.O_RDONLY | noFollow | (fs.constants.O_NONBLOCK || 0))
-  try {
-    const opened = fs.realpathSync(`${PROC_FD_DIR}/${fd}`)
-    if (!isInside(canonicalRoot(root), opened)) {
-      throw new Error("path escapes the repository")
-    }
-    const stat = fs.fstatSync(fd)
-    if (!stat.isFile()) throw new Error("not a regular file")
-    if (stat.size > maxBytes) {
-      throw new Error("file too large")
-    }
-    const chunk = Buffer.alloc(READ_CHUNK_BYTES)
-    const chunks: Buffer[] = []
-    let total = 0
-    for (;;) {
-      const want = Math.min(chunk.length, maxBytes + 1 - total)
-      if (want <= 0) throw new Error("file too large")
-      const read = fs.readSync(fd, chunk, 0, want, null)
-      if (read === 0) break
-      total += read
-      if (total > maxBytes) throw new Error("file too large")
-      chunks.push(Buffer.from(chunk.subarray(0, read)))
-    }
-    return Buffer.concat(chunks).toString("utf8")
-  } finally {
-    try {
-      fs.closeSync(fd)
-    } catch {
-      // Closing after a completed read/error does not change the outcome.
-    }
-  }
-}
-
 /** The valid 1-based line range for a file, clamping to its length. */
 function lineRange(args: Record<string, unknown>, lineCount: number): { start: number; end: number } {
   const start = Number.isInteger(args.start_line) ? Math.max(1, args.start_line as number) : 1
   const end = Number.isInteger(args.end_line) ? Math.min(lineCount, args.end_line as number) : lineCount
   return { start, end }
+}
+
+const gitTopCache = new Map<string, string>();
+
+/** Read committed HEAD content for a tracked path, never an uncommitted working-tree edit. */
+function readTrackedSnapshot(root: string, rel: string): string {
+  const rootKey = canonicalRoot(root)
+  let top = gitTopCache.get(rootKey)
+  if (top === undefined) {
+    top = execFileSync("git", ["-C", root, "rev-parse", "--show-toplevel"], {
+      encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 1000,
+    }).trim()
+    gitTopCache.set(rootKey, top)
+  }
+  const prefix = path.relative(canonicalRoot(top), canonicalRoot(root)).split(path.sep).join("/")
+  const gitPath = prefix === "" ? rel : `${prefix}/${rel}`
+  const treeLine = execFileSync("git", ["-C", top, "ls-tree", "HEAD", "--", gitPath], {
+    encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 1000,
+  }).trim()
+  const mode = treeLine.split(/\s+/)[0] ?? ""
+  if (mode !== "100644" && mode !== "100755") throw new Error("not a regular file")
+  let out: string
+  try {
+    out = execFileSync("git", ["-C", top, "show", `HEAD:${gitPath}`], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      maxBuffer: READ_MAX_BYTES * 2,
+      timeout: 2000,
+    })
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOBUFS") throw new Error("file too large")
+    throw err
+  }
+  if (Buffer.byteLength(out, "utf8") > READ_MAX_BYTES) throw new Error("file too large")
+  return out
 }
 
 /** `read_file`: bounded line read inside the repository. */
@@ -287,11 +276,14 @@ function toolReadFile(args: Record<string, unknown>, root: string): string {
     return "error: repository tools require a git worktree with a readable HEAD"
   }
   if (!tracked.has(rel)) {
-    return `error: ${String(args.path)} is not tracked by git`
+    return `error: ${String(args.path)} is not tracked by git HEAD`
   }
   let text: string
   try {
-    text = readConfined(root, abs)
+    // Path-only confinement: content comes from HEAD, so a deleted or
+    // working-tree-only symlink must not make a valid tracked snapshot fail.
+    if (!isInside(canonicalRoot(root), abs)) throw new Error("path escapes the repository")
+    text = readTrackedSnapshot(canonicalRoot(root), rel)
   } catch (err) {
     return `error: cannot read ${String(args.path)}: ${(err as Error).message}`
   }
@@ -367,38 +359,87 @@ interface GrepScan {
   readonly hits: string[]
   readonly skipped: string[]
   readonly exhausted: boolean
+  readonly unscanned: number
+  readonly reason?: "byte-budget" | "file-cap" | "max-hits" | "budget"
+}
+
+
+function grepExhaustionLabel(reason: GrepScan["reason"]): string {
+  if (reason === "max-hits") return "hit limit reached"
+  if (reason === "file-cap") return "file cap reached"
+  if (reason === "budget") return "time budget exhausted"
+  if (reason === "byte-budget") return "byte budget exhausted"
+  return "partial coverage"
 }
 
 /** Run grep under a VM timeout so a catastrophic regex cannot stall the host. */
-function grepWithTimeout(files: readonly string[], re: RegExp, repoRoot: string): GrepScan | string {
-  let totalBytes = 0
-  const state = { skipped: [] as string[], exhausted: false }
-  const read = (rel: string): string => {
-    const abs = resolveInRepo(repoRoot, rel)
-    if (!abs) throw new Error("path escapes the repository")
-    const remaining = GREP_TOTAL_BYTES - totalBytes
-    if (remaining <= 0) {
-      state.exhausted = true
-      throw new Error("grep byte budget exhausted")
+interface GrepState { skipped: string[]; exhausted: boolean; unscanned: number; bytes: number; reason?: "byte-budget" | "file-cap" | "max-hits" | "budget"; cache: Map<string, string> }
+
+function preReadGrepFiles(
+  files: readonly string[],
+  repoRoot: string,
+  state: GrepState,
+  deadline: number,
+): string[] {
+  const scanned: string[] = []
+  for (const rel of files) {
+    if (state.exhausted || Date.now() > deadline) {
+      if (Date.now() > deadline) {
+        state.exhausted = true
+        state.reason = "budget"
+        state.unscanned = Math.max(0, files.length - scanned.length - state.skipped.length)
+      }
+      break
     }
-    const raw = readConfined(repoRoot, abs, Math.min(READ_MAX_BYTES, remaining))
-    // Count the bytes actually read, before redaction can shrink a PEM block.
-    totalBytes += Buffer.byteLength(raw, "utf8")
-    return redactSecretText(raw)
+    const abs = resolveInRepo(repoRoot, rel)
+    if (!abs) { state.skipped.push(`${rel}: path escapes the repository`); continue }
+    let raw = ""
+    try { raw = readTrackedSnapshot(repoRoot, rel) } catch (err) { state.skipped.push(`${rel}: ${(err as Error).message}`); continue }
+    const size = Buffer.byteLength(raw, "utf8")
+    if (state.bytes + size > GREP_TOTAL_BYTES) {
+      state.exhausted = true
+      state.reason = "byte-budget"
+      state.unscanned = Math.max(0, files.length - scanned.length - state.skipped.length)
+      break
+    }
+    state.bytes += size
+    scanned.push(rel)
+    state.cache.set(rel, redactSecretText(raw))
   }
+  return scanned
+}
+
+function grepWithTimeout(files: readonly string[], re: RegExp, repoRoot: string): GrepScan | string {
+  const state: GrepState = { skipped: [], exhausted: false, unscanned: 0, bytes: 0, cache: new Map() }
+  const deadline = Date.now() + GREP_TIMEOUT_MS
   try {
+    const scanned = preReadGrepFiles(files, repoRoot, state, deadline)
+    const remainingMs = Math.max(1, Math.min(GREP_TIMEOUT_MS, deadline - Date.now()))
     const out = vm.runInNewContext(
       `${GREP_SCRIPT}(files, re, maxHits, preview, read, state)`,
-      { files, re, maxHits: GREP_MAX_HITS, preview: GREP_LINE_PREVIEW, read, state },
-      { timeout: GREP_TIMEOUT_MS },
+      { files: scanned, re, maxHits: GREP_MAX_HITS, preview: GREP_LINE_PREVIEW, read: (rel: string) => state.cache.get(rel) ?? "", state },
+      { timeout: remainingMs },
     )
-    return { hits: out as string[], skipped: state.skipped, exhausted: state.exhausted }
+    const hitLimited = (out as string[]).length >= GREP_MAX_HITS
+    return { hits: out as string[], skipped: state.skipped, exhausted: state.exhausted || hitLimited, unscanned: state.unscanned, reason: state.reason ?? (hitLimited ? "max-hits" : undefined) }
   } catch (err) {
-    const message = (err as Error).message
-    return message.includes("timed out")
-      ? "error: grep timed out (pattern too expensive)"
-      : `error: grep failed: ${message}`
+    return grepFailureResult(err, state)
   }
+}
+
+function grepFailureResult(err: unknown, state: GrepState): string {
+  const message = (err as Error).message
+  if (message.includes("timed out")) {
+    if (state.skipped.length > 0 || state.exhausted) {
+      const skipped = state.skipped.length + state.unscanned
+      return `error: grep timed out (pattern too expensive); partial coverage: skipped ${skipped} file(s) (${grepExhaustionLabel(state.reason)})`
+    }
+    return "error: grep timed out (pattern too expensive)"
+  }
+  if (state.exhausted) {
+    return `warning: grep incomplete — skipped ${state.skipped.length + state.unscanned} file(s) (${grepExhaustionLabel(state.reason)})`
+  }
+  return `error: grep failed: ${message}`
 }
 
 /** `grep`: search repository files with an optional glob filter. */
@@ -421,8 +462,10 @@ function toolGrep(args: Record<string, unknown>, root: string): string {
   if (result.skipped.length > 0) {
     const shown = result.skipped.slice(0, 10).join("; ")
     const more = result.skipped.length > 10 ? `; ... (+${result.skipped.length - 10} more)` : ""
-    const budget = result.exhausted ? " (byte budget exhausted)" : ""
-    sections.push(`warning: grep incomplete — skipped ${result.skipped.length} file(s)${budget}: ${shown}${more}`)
+    const budget = result.exhausted ? ` (${grepExhaustionLabel(result.reason)})` : ""
+    sections.push(`warning: grep incomplete — skipped ${result.skipped.length + result.unscanned} file(s)${budget}: ${shown}${more}`)
+  } else if (result.exhausted) {
+    sections.push(`warning: grep incomplete — skipped ${result.unscanned} file(s) (${grepExhaustionLabel(result.reason)})`)
   }
   return sections.length > 0 ? sections.join("\n") : "no matches"
 }
@@ -455,6 +498,15 @@ function toolListFiles(args: Record<string, unknown>, root: string): string {
 }
 
 /** Execute one tool call inside `root`; always returns text for the API. */
+/** Whether this host can safely run repository tools (Linux descriptor verification + readable git HEAD). */
+export function repoToolsAvailable(root: string | undefined): boolean {
+  try {
+    return Boolean(root) && trackedRepoFiles(root as string) !== null
+  } catch {
+    return false
+  }
+}
+
 export function runRepoTool(call: RepoToolCall, root: string): string {
   let args: Record<string, unknown> = {}
   try {
