@@ -31,6 +31,11 @@
 #
 # ASCII only.
 
+
+# Legacy-chain contract suite: hooks default to the orchestrator scenario path
+# (XP_GATE_SCENARIO_HOOK=1); these cases pin the pre-commit gate-body chain
+# semantics explicitly, so opt out of the scenario path here.
+export XP_GATE_SCENARIO_HOOK=0
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   ENTRY="$REPO/githooks/gate-entries/gate-6-entry.sh"
@@ -43,7 +48,8 @@ setup() {
   # file is the config-missing branch, whose explanation runs 20 lines.
   local offenders
   offenders=$(awk '
-    { lines[NR] = $0 }
+    /^gate_6_run\(\)/ { in_body = 1 }
+    in_body { lines[NR] = $0 }
     END {
       for (i = 1; i <= NR; i++) {
         if (lines[i] ~ /^[ \t]*return 1[ \t]*$/) {

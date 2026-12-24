@@ -135,6 +135,7 @@ const MODULE_FILES = Object.freeze([
   'lib/gate-context.sh',
   'lib/gate-entry-runner.sh',
   'lib/hook-orchestrator.sh',
+  'lib/run-tsx.sh',
   'lib/project-lang.sh',
   'lib/exception-validator.sh',
   'lib/file-classifier.sh',

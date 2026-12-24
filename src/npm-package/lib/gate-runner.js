@@ -743,7 +743,7 @@ const GATE_REGISTRY = {
   },
   '2': {
     run: (targetPath, opts = {}) => {
-      const allScope = opts && opts.scope === 'all';
+      const allScope = !opts || opts.scope !== 'diff';
       const files = allScope ? null : resolveDiffChangedFiles(targetPath || process.cwd());
       if (!allScope && files.length === 0) {
         process.stderr.write(

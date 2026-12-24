@@ -24,6 +24,15 @@
 # Gate body. `return` is used instead of `exit` so the driver decides to
 # stop: see scripts/wrap-gate-entries.cjs for why the two are equivalent
 # here, and why sub-shell exits are deliberately left as `exit`.
+# Shared tsx runner: the orchestrator scenario path reaches gate 9 without
+# sourcing gate-4.sh (which used to define run_tsx as a side effect).
+_XP_RUN_TSX_LIB="${BASH_SOURCE[0]%/*}/../lib/run-tsx.sh"
+if [ -f "$_XP_RUN_TSX_LIB" ]; then
+  # shellcheck source=/dev/null
+  . "$_XP_RUN_TSX_LIB"
+fi
+unset _XP_RUN_TSX_LIB
+
 gate_9_run() {
 # Java build-integrity dispatch (#507 S5, DR-003). The old gate only knew
 # TypeScript: a Maven project got a permanent SKIP -- "not a TypeScript

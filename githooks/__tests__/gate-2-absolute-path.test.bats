@@ -29,6 +29,11 @@
 #
 # ASCII only.
 
+
+# Legacy-chain contract suite: hooks default to the orchestrator scenario path
+# (XP_GATE_SCENARIO_HOOK=1); these cases pin the pre-commit gate-body chain
+# semantics explicitly, so opt out of the scenario path here.
+export XP_GATE_SCENARIO_HOOK=0
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   RUNNER="$REPO/src/npm-package/lib/gate-runner.js"

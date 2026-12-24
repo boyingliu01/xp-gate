@@ -14,6 +14,11 @@
 # path spelling decided the verdict. Both directory names are conventional, so
 # "did you mean tests/" is not actionable advice.
 
+
+# Legacy-chain contract suite: hooks default to the orchestrator scenario path
+# (XP_GATE_SCENARIO_HOOK=1); these cases pin the pre-commit gate-body chain
+# semantics explicitly, so opt out of the scenario path here.
+export XP_GATE_SCENARIO_HOOK=0
 SOURCE_GITHOOKS="${XP_GATE_GITHOOKS:-$(cd "$BATS_TEST_DIRNAME/.." && pwd)}"
 
 # shellcheck source=/dev/null

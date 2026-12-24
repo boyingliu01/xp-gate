@@ -2,6 +2,11 @@
 # Java Quality Gate Tests for Pre-commit Hook
 # TDD: Write tests FIRST, then implement
 
+
+# Legacy-chain contract suite: hooks default to the orchestrator scenario path
+# (XP_GATE_SCENARIO_HOOK=1); these cases pin the pre-commit gate-body chain
+# semantics explicitly, so opt out of the scenario path here.
+export XP_GATE_SCENARIO_HOOK=0
 setup() {
   # Create temporary directory for test projects
   TEST_DIR="$(mktemp -d)"

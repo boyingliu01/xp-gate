@@ -17,6 +17,11 @@
 # declare nothing", and nothing makes the gate record SKIP with a reason. These
 # tests pin both halves -- the command exists, and its silence is deliberate.
 
+
+# Legacy-chain contract suite: hooks default to the orchestrator scenario path
+# (XP_GATE_SCENARIO_HOOK=1); these cases pin the pre-commit gate-body chain
+# semantics explicitly, so opt out of the scenario path here.
+export XP_GATE_SCENARIO_HOOK=0
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   ADAPTER="$REPO_ROOT/githooks/adapters/typescript.sh"

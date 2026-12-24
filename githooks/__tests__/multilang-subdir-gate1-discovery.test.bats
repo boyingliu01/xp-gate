@@ -18,6 +18,11 @@
 #   - root project (no subdir) -> unchanged behaviour (regression guard)
 
 # Resolve source repo — works whether BATS runs from the worktree or the main checkout
+
+# Legacy-chain contract suite: hooks default to the orchestrator scenario path
+# (XP_GATE_SCENARIO_HOOK=1); these cases pin the pre-commit gate-body chain
+# semantics explicitly, so opt out of the scenario path here.
+export XP_GATE_SCENARIO_HOOK=0
 SOURCE_GITHOOKS="${XP_GATE_GITHOOKS:-$(cd "$BATS_TEST_DIRNAME/.." && pwd)}"
 
 setup() {
