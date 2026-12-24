@@ -86,7 +86,7 @@ xp_gate_scenario_enabled() {
       # the opt-out exists only for local legacy-contract fixtures/migrations.
       local _ci="${CI:-}"
       case "$_ci" in
-        ''|0|false|off|no|_ci=*) _ci="" ;;
+        ''|0|false|off|no) _ci="" ;;
         *) _ci="1" ;;
       esac
       if [ -n "$_ci" ] || [ "${XP_GATE_AGENT_SESSION:-}" = "1" ]; then

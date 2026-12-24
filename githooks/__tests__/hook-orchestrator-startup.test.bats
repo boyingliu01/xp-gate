@@ -72,6 +72,8 @@ setup() {
     xp_gate_scenario_enabled && echo CI_FORCED_ON
     export CI=1
     xp_gate_scenario_enabled && echo CI1_FORCED_ON
+    export CI=_ci=1
+    xp_gate_scenario_enabled && echo CI_LITERAL_FORCED_ON
     unset CI
     export XP_GATE_AGENT_SESSION=1
     xp_gate_scenario_enabled && echo AGENT_FORCED_ON
@@ -79,5 +81,6 @@ setup() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"CI_FORCED_ON"* ]]
   [[ "$output" == *"CI1_FORCED_ON"* ]]
+  [[ "$output" == *"CI_LITERAL_FORCED_ON"* ]]
   [[ "$output" == *"AGENT_FORCED_ON"* ]]
 }

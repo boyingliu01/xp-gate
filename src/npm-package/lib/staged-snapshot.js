@@ -12,16 +12,19 @@
  */
 function stagedSnapshotRef(projectRoot) {
   const { execFileSync } = require('node:child_process');
-  const opts = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] };
+  // LC_ALL=C makes git's diagnostic deterministic regardless of the user's
+  // locale, so the non-repository classification is locale-independent.
+  const env = { ...process.env, LC_ALL: 'C' };
+  const opts = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env };
   // Only "not a git repository" legitimately yields null; any operational git
   // failure (corrupt .git, missing binary, permission error) must surface with
   // git's own stderr instead of masquerading as "nothing to check".
   let isGit = true;
   try {
-    execFileSync('git', ['-C', projectRoot, 'rev-parse', '--git-dir'], opts);
+    execFileSync('git', ['-C', projectRoot, 'rev-parse', '--show-toplevel'], opts);
   } catch (error) {
     const stderr = String(error.stderr || error.message || '');
-    if (/not a git repository/i.test(stderr)) isGit = false;
+    if (error.status === 128 && /not a git repository/i.test(stderr)) isGit = false;
     else throw new Error(`git rev-parse failed for ${projectRoot}: ${stderr.trim()}`);
   }
   if (!isGit) return null;
@@ -36,13 +39,12 @@ function stagedSnapshotRef(projectRoot) {
 
   // Explicit identity: CI/containers often lack user.name/user.email, which
   // would otherwise make commit-tree fail or vary by ambient environment.
-  const env = {
-    ...process.env,
+  Object.assign(env, {
     GIT_AUTHOR_NAME: process.env.GIT_AUTHOR_NAME || 'xp-gate',
     GIT_AUTHOR_EMAIL: process.env.GIT_AUTHOR_EMAIL || 'xp-gate@localhost',
     GIT_COMMITTER_NAME: process.env.GIT_COMMITTER_NAME || 'xp-gate',
     GIT_COMMITTER_EMAIL: process.env.GIT_COMMITTER_EMAIL || 'xp-gate@localhost',
-  };
+  });
   let commit;
   try {
     commit = execFileSync('git', ['-C', projectRoot, 'commit-tree', tree,
