@@ -8,31 +8,49 @@
  * @test REQ-ARCH-STAGED-SNAPSHOT
  * @intent Incremental architecture check scopes archlint diff to staged content,
  *         matching legacy Gate 6 (#822 snapshot convention).
- * @returns {string|null} commit sha, or null when git cannot create the snapshot
+ * @returns {string|null} commit sha, or null when projectRoot is not a git repo
  */
 function stagedSnapshotRef(projectRoot) {
   const { execFileSync } = require('node:child_process');
-  // A non-git directory legitimately has no staged content; a git plumbing
-  // failure (missing author/committer, corrupt index) is NOT the same thing and
-  // must surface rather than masquerade as "nothing to check".
+  const opts = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] };
+  // Only "not a git repository" legitimately yields null; any operational git
+  // failure (corrupt .git, missing binary, permission error) must surface with
+  // git's own stderr instead of masquerading as "nothing to check".
   let isGit = true;
   try {
-    execFileSync('git', ['-C', projectRoot, 'rev-parse', '--git-dir'], {
-      encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
-    });
-  } catch {
-    isGit = false;
+    execFileSync('git', ['-C', projectRoot, 'rev-parse', '--git-dir'], opts);
+  } catch (error) {
+    const stderr = String(error.stderr || error.message || '');
+    if (/not a git repository/i.test(stderr)) isGit = false;
+    else throw new Error(`git rev-parse failed for ${projectRoot}: ${stderr.trim()}`);
   }
   if (!isGit) return null;
-  const tree = execFileSync('git', ['-C', projectRoot, 'write-tree'], {
-    encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
-  }).trim();
-  if (!tree) throw new Error('git write-tree returned no tree id');
-  const commit = execFileSync('git', ['-C', projectRoot, 'commit-tree', tree,
-    '-m', 'xp-gate: staged snapshot for architecture check'], {
-    encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
-  }).trim();
-  if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`git commit-tree returned invalid id: ${commit}`);
+
+  let tree;
+  try {
+    tree = execFileSync('git', ['-C', projectRoot, 'write-tree'], opts).trim();
+  } catch (error) {
+    throw new Error(`git write-tree failed for ${projectRoot}: ${String(error.stderr || error.message).trim()}`);
+  }
+  if (!/^[0-9a-f]{40,64}$/.test(tree)) throw new Error(`git write-tree returned invalid tree id: ${tree}`);
+
+  // Explicit identity: CI/containers often lack user.name/user.email, which
+  // would otherwise make commit-tree fail or vary by ambient environment.
+  const env = {
+    ...process.env,
+    GIT_AUTHOR_NAME: process.env.GIT_AUTHOR_NAME || 'xp-gate',
+    GIT_AUTHOR_EMAIL: process.env.GIT_AUTHOR_EMAIL || 'xp-gate@localhost',
+    GIT_COMMITTER_NAME: process.env.GIT_COMMITTER_NAME || 'xp-gate',
+    GIT_COMMITTER_EMAIL: process.env.GIT_COMMITTER_EMAIL || 'xp-gate@localhost',
+  };
+  let commit;
+  try {
+    commit = execFileSync('git', ['-C', projectRoot, 'commit-tree', tree,
+      '-m', 'xp-gate: staged snapshot for architecture check'], { ...opts, env }).trim();
+  } catch (error) {
+    throw new Error(`git commit-tree failed for ${projectRoot}: ${String(error.stderr || error.message).trim()}`);
+  }
+  if (!/^[0-9a-f]{40,64}$/.test(commit)) throw new Error(`git commit-tree returned invalid id: ${commit}`);
   return commit;
 }
 
