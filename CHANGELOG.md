@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.41.154.0] - 2026-12-24
+
+- 修复 PR #1184 合并后真实三席 Delphi code-walkthrough 发现的问题：旧 `feasibility` 角色兼容映射与迁移 warning、重复角色校验、`writeEvidence` 仅允许 `code-walkthrough`、非阻塞 REQUEST_CHANGES 展示一致、仓库工具不可用时显式提示、恢复代码走查的实现细节非阻断边界。
+- 加固 DSH Delphi 仓库工具：读取 git HEAD 快照并校验 regular-file 模式，隔离未提交工作区敏感内容；扩展 token 类凭据脱敏；限制单次工具调用数并响应 AbortSignal；grep 增加快照缓存、git/VM 超时、字节/时间预算与准确的 incomplete 原因。
+- 同步所有 skills / mirrors 与相关回归测试；真实三席复评 APPROVED 3/3（consensus ratio 1.000）。
+
 ## [0.41.153.0] - 2026-12-24
 
 - CCN 基线策略调整：`.ccn-baseline.json` 只记录 CCN>10 的生产函数；CCN≤10 的函数不写入基线、不因基线比较而被 ratchet 阻断，仅保留 >5 的 WARN / >10 的 BLOCK 阈值。
