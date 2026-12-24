@@ -112,3 +112,19 @@ describe('stagedSnapshotRef git discovery semantics', () => {
     }
   });
 });
+
+describe('stagedSnapshotRef empty GIT_DIR', () => {
+  it('treats GIT_DIR="" on a non-repo directory as not a repo (measured git behavior)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-empty-gitdir-'));
+    const prev = process.env.GIT_DIR;
+    try {
+      process.env.GIT_DIR = '';
+      // Git exits 128 with "fatal: not a git repository: ''" for this idiom.
+      expect(stagedSnapshotRef(dir)).toBeNull();
+    } finally {
+      if (prev === undefined) delete process.env.GIT_DIR;
+      else process.env.GIT_DIR = prev;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
