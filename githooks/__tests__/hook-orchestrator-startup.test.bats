@@ -85,12 +85,3 @@ setup() {
   [[ "$output" == *"AGENT_FORCED_ON"* ]]
 }
 
-@test "AC-CHECKHOOKSCENARIO-03: scoped meta-gate fixture marker allows legacy chain under CI" {
-  run bash -c '
-    . "$1"
-    export CI=true XP_GATE_SCENARIO_HOOK=0 XP_GATE_META_GATE_FIXTURE=1
-    if xp_gate_scenario_enabled; then echo UNEXPECTED_ON; else echo FIXTURE_OPT_OUT; fi
-  ' _ "$LIB"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"FIXTURE_OPT_OUT"* ]]
-}

@@ -89,10 +89,7 @@ xp_gate_scenario_enabled() {
         ''|0|false|off|no) _ci="" ;;
         *) _ci="1" ;;
       esac
-      # Scoped internal fixture exemption: the meta-gate defect corpus asserts
-      # legacy gate-body audit rows and never runs against user commits.
-      if [ "${XP_GATE_META_GATE_FIXTURE:-}" != "1" ] \
-        && { [ -n "$_ci" ] || [ "${XP_GATE_AGENT_SESSION:-}" = "1" ]; }; then
+      if [ -n "$_ci" ] || [ "${XP_GATE_AGENT_SESSION:-}" = "1" ]; then
         echo "❌ BLOCKED - XP_GATE_SCENARIO_HOOK=0 legacy opt-out is forbidden in CI/agent sessions" >&2
         return 0
       fi
