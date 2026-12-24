@@ -775,9 +775,18 @@ const GATE_REGISTRY = {
     },
   },
   '4': {
-    run: (targetPath) => {
+    run: (targetPath, opts = {}) => {
       const { principles } = require('./principles.js');
-      return principles([targetPath || '.']);
+      const root = targetPath || process.cwd();
+      if (opts && opts.scope === 'diff') {
+        const files = resolveDiffChangedFiles(root).filter((f) => fs.existsSync(path.join(root, f)));
+        if (files.length === 0) {
+          process.stderr.write('[gate-4] SKIP: no changed files in this run (scope: diff) -- nothing to compare.\n');
+          return GATE_NOT_RUN;
+        }
+        return principles(files.map((f) => path.join(root, f)));
+      }
+      return principles([root]);
     },
   },
   '5': {
@@ -785,9 +794,18 @@ const GATE_REGISTRY = {
     reason: 'Requires language detection and adapter-sourced test execution with coverage reports',
   },
   '6': {
-    run: () => {
-      const { arch } = require('./arch.js');
-      return arch([]);
+    run: (targetPath, opts = {}) => {
+      const { arch, __internals } = require('./arch.js');
+      const root = targetPath || process.cwd();
+      if (opts && opts.scope === 'diff') {
+        const ref = __internals.stagedSnapshotRef(root);
+        if (!ref) {
+          console.error('[gate-6] SKIP: could not create a staged snapshot for incremental architecture check');
+          return GATE_NOT_RUN;
+        }
+        return arch(['--current-ref', ref], root);
+      }
+      return arch([], root);
     },
   },
   '7': {

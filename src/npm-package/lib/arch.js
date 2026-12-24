@@ -1,4 +1,8 @@
+// allow: SIZE_OK - architecture verdict, baseline ratchet and coverage reporting
+// share one module; splitting it is a refactor of its own.
 'use strict';
+
+const { stagedSnapshotRef } = require('./staged-snapshot.js');
 const { spawnSync, execFileSync } = require('child_process');
 const { GATE_NOT_CHECKED_EXIT } = require('./gate-exit-codes.js');
 const { gateSpawnStdio } = require('./gate-stdio.js');
@@ -588,9 +592,12 @@ function printScanSummary(verdict) {
  * @param {string} baselinePath path to the baseline file
  * @returns {number} exit code
  */
-function runBaselineRatchet(projectRoot, resolved, baselinePath) {
+function runBaselineRatchet(projectRoot, resolved, baselinePath, currentRef) {
   console.log(`[xp-gate arch] Baseline ratchet mode — ${BASELINE_FILE} present; blocking new ${FAIL_ON}+ findings only`);
-  const diff = runArchlint(resolved, ['diff', baselinePath, '--fail-on', FAIL_ON], { cwd: projectRoot });
+  const args = currentRef
+    ? ['diff', baselinePath, currentRef, '--fail-on', FAIL_ON]
+    : ['diff', baselinePath, '--fail-on', FAIL_ON];
+  const diff = runArchlint(resolved, args, { cwd: projectRoot });
   if (!diff.ok) return 1;
   // `--fail-on high` makes the exit code itself the verdict contract: 0 = no new high+
   // findings, 1 = at least one. This is the exact mechanism Gate 6's pre-commit has used
@@ -610,10 +617,10 @@ function runBaselineRatchet(projectRoot, resolved, baselinePath) {
   return 1;
 }
 
-function runBuiltinScan(projectRoot, resolved) {
+function runBuiltinScan(projectRoot, resolved, currentRef) {
   const baselinePath = path.join(projectRoot, BASELINE_FILE);
   if (fs.existsSync(baselinePath)) {
-    return runBaselineRatchet(projectRoot, resolved, baselinePath);
+    return runBaselineRatchet(projectRoot, resolved, baselinePath, currentRef);
   }
 
   console.log('[xp-gate arch] Zero-tolerance mode — no .architecture-baseline.json; blocking any high/critical finding');
@@ -809,6 +816,8 @@ function arch(args, rootOverride) {
   const parsed = parseArchArgs(args);
   if (parsed.exit !== undefined) return Promise.resolve(parsed.exit);
   const config = parsed.config ?? null;
+  const refIdx = args.indexOf('--current-ref');
+  const currentRef = refIdx >= 0 ? args[refIdx + 1] : null;
 
   const projectRoot = findProjectRoot(rootOverride || process.cwd());
 
@@ -833,7 +842,7 @@ function arch(args, rootOverride) {
 
   console.log(`[xp-gate arch] Project root: ${projectRoot}`);
   console.log(`[xp-gate arch] archlint: ${resolved.source}${resolved.script ? ` (${resolved.script})` : ''}`);
-  return Promise.resolve(runBuiltinScan(projectRoot, resolved));
+  return Promise.resolve(runBuiltinScan(projectRoot, resolved, parsed.currentRef));
 }
 
 const { generateLayerConfigs, checkLayerConfigs } = require('./layer-contract.js');
@@ -1038,6 +1047,7 @@ module.exports = {
     archlintInvocation,
     reportLaunchFailure,
     runBaselineRatchet,
+    stagedSnapshotRef,
     runBuiltinScan,
     runWithConfig,
     dotnetArchitectureState,

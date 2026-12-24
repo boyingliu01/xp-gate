@@ -11021,6 +11021,22 @@ specification:
             pre-commit 默认分支仍调用 _xp_gate_run_chain；pre-push 单门禁选择
             模式不递归；钩子 bash -n 语法合法。
           test_type: integration
+        - id: AC-GATE-DIFF-SCOPE-01
+          criteria: >
+            增量 gate 4（principles）只检查变更文件，无变更时返回 GATE_NOT_RUN
+            而不是全树扫描或假 PASS。
+          test_type: unit
+        - id: AC-GATE-DIFF-SCOPE-02
+          criteria: >
+            增量 gate 6（architecture）使用暂存内容 snapshot，未暂存工作区噪声
+            不阻断提交。
+          test_type: unit
+        - id: AC-ARCH-STAGED-SNAPSHOT-01
+          criteria: >
+            增量架构检查（pre-commit 场景）把 archlint diff 的当前对象限定为暂存内容
+            snapshot（git write-tree + commit-tree），与 legacy Gate 6 一致，不受未暂存
+            工作区噪声影响；全量模式仍扫描工作树。
+          test_type: unit
         - id: AC-CHECKHOOKSCENARIO-02
           criteria: >
             场景入口启动时校验清单哈希：钩子传 --manifest-hash "$GATE_MANIFEST_SHA256"
