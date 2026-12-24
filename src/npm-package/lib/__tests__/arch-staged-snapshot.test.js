@@ -8,14 +8,12 @@
 'use strict';
 
 const { execFileSync } = require('node:child_process');
-const GIT_ENV_VARS = [
-  'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR',
-  'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES',
-];
-/** A sanitized env copy for fixture git calls — never mutates process.env. */
+/** Minimal env for fixture git calls: no inherited GIT_* or config vars. */
 function cleanGitEnv() {
-  const env = { ...process.env };
-  for (const key of GIT_ENV_VARS) delete env[key];
+  const env = {};
+  for (const key of ['HOME', 'PATH', 'TMPDIR', 'TEMP', 'USER', 'LANG', 'LC_ALL', 'SystemRoot']) {
+    if (process.env[key] !== undefined) env[key] = process.env[key];
+  }
   return env;
 }
 function git(dir, ...args) {
