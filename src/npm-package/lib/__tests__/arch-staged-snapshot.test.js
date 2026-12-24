@@ -8,12 +8,19 @@
 'use strict';
 
 const { execFileSync } = require('node:child_process');
-/** Minimal env for fixture git calls: no inherited GIT_* or config vars. */
+/** Minimal hermetic env for fixture git calls: no user config or inherited GIT_*. */
 function cleanGitEnv() {
-  const env = {};
-  for (const key of ['HOME', 'PATH', 'TMPDIR', 'TEMP', 'USER', 'LANG', 'LC_ALL', 'SystemRoot']) {
+  const env = { PATH: process.env.PATH || '', LC_ALL: 'C' };
+  for (const key of ['TMPDIR', 'TEMP', 'SystemRoot']) {
     if (process.env[key] !== undefined) env[key] = process.env[key];
   }
+  env.GIT_CONFIG_NOSYSTEM = '1';
+  env.GIT_CONFIG_GLOBAL = '/dev/null';
+  env.GIT_CONFIG_SYSTEM = '/dev/null';
+  env.GIT_AUTHOR_NAME = 'xp-gate-test';
+  env.GIT_AUTHOR_EMAIL = 'xp-gate-test@localhost';
+  env.GIT_COMMITTER_NAME = 'xp-gate-test';
+  env.GIT_COMMITTER_EMAIL = 'xp-gate-test@localhost';
   return env;
 }
 function git(dir, ...args) {
