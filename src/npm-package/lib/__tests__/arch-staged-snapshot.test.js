@@ -8,8 +8,28 @@
 'use strict';
 
 const { execFileSync } = require('node:child_process');
+const GIT_ENV_VARS = [
+  'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY',
+];
+/** Isolate fixture git calls from inherited discovery env vars. */
+function withCleanGitEnv(fn) {
+  const saved = {};
+  for (const key of GIT_ENV_VARS) {
+    if (process.env[key] !== undefined) saved[key] = process.env[key];
+    delete process.env[key];
+  }
+  try {
+    return fn();
+  } finally {
+    for (const key of GIT_ENV_VARS) {
+      if (saved[key] !== undefined) process.env[key] = saved[key];
+      else delete process.env[key];
+    }
+  }
+}
 function git(dir, ...args) {
-  return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim();
+  return withCleanGitEnv(() =>
+    execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim());
 }
 
 const fs = require('node:fs');
