@@ -219,9 +219,9 @@ function runGate(fixtureDir, gate, extraEnv = {}, hookName = 'pre-commit', onlyG
       // pin the legacy chain explicitly here. The orchestrator scenario
       // path is covered by scenario/startup tests and scenario hook suites.
       XP_GATE_SCENARIO_HOOK: '0',
-      // Last, so a case can shadow a tool (PATH) or opt into CI/agent context
-      // for its own gate run. Some defect classes ARE "the tool could not do
-      // the job" (#838), so cases must control what the gate finds on PATH.
+      // Last, so a case can shadow a tool (PATH is the only case-declared env
+      // var accepted by loadCases/resolveCaseEnv). Some defect classes ARE
+      // "the tool could not do the job" (#838), so cases must control PATH.
       ...extraEnv,
     });
     const spawnOpts = { cwd: fixtureDir, encoding: 'utf8', timeout: 300_000, env };
