@@ -7,10 +7,14 @@
  */
 'use strict';
 
+const { execFileSync } = require('node:child_process');
+function git(dir, ...args) {
+  return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim();
+}
+
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
 const { __internals } = require('../arch.js');
 const { stagedSnapshotRef } = require('../staged-snapshot.js');
 
@@ -78,6 +82,33 @@ describe('stagedSnapshotRef repository classification', () => {
       expect(() => stagedSnapshotRef(dir)).toThrow(/present \.git rejected/);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('stagedSnapshotRef git discovery semantics', () => {
+  it('honors GIT_DIR env discovery even with no ancestor .git entry', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-gitdir-'));
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-repo-'));
+    try {
+      git(repo, 'init', '-q');
+      git(repo, 'config', 'user.email', 't@e');
+      git(repo, 'config', 'user.name', 't');
+      fs.writeFileSync(path.join(repo, 'a.txt'), 'hello\n');
+      git(repo, 'add', 'a.txt');
+      const prev = process.env.GIT_DIR;
+      try {
+        process.env.GIT_DIR = path.join(repo, '.git');
+        // rev-parse succeeds via GIT_DIR; hasGitEntry is false for dir, but git's
+        // success must be authoritative (never discarded as "not a repo").
+        expect(stagedSnapshotRef(dir)).toMatch(/^[0-9a-f]{40,64}$/);
+      } finally {
+        if (prev === undefined) delete process.env.GIT_DIR;
+        else process.env.GIT_DIR = prev;
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(repo, { recursive: true, force: true });
     }
   });
 });
