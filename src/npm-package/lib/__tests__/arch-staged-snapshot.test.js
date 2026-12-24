@@ -10,13 +10,14 @@
 const { execFileSync } = require('node:child_process');
 /** Minimal hermetic env for fixture git calls: no user config or inherited GIT_*. */
 function cleanGitEnv() {
-  const env = { PATH: process.env.PATH || '', LC_ALL: 'C' };
+  const env = { PATH: process.env.PATH || '', LC_ALL: 'C', HOME: FIXTURE_HOME };
   for (const key of ['TMPDIR', 'TEMP', 'SystemRoot']) {
     if (process.env[key] !== undefined) env[key] = process.env[key];
   }
+  env.XDG_CONFIG_HOME = FIXTURE_HOME;
   env.GIT_CONFIG_NOSYSTEM = '1';
-  env.GIT_CONFIG_GLOBAL = '/dev/null';
-  env.GIT_CONFIG_SYSTEM = '/dev/null';
+  env.GIT_CONFIG_GLOBAL = NULL_DEVICE;
+  env.GIT_CONFIG_SYSTEM = NULL_DEVICE;
   env.GIT_AUTHOR_NAME = 'xp-gate-test';
   env.GIT_AUTHOR_EMAIL = 'xp-gate-test@localhost';
   env.GIT_COMMITTER_NAME = 'xp-gate-test';
@@ -34,6 +35,15 @@ const os = require('node:os');
 const path = require('node:path');
 const { __internals } = require('../arch.js');
 const { stagedSnapshotRef } = require('../staged-snapshot.js');
+
+// A controlled empty HOME/XDG_CONFIG_HOME makes fixture git calls hermetic
+// even on Git < 2.32 (which ignores GIT_CONFIG_GLOBAL), on every platform.
+const FIXTURE_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-git-home-'));
+const NULL_DEVICE = process.platform === 'win32' ? 'NUL' : '/dev/null';
+afterAll(() => {
+  try { fs.rmSync(FIXTURE_HOME, { recursive: true, force: true }); } catch { /* best effort */ }
+});
+
 
 describe('arch staged snapshot (incremental scope)', () => {
   it('stagedSnapshotRef captures the staged tree as a commit object', () => {
