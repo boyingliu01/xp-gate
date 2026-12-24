@@ -59,3 +59,25 @@ describe('arch staged snapshot (incremental scope)', () => {
     }
   });
 });
+
+describe('stagedSnapshotRef repository classification', () => {
+  it('returns null for a directory with no .git on its ancestor chain', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-nogit-'));
+    try {
+      expect(stagedSnapshotRef(dir)).toBeNull();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('throws when a present .git entry is corrupt and git rejects it', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'arch-corrupt-'));
+    try {
+      fs.mkdirSync(path.join(dir, '.git'));
+      fs.writeFileSync(path.join(dir, '.git', 'HEAD'), 'not-a-valid-head\n');
+      expect(() => stagedSnapshotRef(dir)).toThrow(/present \.git rejected/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

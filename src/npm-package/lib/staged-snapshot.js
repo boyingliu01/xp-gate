@@ -10,24 +10,42 @@
  *         matching legacy Gate 6 (#822 snapshot convention).
  * @returns {string|null} commit sha, or null when projectRoot is not a git repo
  */
+/** Whether a `.git` entry exists on the ancestor chain (corrupt or not). */
+function hasGitEntry(projectRoot) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  let dir = path.resolve(projectRoot);
+  while (true) {
+    try {
+      fs.lstatSync(path.join(dir, '.git'));
+      return true;
+    } catch {
+      // No entry at this level; continue to parent.
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) return false;
+    dir = parent;
+  }
+}
+
 function stagedSnapshotRef(projectRoot) {
   const { execFileSync } = require('node:child_process');
-  // LC_ALL=C makes git's diagnostic deterministic regardless of the user's
-  // locale, so the non-repository classification is locale-independent.
+  // LC_ALL=C makes git's own diagnostics deterministic in error messages.
   const env = { ...process.env, LC_ALL: 'C' };
   const opts = { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env };
-  // Only "not a git repository" legitimately yields null; any operational git
-  // failure (corrupt .git, missing binary, permission error) must surface with
-  // git's own stderr instead of masquerading as "nothing to check".
-  let isGit = true;
+  // A directory with no `.git` anywhere on its ancestor chain legitimately has
+  // no staged content. If a `.git` entry DOES exist and git rejects it (corrupt,
+  // unreadable, broken gitdir link), fail loudly instead of skipping the check.
+  // This classifies by filesystem state, not by locale-dependent git prose.
+  const hasGit = hasGitEntry(projectRoot);
   try {
     execFileSync('git', ['-C', projectRoot, 'rev-parse', '--show-toplevel'], opts);
   } catch (error) {
-    const stderr = String(error.stderr || error.message || '');
-    if (error.status === 128 && /not a git repository/i.test(stderr)) isGit = false;
-    else throw new Error(`git rev-parse failed for ${projectRoot}: ${stderr.trim()}`);
+    if (!hasGit) return null;
+    const stderr = String(error.stderr || error.message || '').trim();
+    throw new Error(`git rev-parse failed for ${projectRoot} (present .git rejected): ${stderr}`);
   }
-  if (!isGit) return null;
+  if (!hasGit) return null;
 
   let tree;
   try {
