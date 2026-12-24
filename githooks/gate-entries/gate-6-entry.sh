@@ -70,6 +70,7 @@ _gate6_kotlin_konsist_check() {
   if ! _gate6_kotlin_konsist_declared; then
     GATE6_KOTLIN_REASON="architecture_not_configured"
     echo "     ⏭️  SKIPPED - Architecture validation (Konsist not declared for kotlin)"
+    GATE_6_DETAIL="architecture_skipped: konsist_not_declared"
     return 0
   fi
   local _ktest
