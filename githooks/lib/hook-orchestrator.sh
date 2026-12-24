@@ -81,7 +81,20 @@ xp_gate_run_scenario_hook() {
 # runner must stay on the legacy body to avoid recursion.
 xp_gate_scenario_enabled() {
   case "${XP_GATE_SCENARIO_HOOK:-1}" in
-    0|false|off|no) return 1 ;;
+    0|false|off|no)
+      # CI and agent-driven sessions must never downgrade to the legacy chain:
+      # the opt-out exists only for local legacy-contract fixtures/migrations.
+      local _ci="${CI:-}"
+      case "$_ci" in
+        ''|0|false|off|no) _ci="" ;;
+        *) _ci="1" ;;
+      esac
+      if [ -n "$_ci" ] || [ "${XP_GATE_AGENT_SESSION:-}" = "1" ]; then
+        echo "❌ BLOCKED - XP_GATE_SCENARIO_HOOK=0 legacy opt-out is forbidden in CI/agent sessions" >&2
+        return 0
+      fi
+      return 1
+      ;;
     *) return 0 ;;
   esac
 }

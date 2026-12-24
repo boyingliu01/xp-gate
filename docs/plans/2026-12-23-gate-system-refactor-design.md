@@ -4,7 +4,7 @@
 - Sprint：sprint-20261223-55（branch: dsh-bffa0b9e-9abe）
 - 状态：已实施（S1–S5 主体 + S2 默认 orchestrator 路径上线；S6 收尾进行中）
 - Delphi 评审记录：设计评审 3 轮 3 席位 REQUEST_CHANGES（AR/TC/XX 清单已落地信任锚、NOT_CHECKED fail-closed 策略、G-* 别名债守卫）；代码走查（commit `de1dabbc`）3 席位 100% APPROVED，证据经 Gate MW 校验通过并推送 `feat/gate-system-refactor`。
-- 实施差异说明：§3.2 的「默认 legacy」已切换为默认 orchestrator 场景路径，`XP_GATE_SCENARIO_HOOK=0` 为 legacy 链显式退出开关（CI/agent 会话由调用方控制是否设置；当前 meta-gate 缺陷语料显式设置它以断言 legacy gate-body 审计行，orchestrator 场景路径另由场景/启动测试覆盖）；legacy 链与 pre-push 内联门禁物理删除留待 S6 收尾。
+- 实施差异说明：§3.2 的「默认 legacy」已切换为默认 orchestrator 场景路径，`XP_GATE_SCENARIO_HOOK=0` 为 legacy 链显式退出开关（CI/agent 会话强制拒绝降级，无环境变量豁免；meta-gate 缺陷语料在隔离本地 fixture 上下文中清除 CI/agent 变量并断言 legacy gate-body 审计行，orchestrator 场景路径另由场景/启动测试覆盖）；legacy 链与 pre-push 内联门禁物理删除留待 S6 收尾。
 - 依据：本轮需求回顾、现状对标与用户确认的 7 条决定 + 4 项确认
 
 ## 1. 背景与目标

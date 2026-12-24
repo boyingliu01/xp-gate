@@ -363,7 +363,7 @@ xp-gate sprint-status --watch
 - **唯一数据源**：`src/npm-package/lib/gate-manifest.json` 声明 gate、check、模式、别名、场景与策略；`githooks/gate-registry.sh`、`check-catalog`、默认 check 配置、`gate-coverage` 标签与 `gate-list` 元数据都由它生成或派生。改动 manifest 后运行 `node scripts/generate-gate-registry.cjs`，`--check` 在提交/CI 中阻断漂移。
 - **G-* 身份 + 兼容别名**：manifest 的 `G-*` id 是唯一身份；旧编号/语义别名保持一个版本周期兼容，`xp-gate check <id-or-alias>`、`check --all --exclude`、`XP_GATE_ONLY_GATE`、`XP_GATE_PREPUSH_GATE` 都接受 G-* 形式（含小写）。
 - **全量盘点**：`xp-gate check . --all` 跑全部 checks（含 tests/build/coverage），不套门禁策略、默认退出 0，`--json` 输出稳定 finding 的 JSON，`--exclude` 排除项及级联原因都列在报告里。
-- **场景与启动校验**：`xp-gate check --scenario pre-commit|pre-push` 是统一总控入口，pre-commit / pre-push 默认都经共享 `githooks/lib/hook-orchestrator.sh` 走该路径；hook 从 `gate-registry.sh` 读取 `GATE_MANIFEST_SHA256` 并传给 CLI，CLI 同时校验生成的 `gate-manifest-hash.json` 信任锚与已安装 manifest 字节，缺失或不匹配时 fail-closed 并提示重装。`XP_GATE_SCENARIO_HOOK=0` 为 legacy 链显式退出开关（默认值下 hooks 走 orchestrator；CI/agent 是否设置该变量由调用方控制）。当前 meta-gate 缺陷语料显式设置该开关以断言 legacy gate-body 审计行，orchestrator 场景路径另由场景/启动测试覆盖。
+- **场景与启动校验**：`xp-gate check --scenario pre-commit|pre-push` 是统一总控入口，pre-commit / pre-push 默认都经共享 `githooks/lib/hook-orchestrator.sh` 走该路径；hook 从 `gate-registry.sh` 读取 `GATE_MANIFEST_SHA256` 并传给 CLI，CLI 同时校验生成的 `gate-manifest-hash.json` 信任锚与已安装 manifest 字节，缺失或不匹配时 fail-closed 并提示重装。`XP_GATE_SCENARIO_HOOK=0` 为 legacy 链显式退出开关（默认 hooks 走 orchestrator；CI 与 agent 会话中强制拒绝该降级，无环境变量豁免）。meta-gate 缺陷语料在隔离的本地 fixture 上下文中清除 CI/agent 变量并显式设置该开关以断言 legacy gate-body 审计行；orchestrator 场景路径另由场景/启动测试覆盖。
 - **防漏检**：`tests/meta-gate/` 要求每个 G-* gate 至少一个缺陷 fixture（`scripts/__tests__/meta-gate-corpus-coverage.test.cjs` 守卫）；修复 fail-open 必须同提交加 fixture；任何分支（含 main/master）都不跳过门禁。
 
 ### Pre-commit（16 道门禁）

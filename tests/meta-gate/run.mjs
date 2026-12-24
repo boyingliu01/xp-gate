@@ -209,8 +209,11 @@ function runGate(fixtureDir, gate, extraEnv = {}, hookName = 'pre-commit', onlyG
       // Never let a gate reach the network for a tool it is checking for.
       XP_GATE_NPX_PROBE: '0',
       // Fixture assertions parse legacy gate-body audit rows (parseGateRow):
-      // pin the legacy chain explicitly here. The orchestrator scenario path
-      // is covered by scenario/startup tests and the scenario hook test suites.
+      // pin the legacy chain explicitly here in an isolated local fixture
+      // context (clear CI/agent enforcement vars). The orchestrator scenario
+      // path is covered by scenario/startup tests and scenario hook suites.
+      CI: '',
+      XP_GATE_AGENT_SESSION: '',
       XP_GATE_SCENARIO_HOOK: '0',
       // Last, so a case can shadow a tool (PATH) for its own gate run. Some
       // defect classes ARE "the tool could not do the job" (#838), and those
