@@ -18,13 +18,13 @@ _xp_orch_resolve_cli() {
   local project_root="$1"
   _xp_orch_cmd=()
   if [ -n "${XP_GATE_CLI:-}" ]; then
+    if [ -f "$XP_GATE_CLI" ] && [ -x "$XP_GATE_CLI" ]; then
+      _xp_orch_cmd=("$XP_GATE_CLI")
+      return 0
+    fi
     if [ -f "$XP_GATE_CLI" ]; then
       command -v node >/dev/null 2>&1 || return 1
       _xp_orch_cmd=(node "$XP_GATE_CLI")
-      return 0
-    fi
-    if [ -x "$XP_GATE_CLI" ]; then
-      _xp_orch_cmd=("$XP_GATE_CLI")
       return 0
     fi
     return 1
@@ -80,7 +80,15 @@ xp_gate_run_scenario_hook() {
 # runner must stay on the legacy body to avoid recursion.
 xp_gate_scenario_enabled() {
   case "${XP_GATE_SCENARIO_HOOK:-1}" in
-    0|false|off|no) return 1 ;;
+    0|false|off|no)
+      # CI and agent-driven sessions must never downgrade to the legacy chain:
+      # the opt-out exists only for local legacy-contract fixtures/migrations.
+      if [ "${CI:-}" = "true" ] || [ "${XP_GATE_AGENT_SESSION:-}" = "1" ]; then
+        echo "❌ BLOCKED - XP_GATE_SCENARIO_HOOK=0 legacy opt-out is forbidden in CI/agent sessions" >&2
+        return 0
+      fi
+      return 1
+      ;;
     *) return 0 ;;
   esac
 }

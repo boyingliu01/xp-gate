@@ -33,6 +33,8 @@
 # (XP_GATE_SCENARIO_HOOK=1); these cases pin the pre-commit gate-body chain
 # semantics explicitly, so opt out of the scenario path here.
 export XP_GATE_SCENARIO_HOOK=0
+# Local legacy-chain fixture: suppress CI/agent enforcement context.
+unset CI XP_GATE_AGENT_SESSION
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   BASELINE="$REPO_ROOT/.ccn-baseline.json"

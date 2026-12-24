@@ -458,6 +458,8 @@ function nestedHookEnv(): NodeJS.ProcessEnv {
     XP_GATE_HOOK_DEPTH: '',
     XP_GATE_SCENARIO_HOOK: '0',
   };
+  delete env.CI;
+  delete env.XP_GATE_AGENT_SESSION;
   delete env.XP_STAGED_ACM;
   delete env.XP_GATE_STAGED_A;
   delete env.XP_GATE_STAGED_D;

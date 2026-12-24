@@ -24,6 +24,8 @@
 # (XP_GATE_SCENARIO_HOOK=1); these cases pin the pre-commit gate-body chain
 # semantics explicitly, so opt out of the scenario path here.
 export XP_GATE_SCENARIO_HOOK=0
+# Local legacy-chain fixture: suppress CI/agent enforcement context.
+unset CI XP_GATE_AGENT_SESSION
 REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
 GATE3="$REPO_ROOT/githooks/gate-3.sh"
 MEASURE="$REPO_ROOT/githooks/lib/Measure-PowerShellComplexity.ps1"

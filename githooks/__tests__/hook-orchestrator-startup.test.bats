@@ -64,3 +64,17 @@ setup() {
   [[ "$output" == *"OPT_OUT"* ]]
   [[ "$output" == *"EXPLICIT_ON"* ]]
 }
+
+@test "AC-CHECKHOOKSCENARIO-03: legacy opt-out is refused in CI/agent sessions" {
+  run bash -c '
+    . "$1"
+    export CI=true XP_GATE_SCENARIO_HOOK=0
+    xp_gate_scenario_enabled && echo CI_FORCED_ON
+    unset CI
+    export XP_GATE_AGENT_SESSION=1
+    xp_gate_scenario_enabled && echo AGENT_FORCED_ON
+  ' _ "$LIB"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"CI_FORCED_ON"* ]]
+  [[ "$output" == *"AGENT_FORCED_ON"* ]]
+}
