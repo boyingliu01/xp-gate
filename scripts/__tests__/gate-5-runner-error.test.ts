@@ -450,7 +450,14 @@ function hookResult(
  *  so without this the fixture saw the caller's staged files instead of its own
  *  -- reproduced by running this file inside a commit's Gate 5. */
 function nestedHookEnv(): NodeJS.ProcessEnv {
-  const env = { ...process.env, XP_GATE_ALLOW_NESTED_HOOKS: '1', XP_GATE_HOOK_DEPTH: '' };
+  // Legacy-chain contract: this suite drives Gate 5 via the stub `npx` on PATH,
+  // so opt out of the default orchestrator scenario path.
+  const env = {
+    ...process.env,
+    XP_GATE_ALLOW_NESTED_HOOKS: '1',
+    XP_GATE_HOOK_DEPTH: '',
+    XP_GATE_SCENARIO_HOOK: '0',
+  };
   delete env.XP_STAGED_ACM;
   delete env.XP_GATE_STAGED_A;
   delete env.XP_GATE_STAGED_D;
