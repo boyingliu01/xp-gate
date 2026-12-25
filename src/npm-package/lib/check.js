@@ -120,7 +120,18 @@ function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
     // when XP_GATE_PREPUSH_GATE is set. Give it a real ref line (empty stdin makes
     // context-bound gates stand down as a false clean — review CI-02).
     const { spawnSync, execFileSync } = require('node:child_process');
-    const hook = path.join(pathArg, 'githooks', 'pre-push');
+    // The project's own hook wins; otherwise the installed/package copy (the
+    // hook is what defines the push-only gates, so a fixture without githooks/
+    // is not a reason to report the gate as failed with 127).
+    const hook = [
+      path.join(pathArg, 'githooks', 'pre-push'),
+      path.resolve(__dirname, '..', 'hooks', 'pre-push'),
+      path.join(os.homedir(), '.config', 'xp-gate', 'hooks', 'pre-push'),
+    ].find((candidate) => fs.existsSync(candidate));
+    if (!hook) {
+      console.log(`⏭️  Gate ${gate.id} did not run: pre-push hook not found`);
+      return GATE_NOT_RUN;
+    }
     const branch = (() => { try { return execFileSync('git', ['branch', '--show-current'], { cwd: pathArg, encoding: 'utf8' }).trim() || 'sprint'; } catch { return 'sprint'; } })();
     const headSha = (() => { try { return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: pathArg, encoding: 'utf8' }).trim(); } catch { return ''; } })();
     const refLine = headSha ? `refs/heads/${branch} ${headSha} refs/heads/${branch} ${'0'.repeat(40)}
@@ -128,13 +139,121 @@ function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
     const e = { ...process.env, XP_GATE_PREPUSH_GATE: String(gate.id) };
     delete e.XP_STAGED_ACM;
     delete e.XP_GATE_STAGED_A; delete e.XP_GATE_STAGED_D; delete e.XP_GATE_STAGED_M;
-    const ret = spawnSync('bash', [hook], { cwd: pathArg, stdio: gateSpawnStdio(), env: e, input: refLine });
-    return ret.status === null ? 2 : ret.status;
+    const reportBefore = latestPrePushReport(pathArg);
+    // stdin MUST be a pipe for `input` to be delivered (stdio:'inherit' drops
+    // it, and the hook then reads no ref line and stands every gate down as
+    // "no files changed"). stdout/stderr keep the caller's visibility.
+    const stdio = gateSpawnStdio();
+    const pipedStdio = Array.isArray(stdio) ? ['pipe', stdio[1], stdio[2]] : ['pipe', 'inherit', 'inherit'];
+    const ret = spawnSync('bash', [hook], { cwd: pathArg, stdio: pipedStdio, env: e, input: refLine });
+    if (ret.status === null) return 2;
+    if (ret.status !== 0) return ret.status;
+    // The pre-push hook exits 0 for a gate that skipped (its verdict lives in the
+    // report it just wrote). Read that verdict so a skip is not reported PASS.
+    const reportAfter = latestPrePushReport(pathArg, reportBefore);
+    const status = prePushReportGateStatus(reportAfter, gate.id);
+    const detail = prePushReportGateDetail(reportAfter, gate.id);
+    if (detail) scenarioGateDetails.set(String(gate.id), detail);
+    if (!status || status === 'PASS') return 0;
+    if (status === 'SKIP') return GATE_NOT_RUN;
+    if (status === 'WARN') return GATE_WARN_EXIT_CODE;
+    return GATE_FAIL_EXIT_CODE;
   }
   const inv = gateRunner.describeGateInvocation(gate.id);
-  return inv && inv.needsHookContext
-    ? gateRunner.runBashGate(gate.id, t)
-    : gateRunner.runGate(gate.id, t, opts || {});
+  if (inv && inv.needsHookContext) {
+    const { statusFile, detailFile, restore } = useGateStatusFile(gate.id);
+    // The scenario plan already narrowed the run to the selected gates; the
+    // body-level XP_GATE_ONLY_GATE selector must not re-filter a gate that is
+    // running as a selected gate's dependency (e.g. gate 1/tsc for gate 9).
+    const prevOnly = process.env.XP_GATE_ONLY_GATE;
+    const prevState = process.env.XP_GATE_ONLY_GATE_STATE;
+    delete process.env.XP_GATE_ONLY_GATE;
+    delete process.env.XP_GATE_ONLY_GATE_STATE;
+    try {
+      const code = gateRunner.runBashGate(gate.id, t);
+      const verdict = statusOverride(code, statusFile);
+      recordScenarioGateDetail(gate.id, detailFile);
+      return verdict;
+    } finally {
+      restore();
+      if (prevOnly === undefined) delete process.env.XP_GATE_ONLY_GATE; else process.env.XP_GATE_ONLY_GATE = prevOnly;
+      if (prevState === undefined) delete process.env.XP_GATE_ONLY_GATE_STATE; else process.env.XP_GATE_ONLY_GATE_STATE = prevState;
+    }
+  }
+  return gateRunner.runGate(gate.id, t, opts || {});
+}
+
+/** Gate id -> reason detail captured from its status/detail files this run. */
+const scenarioGateDetails = new Map();
+
+/** Remember the gate body's own reason for the scenario verdict line. */
+function recordScenarioGateDetail(gateId, detailFile) {
+  let detail = '';
+  try { detail = fs.readFileSync(detailFile, 'utf8').trim(); } catch { /* none written */ }
+  try { fs.unlinkSync(detailFile); } catch { /* gone */ }
+  if (detail) scenarioGateDetails.set(String(gateId), detail);
+}
+
+/** Point XP_GATE_STATUS_FILE/XP_GATE_DETAIL_FILE at temp files for one bash gate body. */
+function useGateStatusFile(gateId) {
+  const statusFile = path.join(os.tmpdir(), `xp-gate-status-${process.pid}-scenario-${gateId}.txt`);
+  const detailFile = path.join(os.tmpdir(), `xp-gate-detail-${process.pid}-scenario-${gateId}.txt`);
+  const prev = process.env.XP_GATE_STATUS_FILE;
+  const prevDetail = process.env.XP_GATE_DETAIL_FILE;
+  process.env.XP_GATE_STATUS_FILE = statusFile;
+  process.env.XP_GATE_DETAIL_FILE = detailFile;
+  return {
+    statusFile,
+    detailFile,
+    restore() {
+      if (prev === undefined) delete process.env.XP_GATE_STATUS_FILE;
+      else process.env.XP_GATE_STATUS_FILE = prev;
+      if (prevDetail === undefined) delete process.env.XP_GATE_DETAIL_FILE;
+      else process.env.XP_GATE_DETAIL_FILE = prevDetail;
+    },
+  };
+}
+
+/** Apply the gate body's own verdict (SKIP/WARN/BLOCK) over an exit-0 result. */
+function statusOverride(code, statusFile) {
+  let status;
+  try { status = fs.readFileSync(statusFile, 'utf8').trim(); } catch { /* none written */ }
+  try { fs.unlinkSync(statusFile); } catch { /* gone */ }
+  if (!status) return code;
+  const fromStatus = verdictFromStatusFile(status);
+  return fromStatus === 0 ? code : fromStatus;
+}
+
+/**
+ * The newest pre-push report file in the fixture, or null. `newerThan` limits to
+ * files written after a given mtime so a stale report cannot decide a verdict.
+ */
+function latestPrePushReport(root, newerThan = 0) {
+  try {
+    const dir = path.join(root, '.xp-gate', 'reports', 'pre-push');
+    const files = fs.readdirSync(dir).map((f) => path.join(dir, f)).filter((f) => f.endsWith('.json'));
+    if (files.length === 0) return null;
+    const latest = files.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
+    if (newerThan && fs.statSync(latest).mtimeMs <= newerThan) return null;
+    return JSON.parse(fs.readFileSync(latest, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/** Skip reason / detail of one legacy pre-push gate id in a pre-push report. */
+function prePushReportGateDetail(report, gateId) {
+  if (!report || !Array.isArray(report.gates)) return '';
+  const hit = report.gates.find((g) => String(g.id) === String(gateId));
+  if (!hit || !hit.details || typeof hit.details !== 'object') return '';
+  return String(hit.details.skip_reason || hit.details.detail || '');
+}
+
+/** Status of one legacy pre-push gate id in a pre-push report. */
+function prePushReportGateStatus(report, gateId) {
+  if (!report || !Array.isArray(report.gates)) return '';
+  const hit = report.gates.find((g) => String(g.id) === String(gateId));
+  return hit ? String(hit.status || '') : '';
 }
 
 /** Resolve changed files + per-status name lists for a scenario (git, cached). */
@@ -261,6 +380,17 @@ function reportNotInScenarioGates(scenario, result, gateRunner) {
   }
 }
 
+/** Row number of a G-* gate id, from the manifest registry rows (first match wins). */
+function rowNumberForGateId(gateId) {
+  const wanted = String(gateId).trim().toLowerCase();
+  for (const row of GATE_MANIFEST.legacy.registryRows) {
+    for (const gid of row.gates || []) {
+      if (String(gid).toLowerCase() === wanted) return String(row.number);
+    }
+  }
+  return null;
+}
+
 async function runScenario(scenario, target) {
   const { runGateAsCheck } = require('./check-runner.js');
   const gateRunner = require('./gate-runner.js');
@@ -295,7 +425,36 @@ async function runScenario(scenario, target) {
   // pre-commit gate whose check is not part of this scenario so "did not run"
   // is explicit and never mistaken for a pass.
   reportNotInScenarioGates(scenario, result, gateRunner);
+  reportScenarioGateVerdicts(scenario, result, gateRunner);
   return result.exitCode;
+}
+
+/**
+ * Print one verdict line per gate the scenario evaluated, e.g.
+ *
+ *   [xp-gate check --scenario pre-commit] gate 6 = FAIL (layer_violation_forbidden_import)
+ *
+ * The legacy chain writes GATE_N_STATUS variables that `generate_quality_report`
+ * reads; the scenario path has no such variables in the hook process, so the
+ * quality report it leaves behind is all-SKIP. This line is the scenario
+ * path's own machine-readable verdict surface (the meta-gate corpus and any
+ * log parser read it).
+ */
+function reportScenarioGateVerdicts(scenario, result, gateRunner) {
+  const gates = result.gates || {};
+  for (const [gateName, gateResult] of Object.entries(gates)) {
+    const rowNo = rowNumberForGateId(gateName) || gateName;
+    const status = gateResult && gateResult.status ? gateResult.status : 'ERROR';
+    const failure = gateResult && Array.isArray(gateResult.failures) && gateResult.failures.length > 0
+      ? gateResult.failures[0]
+      : null;
+    const reason = failure ? (failure.detail || failure.code || '') : '';
+    const detail = reason
+      || scenarioGateDetails.get(String(rowNo)) || scenarioGateDetails.get(String(gateName))
+      || (typeof gateRunner.getGateSkipDetail === 'function' ? gateRunner.getGateSkipDetail(rowNo) : '')
+      || '';
+    console.log(`[xp-gate check --scenario ${scenario}] gate ${rowNo} = ${status}${detail ? ` (${detail})` : ''}`);
+  }
 }
 
 /** Split a comma-separated `--gates` value into trimmed, non-empty tokens. */
