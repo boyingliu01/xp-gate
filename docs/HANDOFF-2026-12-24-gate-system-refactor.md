@@ -111,6 +111,27 @@
 - **发版**：VERSION 0.41.155.0 + CHANGELOG 条目 + 全部 package/plugin/AGENTS.md 同步。
   推送需 Gate MW 走查证据（见 §三）。
 
+### 2026-12-25 走查状态（未通过）
+
+- 真实三席 code-walkthrough（DSH plugin delphi-run 模块驱动，seats
+  deepseek-v4.1-flash / hy4-flash / gpt-6.1-terra，tools off——provider 不支持
+  function calling，tools on 时返 DSML 文本 → INVALID_NO_VERDICT）跑了 8 轮：最好一轮
+  33%（architecture APPROVED，technical/security REQUEST_CHANGES），未写证据。
+- 已修复的 finding 见提交历史（eac47ef4..f4aa3fa3）：缺库 fail-closed、CI/agent
+  opt-out 单一实现、手动 XP_GATE_PREPUSH_GATE 不绕过启动、本地 CLI/库不信任、
+  audit skip-only 阈值、meta-gate paths、spec/README 同步。
+- 仍未关闭（需后续处理）：
+  - TC-01（run 8）：默认 pre-push 走 scenario 后 `exit 0`，EXIT trap 仍按 legacy
+    `GATE_*` 变量写 pre-push 报告（全 SKIP）；需从 scenario 结果写报告。
+  - SC-01（run 8）：`check --all` 不再要求 `--allow-exec`（设计 §4.4 用户确认），
+    安全席要求恢复显式执行同意/新 opt-in；与用户确认决定冲突，需澄清。
+  - AR-01（run 7）：多数 hook-contract BATS 仍 `XP_GATE_SCENARIO_HOOK=0`，默认路径
+    行为等价缺架构级覆盖（= 剩余 S6 legacy BATS 迁移）。
+  - AR-03（run 7）：shell 里 alias/selection 逻辑在 generated registry consumers、
+    pre-commit、gate-entry-runner.sh、pre-push 各有一份（single manifest 被削弱）。
+- 驱动脚本：`/tmp/walkthrough-driver.mjs`（用 `/tmp/wt-delphi-config.json` 旧 seats
+  配置 + `WT_TOOLS=off`），读 `~/.dsh/.credentials.yaml` 的 TOKENSAVER_API_KEY。
+
 ## 二、未完成（S2/S6 剩余）
 
 1. **legacy 链、pre-push 内联门禁、shell/TS 双实现与 adapter 副本的物理删除**
