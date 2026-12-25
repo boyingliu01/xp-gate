@@ -400,7 +400,7 @@ function principles(args) {
 
   // #586: build before spawning so the Windows command-line limit is a planning
   // concern, not a runtime explosion. See buildPrinciplesInvocation().
-  return Promise.resolve(runPrinciplesPlan(buildPrinciplesInvocation(files, format)));
+  return Promise.resolve(runPrinciplesPlan(buildPrinciplesInvocation(files, format), format));
 }
 
 /**
@@ -415,11 +415,14 @@ function principles(args) {
  * @param {{command: string, args: string[], useShell: boolean, cleanup: string|null}} plan
  * @returns {number} process exit code
  */
-function runPrinciplesPlan(plan) {
+function runPrinciplesPlan(plan, format) {
   let result;
+  const captureJson = format === 'json';
   try {
     result = spawnSync(plan.command, plan.args, {
-      stdio: gateSpawnStdio(),
+      // In json mode the report is the structured verdict: capture it to read the
+      // warning count for the scenario verdict line, then replay it to stdout.
+      stdio: captureJson ? ['inherit', 'pipe', 'inherit'] : gateSpawnStdio(),
       // Never a shell: `shell: true` is what reached cmd.exe's 8191-character ceiling.
       shell: plan.useShell,
     });
@@ -430,8 +433,30 @@ function runPrinciplesPlan(plan) {
     return 1;
   }
 
+  if (captureJson && result.stdout !== null && result.stdout !== undefined) {
+    const text = Buffer.isBuffer(result.stdout) ? result.stdout.toString('utf8') : String(result.stdout);
+    process.stdout.write(text);
+    recordPrinciplesSummary(text);
+  }
   removeListFile(plan.cleanup);
   return reportPrinciplesResult(result);
+}
+
+/** Summary of the last json-format principles run ({ warningCount, errorCount, ... }). */
+let lastSummary = null;
+
+function recordPrinciplesSummary(jsonText) {
+  try {
+    const parsed = JSON.parse(jsonText);
+    lastSummary = parsed && parsed.summary ? parsed.summary : null;
+  } catch {
+    lastSummary = null;
+  }
+}
+
+/** The summary object of the last json-format principles run, or null. */
+function getLastPrinciplesSummary() {
+  return lastSummary;
 }
 
 /**
@@ -484,6 +509,7 @@ function reportPrinciplesResult(result) {
 
 module.exports = {
   principles,
+  getLastPrinciplesSummary,
   expandTargets,
   collectSourceFiles,
   buildPrinciplesInvocation,

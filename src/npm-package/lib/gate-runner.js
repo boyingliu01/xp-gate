@@ -827,9 +827,10 @@ const GATE_REGISTRY = {
     },
   },
   '4': {
-    run: (targetPath, opts = {}) => {
-      const { principles } = require('./principles.js');
+    run: async (targetPath, opts = {}) => {
+      const { principles, getLastPrinciplesSummary } = require('./principles.js');
       const root = targetPath || process.cwd();
+      let targets;
       if (opts && opts.scope === 'diff') {
         // Only source files the principles engine can analyse: the staged list
         // also carries package.json and .xp-gate/modules symlinks, and handing
@@ -843,9 +844,19 @@ const GATE_REGISTRY = {
           process.stderr.write('[gate-4] SKIP: no changed files in this run (scope: diff) -- nothing to compare.\n');
           return GATE_NOT_RUN;
         }
-        return principles(files.map((f) => path.join(root, f)));
+        targets = files.map((f) => path.join(root, f));
+      } else {
+        targets = [root];
       }
-      return principles([root]);
+      // JSON format so the warning count (which makes PASS-with-warnings
+      // distinguishable from PASS in the scenario verdict line) is readable,
+      // the same summary the legacy gate-4 counts warnings from.
+      const code = await principles([...targets, '--format', 'json']);
+      const summary = getLastPrinciplesSummary();
+      if (summary && typeof summary.warningCount === 'number' && summary.warningCount > 0) {
+        setGateSkipDetail('4', `warnings: ${summary.warningCount}`);
+      }
+      return code;
     },
   },
   '5': {
