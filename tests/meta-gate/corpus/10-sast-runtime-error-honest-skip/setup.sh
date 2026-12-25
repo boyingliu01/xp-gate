@@ -16,3 +16,13 @@ git config user.name meta-gate
 mkdir -p src
 printf '%s\n' 'export function run(userInput: string) {' '  return eval(userInput);' '}' > src/a.ts
 for f in $(find . -type f -not -path './.git/*' | sed 's|^\./||' | sort); do git add "$f"; done
+# Force a semgrep runtime error (exit 7, scan errors, no findings) -- the defect
+# class is "a tool that could not run is recorded as a clean PASS".
+mkdir -p bin
+cat > bin/semgrep <<'SHIM'
+#!/usr/bin/env bash
+printf '%s\n' '{"results":[],"errors":[{"type":"Fatal","message":"simulated runtime error"}],"paths":{"scanned":["src/a.ts"]}}'
+exit 7
+SHIM
+chmod +x bin/semgrep
+git add -A

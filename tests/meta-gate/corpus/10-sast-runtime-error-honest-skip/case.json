@@ -6,5 +6,8 @@
   "issue": "#852",
   "mustBlock": false,
   "regressionCommit": "4ca914ef",
-  "regressionNote": "fix(gate-7,gate-10): stop two gates from recording verdicts they never reached"
+  "regressionNote": "fix(gate-7,gate-10): stop two gates from recording verdicts they never reached",
+  "env": {
+    "PATH": "$FIXTURE_DIR/bin:/usr/bin:/bin"
+  }
 }
