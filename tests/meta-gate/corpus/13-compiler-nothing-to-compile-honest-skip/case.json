@@ -1,6 +1,6 @@
 {
-  "hook": "pre-commit",
-  "mode": "incremental",
+  "hook": "pre-push",
+  "mode": "full",
   "gate": "13",
   "defect": "a project with no staged C/C++ source reports PASS instead of an explained compiler-strictness SKIP",
   "issue": "#701",

@@ -1,6 +1,6 @@
 {
-  "hook": "pre-commit",
-  "mode": "incremental",
+  "hook": "pre-push",
+  "mode": "full",
   "gate": "9",
   "defect": "the build-integrity gate reports PASS for a language with no build half instead of an explained SKIP",
   "issue": "#928",

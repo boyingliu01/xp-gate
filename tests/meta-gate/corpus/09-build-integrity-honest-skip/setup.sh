@@ -16,3 +16,8 @@ git config user.name meta-gate
 mkdir -p src
 printf '%s\n' 'export const value = 1' > src/a.ts
 for f in $(find . -type f -not -path './.git/*' | sed 's|^\./||' | sort); do git add "$f"; done
+git -c core.hooksPath=/dev/null commit -qm baseline
+git update-ref refs/remotes/origin/main HEAD
+printf 'export const value = 2\n' > src/a.ts
+git add -A
+git -c core.hooksPath=/dev/null commit -qm change
