@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.41.155.0] - 2026-12-25
+
+- **门禁体系重构（G-* 单一清单 + orchestrator 场景唯一路径）**：
+  - `src/npm-package/lib/gate-manifest.json` 成为 gate id（G-*）、check 模式、场景绑定与策略的单一数据源；`githooks/gate-registry.sh`、`check-catalog`、`check-config`、`gate-list`/`gate-coverage` 元数据与 G-* 别名表均由清单生成（`node scripts/generate-gate-registry.cjs --check` 拦截漂移），并以 `gate-manifest-hash.json` 信任锚在 hook 启动时 fail-closed 校验清单哈希。
+  - 统一状态词表 / 退出码 / 审计：SKIP 无原因与长期 SKIP 告警；`NOT_CHECKED` fail-closed；`total/skipped/verified` 暴露。
+  - `check --all` 全量报告（`--json` 稳定 finding、`--exclude` 列出原因）；pre-commit 跑增量 G-TEST，pre-push 跑全量 G-COVERAGE（全量测试只跑一次）。
+  - pre-commit / pre-push 默认走 orchestrator 场景路径（`githooks/lib/hook-orchestrator.sh` 共享启动；`XP_GATE_SCENARIO_HOOK=0` 为 legacy 退出开关，CI/agent 会话强制拒绝降级）。场景路径支持 `XP_GATE_ONLY_GATE`（legacy id/语义名/G-*），并打印每 gate 机器可读裁决行。
+  - 场景路径补齐与 legacy 链对等的裁决面：bash gate body 的 status/detail 回传、独立上下文派生 `PROJECT_LANGS`/`STAGED_FILES`/`PROJECT_ROOT`、gate 6 层检查（`gate-6-layers.sh`）、gate 4 仅变更源码、pre-push 单门禁 ref line 与报告回读；pre-push inline ML/UI/S 跳过分支持 SKIP+reason。
+  - meta-gate 缺陷语料改为场景路径断言（`tests/meta-gate/run.mjs` 固定 `XP_GATE_SCENARIO_HOOK=1` 与本仓库 CLI，解析场景裁决行）；gate 9/13 fixture 改 pre-push。场景路径 21/23 caught，2 个已知 MISS（gate 4 场景路径不报 warnings 计数、gate 10 shell/TS 规则集分裂）尚未修复，legacy 路径 23/23。
+  - hook 缺少 `hook-orchestrator.sh` 时 fail-closed（不再静默回落 legacy 链）；meta-gate PR 触发路径过滤扩到 `githooks/lib/**`、`githooks/adapters/**`、`adapter-common.sh`、`scripts/sync-package-content.js`。
+  - 合并 origin/main（0.41.154）并同步 mirrors 与 DSH 插件构建。
+
 ## [0.41.154.0] - 2026-12-24
 
 - 修复 PR #1184 合并后真实三席 Delphi code-walkthrough 发现的问题：旧 `feasibility` 角色兼容映射与迁移 warning、重复角色校验、`writeEvidence` 仅允许 `code-walkthrough`、非阻塞 REQUEST_CHANGES 展示一致、仓库工具不可用时显式提示、恢复代码走查的实现细节非阻断边界。
