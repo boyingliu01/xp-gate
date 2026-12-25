@@ -745,6 +745,43 @@ function findTsGateEntry(gateModule) {
   return null;
 }
 // allow: SIZE_OK - this module's bulk is the declarative gate registry below.
+/**
+ * Run the layer boundary checker (githooks/gate-6-layers.sh) against a project
+ * root, mirroring gate-6-entry.sh's verdict mapping.
+ *
+ * Returns null when no layer config is declared (nothing to check), otherwise
+ * the checker's exit code: 0 PASS, 1 FAIL, 2 BLOCK (config unusable), 3 WARN.
+ * A declared config without a reachable checker fails closed (1): "not checked"
+ * must never read as a pass.
+ *
+ * @param {string} root project directory
+ * @returns {number|null}
+ */
+function runLayerChecker(root) {
+  const declared = fs.existsSync(path.join(root, 'architecture.yaml'))
+    || fs.existsSync(path.join(root, '.architecturerc'));
+  if (!declared) return null;
+  const candidates = [
+    path.join(root, 'githooks', 'gate-6-layers.sh'),
+    path.join(__dirname, '..', 'hooks', 'gate-6-layers.sh'),
+    path.join(os.homedir(), '.config', 'xp-gate', 'hooks', 'gate-6-layers.sh'),
+    path.join(__dirname, '..', 'gate-6-layers.sh'),
+    path.resolve(__dirname, '..', '..', '..', 'githooks', 'gate-6-layers.sh'),
+  ];
+  const checker = firstExisting(candidates);
+  if (!checker) {
+    console.error('[gate-6] BLOCK: layer config declared, but gate-6-layers.sh was not found in any tier.');
+    return 1;
+  }
+  const bash = resolveBashForGates();
+  if (!bash) return 1;
+  const r = spawnSync(bash, [checker], { cwd: root, encoding: 'utf8' });
+  if (r.stdout) process.stdout.write(r.stdout);
+  if (r.stderr) process.stderr.write(r.stderr);
+  if (r.status === null) return 1;
+  return r.status;
+}
+
 const GATE_REGISTRY = {
   '0': {
     preCommitOnly: true,
@@ -816,18 +853,30 @@ const GATE_REGISTRY = {
     reason: 'Requires language detection and adapter-sourced test execution with coverage reports',
   },
   '6': {
-    run: (targetPath, opts = {}) => {
+    run: async (targetPath, opts = {}) => {
       const { arch, __internals } = require('./arch.js');
       const root = targetPath || process.cwd();
+      let archCode;
       if (opts && opts.scope === 'diff') {
         const ref = __internals.stagedSnapshotRef(root);
         if (!ref) {
           console.error('[gate-6] SKIP: could not create a staged snapshot for incremental architecture check');
           return GATE_NOT_RUN;
         }
-        return arch(['--current-ref', ref], root);
+        archCode = await arch(['--current-ref', ref], root);
+      } else {
+        archCode = await arch([], root);
       }
-      return arch([], root);
+      // #686/#728: archlint's own layer_violation detector is a measured no-op,
+      // so a layer config is enforced by githooks/gate-6-layers.sh (the same
+      // checker gate-6-entry.sh runs in the hook). Without this the scenario
+      // path reported layer violations clean while the commit was blocked.
+      const layerCode = runLayerChecker(root);
+      if (layerCode === null) return archCode;
+      const layerBlocks = layerCode !== 0 && layerCode !== 3;
+      if (layerCode === 3) return archCode === 0 ? 3 : archCode;
+      if (layerBlocks) return 1;
+      return archCode;
     },
   },
   '7': {
