@@ -90,7 +90,9 @@ xp_gate_scenario_enabled() {
         *) _ci="1" ;;
       esac
       if [ -n "$_ci" ] || [ "${XP_GATE_AGENT_SESSION:-}" = "1" ]; then
-        echo "❌ BLOCKED - XP_GATE_SCENARIO_HOOK=0 legacy opt-out is forbidden in CI/agent sessions" >&2
+        # The opt-out is IGNORED here (not blocked): the scenario path still runs,
+        # so say exactly that instead of claiming a block that did not happen.
+        echo "⚠️  XP_GATE_SCENARIO_HOOK=0 legacy opt-out ignored in CI/agent sessions — running the orchestrator scenario path" >&2
         return 0
       fi
       return 1

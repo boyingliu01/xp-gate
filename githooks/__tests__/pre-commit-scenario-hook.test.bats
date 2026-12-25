@@ -69,3 +69,20 @@ setup() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"MISSING_LIB_GUARD"* ]]
 }
+
+@test "AC-CHECKHOOKSCENARIO-04: opt-out is refused in CI/agent even when the library is missing" {
+  for hook in "$HOOK" "$BATS_TEST_DIRNAME/../pre-push"; do
+    run bash -c '
+      eval "$(sed -n "/^_scenario_hook_optout() {/,/^}/p" "$1")"
+      XP_GATE_SCENARIO_HOOK=0 CI=true _scenario_hook_optout && echo CI_OPTED_OUT
+      unset CI
+      XP_GATE_SCENARIO_HOOK=0 XP_GATE_AGENT_SESSION=1 _scenario_hook_optout && echo AGENT_OPTED_OUT
+      unset XP_GATE_AGENT_SESSION
+      XP_GATE_SCENARIO_HOOK=0 _scenario_hook_optout && echo LOCAL_OPTED_OUT
+    ' _ "$hook"
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"CI_OPTED_OUT"* ]]
+    [[ "$output" != *"AGENT_OPTED_OUT"* ]]
+    [[ "$output" == *"LOCAL_OPTED_OUT"* ]]
+  done
+}

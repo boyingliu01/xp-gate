@@ -710,9 +710,22 @@ PROJECT_ROOT=$(printf '%s' "$PROJECT_ROOT" | tr -d '
 # legacy body path or the hook would recurse into the scenario runner.
 _scenario_hook_optout() {
   case "${XP_GATE_SCENARIO_HOOK:-}" in
-    0|false|off|no) return 0 ;;
+    0|false|off|no) ;;
     *) return 1 ;;
   esac
+  # The legacy opt-out exists only for local fixtures/migrations: CI and
+  # agent-driven sessions must never downgrade (same rule as
+  # xp_gate_scenario_enabled), and this check lives here so a missing
+  # orchestrator library cannot bypass it.
+  local _ci="${CI:-}"
+  case "$_ci" in
+    ''|0|false|off|no) _ci="" ;;
+    *) _ci="1" ;;
+  esac
+  if [ -n "$_ci" ] || [ "${XP_GATE_AGENT_SESSION:-}" = "1" ]; then
+    return 1
+  fi
+  return 0
 }
 if [ -z "${XP_GATE_PREPUSH_GATE:-}" ]; then
   if ! declare -F xp_gate_scenario_enabled >/dev/null 2>&1; then
