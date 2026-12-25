@@ -111,6 +111,70 @@ if printf '%s\n' "$CHANGED_FILES" | detect_docs_only_commit | grep -q '^true$'; 
   # shellcheck disable=SC2034  # DOCS_ONLY_COMMIT is consumed by the gate driver after it sources this file.
   DOCS_ONLY_COMMIT=true
 fi
+
+# PROJECT_ROOT: the commit hook exports it; a standalone runner (scenario /
+# `check --all`) must provide the same variable, or a gate body that resolves a
+# helper script under PROJECT_ROOT (gate 12b's check-hook-mirror.sh) reports a
+# missing checker instead of the verdict.
+PROJECT_ROOT="${PROJECT_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
+export PROJECT_ROOT
+
+# STAGED_FILES: the caller-supplied change set when there is one, else the
+# staged index -- the same derivation gate-0-entry.sh does. Gate 12b/12c read
+# it, and a standalone caller never runs gate 0.
+if [ -z "${XP_STAGED_ACM+x}" ]; then
+  STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null || true)
+else
+  STAGED_FILES="$XP_STAGED_ACM"
+fi
+export STAGED_FILES 2>/dev/null || true
+
+# Language set derived from the change set, mirroring gate-0-entry.sh's
+# extension detection. A standalone caller (scenario runner, `check --all`)
+# never runs gate 0, so without this every bash gate body that loops
+# `for CURRENT_LANG in $PROJECT_LANGS` saw an empty set and reported SKIP with
+# no reason while the same commit blocked in the legacy chain (#686 family).
+PROJECT_LANGS="${PROJECT_LANGS:-}"
+if [ -z "$PROJECT_LANGS" ]; then
+  _gc_lang_for() {
+    local _ext
+    for _ext in "$@"; do
+      if printf '%s\n' "$CHANGED_FILES" | grep -qE "\.${_ext}$" 2>/dev/null; then
+        return 0
+      fi
+    done
+    return 1
+  }
+  _gc_add() {
+    case " $PROJECT_LANGS " in
+      *" $1 "*) : ;;
+      *) PROJECT_LANGS="${PROJECT_LANGS:+$PROJECT_LANGS }$1" ;;
+    esac
+  }
+  _gc_lang_for ts tsx js jsx mjs && _gc_add typescript
+  _gc_lang_for py && _gc_add python
+  _gc_lang_for go && _gc_add go
+  _gc_lang_for java && _gc_add java
+  _gc_lang_for kt kts && _gc_add kotlin
+  _gc_lang_for dart && {
+    if [ -f pubspec.yaml ] && grep -q 'flutter:' pubspec.yaml 2>/dev/null; then
+      _gc_add flutter
+    else
+      _gc_add dart
+    fi
+  }
+  _gc_lang_for swift && _gc_add swift
+  _gc_lang_for m mm && _gc_add objectivec
+  _gc_lang_for cpp cxx cc c hpp h && _gc_add cpp
+  _gc_lang_for sh && _gc_add shell
+  _gc_lang_for ps1 psm1 && _gc_add powershell
+  _gc_lang_for cs csx && _gc_add csharp
+  _gc_lang_for php phtml && _gc_add php
+  if printf '%s\n' "$CHANGED_FILES" | grep -qE '(\.tf$|\.tfvars$|Dockerfile|docker-compose)' 2>/dev/null; then
+    _gc_add iac
+  fi
+  unset -f _gc_lang_for _gc_add
+fi
 }
 
 # Status-filtered change list (A/D/M): a scenario-supplied value wins; an

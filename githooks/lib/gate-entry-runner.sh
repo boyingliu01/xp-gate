@@ -28,6 +28,19 @@
 #   Prints the body's own output. Returns the body's exit code.
 # ============================================================================
 
+# Minimal fallback for `source_gate_lib` (gate-1-entry.sh calls it to load
+# lib/typecheck.sh). In the commit hook pre-commit defines it (fail-closed
+# wrapper around `source`); the standalone runner must offer the same function
+# or the body prints "source_gate_lib: command not found" and skips its check.
+if ! declare -F source_gate_lib >/dev/null 2>&1; then
+  source_gate_lib() {
+    local _lib_file="$1"
+    [ -f "$_lib_file" ] || return 1
+    # shellcheck disable=SC1090  # the lib path is resolved by the caller
+    source "$_lib_file"
+  }
+fi
+
 # The gate bodies call these. Kept in one place so the CLI path and the hook path
 # agree on what a gate body is allowed to assume exists.
 #
@@ -204,7 +217,8 @@ xp_gate_context_prepare() {
   # this run (scope: diff)". Require the payload, not just the flag, before
   # short-circuiting.
   if [ "${XP_GATE_CONTEXT_READY:-}" = "1" ] \
-    && [ -n "${CHANGED_FILES+x}" ] && [ -n "${RAW_CHANGED_FILES+x}" ]; then
+    && [ -n "${CHANGED_FILES+x}" ] && [ -n "${RAW_CHANGED_FILES+x}" ] \
+    && [ -n "${PROJECT_LANGS+x}" ]; then
     return 0
   fi
   cd "$_root" || return 1
