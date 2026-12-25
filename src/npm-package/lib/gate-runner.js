@@ -794,7 +794,14 @@ const GATE_REGISTRY = {
       const { principles } = require('./principles.js');
       const root = targetPath || process.cwd();
       if (opts && opts.scope === 'diff') {
-        const files = resolveDiffChangedFiles(root).filter((f) => fs.existsSync(path.join(root, f)));
+        // Only source files the principles engine can analyse: the staged list
+        // also carries package.json and .xp-gate/modules symlinks, and handing
+        // a directory symlink to principles expands it into the whole engine
+        // tree (measured: 61 files / 73 findings on a one-file fixture).
+        const sourceExts = new Set(SOURCE_FILE_EXTENSIONS);
+        const files = resolveDiffChangedFiles(root)
+          .filter((f) => fs.existsSync(path.join(root, f)))
+          .filter((f) => sourceExts.has(path.extname(f).slice(1).toLowerCase()));
         if (files.length === 0) {
           process.stderr.write('[gate-4] SKIP: no changed files in this run (scope: diff) -- nothing to compare.\n');
           return GATE_NOT_RUN;
