@@ -26,6 +26,19 @@ const path = require('node:path');
  * on what a "source file" is. Data and documentation formats are deliberately
  * absent: handing a markdown file to lizard is not a check, it is noise.
  */
+/** Gate id -> reason recorded by a JS gate handler as it declines to pass. */
+const gateSkipDetails = new Map();
+
+/** Record why a JS gate handler skipped, so the caller can print the reason. */
+function setGateSkipDetail(gateId, detail) {
+  gateSkipDetails.set(String(gateId), String(detail));
+}
+
+/** Reason a JS gate handler recorded for this gate, or the empty string. */
+function getGateSkipDetail(gateId) {
+  return gateSkipDetails.get(String(gateId)) || '';
+}
+
 const SOURCE_FILE_EXTENSIONS = [
   'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs',
   'py', 'go', 'java', 'kt', 'kts', 'scala',
@@ -746,6 +759,7 @@ const GATE_REGISTRY = {
       const allScope = !opts || opts.scope !== 'diff';
       const files = allScope ? null : resolveDiffChangedFiles(targetPath || process.cwd());
       if (!allScope && files.length === 0) {
+        setGateSkipDetail('2', 'no_changed_files');
         process.stderr.write(
           '[gate-2] SKIP: no changed files in this run (scope: diff) -- nothing to compare.\n',
         );
@@ -759,6 +773,7 @@ const GATE_REGISTRY = {
       // reports the same condition, so the caller records a skip rather than a
       // verdict it never computed.
       if (outcome === 'no_files') {
+        setGateSkipDetail('2', 'jscpd_analysed_no_files');
         process.stderr.write(
           '[gate-2] SKIP: jscpd analysed no files, so "Found 0 clones" is not a verdict. '
           + 'Check --ignore / --format / --pattern, or whether the target holds any '
@@ -1735,7 +1750,7 @@ async function invokeGateHandler(gateId, gate, targetPath, opts) {
 }
 
 module.exports = {
-  describeGateInvocation, runBashGate, writeAllModeFileList, removeFileList, buildFileSourceLines, firstExisting, resolveBashForGates,
+  describeGateInvocation, setGateSkipDetail, getGateSkipDetail, runBashGate, writeAllModeFileList, removeFileList, buildFileSourceLines, firstExisting, resolveBashForGates,
   findConsumerGateVariant, GATE_REGISTRY, GATE_NOT_RUN, classifyJscpdRun, runJscpd, resolveGateImplementation, getGateInfo, getAllGates, runGate, resolveAlias, getAliases, runGateAdapter, findTsGateEntry, resolveGateScript, resolveTsxInvocation, findTsxCli, findJscpdEntry, buildJscpdArgs, JSCPD_THRESHOLD, buildGlobalPrefixes, SOURCE_FILE_EXTENSIONS, resolveAllModeChangedFiles, resolveDiffChangedFiles, describeEmptyChangedFiles, describeChangedFilesScope,
   // AC-670-03 asserts the --all preamble END-TO-END: that an all-mode run hands
   // the security gates a non-empty file population sourced from the list file and
