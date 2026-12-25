@@ -61,19 +61,28 @@ setup() {
   done
 }
 
-@test "AC-CHECKHOOKSCENARIO-04: opt-out is refused in CI/agent even when the library is missing" {
+@test "AC-CHECKHOOKSCENARIO-04: opt-out policy is one implementation in the library and a missing library refuses it" {
+  # The CI/agent predicate lives in _xp_scenario_optout_allowed (hook-orchestrator.sh);
+  # the hooks only carry a fail-closed fallback when the library is missing.
+  run bash -c '
+    . "$1"
+    XP_GATE_SCENARIO_HOOK=0 CI=true _scenario_hook_optout && echo CI_OPTED_OUT
+    unset CI
+    XP_GATE_SCENARIO_HOOK=0 XP_GATE_AGENT_SESSION=1 _scenario_hook_optout && echo AGENT_OPTED_OUT
+    unset XP_GATE_AGENT_SESSION
+    XP_GATE_SCENARIO_HOOK=0 _scenario_hook_optout && echo LOCAL_OPTED_OUT
+  ' _ "$LIB"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"CI_OPTED_OUT"* ]]
+  [[ "$output" != *"AGENT_OPTED_OUT"* ]]
+  [[ "$output" == *"LOCAL_OPTED_OUT"* ]]
   for hook in "$HOOK" "$BATS_TEST_DIRNAME/../pre-push"; do
     run bash -c '
-      eval "$(sed -n "/^_scenario_hook_optout() {/,/^}/p" "$1")"
-      XP_GATE_SCENARIO_HOOK=0 CI=true _scenario_hook_optout && echo CI_OPTED_OUT
-      unset CI
-      XP_GATE_SCENARIO_HOOK=0 XP_GATE_AGENT_SESSION=1 _scenario_hook_optout && echo AGENT_OPTED_OUT
-      unset XP_GATE_AGENT_SESSION
-      XP_GATE_SCENARIO_HOOK=0 _scenario_hook_optout && echo LOCAL_OPTED_OUT
+      eval "$(sed -n "/^if ! declare -F _scenario_hook_optout/,/^fi$/p" "$1")"
+      declare -F _scenario_hook_optout >/dev/null || { echo NO_FALLBACK; exit 1; }
+      XP_GATE_SCENARIO_HOOK=0 _scenario_hook_optout && echo FALLBACK_OPTED_OUT || echo FALLBACK_REFUSED
     ' _ "$hook"
     [ "$status" -eq 0 ]
-    [[ "$output" != *"CI_OPTED_OUT"* ]]
-    [[ "$output" != *"AGENT_OPTED_OUT"* ]]
-    [[ "$output" == *"LOCAL_OPTED_OUT"* ]]
+    [[ "$output" == *"FALLBACK_REFUSED"* ]]
   done
 }

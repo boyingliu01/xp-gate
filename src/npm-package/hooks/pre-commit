@@ -1398,25 +1398,12 @@ fi
 # via the shared orchestrator (`xp-gate check --scenario pre-commit`). Startup
 # resolution and the manifest-hash check live in githooks/lib/hook-orchestrator.sh
 # so pre-commit and pre-push share one implementation.
-_scenario_hook_optout() {
-  case "${XP_GATE_SCENARIO_HOOK:-}" in
-    0|false|off|no) ;;
-    *) return 1 ;;
-  esac
-  # The legacy opt-out exists only for local fixtures/migrations: CI and
-  # agent-driven sessions must never downgrade (same rule as
-  # xp_gate_scenario_enabled), and this check lives here so a missing
-  # orchestrator library cannot bypass it.
-  local _ci="${CI:-}"
-  case "$_ci" in
-    ''|0|false|off|no) _ci="" ;;
-    *) _ci="1" ;;
-  esac
-  if [ -n "$_ci" ] || [ "${XP_GATE_AGENT_SESSION:-}" = "1" ]; then
-    return 1
-  fi
-  return 0
-}
+# The opt-out policy itself is one implementation in hook-orchestrator.sh
+# (_scenario_hook_optout). When that library is missing, fall back to refusing
+# the opt-out: fail-closed, never a silent legacy downgrade.
+if ! declare -F _scenario_hook_optout >/dev/null 2>&1; then
+  _scenario_hook_optout() { return 1; }
+fi
 if ! declare -F xp_gate_scenario_enabled >/dev/null 2>&1; then
   # The orchestrator library is the default execution path's startup contract.
   # Treating a missing library as "not enabled" would silently run the legacy

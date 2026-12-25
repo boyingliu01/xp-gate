@@ -7,8 +7,10 @@
 # of CLI resolution and the fail-closed manifest-hash startup check, so the two
 # hooks cannot drift apart in their startup contract.
 #
-# Resolution order: explicit XP_GATE_CLI, then a source checkout, then the
-# installed `xp-gate` binary. Missing CLI or missing/mismatched manifest hash
+# Resolution order: explicit XP_GATE_CLI, then the installed `xp-gate` binary.
+# A project-local CLI is never trusted: a consumer repository can supply one
+# (with spoofed identity files), so only the installed CLI or the explicit
+# override may run the gates. Missing CLI or missing/mismatched manifest hash
 # blocks with a reinstall hint instead of silently falling back.
 # ============================================================================
 
@@ -29,18 +31,6 @@ _xp_orch_resolve_cli() {
       return 0
     fi
     return 1
-  fi
-  # The source-checkout tier is for xp-gate's own repository only. Without this
-  # identity check a consumer repository could drop a src/npm-package/bin/xp-gate.js
-  # into its tree and have the hook execute it (which would also pass the
-  # manifest-hash check trivially, since the CLI performs the check itself).
-  local _local_cli="$project_root/src/npm-package/bin/xp-gate.js"
-  if [ -f "$_local_cli" ] && command -v node >/dev/null 2>&1 \
-    && [ -f "$project_root/VERSION" ] \
-    && [ -f "$project_root/src/npm-package/lib/gate-manifest.json" ] \
-    && grep -q '"name"[[:space:]]*:[[:space:]]*"xp-gate"' "$project_root/package.json" 2>/dev/null; then
-    _xp_orch_cmd=(node "$_local_cli")
-    return 0
   fi
   if command -v xp-gate >/dev/null 2>&1; then
     _xp_orch_cmd=(xp-gate)
@@ -76,7 +66,7 @@ xp_gate_run_scenario_hook() {
     return 1
   fi
   if ! _xp_orch_resolve_cli "$project_root"; then
-    echo "❌ BLOCKED - XP_GATE_SCENARIO_HOOK=1 but no orchestrator CLI is available (set XP_GATE_CLI, install xp-gate, or run from a source checkout)." >&2
+    echo "❌ BLOCKED - XP_GATE_SCENARIO_HOOK=1 but no orchestrator CLI is available (install xp-gate or set XP_GATE_CLI)." >&2
     return 1
   fi
   "${_xp_orch_cmd[@]}" check --scenario "$scenario" --manifest-hash "$GATE_MANIFEST_SHA256" "$project_root"
@@ -86,24 +76,43 @@ xp_gate_run_scenario_hook() {
 # path. `XP_GATE_SCENARIO_HOOK=0` is the explicit legacy-chain opt-out for
 # fixtures and migrations; pre-push single-gate invocations from the scenario
 # runner must stay on the legacy body to avoid recursion.
+# The ONE implementation of "may this invocation opt out to the legacy chain?".
+# CI and agent-driven sessions must never downgrade: the opt-out exists only for
+# local legacy-contract fixtures/migrations. The hooks call this (through
+# _scenario_hook_optout) so the predicate cannot drift between three copies.
+_xp_scenario_optout_allowed() {
+  case "${XP_GATE_SCENARIO_HOOK:-1}" in
+    0|false|off|no) ;;
+    *) return 1 ;;
+  esac
+  local _ci="${CI:-}"
+  case "$_ci" in
+    ''|0|false|off|no) _ci="" ;;
+    *) _ci="1" ;;
+  esac
+  if [ -n "$_ci" ] || [ "${XP_GATE_AGENT_SESSION:-}" = "1" ]; then
+    return 1
+  fi
+  return 0
+}
+
 xp_gate_scenario_enabled() {
   case "${XP_GATE_SCENARIO_HOOK:-1}" in
     0|false|off|no)
-      # CI and agent-driven sessions must never downgrade to the legacy chain:
-      # the opt-out exists only for local legacy-contract fixtures/migrations.
-      local _ci="${CI:-}"
-      case "$_ci" in
-        ''|0|false|off|no) _ci="" ;;
-        *) _ci="1" ;;
-      esac
-      if [ -n "$_ci" ] || [ "${XP_GATE_AGENT_SESSION:-}" = "1" ]; then
-        # The opt-out is IGNORED here (not blocked): the scenario path still runs,
-        # so say exactly that instead of claiming a block that did not happen.
-        echo "⚠️  XP_GATE_SCENARIO_HOOK=0 legacy opt-out ignored in CI/agent sessions — running the orchestrator scenario path" >&2
-        return 0
+      if _xp_scenario_optout_allowed; then
+        return 1
       fi
-      return 1
+      # The opt-out is IGNORED here (not blocked): the scenario path still runs,
+      # so say exactly that instead of claiming a block that did not happen.
+      echo "⚠️  XP_GATE_SCENARIO_HOOK=0 legacy opt-out ignored in CI/agent sessions — running the orchestrator scenario path" >&2
+      return 0
       ;;
     *) return 0 ;;
   esac
+}
+
+# Hook-side wrapper. It lives in this library (single policy) and the hooks only
+# define a fail-closed fallback when the library could not be sourced.
+_scenario_hook_optout() {
+  _xp_scenario_optout_allowed
 }
