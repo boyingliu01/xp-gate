@@ -31,6 +31,8 @@ on:
       - 'githooks/gate-registry.sh'
       - 'githooks/lib/**'
       - 'githooks/adapters/**'
+      - 'githooks/gate-*.sh'
+      - 'githooks/sprint-gate.sh'
       - 'githooks/adapter-common.sh'
       - 'tests/meta-gate/**'
       - 'scripts/generate-gate-registry.cjs'

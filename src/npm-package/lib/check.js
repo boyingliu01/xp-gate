@@ -136,7 +136,7 @@ async function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
     const headSha = (() => { try { return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: pathArg, encoding: 'utf8' }).trim(); } catch { return ''; } })();
     const refLine = headSha ? `refs/heads/${branch} ${headSha} refs/heads/${branch} ${'0'.repeat(40)}
 ` : '';
-    const e = { ...process.env, XP_GATE_PREPUSH_GATE: String(gate.id) };
+    const e = { ...process.env, XP_GATE_PREPUSH_GATE: String(gate.id), XP_GATE_PREPUSH_FROM_SCENARIO: '1' };
     delete e.XP_STAGED_ACM;
     delete e.XP_GATE_STAGED_A; delete e.XP_GATE_STAGED_D; delete e.XP_GATE_STAGED_M;
     const reportBefore = latestPrePushReport(pathArg);

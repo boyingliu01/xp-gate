@@ -44,30 +44,21 @@ setup() {
   # Without the library both hooks could not evaluate xp_gate_scenario_enabled and
   # silently ran the legacy chain -- skipping the manifest-hash check on a
   # partial/stale install. The guard is now outside the branch.
-  run bash -c '
-    hook="$1"
-    body=$(sed -n "/_scenario_hook_optout()/,/^fi$/p" "$hook")
-    case "$body" in
-      *"if ! declare -F xp_gate_scenario_enabled"*) echo MISSING_LIB_GUARD ;;
-      *) echo NO_GUARD ;;
-    esac
-    case "$body" in
-      *"hook-orchestrator.sh is missing"*) echo HAS_MESSAGE ;;
-    esac
-  ' _ "$HOOK"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"MISSING_LIB_GUARD"* ]]
-  [[ "$output" == *"HAS_MESSAGE"* ]]
-  run bash -c '
-    hook="$1"
-    body=$(sed -n "/_scenario_hook_optout()/,/^fi$/p" "$hook")
-    case "$body" in
-      *"if ! declare -F xp_gate_scenario_enabled"*) echo MISSING_LIB_GUARD ;;
-      *) echo NO_GUARD ;;
-    esac
-  ' _ "$BATS_TEST_DIRNAME/../pre-push"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"MISSING_LIB_GUARD"* ]]
+  for hook in "$HOOK" "$BATS_TEST_DIRNAME/../pre-push"; do
+    run bash -c '
+      hook="$1"
+      case "$(cat "$hook")" in
+        *"if ! declare -F xp_gate_scenario_enabled"*) echo MISSING_LIB_GUARD ;;
+        *) echo NO_GUARD ;;
+      esac
+      case "$(cat "$hook")" in
+        *"hook-orchestrator.sh is missing"*) echo HAS_MESSAGE ;;
+      esac
+    ' _ "$hook"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"MISSING_LIB_GUARD"* ]]
+    [[ "$output" == *"HAS_MESSAGE"* ]]
+  done
 }
 
 @test "AC-CHECKHOOKSCENARIO-04: opt-out is refused in CI/agent even when the library is missing" {

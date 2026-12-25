@@ -35,3 +35,17 @@ setup() {
   run grep -n 'hook registry lacks GATE_MANIFEST_SHA256' "$LIB"
   [ "$status" -eq 0 ]
 }
+
+@test "AC-CHECKHOOKSCENARIO-05: a manual XP_GATE_PREPUSH_GATE does not bypass scenario startup" {
+  # Only the scenario runner (marker set) may skip the scenario branch; a bare
+  # XP_GATE_PREPUSH_GATE is translated to the scenario plan selector so it cannot
+  # skip the missing-library / manifest-hash checks.
+  run bash -c '
+    hook="$1"
+    grep -q "XP_GATE_PREPUSH_FROM_SCENARIO" "$hook" || { echo NO_MARKER; exit 1; }
+    grep -q "XP_GATE_ONLY_GATE:=" "$hook" || { echo NO_TRANSLATION; exit 1; }
+    echo HAS_GUARD
+  ' _ "$HOOK"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"HAS_GUARD"* ]]
+}

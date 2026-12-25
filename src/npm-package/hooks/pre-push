@@ -727,6 +727,15 @@ _scenario_hook_optout() {
   fi
   return 0
 }
+# The scenario runner's single-gate recursion guard: it sets both
+# XP_GATE_PREPUSH_GATE and XP_GATE_PREPUSH_FROM_SCENARIO=1 and must stay on the
+# legacy body. A manual/CI XP_GATE_PREPUSH_GATE (no scenario marker) is translated
+# into the scenario plan selector so it cannot bypass the startup/manifest-hash
+# checks.
+if [ -n "${XP_GATE_PREPUSH_GATE:-}" ] && [ "${XP_GATE_PREPUSH_FROM_SCENARIO:-}" != "1" ]; then
+  : "${XP_GATE_ONLY_GATE:=${XP_GATE_PREPUSH_GATE}}"
+  unset XP_GATE_PREPUSH_GATE
+fi
 if [ -z "${XP_GATE_PREPUSH_GATE:-}" ]; then
   if ! declare -F xp_gate_scenario_enabled >/dev/null 2>&1; then
     # Same fail-closed contract as pre-commit: a missing orchestrator library
