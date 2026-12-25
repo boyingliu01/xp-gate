@@ -66,7 +66,7 @@
 //   without adding a fixture. See `isFailOpenFix` for how a commit is classified.
 // ============================================================================
 
-import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -131,6 +131,17 @@ function materialise(setup, fixtureDir, name) {
     const r = spawnSync('bash', [setup, fixtureDir, REPO_ROOT], { encoding: 'utf8', timeout: 60_000 });
     if (r.error) return { ok: false, why: `setup errored: ${String(r.error)}` };
     if (r.status !== 0) return { ok: false, why: `setup exited ${r.status}: ${String(r.stderr ?? '').trim().slice(0, 200)}` };
+    // The scenario path's gate-policy layer treats a missing Boy Scout lint
+    // baseline as a fail-closed policy error (the legacy chain treated it as
+    // "no baseline, plain verdict"). Fixtures carry no baseline of their own,
+    // so give them the empty (legacy-shape) baseline: the verdict then comes
+    // from the gate itself, which is what the case is about. A fixture that
+    // ships its own baseline keeps it.
+    const baseline = join(fixtureDir, '.xp-gate', 'lint-baseline.json');
+    if (!existsSync(baseline)) {
+      mkdirSync(join(fixtureDir, '.xp-gate'), { recursive: true });
+      writeFileSync(baseline, '{}\n');
+    }
     return { ok: true };
   } catch (error) {
     return { ok: false, why: `setup threw: ${String(error)}` };
@@ -215,10 +226,13 @@ function runGate(fixtureDir, gate, extraEnv = {}, hookName = 'pre-commit', onlyG
     Object.assign(env, {
       // Never let a gate reach the network for a tool it is checking for.
       XP_GATE_NPX_PROBE: '0',
-      // Fixture assertions parse legacy gate-body audit rows (parseGateRow):
-      // pin the legacy chain explicitly here. The orchestrator scenario
-      // path is covered by scenario/startup tests and scenario hook suites.
-      XP_GATE_SCENARIO_HOOK: '0',
+      // The scenario path is the one real commits run (default, no opt-out),
+      // so the corpus judges THOSE gate bodies, not the removed legacy chain.
+      XP_GATE_SCENARIO_HOOK: '1',
+      // The fixture lives outside this checkout; its hook-orchestrator would
+      // otherwise fall back to a global `xp-gate` that may predate
+      // --manifest-hash. Pin the CLI under test to THIS checkout.
+      XP_GATE_CLI: join(REPO_ROOT, 'src', 'npm-package', 'bin', 'xp-gate.js'),
       // Last, so a case can shadow a tool (PATH is the only case-declared env
       // var accepted by loadCases/resolveCaseEnv). Some defect classes ARE
       // "the tool could not do the job" (#838), so cases must control PATH.
@@ -226,9 +240,11 @@ function runGate(fixtureDir, gate, extraEnv = {}, hookName = 'pre-commit', onlyG
     });
     const spawnOpts = { cwd: fixtureDir, encoding: 'utf8', timeout: 300_000, env };
     if (hookName === 'pre-push') {
-      // Pre-push selects one gate through XP_GATE_PREPUSH_GATE and reads the
-      // pushed refs from stdin (an empty stdin stands gates down as a false clean).
-      if (onlyGate) env.XP_GATE_PREPUSH_GATE = gate;
+      // The scenario path narrows the plan through XP_GATE_ONLY_GATE (the
+      // pre-push hook enters the orchestrator when XP_GATE_PREPUSH_GATE is
+      // unset), and reads the pushed refs from stdin (an empty stdin stands
+      // gates down as a false clean).
+      if (onlyGate) env.XP_GATE_ONLY_GATE = gate;
       const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: fixtureDir, encoding: 'utf8' }).trim();
       const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: fixtureDir, encoding: 'utf8' }).trim() || 'main';
       spawnOpts.input = `refs/heads/${branch} ${head} refs/heads/${branch} ${'0'.repeat(40)}\n`;
@@ -260,6 +276,27 @@ function runGate(fixtureDir, gate, extraEnv = {}, hookName = 'pre-commit', onlyG
 }
 
 /**
+ * Scenario-path verdict line: `[xp-gate check --scenario <s>] gate <id> = <STATUS> (<reason>)`.
+ *
+ * The legacy chain prints its own report rows; the scenario path prints this
+ * line per gate. A gate the scenario did not evaluate (not in the plan, or
+ * deselected by XP_GATE_ONLY_GATE) has no line — returning null lets the caller
+ * fall through to the legacy shapes, which is a MISS rather than a fabricated
+ * pass.
+ *
+ * @param {string} all combined stdout+stderr
+ * @param {string} gate gate id (legacy id or G-* token in the case)
+ * @returns {{status:string, detail:string, raw:string}|null}
+ */
+function parseScenarioGateVerdict(all, gate) {
+  const esc = String(gate).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`\\[xp-gate check --scenario [^\\]]+\\] gate ${esc} = (PASS|FAIL|BLOCK|WARN|SKIP|NOT_CHECKED|ERROR)(?: \\(([^\\n]*)\\))?\\s*$`, 'm');
+  const m = re.exec(all);
+  if (!m) return null;
+  return { status: m[1].toUpperCase(), detail: (m[2] ?? '').trim(), raw: all };
+}
+
+/**
  * Find the requested gate's status in the report.
  *
  * The JSON shape is `{ gates: [{ id|gate, status, detail }] }` in some versions
@@ -274,6 +311,12 @@ function runGate(fixtureDir, gate, extraEnv = {}, hookName = 'pre-commit', onlyG
  */
 function parseGateRow(stdout, stderr, gate, hookName = 'pre-commit') {
   const all = `${stdout}\n${stderr}`;
+  // Scenario path (the default execution path since S2): the orchestrator prints
+  // one verdict line per gate it evaluated, "gate <id> = <STATUS> (<reason>)".
+  // Read it FIRST: the scenario hook exits before the quality report is written,
+  // so the legacy report rows below read all-SKIP.
+  const scenarioVerdict = parseScenarioGateVerdict(all, gate);
+  if (scenarioVerdict) return scenarioVerdict;
   if (hookName === 'pre-push') {
     // Pre-push gates print banners/status lines instead of the pre-commit
     // quality report: "❌ GATE MW: CODE WALKTHROUGH REQUIRED - PUSH BLOCKED",
