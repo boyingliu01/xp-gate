@@ -204,7 +204,9 @@ describe('unified status vocabulary and audit warnings (design §4.2/§4.5)', ()
       });
       expect(out).toContain('recorded no reason');
       expect(out).toContain('Gates that only ever skipped');
-      expect(out).toMatch(/gate-8/);
+      const section = out.split('Gates that only ever skipped')[1] || '';
+      expect(section).toMatch(/gate-8/);
+      expect(section).not.toMatch(/gate-3/);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

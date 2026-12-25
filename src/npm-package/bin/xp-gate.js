@@ -894,7 +894,9 @@ function printSkipReasons(buckets) {
 function printSkipOnlyGates(stats) {
   console.log('');
   console.log('Gates that only ever skipped (no verified row):');
-  const rows = (stats || []).filter((s) => s.total >= 10 && s.verified === 0);
+  // AC-AUDIT-SKIP-04: every gate with rows and zero verified verdicts is listed.
+  // A minimum-row threshold hid short-lived gates whose every row was a SKIP.
+  const rows = (stats || []).filter((s) => s.total > 0 && s.verified === 0);
   if (rows.length === 0) {
     console.log('  none — every gate with rows has at least one verified verdict.');
     return;
