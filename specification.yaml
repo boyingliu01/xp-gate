@@ -11113,6 +11113,18 @@ specification:
             共享启动库 xp_gate_scenario_enabled 默认启用（orchestrator 唯一路径），
             XP_GATE_SCENARIO_HOOK=0 显式退回 legacy 链。
           test_type: integration
+        - id: AC-CHECKHOOKSCENARIO-04
+          criteria: >
+            hook-orchestrator.sh 缺失时 pre-commit/pre-push fail-closed（不再静默
+            回落 legacy 链），且 CI/agent 会话拒绝 XP_GATE_SCENARIO_HOOK=0 的检查
+            不依赖该库（缺库 + opt-out + CI/agent 仍拒绝降级）。
+          test_type: integration
+        - id: AC-CHECKHOOKSCENARIO-05
+          criteria: >
+            非场景 runner 发起的 XP_GATE_PREPUSH_GATE 不得跳过场景启动分支
+            （缺库/清单哈希校验）；只有带 XP_GATE_PREPUSH_FROM_SCENARIO=1 的
+            场景 runner 内部调用走 legacy 单门禁体，裸选择器翻译为场景计划选择器。
+          test_type: integration
         - id: AC-CHECKHOOKSCENARIO-02
           criteria: >
             场景入口启动时校验清单哈希：钩子传 --manifest-hash "$GATE_MANIFEST_SHA256"
