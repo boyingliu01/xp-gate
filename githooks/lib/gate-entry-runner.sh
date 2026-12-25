@@ -270,9 +270,33 @@ xp_gate_run_gate_entry() {
   # reads exit 0 as PASS and reports "not checked" as "clean". The status file is
   # the same contract TS gates use (gate-scope.ts), so one reader serves both.
   if [ -n "${XP_GATE_STATUS_FILE:-}" ]; then
+    # The gate bodies name their status variable GATE_<ID>_STATUS with the
+    # legacy key uppercased for alphanumeric suffixes (GATE_12B_STATUS,
+    # GATE_12C_STATUS). Try both spellings so the verdict of gates 12b/12c
+    # reaches the CLI instead of silently reading as "no status".
     local _status_var="GATE_${_id}_STATUS"
+    local _status_var_upper="GATE_${_id^^}_STATUS"
     local _status="${!_status_var:-}"
+    [ -n "$_status" ] || _status="${!_status_var_upper:-}"
     [ -n "$_status" ] && printf '%s' "$_status" > "$XP_GATE_STATUS_FILE"
+  fi
+  # The gate body's human reason (GATE_<id>_DETAIL / GATE_<id>_REASON) is what
+  # the quality report prints next to the status. Expose it to the CLI path the
+  # same way the status is exposed, so a scenario SKIP carries WHY it skipped.
+  if [ -n "${XP_GATE_DETAIL_FILE:-}" ]; then
+    local _detail_var="GATE_${_id}_DETAIL"
+    local _detail_var_upper="GATE_${_id^^}_DETAIL"
+    local _reason_var="GATE_${_id}_REASON"
+    local _reason_var_upper="GATE_${_id^^}_REASON"
+    local _unverified_var="GATE_${_id}_UNVERIFIED"
+    local _unverified_var_upper="GATE_${_id^^}_UNVERIFIED"
+    local _detail="${!_detail_var:-}"
+    [ -n "$_detail" ] || _detail="${!_detail_var_upper:-}"
+    [ -n "$_detail" ] || _detail="${!_reason_var:-}"
+    [ -n "$_detail" ] || _detail="${!_reason_var_upper:-}"
+    [ -n "$_detail" ] || _detail="${!_unverified_var:-}"
+    [ -n "$_detail" ] || _detail="${!_unverified_var_upper:-}"
+    [ -n "$_detail" ] && printf '%s' "$_detail" > "$XP_GATE_DETAIL_FILE"
   fi
   return $_rc
 }
