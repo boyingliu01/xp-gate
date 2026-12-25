@@ -277,6 +277,8 @@ function syncScripts() {
     'delphi-json-extract.cjs',
     'delphi-prompts.cjs',
     'delphi-seat-calibration.cjs',
+    'delphi-review-args.cjs',
+    'delphi-review-cli.cjs',
   ];
   let copied = 0;
   for (const name of scriptsToSync) {

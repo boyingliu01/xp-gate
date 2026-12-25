@@ -9,9 +9,9 @@
  *         Measured in an isolated HOME:
  *
  *           $ printf '{"channels":["external"]}' > ~/.config/xp-gate/.delphi-config.json
- *           $ xp-gate delphi-setup --model architecture=a --model technical=b --model feasibility=c
+ *           $ xp-gate delphi-setup --model architecture=a --model technical=b --model security=c
  *           $ ls ~/.qoder/agents
- *           delphi-architecture.md  delphi-technical.md  delphi-feasibility.md
+ *           delphi-architecture.md  delphi-technical.md  delphi-security.md
  *
  *         And `delphi-setup --uninstall` advises configuring `channels` to keep the
  *         agents away -- advice that is wrong for its own sibling command.

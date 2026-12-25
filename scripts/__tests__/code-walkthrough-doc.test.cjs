@@ -125,7 +125,7 @@ describe('canonical code walkthrough documentation', () => {
       experts: [
         { role: 'architecture', verdict: 'APPROVED', confidence: 9, result_type: 'delphi_expert_result', requested_model: 'provider/model-a', resolved_model: 'provider/model-a', channel: 'external' },
         { role: 'technical', verdict: 'APPROVED', confidence: 8, result_type: 'delphi_expert_result', requested_model: 'provider/model-b', resolved_model: 'provider/model-b', channel: 'external' },
-        { role: 'feasibility', verdict: 'APPROVED', confidence: 8, result_type: 'delphi_expert_result', requested_model: 'provider/model-c', resolved_model: 'provider/model-c', channel: 'external' },
+        { role: 'security', verdict: 'APPROVED', confidence: 8, result_type: 'delphi_expert_result', requested_model: 'provider/model-c', resolved_model: 'provider/model-c', channel: 'external' },
       ],
     });
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'walkthrough-doc-'));
@@ -167,7 +167,7 @@ describe('canonical code walkthrough documentation', () => {
       experts: [
         { role: 'architecture', verdict: 'APPROVED', confidence: 9, result_type: 'delphi_expert_result', requested_model: 'provider/model-a', resolved_model: 'provider/model-a', channel: 'external' },
         { role: 'technical', verdict: 'APPROVED', confidence: 8, result_type: 'delphi_expert_result', requested_model: 'provider/model-b', resolved_model: 'provider/model-b', channel: 'external' },
-        { role: 'feasibility', verdict: 'APPROVED', confidence: 8, result_type: 'delphi_expert_result', requested_model: 'provider/model-c', resolved_model: 'provider/model-c', channel: 'external' },
+        { role: 'security', verdict: 'APPROVED', confidence: 8, result_type: 'delphi_expert_result', requested_model: 'provider/model-c', resolved_model: 'provider/model-c', channel: 'external' },
       ],
       // findings omitted on purpose
     };

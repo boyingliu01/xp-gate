@@ -46,7 +46,7 @@ describe('readConfig: provider validation', () => {
           experts: {
             architecture: { provider: 'gateway', model: 'model-a' },
             technical: { provider: 'gateway', model: 'model-b' },
-            feasibility: { provider: 'gateway', model: 'model-c' },
+            security: { provider: 'gateway', model: 'model-c' },
           },
         },
       },

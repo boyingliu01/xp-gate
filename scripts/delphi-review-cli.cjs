@@ -31,17 +31,46 @@ const RUNNER = path.join(__dirname, 'delphi-external-review.cjs');
  * A seat with an error / no verdict is NOT counted as APPROVED — it is an
  * error vote (AC-2), which can only lower the approval ratio.
  */
-function isApprovedVote(r) {
-  return Boolean(r && r.verdict === 'APPROVED' && !r.error);
+function isApprovedVote(r, mode = 'design') {
+  return isApprovedVoteForMode(r, mode);
+}
+
+/**
+ * Whether one seat counts as approving in this mode.
+ *
+ * A REQUEST_CHANGES with only non-blocking findings is a request for
+ * improvement, not a denial. Design/requirements block only on Critical;
+ * code-walkthrough blocks on Major and Critical. A refusal naming no findings
+ * at all stays blocking.
+ */
+function hasItem(r, field) {
+  return Array.isArray(r[field]) && r[field].length > 0;
+}
+
+function isVotingVerdict(r) {
+  return Boolean(r && !r.error && r.verdict && r.verdict !== 'REJECTED');
+}
+
+function hasBlockingConcerns(r, mode) {
+  if (hasItem(r, 'critical_issues')) return true;
+  return mode === 'code-walkthrough' && hasItem(r, 'major_concerns');
+}
+
+function isApprovedVoteForMode(r, mode) {
+  if (!isVotingVerdict(r)) return false;
+  if (r.verdict === 'APPROVED') return true;
+  if (r.verdict !== 'REQUEST_CHANGES') return false;
+  const fields = ['critical_issues', 'major_concerns', 'minor_concerns'];
+  return fields.some((field) => hasItem(r, field)) && !hasBlockingConcerns(r, mode);
 }
 
 function isErrorVote(r) {
   return !r || Boolean(r.error) || !r.verdict;
 }
 
-function aggregateVerdicts(results, thresholdPercent) {
+function aggregateVerdicts(results, thresholdPercent, mode = 'design') {
   const list = Array.isArray(results) ? results : [];
-  const approved = list.filter(isApprovedVote).length;
+  const approved = list.filter((r) => isApprovedVote(r, mode)).length;
   const errors = list.filter(isErrorVote).length;
   const total = list.length;
   const percent = total === 0 ? 0 : (approved / total) * 100;
@@ -98,7 +127,7 @@ function buildReviewReport(subject, aggregate, results) {
 
 /** Run one seat via the single-seat runner, with a watchdog timeout (AC-2). */
 function seatError(role, message) {
-  return { expert_role: role, expert_id: { architecture: 'A', technical: 'B', feasibility: 'C' }[role], error: true, verdict: null, message };
+  return { expert_role: role, expert_id: { architecture: 'A', technical: 'B', security: 'C' }[role], error: true, verdict: null, message };
 }
 
 function buildSeatFlags(role, round, args) {
@@ -232,7 +261,7 @@ function writeIfRequested(run, args, deps, aggregate, report) {
 
 function finalizeRun(run, args, deps, threshold) {
   if (run.error) return { exitCode: 1, error: run.error, results: run.results };
-  const aggregate = aggregateVerdicts(run.results, threshold);
+  const aggregate = aggregateVerdicts(run.results, threshold, args.mode);
   const report = buildReviewReport(args.subject, aggregate, run.results);
   const writeErr = writeIfRequested(run, args, deps, aggregate, report);
   if (writeErr) return { exitCode: 1, error: writeErr, aggregate };
@@ -275,6 +304,7 @@ function runDelphiReview(argv, deps = {}) {
 module.exports = {
   DEFAULT_WATCHDOG_MS,
   isApprovedVote,
+  isApprovedVoteForMode,
   isErrorVote,
   seatFailure,
   aggregateVerdicts,

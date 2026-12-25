@@ -115,11 +115,31 @@ describe("T11/T12 台账：已修的不再重复阻断，驳回的可冻结", ()
     const second = updateLedger(
       { findings: first.findings, round: 1 },
       round(2, [
-        verdict("technical", "REQUEST_CHANGES", ""),
+        verdict("technical", "REQUEST_CHANGES", report()),
         verdict("architecture", "APPROVED", "### Findings\nNONE"),
       ]),
     )
     expect(second.findings[0].status).toBe("open")
+  })
+
+  it("ERROR verdicts never settle findings even when their blocksConsensus flag is false", () => {
+    const first = updateLedger(emptyLedger(), round(1, [verdict("technical", "REQUEST_CHANGES", report())]))
+    const second = updateLedger(
+      { findings: first.findings, round: 1 },
+      round(2, [verdict("technical", "ERROR", "### Findings\nNONE")]),
+    )
+    expect(second.findings[0].status).toBe("open")
+  })
+
+  it("design 模式下后续只报 major 的 REQUEST_CHANGES 会关闭更早的 critical 条目", () => {
+    const first = updateLedger(emptyLedger(), round(1, [verdict("technical", "REQUEST_CHANGES", report())]))
+    const majorRow = "| M1 | major | exit code discarded | src/run.ts:42 | propagate it |"
+    const second = updateLedger(
+      { findings: first.findings, round: 1 },
+      round(2, [verdict("technical", "REQUEST_CHANGES", report(majorRow))]),
+    )
+    expect(second.closed).toHaveLength(1)
+    expect(second.findings.find((f) => f.id === "TC-01")?.status).not.toBe("open")
   })
 
   it("T12: 同一席位下一轮重提同一条时，复用原 ID 而不是新建", () => {
@@ -225,7 +245,7 @@ describe("T16 multi 条目必须能被关闭", () => {
   })
 
   it("multi 条目在没有任何原席位批准时保持 open", () => {
-    expect(closeByAnyOwner(sharedFinding(), "feasibility")).toBe(0)
+    expect(closeByAnyOwner(sharedFinding(), "security")).toBe(0)
   })
 
   it("两个原席位都记录在 raisedBy 里，不只是先到的那个", () => {
@@ -296,7 +316,7 @@ describe("T2: resolved 与 disproved 不得计入未决条目 (#877)", () => {
    */
 
   const blocking = (status: "open" | "resolved" | "disproved"): string[] =>
-    blockingFindings([settled({ severity: "critical", status, seat: "technical", statusChangedAtRound: 1 })])
+    blockingFindings([settled({ severity: "critical", status, seat: "technical", statusChangedAtRound: 1 })], "design")
       .map((f) => f.status)
 
   it("open 的 critical 计入阻断", () => {
@@ -317,10 +337,10 @@ describe("T2: resolved 与 disproved 不得计入未决条目 (#877)", () => {
     const seats = [{ seat: "technical", verdict: "APPROVED" as const, released: false }]
     const openEntry = settled({ severity: "critical", status: "open", seat: "technical", statusChangedAtRound: 1 })
 
-    expect(blockingFindings([openEntry])).toHaveLength(1)
+    expect(blockingFindings([openEntry], "design")).toHaveLength(1)
 
     const closedEntry = { ...openEntry, status: "resolved" as const, statusChangedAtRound: 2 }
-    expect(blockingFindings([closedEntry])).toEqual([])
+    expect(blockingFindings([closedEntry], "design")).toEqual([])
     expect(releaseSeats(seats, [closedEntry])[0].released).toBe(true)
     // ...and the seat's verdict is not rewritten by releasing it (T5).
     expect(releaseSeats(seats, [closedEntry])[0].verdict).toBe("APPROVED")

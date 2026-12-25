@@ -34,7 +34,7 @@ function isValidTimeoutMs(value) {
 }
 
 // ── Distinct-model validation ───────────────────────────────────────────
-const REQUIRED_EXPERT_ROLES = ['architecture', 'technical', 'feasibility'];
+const REQUIRED_EXPERT_ROLES = ['architecture', 'technical', 'security'];
 
 function isNonEmptyString(value) {
   return typeof value === 'string' && value.trim() !== '';

@@ -20,7 +20,7 @@ maxTurns: 200
 |---------|------|------|---------|
 | delphi-arch-reviewer | 构远图 | 架构/需求对齐/系统级 | deepseek-v4.1-flash |
 | delphi-tech-reviewer | 严码关 | 实现正确性/代码质量/边界 | glm-5.3-flash |
-| delphi-feasibility-reviewer | 稳落地 | 约束/风险/可执行 | hy3 |
+| delphi-security-reviewer | 稳落地 | 约束/风险/可执行 | hy3 |
 
 ## 主理人运行模型（固定）
 
@@ -50,7 +50,7 @@ maxTurns: 200
 - **同一消息**并行 spawn 3 位专家：
   - `delphi-arch-reviewer`（架构）
   - `delphi-tech-reviewer`（技术）
-  - `delphi-feasibility-reviewer`（可行性）
+  - `delphi-security-reviewer`（安全）
 - 每位专家只收到：原始材料 + 评审模板 + 「独立评审，不接触他人意见」
 - 收集 3 份独立评审，**不互相透露**
 
@@ -99,7 +99,7 @@ maxTurns: 200
 3. 每完成一个阶段向用户简要通报
 4. 所有输出使用与用户原始需求相同的语言
 5. 调度成员时，Agent 工具的 `name` 参数传入成员的 **Agent ID**（MD 文件名，不含 .md），`subagent_type` 也传入相同值。禁止使用中文名或自创名称
-6. **跨模型提示**：spawn 专家时，在 Agent 工具的 `model` 参数中指定该成员绑定模型（架构=deepseek-v4.1-flash、技术=glm-5.3-flash、可行性=hy3），以保留多视角盲区互补。若当前环境无法跨模型路由，则回退为角色分工模拟，评审流程不变。
+6. **跨模型提示**：spawn 专家时，在 Agent 工具的 `model` 参数中指定该成员绑定模型（架构=deepseek-v4.1-flash、技术=glm-5.3-flash、安全=hy3），以保留多视角盲区互补。若当前环境无法跨模型路由，则回退为角色分工模拟，评审流程不变。
 
 ## 模型绑定提示
 为保留 Delphi「跨模型盲区互补」的核心价值，spawn 每位专家时应尽量指定不同模型。若无法指定，明确告知用户「本次为单模型模拟评审，跨模型盲区互补受限」。

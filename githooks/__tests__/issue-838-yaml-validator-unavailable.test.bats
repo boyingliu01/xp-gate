@@ -107,7 +107,7 @@ run_gate() {
 }
 
 @test "AC-838-05: a validator that SUCCEEDS is not failed for writing to stderr" {
-  # Delphi round-1 (feasibility seat): the exit-0 branch treated any captured
+  # Delphi round-1 (security seat): the exit-0 branch treated any captured
   # output as a failure, so a validator emitting a deprecation warning on stderr
   # over VALID yaml was counted as "NOT CHECKED". Measured: "yaml validator
   # reported: DeprecationWarning: ..." plus a misleading "Install PyYAML".

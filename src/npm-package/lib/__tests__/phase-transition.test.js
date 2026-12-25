@@ -62,7 +62,7 @@ describe('phase-transition', () => {
       expert_verdicts: [
         expert('architecture'),
         expert('technical'),
-        expert('feasibility'),
+        expert('security'),
       ],
       timestamp,
     }));

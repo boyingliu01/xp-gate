@@ -33,7 +33,7 @@ import type { ExpertSeat } from "./delphi.js"
 const seats: ExpertSeat[] = [
   { id: "A", role: "architecture", model: "m-a" },
   { id: "B", role: "technical", model: "m-b" },
-  { id: "C", role: "feasibility", model: "m-c" },
+  { id: "C", role: "security", model: "m-c" },
 ]
 
 /** One finding row, so a round can raise or repeat an entry. */

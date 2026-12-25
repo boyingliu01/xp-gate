@@ -81,7 +81,9 @@ _run_local_tool() {
 # single quote, which is written as the standard '\'' sequence. Covers spaces,
 # $, backticks, double quotes and backslashes (#1092 review FC-03).
 _xp_gate_shell_quote() {
-  printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+  local value="$1"
+  value="${value//\'/\'\\\'\'}"
+  printf "'%s'" "$value"
 }
 
 # Uses tsc directly (not `npx tsc`) because a gate must never install what it

@@ -210,7 +210,7 @@ PY
 }
 
 # ============================================================================
-# --all feasibility and ratchet fail-closed.
+# --all security and ratchet fail-closed.
 #
 # Under `xp-gate check . --all` the population is the whole tree. Two defects
 # made that mode unusable on Windows and, worse, silently green:
@@ -557,7 +557,7 @@ PY
   cat > "$work/.ccn-baseline.json" <<'JSON'
 {
   "population": { "roots": ["lib"], "extensions": [".ts"] },
-  "entries": { "lib/inside.ts::inside": 9 }
+  "entries": { "lib/inside.ts::inside": 12 }
 }
 JSON
   # The verifier is a MODULE: ccn-report.cjs requires eight siblings

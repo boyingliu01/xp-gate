@@ -4,7 +4,7 @@
  * @intent #796 AC-1/2/3/5: the three-seat orchestrator must aggregate verdicts
  *         against the consensus threshold, treat error votes as blocking,
  *         fail integrity on duplicate resolved_model, and write both artifacts.
- * @covers AC-796-01 AC-796-02 AC-796-03 AC-796-05
+ * @covers AC-796-01 AC-796-02 AC-796-03 AC-796-05 AC-DSH-016-07 AC-904-05
  */
 const fs = require('fs');
 const os = require('os');
@@ -19,21 +19,74 @@ const seat = (role, verdict, model) => ({ expert_role: role, verdict, resolved_m
 
 describe('aggregateVerdicts (pure)', () => {
   it('reaches consensus when all seats approve', () => {
-    const a = aggregateVerdicts([seat('architecture', 'APPROVED', 'm1'), seat('technical', 'APPROVED', 'm2'), seat('feasibility', 'APPROVED', 'm3')], 90);
+    const a = aggregateVerdicts([seat('architecture', 'APPROVED', 'm1'), seat('technical', 'APPROVED', 'm2'), seat('security', 'APPROVED', 'm3')], 90);
     expect(a.consensus).toBe(true);
     expect(a.percent).toBe(100);
   });
 
   it('does not reach consensus when one seat requests changes', () => {
-    const a = aggregateVerdicts([seat('architecture', 'APPROVED', 'm1'), seat('technical', 'REQUEST_CHANGES', 'm2'), seat('feasibility', 'APPROVED', 'm3')], 90);
+    const a = aggregateVerdicts([seat('architecture', 'APPROVED', 'm1'), seat('technical', 'REQUEST_CHANGES', 'm2'), seat('security', 'APPROVED', 'm3')], 90);
     expect(a.consensus).toBe(false);
     expect(a.percent).toBeCloseTo(66.67, 1);
   });
 
   it('error votes block consensus (AC-796-02)', () => {
-    const a = aggregateVerdicts([seat('architecture', 'APPROVED', 'm1'), { expert_role: 'technical', error: true, verdict: null }, seat('feasibility', 'APPROVED', 'm3')], 90);
+    const a = aggregateVerdicts([seat('architecture', 'APPROVED', 'm1'), { expert_role: 'technical', error: true, verdict: null }, seat('security', 'APPROVED', 'm3')], 90);
     expect(a.consensus).toBe(false);
     expect(a.errors).toBe(1);
+  });
+
+  it('design: major-only REQUEST_CHANGES counts as approval; critical still blocks', () => {
+    const major = (role) => ({
+      expert_role: role,
+      verdict: 'REQUEST_CHANGES',
+      critical_issues: [],
+      major_concerns: ['major improvement'],
+      minor_concerns: [],
+      resolved_model: `${role}-m`,
+      summary: 'improve',
+    });
+    const critical = (role) => ({
+      expert_role: role,
+      verdict: 'REQUEST_CHANGES',
+      critical_issues: ['critical defect'],
+      major_concerns: [],
+      minor_concerns: [],
+      resolved_model: `${role}-m`,
+      summary: 'blocked',
+    });
+    const approved = aggregateVerdicts([major('architecture'), major('technical'), major('security')], 90, 'design');
+    expect(approved.consensus).toBe(true);
+    expect(approved.approved).toBe(3);
+    const blocked = aggregateVerdicts([critical('architecture'), major('technical'), major('security')], 90, 'design');
+    expect(blocked.consensus).toBe(false);
+    expect(blocked.approved).toBe(2);
+  });
+
+  it('code-walkthrough: major blocks consensus, minor does not', () => {
+    const row = (role, severity) => ({
+      expert_role: role,
+      verdict: 'REQUEST_CHANGES',
+      critical_issues: [],
+      major_concerns: severity === 'major' ? ['major defect'] : [],
+      minor_concerns: severity === 'minor' ? ['minor note'] : [],
+      resolved_model: `${role}-m`,
+      summary: 'review',
+    });
+    const majorBlocked = aggregateVerdicts(
+      [row('architecture', 'major'), row('technical', 'minor'), row('security', 'minor')],
+      90,
+      'code-walkthrough',
+    );
+    expect(majorBlocked.consensus).toBe(false);
+    expect(majorBlocked.approved).toBe(2);
+    const minorOnly = aggregateVerdicts(
+      [row('architecture', 'minor'), row('technical', 'minor'), row('security', 'minor')],
+      90,
+      'code-walkthrough',
+    );
+    expect(minorOnly.consensus).toBe(true);
+    expect(minorOnly.approved).toBe(3);
   });
 });
 

@@ -130,7 +130,7 @@ describe('doctor-tui skill freshness (#439)', () => {
 
   // AC-439-02 promises "differences beyond line endings" still report WARN,
   // which means every line-ending convention has to be tolerated, not just CRLF
-  // (Round 2 feasibility FC-05: the helper's name already says as much).
+  // (Round 2 security FC-05: the helper's name already says as much).
   it('treats a lone-CR skill file as up to date too', () => {
     const bundled = readBundled('grilling');
     installSkill(

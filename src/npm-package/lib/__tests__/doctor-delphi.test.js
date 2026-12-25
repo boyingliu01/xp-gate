@@ -34,7 +34,7 @@ function delphiConfig({ profile = 'default', models = {} } = {}) {
         experts: {
           architecture: { provider: 'gw', model: models.architecture ?? 'model-a' },
           technical: { provider: 'gw', model: models.technical ?? 'model-b' },
-          feasibility: { provider: 'gw', model: models.feasibility ?? 'model-c' },
+          security: { provider: 'gw', model: models.security ?? 'model-c' },
         },
       },
     },
@@ -85,7 +85,7 @@ describe('doctor delphi (#414 REQ-3/REQ-6)', () => {
     // A home that would pass the agent + skill-parity checks.
     ensureDir(path.join(tmpHome, '.qoder', 'agents'));
     ensureDir(path.join(tmpHome, '.qoder', 'skills', 'delphi-review'));
-    for (const role of ['architecture', 'technical', 'feasibility']) {
+    for (const role of ['architecture', 'technical', 'security']) {
       copyFile(path.join(repoRoot(), 'plugins', 'qoder', 'agents', `delphi-${role}.md`), path.join(tmpHome, '.qoder', 'agents', `delphi-${role}.md`));
     }
     for (const f of listDir(bundledSkillDir(), { withFileTypes: true })) {
@@ -204,7 +204,7 @@ describe('doctor delphi (#414 REQ-3/REQ-6)', () => {
     writeDelphiConfig(configPath, { profile: 'local', models: {
       architecture: 'local-deepseek-v4-flash',
       technical: 'local-qwen3.8-flash',
-      feasibility: 'local-qwen3.8-27b',
+      security: 'local-qwen3.8-27b',
     } });
     const { code, output } = await runDoctorDelphi({ projectDir: tmpHome, configPath, npmLatest: null });
     expect(code).toBe(0);
@@ -231,7 +231,7 @@ describe('doctor delphi (#414 REQ-3/REQ-6)', () => {
     const projDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'doctor-delphi-proj-'));
     try {
       fs.mkdirSync(path.join(projDir, '.qoder', 'agents'), { recursive: true });
-      for (const role of ['architecture', 'technical', 'feasibility']) {
+      for (const role of ['architecture', 'technical', 'security']) {
         fs.copyFileSync(
           path.join(repoRoot(), 'plugins', 'qoder', 'agents', `delphi-${role}.md`),
           path.join(projDir, '.qoder', 'agents', `delphi-${role}.md`),
@@ -427,7 +427,7 @@ describe('doctor delphi #725 multi-platform skill parity', () => {
   /** Minimal agent set so only skill parity is under test. */
   function seedAgents() {
     ensureDir(path.join(tmpHome, '.qoder', 'agents'));
-    for (const role of ['architecture', 'technical', 'feasibility']) {
+    for (const role of ['architecture', 'technical', 'security']) {
       copyFile(path.join(repoRoot(), 'plugins', 'qoder', 'agents', `delphi-${role}.md`), path.join(tmpHome, '.qoder', 'agents', `delphi-${role}.md`));
     }
   }

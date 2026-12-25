@@ -60,7 +60,7 @@ describe('readConfig', () => {
           experts: over.experts ?? {
             architecture: { provider: 'gateway', model: 'model-a' },
             technical: { provider: 'gateway', model: 'model-b' },
-            feasibility: { provider: 'gateway', model: 'model-c' },
+            security: { provider: 'gateway', model: 'model-c' },
           },
         },
       },
@@ -86,7 +86,7 @@ describe('readConfig', () => {
           experts: {
             architecture: { provider: 'gateway', model: 'model-a' },
             technical: { provider: 'gateway', model: 'model-b' },
-            feasibility: { provider: 'gateway', model: 'model-c' },
+            security: { provider: 'gateway', model: 'model-c' },
           },
         },
       },
@@ -158,7 +158,7 @@ describe('readConfig', () => {
           experts: {
             architecture: { provider: 'deepseek', model: 'deepseek-chat' },
             technical: { provider: 'deepseek', model: 'deepseek-chat' },
-            feasibility: { provider: 'deepseek', model: 'deepseek-chat' },
+            security: { provider: 'deepseek', model: 'deepseek-chat' },
           },
         },
       },
@@ -187,7 +187,7 @@ describe('readConfig', () => {
       expect(Object.keys(result.providers)).toEqual(['bailian-tp']);
       expect(result.providers['bailian-tp'].api_key).toBe('test-key');
       expect(result.providers['bailian-tp'].base_url).toBe('https://coding.dashscope.aliyuncs.com/v1');
-      expect(Object.keys(result.experts)).toEqual(['architecture', 'technical', 'feasibility']);
+      expect(Object.keys(result.experts)).toEqual(['architecture', 'technical', 'security']);
       expect(new Set(Object.values(result.experts).map(expert => expert.model)).size).toBe(3);
       expect(result.consensus.threshold_percent).toBe(90);
       expect(result.consensus.max_review_rounds).toBe(5);
@@ -200,11 +200,11 @@ describe('readConfig', () => {
       profiles: {
         default: {
           providers: { ds: { base_url: 'https://a.com/v1', api_key: 'k1' } },
-          experts: { architecture: { provider: 'ds', model: 'm1' }, technical: { provider: 'ds', model: 'm1' }, feasibility: { provider: 'ds', model: 'm1' } },
+          experts: { architecture: { provider: 'ds', model: 'm1' }, technical: { provider: 'ds', model: 'm1' }, security: { provider: 'ds', model: 'm1' } },
         },
         alt: {
           providers: { qs: { base_url: 'https://b.com/v1', api_key: 'k2' } },
-          experts: { architecture: { provider: 'qs', model: 'm2' }, technical: { provider: 'qs', model: 'm2' }, feasibility: { provider: 'qs', model: 'm2' } },
+          experts: { architecture: { provider: 'qs', model: 'm2' }, technical: { provider: 'qs', model: 'm2' }, security: { provider: 'qs', model: 'm2' } },
         },
       },
     });

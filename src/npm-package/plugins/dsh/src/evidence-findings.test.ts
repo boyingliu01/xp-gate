@@ -18,7 +18,7 @@ const NOW = new Date("2026-12-01T10:00:00.000Z")
 const SEATS = [
   { role: "architecture", model: "g-deepseek-v4-pro", resolved: "deepseek-v4-pro-ga" },
   { role: "technical", model: "g-qwen3.7-max", resolved: "qwen3.7-max" },
-  { role: "feasibility", model: "g-minimax-m3", resolved: "MiniMax-M3" },
+  { role: "security", model: "g-minimax-m3", resolved: "MiniMax-M3" },
 ]
 
 const OPEN_CRITICAL = {

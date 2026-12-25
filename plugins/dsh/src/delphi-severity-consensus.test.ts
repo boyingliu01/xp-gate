@@ -31,6 +31,7 @@
  * @covers AC-904-02 REQUEST_CHANGES with a critical issue still blocks
  * @covers AC-904-03 the concerns are still carried into the verdict record
  * @covers AC-904-04 anti-vacuity: an unparseable report stays INVALID, never approval
+ * @covers AC-904-05 code-walkthrough keeps Major blocking; minor-only does not block
  */
 import { describe, expect, it } from "vitest"
 
@@ -115,5 +116,27 @@ describe("severity-aware consensus (#904)", () => {
 
     expect(parsed.verdict).toBe("INVALID_NO_VERDICT")
     expect(parsed.blocksConsensus).not.toBe(false)
+  })
+
+  it("code-walkthrough: a major-only REQUEST_CHANGES still blocks consensus", () => {
+    // Pre-push code review keeps the stricter code bar: 2026-12-23 decision.
+    const parsed = parseVerdict(report("REQUEST_CHANGES", {
+      major: ["the status branch can observe a stale pod"],
+    }), "code-walkthrough")
+
+    expect(parsed.verdict).toBe("REQUEST_CHANGES")
+    expect(parsed.blocksConsensus).toBe(true)
+  })
+
+  it("code-walkthrough: a minor-only REQUEST_CHANGES counts as approval; critical blocks", () => {
+    const minorOnly = parseVerdict(report("REQUEST_CHANGES", {
+      minor: ["prefer a named constant"],
+    }), "code-walkthrough")
+    expect(minorOnly.blocksConsensus).toBe(false)
+
+    const withCritical = parseVerdict(report("REQUEST_CHANGES", {
+      critical: ["the token can be replayed"],
+    }), "code-walkthrough")
+    expect(withCritical.blocksConsensus).toBe(true)
   })
 })

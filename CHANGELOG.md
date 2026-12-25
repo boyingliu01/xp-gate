@@ -1,7 +1,26 @@
 # Changelog
 
+## [0.41.154.0] - 2026-12-24
+
+- 修复 PR #1184 合并后真实三席 Delphi code-walkthrough 发现的问题：旧 `feasibility` 角色兼容映射与迁移 warning、重复角色校验、`writeEvidence` 仅允许 `code-walkthrough`、非阻塞 REQUEST_CHANGES 展示一致、仓库工具不可用时显式提示、恢复代码走查的实现细节非阻断边界。
+- 加固 DSH Delphi 仓库工具：读取 git HEAD 快照并校验 regular-file 模式，隔离未提交工作区敏感内容；扩展 token 类凭据脱敏；限制单次工具调用数并响应 AbortSignal；grep 增加快照缓存、git/VM 超时、字节/时间预算与准确的 incomplete 原因。
+- 同步所有 skills / mirrors 与相关回归测试；真实三席复评 APPROVED 3/3（consensus ratio 1.000）。
+
+## [0.41.153.0] - 2026-12-24
+
+- CCN 基线策略调整：`.ccn-baseline.json` 只记录 CCN>10 的生产函数；CCN≤10 的函数不写入基线、不因基线比较而被 ratchet 阻断，仅保留 >5 的 WARN / >10 的 BLOCK 阈值。
+- Gate 3 TypeScript 路径：空 `.ccn-baseline.json` 仍视为启用的 ratchet（不再因 entries 为空回退到旧绝对阈值提示）；存在但不可读或不可解析的基线同样保持 ratchet 生效（fail closed），只有确认 ENOENT 才回退。
+- 重构 C# cast audit 的 `stripComments`（CCN 12→4）与 `auditCasts`（CCN 16→3），提取注释剥离、规则分类与 cast 站点解析 helper；文件内函数最高 CCN 5，基线 entries 清零、standing 0。
+- 修复 BATS：Gate 13 的 TypeScript 引号转义改用纯 bash、不依赖 sed；Gate 6 结构扫描限定到 `gate_6_run` 主体并钉住 Kotlin SKIP reason 到 GATE_6_DETAIL 的桥接；Gate 3 基线夹具与新 CCN 语义对齐。
+
 ## [0.41.152.0] - 2026-12-23
 
+- **Delphi 三席角色更新**：`feasibility` 职责并入 `technical`（依赖/约束、执行复杂度、迁移回滚、可测试性），第三席改为 `security`（威胁建模、认证与会话、授权与数据边界、数据保护、注入/重放与安全验收）；配置需把 `experts.feasibility` 改为 `experts.security`，旧角色会被拒绝。
+- **按模式的共识阻塞**：`design` / `requirements` 仅 open Critical 阻断（Major/Minor 作为建议）；`code-walkthrough` 保留 Critical + Major 阻断，Minor 不阻断；代码走查不受实现细节收窄影响。
+- **共识阈值**：强制 `90–100`（三席即需 3/3 有效认可）；非三席或存在错误/无效结果不能达成共识。
+- **升级说明（兼容性）**：Delphi 共识阈值强制 90–100（三席 = 3/3）；低于 90 的旧配置会明确报错/按既有 CLI clamp 记录 warning，不再静默放宽。第三席 `feasibility` 已由 `security` 取代，旧配置需改名（technical 吸收 feasibility 职责）。
+- **统一提示词与仓库工具**：新增 `skills/delphi-review/references/prompts.json`，CLI 与 DSH 共用角色/模式提示；DSH `delphi-review` 新增 `mode` 参数并接入 `read_file` / `grep` / `list_files` 只读仓库工具（有界循环、仓库根与符号链接越界防护、仅限 git 跟踪文件、拒绝敏感路径、正则搜索超时上限）；Gate MW 证据强制 `mode=code-walkthrough`。
+- 同步更新 Qoder / WorkBuddy agent 模板、文档、`specification.yaml`（AC-DSH-016-06/07/08、AC-904-05）与测试。
 - DSH sprint guard 修复：
   - `delphi-review` 达成共识后自动写入 `.sprint-state/delphi-reviewed.json`，解除评审完成但仍被守卫锁死的循环。
   - 守卫在 `.git` 边界停止 worktree 状态查找，并按目标文件所属 worktree 判定；无自身 sprint state 的 worktree 不再继承祖先 checkout 的状态。

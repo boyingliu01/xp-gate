@@ -71,9 +71,9 @@ mkdir -p "$SKILL_DEST"
 # The example config is a dotfile — *.json does not match it, and the "copy
 # .delphi-config.json.example" instruction below needs it installed (found by
 # the #414 R3 bats suite).
-for f in "$SKILL_SRC"/SKILL.md "$SKILL_SRC"/*.json "$SKILL_SRC"/.delphi-config.json.example "$SKILL_SRC"/references/*.md; do
+for f in "$SKILL_SRC"/SKILL.md "$SKILL_SRC"/*.json "$SKILL_SRC"/.delphi-config.json.example "$SKILL_SRC"/references/*.md "$SKILL_SRC"/references/*.json; do
   [[ -f "$f" ]] || continue
-  rel="${f#$SKILL_SRC/}"
+  rel="${f#"$SKILL_SRC"/}"
   mkdir -p "$(dirname "$SKILL_DEST/$rel")"
   cp "$f" "$SKILL_DEST/$rel"
 done
@@ -96,7 +96,7 @@ echo ""
 echo "Next steps:"
 echo "  1. Edit .delphi-config.json with your API keys and models"
 if [[ "$PLATFORM" == "qoder" ]]; then
-  echo "  2. Bind the three expert agents: xp-gate delphi-setup --model architecture=<id> --model technical=<id> --model feasibility=<id>"
+  echo "  2. Bind the three expert agents: xp-gate delphi-setup --model architecture=<id> --model technical=<id> --model security=<id>"
   echo "  3. Reload Qoder (agent definitions load only at session start)"
 else
   echo "  2. Add agent definitions to your opencode.json (see opencode.json.delphi.example)"

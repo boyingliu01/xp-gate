@@ -16,7 +16,7 @@ function checkNodeVersion() {
 }
 
 // ── Argument parsing ───────────────────────────────────────────────────
-const VALID_EXPERTS = ['architecture', 'technical', 'feasibility'];
+const VALID_EXPERTS = ['architecture', 'technical', 'security'];
 const VALID_MODES = ['design', 'code-walkthrough', 'requirements'];
 const DEFAULT_TIMEOUT_MS = 30000;
 const MIN_NODE_MAJOR = 18; const REVIEW_TEMPERATURE = 0.3;
@@ -750,7 +750,7 @@ function buildReviewOutput(verdict, args, provenance) {
   // and `&&` as branches, and this function sits at its CCN ceiling.
   const budgetNote = { ...provenance.budgetNote };
   const output = {
-    expert_id: { architecture: 'A', technical: 'B', feasibility: 'C' }[args.expert],
+    expert_id: { architecture: 'A', technical: 'B', security: 'C' }[args.expert],
     expert_role: args.expert,
     model_used: `${provenance.provider}/${provenance.requested_model}`,
     requested_model: provenance.requested_model,

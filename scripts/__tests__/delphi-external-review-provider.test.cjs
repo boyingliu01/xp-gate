@@ -298,7 +298,7 @@ describe('provider calls and provenance', () => {
 
     const result = buildReviewOutput(
       malformed,
-      { expert: 'feasibility', round: 1, mode: 'design' },
+      { expert: 'security', round: 1, mode: 'design' },
       { provider: 'gateway', requested_model: 'model-c', resolved_model: null },
     );
 
@@ -312,7 +312,7 @@ describe('provider calls and provenance', () => {
 
     expect(() => buildReviewOutput(
       null,
-      { expert: 'feasibility', round: 1, mode: 'design' },
+      { expert: 'security', round: 1, mode: 'design' },
       { provider: 'gateway', requested_model: 'model-c', resolved_model: null },
     )).not.toThrow();
   });

@@ -259,7 +259,7 @@ const COMMANDS = {
   'delphi-setup': {
     description: 'Rebind the three Qoder Delphi expert agents to distinct built-in models (#414)',
     run: subargs => delphiSetup(subargs).then(code => process.exit(code)),
-    usage: 'xp-gate delphi-setup --model architecture=<id> --model technical=<id> --model feasibility=<id> [--global|--local --project <dir>]'
+    usage: 'xp-gate delphi-setup --model architecture=<id> --model technical=<id> --model security=<id> [--global|--local --project <dir>]'
   },
   'delphi': {
     description: 'Delphi subcommands (#796): delphi review --subject <file> [--rounds 1-5] [--mode design|code-walkthrough|requirements] [--gate-mw]',

@@ -23,7 +23,7 @@ function repoRoot() {
 const MODEL_ARGS = [
   '--model', 'architecture=qwen-max',
   '--model', 'technical=deepseek-v3.2',
-  '--model', 'feasibility=glm-5.2',
+  '--model', 'security=glm-5.2',
 ];
 
 describe('delphi-setup (#414 REQ-4)', () => {
@@ -58,7 +58,7 @@ describe('delphi-setup (#414 REQ-4)', () => {
     const { readQoderModelId } = require('../init');
     expect(readQoderModelId(path.join(agentsDir(), 'delphi-architecture.md'))).toBe('qwen-max');
     expect(readQoderModelId(path.join(agentsDir(), 'delphi-technical.md'))).toBe('deepseek-v3.2');
-    expect(readQoderModelId(path.join(agentsDir(), 'delphi-feasibility.md'))).toBe('glm-5.2');
+    expect(readQoderModelId(path.join(agentsDir(), 'delphi-security.md'))).toBe('glm-5.2');
   });
 
   it('preserves the rest of the bundled template body when rebinding', async () => {
@@ -124,7 +124,7 @@ describe('delphi-setup (#414 REQ-4)', () => {
     const code = await delphiSetup([
       '--model', 'architecture=same-model',
       '--model', 'technical=same-model',
-      '--model', 'feasibility=other',
+      '--model', 'security=other',
     ]);
     expect(code).toBe(1);
     expect(fs.existsSync(agentsDir())).toBe(false);
@@ -142,7 +142,7 @@ describe('delphi-setup (#414 REQ-4)', () => {
     const code = await delphiSetup([
       '--model', 'architecture=has space',
       '--model', 'technical=deepseek-v3.2',
-      '--model', 'feasibility=glm-5.2',
+      '--model', 'security=glm-5.2',
     ]);
     expect(code).toBe(1);
     expect(fs.existsSync(agentsDir())).toBe(false);

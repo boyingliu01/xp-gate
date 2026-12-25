@@ -13,7 +13,7 @@
  * or the config reader (which reads the filesystem).
  */
 
-const REVIEW_ROLES = ['architecture', 'technical', 'feasibility'];
+const REVIEW_ROLES = ['architecture', 'technical', 'security'];
 const VALID_MODES = ['design', 'code-walkthrough', 'requirements'];
 
 /**

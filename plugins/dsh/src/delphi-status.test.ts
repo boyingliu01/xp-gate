@@ -14,7 +14,7 @@ function base(over: Partial<DelphiStatusInput> = {}): DelphiStatusInput {
     seats: [
       { role: "architecture", model: "g-deepseek-v4-pro" },
       { role: "technical", model: "g-hy4" },
-      { role: "feasibility", model: "g-gpt-6.1" },
+      { role: "security", model: "g-gpt-6.1" },
     ],
     ...over,
   };
@@ -52,7 +52,7 @@ describe("delphi status snapshot (#978)", () => {
     const s = buildDelphiStatus(base({ seats: [
       { role: "architecture", model: "same" },
       { role: "technical", model: "same" },
-      { role: "feasibility", model: "third" },
+      { role: "security", model: "third" },
     ] }));
     expect(s.warnings.some((w) => w.toLowerCase().includes("duplicate"))).toBe(true);
   });
@@ -61,7 +61,7 @@ describe("delphi status snapshot (#978)", () => {
     const s = buildDelphiStatus(base({ seats: [
       { role: "architecture", model: "" },
       { role: "technical", model: "b" },
-      { role: "feasibility", model: "c" },
+      { role: "security", model: "c" },
     ] }));
     expect(s.warnings.some((w) => w.includes("missing"))).toBe(true);
   });

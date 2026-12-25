@@ -677,7 +677,7 @@ describe('doctor', () => {
     errorSpy.mockRestore();
   });
 
-  // AC-488-09 (#488 Round 4, feasibility): the same class as the original issue —
+  // AC-488-09 (#488 Round 4, security): the same class as the original issue —
   // a flag that is accepted and then does nothing. `--format` with no value, and
   // `--force` with no mode that reads it, both looked like they ran.
   it('AC-488-09: a value-less --format is rejected instead of silently dropping the flag', async () => {

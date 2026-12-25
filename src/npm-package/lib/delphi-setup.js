@@ -12,7 +12,7 @@ const path = require('path');
 const { HOME_DIR, CONFIG_DIR } = require('./shared-paths.js');
 const { contextualError } = require('./io-error');
 
-const DELPHI_ROLES = ['architecture', 'technical', 'feasibility'];
+const DELPHI_ROLES = ['architecture', 'technical', 'security'];
 // Mirrors QODER_MODEL_BINDING in init.js: the model id must survive
 // `"[DisplayName](modelId)"`, so the platform-visible charset is enforced here
 // rather than discovered as a silently-ignored binding later.
@@ -77,7 +77,7 @@ function parseSetupArgs(args) {
   const missing = DELPHI_ROLES.filter((role) => !models[role]);
   if (missing.length > 0) {
     console.error(`[delphi-setup] ERROR: missing --model for: ${missing.join(', ')}.`);
-    console.error('Usage: xp-gate delphi-setup --model architecture=<id> --model technical=<id> --model feasibility=<id> [--global|--local [--project <dir>]]');
+    console.error('Usage: xp-gate delphi-setup --model architecture=<id> --model technical=<id> --model security=<id> [--global|--local [--project <dir>]]');
     return { error: true };
   }
   if (scope === 'local' && projectDir === undefined) {

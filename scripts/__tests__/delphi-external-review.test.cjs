@@ -61,7 +61,7 @@ describe('parseArgs', () => {
 
   it('accepts requirements mode for a per-expert invocation', () => {
     const result = parseArgs([
-      '--expert', 'feasibility',
+      '--expert', 'security',
       '--input', 'requirements statement',
       '--round', '1',
       '--config', '/path/config.json',
@@ -120,7 +120,7 @@ describe('validateDistinctModels', () => {
     const experts = {
       architecture: { provider: 'bailian-tp', model: 'qwen3.7-max' },
       technical: { provider: 'bailian-tp', model: 'deepseek-v4-pro' },
-      feasibility: { provider: 'bailian-tp', model: 'glm-5.2' },
+      security: { provider: 'bailian-tp', model: 'glm-5.2' },
     };
     expect(validateDistinctModels(experts, { 'bailian-tp': validProvider })).toEqual({ valid: true });
   });
@@ -129,10 +129,10 @@ describe('validateDistinctModels', () => {
     const result = validateDistinctModels({
       architecture: { provider: 'architecture-provider', model: 'model-a' },
       technical: { provider: 'technical-provider', model: 'model-b' },
-      feasibility: { provider: 'feasibility-provider', model: 'model-c' },
+      security: { provider: 'security-provider', model: 'model-c' },
     }, {
       'architecture-provider': validProvider,
-      'feasibility-provider': validProvider,
+      'security-provider': validProvider,
     });
 
     expect(result.valid).toBe(false);
@@ -152,7 +152,7 @@ describe('validateDistinctModels', () => {
     const result = validateDistinctModels({
       architecture: { provider, model: 'model-a' },
       technical: { provider: 'valid-provider', model: 'model-b' },
-      feasibility: { provider: 'valid-provider', model: 'model-c' },
+      security: { provider: 'valid-provider', model: 'model-c' },
     }, {
       ...providers,
       'valid-provider': validProvider,
@@ -168,7 +168,7 @@ describe('validateDistinctModels', () => {
     const result = validateDistinctModels({
       architecture: { provider: 'qwen-provider', model: 'shared-model' },
       technical: { provider: 'deepseek-provider', model: ' shared-model ' },
-      feasibility: { provider: 'glm-provider', model: 'other-model' },
+      security: { provider: 'glm-provider', model: 'other-model' },
     }, {});
     expect(result.valid).toBe(false);
     expect(result.reason).toContain('duplicate');
@@ -179,7 +179,7 @@ describe('validateDistinctModels', () => {
     const result = validateDistinctModels({
       architecture: { provider: 'p', model: 'm1' },
       technical: { provider: 'p' },
-      feasibility: { provider: 'p', model: 'm3' },
+      security: { provider: 'p', model: 'm3' },
     }, {});
     expect(result.valid).toBe(false);
     expect(result.reason).toContain('technical');
@@ -189,7 +189,7 @@ describe('validateDistinctModels', () => {
     const result = validateDistinctModels({
       architecture: { provider: 'p', model: 'm1' },
       technical: { provider: 'p', model: '   ' },
-      feasibility: { provider: 'p', model: 'm3' },
+      security: { provider: 'p', model: 'm3' },
     }, {});
     expect(result.valid).toBe(false);
     expect(result.reason).toContain('technical');
@@ -199,7 +199,7 @@ describe('validateDistinctModels', () => {
     const result = validateDistinctModels({
       architecture: { provider: 'local', model: 'local-a' },
       technical: { provider: 'local', model: 'local-b' },
-      feasibility: { provider: 'local', model: 'local-c' },
+      security: { provider: 'local', model: 'local-c' },
     }, {});
     expect(result.valid).toBe(false);
     expect(result.reason).toMatch(/architecture|callable provider/i);
@@ -209,7 +209,7 @@ describe('validateDistinctModels', () => {
     const result = validateDistinctModels({
       architecture: { provider: 'same-provider', model: 'model-a' },
       technical: { provider: 'same-provider', model: 'model-b' },
-      feasibility: { provider: 'same-provider', model: 'model-c' },
+      security: { provider: 'same-provider', model: 'model-c' },
     }, { 'same-provider': validProvider }, { cross_provider_required: true });
     expect(result.valid).toBe(true);
     expect(result.warning).toBe('cross_provider_required_ignored');
@@ -221,13 +221,13 @@ describe('validateDistinctModels', () => {
       technical: { provider: 'p', model: 'm2' },
     }, {});
     expect(result.valid).toBe(false);
-    expect(result.reason).toContain('feasibility');
+    expect(result.reason).toContain('security');
   });
 
   it('rejects a non-enumerable required expert role', () => {
     const experts = {
       technical: { provider: 'p', model: 'm2' },
-      feasibility: { provider: 'p', model: 'm3' },
+      security: { provider: 'p', model: 'm3' },
     };
     Object.defineProperty(experts, 'architecture', {
       value: { provider: 'p', model: 'm1' },
@@ -243,12 +243,12 @@ describe('validateDistinctModels', () => {
     const result = validateDistinctModels({
       architecture: { provider: 'p', model: 'm1' },
       technical: { provider: 'p', model: 'm2' },
-      feasibility: { provider: 'p', model: 'm3' },
-      security: { provider: 'p', model: 'm4' },
+      security: { provider: 'p', model: 'm3' },
+      auditor: { provider: 'p', model: 'm4' },
     }, {});
     expect(result.valid).toBe(false);
     expect(result.reason).toMatch(/unsupported|extra/i);
-    expect(result.reason).toContain('security');
+    expect(result.reason).toContain('auditor');
   });
 });
 
@@ -310,9 +310,9 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('实现');
   });
 
-  it('returns feasibility prompt for feasibility role', () => {
-    const prompt = buildSystemPrompt('feasibility');
-    expect(prompt).toContain('可行性');
+  it('returns security prompt for security role', () => {
+    const prompt = buildSystemPrompt('security');
+    expect(prompt).toContain('威胁建模');
   });
 
   it('selects a requirements focus without replacing the expert role lens', () => {
@@ -465,7 +465,7 @@ describe('timeout configuration', () => {
     const experts = {
       architecture: { provider: 'gateway', model: 'model-a' },
       technical: { provider: 'gateway', model: 'model-b' },
-      feasibility: { provider: 'gateway', model: 'model-c' },
+      security: { provider: 'gateway', model: 'model-c' },
     };
 
     it('accepts a provider timeout_ms within range', () => {

@@ -14,7 +14,7 @@ and synthesizes their verdicts. It does NOT implement code changes.
 | `Task(subagent_type=oracle)` | Dispatch oracle for deep analysis | Required for complex review questions |
 | `Task(subagent_type=delphi-reviewer-architecture)` | Dispatch architecture expert | Core Delphi expert dispatch |
 | `Task(subagent_type=delphi-reviewer-technical)` | Dispatch technical expert | Core Delphi expert dispatch |
-| `Task(subagent_type=delphi-reviewer-feasibility)` | Dispatch feasibility expert | Core Delphi expert dispatch |
+| `Task(subagent_type=delphi-reviewer-security)` | Dispatch security expert | Core Delphi expert dispatch |
 | `Write(specification.yaml, .code-walkthrough-result.json, delphi-reviewed.json)` | Write output artifacts only | Required for review output persistence |
 | `Skill` | Invoke related skills for context | Required for cross-skill integration |
 | `Question` | Ask user at decision points | Required for user interaction |

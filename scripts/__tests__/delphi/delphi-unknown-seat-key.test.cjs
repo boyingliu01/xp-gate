@@ -5,7 +5,7 @@
  *         entry:
  *
  *           technical:    model=g-qwen3.7-max   expected_echo=g-glm-5.3
- *           feasibility:  model=g-minimax-m3    expected_echo=g-mimo-v2.6-pro
+ *           security:  model=g-minimax-m3    expected_echo=g-mimo-v2.6-pro
  *
  *         `grep -r expected_echo .` finds no reader. `git log -S expected_echo
  *         --all` finds no commit. The documented example ships seats with
@@ -42,7 +42,7 @@ function configWithSeat(seat) {
         experts: {
           architecture: { provider: 'gw', model: 'model-a', ...seat },
           technical: { provider: 'gw', model: 'model-b' },
-          feasibility: { provider: 'gw', model: 'model-c' },
+          security: { provider: 'gw', model: 'model-c' },
         },
       },
     },

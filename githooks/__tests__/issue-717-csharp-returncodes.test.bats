@@ -2,7 +2,7 @@
 
 # #717 AC-717-15: the full return-code matrix for csharp.sh's four functions.
 #
-# R1 round 6 (feasibility FC-C2/FC-M1) pointed out that AC-717-09/12/14 pin
+# R1 round 6 (security FC-C2/FC-M1) pointed out that AC-717-09/12/14 pin
 # `run_tests` and sketch rc=2 in general, but never enumerate what each of the
 # four functions can return, which gate consumes it, or what the gate does with
 # a MIXED pair (one function clean, the other unable to execute). Without that,

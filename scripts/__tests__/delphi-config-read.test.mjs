@@ -58,7 +58,7 @@ function baseConfig(overrides = {}) {
         experts: {
           architecture: { provider: 'gw', model: 'model-a' },
           technical: { provider: 'gw', model: 'model-b' },
-          feasibility: { provider: 'gw', model: 'model-c' },
+          security: { provider: 'gw', model: 'model-c' },
         },
       },
     },

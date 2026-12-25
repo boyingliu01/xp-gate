@@ -67,22 +67,45 @@ function hasReasonedSuppression(lines: string[], lineOneBased: number): boolean 
   return false;
 }
 
+/** Whether the current position starts a comment token. */
+function commentKind(src: string, i: number): "line" | "block" | null {
+  if (src[i] !== "/") return null;
+  if (src[i + 1] === "/") return "line";
+  if (src[i + 1] === "*") return "block";
+  return null;
+}
+
+/** Consume a line or block comment, preserving character offsets/newlines. */
+function consumeComment(src: string, i: number, kind: "line" | "block", state: { block: boolean }): { out: string; i: number } {
+  if (kind === "line") {
+    let out = "";
+    while (i < src.length && src[i] !== "\n") { out += " "; i += 1; }
+    return { out, i };
+  }
+  state.block = true;
+  return { out: "  ", i: i + 2 };
+}
+
 /** Strip line and block comments while preserving character offsets/newlines. */
+function blockCommentChar(src: string, i: number, state: { block: boolean }): { out: string; i: number } | null {
+  if (!state.block) return null;
+  if (src[i] === "*" && src[i + 1] === "/") {
+    state.block = false;
+    return { out: "  ", i: i + 2 };
+  }
+  return { out: src[i] === "\n" ? "\n" : " ", i: i + 1 };
+}
+
 function stripComments(src: string): string {
   let out = "";
   let i = 0;
-  let inBlock = false;
+  const state = { block: false };
   while (i < src.length) {
-    const c = src[i];
-    const n = src[i + 1];
-    if (inBlock) {
-      if (c === "*" && n === "/") { out += "  "; i += 2; inBlock = false; }
-      else { out += c === "\n" ? "\n" : " "; i += 1; }
-      continue;
-    }
-    if (c === "/" && n === "/") { while (i < src.length && src[i] !== "\n") { out += " "; i += 1; } continue; }
-    if (c === "/" && n === "*") { out += "  "; i += 2; inBlock = true; continue; }
-    out += c;
+    const block = blockCommentChar(src, i, state);
+    if (block) { out += block.out; i = block.i; continue; }
+    const kind = commentKind(src, i);
+    if (kind) { const step = consumeComment(src, i, kind, state); out += step.out; i = step.i; continue; }
+    out += src[i];
     i += 1;
   }
   return out;
@@ -130,52 +153,71 @@ function isCheckedContext(clean: string, index: number): boolean {
 /**
  * Audit one C# source string. Returns the dangerous casts with line numbers.
  */
+function isUnsignedToSigned(srcType: NumericType, dstType: NumericType): boolean {
+  return !srcType.signed && dstType.signed && srcType.max > dstType.max;
+}
+
+function isNarrowing(srcType: NumericType, dstType: NumericType): boolean {
+  return srcType.max > dstType.max;
+}
+
+function isSignedToUnsigned(srcType: NumericType, dstType: NumericType): boolean {
+  return srcType.signed && srcType.min < 0n && !dstType.signed;
+}
+
+function castRule(srcType: NumericType, dstType: NumericType): CastViolation["rule"] | undefined {
+  if (isUnsignedToSigned(srcType, dstType)) return "unsigned-to-signed";
+  if (isNarrowing(srcType, dstType)) return "narrowing";
+  return isSignedToUnsigned(srcType, dstType) ? "signed-to-unsigned" : undefined;
+}
+
+function castMessage(rule: CastViolation["rule"], from: string, to: string): string {
+  const messages: Record<CastViolation["rule"], string> = {
+    "unsigned-to-signed": `Unsafe cast ${from} -> ${to}: target cannot hold the full unsigned range (sign flip risk).`,
+    narrowing: `Narrowing cast ${from} -> ${to}: source range exceeds target; truncation possible.`,
+    "signed-to-unsigned": `Unsafe cast ${from} -> ${to}: a negative value wraps to a large unsigned number.`,
+  };
+  return messages[rule];
+}
+
+function castLocation(clean: string, match: RegExpExecArray): number {
+  return clean.slice(0, match.index).split("\n").length;
+}
+
+function isExemptCast(clean: string, rawLines: string[], match: RegExpExecArray, line: number): boolean {
+  return isCheckedContext(clean, match.index) || isExemptOperand(match[2]) || hasReasonedSuppression(rawLines, line);
+}
+
+function castTypes(clean: string, rawLines: string[], symbols: Map<string, string>, match: RegExpExecArray): { from: string; to: string; line: number } | null {
+  const to = canonical(match[1]);
+  if (!to) return null;
+  const from = symbols.get(match[2]);
+  if (!from || from === to) return null;
+  const line = castLocation(clean, match);
+  return isExemptCast(clean, rawLines, match, line) ? null : { from, to, line };
+}
+
+function evaluateCast(clean: string, rawLines: string[], symbols: Map<string, string>, match: RegExpExecArray): CastViolation | null {
+  const types = castTypes(clean, rawLines, symbols, match);
+  if (!types) return null;
+  const rule = castRule(TYPES[types.from], TYPES[types.to]);
+  return rule ? { rule, ...types, message: castMessage(rule, types.from, types.to) } : null;
+}
+
+/**
+ * Audit one C# source string. Returns the dangerous casts with line numbers.
+ */
 export function auditCasts(source: string): CastViolation[] {
   const rawLines = source.split(/\r?\n/);
   const clean = stripComments(source);
-  const cleanLines = clean.split(/\r?\n/);
-  const symbols = buildSymbols(cleanLines);
+  const symbols = buildSymbols(clean.split(/\r?\n/));
   const violations: CastViolation[] = [];
-
   const castRe = new RegExp(`\\(\\s*(${NUMERIC_NAMES.join("|")}|Int32|UInt32|Int64|UInt64|Int16|UInt16|Byte|SByte)\\s*\\)\\s*([A-Za-z_]\\w*)`, "g");
   let match: RegExpExecArray | null;
   while ((match = castRe.exec(clean)) !== null) {
-    const to = canonical(match[1]);
-    const operand = match[2];
-    if (!to) continue;
-    // A declaration `(int x)` has the identifier INSIDE the parens; our regex
-    // requires `)` then an identifier, so `(int x)` cannot match. Array/generic
-    // forms (`byte[]`, `List<int>`) also do not match the strict cast shape.
-    const from = symbols.get(operand);
-    if (!from || from === to) continue; // same type / unresolved => skip
-
-    // Violation.line is 1-based: text before the cast ends with N newlines,
-    // so the cast sits on line N+1.
-    const line = clean.slice(0, match.index).split("\n").length;
-    if (isCheckedContext(clean, match.index)) continue;
-    if (isExemptOperand(match[2])) continue;
-    if (hasReasonedSuppression(rawLines, line)) continue;
-
-    const srcType = TYPES[from];
-    const dstType = TYPES[to];
-    let rule: CastViolation["rule"] | undefined;
-
-    if (!srcType.signed && dstType.signed && srcType.max > dstType.max) {
-      rule = "unsigned-to-signed";
-    } else if (srcType.max > dstType.max) {
-      rule = "narrowing";
-    } else if (srcType.signed && srcType.min < 0n && !dstType.signed) {
-      rule = "signed-to-unsigned";
-    }
-
-    if (rule) {
-      const messages: Record<CastViolation["rule"], string> = {
-        "unsigned-to-signed": `Unsafe cast ${from} -> ${to}: target cannot hold the full unsigned range (sign flip risk).`,
-        narrowing: `Narrowing cast ${from} -> ${to}: source range exceeds target; truncation possible.`,
-        "signed-to-unsigned": `Unsafe cast ${from} -> ${to}: a negative value wraps to a large unsigned number.`,
-      };
-      violations.push({ rule, from, to, line, message: messages[rule] });
-    }
+    const violation = evaluateCast(clean, rawLines, symbols, match);
+    if (violation) violations.push(violation);
   }
   return violations;
 }
+

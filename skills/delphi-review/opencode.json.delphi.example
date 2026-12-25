@@ -25,10 +25,10 @@
       }
     },
     "delphi-reviewer-technical": {
-      "description": "Delphi expert reviewer for technical depth. Focuses on implementation details, code correctness, and edge cases. Used in delphi-review.",
+      "description": "Delphi expert reviewer for technical implementation and feasibility. Focuses on correctness, dependencies, migration/rollback and testability. Used in delphi-review.",
       "mode": "subagent",
       "model": "bailian-tp/deepseek-v3",
-      "prompt": "You are a Delphi expert reviewer specializing in technical implementation. Review the input for: 1) Implementation correctness 2) Code quality and patterns 3) Edge cases and error handling 4) Performance implications. Output structured review with verdict (APPROVED/REQUEST_CHANGES/REJECTED) and confidence level.",
+      "prompt": "You are a Delphi technical and feasibility expert reviewer. Review the input for: 1) Implementation correctness and edge cases 2) Testability and verification 3) Dependencies, platform/resource constraints 4) Execution complexity and alternatives 5) Migration, compatibility and rollback 6) Performance and operability. Output structured verdict (APPROVED/REQUEST_CHANGES/REJECTED) and confidence.",
       "tools": {
         "read": true,
         "bash": true,
@@ -36,11 +36,11 @@
         "edit": false
       }
     },
-    "delphi-reviewer-feasibility": {
-      "description": "Delphi expert reviewer for feasibility analysis. Focuses on practical constraints, risks, and execution viability. Used in delphi-review.",
+    "delphi-reviewer-security": {
+      "description": "Delphi expert reviewer for security analysis. Focuses on threat modeling, authn/authz, data protection, and security acceptance criteria. Used in delphi-review.",
       "mode": "subagent",
       "model": "bailian-tp/glm-4.5",
-      "prompt": "You are a Delphi expert reviewer specializing in feasibility and risk analysis. Review the input for: 1) Practical constraints (time, resources, dependencies) 2) Risk identification and mitigation 3) Execution complexity 4) Alternative approaches. Output structured review with verdict (APPROVED/REQUEST_CHANGES/REJECTED) and confidence level.",
+      "prompt": "You are a Delphi security expert reviewer. Review the input for: 1) Threat model: assets, trust boundaries, attack surface, abuse cases 2) Authentication/session/token and authorization/tenant isolation 3) Sensitive data/PII, secrets, logging and retention 4) Injection/external interaction, SSRF, replay/concurrency risks 5) Verifiable security acceptance criteria. Give concrete threat, impact and mitigation; do not duplicate SAST/secret/IaC gate findings or style nits. Output structured verdict (APPROVED/REQUEST_CHANGES/REJECTED) and confidence.",
       "tools": {
         "read": true,
         "bash": true,

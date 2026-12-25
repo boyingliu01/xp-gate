@@ -75,7 +75,7 @@ function createRepository(dir, message) {
   return git('rev-parse HEAD', dir);
 }
 
-const ROLE_MODEL = { architecture: 'model-a', technical: 'model-b', feasibility: 'model-c', extra: 'model-d' };
+const ROLE_MODEL = { architecture: 'model-a', technical: 'model-b', security: 'model-c', extra: 'model-d' };
 
 /** A delphi expert verdict row for `role`, with optional field overrides. */
 function expert(role, overrides = {}) {

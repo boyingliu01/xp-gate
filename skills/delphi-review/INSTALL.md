@@ -62,7 +62,7 @@ models on one WhaleCloud gateway, which is what most setups want:
 |------|-------|---------|
 | architecture | `s-deepseek-v4.1-flash` | structure, boundaries, coupling |
 | technical | `s-glm-5.3-flash` | correctness, implementation risk |
-| feasibility | `g-ling-3.1-flash` | cost, schedule, operability |
+| security | `g-ling-3.1-flash` | cost, schedule, operability |
 
 Before trusting a profile, confirm the three ids resolve to three **distinct
 backend** models on your gateway. Gateway aliases can map two different ids to
@@ -123,12 +123,12 @@ The skill requires exactly three experts for every mode. Choose three models tha
 |-------------|-------------|-------------|
 | **Architecture (Expert A)** | Claude Sonnet 4 | GPT-4o, Qwen-Plus, Gemini 2.5 Pro |
 | **Technical (Expert B)** | Claude Haiku | Qwen-Coder, DeepSeek-Coder, GPT-4o-mini |
-| **Feasibility (Expert C)** | Claude Opus | GPT-4, Gemini 2.5 Pro, Qwen-Max |
+| **Security (Expert C)** | Claude Opus | GPT-4, Gemini 2.5 Pro, Qwen-Max |
 
 **Minimum viable setup**:
 - Expert A: architecture model
 - Expert B: technical model
-- Expert C: feasibility model
+- Expert C: security model
 - All three requested model IDs must be distinct. A `provider: local` fallback does not count.
 
 ## Configuration File Reference
@@ -140,7 +140,7 @@ The skill requires exactly three experts for every mode. Choose three models tha
 | `num_experts` | Number of experts to use | 3, fixed |
 | `experts.architecture` | Architecture reviewer configuration | Required |
 | `experts.technical` | Technical reviewer configuration | Required |
-| `experts.feasibility` | Feasibility reviewer configuration | Required for 3-expert mode |
+| `experts.security` | Security reviewer configuration | Required for 3-expert mode |
     | `consensus.threshold_percent` | Agreement threshold | 90 |
 | `consensus.max_review_rounds` | Maximum review rounds | 5 |
 | `consensus.cross_provider_required` | Deprecated and ignored; emits `cross_provider_required_ignored` | false or omitted |

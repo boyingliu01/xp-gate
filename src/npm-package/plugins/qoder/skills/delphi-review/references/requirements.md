@@ -13,7 +13,7 @@
 **设计背景**: Issue #368 识别出原始意图中"需求评审一次 + 设计评审一次"的第一次评审被完全丢弃。本模式恢复该评审点，在需求探索（grill-with-docs）与设计文档生成之间插入一道轻量质量门禁。
 
 **定位**:
-- **固定三专家**: architecture + technical + feasibility，最多 5 轮
+- **固定三专家**: architecture + technical + security，最多 5 轮
 - **需求焦点**: 评审对象是需求陈述 + CONTEXT.md，不是设计文档或代码
 - **程序化阻塞**: 输出 `requirements-reviewed.json`，由 `phase-transition 2 completed` 校验
 - **防陈旧绑定**: `requirements_hash`（SHA-256）绑定需求内容，防止旧证据复用
@@ -72,14 +72,14 @@ delphi-review --mode requirements
     │
    ├─→ Expert B (technical) anonymous review — focus: technical clarity and edge cases
    │
-   ├─→ Expert C (feasibility) anonymous review — focus: testability of acceptance criteria,
-    │                                              user persona clarity, scope boundaries
+   ├─→ Expert C (security) anonymous review — focus: security requirements, threat modeling,
+    │                                              authn/authz, data protection, security AC
     │
     ├─→ Consensus check
     │      │
-    │      ├─→ All three APPROVED → write requirements-reviewed.json verdict=APPROVED
+    │      ├─→ All three approve with no open Critical gap → write requirements-reviewed.json verdict=APPROVED
     │      │
-    │      └─→ Any GAPS_FOUND → record gaps, set verdict=GAPS_FOUND
+    │      └─→ Any blocking Critical gap / missing approval → record gaps, set verdict=GAPS_FOUND
     │
     └─→ Return to sprint-flow orchestrator
          │
@@ -95,13 +95,15 @@ delphi-review --mode requirements
 |------|------|------|
 | Expert A (architecture) | 需求完整性 + 需求→AC 映射 + 场景覆盖 | `.delphi-config.json` → `experts.architecture` |
 | Expert B (technical) | 技术清晰度 + 边界条件 + 实现约束 | `.delphi-config.json` → `experts.technical` |
-| Expert C (feasibility) | AC 可测试性 + 用户画像 + 范围边界 | `.delphi-config.json` → `experts.feasibility` |
+| Expert C (security) | 威胁建模 + 认证/授权/会话 + 数据保护 + 安全验收标准 | `.delphi-config.json` → `experts.security` |
 
 > 三个角色必须使用三个 distinct trimmed executable model IDs。Provider、vendor、gateway 和模型国籍均不受限制；一个 provider 和 token plan 可以服务全部三个角色。
 
+**评审边界（仅 design / requirements）**：只报告会影响需求实现、验收、范围边界或安全/数据的真实缺口；格式、风格、命名、注释措辞、局部实现写法以及现有工具/测试能立即发现的问题不要列为 finding 或作为 verdict 依据（至多 minor_concerns 建议）。不要求需求文档包含代码级实现。
+
 **专家选择理由**:
 - **architecture 专家**: 天然映射范围/覆盖到需求层面——需求完整性、需求→AC 映射、场景覆盖、领域术语一致性
-- **feasibility 专家**: 天然映射可测试性/假设到验收标准——AC 可测试性、用户画像清晰度、范围边界、隐含假设
+- **security 专家**: 从威胁建模与安全需求视角审视资产/信任边界/攻击面、认证授权、敏感数据与隐私、注入/重放/并发风险，以及可验证的安全验收标准
 - **technical 专家**: 检查需求中的技术清晰度、边界条件和实现约束
 
 ---
@@ -118,15 +120,16 @@ delphi-review --mode requirements
 | **领域术语一致性** | 需求陈述中的术语是否与 CONTEXT.md 领域模型一致（交叉引用） |
 | **AC 精确度** | 验收标准是否具体、可度量、无歧义 |
 
-### Expert C (feasibility) — 需求模式焦点
+### Expert C (security) — 需求模式焦点
 
 | 维度 | 检查内容 |
 |------|---------|
-| **AC 可测试性** | 每个验收标准是否可被自动化或手动测试验证 |
-| **用户画像清晰度** | 目标用户/角色是否明确定义，场景是否贴合真实使用 |
-| **范围边界清晰度** | 需求边界（in-scope vs out-of-scope）是否明确划定 |
-| **需求间依赖** | 需求之间是否存在隐含依赖或冲突 |
-| **隐含假设** | 是否存在未明确声明的假设（技术、业务、环境） |
+| **安全需求完整性** | 哪些资产/信任边界/攻击面需要保护，安全需求是否写明并可验收 |
+| **认证与会话** | 认证方式、会话/令牌生命周期、防重放/并发安全是否有验收标准 |
+| **授权与数据边界** | 权限矩阵、越权/IDOR、租户/角色隔离是否明确 |
+| **数据保护与隐私** | 敏感数据/PII、日志、密钥、保留与删除要求是否声明 |
+| **注入与外部交互** | 外部输入、SSRF/注入/文件路径/反序列化、限流与审计要求是否覆盖 |
+| **安全验收标准** | 安全要求是否有具体、可测试的验收条件 |
 
 ---
 
@@ -192,7 +195,7 @@ Round 2: delphi-review --mode requirements（带 Round 1 gaps 上下文）
    "expert_verdicts": [
      { "role": "architecture", "verdict": "APPROVED", "confidence": 9, "result_type": "delphi_expert_result", "requested_model": "bailian-tp/qwen-plus", "resolved_model": "qwen-plus", "channel": "external" },
      { "role": "technical", "verdict": "APPROVED", "confidence": 8, "result_type": "delphi_expert_result", "requested_model": "bailian-tp/deepseek-v3", "resolved_model": "deepseek-v3", "channel": "external" },
-     { "role": "feasibility", "verdict": "APPROVED", "confidence": 8, "result_type": "delphi_expert_result", "requested_model": "bailian-tp/glm-4.5", "resolved_model": "glm-4.5", "channel": "external" }
+     { "role": "security", "verdict": "APPROVED", "confidence": 8, "result_type": "delphi_expert_result", "requested_model": "bailian-tp/glm-4.5", "resolved_model": "glm-4.5", "channel": "external" }
    ],
   "requirements_statement": "实现用户注册流程，支持邮箱验证和密码重置",
   "gaps_found": [],
@@ -216,7 +219,7 @@ Round 2: delphi-review --mode requirements（带 Round 1 gaps 上下文）
   "expert_verdicts": [
     { "role": "architecture", "verdict": "APPROVED", "confidence": 8, "result_type": "delphi_expert_result", "requested_model": "provider/model-a", "resolved_model": "provider/model-a", "channel": "external" },
     { "role": "technical", "verdict": "GAPS_FOUND", "confidence": 7, "result_type": "delphi_expert_result", "requested_model": "provider/model-b", "resolved_model": "provider/model-b", "channel": "external" },
-    { "role": "feasibility", "verdict": "APPROVED", "confidence": 8, "result_type": "delphi_expert_result", "requested_model": "provider/model-c", "resolved_model": "provider/model-c", "channel": "external" }
+    { "role": "security", "verdict": "APPROVED", "confidence": 8, "result_type": "delphi_expert_result", "requested_model": "provider/model-c", "resolved_model": "provider/model-c", "channel": "external" }
   ],
   "requirements_statement": "实现用户注册流程，支持邮箱验证和密码重置",
   "gaps_found": [
@@ -317,7 +320,7 @@ requirements_statement + CONTEXT.md content + ISO timestamp prefix (YYYY-MM-DD)
 
 | ❌ Don't | ✅ Do | Why |
 |----------|------|-----|
-| 使用少于 3 个专家 | 必须使用 architecture + technical + feasibility | 三个角色共同构成全局证据 |
+| 使用少于 3 个专家 | 必须使用 architecture + technical + security | 三个角色共同构成全局证据 |
 | 无界循环评审 | 最多 5 轮，之后升级 | 防止无限循环 |
 | 跳过 CONTEXT.md 交叉引用 | 始终交叉引用领域术语 | 需求应使用 CONTEXT.md 中的规范术语 |
 | 输出泛化批准 | 输出 hash 绑定的需求陈述 | 防陈旧绑定（§8.4，Round 1 设计反馈 #14） |
@@ -361,7 +364,7 @@ requirements_statement + CONTEXT.md content + ISO timestamp prefix (YYYY-MM-DD)
 **Pre-requisites (MANDATORY - BLOCK if missing):**
 - [ ] grill-with-docs 已完成（或 CONTEXT.md 快速路径）
 - [ ] 需求陈述可用（非空）
-- [ ] Expert A (architecture)、Expert B (technical)、Expert C (feasibility) 均成功执行
+- [ ] Expert A (architecture)、Expert B (technical)、Expert C (security) 均成功执行
 - [ ] 三个 `requested_model` trimmed 后 distinct
 - [ ] 三份结果均为 `result_type=delphi_expert_result`
 

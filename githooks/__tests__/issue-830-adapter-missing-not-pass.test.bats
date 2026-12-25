@@ -97,7 +97,7 @@ setup() {
 }
 
 @test "AC-830-05: the dedicated flag does not suppress the coverage stage" {
-  # Delphi payload-B round 5 (feasibility seat, MEDIUM): "the diff does not show
+  # Delphi payload-B round 5 (security seat, MEDIUM): "the diff does not show
   # the coverage-stage condition ... a direct coverage-stage test is required."
   #
   # The coverage guard is the ONE place both flags could collide, so the property

@@ -50,7 +50,7 @@ ELSE → SKIP 并记录 "[sprint-flow] 浏览器验证 SKIP（无可用浏览器
 skill(name="delphi-review", user_message="--mode code-walkthrough")
 ```
 
-- architecture、technical、feasibility 三位专家匿名独立评审，模型 ID 必须 distinct
+- architecture、technical、security 三位专家匿名独立评审，模型 ID 必须 distinct
 - Round 1: 三位专家独立执行，输出 `result_type=delphi_expert_result`
 - 验证三份成功结果和三个 distinct requested_model 后再聚合
 - 后续轮次最多到 Round 5，≥90% 共识 + APPROVED 才通过

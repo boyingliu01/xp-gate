@@ -29,7 +29,7 @@ const GLOBAL_CONFIG_DIR = () => sharedPaths.CONFIG_DIR;
 const PKG_DIR = path.dirname(__dirname);
 
 /** The three Delphi seats, in report order. */
-const DELPHI_ROLES = ['architecture', 'technical', 'feasibility'];
+const DELPHI_ROLES = ['architecture', 'technical', 'security'];
 
 /** A review needs three DISTINCT models; two of the same model is one opinion twice. */
 const MIN_DISTINCT_MODELS = 3;

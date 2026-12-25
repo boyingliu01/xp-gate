@@ -9,7 +9,7 @@ import {
 } from './common';
 import { spawnSync } from 'node:child_process';
 import { readGateScope, runGateCli, type GateScope } from './gate-scope';
-import { readBaseline, parseRatchetRows, gradeRatchet } from './ccn-ratchet';
+import { readBaseline, hasBaselineFile, parseRatchetRows, gradeRatchet } from './ccn-ratchet';
 
 const CCN_THRESHOLD = 5;
 const GETCONF_TIMEOUT_MS = 5000;
@@ -139,7 +139,9 @@ function blockLine(v: { line: string }): string {
 /** Grade against .ccn-baseline.json, or null when no baseline is present. */
 function ratchetVerdict(rawOutput: string, cwd: string): Verdict | null {
   const baseline = readBaseline(cwd);
-  if (baseline.size === 0) return null;
+  // An empty entries map is valid under the >block-threshold baseline policy;
+  // only a missing baseline file opts out of the ratchet.
+  if (baseline.size === 0 && !hasBaselineFile(cwd)) return null;
   const rows = parseRatchetRows(rawOutput);
   const verdicts = gradeRatchet(rows, baseline);
   const blocks = verdicts.filter((v) => v.kind === 'BLOCK');

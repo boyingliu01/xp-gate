@@ -28,7 +28,7 @@ import { buildEvidence } from "./evidence.js"
 const seats = [
   { role: "architecture", model: "m1", resolved: "r1" },
   { role: "technical", model: "m2", resolved: "r2" },
-  { role: "feasibility", model: "m3", resolved: "r3" },
+  { role: "security", model: "m3", resolved: "r3" },
 ]
 
 const base = {

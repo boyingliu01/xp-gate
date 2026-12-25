@@ -31,7 +31,7 @@ function configFor(apiKeyExpression: string): Record<string, unknown> {
     experts: {
       architecture: { provider: "gw", model: "model-a" },
       technical: { provider: "gw", model: "model-b" },
-      feasibility: { provider: "gw", model: "model-c" },
+      security: { provider: "gw", model: "model-c" },
     },
   }
   return { active_profile: "test", profiles: { test: profile } }

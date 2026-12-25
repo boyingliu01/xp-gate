@@ -27,13 +27,13 @@ test('delphiSeats reads seats from the active profile, which is the shipped shap
   const seats = delphiSeats(profile({
     architecture: { provider: 'whalecloud', model: 's-deepseek-v4.1-flash' },
     technical: { provider: 'whalecloud', model: 's-glm-5.3-flash' },
-    feasibility: { provider: 'whalecloud', model: 's-qwen3.8-flash' },
+    security: { provider: 'whalecloud', model: 's-qwen3.8-flash' },
   }));
   assert.equal(seats.length, 3);
   assert.deepEqual(seats.map(([role, s]) => [role, s.model]), [
     ['architecture', 's-deepseek-v4.1-flash'],
     ['technical', 's-glm-5.3-flash'],
-    ['feasibility', 's-qwen3.8-flash'],
+    ['security', 's-qwen3.8-flash'],
   ]);
 });
 

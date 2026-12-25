@@ -18,6 +18,12 @@
  */
 
 import { DEFAULT_THRESHOLD_PERCENT } from "./delphi-defaults.js"
+import { EXPERT_ROLES, isReviewMode } from "./delphi-prompts.js"
+import type { ReviewMode } from "./delphi-prompts.js"
+import { MAX_TOOL_ROUNDS, REPO_TOOLS, repoToolsAvailable, runRepoTool } from "./delphi-repo-tools.js"
+import type { RepoToolCall } from "./delphi-repo-tools.js"
+import { DelphiConfigError } from "./delphi-config-error.js"
+export { DelphiConfigError } from "./delphi-config-error.js"
 
 /** One expert seat. `model` is the id sent to the provider. */
 export interface ExpertSeat {
@@ -72,6 +78,10 @@ export interface DelphiOptions {
   readonly seats: readonly ExpertSeat[]
   /** Percent, 0-100. Delphi default is 90. */
   readonly thresholdPercent?: number
+  /** Review framing; selects the role/mode prompt and blocking severity. */
+  readonly mode?: ReviewMode
+  /** Repository root the read-only reviewer tools are confined to. */
+  readonly repoRoot?: string
   readonly maxRounds?: number
   /** Per-request ceiling; the caller owns the overall timeout. */
   readonly timeoutMs?: number
@@ -89,6 +99,8 @@ const REQUIRED_EXPERTS = 3;
 
 const DEFAULT_MAX_TOKENS = 8000;
 const DEFAULT_TIMEOUT_MS = 180_000;
+const MAX_TOOL_CALLS_PER_RESPONSE = 8;
+const TOOLS_UNAVAILABLE_NOTE = "Repository tools are unavailable in this environment; review from the provided material without claiming tool verification.";
 
 /**
  * Sampling temperature. Low on purpose: reviewers must apply the rubric the same
@@ -96,14 +108,46 @@ const DEFAULT_TIMEOUT_MS = 180_000;
  */
 const REVIEW_TEMPERATURE = 0.2;
 
-/** Raised when the configured seats cannot satisfy the Delphi invariants. */
-export class DelphiConfigError extends Error {}
+
+const MAX_THRESHOLD_PERCENT = 100
+
+/**
+ * Reject a threshold that would let two seats pass a three-seat panel.
+ *
+ * 90% with three seats means all three must approve; anything lower silently
+ * changes the protocol. Validated before any network call.
+ */
+export function validateThresholdPercent(value: number | undefined): number {
+  const threshold = value ?? DEFAULT_THRESHOLD_PERCENT
+  if (!Number.isFinite(threshold) || threshold < DEFAULT_THRESHOLD_PERCENT || threshold > MAX_THRESHOLD_PERCENT) {
+    throw new DelphiConfigError(
+      `Consensus threshold must be between ${DEFAULT_THRESHOLD_PERCENT} and ${MAX_THRESHOLD_PERCENT}; got ${String(value)}.`,
+    )
+  }
+  return threshold
+}
+
+/** Validate a runtime review mode; an invalid value must not silently mean design. */
+export function validateReviewMode(value: unknown): ReviewMode {
+  if (value === undefined) return "design"
+  if (!isReviewMode(value)) {
+    throw new DelphiConfigError(
+      `invalid review mode ${JSON.stringify(value)}; expected design, requirements or code-walkthrough.`,
+    )
+  }
+  return value
+}
 
 /**
  * Reject a seat configuration that cannot produce a valid Delphi review.
  * Checked BEFORE any network call so a misconfiguration never looks like a
  * provider failure.
  */
+/** Map the retired feasibility role to security; callers may warn when this returns true. */
+export function normalizeLegacyRole(role: string): string {
+  return role === "feasibility" ? "security" : role
+}
+
 export function validateSeats(seats: readonly ExpertSeat[]): void {
   if (seats.length !== REQUIRED_EXPERTS) {
     throw new DelphiConfigError(
@@ -123,6 +167,18 @@ export function validateSeats(seats: readonly ExpertSeat[]): void {
     throw new DelphiConfigError(
       `All ${REQUIRED_EXPERTS} experts must use distinct models; got: ${[...distinct].join(", ")}.`,
     )
+  }
+  const roles = new Set(seats.map((s) => s.role))
+  const missing = EXPERT_ROLES.filter((role) => !roles.has(role))
+  if (missing.length > 0) {
+    throw new DelphiConfigError(
+      `Delphi requires exactly one expert each for ${EXPERT_ROLES.join(", ")}; missing: ${missing.join(", ")} ` +
+        `(feasibility is mapped to security for legacy configs; security is the third seat).`,
+    )
+  }
+  const roleList = seats.map((s) => s.role)
+  if (new Set(roleList).size !== roleList.length) {
+    throw new DelphiConfigError(`Delphi requires exactly one expert per role; got duplicate roles: ${roleList.join(", ")}`)
   }
 }
 
@@ -151,7 +207,10 @@ function unparsedVerdict(concerns: {
  * recognisable verdict is INVALID, never a guess: inferring approval from prose
  * would let the gate pass on an assumption.
  */
-export function parseVerdict(text: string): {
+export function parseVerdict(
+  text: string,
+  mode: ReviewMode = "design",
+): {
   verdict: ExpertVerdict["verdict"]
   confidence: number
   /** Severity-split concerns, recovered from the Findings table (#904). */
@@ -192,8 +251,23 @@ export function parseVerdict(text: string): {
   // findings table is a different thing from a findings table without critical rows,
   // and only the latter may stop blocking.
   const enumerated = concerns.criticalConcerns.length + concerns.majorConcerns.length + concerns.minorConcerns.length
-  const blocksConsensus = verdict === "REQUEST_CHANGES" && (enumerated === 0 || concerns.criticalConcerns.length > 0)
+  const blocksConsensus = verdict === "REQUEST_CHANGES"
+    && (enumerated === 0 || countBlockingConcerns(concerns, mode) > 0)
   return { verdict, confidence, ...concerns, blocksConsensus }
+}
+
+/**
+ * Count the concerns that block consensus in a mode.
+ *
+ * Requirements/design block only on critical concerns; code walkthrough keeps
+ * the stricter standard where major and critical concerns both block.
+ */
+function countBlockingConcerns(
+  concerns: { criticalConcerns: string[]; majorConcerns: string[] },
+  mode: ReviewMode,
+): number {
+  return concerns.criticalConcerns.length
+    + (mode === "code-walkthrough" ? concerns.majorConcerns.length : 0)
 }
 
 /**
@@ -235,9 +309,19 @@ function parseConcernRows(text: string): {
   return out
 }
 
+interface ChatMessage {
+  role: string
+  content: string | null
+  tool_calls?: RepoToolCall[]
+  tool_call_id?: string
+}
+
 interface ChatResponse {
   model?: string
-  choices?: Array<{ finish_reason?: string; message?: { content?: string } }>
+  choices?: Array<{
+    finish_reason?: string
+    message?: { content?: string | null; tool_calls?: RepoToolCall[] }
+  }>
 }
 
 /** Cleanup for a case where no listener was attached, so there is nothing to undo. */
@@ -289,10 +373,10 @@ async function ensureOk(res: Response): Promise<void> {
 function buildRequest(
   opts: DelphiOptions,
   seat: ExpertSeat,
-  system: string,
-  user: string,
+  messages: readonly ChatMessage[],
   maxTokens: number,
   signal: AbortSignal,
+  allowTools: boolean,
 ): RequestInit {
   return {
     method: "POST",
@@ -302,39 +386,86 @@ function buildRequest(
     },
     body: JSON.stringify({
       model: seat.model,
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: user },
-      ],
+      messages,
       max_tokens: maxTokens,
       temperature: REVIEW_TEMPERATURE,
+      ...(allowTools ? { tools: REPO_TOOLS, tool_choice: "auto" } : {}),
     }),
     signal,
   }
 }
 
-/** One provider call. Throws on transport failure or empty content. */
+/** One HTTP round for a seat, with the timeout owning this request only. */
+async function requestChat(
+  opts: DelphiOptions,
+  seat: ExpertSeat,
+  messages: readonly ChatMessage[],
+  maxTokens: number,
+  allowTools: boolean,
+): Promise<ChatResponse> {
+  const doFetch = opts.fetchImpl ?? fetch
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+  const unlink = linkAbort(controller, opts.signal)
+  const url = `${opts.baseUrl.replace(/\/+$/, "")}/v1/chat/completions`
+  try {
+    const res = await doFetch(url, buildRequest(opts, seat, messages, maxTokens, controller.signal, allowTools))
+    await ensureOk(res)
+    return (await res.json()) as ChatResponse
+  } finally {
+    clearTimeout(timer)
+    unlink()
+  }
+}
+
+/** One provider conversation, with bounded read-only repository tool rounds. */
 async function chatOnce(
   opts: DelphiOptions,
   seat: ExpertSeat,
   system: string,
   user: string,
 ): Promise<{ content: string; resolvedModel: string | null; finishReason: string }> {
-  const doFetch = opts.fetchImpl ?? fetch
-  const controller = new AbortController()
   const maxTokens = seat.maxTokens ?? DEFAULT_MAX_TOKENS
-  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? DEFAULT_TIMEOUT_MS)
-  const unlink = linkAbort(controller, opts.signal)
-  const url = `${opts.baseUrl.replace(/\/+$/, "")}/v1/chat/completions`
-
-  try {
-    const request = buildRequest(opts, seat, system, user, maxTokens, controller.signal)
-    const res = await doFetch(url, request)
-    await ensureOk(res)
-    return readContent((await res.json()) as ChatResponse, maxTokens)
-  } finally {
-    clearTimeout(timer)
-    unlink()
+  const toolsEnabled = repoToolsAvailable(opts.repoRoot)
+  const messages: ChatMessage[] = [
+    { role: "system", content: toolsEnabled ? system : system + "\n\n" + TOOLS_UNAVAILABLE_NOTE },
+    { role: "user", content: user },
+  ]
+  for (let step = 0; ; step += 1) {
+    const allowTools = toolsEnabled && step < MAX_TOOL_ROUNDS
+    const json = await requestChat(opts, seat, messages, maxTokens, allowTools)
+    const message = json.choices?.[0]?.message
+    const calls = message?.tool_calls ?? []
+    if (allowTools && calls.length > 0) {
+      messages.push({ role: "assistant", content: message?.content ?? null, tool_calls: calls })
+      const limitedCalls = calls.slice(0, MAX_TOOL_CALLS_PER_RESPONSE)
+      for (const call of limitedCalls) {
+        if (opts.signal?.aborted) {
+          const error = new Error("tool call aborted")
+          error.name = "AbortError"
+          throw error
+        }
+        messages.push({
+          role: "tool",
+          tool_call_id: call.id ?? "",
+          content: runRepoTool(call, opts.repoRoot ?? ""),
+        })
+      }
+      if (calls.length > limitedCalls.length) {
+        for (const call of calls.slice(MAX_TOOL_CALLS_PER_RESPONSE)) {
+          messages.push({
+            role: "tool",
+            tool_call_id: call.id ?? "",
+            content: `error: tool call limit exceeded (${MAX_TOOL_CALLS_PER_RESPONSE} per response)`,
+          })
+        }
+      }
+      continue
+    }
+    if (calls.length > 0) {
+      throw new Error("model requested more tool rounds than the tool budget allows")
+    }
+    return readContent(json, maxTokens)
   }
 }
 
@@ -364,8 +495,9 @@ function failedVerdict(seat: ExpertSeat, reason: unknown): ExpertVerdict {
 function answeredVerdict(
   seat: ExpertSeat,
   answer: { content: string; resolvedModel: string | null },
+  mode: ReviewMode = "design",
 ): ExpertVerdict {
-  const parsed = parseVerdict(answer.content)
+  const parsed = parseVerdict(answer.content, mode)
   const { verdict, confidence } = parsed
   return {
     id: seat.id,
@@ -390,12 +522,15 @@ function answeredVerdict(
 export async function runRound(
   opts: DelphiOptions,
   round: number,
-  system: string,
+  system: string | ((seat: ExpertSeat) => string),
   buildPrompt: (seat: ExpertSeat) => string,
 ): Promise<RoundResult> {
+  const mode = validateReviewMode(opts.mode)
+  const threshold = validateThresholdPercent(opts.thresholdPercent)
   const settled = await Promise.allSettled(
     opts.seats.map(async (seat) => {
-      const r = await chatOnce(opts, seat, system, buildPrompt(seat))
+      const seatSystem = typeof system === "function" ? system(seat) : system
+      const r = await chatOnce(opts, seat, seatSystem, buildPrompt(seat))
       return { seat, ...r }
     }),
   )
@@ -403,7 +538,7 @@ export async function runRound(
   const verdicts: ExpertVerdict[] = settled.map((s, i) => {
     const seat = opts.seats[i]
     return s.status === "fulfilled"
-      ? answeredVerdict(seat, s.value)
+      ? answeredVerdict(seat, s.value, mode)
       : failedVerdict(seat, s.reason)
   })
 
@@ -415,11 +550,12 @@ export async function runRound(
   //
   // An INVALID report is still `counted: false` (see the interface), so this cannot
   // turn a missing verdict into agreement.
-  const approvals = counted.filter((v) => !v.blocksConsensus).length
+  // Non-blocking REQUEST_CHANGES counts as approval in design/requirements;
+  // code-walkthrough blocks on major and critical. Mirrors CLI isApprovedVoteForMode.
+  const approvals = counted.filter((v) => v.counted && !v.blocksConsensus).length
   // Consensus is measured over VALID responses: a malformed report is not a
   // dissent, but it cannot be counted as agreement either.
   const ratio = counted.length === 0 ? 0 : approvals / counted.length
-  const threshold = opts.thresholdPercent ?? DEFAULT_THRESHOLD_PERCENT
 
   return {
     round,

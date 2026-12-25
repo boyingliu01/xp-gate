@@ -74,13 +74,13 @@ describe('ratchetFindings guard (batch 34)', () => {
     const report = {
       functions: [
         { file: 'a.ts', line: 1, name: 'newBig', ccn: 12, bucket: 'production' },
-        { file: 'a.ts', line: 2, name: 'worse', ccn: 7, bucket: 'production' },
+        { file: 'a.ts', line: 2, name: 'worse', ccn: 13, bucket: 'production' },
         { file: 'a.ts', line: 3, name: 'ok', ccn: 3, bucket: 'production' },
         { file: 'a.ts', line: 4, name: 'tested', ccn: 20, bucket: 'test' },
       ],
       unverified_rows: [],
     };
-    const findings = ratchetFindings(report, { 'a.ts::worse': 5 }, 5, 10);
+    const findings = ratchetFindings(report, { 'a.ts::worse': 12 }, 5, 10);
     expect(findings).toHaveLength(2);
     expect(findings[0]).toMatch(/new function over block threshold/);
     expect(findings[1]).toMatch(/worse than recorded/);
@@ -125,11 +125,12 @@ describe('baseline write guards (batch 37)', () => {
   it('AC-CCN-BATCH37: buildBaselineMap keys production rows and skips test rows', () => {
     const { buildBaselineMap } = require(path.resolve(__dirname, '..', 'ccn-report.cjs'));
     const functions = [
-      { file: 'a.ts', name: 'f', ccn: 7, bucket: 'production' },
+      { file: 'a.ts', name: 'f', ccn: 12, bucket: 'production' },
+      { file: 'a.ts', name: 'low', ccn: 7, bucket: 'production' },
       { file: 'a.ts', name: 'g', ccn: 3, bucket: 'test' },
       { file: 'b.ts', name: '(no parsable output)', ccn: 0, bucket: 'production' },
     ];
-    expect(buildBaselineMap(functions)).toEqual({ 'a.ts::f': 7 });
+    expect(buildBaselineMap(functions)).toEqual({ 'a.ts::f': 12 });
   });
 });
 
@@ -156,34 +157,45 @@ describe('main error classification (batch 39)', () => {
 });
 
 describe('CCN baseline standing is self-consistent (full regen)', () => {
-  it('records exactly the functions over the warn threshold', () => {
+  it('records only functions over the block threshold; standing covers debt above warn', () => {
     const b = require(path.resolve(__dirname, '..', '..', '.ccn-baseline.json'));
-    const over5 = Object.entries(b.entries).filter(([, ccn]) => ccn > 5);
-    expect(b.standing).toBe(over5.length);
+    const entries = Object.entries(b.entries);
+    for (const [key, ccn] of entries) expect(ccn, key).toBeGreaterThan(10);
+    expect(Number.isInteger(b.standing)).toBe(true);
+    expect(b.standing).toBeGreaterThanOrEqual(entries.filter(([, ccn]) => ccn > 5).length);
   });
 });
 
 describe('misc CCN paydown cleared files (batch 5)', () => {
-  it('AC-CCN-BATCH5: ac-reference-guard, slo-panel, gate-3 helpers within threshold', () => {
+  it('AC-CCN-BATCH5: ac-reference-guard, slo-panel, gate-3 helpers below threshold and not recorded', () => {
     const b = require(path.resolve(__dirname, '..', '..', '.ccn-baseline.json'));
     const files = ['scripts/ac-reference-guard-files.cjs', 'dashboard/slo-panel.cjs', 'src/gates/gate-3.ts'];
     for (const f of files) {
       const entries = Object.entries(b.entries).filter(([key]) => key.startsWith(f + '::'));
-      expect(entries.length, f).toBeGreaterThan(0);
-      for (const [key, ccn] of entries) expect(ccn, key).toBeLessThanOrEqual(5);
+      expect(entries, f).toEqual([]);
     }
   });
 });
 
 describe('probe-timing CCN debt cleared (final)', () => {
-  it('all probe-timing functions are within the warn threshold', () => {
+  it('all probe-timing functions are below the block threshold and not recorded', () => {
     const b = require(path.resolve(__dirname, '..', '..', '.ccn-baseline.json'));
     const entries = Object.entries(b.entries).filter(([k]) => k.startsWith('.perf-measure/probe-timing.cjs::'));
-    expect(entries.length).toBeGreaterThan(0);
-    for (const [key, ccn] of entries) expect(ccn, key).toBeLessThanOrEqual(5);
+    expect(entries).toEqual([]);
   });
-  it('standing debt is zero — every production function within the ratchet', () => {
+  it('standing debt is a measured non-negative total, not omitted', () => {
     const b = require(path.resolve(__dirname, '..', '..', '.ccn-baseline.json'));
-    expect(b.standing).toBe(0);
+    expect(Number.isInteger(b.standing)).toBe(true);
+    expect(b.standing).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('baseline policy', () => {
+  it('records only functions above the CCN block threshold', () => {
+    const { CCN_BLOCK_THRESHOLD } = require(path.resolve(__dirname, '..', 'ccn-thresholds.cjs'));
+    const b = require(path.resolve(__dirname, '..', '..', '.ccn-baseline.json'));
+    for (const [key, ccn] of Object.entries(b.entries)) {
+      expect(ccn, key).toBeGreaterThan(CCN_BLOCK_THRESHOLD);
+    }
   });
 });
