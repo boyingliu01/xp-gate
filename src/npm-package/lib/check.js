@@ -114,7 +114,7 @@ function restoreScenarioGateEnv(saved, findingsFile) {
 }
 
 /** Run one scenario gate: pre-push hook for push-only gates, else the normal runner. */
-function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
+async function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
   if (gate.prePushOnly) {
     // Push-only gates have no subcommand; the pre-push hook runs the selected gate
     // when XP_GATE_PREPUSH_GATE is set. Give it a real ref line (empty stdin makes
@@ -180,7 +180,18 @@ function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
       if (prevState === undefined) delete process.env.XP_GATE_ONLY_GATE_STATE; else process.env.XP_GATE_ONLY_GATE_STATE = prevState;
     }
   }
-  return gateRunner.runGate(gate.id, t, opts || {});
+  // TS gates report PASS/SKIP/WARN all as exit 0 and write the real verdict to
+  // XP_GATE_STATUS_FILE (gate-scope.ts, #1051). Without this a semgrep runtime
+  // error SKIP read as PASS in the scenario verdict line.
+  const { statusFile, detailFile, restore } = useGateStatusFile(gate.id);
+  try {
+    const code = await gateRunner.runGate(gate.id, t, opts || {});
+    const verdict = statusOverride(code, statusFile);
+    recordScenarioGateDetail(gate.id, detailFile);
+    return verdict;
+  } finally {
+    restore();
+  }
 }
 
 /** Gate id -> reason detail captured from its status/detail files this run. */
