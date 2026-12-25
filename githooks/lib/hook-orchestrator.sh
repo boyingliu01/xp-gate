@@ -30,8 +30,15 @@ _xp_orch_resolve_cli() {
     fi
     return 1
   fi
+  # The source-checkout tier is for xp-gate's own repository only. Without this
+  # identity check a consumer repository could drop a src/npm-package/bin/xp-gate.js
+  # into its tree and have the hook execute it (which would also pass the
+  # manifest-hash check trivially, since the CLI performs the check itself).
   local _local_cli="$project_root/src/npm-package/bin/xp-gate.js"
-  if [ -f "$_local_cli" ] && command -v node >/dev/null 2>&1; then
+  if [ -f "$_local_cli" ] && command -v node >/dev/null 2>&1 \
+    && [ -f "$project_root/VERSION" ] \
+    && [ -f "$project_root/src/npm-package/lib/gate-manifest.json" ] \
+    && grep -q '"name"[[:space:]]*:[[:space:]]*"xp-gate"' "$project_root/package.json" 2>/dev/null; then
     _xp_orch_cmd=(node "$_local_cli")
     return 0
   fi
