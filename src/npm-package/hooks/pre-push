@@ -744,11 +744,22 @@ done
 
 if _pp_gate_selected S; then
 if [ -n "$SPRINT_GATE_SCRIPT" ]; then
-  if ! bash "$SPRINT_GATE_SCRIPT" --pre-push; then
+  _sprint_out=$(bash "$SPRINT_GATE_SCRIPT" --pre-push 2>&1)
+  _sprint_rc=$?
+  printf '%s\n' "$_sprint_out"
+  if [ "$_sprint_rc" -ne 0 ]; then
     GATE_S_STATUS="BLOCK"
     echo "❌ BLOCKED - Gate MS: Sprint Flow Enforcement"
     exit 1
   fi
+  # A sprint gate that declines ("skip") is a SKIP with its own reason, never
+  # a PASS: the report used to record PASS for a project with no sprint.
+  case "$_sprint_out" in
+    *'"decision":"skip"'*|*'"decision": "skip"'*)
+      GATE_S_STATUS="SKIP"
+      GATE_S_SKIP_REASON="sprint_gate_skipped"
+      ;;
+  esac
 else
   echo "⏭️  SKIPPED - Gate MS: Sprint Flow (sprint-gate.sh not found; searched: $PROJECT_ROOT/githooks, $(dirname "$0"), $HOME/.config/xp-gate/hooks, $HOME/.config/xp-gate/adapters)"
   GATE_S_STATUS="SKIP"
@@ -1538,11 +1549,15 @@ run_gate_m3() {
 
   if [[ -z "$GATE_M3_SCRIPT" ]]; then
     echo "   SKIP — module not found"
+    GATE_ML_STATUS="SKIP"
+    GATE_ML_SKIP_REASON="module_not_found"
     return 0
   fi
 
   if [[ ! -f "package.json" ]] || [[ ! -f "tsconfig.json" ]]; then
     echo "   SKIP — TypeScript only"
+    GATE_ML_STATUS="SKIP"
+    GATE_ML_SKIP_REASON="not_typescript"
     return 0
   fi
 
@@ -1552,6 +1567,8 @@ run_gate_m3() {
 
   if [[ -z "$test_files" ]]; then
     echo "   SKIP — no test files changed"
+    GATE_ML_STATUS="SKIP"
+    GATE_ML_SKIP_REASON="no_test_files_changed"
     return 0
   fi
 
@@ -1771,6 +1788,8 @@ else
       echo "✅ Gate UI: PASS — UI changes reviewed and approved"
     else
       echo "ℹ️  No UI changes detected — skipping UI Gate"
+      GATE_UI_STATUS="SKIP"
+      GATE_UI_SKIP_REASON="no_ui_changes"
     fi
   fi
 fi
