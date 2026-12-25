@@ -148,5 +148,22 @@ export function runGateCli(
       // A status file is advisory; the exit code remains authoritative.
     }
   }
+  // The human reason (the "(...)" in a "⏭️ SKIPPED - ... (...)" or "⚠️ WARN - ..."
+  // line) goes to XP_GATE_DETAIL_FILE when the caller asks for it, so a scenario
+  // SKIP carries why it skipped instead of reading as a reasonless skip.
+  const detailFile = process.env.XP_GATE_DETAIL_FILE;
+  if (detailFile && 'status' in result) {
+    const lines = result.messages.filter((m) =>
+      /(?:⏭️|⚠️|❌).*(?:SKIPPED|WARN|BLOCK|FAILED)/i.test(m));
+    const last = lines.length > 0 ? lines[lines.length - 1] : '';
+    const reason = /\(([^()]+)\)\s*$/.exec(last.trim());
+    if (reason) {
+      try {
+        writeFileSync(detailFile, reason[1], 'utf8');
+      } catch {
+        // advisory, like the status file
+      }
+    }
+  }
   process.exit(result.exitCode);
 }
