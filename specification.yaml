@@ -11076,12 +11076,12 @@ specification:
 
     - id: REQ-CHECK-HOOK-SCENARIO
       description: >
-        pre-commit 与 pre-push 钩子提供显式场景开关 XP_GATE_SCENARIO_HOOK=1：
-        经共享总控（xp-gate check --scenario pre-commit|pre-push）按配置场景表
-        执行；CLI 依次从 XP_GATE_CLI、源码 checkout、已安装 xp-gate 解析。
-        未设置时仍走 legacy 链（默认 OFF，直到场景路径通过完整钩子回归）。
-        开关打开但总控 CLI 不可用 → fail-closed 报错退出；pre-push 的单门禁
-        选择模式（XP_GATE_PREPUSH_GATE）不进入场景分支以避免递归。
+        pre-commit 与 pre-push 钩子默认经共享总控（xp-gate check --scenario
+        pre-commit|pre-push）按配置场景表执行；CLI 依次从 XP_GATE_CLI、源码
+        checkout、已安装 xp-gate 解析。XP_GATE_SCENARIO_HOOK=0 为本地 legacy
+        退出开关（CI/agent 会话强制忽略并继续走场景路径）。总控 CLI 缺失、
+        hook-orchestrator.sh 缺失或清单哈希缺失/不匹配 → fail-closed 报错退出；
+        pre-push 的单门禁选择模式（XP_GATE_PREPUSH_GATE）不进入场景分支以避免递归。
       priority: high
       acceptance_criteria:
         - id: AC-CHECKHOOKSCENARIO-01
