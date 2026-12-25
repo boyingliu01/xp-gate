@@ -70,6 +70,47 @@
 
 ---
 
+## 一之二、2026-12-24 续作（S2 场景路径与 meta-gate 迁移进展）
+
+- **scenario 路径支持 `XP_GATE_ONLY_GATE`**：`check-scenario.js` 新增 `selectScenarioPlan`
+  （按 legacy id / 语义名 / G-* 选择，保留被选 gate 的 consumes 依赖；未知选择 fail-closed）；
+  `check.js` `runScenario` 解析选择器并打印每 gate 一行机器可读裁决
+  （`[xp-gate check --scenario <s>] gate <id> = <STATUS> (<reason>)`）。
+- **场景路径裁决面补齐**：bash gate body 的 `XP_GATE_STATUS_FILE` 裁决
+  （含 `GATE_12B_STATUS`/`GATE_12C_STATUS` 大写后缀）与 `XP_GATE_DETAIL_FILE` 原因
+  （DETAIL/REASON/UNVERIFIED）经 `gate-entry-runner.sh` 回传；`gate-context.sh` 为独立
+  调用补 `PROJECT_LANGS`、`STAGED_FILES`、`PROJECT_ROOT`；`gate-entry-runner.sh` 补
+  `source_gate_lib` 兜底并把 `PROJECT_LANGS` 纳入 context-ready 载荷检查。
+- **场景路径自身缺陷修复**：gate 6 场景 handler 增加 `gate-6-layers.sh`（archlint 的
+  layer_violation 是实测 no-op）；gate 4 diff 作用域只传源码文件（避免
+  `.xp-gate/modules/principles` 软链展开成 61 文件）；pre-push 单门禁 spawn 用 pipe
+  stdin（`inherit` 会丢 ref line）、pre-push 报告回读状态+原因、pre-push inline
+  ML/UI/S 在 skip 分支写 SKIP+reason；gate 2 JS handler 记录 skip 原因；
+  挑选的 gate 依赖运行时清掉 `XP_GATE_ONLY_GATE` 防止二次过滤。
+- **meta-gate 迁移到场景路径**：`run.mjs` 固定 `XP_GATE_SCENARIO_HOOK=1`、
+  `XP_GATE_CLI=<本仓库 CLI>`、pre-push 用 `XP_GATE_ONLY_GATE` 选 gate、fixture
+  materialise 后写空 `.xp-gate/lint-baseline.json`（场景 policy 对 Boy Scout 基线
+  fail-closed）；`parseGateRow` 先读场景裁决行。gate 9/13 fixture 按设计 §4.4 改为
+  hook=pre-push、mode=full 并提交。
+- **验证**：场景路径 `node tests/meta-gate/run.mjs` **21/23 caught**（原 11/23）；
+  `--self-test`、`--verify-fixtures` 通过；`check-scenario-only-gate`、
+  `gate-6-scenario-layer-parity` 新测试与现有 scenario 测试通过。
+- **剩余 2 个 MISS（环境/实现分裂，非场景路径回归）**：
+  - `02-body-brace-as-type-annotation`（gate 4）：场景 `principles.js` 只回 exit code，
+    legacy 从 JSON 数 warnings；本机引擎对 fixture 报 warningCount=1，legacy 报告
+    `PASS (warnings: 2)` 而场景无 warnings 计数 → meta-gate `passCarriesFindings`
+    判 PASS over defect。
+  - `10-sast-runtime-error-honest-skip`（gate 10）：shell gate-10.sh 用缓存规则集
+    `~/.cache/xp-gate/semgrep-rules/p_security-audit.yml` 报 exit=7 → SKIP；
+    TS gate-9.ts 走 registry `p/security-audit` 成功并 MAP WARNING→PASS。规则集/实现
+    分裂，非场景路径引入。
+
+- **推送状态（17:24）**：7 提交已推送前本地完成；`git push` 被 **Gate MW** 阻断——
+  `.code-walkthrough-result.json` 落在旧提交 ab913ffa 且已过期，且未覆盖本次 16 个变更路径
+  （Gate T 已通过：coverage 90.15% / floor 80%；全量 `npx vitest run --coverage` 609 files
+  5758 tests passed）。需要用 DSH `delphi-review` 工具（`writeEvidence: true`）对本分支
+  重新走查；本会话的工具目录中没有该工具，不能伪造证据。**不要用 `--no-verify`。**
+
 ## 二、未完成（S2/S6 剩余）
 
 1. **legacy 链、pre-push 内联门禁、shell/TS 双实现与 adapter 副本的物理删除**
