@@ -5890,6 +5890,17 @@ specification:
             不属于任何已声明层的导入不算违规；被注释掉的导入不算违规；未跟踪的文件
             必须被扫描（agent 新写的代码正是要紧的情形），被 gitignore 的文件不扫描。
           test_type: unit
+        - id: AC-GATE6-SCENARIO-LAYER-01
+          criteria: >-
+            场景路径（runGate(6, {scope:diff})）对已声明的层违规必须报告失败，
+            与 pre-commit hook 的 gate-6-layers.sh 判定一致（archlint 的
+            layer_violation 检测器是实测 no-op）。
+          test_type: unit
+        - id: AC-GATE6-SCENARIO-LAYER-02
+          criteria: >-
+            反空转：gate-6-layers.sh 自身对同一违规 fixture 退出 1 并报出
+            layer_violation_forbidden_import。
+          test_type: unit
 
     # ============================================================
     # REQ-GATE-IDENTITY: 工具到门禁的归属必须与 gate-registry.sh 一致
@@ -10765,6 +10776,30 @@ specification:
             Boy Scout 基线从 repoRoot 解析基线路径并在执行前加载：warning 不高于
             基线通过、高于基线 exitCode=1；基线文件缺失或 changedFiles 缺失在
             执行前抛 GatePolicyError 且 runner 调用次数为 0。
+          test_type: unit
+        - id: AC-CHECKONLYGATE-01
+          criteria: >
+            XP_GATE_ONLY_GATE 为空时场景计划保持不变；给定 gate id 时只保留该
+            gate 的检查节点（及被选 gate 的 consumes 依赖）。
+          test_type: unit
+        - id: AC-CHECKONLYGATE-02
+          criteria: >
+            选择器接受 legacy id、语义名与 G-* id（经 manifest 别名表解析），
+            并按 gate 绑定匹配场景计划中的节点。
+          test_type: unit
+        - id: AC-CHECKONLYGATE-03
+          criteria: >
+            被选 gate 的 consumes 依赖节点保留在计划中并先于消费者执行。
+          test_type: unit
+        - id: AC-CHECKONLYGATE-04
+          criteria: >
+            选择器指向场景中不存在的 gate 时 fail-closed（CheckPlanError），
+            runner 不被调用，而不是静默运行整个场景。
+          test_type: unit
+        - id: AC-CHECKONLYGATE-05
+          criteria: >
+            子集运行时被 deselect 的 gate 不出现在结果里，且返回 selected=true，
+            并在 CLI 输出中显式说明"deseleded gates not run, not a pass"。
           test_type: unit
 
     - id: REQ-CHECK-ALL-RUNNER
