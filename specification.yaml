@@ -11131,6 +11131,9 @@ specification:
             给 check --scenario；registry 缺少该变量时 fail-closed 退出并提示重装；
             generator 同时生成 gate-manifest-hash.json 信任锚，CLI 校验锚与已安装
             manifest 字节哈希一致，篡改任一侧均 fail-closed。
+            边界：这保护的是同一个安装的 registry ↔ manifest 一致性；能够写目标
+            仓库或安装目录的攻击者可以同时重写两者并自备 CLI（hook 不信任仓库内
+            的 CLI，只运行已安装 xp-gate 或显式 XP_GATE_CLI），该威胁不在本门禁范围。
           test_type: integration
 
     - id: REQ-CHECK-TSC-SINGLE-SPAWN

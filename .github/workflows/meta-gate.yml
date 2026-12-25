@@ -37,6 +37,15 @@ on:
       - 'tests/meta-gate/**'
       - 'scripts/generate-gate-registry.cjs'
       - 'scripts/sync-package-content.js'
+      - 'src/npm-package/bin/xp-gate.js'
+      - 'src/npm-package/lib/gate-manifest-hash.json'
+      - 'src/npm-package/lib/gate-manifest-integrity.js'
+      - 'src/npm-package/lib/staged-snapshot.js'
+      - 'src/npm-package/lib/principles.js'
+      - 'src/npm-package/lib/language-capability*.js'
+      - 'src/gates/**'
+      - 'src/principles/**'
+      - 'src/build-integrity/**'
   # No workflow_dispatch inputs: CKV_GHA_7 forbids them, because a user-supplied
   # parameter that reaches the build makes the output of a manual run
   # unreproducible. The `--only` filter therefore stays a LOCAL tool; to re-check
