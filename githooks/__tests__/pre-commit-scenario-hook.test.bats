@@ -39,3 +39,33 @@ setup() {
   run grep -n 'hook registry lacks GATE_MANIFEST_SHA256' "$LIB"
   [ "$status" -eq 0 ]
 }
+
+@test "AC-CHECKHOOKSCENARIO-04: a missing orchestrator library fails closed instead of running the legacy chain" {
+  # Without the library both hooks could not evaluate xp_gate_scenario_enabled and
+  # silently ran the legacy chain -- skipping the manifest-hash check on a
+  # partial/stale install. The guard is now outside the branch.
+  run bash -c '
+    hook="$1"
+    body=$(sed -n "/_scenario_hook_optout()/,/^fi$/p" "$hook")
+    case "$body" in
+      *"if ! declare -F xp_gate_scenario_enabled"*) echo MISSING_LIB_GUARD ;;
+      *) echo NO_GUARD ;;
+    esac
+    case "$body" in
+      *"hook-orchestrator.sh is missing"*) echo HAS_MESSAGE ;;
+    esac
+  ' _ "$HOOK"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"MISSING_LIB_GUARD"* ]]
+  [[ "$output" == *"HAS_MESSAGE"* ]]
+  run bash -c '
+    hook="$1"
+    body=$(sed -n "/_scenario_hook_optout()/,/^fi$/p" "$hook")
+    case "$body" in
+      *"if ! declare -F xp_gate_scenario_enabled"*) echo MISSING_LIB_GUARD ;;
+      *) echo NO_GUARD ;;
+    esac
+  ' _ "$BATS_TEST_DIRNAME/../pre-push"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"MISSING_LIB_GUARD"* ]]
+}

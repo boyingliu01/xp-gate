@@ -1398,7 +1398,23 @@ fi
 # via the shared orchestrator (`xp-gate check --scenario pre-commit`). Startup
 # resolution and the manifest-hash check live in githooks/lib/hook-orchestrator.sh
 # so pre-commit and pre-push share one implementation.
-if declare -F xp_gate_scenario_enabled >/dev/null 2>&1 && xp_gate_scenario_enabled; then
+_scenario_hook_optout() {
+  case "${XP_GATE_SCENARIO_HOOK:-}" in
+    0|false|off|no) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+if ! declare -F xp_gate_scenario_enabled >/dev/null 2>&1; then
+  # The orchestrator library is the default execution path's startup contract.
+  # Treating a missing library as "not enabled" would silently run the legacy
+  # chain (and skip the manifest-hash check) on a partial/stale install, even in
+  # CI/agent sessions. Fail closed unless the explicit local legacy opt-out is set.
+  if ! _scenario_hook_optout; then
+    echo "❌ BLOCKED - hook-orchestrator.sh is missing (stale install); reinstall: xp-gate doctor --sync-hooks" >&2
+    exit 1
+  fi
+  _xp_gate_run_chain
+elif xp_gate_scenario_enabled; then
   if ! declare -F xp_gate_run_scenario_hook >/dev/null 2>&1; then
     echo "❌ BLOCKED - hook-orchestrator.sh is missing (stale install); reinstall: xp-gate doctor --sync-hooks" >&2
     exit 1

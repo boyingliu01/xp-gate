@@ -708,15 +708,31 @@ PROJECT_ROOT=$(printf '%s' "$PROJECT_ROOT" | tr -d '
 # Opt-in route to the same orchestrator as pre-commit. A single-gate selector
 # invocation (XP_GATE_PREPUSH_GATE set by the scenario runner) must stay on the
 # legacy body path or the hook would recurse into the scenario runner.
-if [ -z "${XP_GATE_PREPUSH_GATE:-}" ] && declare -F xp_gate_scenario_enabled >/dev/null 2>&1 && xp_gate_scenario_enabled; then
-  if ! declare -F xp_gate_run_scenario_hook >/dev/null 2>&1; then
-    echo "❌ BLOCKED - hook-orchestrator.sh is missing (stale install); reinstall: xp-gate doctor --sync-hooks" >&2
-    exit 1
+_scenario_hook_optout() {
+  case "${XP_GATE_SCENARIO_HOOK:-}" in
+    0|false|off|no) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+if [ -z "${XP_GATE_PREPUSH_GATE:-}" ]; then
+  if ! declare -F xp_gate_scenario_enabled >/dev/null 2>&1; then
+    # Same fail-closed contract as pre-commit: a missing orchestrator library
+    # must not silently downgrade to the legacy chain (and skip the
+    # manifest-hash check). The explicit local legacy opt-out is the only way.
+    if ! _scenario_hook_optout; then
+      echo "❌ BLOCKED - hook-orchestrator.sh is missing (stale install); reinstall: xp-gate doctor --sync-hooks" >&2
+      exit 1
+    fi
+  elif xp_gate_scenario_enabled; then
+    if ! declare -F xp_gate_run_scenario_hook >/dev/null 2>&1; then
+      echo "❌ BLOCKED - hook-orchestrator.sh is missing (stale install); reinstall: xp-gate doctor --sync-hooks" >&2
+      exit 1
+    fi
+    if ! xp_gate_run_scenario_hook pre-push "$PROJECT_ROOT"; then
+      exit 1
+    fi
+    exit 0
   fi
-  if ! xp_gate_run_scenario_hook pre-push "$PROJECT_ROOT"; then
-    exit 1
-  fi
-  exit 0
 fi
 
 SPRINT_GATE_SCRIPT=""

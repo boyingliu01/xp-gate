@@ -29,9 +29,12 @@ on:
       - 'githooks/pre-push'
       - 'githooks/gate-entries/**'
       - 'githooks/gate-registry.sh'
-      - 'githooks/lib/file-classifier.sh'
+      - 'githooks/lib/**'
+      - 'githooks/adapters/**'
+      - 'githooks/adapter-common.sh'
       - 'tests/meta-gate/**'
       - 'scripts/generate-gate-registry.cjs'
+      - 'scripts/sync-package-content.js'
   # No workflow_dispatch inputs: CKV_GHA_7 forbids them, because a user-supplied
   # parameter that reaches the build makes the output of a manual run
   # unreproducible. The `--only` filter therefore stays a LOCAL tool; to re-check
