@@ -92,24 +92,24 @@
   materialise 后写空 `.xp-gate/lint-baseline.json`（场景 policy 对 Boy Scout 基线
   fail-closed）；`parseGateRow` 先读场景裁决行。gate 9/13 fixture 按设计 §4.4 改为
   hook=pre-push、mode=full 并提交。
-- **验证**：场景路径 `node tests/meta-gate/run.mjs` **21/23 caught**（原 11/23）；
-  `--self-test`、`--verify-fixtures` 通过；`check-scenario-only-gate`、
-  `gate-6-scenario-layer-parity` 新测试与现有 scenario 测试通过。
-- **剩余 2 个 MISS（环境/实现分裂，非场景路径回归）**：
-  - `02-body-brace-as-type-annotation`（gate 4）：场景 `principles.js` 只回 exit code，
-    legacy 从 JSON 数 warnings；本机引擎对 fixture 报 warningCount=1，legacy 报告
-    `PASS (warnings: 2)` 而场景无 warnings 计数 → meta-gate `passCarriesFindings`
-    判 PASS over defect。
-  - `10-sast-runtime-error-honest-skip`（gate 10）：shell gate-10.sh 用缓存规则集
-    `~/.cache/xp-gate/semgrep-rules/p_security-audit.yml` 报 exit=7 → SKIP；
-    TS gate-9.ts 走 registry `p/security-audit` 成功并 MAP WARNING→PASS。规则集/实现
-    分裂，非场景路径引入。
-
-- **推送状态（17:24）**：7 提交已推送前本地完成；`git push` 被 **Gate MW** 阻断——
-  `.code-walkthrough-result.json` 落在旧提交 ab913ffa 且已过期，且未覆盖本次 16 个变更路径
-  （Gate T 已通过：coverage 90.15% / floor 80%；全量 `npx vitest run --coverage` 609 files
-  5758 tests passed）。需要用 DSH `delphi-review` 工具（`writeEvidence: true`）对本分支
-  重新走查；本会话的工具目录中没有该工具，不能伪造证据。**不要用 `--no-verify`。**
+- **验证（2026-12-25）**：场景路径 `node tests/meta-gate/run.mjs` **23/23 caught**；
+  `--self-test`、`--verify-fixtures` 通过。此前 2 个 MISS 已修复：
+  - gate 4：场景 handler 以 `--format json` 跑 principles 并记录 `warnings: N` 详情
+    （`getLastPrinciplesSummary()`），PASS-with-warnings 不再与干净 PASS 混淆。
+  - gate 10：TS gate（gate-scope.ts）把跳过/告警原因写入 `XP_GATE_DETAIL_FILE`，场景
+    runner 对 `runGate` 分支也读取 `XP_GATE_STATUS_FILE`；gate 10 fixture 用 PATH shim
+    强制 semgrep 运行时错误（可复现，不再依赖本机 semgrep 是否可用）。
+- **走查发现并修复**（真实三席 code-walkthrough，2026-12-25）：
+  hook 缺少 `hook-orchestrator.sh` 时 fail-closed（不再静默回落 legacy 链），且 CI/agent
+  拒绝 opt-out 的检查移入 `_scenario_hook_optout`（不依赖缺失的库）；`audit --stats`
+  去掉了 skip-only gate 的 `total >= 10` 阈值（AC-AUDIT-SKIP-04）；meta-gate PR 触发
+  路径过滤扩到 `githooks/lib/**`、`githooks/adapters/**`、`adapter-common.sh`、
+  `scripts/sync-package-content.js`；REQ-CHECK-HOOK-SCENARIO 描述更新为默认场景路径。
+- **合并 origin/main**（0.41.154）：冲突 gateway gate-6-entry.sh（Konsist 详情文案取
+  main 侧）、gate-6-block-recorded.test.bats（取 main 的 awk 实现）；`sync-version` 与
+  镜像同步；`npm run build:dsh-plugin` 修复 stale-build-guard，全量 vitest 通过。
+- **发版**：VERSION 0.41.155.0 + CHANGELOG 条目 + 全部 package/plugin/AGENTS.md 同步。
+  推送需 Gate MW 走查证据（见 §三）。
 
 ## 二、未完成（S2/S6 剩余）
 
