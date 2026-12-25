@@ -357,7 +357,7 @@ function makeScenarioRunner(gateRunner, pathArg, runGateAsCheck) {
 }
 
 /** Report pre-commit/pre-push gates not in this scenario as "not run, not a pass". */
-function reportNotInScenarioGates(scenario, result, gateRunner) {
+function reportNotInScenarioGates(scenario, result, gateRunner, onlySelection = null) {
   try {
     const { loadRegistry, parseRegistry } = require('./gate-identity.js');
     // Derive scenario gates from the registry hook column (config-derived, S6).
@@ -367,6 +367,21 @@ function reportNotInScenarioGates(scenario, result, gateRunner) {
     for (const key of Object.keys(result.results || {})) {
       const g = resolveScenarioGate(gateRunner, key.split('/')[0]);
       if (g) plannedGates.add(String(g.id));
+    }
+    // With XP_GATE_ONLY_GATE the deselected gates were NOT run because the
+    // caller asked for a subset, not because this scenario omits them. Report
+    // the selection explicitly instead of mislabelling them "not-in-scenario".
+    if (onlySelection && onlySelection.tokens.length > 0) {
+      console.log(`[xp-gate check --scenario ${scenario}] XP_GATE_ONLY_GATE=${onlySelection.tokens.join(',')} (subset run; deselected gates not run, not a pass)`);
+      if (onlySelection.unknown.length > 0) {
+        console.log(`[xp-gate check --scenario ${scenario}] XP_GATE_ONLY_GATE named unknown gate(s) (ignored): ${onlySelection.unknown.join(', ')}`);
+      }
+      const selectedIds = onlySelection.gates.map(String);
+      const missingSelected = selectedIds.filter((id) => !plannedGates.has(id));
+      if (missingSelected.length > 0) {
+        console.log(`[xp-gate check --scenario ${scenario}] XP_GATE_ONLY_GATE gate(s) not part of this scenario (not run, not a pass): ${missingSelected.join(', ')}`);
+      }
+      return;
     }
     const missing = [];
     for (const row of rows) {
@@ -391,9 +406,48 @@ function rowNumberForGateId(gateId) {
   return null;
 }
 
-async function runScenario(scenario, target) {
+/**
+ * Turn XP_GATE_ONLY_GATE tokens into the legacy gate ids used by scenario
+ * configs (`G-ARCH` -> `6`).
+ *
+ * A scenario config names gates by the manifest's legacy row numbers (`6`,
+ * `MW`), not by G-* canonical ids, so G-* tokens map through the manifest
+ * registry rows and legacy ids through the alias resolver. `check:<id>` names a
+ * single tool-level check inside a composite gate (eslint/tsc share gate 1;
+ * tests/coverage share gate 5). Unknown tokens are collected, never silently
+ * dropped.
+ */
+function resolveOnlyGateSelection(gateRunner, tokens) {
+  const gates = [];
+  const checks = [];
+  const unknown = [];
+  for (const token of tokens || []) {
+    const raw = String(token).trim();
+    if (!raw) continue;
+    const [prefix, alias] = raw.split(':');
+    if (prefix === 'check' && alias) {
+      if (CHECK_TO_GATE[alias] || resolveScenarioGate(gateRunner, alias)) checks.push(alias);
+      else unknown.push(raw);
+      continue;
+    }
+    if (/^G-[A-Z0-9-]+$/i.test(raw)) {
+      const rowNo = rowNumberForGateId(raw) || gateRunner.resolveAlias(raw);
+      if (rowNo) gates.push(String(rowNo));
+      else unknown.push(raw);
+      continue;
+    }
+    const resolved = gateRunner.resolveAlias(raw);
+    if (resolved) gates.push(String(resolved));
+    else unknown.push(raw);
+  }
+  const unique = [...new Set(gates)];
+  return { gates: unique, checks, unknown, tokens: [...(tokens || [])] };
+}
+
+async function runScenario(scenario, target, options = {}) {
   const { runGateAsCheck } = require('./check-runner.js');
   const gateRunner = require('./gate-runner.js');
+  const { parseOnlyGateSelector } = require('./check-scenario.js');
   const pathArg = target || process.cwd();
   const { changedFiles, diffNames } = createChangeSetResolver(pathArg, scenario);
   // The bash gate bodies build CHANGED_FILES from git diff --cached unless
@@ -403,15 +457,19 @@ async function runScenario(scenario, target) {
   const previousStagedAcm = process.env.XP_STAGED_ACM;
   const prevStagedList = {};
   for (const letter of ['A', 'D', 'M']) prevStagedList[letter] = process.env[`XP_GATE_STAGED_${letter}`];
+  const onlyRaw = options.onlyGate !== undefined ? options.onlyGate : process.env.XP_GATE_ONLY_GATE;
+  const onlyTokens = parseOnlyGateSelector(onlyRaw);
+  const selection = onlyTokens ? resolveOnlyGateSelection(gateRunner, onlyTokens) : null;
   let result;
   try {
-  setupScenarioStagedEnv(scenario, changedFiles, diffNames);
-  result = await runCheckScenario({
-    scenario,
-    repoRoot: pathArg,
-    changedFiles,
-    runner: makeScenarioRunner(gateRunner, pathArg, runGateAsCheck),
-  });
+    setupScenarioStagedEnv(scenario, changedFiles, diffNames);
+    result = await runCheckScenario({
+      scenario,
+      repoRoot: pathArg,
+      changedFiles,
+      runner: makeScenarioRunner(gateRunner, pathArg, runGateAsCheck),
+      onlyGate: selection ? selection.gates : null,
+    });
   } finally {
     if (previousStagedAcm === undefined) delete process.env.XP_STAGED_ACM;
     else process.env.XP_STAGED_ACM = previousStagedAcm;
@@ -424,7 +482,7 @@ async function runScenario(scenario, target) {
   // Audit contract (AC-7): an unexecuted gate must have a reason. Name every
   // pre-commit gate whose check is not part of this scenario so "did not run"
   // is explicit and never mistaken for a pass.
-  reportNotInScenarioGates(scenario, result, gateRunner);
+  reportNotInScenarioGates(scenario, result, gateRunner, selection);
   reportScenarioGateVerdicts(scenario, result, gateRunner);
   return result.exitCode;
 }
@@ -602,7 +660,7 @@ async function check(args) {
   if (opts.changed) return runChangedBrief();
   if (opts.scenario) {
     try {
-      return await runScenario(opts.scenario, opts.pathArg);
+      return await runScenario(opts.scenario, opts.pathArg, { onlyGate: opts.onlyGate });
     } catch (error) {
       // Scenario load/policy errors (missing baseline, invalid config, unknown
       // scenario) are fail-closed verdicts, not crashes: report the reason and
