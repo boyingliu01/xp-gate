@@ -11077,8 +11077,8 @@ specification:
     - id: REQ-CHECK-HOOK-SCENARIO
       description: >
         pre-commit 与 pre-push 钩子默认经共享总控（xp-gate check --scenario
-        pre-commit|pre-push）按配置场景表执行；CLI 依次从 XP_GATE_CLI、源码
-        checkout、已安装 xp-gate 解析。XP_GATE_SCENARIO_HOOK=0 为本地 legacy
+        pre-commit|pre-push）按配置场景表执行；CLI 依次从 XP_GATE_CLI、已安装
+        xp-gate 解析（不信任仓库内 CLI）。XP_GATE_SCENARIO_HOOK=0 为本地 legacy
         退出开关（CI/agent 会话强制忽略并继续走场景路径）。总控 CLI 缺失、
         hook-orchestrator.sh 缺失或清单哈希缺失/不匹配 → fail-closed 报错退出；
         pre-push 的单门禁选择模式（XP_GATE_PREPUSH_GATE）不进入场景分支以避免递归。
@@ -11088,8 +11088,8 @@ specification:
           criteria: >
             pre-commit 与 pre-push 钩子默认经共享启动库走 orchestrator 场景路径，
             XP_GATE_SCENARIO_HOOK=0 为 legacy 链显式退出开关；支持 XP_GATE_CLI /
-            源码 checkout / 已安装 xp-gate 解析并调用
-            `check --scenario pre-commit|pre-push`，CLI 缺失时非 0 退出；
+            已安装 xp-gate 解析并调用 `check --scenario pre-commit|pre-push`，
+            CLI 缺失时非 0 退出；
             pre-push 单门禁选择模式不递归；钩子 bash -n 语法合法。
           test_type: integration
         - id: AC-GATE-DIFF-SCOPE-01

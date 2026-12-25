@@ -32,7 +32,7 @@
 
 ### 4. hooks 启动与默认 orchestrator 场景路径
 
-- `githooks/lib/hook-orchestrator.sh` 为共享启动库：CLI 解析（`XP_GATE_CLI` 优先，`-f -x` 且 shebang 才直接执行，否则 `node`；然后源码 checkout；然后 PATH 上的 `xp-gate`）；`xp_orch_resolve_manifest_hash()` 从已安装 registry 解析 `GATE_MANIFEST_SHA256`；缺失 CLI 或哈希缺失/不匹配 fail-closed。
+- `githooks/lib/hook-orchestrator.sh` 为共享启动库：CLI 解析（`XP_GATE_CLI` 优先，`-f -x` 且 shebang 才直接执行，否则 `node`；然后 PATH 上的 `xp-gate`；仓库内 CLI 不被信任；2026-12-25 走查后改为不信任仓库内 lib，pre-push 不再 source 仓库内 hook-orchestrator.sh）；`xp_orch_resolve_manifest_hash()` 从已安装 registry 解析 `GATE_MANIFEST_SHA256`；缺失 CLI 或哈希缺失/不匹配 fail-closed。
 - `xp_gate_scenario_enabled()`：默认启用（`XP_GATE_SCENARIO_HOOK:-1`）；`XP_GATE_SCENARIO_HOOK=0|false|off|no` 退回 legacy 链，但 `CI` 真值（非空、非 0/false/off/no）或 `XP_GATE_AGENT_SESSION=1` 时**强制拒绝降级，无环境变量豁免**。
 - pre-commit / pre-push 共享同一入口调用 `xp_gate_run_scenario_hook`；pre-push 单门禁选择模式（`XP_GATE_PREPUSH_GATE`）不递归。
 - 已注册进 `deploy-manifest.js` 与 `scripts/check-hook-mirror.sh`，`lib/run-tsx.sh` 同理；`githooks/lib/gate-entry-runner.sh` 预加载列表包含 `hook-orchestrator`。

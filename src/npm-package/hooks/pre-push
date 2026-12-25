@@ -81,14 +81,15 @@ fi
 
 # Shared scenario startup (CLI resolution + manifest-hash contract); same file
 # the pre-commit hook sources, so the two hooks cannot drift.
-for _xp_ho_lib in "$_PRE_PUSH_GATE_DIR/lib/hook-orchestrator.sh" \
-                  "$(git rev-parse --show-toplevel 2>/dev/null)/githooks/lib/hook-orchestrator.sh"; do
-  if [ -n "$_xp_ho_lib" ] && [ -f "$_xp_ho_lib" ]; then
-    # shellcheck source=/dev/null
-    . "$_xp_ho_lib"
-    break
-  fi
-done
+# Only the library beside the hook is sourced. A repository-local
+# githooks/lib/hook-orchestrator.sh is never executed: it is attacker-controlled
+# content in the target repository. A missing library is caught fail-closed by
+# the scenario branch below.
+_xp_ho_lib="$_PRE_PUSH_GATE_DIR/lib/hook-orchestrator.sh"
+if [ -n "$_xp_ho_lib" ] && [ -f "$_xp_ho_lib" ]; then
+  # shellcheck source=/dev/null
+  . "$_xp_ho_lib"
+fi
 unset _xp_ho_lib
 
 # shellcheck disable=SC2329  # invoked via trap/caller, not textually inline (write_pre_push_report)
