@@ -4,7 +4,7 @@
  *         confirmed user requirement it runs every check type in full mode and
  *         exits 0 even when findings are found (it lists results completely and
  *         does not block). The legacy per-gate loop returned 1 on any failure
- *         and skipped execution-capable gates without --allow-exec.
+ *         and skipped execution-capable gates without an execution opt-in.
  * @covers AC-CHECKALL-01 AC-CHECKALL-02
  */
 'use strict';
@@ -76,7 +76,7 @@ describe('REQ-CHECK-ALL-RUNNER check --all is report-only', () => {
     replaceRegistry({ '2': stubGate(1), '3': stubGate(0) });
     const lines = captureLogs();
 
-    const code = await checkModule.checkAllGates('.', { allowExec: false });
+    const code = await checkModule.checkAllGates('.');
 
     expect(code).toBe(0);
     const text = lines.join('\n');
@@ -89,7 +89,7 @@ describe('REQ-CHECK-ALL-RUNNER check --all is report-only', () => {
     replaceRegistry({ '2': stubGate(0), '3': stubGate(0) });
     const lines = captureLogs();
 
-    const code = await checkModule.checkAllGates('.', { allowExec: false });
+    const code = await checkModule.checkAllGates('.');
 
     expect(code).toBe(0);
     expect(lines.join('\n')).toMatch(/2 passed/);
@@ -111,7 +111,7 @@ describe('REQ-CHECK-ALL-RUNNER check --all is report-only', () => {
     });
     replaceRegistry({ '2': stubGate(0), '3': stubGate(0) });
     const lines = captureLogs();
-    const code = await checkModule.checkAllGates('.', { allowExec: false });
+    const code = await checkModule.checkAllGates('.');
     expect(code).toBe(0);
     const text = lines.join('\n');
     expect(text).toMatch(/no result recorded for: complexity/);

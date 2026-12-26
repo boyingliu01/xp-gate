@@ -616,10 +616,6 @@ const BOOLEAN_FLAGS = {
   '--list': 'list',
   '--changed': 'changed',
   '--brief': 'brief',
-  // #970 S4: five gates EXECUTE the project's code (test suite, build, toolchain
-  // probes). `--all` scans the whole tree; running a repository's suite is a larger
-  // commitment, so it needs this explicit opt-in.
-  '--allow-exec': 'allowExec',
   '--json': 'json',
 };
 
@@ -656,7 +652,7 @@ function applyCheckArg(args, i, flags, posArgs) {
 }
 
 function parseCheckArgs(args) {
-  const flags = { all: false, list: false, gateIds: null, changed: false, brief: false, allowExec: false, json: false, exclude: null, scenario: null, manifestHash: null };
+  const flags = { all: false, list: false, gateIds: null, changed: false, brief: false, json: false, exclude: null, scenario: null, manifestHash: null };
   const posArgs = [];
   let i = 0;
   while (i < args.length) {
@@ -764,7 +760,7 @@ async function check(args) {
   if (opts.gateNumber && !opts.all && !opts.gateIds) {
     return normalizeGateExit(await runGate(opts.gateNumber, opts.pathArg));
   }
-  if (opts.all) return checkAllGates(opts.pathArg, { allowExec: opts.allowExec, json: opts.json, exclude: opts.exclude });
+  if (opts.all) return checkAllGates(opts.pathArg, { json: opts.json, exclude: opts.exclude });
   if (opts.gateIds && opts.gateIds.length > 0) return runGatesByIds(opts.gateIds, opts.pathArg);
 
   if (!opts.pathArg) { printCheckUsage(); return 1; }
@@ -852,8 +848,8 @@ async function checkAllGates(target, opts = {}) {
   // Three-layer model (confirmed requirement): `check --all` runs every
   // registered gate as a check in FULL mode through the single orchestrator
   // service, applies no gate policy, and exits 0 — it reports completely and
-  // does not block. The legacy loop that returned 1 on any failure (plus its
-  // --allow-exec skips) was the old model.
+  // does not block. Gate policy (blocking/thresholds) belongs to the git-event
+  // scenarios (pre-commit / pre-push) only.
   return checkAllGatesViaOrchestrator(target, opts);
 }
 
@@ -863,9 +859,9 @@ async function checkAllGates(target, opts = {}) {
  * The plan is `all` = every check in the gate-backed catalogue x `full` mode;
  * the orchestrator dedupes by `(check, mode)`, so a shared check (e.g. `tsc`)
  * runs once per run. Gate scopes decide which gates participate in the `full`
- * scenario (`none`, `n/a`, `all *` without `--allow-exec`); the orchestrator
- * applies no gate policy, so the exit code is always 0 and the output lists
- * every check's outcome.
+ * scenario (`none`, `n/a`, `all`); the orchestrator applies no gate
+ * policy, so the exit code is always 0 and the output lists every check's
+ * outcome.
  */
 /** Set the sub-check selector/shared-result env; return saved values for restore. */
 function selectGateEnv(checkId, options, sharedResultEnv) {

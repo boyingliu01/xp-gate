@@ -13,8 +13,8 @@
  *             ⏭️  SKIPPED - Code quality: no changed code files in this run (scope: diff).
  *
  *         A gate that analysed nothing must not be counted as a pass, and the
- *         whole point of `--all` is that the tree is in scope. `--allow-exec`
- *         showed the same SKIP for Gate 5/9.
+ *         whole point of `--all` is that the tree is in scope. Gate 5/9 showed the
+ *         same SKIP.
  *
  * @covers AC-CHECK-ALL-BASH-01 the call site passes the scope to the bash path
  * @covers AC-CHECK-ALL-BASH-02 the bash path injects the whole tracked tree

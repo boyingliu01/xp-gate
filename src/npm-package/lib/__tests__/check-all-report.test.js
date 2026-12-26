@@ -72,7 +72,7 @@ describe('REQ-CHECK-ALL-REPORT check --all inventory', () => {
     expect(again.report.checks.find((c) => c.check === 'duplicate-code').findings[0].id).toBe(finding.id);
   });
 
-  it('AC-CHECKALL-04: execution-capable gates run without --allow-exec and statuses stay distinct', async () => {
+  it('AC-CHECKALL-04: execution-capable gates run in --all and statuses stay distinct', async () => {
     const vocab = require('../gate-vocabulary.js');
     const calls = [];
     replaceRegistry({
