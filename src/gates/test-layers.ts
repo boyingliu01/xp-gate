@@ -292,10 +292,15 @@ function groupByTestBasename(allFiles: string[]): Map<string, string[]> {
   return grouped;
 }
 
-/** Build the index from the scanned paths. */
-function buildPairingIndex(allFiles: string[]): PairingIndex {
-  const paths = new Set(allFiles.map((f) => path.join('src', f)));
-  const testBasenames = groupByTestBasename(allFiles);
+/** Build the index from the scanned paths.
+ *
+ * `rooted` says whether the paths already carry their repo-relative root (the
+ * --gate scan starts at the repository root). The original console scan gives
+ * src-relative paths, which are rooted under 'src' here — once, never twice.
+ */
+function buildPairingIndex(allFiles: string[], rooted = false): PairingIndex {
+  const paths = new Set(allFiles.map((f) => (rooted ? f : path.join('src', f))));
+  const testBasenames = groupByTestBasename(rooted ? allFiles.filter(isTestFile) : allFiles);
   return { paths, testBasenames };
 }
 
@@ -583,8 +588,10 @@ function buildLayerMessages(counts: LayerCounts, totalNeedingTests: number): str
 function computePairing(
   sourceFiles: string[],
   allFiles: string[],
+  opts: { rooted?: boolean } = {},
 ): { unpairedSources: string[]; outOfScopeSources: string[]; pairedCount: number } {
-  const index = buildPairingIndex(allFiles);
+  const rooted = opts.rooted === true;
+  const index = buildPairingIndex(allFiles, rooted);
   const unpairedSources: string[] = [];
   const outOfScopeSources: string[] = [];
   let pairedCount = 0;
@@ -599,7 +606,7 @@ function computePairing(
       outOfScopeSources.push(source);
       continue;
     }
-    if (findExpectedTest(path.join('src', source), convention, index)) {
+    if (findExpectedTest(rooted ? source : path.join('src', source), convention, index)) {
       pairedCount++;
     } else {
       unpairedSources.push(source);
@@ -1041,21 +1048,16 @@ function e2eDeclaration(strategy: Record<string, unknown> | null): GateReport['e
 
 /** Pairing block for the gate report (P1: no blocking, unpaired listed). */
 function gatePairing(sourceFiles: string[], allFiles: string[]): GateReport['pairing'] {
-  // Reuse computePairing so the gate report and the console report agree
-  // (#956: one source for pairing conventions). The gate scan runs from the
-  // repo ROOT while computePairing prefixes every path with 'src/': normalise
-  // src/ paths to src-relative, run the same pairing, then map back. Root-level
-  // sources pass through unchanged and are compared with their own candidates.
-  const rel = (f: string): string => (f.startsWith('src/') ? f.slice(4) : f);
-  const { unpairedSources, outOfScopeSources, pairedCount } = computePairing(sourceFiles.map(rel), allFiles.map(rel));
+  // Gate paths are repo-root relative, so computePairing is told they are
+  // already rooted (rooted: true) — it must not add a second 'src/' prefix.
+  const { unpairedSources, outOfScopeSources, pairedCount } = computePairing(sourceFiles, allFiles, { rooted: true });
   const needed = sourceFiles.filter((f) => !isExempt(path.basename(f)) && !isPairingOutOfScope(f)).length;
-  const toRepo = (f: string): string => (sourceFiles.includes(f) ? f : sourceFiles.includes(`src/${f}`) ? `src/${f}` : f);
   return {
     paired: pairedCount,
     needed,
     rate: needed > 0 ? pairedCount / needed : 0,
-    unpaired: unpairedSources.map(toRepo),
-    out_of_scope: outOfScopeSources.map(toRepo),
+    unpaired: unpairedSources,
+    out_of_scope: outOfScopeSources,
   };
 }
 
