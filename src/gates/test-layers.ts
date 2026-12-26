@@ -1001,7 +1001,9 @@ function reflectionOnlyFiles(files: string[], dir: string): GateReflectionFile[]
 /** Drop a previous run's report so a failed write never leaves stale evidence. */
 function removeStaleReport(cwd: string): void {
   try {
-    const f = path.join(cwd, '.xp-gate', 'test-layers-report.json');
+    const dir = path.join(cwd, '.xp-gate');
+    if (fs.lstatSync(dir).isSymbolicLink()) return;
+    const f = path.join(dir, 'test-layers-report.json');
     if (fs.existsSync(f) && fs.lstatSync(f).isFile()) fs.unlinkSync(f);
   } catch { /* nothing to remove */ }
 }
@@ -1040,20 +1042,20 @@ function e2eDeclaration(strategy: Record<string, unknown> | null): GateReport['e
 /** Pairing block for the gate report (P1: no blocking, unpaired listed). */
 function gatePairing(sourceFiles: string[], allFiles: string[]): GateReport['pairing'] {
   // Reuse computePairing so the gate report and the console report agree
-  // (#956: one source for pairing conventions). computePairing prefixes every
-  // path with 'src/', so hand it src-relative paths: strip the leading 'src/'
-  // from files inside src/ and leave the rest as-is (they land under src/ in
-  // its internal index, which is why non-src files are compared by basename).
+  // (#956: one source for pairing conventions). The gate scan runs from the
+  // repo ROOT while computePairing prefixes every path with 'src/': normalise
+  // src/ paths to src-relative, run the same pairing, then map back. Root-level
+  // sources pass through unchanged and are compared with their own candidates.
   const rel = (f: string): string => (f.startsWith('src/') ? f.slice(4) : f);
   const { unpairedSources, outOfScopeSources, pairedCount } = computePairing(sourceFiles.map(rel), allFiles.map(rel));
   const needed = sourceFiles.filter((f) => !isExempt(path.basename(f)) && !isPairingOutOfScope(f)).length;
-  const back = (f: string): string => (sourceFiles.includes(f) ? f : (sourceFiles.includes(`src/${f}`) ? `src/${f}` : f));
+  const toRepo = (f: string): string => (sourceFiles.includes(f) ? f : sourceFiles.includes(`src/${f}`) ? `src/${f}` : f);
   return {
     paired: pairedCount,
     needed,
     rate: needed > 0 ? pairedCount / needed : 0,
-    unpaired: unpairedSources.map(back),
-    out_of_scope: outOfScopeSources.map(back),
+    unpaired: unpairedSources.map(toRepo),
+    out_of_scope: outOfScopeSources.map(toRepo),
   };
 }
 
