@@ -121,8 +121,10 @@
   opt-out 单一实现、手动 XP_GATE_PREPUSH_GATE 不绕过启动、本地 CLI/库不信任、
   audit skip-only 阈值、meta-gate paths、spec/README 同步。
 - 仍未关闭（需后续处理）：
-  - TC-01（run 8）：默认 pre-push 走 scenario 后 `exit 0`，EXIT trap 仍按 legacy
-    `GATE_*` 变量写 pre-push 报告（全 SKIP）；需从 scenario 结果写报告。
+  - ~~TC-01（run 8）~~ **已修 2026-12-26**（提交 0b497230 + 06249dd5）：`runScenario('pre-push')`
+    按场景 gate 裁决写 `.xp-gate/reports/pre-push/<ts>.json`（legacy id 经
+    `rowNumberForGateId`），pre-push 钩子 scenario 分支置 `_PRE_PUSH_REPORT_DONE=1`
+    使 legacy EXIT trap 不再写全 SKIP 报告；AC-CHECKSCENARIO-REPORT-01 已注册。
   - SC-01（run 8）：`check --all` 不再要求 `--allow-exec`（设计 §4.4 用户确认），
     安全席要求恢复显式执行同意/新 opt-in；与用户确认决定冲突，需澄清。
   - AR-01（run 7）：多数 hook-contract BATS 仍 `XP_GATE_SCENARIO_HOOK=0`，默认路径
