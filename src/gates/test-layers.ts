@@ -950,7 +950,9 @@ function declaredLayerKeys(strategy: Record<string, unknown> | null): string[] {
 /** coverage.include values from the parsed strategy object. */
 function coverageIncludeOf(strategy: Record<string, unknown> | null): string[] {
   const coverage = strategy?.coverage as Record<string, unknown> | undefined;
-  return Array.isArray(coverage?.include) ? coverage.include as string[] : [];
+  return Array.isArray(coverage?.include)
+    ? (coverage.include as unknown[]).filter((x): x is string => typeof x === 'string')
+    : [];
 }
 
 /** Declared layer paths, keyed by layer name. */
@@ -960,7 +962,7 @@ function declaredLayerPaths(strategy: Record<string, unknown> | null): Record<st
   if (!layers || typeof layers !== 'object') return out;
   for (const [name, cfg] of Object.entries(layers as Record<string, unknown>)) {
     const paths = cfg && typeof cfg === 'object' ? (cfg as { paths?: unknown }).paths : undefined;
-    out[name] = Array.isArray(paths) ? (paths as string[]) : [];
+    out[name] = Array.isArray(paths) ? (paths as unknown[]).filter((x): x is string => typeof x === 'string') : [];
   }
   return out;
 }
@@ -1030,15 +1032,20 @@ function e2eDeclaration(strategy: Record<string, unknown> | null): GateReport['e
 /** Pairing block for the gate report (P1: no blocking, unpaired listed). */
 function gatePairing(sourceFiles: string[], allFiles: string[]): GateReport['pairing'] {
   // Reuse computePairing so the gate report and the console report agree
-  // (#956: one source for pairing conventions).
-  const { unpairedSources, outOfScopeSources, pairedCount } = computePairing(sourceFiles, allFiles);
+  // (#956: one source for pairing conventions). computePairing prefixes every
+  // path with 'src/', so hand it src-relative paths: strip the leading 'src/'
+  // from files inside src/ and leave the rest as-is (they land under src/ in
+  // its internal index, which is why non-src files are compared by basename).
+  const rel = (f: string): string => (f.startsWith('src/') ? f.slice(4) : f);
+  const { unpairedSources, outOfScopeSources, pairedCount } = computePairing(sourceFiles.map(rel), allFiles.map(rel));
   const needed = sourceFiles.filter((f) => !isExempt(path.basename(f)) && !isPairingOutOfScope(f)).length;
+  const back = (f: string): string => (sourceFiles.includes(f) ? f : (sourceFiles.includes(`src/${f}`) ? `src/${f}` : f));
   return {
     paired: pairedCount,
     needed,
     rate: needed > 0 ? pairedCount / needed : 0,
-    unpaired: unpairedSources,
-    out_of_scope: outOfScopeSources,
+    unpaired: unpairedSources.map(back),
+    out_of_scope: outOfScopeSources.map(back),
   };
 }
 
