@@ -15,6 +15,11 @@ const TEXT_EXTENSIONS = new Set(['.js', '.cjs', '.mjs', '.json', '.md', '.yml', 
 const SKIPPED_DIRS = new Set([
   'node_modules', '.stryker-tmp', 'dist', '.git',
   '.sprint-state', '.xp-gate', '.delphi-work', '.worktrees', '.sprint-history',
+  // `.agent-tmp` is an ignored scratch tree, and `.agents` holds the DSH
+  // agent's worktrees — other checkouts of this repository, not references in
+  // this one. Both were measured producing phantom hits (18 paths, all under
+  // `.agents/worktrees/`) on 2026-12-26.
+  '.agent-tmp', '.agents',
 ]);
 
 // docs/plans/*, CHANGELOG and evidence artifacts record what happened; they are

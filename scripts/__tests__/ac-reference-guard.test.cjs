@@ -56,6 +56,7 @@ const SKIP_DIRS = new Set([
   '.sprint-history',
   '.sprint-state',
   '.agents',
+  '.agent-tmp',
   '.worktrees',
   'dist',
   'coverage',
@@ -104,6 +105,20 @@ function walkTests(dir, out) {
       // skills/reinstall-xp-gate/scripts/lib (caught by the skip-minimality
       // test below, #983 R4-MIN-04/FC-06).
       if (e.name === 'lib' && /^(src\/npm-package\/)?plugins\/[^/]+$/.test(path.relative(ROOT, path.dirname(p)).split(path.sep).join('/'))) continue;
+      // `plugins/claude-code/skills` and `plugins/opencode/skills` are
+      // gitignored build output (`.gitignore` lines 225-226), copied from
+      // `src/npm-package/plugins/...` — whose `__tests__` copies ARE tracked
+      // and frozen in the baseline. Scanning the gitignored copies reports
+      // the same AC ids a second time as "new debt"; `npm run build`
+      // recreates them on every build (measured 2026-12-26).
+      // `plugins/qoder/skills` is TRACKED (its `__tests__` is in the baseline)
+      // and `plugins/dsh/skills` is a gitignored copy that the baseline
+      // already knows about (its entries predate this rule) — neither is
+      // skipped, so no baseline file becomes ghost debt.
+      if (
+        e.name === '__tests__' &&
+        /^plugins\/(claude-code|opencode)\/skills\/[^/]+$/.test(path.relative(ROOT, path.dirname(p)).split(path.sep).join('/'))
+      ) continue;
       walkTests(p, out);
     } else if (EXTS.has(path.extname(e.name))) {
       // Generated declarations ride next to generated implementations.
@@ -163,7 +178,11 @@ function isSkippedPath(rel) {
   if (segments.some((s) => SKIP_DIRS.has(s))) return true;
   // Mirror of the walk's generated-lib rule: only a lib DIRECTLY under a
   // plugin package root counts as build output (see the walk comment).
-  return /^(src\/npm-package\/)?plugins\/[^/]+\/lib(\/|$)/.test(rel);
+  if (/^(src\/npm-package\/)?plugins\/[^/]+\/lib(\/|$)/.test(rel)) return true;
+  // Mirror of the walk's gitignored skills-test copy rule (see the walk
+  // comment). The tracked twin lives under `src/npm-package/plugins/...`, so
+  // this never hides a tracked file — the coverage test proves it.
+  return /^plugins\/(claude-code|opencode)\/skills\/[^/]+\/__tests__(\/|$)/.test(rel);
 }
 
 /** Every tracked file, straight from git — the independent oracle (#983 R4-FC-02). */

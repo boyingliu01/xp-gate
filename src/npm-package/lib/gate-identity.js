@@ -70,6 +70,27 @@ const HOOKS_OF_RECORD = new Set(['pre-commit', 'pre-push', 'cli']);
 const EMPTY_OVERRIDES = new Map();
 
 /**
+ * Whether a directory holds other checkouts of this repository.
+ *
+ * `.agents/` also holds tracked skills and other content, so it cannot be
+ * skipped wholesale — only its `worktrees` child is another checkout's tree.
+ * Detected by name rather than by git registration: an orphaned worktree
+ * directory (its branch deleted, its `.git` file removed) is still another
+ * checkout's files and must not be counted as a copy of this declaration.
+ *
+ * @param {string} dir absolute directory path to judge
+ * @returns {boolean} true when the path names an agents directory that has a
+ *   `worktrees` child (the DSH worktree root)
+ */
+function isAgentsWorktreeRoot(dir) {
+  try {
+    return fs.statSync(path.join(dir, 'worktrees')).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+/**
  * Find every copy of the registry, deterministically.
  *
  * The policy is stated over the SET of discovered copies, never over a pair
@@ -114,6 +135,15 @@ function discoverRegistryCopies(repoRoot) {
         // node_modules is deliberately NOT excluded: a packaged copy there is a
         // real mirror, and hiding it would suppress a real disagreement.
         if (entry.name === '.git' || entry.name === '.worktrees') continue;
+        // `.agents/worktrees` is the DSH agent's worktree root — the same kind
+        // of "other checkout of this repository" as `.worktrees`, just a
+        // different name. Without this the scan reports disagreement between
+        // this checkout and every other session's branch (measured 2026-12-26:
+        // 9 copies, 6 of them other sessions' worktrees, which fails
+        // issue-s0-gate-registry-coverage and gate-identity-cross-surface).
+        // Only the `worktrees` root is skipped: `.agents/` also holds skills
+        // and other tracked content that must stay discoverable.
+        if (entry.name === '.agents' && isAgentsWorktreeRoot(full)) continue;
         walk(full);
         continue;
       }
