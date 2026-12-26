@@ -5,6 +5,7 @@
   "coverageAnalysis": "perTest",
   "timeoutMS": 10000,
   "timeoutFactor": 2.0,
+  "dryRunTimeoutMinutes": 20,
   "reporters": ["clear-text", "json"],
   "jsonReporter": {
     "fileName": ".stryker-report.json"
