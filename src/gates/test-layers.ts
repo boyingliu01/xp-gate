@@ -184,12 +184,14 @@ const PAIRING_CONVENTIONS: readonly PairingConvention[] = [
     siblingPaths: (sourcePath, stem) => {
       const dir = path.dirname(sourcePath);
       const parent = path.dirname(dir);
-      return [
-        path.join(dir, `${stem}.test.ts`),
-        path.join(dir, `${stem}.spec.ts`),
-        path.join(dir, '__tests__', `${stem}.test.ts`),
-        path.join(parent, '__tests__', `${stem}.test.ts`),
-      ];
+      const ext = path.extname(sourcePath).toLowerCase();
+      const exts = ['.ts', '.tsx'].includes(ext) ? ['.ts'] : ['.js', '.mjs', '.cjs'];
+      return exts.flatMap((e) => [
+        path.join(dir, `${stem}.test${e}`),
+        path.join(dir, `${stem}.spec${e}`),
+        path.join(dir, '__tests__', `${stem}.test${e}`),
+        path.join(parent, '__tests__', `${stem}.test${e}`),
+      ]);
     },
   },
   {
