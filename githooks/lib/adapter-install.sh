@@ -5,10 +5,9 @@ _xp_adapter_helper_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _xp_adapter_canonical() {
   local candidate
   for candidate in \
+    "$_xp_adapter_helper_dir/adapter-destination.cjs" \
     "$_xp_adapter_helper_dir/../../src/npm-package/lib/adapter-destination.js" \
-    "$_xp_adapter_helper_dir/../../lib/adapter-destination.js" \
-    "$_xp_adapter_helper_dir/adapter-destination.js" \
-    "$_xp_adapter_helper_dir/../../../lib/adapter-destination.js"; do
+    "$_xp_adapter_helper_dir/../../lib/adapter-destination.js"; do
     if [ -f "$candidate" ]; then
       echo "$candidate"
       return 0

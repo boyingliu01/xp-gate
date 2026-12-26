@@ -174,6 +174,15 @@ function copyAdapterFile(src, dest, dryRun, noBackup, label) {
     return false;
   }
   if (dryRun) {
+    // A dry run must still report the same destination refusal a real run
+    // would hit -- otherwise --dry-run says "would update" for a path the
+    // installer then refuses (review TC-02). The destination's parent may not
+    // exist yet in a dry run (nothing is created), so only assert when it does.
+    if (fs.existsSync(dest)) {
+      try {
+        assertSafeDestination(dest, label);
+      } catch (err) { throw contextualError(`cannot update ${label}`, err); }
+    }
     console.log(`  would update: ${label}`);
     return true;
   }

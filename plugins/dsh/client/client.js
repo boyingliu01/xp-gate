@@ -188,13 +188,17 @@ window.__ModuleLoader__.load({
      */
     function draftFrom(value) {
       var delphi = (value && value.delphi) || {}
-      return {
+      var draft = {
         seats: seatsOf(delphi),
         baseUrl: delphi.baseUrl || '',
         apiKey: delphi.apiKey || '',
         thresholdPercent: typeof delphi.thresholdPercent === 'number' ? delphi.thresholdPercent : DEFAULT_THRESHOLD_PERCENT,
         maxRounds: typeof delphi.maxRounds === 'number' ? delphi.maxRounds : DEFAULT_MAX_ROUNDS,
       }
+      // Carry the Host's read-only snapshot so a save round-trips it instead of
+      // blanking the panel (review AR-04).
+      if (delphi.active !== undefined) draft.active = delphi.active
+      return draft
     }
 
     /** One draft seat: the stored strings, with the role defaulting to this seat's slot. */
@@ -275,9 +279,11 @@ window.__ModuleLoader__.load({
         thresholdPercent: Number(draft.thresholdPercent),
         maxRounds: Number(draft.maxRounds),
       }
-      // `active` is the Host's read-only snapshot and deliberately NOT written:
-      // a save replaces the whole block, so leaving it out is what makes the
-      // Host's next fill the only writer (and the page's render the only reader).
+      // Preserve the Host's read-only `active` snapshot across a save: the op
+      // replaces the WHOLE block, so omitting it would blank the panel until
+      // the Host fills it again (review AR-04). It is copied from the current
+      // snapshot, never computed here — the Host stays the only writer.
+      if (draft.active !== undefined) delphi.active = draft.active
       // DSH's SettingsPathOpView: path-addressed, one op per field. The whole
       // block is one op so the sections can never be saved half-way.
       return [{ op: 'set', path: ['delphi'], value: delphi }]

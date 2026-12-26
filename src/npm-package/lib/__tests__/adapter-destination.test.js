@@ -83,7 +83,7 @@ describe('adapter-destination copy parity', () => {
     const path = require('node:path');
     const root = path.resolve(__dirname, '..', '..', '..', '..');
     const a = fs.readFileSync(path.join(root, 'src', 'npm-package', 'lib', 'adapter-destination.js'));
-    const b = fs.readFileSync(path.join(root, 'githooks', 'lib', 'adapter-destination.js'));
+    const b = fs.readFileSync(path.join(root, 'githooks', 'lib', 'adapter-destination.cjs'));
     expect(b.equals(a)).toBe(true);
   });
 });
