@@ -17,6 +17,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { filesUnderPrefix } = require('../sandbox-aware-files.cjs');
 
 const PKG = path.join(__dirname, '..', '..', 'src', 'npm-package');
 
@@ -79,16 +80,17 @@ function importedPackages() {
   for (const dir of MODULE_DIRS) {
     const root = path.join(PKG, dir);
     if (!fs.existsSync(root)) continue;
+    // Paths come back REPO-relative even with `cwd: PKG`, because git resolves
+    // the enclosing repository. Prefixing keeps the read below honest; using the
+    // bare names silently read nothing, which is how the first version of this
+    // test reported "no imports" -- the exact vacuity AC-951-03 now forbids.
+    // Inside the Stryker mutation sandbox there is no `.git`, so git lists
+    // nothing; filesUnderPrefix falls back to walking `src/<dir>`.
+    const prefix = path.posix.join('src', dir);
     let files;
     try {
-      // Paths come back REPO-relative even with `cwd: PKG`, because git resolves
-      // the enclosing repository. Prefixing keeps the read below honest; using the
-      // bare names silently read nothing, which is how the first version of this
-      // test reported "no imports" -- the exact vacuity AC-951-03 now forbids.
-      const prefix = path.posix.join('src', dir);
-      files = execFileSync('git', ['ls-files', prefix], { cwd: path.join(PKG, '..', '..'), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-        .split('\n')
-        .filter(Boolean)
+      files = filesUnderPrefix(path.join(PKG, '..', '..'), prefix, () =>
+        execFileSync('git', ['ls-files', prefix], { cwd: path.join(PKG, '..', '..'), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }))
         .filter((f) => /\.(ts|tsx|js|mjs|cjs)$/.test(f))
         .filter((f) => !/\.test\.|\.spec\.|__tests__|__fixtures__/.test(f));
     } catch (err) {
