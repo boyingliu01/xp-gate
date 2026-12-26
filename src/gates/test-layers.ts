@@ -817,11 +817,216 @@ export function analyzeTestLayers(cwd?: string): TestLayerReport {
   };
 }
 
+
+
+// ── Gate Report (--gate, P1: measurement only) ──
+
+interface GateLayerCount {
+  test_files: number;
+  test_cases: number;
+  min_percent: number;
+  percent: number | null;
+  below_threshold: boolean;
+}
+
+interface GateReflectionFile {
+  path: string;
+  sha256: string;
+  in_baseline: boolean;
+}
+
+export interface GateReport {
+  schema_version: '1.0';
+  verdict: 'INFO';
+  exit_code: 0;
+  generated_at: string;
+  head_commit: string | null;
+  changed_files_basis: string;
+  changed_files: string[];
+  layers: { unit: GateLayerCount; integration: GateLayerCount; e2e: GateLayerCount };
+  pairing: { paired: number; needed: number; rate: number; unpaired: string[]; out_of_scope: string[] };
+  legacy: { reflection_only: GateReflectionFile[]; shared_helpers: GateReflectionFile[] };
+  scope: { declared_layers: string[]; coverage_include: string[]; mismatch: string[] };
+  waivers: string[];
+  e2e: { declared: boolean; not_applicable: boolean; command: string[] | null; executed: false };
+  checks: Array<{ id: string; status: 'INFO'; message: string }>;
+  messages: string[];
+}
+
+/** Test file conventions that mark a layer, by filename suffix or directory segment. */
+function gateLayerOf(filePath: string): 'unit' | 'integration' | 'e2e' {
+  const p = filePath.replace(/\\/g, '/');
+  if (/\.e2e\.(test|spec)\./.test(p) || /\/e2e\//.test(p)) return 'e2e';
+  if (/\.integration\.(test|spec)\./.test(p) || /\/integration\//.test(p)) return 'integration';
+  return 'unit';
+}
+
+/** Every file under `dir`, relative forward-slash paths. */
+function walkFiles(dir: string, base = dir): string[] {
+  const out: string[] = [];
+  for (const entry of readDirectoryEntries(dir)) {
+    if (isSkippedDirectory(entry)) continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkFiles(full, base));
+    else out.push(path.relative(base, full).replace(/\\/g, '/'));
+  }
+  return out;
+}
+
+function isTestLike(filePath: string): boolean {
+  return isTestFile(filePath) || /\.(php|ts|js)$/.test(filePath) && /test/i.test(path.basename(filePath));
+}
+
+/** Count `it(`/`test(` occurrences as a cheap case-count signal. */
+function countCases(content: string): number {
+  return (content.match(/\b(?:it|test)\s*\(/g) || []).length;
+}
+
+/** Read .xp-gate/test-strategy.yml, tolerating absence and malformed input. */
+function readTestStrategy(dir: string): Record<string, unknown> | null {
+  const file = path.join(dir, '.xp-gate', 'test-strategy.yml');
+  if (!fs.existsSync(file)) return null;
+  try {
+    const yaml = require('js-yaml') as { load(s: string): unknown };
+    const loaded = yaml.load(fs.readFileSync(file, 'utf8'));
+    return loaded && typeof loaded === 'object' ? loaded as Record<string, unknown> : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Files matching the reflection-only marker, per language adapter. */
+const REFLECTION_MARKERS = /ReflectionMethod|ReflectionProperty|invokeMethod|setAccessible|Reflect\.apply/;
+
+/**
+ * The P1 measurement report for `xp-gate test-layers --gate`.
+ *
+ * Measurement only: verdict is always INFO and exit code always 0. Blocking
+ * policy belongs to the consumer (quality-hub, DR-007), never this report.
+ */
+/** Layer counts for one layer key. */
+function gateLayerCounts(files: string[], dir: string, layer: 'unit' | 'integration' | 'e2e'): GateLayerCount {
+  const layerFiles = files.filter(f => gateLayerOf(f) === layer);
+  let cases = 0;
+  for (const f of layerFiles) {
+    try { cases += countCases(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { /* unreadable */ }
+  }
+  return { test_files: layerFiles.length, test_cases: cases, min_percent: 0, percent: null, below_threshold: false };
+}
+
+/** Declared layer keys from the parsed strategy object. */
+function declaredLayerKeys(strategy: Record<string, unknown> | null): string[] {
+  if (!strategy || !strategy.layers || typeof strategy.layers !== 'object') return [];
+  return Object.keys(strategy.layers as Record<string, unknown>);
+}
+
+/** coverage.include values from the parsed strategy object. */
+function coverageIncludeOf(strategy: Record<string, unknown> | null): string[] {
+  const coverage = strategy?.coverage as Record<string, unknown> | undefined;
+  return Array.isArray(coverage?.include) ? coverage.include as string[] : [];
+}
+
+/** Reflection-only test files, each with its content sha256. */
+function reflectionOnlyFiles(files: string[], dir: string): GateReflectionFile[] {
+  const out: GateReflectionFile[] = [];
+  for (const f of files) {
+    try {
+      const abs = path.join(dir, f);
+      const content = fs.readFileSync(abs, 'utf8');
+      if (REFLECTION_MARKERS.test(content)) {
+        const crypto = require('crypto') as typeof import('crypto');
+        out.push({ path: f, sha256: crypto.createHash('sha256').update(content).digest('hex'), in_baseline: false });
+      }
+    } catch { /* unreadable */ }
+  }
+  return out;
+}
+
+/** e2e declaration state read from the strategy object (never executed in P1). */
+function e2eDeclaration(strategy: Record<string, unknown> | null): GateReport['e2e'] {
+  const e2eCfg = (strategy?.e2e && typeof strategy.e2e === 'object' ? strategy.e2e : {}) as { command?: unknown; not_applicable?: boolean };
+  const command = Array.isArray(e2eCfg.command) ? e2eCfg.command as string[] : null;
+  return {
+    declared: Boolean(command || e2eCfg.not_applicable !== undefined),
+    not_applicable: Boolean(e2eCfg.not_applicable),
+    command,
+    executed: false,
+  };
+}
+
+/** Pairing block for the gate report (P1: no blocking, unpaired listed). */
+function gatePairing(sourceFiles: string[], testFiles: string[]): GateReport['pairing'] {
+  const testNames = new Set(testFiles.map(f => path.basename(f).replace(/\.(integration|e2e)?\.?(test|spec)?\.[^.]+$/, '')));
+  const unpaired = sourceFiles.filter(f => !testNames.has(path.basename(f).replace(/\.[^.]+$/, '')));
+  return {
+    paired: sourceFiles.length - unpaired.length,
+    needed: sourceFiles.length,
+    rate: sourceFiles.length > 0 ? (sourceFiles.length - unpaired.length) / sourceFiles.length : 0,
+    unpaired,
+    out_of_scope: [],
+  };
+}
+
+export type { GateLayerCount, GateReflectionFile };
+
+/** The P1 measurement report for `xp-gate test-layers --gate`. */
+export function analyzeTestLayersGateReport(cwd?: string): GateReport {
+  const dir = cwd || process.cwd();
+  const allFiles = walkFiles(dir);
+  const testFiles = allFiles.filter(isTestLike);
+  const sourceFiles = allFiles.filter(f => !isTestLike(f) && isScannableSource(f));
+  const strategy = readTestStrategy(dir);
+  const declaredLayers = declaredLayerKeys(strategy);
+  const reflectionOnly = reflectionOnlyFiles(testFiles, dir);
+
+  const layers = {
+    unit: gateLayerCounts(testFiles, dir, 'unit'),
+    integration: gateLayerCounts(testFiles, dir, 'integration'),
+    e2e: gateLayerCounts(testFiles, dir, 'e2e'),
+  };
+  const pairing = gatePairing(sourceFiles, testFiles);
+  const e2e = e2eDeclaration(strategy);
+
+  return {
+    schema_version: '1.0',
+    verdict: 'INFO',
+    exit_code: 0,
+    generated_at: new Date().toISOString(),
+    head_commit: null,
+    changed_files_basis: 'none',
+    changed_files: [],
+    layers,
+    pairing,
+    legacy: { reflection_only: reflectionOnly, shared_helpers: [] },
+    scope: { declared_layers: declaredLayers, coverage_include: coverageIncludeOf(strategy), mismatch: [] },
+    waivers: [],
+    e2e,
+    checks: [
+      { id: 'layers', status: 'INFO', message: `${testFiles.length} test files scanned` },
+      { id: 'pairing', status: 'INFO', message: `${pairing.unpaired.length} unpaired sources` },
+      { id: 'reflection', status: 'INFO', message: `${reflectionOnly.length} reflection-only files` },
+      { id: 'scope', status: 'INFO', message: declaredLayers.length ? `${declaredLayers.length} declared layers` : 'no test-strategy.yml' },
+      { id: 'e2e', status: 'INFO', message: 'e2e is never executed in P1 (measurement only)' },
+    ],
+    messages: [
+      `Gate report (P1 measurement): unit=${layers.unit.test_files} integration=${layers.integration.test_files} e2e=${layers.e2e.test_files}`,
+      'Measurement only: verdict INFO, exit 0. Blocking policy belongs to the consumer.',
+    ],
+  };
+}
+
 // ── CLI Entry Point ──
 
 if (process.argv.includes('--run')) {
   const cwdIdx = process.argv.indexOf('--cwd');
   const cwd = cwdIdx >= 0 ? process.argv[cwdIdx + 1] : process.cwd();
+  if (process.argv.includes('--gate')) {
+    const gateReport = analyzeTestLayersGateReport(cwd);
+    const outFile = path.join(cwd, '.xp-gate', 'test-layers-report.json');
+    try { fs.mkdirSync(path.dirname(outFile), { recursive: true }); fs.writeFileSync(outFile, JSON.stringify(gateReport, null, 2)); } catch { /* report still prints */ }
+    gateReport.messages.forEach(m => console.log(m));
+    process.exit(0);
+  }
   const report = analyzeTestLayers(cwd);
   report.messages.forEach(m => console.log(m));
   process.exit(0);
