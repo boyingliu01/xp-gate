@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.41.155.0] - 2026-12-26
+
+- 固定 Delphi 评审三席为国产 flash 模型（TokenSaver 网关）：`architecture=deepseek-v4.1-flash` / `technical=hy4-flash` / `security=qwen3.8-flash`，三家厂商互异；同步更新 `.delphi-config.json.example` 与 `INSTALL.md` 及全部已跟踪镜像。
+
 ## [0.41.154.0] - 2026-12-24
 
 - 修复 PR #1184 合并后真实三席 Delphi code-walkthrough 发现的问题：旧 `feasibility` 角色兼容映射与迁移 warning、重复角色校验、`writeEvidence` 仅允许 `code-walkthrough`、非阻塞 REQUEST_CHANGES 展示一致、仓库工具不可用时显式提示、恢复代码走查的实现细节非阻断边界。
