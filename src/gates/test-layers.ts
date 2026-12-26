@@ -137,8 +137,8 @@ type TestLayer = 'unit' | 'integration' | 'e2e' | 'unknown';
  * directory segment, because both conventions are in use.
  */
 const LAYER_MARKERS: Array<{ layer: TestLayer; suffix: RegExp; segment: RegExp }> = [
-  { layer: 'e2e', suffix: /\.e2e\.test\./, segment: /\/e2e\// },
-  { layer: 'integration', suffix: /\.integration\.test\./, segment: /\/integration\// },
+  { layer: 'e2e', suffix: /\.e2e\.(test|spec)\./, segment: /(?:^|\/)e2e\// },
+  { layer: 'integration', suffix: /\.integration\.(test|spec)\./, segment: /(?:^|\/)integration\// },
 ];
 
 function classifyTestLayer(filePath: string): TestLayer {
@@ -864,10 +864,10 @@ export interface GateReport {
 
 /** Test file conventions that mark a layer, by filename suffix or directory segment. */
 function gateLayerOf(filePath: string): 'unit' | 'integration' | 'e2e' {
-  const p = filePath.replace(/\\/g, '/');
-  if (/\.e2e\.(test|spec)\./.test(p) || /(?:^|\/)e2e\/.+\.test\./.test(p)) return 'e2e';
-  if (/\.integration\.(test|spec)\./.test(p) || /(?:^|\/)integration\/.+\.test\./.test(p)) return 'integration';
-  return 'unit';
+  // Single rule table: delegate to classifyTestLayer (console path) so both
+  // reports classify a file into the same layer.
+  const layer = classifyTestLayer(filePath);
+  return layer === 'unknown' ? 'unit' : layer;
 }
 
 /** Every file under `dir`, relative forward-slash paths. */
@@ -998,6 +998,14 @@ function reflectionOnlyFiles(files: string[], dir: string): GateReflectionFile[]
   return out;
 }
 
+/** Drop a previous run's report so a failed write never leaves stale evidence. */
+function removeStaleReport(cwd: string): void {
+  try {
+    const f = path.join(cwd, '.xp-gate', 'test-layers-report.json');
+    if (fs.existsSync(f) && fs.lstatSync(f).isFile()) fs.unlinkSync(f);
+  } catch { /* nothing to remove */ }
+}
+
 /** Resolve the .xp-gate output dir, refusing a symlinked dir or report file. */
 function resolveSafeOutDir(cwd: string): string | null {
   const outDir = path.join(cwd, '.xp-gate');
@@ -1108,9 +1116,14 @@ if (process.argv.includes('--run')) {
       // Refuse to write through a symlinked .xp-gate directory or report file: a
       // crafted clone could point either outside the repository.
       const outDir = resolveSafeOutDir(cwd);
-      if (outDir) fs.writeFileSync(path.join(outDir, 'test-layers-report.json'), JSON.stringify(gateReport, null, 2));
-      else console.error('test-layers --gate: report NOT written (unsafe or missing .xp-gate directory)');
+      if (outDir) {
+        fs.writeFileSync(path.join(outDir, 'test-layers-report.json'), JSON.stringify(gateReport, null, 2));
+      } else {
+        removeStaleReport(cwd);
+        console.error('test-layers --gate: report NOT written (unsafe or missing .xp-gate directory)');
+      }
     } catch (err) {
+      removeStaleReport(cwd);
       console.error(`test-layers --gate: report NOT written (${String(err)})`);
     }
     gateReport.messages.forEach(m => console.log(m));
