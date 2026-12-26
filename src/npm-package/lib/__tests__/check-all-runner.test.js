@@ -165,3 +165,37 @@ describe('REQ-CHECK-SCENARIO pre-push change set handoff', () => {
     expect(afterRun).toBe('stale-ambient');
   });
 });
+
+describe('REQ-CHECK-SCENARIO pre-push report (TC-01)', () => {
+  it('AC-CHECKSCENARIO-REPORT-01: the scenario path writes a pre-push report from its gate verdicts', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-scn-report-'));
+    const scenarioModule = require('../check-scenario.js');
+    const spy = vi.spyOn(scenarioModule, 'runCheckScenario').mockImplementation(async () => ({
+      results: {}, invocations: {}, policy: { gates: {}, failures: [] }, exitCode: 0, gating: true,
+      gates: {
+        'G-BUILD': { status: 'PASS', blocking: true, failures: [] },
+        'G-WALKTHROUGH': { status: 'SKIP', blocking: false, failures: [{ code: 'not_configured', detail: 'no evidence' }] },
+      },
+      failures: [],
+    }));
+    try {
+      await checkModule.runScenario('pre-push', tmp);
+      const dir = path.join(tmp, '.xp-gate', 'reports', 'pre-push');
+      const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
+      expect(files.length).toBe(1);
+      const report = JSON.parse(fs.readFileSync(path.join(dir, files[0]), 'utf8'));
+      expect(report.trigger).toBe('pre-push');
+      expect(report.overall.verdict).toBe('PASS');
+      const byId = Object.fromEntries(report.gates.map((g) => [g.id, g]));
+      // G-BUILD -> legacy id 9, G-WALKTHROUGH -> MW (rowNumberForGateId mapping).
+      expect(byId['9']).toBeDefined();
+      expect(byId['9'].status).toBe('PASS');
+      expect(byId['MW']).toBeDefined();
+      expect(byId['MW'].status).toBe('SKIP');
+      expect(byId['MW'].details.skip_reason).toBe('no evidence');
+    } finally {
+      spy.mockRestore();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});

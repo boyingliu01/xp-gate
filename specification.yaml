@@ -10800,6 +10800,13 @@ specification:
             基线通过、高于基线 exitCode=1；基线文件缺失或 changedFiles 缺失在
             执行前抛 GatePolicyError 且 runner 调用次数为 0。
           test_type: unit
+        - id: AC-CHECKSCENARIO-REPORT-01
+          criteria: >
+            默认 pre-push 走 orchestrator 场景路径时，钩子的 legacy EXIT trap 不再
+            写全 SKIP 的 pre-push 报告；场景运行由 check --scenario pre-push 按实际
+            gate 裁决写出 .xp-gate/reports/pre-push/<YYYY-MM-DD-HHMMSS>.json，
+            gate 行带 legacy id/name/status 与 SKIP 原因。
+          test_type: unit
         - id: AC-CHECKONLYGATE-01
           criteria: >
             XP_GATE_ONLY_GATE 为空时场景计划保持不变；给定 gate id 时只保留该

@@ -495,7 +495,80 @@ async function runScenario(scenario, target, options = {}) {
   // is explicit and never mistaken for a pass.
   reportNotInScenarioGates(scenario, result, gateRunner, selection);
   reportScenarioGateVerdicts(scenario, result, gateRunner);
+  if (scenario === 'pre-push') writeScenarioPrePushReport(result, pathArg);
   return result.exitCode;
+}
+
+/**
+ * Write the pre-push report from the scenario results (TC-01).
+ *
+ * The default pre-push path runs the scenario orchestrator and exits 0; the
+ * legacy EXIT trap still writes `.xp-gate/reports/pre-push/<ts>.json` from the
+ * `GATE_*` variables the scenario path never populates, so a passing push was
+ * journaled as all-SKIP. Write the same report shape from the scenario's own
+ * gate verdicts instead, so the journal matches what actually ran.
+ *
+ * @param {object} result the runCheckScenario result
+ * @param {string} pathArg repository root
+ */
+function writeScenarioPrePushReport(result, pathArg) {
+  const gatesObj = result && result.gates ? result.gates : {};
+  const entries = Object.entries(gatesObj);
+  if (entries.length === 0) return;
+  const gateRunner = require('./gate-runner.js');
+  const rows = [];
+  for (const [gateName, gateResult] of entries) {
+    const id = rowNumberForGateId(gateName) || gateName;
+    let name = gateName;
+    try {
+      const info = gateRunner.getGateInfo(id) || gateRunner.getGateInfo(gateName);
+      if (info && info.name) name = info.name;
+    } catch { /* name is advisory */ }
+    const status = gateResult && gateResult.status ? gateResult.status : 'ERROR';
+    const failure = gateResult && Array.isArray(gateResult.failures) && gateResult.failures.length > 0
+      ? gateResult.failures[0] : null;
+    const detail = (failure && (failure.detail || failure.code))
+      || scenarioGateDetails.get(String(id)) || scenarioGateDetails.get(String(gateName))
+      || (typeof gateRunner.getGateSkipDetail === 'function' ? gateRunner.getGateSkipDetail(id) : '')
+      || '';
+    const details = {};
+    if (status === 'SKIP' || status === 'NOT_CHECKED') details.skip_reason = detail || 'reason_not_recorded';
+    else if (detail) details.detail = detail;
+    rows.push({ id: String(id), name, status, details });
+  }
+  let branch = '';
+  let commit = '';
+  try {
+    const { execFileSync } = require('node:child_process');
+    branch = execFileSync('git', ['branch', '--show-current'], { cwd: pathArg, encoding: 'utf8' }).trim();
+    commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: pathArg, encoding: 'utf8' }).trim();
+  } catch { /* report is advisory */ }
+  const now = new Date();
+  const iso = now.toISOString().replace(/\.\d+Z$/, 'Z');
+  const reportDir = path.join(pathArg, '.xp-gate', 'reports', 'pre-push');
+  // Same name shape as the legacy trap (`%Y-%m-%d-%H%M%S.json`) so readers
+  // that sort the directory by name order both writers' journals together.
+  const datePart = iso.slice(0, 10);
+  const timePart = iso.slice(11, 19).replace(/:/g, '');
+  const reportFile = path.join(reportDir, `${datePart}-${timePart}.json`);
+  const failed = rows.filter((r) => r.status === 'FAIL' || r.status === 'ERROR').length;
+  const report = {
+    timestamp: iso,
+    trigger: 'pre-push',
+    branch,
+    commit,
+    scenario: 'pre-push',
+    duration_ms: null,
+    changed_files: [],
+    overall: { score: null, score_scope: null, gates_passed: null, gates_total: rows.length, verdict: result.exitCode === 0 ? 'PASS' : 'BLOCKED' },
+    gates: rows,
+    warnings: [],
+    errors: failed > 0 ? [`${failed} gate(s) did not pass`] : [],
+  };
+  try {
+    fs.mkdirSync(reportDir, { recursive: true });
+    fs.writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`);
+  } catch { /* advisory journal: a write failure must not change the verdict */ }
 }
 
 /**
