@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.41.155.0] - 2026-12-26
+
+- 新增 `xp-gate test-layers --gate` P1 测量报告（xp-gate#1182，DR-007：只测量、不阻断）：
+  - `analyzeTestLayersGateReport` 输出 `.xp-gate/test-layers-report.json`（schema_version 1.0、verdict INFO、exit 0）：
+    层计数（unit/integration/e2e）、反射-only 文件（路径 + 内容 sha256）、scope 声明解析、e2e 声明状态、checks。
+  - CLI `--gate` 分支：不阻断、不执行任何 e2e 命令，报告含 `e2e.executed:false`。
+  - 修复 ESM 运行时 `require('crypto')` / `require('js-yaml')` 被 catch 吞掉导致 reflection/策略解析恒空的问题（改为顶层 import）。
+  - 把 `.php` 加入扫描扩展名与配对约定（PHP 项目此前完全不扫描）。
+  - 新增 `scripts/exp-test-layers-gate.sh` 实验脚本（4 fixture、11 断言）与 6 条 gate 报告测试。
+
 ## [0.41.154.0] - 2026-12-24
 
 - 修复 PR #1184 合并后真实三席 Delphi code-walkthrough 发现的问题：旧 `feasibility` 角色兼容映射与迁移 warning、重复角色校验、`writeEvidence` 仅允许 `code-walkthrough`、非阻塞 REQUEST_CHANGES 展示一致、仓库工具不可用时显式提示、恢复代码走查的实现细节非阻断边界。
