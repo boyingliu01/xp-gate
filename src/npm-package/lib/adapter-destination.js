@@ -228,31 +228,25 @@ def cmd_batch(src_dir, dest_dir, mode):
     src_root = open_root(src_dir, False)
     dest_root = open_root(dest_dir, True)
     try:
+        # Every child is opened THROUGH the pinned roots (open_dir on the fd),
+        # never re-walked from '/': a directory renamed/swapped between the
+        # validation and the copy cannot redirect the install (review TC-02).
         common = lstat_rel(src_root, 'adapter-common.sh')
-        rels = []
         if common is not None:
             assert_regular_source(common, 'adapter-common.sh')
-            rels.append('adapter-common.sh')
-        adapters_dir = open_dir(src_root, 'adapters', False)
+            install_one(src_root, 'adapter-common.sh', dest_root, 'adapter-common.sh', True)
+        src_adapters = open_dir(src_root, 'adapters', False)
+        dest_adapters = open_dir(dest_root, 'adapters', True)
         try:
-            names = os.listdir('/proc/self/fd/' + str(adapters_dir))
+            names = os.listdir('/proc/self/fd/' + str(src_adapters))
+            for name in names:
+                if not name.endswith(('.sh', '.php')):
+                    continue
+                assert_regular_source(lstat_rel(src_adapters, name), 'adapters/' + name)
+                install_one(src_adapters, name, dest_adapters, name, mode == 'overwrite')
         finally:
-            os.close(adapters_dir)
-        for name in names:
-            if not name.endswith(('.sh', '.php')):
-                continue
-            st = lstat_rel(src_root, 'adapters/' + name)
-            assert_regular_source(st, 'adapters/' + name)
-            rels.append('adapters/' + name)
-        for rel in rels:
-            src_parent, src_name = parent_and_name(os.path.join(src_dir, rel), False)
-            dest_parent, dest_name = parent_and_name(os.path.join(dest_dir, rel), True)
-            try:
-                install_one(src_parent, src_name, dest_parent, dest_name,
-                            mode == 'overwrite' or rel == 'adapter-common.sh')
-            finally:
-                os.close(src_parent)
-                os.close(dest_parent)
+            os.close(src_adapters)
+            os.close(dest_adapters)
     finally:
         os.close(src_root)
         os.close(dest_root)
