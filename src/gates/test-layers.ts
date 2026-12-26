@@ -110,6 +110,8 @@ const TEST_FILE_PATTERNS: RegExp[] = [
   /\.bats$|[-_]verify\.sh$/,
   // Ruby: foo_spec.rb and spec/ directories (covered by the segment rule above).
   /_spec\.rb$/,
+  // PHP (LimeSurvey / Symfony): foo_test.php, test_foo.php and *Test.php.
+  /(?:^|\/)test_[^/]*\.php$|_test\.php$|Test\.php$/,
 ];
 
 /**
@@ -863,8 +865,8 @@ export interface GateReport {
 /** Test file conventions that mark a layer, by filename suffix or directory segment. */
 function gateLayerOf(filePath: string): 'unit' | 'integration' | 'e2e' {
   const p = filePath.replace(/\\/g, '/');
-  if (/\.e2e\.(test|spec)\./.test(p) || /(?:^|\/)e2e\//.test(p)) return 'e2e';
-  if (/\.integration\.(test|spec)\./.test(p) || /(?:^|\/)integration\//.test(p)) return 'integration';
+  if (/\.e2e\.(test|spec)\./.test(p) || /(?:^|\/)e2e\/.+\.test\./.test(p)) return 'e2e';
+  if (/\.integration\.(test|spec)\./.test(p) || /(?:^|\/)integration\/.+\.test\./.test(p)) return 'integration';
   return 'unit';
 }
 

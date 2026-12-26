@@ -51,6 +51,16 @@ describe('test-layers --gate report (P1: measurement only)', () => {
     expect(r.layers.e2e.test_files).toBe(1);
   });
 
+  it('recognises PHP test files (foo_test.php / test_foo.php) as tests, not sources', () => {
+    const repo = makeRepo({
+      'src/foo.php': '<?php class Foo { public function hi() {} }\n',
+      'src/foo_test.php': '<?php $r = new ReflectionMethod("Foo", "hi"); $r->invokeMethod($a);\n',
+    });
+    const r = analyzeTestLayersGateReport(repo);
+    expect(r.layers.unit.test_files).toBe(1);
+    expect(r.pairing.unpaired).toEqual([]);
+  });
+
   it('reports scope mismatch when declared layers are not covered by coverage.include', () => {
     const repo = makeRepo({
       'src/foo.ts': 'export const foo = 1;\n',
