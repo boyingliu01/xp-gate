@@ -378,3 +378,40 @@ describe("delphi.active session cwd preference", () => {
     expect(() => apply(ctx, config)).not.toThrow()
   })
 })
+
+/**
+ * #978: the snapshot must survive a REAL schemastery volatile wrapper — the
+ * config block is a frozen `{ get, [write] }` reference, so `Object.assign`
+ * fails and only the write symbol lands (review AR-02).
+ */
+describe("delphi.active snapshot through the volatile wrapper", () => {
+  it("writes through the schemastery volatile symbol", async () => {
+    const z = (await import("@deepseek-ai/schemastery")).default
+    const Schema = z.object({
+      delphi: z
+        .object({
+          seats: z.array(z.object({ role: z.string().default(""), model: z.string().default("") })).default([]),
+          active: z
+            .object({
+              source: z.string().default(""),
+              seats: z.array(z.object({ role: z.string().default(""), model: z.string().default("") })).default([]),
+            })
+            .default({ source: "", seats: [] }),
+        })
+        .volatile(),
+    })
+    const resolved = Schema["~standard"].validate({
+      delphi: { seats: [{ role: "architecture", model: "a" }, { role: "technical", model: "b" }, { role: "security", model: "c" }] },
+    }).value as { delphi: unknown }
+    const { ctx } = makeCtx("ok")
+    // DSH hands the plugin the resolved config: a stable copy whose `delphi`
+    // field is the volatile reference. `seats` is read from the reference's
+    // unwrapped value by the caller, so mirror that shape here.
+    const config = { delphi: resolved.delphi }
+    apply(ctx, config)
+    const ref = resolved.delphi as { get: () => { active: { source: string; seats: unknown[] } } }
+    expect(typeof ref.get).toBe("function")
+    expect(ref.get().active.source).not.toBe("")
+    expect(Array.isArray(ref.get().active.seats)).toBe(true)
+  })
+})

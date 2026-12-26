@@ -71,3 +71,19 @@ describe('adapter-destination canonical installer', () => {
     }
   });
 });
+
+// The installer is shipped twice on purpose: `src/npm-package/lib/` is what the
+// npm package's JS API loads, `githooks/lib/` is what the installed hooks tree
+// ships (listed in the deploy manifest). A drift between them would mean a
+// repo install and a packaged install run different security policy, so pin
+// byte equality here (code-walkthrough AR-03).
+describe('adapter-destination copy parity', () => {
+  it('githooks/lib copy is byte-identical to the src/npm-package/lib copy', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const root = path.resolve(__dirname, '..', '..', '..', '..');
+    const a = fs.readFileSync(path.join(root, 'src', 'npm-package', 'lib', 'adapter-destination.js'));
+    const b = fs.readFileSync(path.join(root, 'githooks', 'lib', 'adapter-destination.js'));
+    expect(b.equals(a)).toBe(true);
+  });
+});

@@ -83,8 +83,11 @@ def assert_regular_source(st, label):
         raise AdapterError('refusing symlink adapter source ' + label)
     if not stat.S_ISREG(st.st_mode):
         raise AdapterError('refusing non-regular adapter source ' + label)
-    if st.st_nlink > 1:
-        raise AdapterError('refusing multiply linked adapter source ' + label)
+    # A hard-linked SOURCE is not a safety problem: it is only read, and the
+    # reader copies through an open fd. Package managers that hard-link from a
+    # content store (pnpm) deliver every source with st_nlink > 1, so refusing
+    # them broke installation on those trees (review F1/TC-01). Destination
+    # hard links stay refused in assert_dest().
 
 def assert_dest(st, label):
     if st is None:
@@ -286,7 +289,7 @@ sys.exit(main(sys.argv[1:]))
 `;
 
 function run(...args) {
-  const result = spawnSync('python3', ['-c', PYTHON_INSTALLER, ...args], { encoding: 'utf8' });
+  const result = spawnSync('python3', ['-I', '-c', PYTHON_INSTALLER, ...args], { encoding: 'utf8' });
   if (result.error) throw result.error;
   if (result.status !== 0) {
     throw new Error((result.stderr || result.stdout || `adapter installer exited ${result.status}`).trim());
@@ -297,7 +300,7 @@ function run(...args) {
 function preflight() {
   try {
     if (!fs.existsSync('/proc/self/fd')) return { dirFd: false, supported: false };
-    const result = spawnSync('python3', ['-c', PYTHON_INSTALLER, 'preflight'], { encoding: 'utf8' });
+    const result = spawnSync('python3', ['-I', '-c', PYTHON_INSTALLER, 'preflight'], { encoding: 'utf8' });
     return { dirFd: result.status === 0, supported: result.status === 0 };
   } catch {
     return { dirFd: false, supported: false };

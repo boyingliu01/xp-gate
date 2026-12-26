@@ -55,7 +55,6 @@ const SKIP_DIRS = new Set([
   '.xp-gate',
   '.sprint-history',
   '.sprint-state',
-  '.agents',
   '.agent-tmp',
   '.worktrees',
   'dist',
@@ -98,6 +97,9 @@ function walkTests(dir, out) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) {
       if (SKIP_DIRS.has(e.name)) continue;
+      // `.agents/worktrees` holds the DSH agent's other checkouts. `.agents/`
+      // itself stays walkable (it can hold tracked skills/content).
+      if (e.name === 'worktrees' && path.basename(dir) === '.agents') continue;
       // Generated tsc output ONLY: <plugins>/<name>/lib and its published copy
       // src/npm-package/plugins/<name>/lib — the DIRECT child of a plugin
       // package. An earlier rule skipped any `lib` anywhere under a path merely
@@ -176,6 +178,7 @@ function readCorpusFile(file) {
 function isSkippedPath(rel) {
   const segments = rel.split('/');
   if (segments.some((s) => SKIP_DIRS.has(s))) return true;
+  if (/(^|\/)\.agents\/worktrees(\/|$)/.test(rel)) return true;
   // Mirror of the walk's generated-lib rule: only a lib DIRECTLY under a
   // plugin package root counts as build output (see the walk comment).
   if (/^(src\/npm-package\/)?plugins\/[^/]+\/lib(\/|$)/.test(rel)) return true;

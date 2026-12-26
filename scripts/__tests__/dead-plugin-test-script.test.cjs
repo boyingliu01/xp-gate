@@ -19,7 +19,7 @@ const SKIPPED_DIRS = new Set([
   // agent's worktrees — other checkouts of this repository, not references in
   // this one. Both were measured producing phantom hits (18 paths, all under
   // `.agents/worktrees/`) on 2026-12-26.
-  '.agent-tmp', '.agents',
+  '.agent-tmp',
 ]);
 
 // docs/plans/*, CHANGELOG and evidence artifacts record what happened; they are
@@ -45,6 +45,10 @@ function* walk(dir) {
   for (const entry of entries) {
     if (entry.isDirectory()) {
       if (SKIPPED_DIRS.has(entry.name)) continue;
+      // `.agents/worktrees` is the DSH agent's worktree root (other checkouts of
+      // this repo, not references in this one). `.agents/` itself is still
+      // walked: it can hold tracked skills/content.
+      if (entry.name === 'worktrees' && path.basename(dir) === '.agents') continue;
       yield* walk(path.join(dir, entry.name));
       continue;
     }
