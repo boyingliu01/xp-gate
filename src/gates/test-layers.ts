@@ -986,15 +986,31 @@ function scopeMismatchOf(strategy: Record<string, unknown> | null): string[] {
 function reflectionOnlyFiles(files: string[], dir: string): GateReflectionFile[] {
   const out: GateReflectionFile[] = [];
   for (const f of files) {
-    try {
-      const abs = path.join(dir, f);
-      const content = fs.readFileSync(abs, 'utf8');
-      if (REFLECTION_MARKERS.test(content)) {
-        out.push({ path: f, sha256: crypto.createHash('sha256').update(content).digest('hex'), in_baseline: false });
-      }
-    } catch { /* unreadable */ }
+    const content = readBounded(path.join(dir, f));
+    if (content !== null && REFLECTION_MARKERS.test(content)) {
+      out.push({ path: f, sha256: crypto.createHash('sha256').update(content).digest('hex'), in_baseline: false });
+    }
   }
   return out;
+}
+
+/** Resolve the .xp-gate output dir, refusing a symlinked dir or report file. */
+function resolveSafeOutDir(cwd: string): string | null {
+  const outDir = path.join(cwd, '.xp-gate');
+  try {
+    if (fs.lstatSync(outDir).isSymbolicLink()) return null;
+    if (fs.existsSync(outDir) && !fs.lstatSync(outDir).isDirectory()) return null;
+    fs.mkdirSync(outDir, { recursive: true });
+    const outFile = path.join(outDir, 'test-layers-report.json');
+    if (fs.existsSync(outFile) && fs.lstatSync(outFile).isSymbolicLink()) fs.unlinkSync(outFile);
+    return outDir;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') {
+      try { fs.mkdirSync(outDir, { recursive: true }); return outDir; } catch { return null; }
+    }
+    return null;
+  }
 }
 
 /** e2e declaration state read from the strategy object (never executed in P1). */
@@ -1079,14 +1095,11 @@ if (process.argv.includes('--run')) {
   const cwd = cwdIdx >= 0 ? process.argv[cwdIdx + 1] : process.cwd();
   if (process.argv.includes('--gate')) {
     const gateReport = analyzeTestLayersGateReport(cwd);
-    const outDir = path.join(cwd, '.xp-gate');
-    const outFile = path.join(outDir, 'test-layers-report.json');
     try {
-      fs.mkdirSync(outDir, { recursive: true });
-      // Never follow a symlinked report file (a crafted clone could point it
-      // outside the repository): remove it first, then write a real file.
-      if (fs.existsSync(outFile) && fs.lstatSync(outFile).isSymbolicLink()) fs.unlinkSync(outFile);
-      fs.writeFileSync(outFile, JSON.stringify(gateReport, null, 2));
+      // Refuse to write through a symlinked .xp-gate directory or report file: a
+      // crafted clone could point either outside the repository.
+      const outDir = resolveSafeOutDir(cwd);
+      if (outDir) fs.writeFileSync(path.join(outDir, 'test-layers-report.json'), JSON.stringify(gateReport, null, 2));
     } catch { /* report still prints */ }
     gateReport.messages.forEach(m => console.log(m));
     process.exit(0);
