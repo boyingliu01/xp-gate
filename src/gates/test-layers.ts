@@ -808,7 +808,7 @@ export function analyzeTestLayers(cwd?: string): TestLayerReport {
       pairedSources: counts.pairedCount,
       unpairedSources: counts.unpairedSources,
       outOfScopeSources: counts.outOfScopeSources,
-      pairRate: totalNeedingTests > 0 ? Math.round((counts.pairedCount / totalNeedingTests) * 100) : 100,
+      pairRate: totalNeedingTests > 0 ? Math.round((counts.pairedCount / totalNeedingTests) * 100) : 0,
     },
     shellSuites: {
       total: shellOutsideSrc.length,
@@ -888,6 +888,20 @@ function isTestLike(filePath: string): boolean {
   return isTestFile(filePath) || /(?:(?:^|\/)test_[^/]+\.php$|_test\.php$)/.test(filePath.replace(/\\/g, '/'));
 }
 
+/** Max bytes read from any single candidate file (avoid FIFO/huge-file stalls). */
+const GATE_READ_LIMIT = 2 * 1024 * 1024;
+
+/** Read a candidate file safely: regular file, not a symlink, bounded size. */
+function readBounded(filePath: string): string | null {
+  try {
+    const st = fs.lstatSync(filePath);
+    if (!st.isFile() || st.size > GATE_READ_LIMIT) return null;
+    return fs.readFileSync(filePath, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
 /** Count `it(`/`test(` occurrences as a cheap case-count signal. */
 function countCases(content: string): number {
   return (content.match(/\b(?:it|test)\s*\(/g) || []).length;
@@ -919,7 +933,8 @@ function gateLayerCounts(files: string[], dir: string, layer: 'unit' | 'integrat
   const layerFiles = files.filter(f => gateLayerOf(f) === layer);
   let cases = 0;
   for (const f of layerFiles) {
-    try { cases += countCases(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { /* unreadable */ }
+    const content = readBounded(path.join(dir, f));
+    if (content !== null) cases += countCases(content);
   }
   return { test_files: layerFiles.length, test_cases: cases, min_percent: 0, percent: null, below_threshold: false };
 }
