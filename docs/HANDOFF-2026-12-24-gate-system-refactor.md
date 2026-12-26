@@ -133,8 +133,11 @@
     更新。安全席关于「不可信仓库不要裸跑 check --all」的提醒保留为文档性说明。
   - AR-01（run 7）：多数 hook-contract BATS 仍 `XP_GATE_SCENARIO_HOOK=0`，默认路径
     行为等价缺架构级覆盖（= 剩余 S6 legacy BATS 迁移）。
-  - AR-03（run 7）：shell 里 alias/selection 逻辑在 generated registry consumers、
-    pre-commit、gate-entry-runner.sh、pre-push 各有一份（single manifest 被削弱）。
+  - ~~AR-03（run 7）~~ **已修 2026-12-26**（提交 11f7ee7f）：新增 `githooks/lib/gate-alias.sh`
+    （`gate_selection_active` / `gate_enabled` / `xp_gate_resolve_alias` 单一实现），
+    pre-commit、pre-push、`gate-entry-runner.sh` 都 source 它并保留内联 fallback（缺库的
+    部分安装）；`a2-only-gate-selection.test.bats` 直接加载该库；已加入 deploy manifest、
+    hook mirror 列表与 gate-entry-runner 的 preload 列表。
 - 驱动脚本：`/tmp/walkthrough-driver.mjs`（用 `/tmp/wt-delphi-config.json` 旧 seats
   配置 + `WT_TOOLS=off`），读 `~/.dsh/.credentials.yaml` 的 TOKENSAVER_API_KEY。
 
