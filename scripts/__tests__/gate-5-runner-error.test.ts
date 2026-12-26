@@ -128,7 +128,6 @@ const ASSUMED_VITEST_MAJOR = 1;
  */
 const GATE_4_COPIES = [
   'githooks/gate-4.sh',
-  'githooks/adapters/gate-4.sh',
 ];
 
 /** `set -e` in any spelling: bare, bundled (`set -euo pipefail`), or long-form. */

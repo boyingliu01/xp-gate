@@ -50,39 +50,23 @@ setup() {
   [ "$output" = "1" ]
 }
 
-# @covers the #532 invariant that the two copies are the same program
-@test "the canonical and adapters copies are byte-identical" {
+# @covers the single-copy invariant: no adapters/ duplicate of gate-13 remains
+@test "gate-13-compiler-strictness.sh has exactly ONE copy under githooks/" {
   [ -f "$CANONICAL" ]
-  [ -f "$ADAPTERS_COPY" ]
-
-  local a b
-  a=$(cksum "$CANONICAL" | awk '{print $1 ":" $2}')
-  b=$(cksum "$ADAPTERS_COPY" | awk '{print $1 ":" $2}')
-  if [ "$a" != "$b" ]; then
-    echo "gate-13 copies have diverged:"
-    echo "  canonical     $(wc -l < "$CANONICAL") lines"
-    echo "  adapters copy $(wc -l < "$ADAPTERS_COPY") lines"
-    echo "  Only-changed lines (canonical vs adapters):"
-    diff "$CANONICAL" "$ADAPTERS_COPY" | head -20
-    echo
-    echo "Restore the invariant: bring the two to the same content in one commit."
-    return 1
-  fi
+  [ ! -e "$REPO_ROOT/githooks/adapters/gate-13-compiler-strictness.sh" ]
 }
 
-# @covers the general rule, not this one file
-@test "every gate script present in both locations is byte-identical" {
-  local drifted="" f base
+# @covers the general rule: no gate script body is duplicated under adapters/
+@test "no gate script body is duplicated under githooks/adapters/" {
+  local dup="" f base
   for f in "$REPO_ROOT"/githooks/adapters/gate-*.sh; do
     [ -f "$f" ] || continue
     base=$(basename "$f")
-    [ -f "$REPO_ROOT/githooks/$base" ] || continue
-    if ! cmp -s "$f" "$REPO_ROOT/githooks/$base"; then
-      drifted="$drifted $base"
-    fi
+    [ "$base" = "sprint-gate.sh" ] && continue
+    dup="$dup $base"
   done
-  if [ -n "$drifted" ]; then
-    echo "gate scripts whose two copies have diverged:$drifted"
+  if [ -n "$dup" ]; then
+    echo "gate scripts duplicated under adapters/:$dup"
     return 1
   fi
 }
@@ -91,8 +75,7 @@ setup() {
 @test "a project install resolves gate-13 to a copy that defines the arm" {
   run bash -c '
     GATE_DIR="'"$REPO_ROOT"'/githooks"
-    _g13_script="$GATE_DIR/adapters/gate-13-compiler-strictness.sh"
-    [ -f "$_g13_script" ] || _g13_script="'"$REPO_ROOT"'/githooks/gate-13-compiler-strictness.sh"
+    _g13_script="$GATE_DIR/gate-13-compiler-strictness.sh"
     [ -f "$_g13_script" ] || exit 1
     . "$_g13_script" >/dev/null 2>&1
     type gate13_run_declared_checks >/dev/null 2>&1 || {
@@ -115,6 +98,6 @@ setup() {
   # silently absent while the gate reported PASS. Assert what the entry must do
   # (load a gate-13 copy from $GATE_DIR, in either order) rather than pinning one
   # spelling of it, which this assertion was doing in the opposite direction.
-  run grep -cE '^    _g13_script="\$GATE_DIR/(adapters/)?gate-13-compiler-strictness\.sh"$' "$ENTRY"
+  run grep -cE '^    _g13_script="\$GATE_DIR/gate-13-compiler-strictness\.sh"$' "$ENTRY"
   [ "$output" -ge 1 ]
 }

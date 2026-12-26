@@ -45,88 +45,41 @@ function adaptersGateNames() {
 }
 
 describe('REQ-720 adapter gate copies are mirrors of the canonical gates', () => {
-  it('AC-720-01: the adapter gate copies exist at all (anti-vacuity)', () => {
-    // If this list is empty the parity assertions below would pass vacuously —
-    // exactly the failure shape #683 is about.
-    //
-    // This used to pin `gate-9.sh`, which P1-B deleted: it carried a "DEAD CODE —
-    // NOT EXECUTED" banner, no hook sourced it, and the real SAST gate is
-    // gate-10.sh. The assertion was not updated then, so it went on naming a file
-    // that no longer existed — an anti-vacuity check that had itself become
-    // vacuous, in the opposite direction from the one it was written to catch.
-    // Pinning the set that actually ships is what makes it an oracle again.
-    // The expectation is DERIVED from the canonical tree, not typed out. The
-    // previous version pinned the literal set ['gate-3.sh','gate-4.sh',
-    // 'gate-7.sh','gate-8.sh'] and went stale the moment three more gate copies
-    // shipped (gate-10, gate-12-file-hygiene, gate-13-compiler-strictness,
-    // gate-6-layers), failing on every run for a reason unrelated to parity --
-    // the same rot, in the same assertion, that the comment above already
-    // describes once. Deriving it keeps the anti-vacuity guarantee (a missing
-    // mirror still fails) without needing an edit each time a gate is added.
-    const names = adaptersGateNames();
-    expect(names.length).toBeGreaterThan(0);
-
-    // A gate body that ships canonically must have a mirror. The mirrored set is
-    // exactly `gate-*.sh` MINUS the chain files: gate-driver.sh/gate-registry.sh
-    // are the order and the name→file binding, and sprint-gate.sh is hook-side
-    // only -- none of the three is a gate body, and none has ever been mirrored
-    // into adapters/.
-    const isMirrored = (f) =>
-      f.endsWith('.sh') &&
-      f.startsWith('gate-') &&
-      f !== 'gate-driver.sh' &&
-      f !== 'gate-registry.sh';
-    const canonicalNames = fs.readdirSync(GITHOOKS).filter(isMirrored).sort();
-    expect(names.length, 'no gate bodies mirrored — the parity check would be vacuous').toBeGreaterThan(0);
-    expect(canonicalNames.filter((n) => !names.includes(n))).toEqual([]);
+  it('AC-720-01: gate scripts have ONE canonical copy, no adapters/ duplicate', () => {
+    // S6 legacy deletion: `githooks/adapters/gate-*.sh` was a byte-identical
+    // copy of the canonical `githooks/gate-*.sh` (kept only because the old
+    // global-install resolution looked in adapters/). The duplicates are gone;
+    // this asserts they stay gone so the two-copies/drift class cannot return.
+    const names = adaptersGateNames().filter((n) => n !== 'sprint-gate.sh');
+    expect(names).toEqual([]);
+    // Anti-vacuity: the canonical gate scripts are still there.
+    const canonicalNames = fs.readdirSync(GITHOOKS).filter(
+      (f) => f.startsWith('gate-') && f.endsWith('.sh')
+        && f !== 'gate-driver.sh' && f !== 'gate-registry.sh' && f !== 'gate-6-layers.sh' && f !== 'gate-3.sh',
+    );
+    expect(canonicalNames.length).toBeGreaterThan(0);
   });
 
-  it('AC-720-02: every adapter gate copy is byte-identical to githooks/<name>', () => {
+  it('AC-720-02: every canonical gate script is mirrored into the npm package', () => {
+    const pkgHooks = path.join(REPO_ROOT, 'src', 'npm-package', 'hooks');
+    const pkgRoot = path.join(REPO_ROOT, 'src', 'npm-package');
     const drifted = [];
-    for (const name of adaptersGateNames()) {
-      const canonical = path.join(GITHOOKS, name);
-      const mirror = path.join(ADAPTERS, name);
-      if (!fs.existsSync(canonical)) {
-        drifted.push(`${name}: no canonical githooks/${name} to mirror`);
-        continue;
-      }
-      let a;
-      let b;
-      try {
-        a = fs.readFileSync(canonical);
-        b = fs.readFileSync(mirror);
-      } catch (err) {
-        throw new Error(`cannot read ${canonical} / ${mirror}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
-      }
-      if (!a.equals(b)) {
-        drifted.push(`${name}: adapters copy is ${b.length}B, canonical is ${a.length}B`);
-      }
-    }
-    expect(drifted).toEqual([]);
-  });
-
-  it('AC-720-03: the npm package mirrors every adapter, gate copies included', () => {
-    // The package's adapters/ is what `copyAdapters()` reads, so a drift there
-    // is the drift users install.
-    const pkgAdapters = path.join(REPO_ROOT, 'src', 'npm-package', 'adapters');
-    const drifted = [];
-    for (const name of adaptersGateNames()) {
-      const src = path.join(ADAPTERS, name);
-      const dest = path.join(pkgAdapters, name);
-      if (!fs.existsSync(dest)) {
-        drifted.push(`${name}: missing from src/npm-package/adapters/`);
-        continue;
-      }
-      let srcBytes;
-      let destBytes;
-      try {
-        srcBytes = fs.readFileSync(src);
-        destBytes = fs.readFileSync(dest);
-      } catch (err) {
-        throw new Error(`cannot read ${src} / ${dest}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
-      }
-      if (!srcBytes.equals(destBytes)) {
-        drifted.push(`${name}: npm package adapter copy differs from githooks/adapters/`);
+    for (const name of fs.readdirSync(GITHOOKS)) {
+      if (!(name.startsWith('gate-') && name.endsWith('.sh'))) continue;
+      if (name === 'gate-driver.sh' || name === 'gate-registry.sh') continue;
+      const src = path.join(GITHOOKS, name);
+      const mirrors = [path.join(pkgHooks, name), path.join(pkgRoot, name)];
+      for (const dest of mirrors) {
+        if (!fs.existsSync(dest)) continue;
+        let a;
+        let b;
+        try {
+          a = fs.readFileSync(src);
+          b = fs.readFileSync(dest);
+        } catch (err) {
+          throw new Error(`cannot read ${src} / ${dest}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+        }
+        if (!a.equals(b)) drifted.push(`${name}: ${dest} differs from canonical`);
       }
     }
     expect(drifted).toEqual([]);

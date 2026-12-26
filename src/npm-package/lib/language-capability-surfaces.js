@@ -153,7 +153,7 @@ function wiredInGate(deps, gateText, exts, ctx, family) {
 }
 
 function inspectGate3(deps, lang, exts, ctx) {
-  const gate3 = ctx.read('githooks/adapters/gate-3.sh');
+  const gate3 = ctx.read('githooks/gate-3.sh');
   if (gate3 === null) {
     return deps.row('gate-3', lang, deps.STATE.UNKNOWN, 'gate-3.sh unreadable');
   }
@@ -193,7 +193,7 @@ function inspectGate3(deps, lang, exts, ctx) {
  * over code it never opened.
  */
 function inspectGate4(deps, lang, exts, ctx) {
-  const gate = ctx.read('githooks/adapters/gate-4.sh');
+  const gate = ctx.read('githooks/gate-4.sh');
   const analyzer = ctx.read('src/principles/analyzer.ts');
   if (gate === null) return deps.row('gate-4', lang, deps.STATE.UNKNOWN, 'gate-4.sh unreadable');
   if (analyzer === null) {
@@ -303,7 +303,7 @@ function inspectGate10(deps, lang, exts, ctx) {
 
 /** Gate 13: compiler strictness -- DEFINED (adapter) AND INVOKED (entry). */
 function inspectGate13(deps, lang, exts, ctx) {
-  const strictness = ctx.read('githooks/adapters/gate-13-compiler-strictness.sh');
+  const strictness = ctx.read('githooks/gate-13-compiler-strictness.sh');
   const entry13 = ctx.read('githooks/gate-entries/gate-13-entry.sh');
   if (strictness === null || entry13 === null) {
     return deps.row('gate-13', lang, deps.STATE.UNKNOWN, 'gate-13 files unreadable');

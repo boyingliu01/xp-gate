@@ -109,7 +109,6 @@ describe('init .gitignore management (#767)', () => {
   it('ignores the per-language adapter copies that init installs', () => {
     const patterns = gitignoreEntriesForInit();
     expect(patterns).toContain('githooks/csharp.sh');
-    expect(patterns).toContain('githooks/adapters/gate-*.sh');
   });
 
   // Appending must not corrupt a file whose last line lacks a newline.

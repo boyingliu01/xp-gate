@@ -49,7 +49,7 @@ teardown() {
 }
 
 _run_gate8() {
-  run bash -c "cd '$TEST_DIR' && bash '$SOURCE_GITHOOKS/adapters/gate-8.sh'"
+  run bash -c "cd '$TEST_DIR' && bash '$SOURCE_GITHOOKS/gate-8.sh'"
 }
 
 # A PATH with every directory that does NOT provide detect-secrets-hook. Deleting

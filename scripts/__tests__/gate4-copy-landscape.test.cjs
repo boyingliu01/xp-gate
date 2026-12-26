@@ -7,10 +7,8 @@
  *                                     GATE_DIR resolves in-repo. NO --config:
  *                                     relies on the principles tool's cwd
  *                                     discovery of .principlesrc.
- *   githooks/adapters/gate-4.sh     — REACHABLE: byte-shipped to
- *                                     ~/.config/xp-gate/adapters/ and sourced
- *                                     there when the global layout wins.
- *                                     Same cwd-discovery semantics.
+ *   (the old githooks/adapters/gate-4.sh duplicate was removed in the S6
+ *   legacy deletion: one canonical copy ships to both install shapes.)
  *   githooks/gates/gate-4-principles.sh — DEAD copy: nothing sources it (only
  *                                     the installed README names it). It
  *                                     carries the #457-era ARRAY-form
@@ -41,7 +39,7 @@ function read(rel) {
 
 describe('AC-482: gate-4 copy landscape stays qualified (#482)', () => {
   it('the two LIVE copies never grow an unquoted string --config', () => {
-    for (const copy of ['githooks/gate-4.sh', 'githooks/adapters/gate-4.sh']) {
+    for (const copy of ['githooks/gate-4.sh']) {
       const text = read(copy);
       // A live copy may adopt --config, but only in bash-array form (the
       // #457 quoting contract). A bare string assignment like
@@ -76,7 +74,7 @@ describe('AC-482: gate-4 copy landscape stays qualified (#482)', () => {
   it('the live copies keep the principles tool invocation contract', () => {
     // Both live copies must call the same tool entrypoint with JSON output —
     // the verdict parsing downstream depends on --format json.
-    for (const copy of ['githooks/gate-4.sh', 'githooks/adapters/gate-4.sh']) {
+    for (const copy of ['githooks/gate-4.sh']) {
       const text = read(copy);
       expect(text).toMatch(/index\.ts/);
       expect(text).toMatch(/--format json/);

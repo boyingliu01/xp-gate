@@ -779,7 +779,7 @@ if [ "${XP_GATE_DISABLE_13:-}" = "1" ]; then
   GATE_13_STATUS="SKIP"
   GATE_13_DETAIL="kill_switch"
   record_gate_audit "gate-13" "compiler-strictness" "$GATE_13_STATUS" "0" "$(gate_start_ms)" "${GATE_13_DETAIL:-}"
-elif [ -f "$GATE_DIR/adapters/gate-13-compiler-strictness.sh" ] || [ -f "$GATE_DIR/gate-13-compiler-strictness.sh" ] || [ -f "$(git rev-parse --show-toplevel 2>/dev/null)/githooks/adapters/gate-13-compiler-strictness.sh" ] || [ -f "$(git rev-parse --show-toplevel 2>/dev/null)/githooks/gate-13-compiler-strictness.sh" ]; then
+elif [ -f "$GATE_DIR/gate-13-compiler-strictness.sh" ] || [ -f "$(git rev-parse --show-toplevel 2>/dev/null)/githooks/gate-13-compiler-strictness.sh" ]; then
   echo "⚙️  Gate 13: Compiler Strictness Check..."
   GATE13_START=$(gate_start_ms)
   (
@@ -805,9 +805,7 @@ elif [ -f "$GATE_DIR/adapters/gate-13-compiler-strictness.sh" ] || [ -f "$GATE_D
     # After the fix the same commit prints:
     #   -> declared compile-time checker: go vet ./...
     #   OK Declared compile-time check passed (go vet ./...)
-    _g13_script="$GATE_DIR/adapters/gate-13-compiler-strictness.sh"
-    [ -f "$_g13_script" ] || _g13_script="$GATE_DIR/gate-13-compiler-strictness.sh"
-    [ -f "$_g13_script" ] || _g13_script="$(git rev-parse --show-toplevel)/githooks/adapters/gate-13-compiler-strictness.sh"
+    _g13_script="$GATE_DIR/gate-13-compiler-strictness.sh"
     [ -f "$_g13_script" ] || _g13_script="$(git rev-parse --show-toplevel)/githooks/gate-13-compiler-strictness.sh"
     # shellcheck source=/dev/null
     . "$_g13_script"

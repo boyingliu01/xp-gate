@@ -165,7 +165,7 @@ _run_from_package_root() {
 
 @test "#918 AC-918-03b: anti-vacuity — the scan actually examined fragments" {
   local n
-  n=$(grep -l 'file-classifier\.sh' "$REPO_ROOT"/githooks/adapters/gate-*.sh 2>/dev/null | wc -l)
+  n=$(grep -l 'file-classifier\.sh' "$REPO_ROOT"/githooks/gate-*.sh 2>/dev/null | wc -l)
   [ "$n" -ge 2 ] || {
     echo "expected at least 2 fragments to reference the classifier, found $n"
     return 1
