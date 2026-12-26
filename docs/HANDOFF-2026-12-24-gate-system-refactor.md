@@ -125,8 +125,12 @@
     按场景 gate 裁决写 `.xp-gate/reports/pre-push/<ts>.json`（legacy id 经
     `rowNumberForGateId`），pre-push 钩子 scenario 分支置 `_PRE_PUSH_REPORT_DONE=1`
     使 legacy EXIT trap 不再写全 SKIP 报告；AC-CHECKSCENARIO-REPORT-01 已注册。
-  - SC-01（run 8）：`check --all` 不再要求 `--allow-exec`（设计 §4.4 用户确认），
-    安全席要求恢复显式执行同意/新 opt-in；与用户确认决定冲突，需澄清。
+  - ~~SC-01（run 8）~~ **用户裁决 2026-12-26**：按用户要求彻底删除 `--allow-exec`
+    参数及其所有引用；目标逻辑是「全量检查（`check --all`）不设门禁、无执行开关，
+    门禁逻辑只在 pre-commit / pre-push 场景生效」。已实现（提交 f0e9c1c3 /
+    295700da / 25da75a9）：`check.js` 移除 `--allow-exec`；`all *` scope 统一为
+    `all`（manifest/生成器/gate-identity/registry 重新生成）；spec 的 AC-970-04/05
+    更新。安全席关于「不可信仓库不要裸跑 check --all」的提醒保留为文档性说明。
   - AR-01（run 7）：多数 hook-contract BATS 仍 `XP_GATE_SCENARIO_HOOK=0`，默认路径
     行为等价缺架构级覆盖（= 剩余 S6 legacy BATS 迁移）。
   - AR-03（run 7）：shell 里 alias/selection 逻辑在 generated registry consumers、
