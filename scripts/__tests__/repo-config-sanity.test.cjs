@@ -27,6 +27,18 @@ const path = require('node:path');
 
 const REPO_ROOT = path.join(__dirname, '..', '..');
 
+/**
+ * True inside Stryker's mutation sandbox (`.stryker-tmp/sandbox-*`).
+ *
+ * Stryker copies the tree without `.git`, so `git rev-parse --show-toplevel`
+ * walks up and answers the PARENT checkout's root while this suite's REPO_ROOT
+ * is the sandbox copy -- the assertion "toplevel equals REPO_ROOT" fails for a
+ * reason that has nothing to do with `.git/config` being rewritten. The real
+ * checkout is still checked on every `npm test` / Gate 5 run outside the
+ * sandbox (same policy as in-tree-drift-guards.test.cjs, #752).
+ */
+const IN_MUTATION_SANDBOX = /[\\/]\.stryker-tmp[\\/]sandbox-/.test(REPO_ROOT);
+
 /** Run git in the repository and return trimmed stdout. */
 function git(...args) {
   return execFileSync('git', args, { cwd: REPO_ROOT, encoding: 'utf8' }).trim();
@@ -38,7 +50,7 @@ describe('#925 the shared checkout is still a checkout', () => {
   // invariant under test the same while allowing isolated CI/test worktrees.
   const configPath = path.resolve(REPO_ROOT, git('rev-parse', '--git-path', 'config'));
 
-  it('AC-925-01: `git rev-parse --show-toplevel` names this directory', () => {
+  it.skipIf(IN_MUTATION_SANDBOX)('AC-925-01: `git rev-parse --show-toplevel` names this directory', () => {
     // The single command every gate uses to find the repository root. When
     // `bare = true` leaks into the config it prints nothing and exits non-zero,
     // and each caller invents its own explanation.
