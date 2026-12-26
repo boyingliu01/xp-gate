@@ -1056,7 +1056,7 @@ export function analyzeTestLayersGateReport(cwd?: string): GateReport {
   const dir = cwd || process.cwd();
   const allFiles = walkFiles(dir);
   const testFiles = allFiles.filter(isTestLike);
-  const sourceFiles = allFiles.filter(f => !isTestLike(f) && isScannableSource(f));
+  const sourceFiles = allFiles.filter(f => !isExcluded(f) && !isTestLike(f) && isScannableSource(f));
   const strategy = readTestStrategy(dir);
   const declaredLayers = declaredLayerKeys(strategy);
   const reflectionOnly = reflectionOnlyFiles(testFiles, dir);
@@ -1109,7 +1109,10 @@ if (process.argv.includes('--run')) {
       // crafted clone could point either outside the repository.
       const outDir = resolveSafeOutDir(cwd);
       if (outDir) fs.writeFileSync(path.join(outDir, 'test-layers-report.json'), JSON.stringify(gateReport, null, 2));
-    } catch { /* report still prints */ }
+      else console.error('test-layers --gate: report NOT written (unsafe or missing .xp-gate directory)');
+    } catch (err) {
+      console.error(`test-layers --gate: report NOT written (${String(err)})`);
+    }
     gateReport.messages.forEach(m => console.log(m));
     process.exit(0);
   }
