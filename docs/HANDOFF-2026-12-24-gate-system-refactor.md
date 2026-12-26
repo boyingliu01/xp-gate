@@ -144,6 +144,12 @@
 ## 二、未完成（S2/S6 剩余）
 
 1. **legacy 链、pre-push 内联门禁、shell/TS 双实现与 adapter 副本的物理删除**
+   - **已完成 2026-12-26**（提交 30430a6d + a936ef43）：8 个字节相同的
+     `githooks/adapters/gate-*.sh` 副本已删除（test 改用 canonical `githooks/gate-*.sh`、
+     `gate-13-entry.sh` 不再探测 adapters/、`language-capability` 读 canonical、
+     `init` 不再 gitignore `adapters/gate-*.sh`；REQ-720 / AC-482 / #717 / #918 /
+     gate-dual-copy-parity 测试改为单副本断言）。`copyAdapters` 仍从 `githooks/`
+     复制 gate 脚本到全局 install。
    - 现状：`githooks/pre-commit`（1478 行）仍保留 `_xp_gate_run_chain` + `gate-entries/` 分支；`githooks/pre-push`（2031 行）仍保留内联门禁；`githooks/gate-*.sh` 10 个与 `githooks/adapters/gate-*.sh` 8 个字节相同副本；`gate-3/7/8`、SAST、gate 2、build-integrity 的 shell/TS 双实现仍并存。
    - 依赖：上述 legacy 分支是 17+ legacy-chain BATS 套件、`gate-5-runner-error.test.ts` 与 meta-gate 23 个缺陷语料的断言对象。删除前要么把这些套件迁移到 scenario 路径（G-* checks 断言），要么在测试侧保留明确 fixture 入口。
    - 建议顺序：先让 scenario 路径支持 `XP_GATE_ONLY_GATE`（按 legacy gate id / G-* 选择单个 check 或 gate），再改 `parseGateRow` 或 corpus 断言为 scenario 输出，逐个迁移 BATS 套件，最后删 legacy 分支与副本并跑黄金行为指纹对比（`scripts/record-hook-behaviour.cjs`）。
