@@ -771,19 +771,17 @@ function formatDelphiStatus(status: ReturnType<typeof buildDelphiStatus>): strin
 /**
  * The project root whose `.delphi-config.json` the page should describe.
  *
- * The settings document is global, so the snapshot has to pick ONE project.
- * Live sessions win over the process cwd: the DSH web process starts in the
- * home directory, and reading the home directory's file would be wrong (a stray
- * endpoint-only file there shadows the machine-wide config and makes the panel
- * report "no seats" — measured 2026-12-26). Sessions are ordered newest-first so
- * the page follows the project the operator is actually working in.
+ * The settings document is global, so the snapshot picks ONE project. Live
+ * sessions win over the process cwd (the DSH web process starts in home, where
+ * a stray endpoint-only file shadows the machine-wide config).
+ * `SessionStore.list()` documents "in creation order" — oldest first — so the
+ * walk is backwards to take the NEWEST session.
  */
 function activeSnapshotCwd(ctx: Context): string {
   try {
-    const sessions = ctx.get?.("sessions") as
-      | { list?: () => Array<{ header?: { cwd?: string } }> }
-      | undefined
-    const listed = sessions?.list?.() ?? []
+    type Listed = Array<{ header?: { cwd?: string } }>
+    const sessions = ctx.get?.("sessions") as { list?: () => Listed } | undefined
+    const listed: Listed = sessions?.list?.() ?? []
     for (let i = listed.length - 1; i >= 0; i--) {
       const cwd = listed[i]?.header?.cwd
       if (typeof cwd === "string" && cwd.length > 0) return cwd
@@ -795,75 +793,63 @@ function activeSnapshotCwd(ctx: Context): string {
 }
 
 /**
- * The active-model snapshot the page should render, from whichever source wins.
+ * Write the active-model snapshot into the `delphi` config block.
  *
- * The `delphi` block is a schemastery VOLATILE reference: a frozen
- * `{ get, [write] }` wrapper, where `Object.assign` throws. The write symbol is
- * the only way to replace the value, and `describe()` reads
- * `plainConfig(effectiveConfig)` — which unwraps `get()` — so the snapshot has
- * to be written through it to reach the settings page at all.
+ * The block is a schemastery VOLATILE reference: a frozen `{ get, [write] }`
+ * wrapper, where `Object.assign` throws. `describe()` reads `plainConfig(...)`,
+ * which unwraps `get()`, so the snapshot must be written through that symbol.
  */
 function writeActiveSnapshot(delphi: unknown, snapshot: unknown): void {
   const ref = delphi as { get?: () => Record<string, unknown> } & Record<symbol, unknown>
   const writeSymbol =
-    typeof ref === "object" && ref !== null
+    ref !== null && typeof ref === "object"
       ? Object.getOwnPropertySymbols(ref).find((s) => String(s).includes("volatile.write"))
       : undefined
-  const current = typeof ref.get === "function" ? ref.get() : {}
-  const next = { ...current, active: snapshot }
+  const next = { ...(typeof ref.get === "function" ? ref.get() : {}), active: snapshot }
   if (writeSymbol !== undefined && typeof ref[writeSymbol] === "function") {
     ;(ref[writeSymbol] as (value: unknown) => void)(next)
     return
   }
+  // A schemastery upgrade that renames the symbol would otherwise show "not set"
+  // silently (review ARCH-2): say so instead.
+  console.warn("[xp-gate] delphi.active snapshot not written: no volatile write symbol.")
   Object.assign(ref as Record<string, unknown>, { active: snapshot })
 }
 
 /**
  * Fill the read-only `active` snapshot from whichever source wins.
  *
- * The settings page renders the seats in effect; the browser has no Host tool
- * channel, so the value has to ride the settings document. Called at apply time
- * and whenever the plugin config is updated, so a saved seat list is reflected
- * immediately. Best effort: a missing or unreadable project config leaves the
- * snapshot empty rather than failing the plugin.
+ * The browser has no Host tool channel, so the seats in effect ride the
+ * settings document. A missing/unreadable project config leaves it empty.
  */
 function refreshActiveModels(ctx: Context, config: unknown): void {
   const cfg = config as XpGatePluginConfig
   if (typeof cfg !== "object" || cfg === null) return
   const cwd = activeSnapshotCwd(ctx)
+  const mapSeats = (seats: ReadonlyArray<{ role: string; model: string }>) =>
+    seats.map((s) => ({ role: s.role, model: s.model }))
   let snapshot: { source: string; seats: Array<{ role: string; model: string }> }
   try {
     const fromSettings = seatsFromSettings(cfg.delphi)
-    if (fromSettings) {
-      snapshot = {
-        source: "settings",
-        seats: fromSettings.seats.map((s) => ({ role: s.role, model: s.model })),
-      }
-    } else {
-      const file = loadDelphiConfig(cwd)
-      snapshot = {
-        source: "file",
-        seats: file.seats.map((s) => ({ role: s.role, model: s.model })),
-      }
-    }
+    snapshot = fromSettings
+      ? { source: "settings", seats: mapSeats(fromSettings.seats) }
+      : { source: "file", seats: mapSeats(loadDelphiConfig(cwd).seats) }
   } catch {
     snapshot = { source: "none", seats: [] }
   }
   try {
     if (cfg.delphi !== undefined && cfg.delphi !== null) writeActiveSnapshot(cfg.delphi, snapshot)
   } catch {
-    // A frozen config object cannot take the snapshot; the page then shows
-    // "not set" instead of a fabricated configured state.
+    console.warn("[xp-gate] delphi.active snapshot not written: the config rejected the write.")
   }
   // Tell the browser the namespace changed so the page re-reads the snapshot;
-  // without this the value stays at whatever the page loaded at mount.
-  // The event is declared by @deepseek-ai/dsh-settings, which this package does
+  // the event is declared by @deepseek-ai/dsh-settings, which this package does
   // not depend on at compile time, so the typed `ctx.emit` rejects the name.
   try {
     const emitter = ctx as unknown as { emit?: (name: string, ...args: unknown[]) => void }
     emitter.emit?.("settings/document-updated", "tool-xp-gate", Date.now())
   } catch {
-    // An event bus that rejects the emit leaves the previous snapshot on screen.
+    console.warn("[xp-gate] delphi.active refresh event not emitted: the page keeps its snapshot.")
   }
 }
 
@@ -908,12 +894,31 @@ export function apply(ctx: Context, config: unknown = {}): void {
 
   registerHooks(ctx, shell, dialect, cfg)
   refreshActiveModels(ctx, config)
-  // The snapshot follows the project the operator is working in: a session that
-  // opens or closes in another directory changes which `.delphi-config.json` is
-  // the effective one. Recompute on those edges rather than at apply() only.
-  if (typeof ctx.on === "function") {
-    ctx.on("session/created", () => refreshActiveModels(ctx, config))
-    ctx.on("session/disposed", () => refreshActiveModels(ctx, config))
+  registerActiveModelListeners(ctx, config)
+}
+
+/**
+ * Recompute the active-model snapshot when a session opens or closes.
+ *
+ * A session in another directory changes which `.delphi-config.json` is the
+ * effective one. `ctx.on` binds to the fiber (listeners die with the plugin);
+ * the effect keeps a re-entered apply from stacking a second pair (F3).
+ */
+function registerActiveModelListeners(ctx: Context, config: unknown): void {
+  if (typeof ctx.on !== "function") return
+  const offs = [
+    ctx.on("session/created", () => refreshActiveModels(ctx, config)),
+    ctx.on("session/disposed", () => refreshActiveModels(ctx, config)),
+  ]
+  try {
+    const effect = (ctx as { effect?: (fn: () => () => void, label?: string) => unknown }).effect
+    if (typeof effect !== "function") return
+    effect.call(ctx, () => () => {
+      for (const off of offs) if (typeof off === "function") off()
+    }, "xp-gate: active-model snapshot listeners")
+  } catch {
+    // A context proxy without `effect` (a minimal test harness) still has the
+    // fiber-bound `ctx.on` disposers; nothing to register.
   }
 }
 

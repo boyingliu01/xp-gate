@@ -70,7 +70,7 @@ const HOOKS_OF_RECORD = new Set(['pre-commit', 'pre-push', 'cli']);
 const EMPTY_OVERRIDES = new Map();
 
 /**
- * Whether a directory holds other checkouts of this repository.
+ * Whether a directory child is a DSH worktree root (`.agents/worktrees`).
  *
  * `.agents/` also holds tracked skills and other content, so it cannot be
  * skipped wholesale — only its `worktrees` child is another checkout's tree.
@@ -78,16 +78,37 @@ const EMPTY_OVERRIDES = new Map();
  * directory (its branch deleted, its `.git` file removed) is still another
  * checkout's files and must not be counted as a copy of this declaration.
  *
- * @param {string} dir absolute directory path to judge
- * @returns {boolean} true when the path names an agents directory that has a
- *   `worktrees` child (the DSH worktree root)
+ * @param {string} dir absolute path of the parent directory being walked
+ * @param {string} name the child directory name
+ * @returns {boolean} true when the child is the DSH worktree root
  */
-function isAgentsWorktreeRoot(dir) {
-  try {
-    return fs.statSync(path.join(dir, 'worktrees')).isDirectory()
-  } catch {
-    return false
-  }
+function isWorktreeChild(dir, name) {
+  return path.basename(dir) === '.agents' && name === 'worktrees'
+}
+
+/**
+ * Whether a directory entry is excluded from the registry-copy walk.
+ *
+ *  - `.git` holds no shipped copy; walking it only costs time.
+ *  - `.worktrees` holds OTHER CHECKOUTS of this same repository: their registry
+ *    files are another branch's, so counting them turns "is this checkout
+ *    consistent" into "are all branches identical" and fails on every ordinary
+ *    merge or feature branch.
+ *  - `.agents/worktrees` is the DSH agent's equivalent of `.worktrees` — same
+ *    "other checkout" reason, different path. `.agents/` itself is STILL
+ *    walked: it also holds `.agents/skills` and tracked content that must stay
+ *    discoverable.
+ *
+ * node_modules is deliberately NOT excluded: a packaged copy there is a real
+ * mirror, and hiding it would suppress a real disagreement.
+ *
+ * @param {string} dir absolute path of the parent being walked
+ * @param {string} name directory entry name
+ * @returns {boolean} true when the entry is skipped
+ */
+function isSkippedDir(dir, name) {
+  if (name === '.git' || name === '.worktrees') return true
+  return isWorktreeChild(dir, name)
 }
 
 /**
@@ -120,30 +141,7 @@ function discoverRegistryCopies(repoRoot) {
     for (const entry of entries) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        // Two exclusions, for two different reasons:
-        //
-        //  * `.git` holds no shipped copy; walking it only costs time.
-        //  * `.worktrees` holds OTHER CHECKOUTS of this same repository. Their
-        //    registry files are not copies of this checkout's declaration, they
-        //    are another branch's -- so counting them turns "is this checkout
-        //    consistent" into "are all branches identical", which fails during
-        //    any ordinary merge or feature branch and reports disagreement at
-        //    paths belonging to some other working tree. Found while merging
-        //    this very sprint: main discovered 6 copies, 3 of them the sprint
-        //    worktree's.
-        //
-        // node_modules is deliberately NOT excluded: a packaged copy there is a
-        // real mirror, and hiding it would suppress a real disagreement.
-        if (entry.name === '.git' || entry.name === '.worktrees') continue;
-        // `.agents/worktrees` is the DSH agent's worktree root — the same kind
-        // of "other checkout of this repository" as `.worktrees`, just a
-        // different name. Without this the scan reports disagreement between
-        // this checkout and every other session's branch (measured 2026-12-26:
-        // 9 copies, 6 of them other sessions' worktrees, which fails
-        // issue-s0-gate-registry-coverage and gate-identity-cross-surface).
-        // Only the `worktrees` root is skipped: `.agents/` also holds skills
-        // and other tracked content that must stay discoverable.
-        if (entry.name === '.agents' && isAgentsWorktreeRoot(full)) continue;
+        if (isSkippedDir(dir, entry.name)) continue;
         walk(full);
         continue;
       }
