@@ -91,6 +91,13 @@ if [ -n "$_xp_ho_lib" ] && [ -f "$_xp_ho_lib" ]; then
   . "$_xp_ho_lib"
 fi
 unset _xp_ho_lib
+# Shared gate-selection / G-* alias library (AR-03), beside the hook only.
+_xp_alias_lib="$_PRE_PUSH_GATE_DIR/lib/gate-alias.sh"
+if [ -n "$_xp_alias_lib" ] && [ -f "$_xp_alias_lib" ]; then
+  # shellcheck source=/dev/null
+  . "$_xp_alias_lib"
+fi
+unset _xp_alias_lib
 
 # shellcheck disable=SC2329  # invoked via trap/caller, not textually inline (write_pre_push_report)
 write_pre_push_report() {
@@ -344,14 +351,20 @@ trap '_pre_push_report_on_exit' EXIT
 _PP_SCENARIO_GATE="${XP_GATE_PREPUSH_GATE:-}"
 # G-* compatibility aliases (design §4.3): XP_GATE_PREPUSH_GATE=G-WALKTHROUGH
 # resolves to the legacy id MW through the generated GATE_G_ALIASES table.
-if [ -n "$_PP_SCENARIO_GATE" ] && declare -p GATE_G_ALIASES >/dev/null 2>&1; then
-  for _pp_pair in "${GATE_G_ALIASES[@]}"; do
-    if [ "$_PP_SCENARIO_GATE" = "${_pp_pair%%|*}" ]; then
-      _PP_SCENARIO_GATE="${_pp_pair##*|}"
-      break
-    fi
-  done
-  unset _pp_pair
+if [ -n "$_PP_SCENARIO_GATE" ]; then
+  if declare -F xp_gate_resolve_alias >/dev/null 2>&1; then
+    _pp_resolved="$(xp_gate_resolve_alias "$_PP_SCENARIO_GATE" 2>/dev/null || true)"
+    [ -n "$_pp_resolved" ] && _PP_SCENARIO_GATE="$_pp_resolved"
+    unset _pp_resolved
+  elif declare -p GATE_G_ALIASES >/dev/null 2>&1; then
+    for _pp_pair in "${GATE_G_ALIASES[@]}"; do
+      if [ "$_PP_SCENARIO_GATE" = "${_pp_pair%%|*}" ]; then
+        _PP_SCENARIO_GATE="${_pp_pair##*|}"
+        break
+      fi
+    done
+    unset _pp_pair
+  fi
 fi
 _pp_gate_selected() {
   [ -z "$_PP_SCENARIO_GATE" ] && return 0

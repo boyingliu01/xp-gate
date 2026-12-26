@@ -27,9 +27,9 @@
 setup() {
   # Load ONLY the two helpers under test. Sourcing pre-commit is not an option:
   # it executes 13 gates on import.
-  eval "$(sed -n '/^# ── A2: run a SUBSET of gates/,/^}/p' "$BATS_TEST_DIRNAME/../pre-commit")"
-  eval "$(sed -n '/^gate_selection_active()/,/^}/p' "$BATS_TEST_DIRNAME/../pre-commit")"
-  eval "$(sed -n '/^gate_enabled()/,/^}/p' "$BATS_TEST_DIRNAME/../pre-commit")"
+  # gate_enabled / gate_selection_active live in lib/gate-alias.sh (AR-03, one
+  # implementation). eval the whole file: it only defines functions.
+  eval "$(cat "$BATS_TEST_DIRNAME/../lib/gate-alias.sh")"
   # shellcheck source=/dev/null
   . "$BATS_TEST_DIRNAME/../gate-registry.sh"
   unset XP_GATE_ONLY_GATE

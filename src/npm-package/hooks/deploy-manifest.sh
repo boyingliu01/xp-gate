@@ -87,6 +87,7 @@ DEPLOY_MODULE_FILES=(
   'lib/gate-context.sh'
   'lib/gate-entry-runner.sh'
   'lib/hook-orchestrator.sh'
+  'lib/gate-alias.sh'
   'lib/run-tsx.sh'
   'lib/project-lang.sh'
   'lib/exception-validator.sh'

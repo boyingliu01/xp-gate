@@ -48,6 +48,17 @@ fi
 # this run, and a gate that ran must be visible in it.
 gate_start_ms() { now_ms; }
 
+# Gate selection / G-* alias resolution come from lib/gate-alias.sh (AR-03):
+# one implementation shared with pre-commit. The inline copies below are a
+# fallback for a partial install where the library is missing.
+_GATE_ALIAS_LIB="${BASH_SOURCE[0]%/*}/gate-alias.sh"
+[ -f "$_GATE_ALIAS_LIB" ] || _GATE_ALIAS_LIB="${BASH_SOURCE[0]%/*}/lib/gate-alias.sh"
+if [ -f "$_GATE_ALIAS_LIB" ]; then
+  # shellcheck source=/dev/null
+  . "$_GATE_ALIAS_LIB"
+fi
+
+if ! declare -F gate_selection_active >/dev/null 2>&1; then
 # True unless a subset was explicitly requested. The hook's version reads
 # XP_GATE_ONLY_GATE; so does this one, which is what makes an entry body behave
 # identically under both callers.
@@ -61,7 +72,9 @@ gate_selection_active() {
   fi
   [ "$XP_GATE_ONLY_GATE_STATE" = "active" ]
 }
+fi
 
+if ! declare -F gate_enabled >/dev/null 2>&1; then
 gate_enabled() {
   gate_selection_active || return 0
   local _selected=",${XP_GATE_ONLY_GATE//[[:space:]]/},"
@@ -79,6 +92,7 @@ gate_enabled() {
   fi
   return 1
 }
+fi
 
 # JSON string-content contract: escape quote (U+0022), reverse solidus (U+005C),
 # and every ASCII control byte U+0000–U+001F as JSON `\\u00XX`. Bytes outside
@@ -180,7 +194,7 @@ xp_gate_load_entry() {
               gate-status project-lang toolchain-path native-path gate-context \
               file-classifier stage-split require-lib sprint-gate-report \
               gate-5c-alignment assertion-quality diff-coverage coverage-total \
-              python-incremental-typecheck python-test-selection hook-orchestrator; do
+              python-incremental-typecheck python-test-selection hook-orchestrator gate-alias; do
     [ -f "$_dir/lib/$_lib.sh" ] && source "$_dir/lib/$_lib.sh" 2>/dev/null
   done
   # adapter-common.sh defines helpers the bodies call (any_changed_files_match).

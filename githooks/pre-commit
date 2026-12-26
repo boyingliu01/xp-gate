@@ -475,6 +475,17 @@ if [ -f "$_GATE_REGISTRY" ]; then
   # shellcheck source=/dev/null
   . "$_GATE_REGISTRY"
 fi
+# Shared gate-selection / G-* alias library (AR-03): the single implementation
+# of gate_enabled/gate_selection_active/xp_gate_resolve_alias. Fixtures that
+# copy this hook without lib/ fall back to the inline copies below.
+_GATE_ALIAS_LIB="$GATE_DIR/lib/gate-alias.sh"
+if [ ! -f "$_GATE_ALIAS_LIB" ]; then
+  _GATE_ALIAS_LIB="$(git rev-parse --show-toplevel 2>/dev/null)/githooks/lib/gate-alias.sh"
+fi
+if [ -f "$_GATE_ALIAS_LIB" ]; then
+  # shellcheck source=/dev/null
+  . "$_GATE_ALIAS_LIB"
+fi
 
 # Trap: ensure quality report generated on ANY exit (pass or fail).
 # Using a guard prevents recursion when 'exit' is called from inside the trap.
@@ -889,6 +900,9 @@ gate_start_ms() {
 # this file is that narrowing what a commit is checked against is a local
 # iteration tool, not something that reaches main.
 XP_GATE_ONLY_GATE_STATE=""
+# Fallback copy for fixtures without lib/gate-alias.sh; the library version
+# (loaded above) is the single implementation (AR-03).
+if ! declare -F gate_selection_active >/dev/null 2>&1; then
 # shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
 gate_selection_active() {
   if [ -z "$XP_GATE_ONLY_GATE_STATE" ]; then
@@ -900,9 +914,11 @@ gate_selection_active() {
   fi
   [ "$XP_GATE_ONLY_GATE_STATE" = "active" ]
 }
+fi
 
 # True when gate $1 should run in this invocation. Empty XP_GATE_ONLY_GATE means
 # "run everything", which is the only state a real commit should be in.
+if ! declare -F gate_enabled >/dev/null 2>&1; then
 # shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
 gate_enabled() {
   gate_selection_active || return 0
@@ -921,6 +937,7 @@ gate_enabled() {
   fi
   return 1
 }
+fi
 
 # ---------------------------------------------------------------------------
 # #537: per-language coverage classification.
