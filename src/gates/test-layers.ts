@@ -912,7 +912,9 @@ function readTestStrategy(dir: string): Record<string, unknown> | null {
   const file = path.join(dir, '.xp-gate', 'test-strategy.yml');
   if (!fs.existsSync(file)) return null;
   try {
-    const loaded = loadYaml(fs.readFileSync(file, 'utf8'));
+    const raw = readBounded(file);
+    if (raw === null) return null;
+    const loaded = loadYaml(raw);
     return loaded && typeof loaded === 'object' ? loaded as Record<string, unknown> : null;
   } catch {
     return null;
