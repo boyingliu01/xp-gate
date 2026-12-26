@@ -863,8 +863,8 @@ export interface GateReport {
 /** Test file conventions that mark a layer, by filename suffix or directory segment. */
 function gateLayerOf(filePath: string): 'unit' | 'integration' | 'e2e' {
   const p = filePath.replace(/\\/g, '/');
-  if (/\.e2e\.(test|spec)\./.test(p) || /\/e2e\//.test(p)) return 'e2e';
-  if (/\.integration\.(test|spec)\./.test(p) || /\/integration\//.test(p)) return 'integration';
+  if (/\.e2e\.(test|spec)\./.test(p) || /(?:^|\/)e2e\//.test(p)) return 'e2e';
+  if (/\.integration\.(test|spec)\./.test(p) || /(?:^|\/)integration\//.test(p)) return 'integration';
   return 'unit';
 }
 
@@ -881,7 +881,9 @@ function walkFiles(dir: string, base = dir): string[] {
 }
 
 function isTestLike(filePath: string): boolean {
-  return isTestFile(filePath) || /\.(php|ts|js)$/.test(filePath) && /test/i.test(path.basename(filePath));
+  // isTestFile is the single source of test-file conventions; the extra PHP
+  // convention mirrors the PHP pairing entry (foo_test.php / test_foo.php).
+  return isTestFile(filePath) || /(?:(?:^|\/)test_[^/]+\.php$|_test\.php$)/.test(filePath.replace(/\\/g, '/'));
 }
 
 /** Count `it(`/`test(` occurrences as a cheap case-count signal. */
@@ -932,6 +934,37 @@ function coverageIncludeOf(strategy: Record<string, unknown> | null): string[] {
   return Array.isArray(coverage?.include) ? coverage.include as string[] : [];
 }
 
+/** Declared layer paths, keyed by layer name. */
+function declaredLayerPaths(strategy: Record<string, unknown> | null): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  const layers = strategy?.layers;
+  if (!layers || typeof layers !== 'object') return out;
+  for (const [name, cfg] of Object.entries(layers as Record<string, unknown>)) {
+    const paths = cfg && typeof cfg === 'object' ? (cfg as { paths?: unknown }).paths : undefined;
+    out[name] = Array.isArray(paths) ? (paths as string[]) : [];
+  }
+  return out;
+}
+
+/**
+ * Layers whose declared paths are NOT covered by coverage.include.
+ * A declared path is covered when some include entry equals it or is a prefix
+ * of it (dir/ prefix comparison, forward slashes).
+ */
+function scopeMismatchOf(strategy: Record<string, unknown> | null): string[] {
+  const include = coverageIncludeOf(strategy).map(p => p.replace(/\\/g, '/').replace(/\/+$/, ''));
+  const declared = declaredLayerPaths(strategy);
+  const out: string[] = [];
+  for (const [layer, paths] of Object.entries(declared)) {
+    const covered = paths.every((p) => {
+      const norm = p.replace(/\\/g, '/').replace(/\/+$/, '');
+      return include.some((inc) => inc === norm || norm.startsWith(`${inc}/`) || inc.startsWith(`${norm}/`));
+    });
+    if (!covered) out.push(layer);
+  }
+  return out;
+}
+
 /** Reflection-only test files, each with its content sha256. */
 function reflectionOnlyFiles(files: string[], dir: string): GateReflectionFile[] {
   const out: GateReflectionFile[] = [];
@@ -960,15 +993,17 @@ function e2eDeclaration(strategy: Record<string, unknown> | null): GateReport['e
 }
 
 /** Pairing block for the gate report (P1: no blocking, unpaired listed). */
-function gatePairing(sourceFiles: string[], testFiles: string[]): GateReport['pairing'] {
-  const testNames = new Set(testFiles.map(f => path.basename(f).replace(/\.(integration|e2e)?\.?(test|spec)?\.[^.]+$/, '')));
-  const unpaired = sourceFiles.filter(f => !testNames.has(path.basename(f).replace(/\.[^.]+$/, '')));
+function gatePairing(sourceFiles: string[], allFiles: string[]): GateReport['pairing'] {
+  // Reuse computePairing so the gate report and the console report agree
+  // (#956: one source for pairing conventions).
+  const { unpairedSources, outOfScopeSources, pairedCount } = computePairing(sourceFiles, allFiles);
+  const needed = sourceFiles.filter((f) => !isExempt(path.basename(f)) && !isPairingOutOfScope(f)).length;
   return {
-    paired: sourceFiles.length - unpaired.length,
-    needed: sourceFiles.length,
-    rate: sourceFiles.length > 0 ? (sourceFiles.length - unpaired.length) / sourceFiles.length : 0,
-    unpaired,
-    out_of_scope: [],
+    paired: pairedCount,
+    needed,
+    rate: needed > 0 ? pairedCount / needed : 0,
+    unpaired: unpairedSources,
+    out_of_scope: outOfScopeSources,
   };
 }
 
@@ -989,7 +1024,7 @@ export function analyzeTestLayersGateReport(cwd?: string): GateReport {
     integration: gateLayerCounts(testFiles, dir, 'integration'),
     e2e: gateLayerCounts(testFiles, dir, 'e2e'),
   };
-  const pairing = gatePairing(sourceFiles, testFiles);
+  const pairing = gatePairing(sourceFiles, allFiles);
   const e2e = e2eDeclaration(strategy);
 
   return {
@@ -1003,7 +1038,7 @@ export function analyzeTestLayersGateReport(cwd?: string): GateReport {
     layers,
     pairing,
     legacy: { reflection_only: reflectionOnly, shared_helpers: [] },
-    scope: { declared_layers: declaredLayers, coverage_include: coverageIncludeOf(strategy), mismatch: [] },
+    scope: { declared_layers: declaredLayers, coverage_include: coverageIncludeOf(strategy), mismatch: scopeMismatchOf(strategy) },
     waivers: [],
     e2e,
     checks: [
@@ -1027,8 +1062,15 @@ if (process.argv.includes('--run')) {
   const cwd = cwdIdx >= 0 ? process.argv[cwdIdx + 1] : process.cwd();
   if (process.argv.includes('--gate')) {
     const gateReport = analyzeTestLayersGateReport(cwd);
-    const outFile = path.join(cwd, '.xp-gate', 'test-layers-report.json');
-    try { fs.mkdirSync(path.dirname(outFile), { recursive: true }); fs.writeFileSync(outFile, JSON.stringify(gateReport, null, 2)); } catch { /* report still prints */ }
+    const outDir = path.join(cwd, '.xp-gate');
+    const outFile = path.join(outDir, 'test-layers-report.json');
+    try {
+      fs.mkdirSync(outDir, { recursive: true });
+      // Never follow a symlinked report file (a crafted clone could point it
+      // outside the repository): remove it first, then write a real file.
+      if (fs.existsSync(outFile) && fs.lstatSync(outFile).isSymbolicLink()) fs.unlinkSync(outFile);
+      fs.writeFileSync(outFile, JSON.stringify(gateReport, null, 2));
+    } catch { /* report still prints */ }
     gateReport.messages.forEach(m => console.log(m));
     process.exit(0);
   }

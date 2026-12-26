@@ -51,15 +51,23 @@ describe('test-layers --gate report (P1: measurement only)', () => {
     expect(r.layers.e2e.test_files).toBe(1);
   });
 
-  it('flags scope mismatch when declared layers are not covered by coverage.include', () => {
+  it('reports scope mismatch when declared layers are not covered by coverage.include', () => {
     const repo = makeRepo({
       'src/foo.ts': 'export const foo = 1;\n',
       'src/foo.test.ts': "import { foo } from './foo';\n",
+      '.xp-gate/test-strategy.yml': 'layers:\n  services:\n    paths: [application/models/services]\n  controllers:\n    paths: [application/controllers]\ncoverage:\n  include: [application/models/services]\n',
+    });
+    const r = analyzeTestLayersGateReport(repo);
+    expect(r.scope.declared_layers).toContain('services');
+    expect(r.scope.mismatch).toEqual(['controllers']);
+  });
+
+  it('does not report scope mismatch when coverage.include covers every declared layer', () => {
+    const repo = makeRepo({
       '.xp-gate/test-strategy.yml': 'layers:\n  services:\n    paths: [application/models/services]\ncoverage:\n  include: [application/models/services]\n',
     });
     const r = analyzeTestLayersGateReport(repo);
-    expect(r.scope.mismatch.length).toBe(0);
-    expect(r.scope.declared_layers).toContain('services');
+    expect(r.scope.mismatch).toEqual([]);
   });
 
   it('flags reflection-only test files with sha256 and baseline membership', () => {
