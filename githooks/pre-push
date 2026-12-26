@@ -738,6 +738,10 @@ if [ -z "${XP_GATE_PREPUSH_GATE:-}" ]; then
       echo "❌ BLOCKED - hook-orchestrator.sh is missing (stale install); reinstall: xp-gate doctor --sync-hooks" >&2
       exit 1
     fi
+    # The scenario runner writes its own pre-push report from the results; the
+    # EXIT trap below is the legacy writer and would otherwise append an all-SKIP
+    # journal from the GATE_* variables this path never populates.
+    _PRE_PUSH_REPORT_DONE=1
     if ! xp_gate_run_scenario_hook pre-push "$PROJECT_ROOT"; then
       exit 1
     fi
