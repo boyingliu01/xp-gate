@@ -1111,7 +1111,16 @@ export function analyzeTestLayersGateReport(cwd?: string): GateReport {
 
 if (process.argv.includes('--run')) {
   const cwdIdx = process.argv.indexOf('--cwd');
-  const cwd = cwdIdx >= 0 ? process.argv[cwdIdx + 1] : process.cwd();
+  const cwdArg = cwdIdx >= 0 ? process.argv[cwdIdx + 1] : undefined;
+  const cwd = cwdArg !== undefined ? cwdArg : process.cwd();
+  if (cwdIdx >= 0 && (cwdArg === undefined || cwdArg.startsWith('--'))) {
+    console.error('test-layers --gate: --cwd requires a directory argument');
+    process.exit(2);
+  }
+  if (!fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) {
+    console.error(`test-layers --gate: --cwd directory not found: ${cwd}`);
+    process.exit(2);
+  }
   if (process.argv.includes('--gate')) {
     const gateReport = analyzeTestLayersGateReport(cwd);
     try {
