@@ -243,3 +243,82 @@ describe("delphi config save operations", () => {
     })
   })
 })
+
+/**
+ * #978 read-only active-model display: the page must show the three models a
+ * review will actually use, without becoming an editor for them.
+ */
+describe("delphi active models display", () => {
+  interface ActiveSeats {
+    source: string
+    seats: Array<{ role: string; model: string }>
+  }
+
+  function activeOf(value: unknown): ActiveSeats | null {
+    const { exports } = loadClient()
+    return (exports.activeModelsOf as (v: unknown) => ActiveSeats | null)(value)
+  }
+
+  it("reads the Host snapshot so .delphi-config.json seats are visible", () => {
+    const active = activeOf({
+      delphi: {
+        active: {
+          source: "file",
+          seats: [
+            { role: "architecture", model: "deepseek-v4.1-flash" },
+            { role: "technical", model: "hy4-flash" },
+            { role: "security", model: "qwen3.8-flash" },
+          ],
+        },
+      },
+    })
+    expect(active?.source).toBe("file")
+    expect(active?.seats.map((s) => s.model)).toEqual([
+      "deepseek-v4.1-flash",
+      "hy4-flash",
+      "qwen3.8-flash",
+    ])
+  })
+
+  it("prefers the Host snapshot over stale settings seats", () => {
+    const active = activeOf({
+      delphi: {
+        seats: [{ role: "architecture", model: "old-a" }],
+        active: {
+          source: "settings",
+          seats: [{ role: "architecture", model: "saved-a" }],
+        },
+      },
+    })
+    expect(active?.source).toBe("settings")
+    expect(active?.seats[0].model).toBe("saved-a")
+  })
+
+  it("falls back to settings seats when the Host has not filled the snapshot", () => {
+    const active = activeOf({
+      delphi: {
+        seats: [
+          { role: "architecture", model: " a " },
+          { role: "technical", model: "b" },
+          { role: "security", model: "c" },
+        ],
+      },
+    })
+    expect(active?.source).toBe("settings")
+    expect(active?.seats.map((s) => s.model)).toEqual(["a", "b", "c"])
+  })
+
+  it("reports null, not an empty configured panel, when no source has seats", () => {
+    expect(activeOf({ delphi: { active: { source: "none", seats: [] } } })).toBeNull()
+    expect(activeOf({})).toBeNull()
+    expect(activeOf(undefined)).toBeNull()
+  })
+
+  it("normalizes missing or blank roles and models for display", () => {
+    const active = activeOf({
+      delphi: { active: { source: "file", seats: [{ role: "", model: "  " }] } },
+    })
+    expect(active?.seats[0].role).toBe("architecture")
+    expect(active?.seats[0].model).toBe("")
+  })
+})

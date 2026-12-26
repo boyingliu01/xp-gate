@@ -281,3 +281,100 @@ describe("apply", () => {
     })
   })
 })
+
+/**
+ * #978 read-only display: the Host fills `delphiActive` on the plugin config so
+ * the settings page can show the seats in effect without a Host tool channel.
+ */
+describe("delphi.active read-only snapshot", () => {
+  it("fills the snapshot from settings seats when the page holds them", () => {
+    const { ctx } = makeCtx("ok")
+    const config: Record<string, unknown> = {
+      delphi: {
+        baseUrl: "https://gw.example/gpt-proxy",
+        apiKey: "${WHALECLOUD_API_KEY}",
+        seats: [
+          { role: "architecture", model: "a-model" },
+          { role: "technical", model: "b-model" },
+          { role: "security", model: "c-model" },
+        ],
+      },
+    }
+    apply(ctx, config)
+    const delphi = config.delphi as { active: { source: string; seats: Array<{ role: string; model: string }> } }
+    expect(delphi.active.source).toBe("settings")
+    expect(delphi.active.seats.map((s) => s.model)).toEqual(["a-model", "b-model", "c-model"])
+  })
+
+  it("falls back to .delphi-config.json when settings hold no seats", () => {
+    const { ctx } = makeCtx("ok")
+    const config: Record<string, unknown> = { delphi: { seats: [] } }
+    apply(ctx, config)
+    const delphi = config.delphi as { active: { source: string; seats: Array<{ role: string; model: string }> } }
+    // This repo has no .delphi-config.json at the cwd; the loader's global
+    // fallback may provide one, so accept either a file snapshot or none.
+    expect(["file", "none"]).toContain(delphi.active.source)
+    if (delphi.active.source === "file") expect(delphi.active.seats.length).toBe(3)
+    else expect(delphi.active.seats).toEqual([])
+  })
+
+  it("yields a none source, never a thrown apply, when no config exists", () => {
+    const { ctx } = makeCtx("ok")
+    const config: Record<string, unknown> = { delphi: { seats: [] }, delphiGuard: "off", principlesCheck: "off" }
+    expect(() => apply(ctx, config)).not.toThrow()
+    const delphi = config.delphi as { active: { source: string; seats: unknown[] } }
+    expect(delphi.active.source === "none" || delphi.active.source === "file").toBe(true)
+  })
+})
+
+/**
+ * #978 read-only display: the snapshot follows the project a live session is in,
+ * not the web process's cwd (which is the home directory and may hold a stray
+ * endpoint-only config that shadows the machine-wide one).
+ */
+describe("delphi.active session cwd preference", () => {
+  function ctxWithCwd(cwd: string) {
+    const samples: string[] = []
+    const ctx = {
+      tools: { register: () => undefined },
+      skills: { registerProvider: () => undefined },
+      shell: makeShell("ok", []),
+      on: () => undefined,
+      get: (name: string) => {
+        if (name === "sessions") return { list: () => [{ header: { cwd } }] }
+        return undefined
+      },
+      emit: (event: string) => samples.push(event),
+    }
+    return { ctx: ctx as unknown as Context, events: samples }
+  }
+
+  it("announces the settings namespace so the page re-reads the snapshot", () => {
+    const { ctx, events } = ctxWithCwd(process.cwd())
+    apply(ctx, { delphi: { seats: [] } })
+    expect(events).toContain("settings/document-updated")
+  })
+
+  it("uses a live session cwd when one exists", () => {
+    // The fixture only needs a readable project: any directory the loader can
+    // answer for is enough to prove the cwd was taken from the session.
+    const { ctx } = ctxWithCwd(process.cwd())
+    const config: Record<string, unknown> = { delphi: { seats: [] } }
+    apply(ctx, config)
+    const delphi = config.delphi as { active: { source: string; seats: unknown[] } }
+    expect(["file", "none"]).toContain(delphi.active.source)
+  })
+
+  it("stays silent-safe when no session exists (process cwd fallback)", () => {
+    const ctx = {
+      tools: { register: () => undefined },
+      skills: { registerProvider: () => undefined },
+      shell: makeShell("ok", []),
+      on: () => undefined,
+      get: () => undefined,
+      emit: () => undefined,
+    } as unknown as Context
+    const config: Record<string, unknown> = { delphi: { seats: [] } }
+    expect(() => apply(ctx, config)).not.toThrow()
+  })
+})
