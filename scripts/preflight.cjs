@@ -43,6 +43,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { enumerateTracked } = require('../src/npm-package/lib/enumerate-tracked.cjs');
+const { filesFromGitOrWalk } = require('./sandbox-aware-files.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -121,7 +122,16 @@ function readdirOrEmpty(dir) {
 function changedFiles(all) {
   // #937: the tracked-tree half goes through the shared enumerator; only the
   // staged-diff half is specific to this script.
-  if (all) return enumerateTracked(ROOT);
+  if (all) {
+    const tracked = enumerateTracked(ROOT);
+    // Stryker's mutation sandbox copies the tree without `.git`; git answers
+    // against the enclosing repository, so the listing is empty for this copy.
+    // Fall back to walking ROOT so `--all` stays substantive in the dry run.
+    if (tracked && tracked.length === 0) {
+      return filesFromGitOrWalk(ROOT, () => '').filter((f) => /\.(ts|tsx|js|jsx|mjs|cjs)$/.test(f) || /^(githooks|scripts|src|plugins|skills|tests)\//.test(f));
+    }
+    return tracked;
+  }
   const res = run('git', ['diff', '--cached', '--name-only', '--diff-filter=ACM']);
   if (!res.ok) return null;
   return res.out.split('\n').map((l) => l.trim()).filter(Boolean);
