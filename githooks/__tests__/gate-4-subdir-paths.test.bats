@@ -148,7 +148,7 @@ run_gate() {
 }
 
 @test "AC-478-04 anti-vacuity: every shipped gate-4 copy resolves the checker from PROJECT_ROOT" {
-  for f in githooks/gate-4.sh githooks/adapters/gate-4.sh; do
+  for f in githooks/gate-4.sh; do
     grep -q 'PROJECT_ROOT' "$REPO_ROOT/$f" || { echo "$f never consults PROJECT_ROOT" >&2; return 1; }
     grep -Eq 'PRINCIPLES_BASE|cd "\$\{?PROJECT_ROOT' "$REPO_ROOT/$f" || {
       echo "$f still resolves the checker against the hook CWD" >&2
@@ -158,7 +158,7 @@ run_gate() {
 }
 
 @test "AC-478-04 anti-vacuity: each copy invokes the checker from that same base" {
-  for f in githooks/gate-4.sh githooks/adapters/gate-4.sh; do
+  for f in githooks/gate-4.sh; do
     grep -Eq '\(\s*cd "\$PRINCIPLES_BASE"' "$REPO_ROOT/$f" || {
       echo "$f runs the checker from the hook CWD" >&2
       return 1

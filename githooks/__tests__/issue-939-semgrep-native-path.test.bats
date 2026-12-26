@@ -19,7 +19,7 @@
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  GATE="$REPO_ROOT/githooks/adapters/gate-10.sh"
+  GATE="$REPO_ROOT/githooks/gate-10.sh"
 }
 
 @test "AC-939-01: both --config arguments go through the converter" {

@@ -39,7 +39,7 @@
 
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  GATE="$REPO/githooks/adapters/gate-10.sh"
+  GATE="$REPO/githooks/gate-10.sh"
 }
 
 @test "AC-GATE10-NET-01: the gate disables semgrep metrics for the scan it runs" {

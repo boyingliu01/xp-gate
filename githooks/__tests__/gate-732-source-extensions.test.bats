@@ -42,10 +42,10 @@
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   CLASSIFIER="$REPO_ROOT/githooks/lib/file-classifier.sh"
-  GATE3="$REPO_ROOT/githooks/adapters/gate-3.sh"
+  GATE3="$REPO_ROOT/githooks/gate-3.sh"
   GATE3_TWIN="$REPO_ROOT/githooks/gate-3.sh"
-  GATE4="$REPO_ROOT/githooks/adapters/gate-4.sh"
-  GATE10="$REPO_ROOT/githooks/adapters/gate-10.sh"
+  GATE4="$REPO_ROOT/githooks/gate-4.sh"
+  GATE10="$REPO_ROOT/githooks/gate-10.sh"
 }
 
 load_classifier() {

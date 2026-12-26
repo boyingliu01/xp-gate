@@ -19,7 +19,7 @@
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  GATE4="$REPO_ROOT/githooks/adapters/gate-4.sh"
+  GATE4="$REPO_ROOT/githooks/gate-4.sh"
   TEST_TMP="$(mktemp -d)"
 }
 

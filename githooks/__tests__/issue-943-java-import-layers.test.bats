@@ -16,7 +16,7 @@
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  GATE="$REPO_ROOT/githooks/adapters/gate-6-layers.sh"
+  GATE="$REPO_ROOT/githooks/gate-6-layers.sh"
   FIXTURE="$(mktemp -d)"
 }
 

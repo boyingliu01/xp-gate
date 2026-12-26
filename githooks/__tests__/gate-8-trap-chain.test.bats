@@ -34,7 +34,7 @@
 
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  ADAPTER="$REPO/githooks/adapters/gate-8.sh"
+  ADAPTER="$REPO/githooks/gate-8.sh"
 }
 
 @test "AC-GATE8-TRAP-01: Gate 8 chains the EXIT trap instead of replacing it" {

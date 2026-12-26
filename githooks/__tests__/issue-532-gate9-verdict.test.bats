@@ -63,11 +63,11 @@ teardown() {
 
 # The gate copies this test drives. Each entry must EXIST and be SOURCEABLE.
 #
-# `githooks/adapters/gate-10.sh` used to be listed here and is GONE from the list
+# `githooks/gate-10.sh` used to be listed here and is GONE from the list
 # because it is not part of this repository: `.gitignore` excludes
 # `githooks/adapters/gate-*.sh` as an `xp-gate init` install artefact. It existed
 # on the author's machine and in no CI checkout, so the case silently became
-#     source …/githooks/adapters/gate-10.sh   ->  No such file or directory
+#     source …/githooks/gate-10.sh   ->  No such file or directory
 #     STATUS unchanged                        ->  exit 0  ->  "PASSED"
 # i.e. the assertion "this gate BLOCKs" was satisfied by a file that was not
 # there. It reported 34 failures the moment the suite started running on CI

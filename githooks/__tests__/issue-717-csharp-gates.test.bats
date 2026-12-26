@@ -45,7 +45,7 @@ setup() {
     "$REPO_ROOT/src/npm-package/gate-3.sh" \
     "$REPO_ROOT/src/npm-package/hooks/gate-3.sh"; do
     [ -f "$copy" ] || continue
-    run diff "$REPO_ROOT/githooks/adapters/gate-3.sh" "$copy"
+    run diff "$REPO_ROOT/githooks/gate-3.sh" "$copy"
     [ "$status" -eq 0 ]
   done
 }

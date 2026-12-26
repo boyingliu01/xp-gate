@@ -40,7 +40,7 @@ setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   ENTRY="$REPO_ROOT/githooks/gate-entries/gate-13-entry.sh"
   CANONICAL="$REPO_ROOT/githooks/gate-13-compiler-strictness.sh"
-  ADAPTERS_COPY="$REPO_ROOT/githooks/adapters/gate-13-compiler-strictness.sh"
+  ADAPTERS_COPY="$REPO_ROOT/githooks/gate-13-compiler-strictness.sh"
 }
 
 # @covers the arm exists in the file the entry actually loads
@@ -100,7 +100,7 @@ setup() {
     echo "ok: $_g13_script"
   '
   [ "$status" -eq 0 ]
-  echo "$output" | grep -q 'githooks/adapters/gate-13-compiler-strictness.sh'
+  echo "$output" | grep -q 'githooks/gate-13-compiler-strictness.sh'
 }
 
 # @covers the entry keeps the simple resolution the rest of the gates use

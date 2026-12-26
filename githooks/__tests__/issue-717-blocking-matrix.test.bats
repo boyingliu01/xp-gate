@@ -13,7 +13,7 @@ setup() {
 }
 
 @test "#717 AC-717-21: Gate 3 blocks a commit (exit 1 in its script)" {
-  run grep -E '^\s*exit 1' "$REPO_ROOT/githooks/adapters/gate-3.sh"
+  run grep -E '^\s*exit 1' "$REPO_ROOT/githooks/gate-3.sh"
   [ "$status" -eq 0 ]
 }
 
@@ -25,7 +25,7 @@ _gate_chain() {
 }
 
 @test "#717 AC-717-21: Gate 4 blocks a commit (exit 1 in its script)" {
-  run grep -E '^\s*exit 1' "$REPO_ROOT/githooks/adapters/gate-4.sh"
+  run grep -E '^\s*exit 1' "$REPO_ROOT/githooks/gate-4.sh"
   [ "$status" -eq 0 ]
 }
 

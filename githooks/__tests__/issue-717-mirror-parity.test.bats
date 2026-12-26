@@ -107,7 +107,7 @@ _assert_all_copies() {
 }
 
 @test "#717 AC-717-17: gate-3.sh has all FIVE copies in sync" {
-  run _assert_all_copies "githooks/adapters/gate-3.sh" \
+  run _assert_all_copies "githooks/gate-3.sh" \
     "githooks/gate-3.sh" \
     "src/npm-package/adapters/gate-3.sh" \
     "src/npm-package/gate-3.sh" \
@@ -116,7 +116,7 @@ _assert_all_copies() {
 }
 
 @test "#717 AC-717-17: gate-4.sh has all FIVE copies in sync" {
-  run _assert_all_copies "githooks/adapters/gate-4.sh" \
+  run _assert_all_copies "githooks/gate-4.sh" \
     "githooks/gate-4.sh" \
     "src/npm-package/adapters/gate-4.sh" \
     "src/npm-package/gate-4.sh" \
