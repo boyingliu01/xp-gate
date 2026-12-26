@@ -1,4 +1,8 @@
 #!/usr/bin/env bats
+# Legacy-chain contract suite: this fixture installs the pre-push hook WITHOUT
+# hook-orchestrator.sh, so pin the legacy chain explicitly (the default path
+# fails closed when the shared startup library is missing).
+export XP_GATE_SCENARIO_HOOK=0
 
 # @test REQ-TDD-004
 # @intent Verify that CommonJS/ESM source files (.cjs/.mjs) are classified as source code by the pre-push walkthrough gate (Gate MW) and by the pre-commit Gate 5c annotation check, instead of falling through the documentation-only fast paths
@@ -58,7 +62,7 @@ setup_push_fixture() {
   #
   # Copied by name (not `cp -R`, not silenced): a file renamed upstream must
   # break this fixture loudly rather than silently shrink it.
-  for _lib in validate-code-walkthrough.cjs gate-status.sh stage-split.sh prepush-score.py; do
+  for _lib in validate-code-walkthrough.cjs hook-orchestrator.sh gate-status.sh stage-split.sh prepush-score.py; do
     cp "$SOURCE_GITHOOKS/lib/$_lib" ".git/hooks/lib/$_lib"
   done
   unset _lib

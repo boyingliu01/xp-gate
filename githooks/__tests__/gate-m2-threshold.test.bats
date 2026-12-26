@@ -1,4 +1,8 @@
 #!/usr/bin/env bats
+# Legacy-chain contract suite: this fixture installs the pre-push hook WITHOUT
+# hook-orchestrator.sh, so pin the legacy chain explicitly (the default path
+# fails closed when the shared startup library is missing).
+export XP_GATE_SCENARIO_HOOK=0
 
 # @test REQ-TDD-004
 # @intent Verify Gate M2 threshold adjustment behavior
@@ -53,6 +57,9 @@ MOCK
   chmod +x .git/hooks/pre-push
   mkdir -p .git/hooks/lib
   cp "$SOURCE_GITHOOKS/lib/validate-code-walkthrough.cjs" .git/hooks/lib/validate-code-walkthrough.cjs
+  # The shared scenario startup: pre-push now fails closed without it (the
+  # legacy opt-out stays available only when the library can be sourced).
+  cp "$SOURCE_GITHOOKS/lib/hook-orchestrator.sh" .git/hooks/lib/hook-orchestrator.sh
   # #569/#580: the pre-push journal needs the scorer, and its absence is
   # fail-CLOSED (pre-push `return 1`). Without this copy every case in THIS file
   # hit "❌ Gate M journal: prepush-score.py not found" — and because pre-push
