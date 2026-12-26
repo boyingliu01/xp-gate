@@ -6,6 +6,8 @@
  */
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
+import { load as loadYaml } from 'js-yaml';
 import { buildOutputDirs } from './project-files';
 
 // ── Types ──
@@ -216,6 +218,11 @@ const PAIRING_CONVENTIONS: readonly PairingConvention[] = [
     label: 'Ruby',
     extensions: ['.rb'],
     testBasenames: (stem) => [`${stem}_spec`],
+  },
+  {
+    label: 'PHP',
+    extensions: ['.php'],
+    testBasenames: (stem) => [`${stem}_test`, `test_${stem}`],
   },
 ];
 
@@ -444,7 +451,7 @@ function isSkippedDirectory(entry: fs.Dirent): boolean {
  * built for, and adding an extension whose tests are not named after their source
  * would create unpaired entries rather than pairing them.
  */
-const SCANNED_EXTENSIONS = ['.ts', '.js', '.cs', '.go', '.py', '.java', '.kt', '.rb', '.bats', '.sh'];
+const SCANNED_EXTENSIONS = ['.ts', '.js', '.cs', '.go', '.py', '.java', '.kt', '.rb', '.php', '.bats', '.sh'];
 
 /** Whether this file is one the scan reports. */
 function isScannableSource(name: string): boolean {
@@ -887,8 +894,7 @@ function readTestStrategy(dir: string): Record<string, unknown> | null {
   const file = path.join(dir, '.xp-gate', 'test-strategy.yml');
   if (!fs.existsSync(file)) return null;
   try {
-    const yaml = require('js-yaml') as { load(s: string): unknown };
-    const loaded = yaml.load(fs.readFileSync(file, 'utf8'));
+    const loaded = loadYaml(fs.readFileSync(file, 'utf8'));
     return loaded && typeof loaded === 'object' ? loaded as Record<string, unknown> : null;
   } catch {
     return null;
@@ -934,7 +940,6 @@ function reflectionOnlyFiles(files: string[], dir: string): GateReflectionFile[]
       const abs = path.join(dir, f);
       const content = fs.readFileSync(abs, 'utf8');
       if (REFLECTION_MARKERS.test(content)) {
-        const crypto = require('crypto') as typeof import('crypto');
         out.push({ path: f, sha256: crypto.createHash('sha256').update(content).digest('hex'), in_baseline: false });
       }
     } catch { /* unreadable */ }

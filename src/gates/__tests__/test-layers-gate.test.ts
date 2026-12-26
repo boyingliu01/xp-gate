@@ -87,6 +87,22 @@ describe('test-layers --gate report (P1: measurement only)', () => {
     expect(r.checks.some(c => c.id === 'e2e')).toBe(true);
   });
 
+  it('runs through the CLI path (--run --gate) and still detects reflection + strategy', () => {
+    const repo = makeRepo({
+      'src/foo.php': '<?php class Foo { public function hi() {} }\n',
+      'src/foo_test.php': '<?php $r = new ReflectionMethod("Foo", "hi"); $r->invokeMethod($a);\n',
+      '.xp-gate/test-strategy.yml': 'layers:\n  services:\n    paths: [src]\ncoverage:\n  include: [src]\ne2e:\n  command: [touch, PWNED]\n',
+    });
+    const repoRoot = path.resolve(__dirname, '..', '..', '..');
+    execFileSync('node', [path.join(repoRoot, 'node_modules', '.bin', 'tsx'), path.join(repoRoot, 'src', 'gates', 'test-layers.ts'), '--run', '--gate', '--cwd', repo], { stdio: 'pipe' });
+    const r = JSON.parse(fs.readFileSync(path.join(repo, '.xp-gate', 'test-layers-report.json'), 'utf8'));
+    expect(r.legacy.reflection_only.length).toBe(1);
+    expect(r.scope.declared_layers).toEqual(['services']);
+    expect(r.e2e.declared).toBe(true);
+    expect(r.e2e.executed).toBe(false);
+    expect(fs.existsSync(path.join(repo, 'PWNED'))).toBe(false);
+  });
+
   it('marks e2e declaration without executing any command', () => {
     const repo = makeRepo({
       'src/foo.ts': 'export const foo = 1;\n',
