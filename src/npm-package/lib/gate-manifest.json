@@ -244,11 +244,11 @@
       { "name": "duplicate-code", "number": "2", "impl": "inline", "blocks": "NO", "hook": "pre-commit", "gates": ["G-DUPLICATE"], "scopes": ["diff", "diff", "all"] },
       { "name": "complexity", "number": "3", "impl": "gate-3.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-CCN"], "scopes": ["diff", "diff", "all"] },
       { "name": "principles", "number": "4", "impl": "gate-4.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-PRINCIPLES"], "scopes": ["diff", "diff", "all"] },
-      { "name": "tests-coverage", "number": "5", "impl": "inline", "blocks": "YES", "hook": "pre-commit", "gates": ["G-COVERAGE", "G-TEST"], "scopes": ["diff", "diff", "all *"] },
+      { "name": "tests-coverage", "number": "5", "impl": "inline", "blocks": "YES", "hook": "pre-commit", "gates": ["G-COVERAGE", "G-TEST"], "scopes": ["diff", "diff", "all"] },
       { "name": "architecture", "number": "6", "impl": "gate-6-layers.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-ARCH"], "scopes": ["diff", "diff", "all"] },
       { "name": "iac-security", "number": "7", "impl": "gate-7.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-IAC"], "scopes": ["diff", "diff", "all"] },
       { "name": "secret-scanning", "number": "8", "impl": "gate-8.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-SECRET"], "scopes": ["diff", "diff", "all"] },
-      { "name": "build-integrity", "number": "9", "impl": "inline", "blocks": "YES", "hook": "pre-commit", "gates": ["G-BUILD"], "scopes": ["diff", "diff", "all *"] },
+      { "name": "build-integrity", "number": "9", "impl": "inline", "blocks": "YES", "hook": "pre-commit", "gates": ["G-BUILD"], "scopes": ["diff", "diff", "all"] },
       { "name": "sast", "number": "10", "impl": "gate-10.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-SAST"], "scopes": ["diff", "diff", "all"] },
       { "name": "sprint-flow", "number": "11", "impl": "sprint-gate.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-SPRINT"], "scopes": ["diff", "none", "none"] },
       { "name": "file-hygiene", "number": "12", "impl": "gate-12-file-hygiene.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-HYGIENE"], "scopes": ["diff", "diff", "n/a"] },
@@ -262,9 +262,9 @@
       { "name": "prepush-sprint", "number": "S", "impl": "sprint-gate.sh", "blocks": "YES", "hook": "pre-push", "gates": ["G-PREPUSH-SPRINT"], "scopes": ["none", "diff", "none"] },
       { "name": "mirror-parity-hook", "number": "MP", "impl": "inline", "blocks": "YES", "hook": "pre-push", "gates": ["G-MIRROR-HOOK"], "scopes": ["none", "diff", "none"] },
       { "name": "full-regression", "number": "T", "impl": "stage-split.sh", "blocks": "YES", "hook": "pre-push", "gates": ["G-COVERAGE"], "scopes": ["none", "all", "none"], "absorbed": true },
-      { "name": "python-health", "number": "python-health", "impl": "inline", "blocks": "NO", "hook": "cli", "gates": [], "scopes": ["none", "none", "all *"], "role": "cli" },
-      { "name": "test-layers", "number": "test-layers", "impl": "inline", "blocks": "NO", "hook": "cli", "gates": [], "scopes": ["none", "none", "all *"], "role": "cli" },
-      { "name": "pbt", "number": "pbt", "impl": "inline", "blocks": "NO", "hook": "cli", "gates": [], "scopes": ["none", "none", "all *"], "role": "cli" }
+      { "name": "python-health", "number": "python-health", "impl": "inline", "blocks": "NO", "hook": "cli", "gates": [], "scopes": ["none", "none", "all"], "role": "cli" },
+      { "name": "test-layers", "number": "test-layers", "impl": "inline", "blocks": "NO", "hook": "cli", "gates": [], "scopes": ["none", "none", "all"], "role": "cli" },
+      { "name": "pbt", "number": "pbt", "impl": "inline", "blocks": "NO", "hook": "cli", "gates": [], "scopes": ["none", "none", "all"], "role": "cli" }
     ],
     "reportKeyOverrides": {
       "code-quality": "gate1_static_analysis"

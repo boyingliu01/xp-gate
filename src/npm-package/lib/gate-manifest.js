@@ -24,7 +24,7 @@ const GATE_ID_PATTERN = /^G-[A-Z0-9]+(?:-[A-Z0-9]+)*$/;
 const HOOK_VALUES = Object.freeze(['pre-commit', 'pre-push', 'cli']);
 const BLOCKING_VALUES = Object.freeze(['block', 'warn', 'report']);
 const POLICY_KEYS = Object.freeze(['blocking', 'boyScout', 'baseline', 'thresholds']);
-const SCOPE_VALUES = Object.freeze(['diff', 'all', 'all *', 'n/a', 'none']);
+const SCOPE_VALUES = Object.freeze(['diff', 'all', 'n/a', 'none']);
 const SCOPE_COUNT = 3;
 const CONSUMES_MODES = Object.freeze(['same', ...CHECK_MODES]);
 

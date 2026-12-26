@@ -65,7 +65,7 @@
 # sha256 of src/npm-package/lib/gate-manifest.json, pinned at generation time.
 # Hooks pass this to `xp-gate check --scenario ... --manifest-hash`; a mismatch
 # fails closed with a reinstall hint (design §4.1 / §4.5 layer 5).
-export GATE_MANIFEST_SHA256="697c233c7ac71ac0e977953331a0337c3ea5626a8f7510c40bb85c922e039991"
+export GATE_MANIFEST_SHA256="4db18f263e1bd3dc8cc522692bcd163a6e428d136ab9186775ded4d66d9d882e"
 GATE_REGISTRY_ROWS=(
   # 12b and 12c were named in XP_GATE_ORDER and their bodies ran, but they had
   # no row here. Everything that reads the registry therefore could not see them:
@@ -145,18 +145,18 @@ GATE_REGISTRY_ROWS=(
 export GATE_SCOPES=(
 # Five gates EXECUTE the project's own code in the full scenario: the test suite
 # (5), the build (9), and the three toolchain probes. Running them can install
-# dependencies, touch the network and take minutes, so the table records `all *`.
+# dependencies, touch the network and take minutes; they declare plain `all`.
 # `xp-gate check --all` runs them as part of the full inventory (no policy).
   "0|diff|diff|all"
   "1|diff|diff|all"
   "2|diff|diff|all"
   "3|diff|diff|all"
   "4|diff|diff|all"
-  "5|diff|diff|all *"
+  "5|diff|diff|all"
   "6|diff|diff|all"
   "7|diff|diff|all"
   "8|diff|diff|all"
-  "9|diff|diff|all *"
+  "9|diff|diff|all"
   "10|diff|diff|all"
   "11|diff|none|none"
   "12|diff|diff|n/a"
@@ -170,9 +170,9 @@ export GATE_SCOPES=(
   "S|none|diff|none"
   "MP|none|diff|none"
   "T|none|all|none"
-  "python-health|none|none|all *"
-  "test-layers|none|none|all *"
-  "pbt|none|none|all *"
+  "python-health|none|none|all"
+  "test-layers|none|none|all"
+  "pbt|none|none|all"
 )
 
 export GATE_REPORT_KEY_OVERRIDES=(
