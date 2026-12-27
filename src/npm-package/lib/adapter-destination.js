@@ -153,8 +153,12 @@ def install_one(src_parent_fd, src_name, dest_parent_fd, dest_name, overwrite, v
                 # was replaced, so it must also roll the damage back: unlink the
                 # unsafe entry and restore the prior destination (review SEC-1).
                 prior = lstat_rel(dest_parent_fd, dest_name)
-                os.rename(publish_name, dest_name,
-                          src_dir_fd=dest_parent_fd, dst_dir_fd=dest_parent_fd)
+                try:
+                    os.rename(publish_name, dest_name,
+                              src_dir_fd=dest_parent_fd, dst_dir_fd=dest_parent_fd)
+                except OSError as err:
+                    raise AdapterError(
+                        'cannot publish ' + dest_name + ' (' + str(err) + '); nothing was replaced')
                 swapped = lstat_rel(dest_parent_fd, dest_name)
                 if not same_identity(staged, swapped):
                     # The rename landed SOMEONE ELSE's entry on dest_name. Unlink
@@ -162,7 +166,14 @@ def install_one(src_parent_fd, src_name, dest_parent_fd, dest_name, overwrite, v
                     # hardlink, or any other inode) so the attacker's content
                     # does not stay published; then say what happened (SEC-01).
                     if swapped is not None:
-                        os.unlink(dest_name, dir_fd=dest_parent_fd)
+                        # os.unlink raises EISDIR for a directory, which a
+                        # publish_name -> directory swap would leave behind at
+                        # dest_name (review TC-02). Remove it the right way so
+                        # the rollback cannot fail and leak the directory.
+                        if stat.S_ISDIR(swapped.st_mode):
+                            os.rmdir(dest_name, dir_fd=dest_parent_fd)
+                        else:
+                            os.unlink(dest_name, dir_fd=dest_parent_fd)
                     # The old destination inode was replaced by renameat before
                     # we could look at it again; there is nothing safe to put
                     # back. The prior entry is captured only so the error
