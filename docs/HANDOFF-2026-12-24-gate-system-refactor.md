@@ -150,6 +150,13 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第十二轮：**legacy 链从 hook 移除**（2a5e6ce0）——pre-commit 不再 source
+  gate-driver.sh / `_xp_gate_load_entries`；pre-commit 与 pre-push 无条件走共享 orchestrator
+  场景路径（缺 hook-orchestrator.sh fail-closed）；测试改为无条件契约。注意 pre-commit 里
+  `xor`：pre-commit 删掉了 `_xp_gate_run_chain` 分支与 gate-driver 加载。pre-push 的
+  `XP_GATE_PREPUSH_FROM_SCENARIO=1` 单 gate 递归守卫仍保留（场景 runner spawn 用），
+  因此 pre-push 内联门禁体还是 `prePushOnly` gate（M/ML/UI/MW/S/MP/T）的实现——这一步
+  尚未迁移/删除。
 - 2026-12-27 第十一轮：**全部 21 个 legacy opt-out 套件已迁移完毕**（最后一个
   `issue-594-coverage-nan-pass`，ad6b42a9）。修 scenario pre-push coverage 根因
   （0289d87e）：pre-push 计划里 tests/full 带 `options.coverage=true`、coverage/full
