@@ -150,6 +150,11 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第三轮：`issue-582-ccn-baseline-stale` 已迁移（本轮第 10 个套件）；
+  其余 6 个套件断言 legacy gate-body 文本（"MULTILANGUAGE"/"Working in: web/"/"Gate 0:
+  Version Consistency Check"/"BLOCKED: <file>" 等）或 legacy quality-status 报告
+  （`gates.gate5_tests`），迁移需逐条改写断言。环境：lizard 必须钉 1.26.1
+  （`pip install --user lizard==1.26.1`；1.26.2 会让 `ccn-report --check` 拒绝比较）。
 - 仍为 legacy（断言 legacy gate-body 文本或需要逐个适配）：gate9-architecture(20)、
   java-gate(14)、multilang-subdir-gate1-discovery(3)、multilang-subdir-gate5a(5)、
   issue-450(6)、issue-582(2)、issue-594(8)、issue-598(4)、issue-787(3)、issue-554c(3)，
