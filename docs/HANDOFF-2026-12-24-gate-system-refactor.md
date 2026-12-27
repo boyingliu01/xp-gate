@@ -150,6 +150,12 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第二十三轮：删除 pre-push 六个内联门禁块（b9872df5）：M/ML/UI/MW/S/MP
+  的内联块和 `_pp_gate_selected` / `_PP_SCENARIO_GATE` 选择器机制（manual
+  XP_GATE_PREPUSH_GATE → XP_GATE_ONLY_GATE 转换保留）。测试改为扫描 gate-entries
+  （issue-544/557/404/553/578/893/947、gate-11-sprint-report、cjs-source-detection）；
+  pre-push-scenario-gate-selector 改为 pin entry-body 契约。pre-push 现在仍有：PUSHED_FILES
+  计算、遗留报告写入、closing banner、scenario 分支（尚未删）。
 - 2026-12-27 第二十二轮：开始删 pre-push 内联门禁（c2ddd51d）——删除死掉的 GATE 10
   Build Integrity 内联块（scenario 的 build-integrity 走 gate 9 entry）+ 报告行 '10'
   （AC-599-11 端到端计数已更新）。下一步：删 MP/S/M/MD+ML/UI/MW 的内联块（大量测试引用
