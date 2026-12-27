@@ -73,6 +73,7 @@ function makeScratchCheckout() {
     'githooks/adapters', 'githooks/lib',
     'src/build-integrity', 'skills',
     'src/mutation', 'src/mock-policy', 'src/principles',
+    'src/gates',
     'src/npm-package/scripts', 'src/npm-package/lib',
   ]) copy(rel);
   return scratch;
@@ -212,6 +213,9 @@ const MIRROR_PAIRS = Object.freeze([
   { name: 'mutation', canonical: path.join(REPO_ROOT, 'src', 'mutation'), mirror: path.join(REPO_ROOT, 'src', 'npm-package', 'mutation') },
   { name: 'mock-policy', canonical: path.join(REPO_ROOT, 'src', 'mock-policy'), mirror: path.join(REPO_ROOT, 'src', 'npm-package', 'mock-policy') },
   { name: 'principles', canonical: path.join(REPO_ROOT, 'src', 'principles'), mirror: path.join(REPO_ROOT, 'src', 'npm-package', 'principles') },
+  // gates/: in GENERATED_TREES since the SC-01 fix; the reproducibility proof
+  // must cover it too (CI-01).
+  { name: 'gates', canonical: path.join(REPO_ROOT, 'src', 'gates'), mirror: path.join(REPO_ROOT, 'src', 'npm-package', 'gates') },
 ]);
 
 for (const pair of MIRROR_PAIRS) {
