@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { contextualError } = require('./io-error');
-const { assertSafeDirectory, installFileAtomically } = require('./adapter-destination.js');
+const { assertSafeDirectory, installFileAtomically, preflight } = require('./adapter-destination.js');
 
 /**
  * Recursively copy a directory.
@@ -117,11 +117,15 @@ function copyHooks(srcDir, destDir) {
 
 
 function copyAdapters(srcDir, destDir) {
-  assertSafeDirectory(destDir, 'destination directory');
+  // The adapter copy goes through the dir_fd installer, which needs Linux
+  // /proc/self/fd. On Windows/macOS that step is skipped (with a warning) and
+  // the cross-platform helpers below still run (code-walkthrough TC-01).
+  const dirFd = preflight();
+  if (dirFd.supported) assertSafeDirectory(destDir, 'destination directory');
   const adaptersDir = path.join(srcDir, 'adapters');
   const { ADAPTER_COMMON } = require('./deploy-manifest.js');
   const adapterCommon = path.join(srcDir, ADAPTER_COMMON);
-  if (fs.existsSync(adapterCommon)) {
+  if (dirFd.supported && fs.existsSync(adapterCommon)) {
     installFileAtomically(adapterCommon, path.join(destDir, ADAPTER_COMMON), ADAPTER_COMMON);
   }
   // Shared shell helpers the fragments `source` at runtime (ccn-ratchet.sh and
@@ -132,7 +136,7 @@ function copyAdapters(srcDir, destDir) {
   if (fs.existsSync(libSrc)) {
     copyDirRecursive(libSrc, path.join(destDir, 'lib'));
   }
-  if (fs.existsSync(adaptersDir)) {
+  if (dirFd.supported && fs.existsSync(adaptersDir)) {
     let adapterFiles;
     try { adapterFiles = fs.readdirSync(adaptersDir); }
     catch (err) { throw contextualError(`cannot list ${adaptersDir}`, err); }
@@ -142,6 +146,8 @@ function copyAdapters(srcDir, destDir) {
         catch (err) { throw contextualError(`cannot copy adapter ${f}`, err); }
       }
     });
+  } else if (!dirFd.supported) {
+    console.warn('  ! adapter copy skipped (safe dir_fd installer unavailable)');
   }
   const githooksDir = path.resolve(srcDir, '..', '..', 'githooks');
   if (fs.existsSync(githooksDir)) {
