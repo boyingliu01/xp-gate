@@ -87,6 +87,15 @@ _to_native_path_needs_conversion() {
       _bin="$(command -v node 2>/dev/null || true)"
       ;;
   esac
+  # A consumer is often named by bare command (pwsh, python3), not a path.
+  # classify_consumer_format only accepts a file, so resolve the name first —
+  # otherwise a Linux pwsh under WSL was classified "unknown", fell through to
+  # native_path_applies, and got a \\wsl.localhost\... path it cannot open.
+  if [ -n "$_bin" ] && [ ! -f "$_bin" ]; then
+    local _resolved
+    _resolved="$(command -v "$_bin" 2>/dev/null || true)"
+    [ -n "$_resolved" ] && _bin="$_resolved"
+  fi
   local _verdict
   _verdict=$(classify_consumer_format "$_bin" 2>/dev/null || printf 'unknown')
   case "$_verdict" in
