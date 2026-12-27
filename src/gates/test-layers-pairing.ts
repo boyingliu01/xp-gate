@@ -84,7 +84,7 @@ const PAIRING_CONVENTIONS: readonly PairingConvention[] = [
   {
     label: 'PHP',
     extensions: ['.php'],
-    testBasenames: (stem) => [`${stem}_test`, `test_${stem}`],
+    testBasenames: (stem) => [`${stem}_test`, `test_${stem}`, `${stem}Test`],
   },
 ];
 
