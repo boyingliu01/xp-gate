@@ -38,18 +38,23 @@ function getProjectHooksDir() {
  * @param {string} adaptersDestDir - Destination adapters directory
  * @returns {string[]} List of locally modified file names
  */
-function detectLocalModifications(srcDir, hooksDestDir, adaptersDestDir) {
+function detectLocalModifications(srcDir, hooksDestDir, adaptersDestDir, opts = {}) {
   const modified = [];
+  // When the host cannot install adapters (no dir_fd), an adapter difference is
+  // not a reason to abort the hook update: the adapter step is skipped anyway.
+  const includeAdapters = opts.adapters !== false;
 
   // The hook list is the manifest's — a hook that gets installed is also one whose
   // local modifications get detected (REQ-DEPLOY-001).
   require('./deploy-manifest.js').HOOK_FILES.forEach(hook => {
     pushIfModified(path.join(srcDir, 'hooks', hook), path.join(hooksDestDir, hook), hook, modified);
   });
-  pushIfModified(path.join(srcDir, 'adapter-common.sh'), path.join(adaptersDestDir, 'adapter-common.sh'), 'adapter-common.sh', modified);
+  if (includeAdapters) {
+    pushIfModified(path.join(srcDir, 'adapter-common.sh'), path.join(adaptersDestDir, 'adapter-common.sh'), 'adapter-common.sh', modified);
+  }
 
   const srcAdaptersDir = path.join(srcDir, 'adapters');
-  if (fs.existsSync(srcAdaptersDir)) {
+  if (includeAdapters && fs.existsSync(srcAdaptersDir)) {
     let adapterFiles;
     try { adapterFiles = fs.readdirSync(srcAdaptersDir); }
     catch (err) { throw contextualError(`cannot list ${srcAdaptersDir}`, err); }
@@ -382,9 +387,11 @@ function printUpdateHeader(opts) {
   console.log('');
 }
 
-function checkLocalModifications(srcDir, hooksDestDir, adaptersDestDir, force, dryRun) {
+function checkLocalModifications(srcDir, hooksDestDir, adaptersDestDir, force, dryRun, includeAdapters = true) {
   if (force || dryRun) return 0;
-  const localMods = detectLocalModifications(srcDir, hooksDestDir, adaptersDestDir);
+  const localMods = includeAdapters
+    ? detectLocalModifications(srcDir, hooksDestDir, adaptersDestDir)
+    : detectLocalModifications(srcDir, hooksDestDir, adaptersDestDir, { adapters: false });
   if (localMods.length === 0) return 0;
   console.warn(`[WARN] Detected ${localMods.length} locally modified file(s):`);
   localMods.forEach(f => {
@@ -450,7 +457,7 @@ function updateHooks(options = {}) {
   ensureDirsExist(adaptersDestDir, hooksDestDir, modulesDestDir);
   printUpdateHeader({ global, srcDir, hooksDestDir, adaptersDestDir, modulesDestDir, scope, dryRun });
 
-  const modCheck = checkLocalModifications(srcDir, hooksDestDir, adaptersDestDir, force, dryRun);
+  const modCheck = checkLocalModifications(srcDir, hooksDestDir, adaptersDestDir, force, dryRun, supportsDirFd());
   if (modCheck !== 0) return modCheck;
 
   // The adapter copy needs the dir_fd installer; the hook/module copy is a

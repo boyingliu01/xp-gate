@@ -113,8 +113,9 @@ def copy_fd(src_fd, dst_fd, mode):
             view = view[written:]
     os.fchmod(dst_fd, mode)
 
-def install_one(src_parent_fd, src_name, dest_parent_fd, dest_name, overwrite):
-    assert_regular_source(lstat_rel(src_parent_fd, src_name), src_name)
+def install_one(src_parent_fd, src_name, dest_parent_fd, dest_name, overwrite, validate_source=True):
+    if validate_source:
+        assert_regular_source(lstat_rel(src_parent_fd, src_name), src_name)
     dest_st = lstat_rel(dest_parent_fd, dest_name)
     assert_dest(dest_st, dest_name)
     if not overwrite and dest_st is not None:
@@ -122,7 +123,12 @@ def install_one(src_parent_fd, src_name, dest_parent_fd, dest_name, overwrite):
     src_fd = os.open(src_name, FILE_FLAGS, dir_fd=src_parent_fd)
     try:
         opened = os.fstat(src_fd)
-        assert_regular_source(opened, src_name)
+        if validate_source:
+            assert_regular_source(opened, src_name)
+        else:
+            # backup source: it is the destination we are about to replace, so
+            # the strict destination rules apply (no hard link -> no .bak leak).
+            assert_dest(opened, src_name)
         mode = stat.S_IMODE(opened.st_mode)
         tmp_name = '.xp-adapter-' + secrets.token_hex(8)
         tmp_fd = os.open(tmp_name, TMP_FLAGS, mode, dir_fd=dest_parent_fd)
@@ -263,7 +269,14 @@ def cmd_backup(dest, backup):
     dest_parent, dest_name = parent_and_name(dest, False)
     backup_parent, backup_name = parent_and_name(backup, True)
     try:
-        install_one(dest_parent, dest_name, backup_parent, backup_name, True)
+        # The source of a backup is the EXISTING destination the installer is
+        # about to replace. Validate it with the destination rules, not the
+        # (deliberately loose) package-source rules: a hard link planted there
+        # between validation and backup would otherwise copy a sensitive file
+        # into dest.bak (review SC-01).
+        current = lstat_rel(dest_parent, dest_name)
+        assert_dest(current, dest_name)
+        install_one(dest_parent, dest_name, backup_parent, backup_name, True, validate_source=False)
     finally:
         os.close(dest_parent)
         os.close(backup_parent)
