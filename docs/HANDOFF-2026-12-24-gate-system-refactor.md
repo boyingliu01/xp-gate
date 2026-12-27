@@ -143,6 +143,17 @@
 
 ### 2026-12-27 S6 迁移进度
 
+- 2026-12-27 第四十六–六十轮（续）：**第 2 项完成**（8dbb690d）——`githooks/pre-push` 削成
+  138 行薄启动器（删掉约 750 行不可达 legacy 报告/banner/scorer），读 stdin 的 ref 行导出
+  `XP_GATE_PUSH_REFS`；`check.js` 的 `pushedRefsArePublishedTags()` 实现 legacy #491 规则
+  （推送全部是指向 origin/main 已发布 commit 的 tag → code-walkthrough 记 `not_applicable`，
+  reason `tag_on_published_commit`）；`gate-UI-entry.sh` 补 `GATE UI:` 标签行。依赖已删
+  legacy 段的 17 个测试文件改写为 scenario / gate-entries 断言（issue-544/557/569/572/580/
+  597/598/798、gate-mp-committed-tree、gate-registry-phantom、pre-push-sprint-gate-discovery、
+  issue-mw-main-skip、tag-push-gate-mw、issue-docs-only-non-extension、source-extension-coverage、
+  prepush-source-classification、issue-s0-gate-registry-coverage、pre-push-resolution）。
+  全量 vitest：616 files / 5830 passed。**剩余**：① shell/TS 双实现清理（待用户定方向）；
+  ② Delphi 走查共识（push 仍被 Gate MW 拦）。
 - 2026-12-27 第四十轮（goal 结束状态）：分支 `feat/gate-system-refactor` HEAD `fb69d81e`
   （本轮另加本文件提交），origin/main 之后 244 提交，落后 0，mirror PASS，工作树干净。
   **已完成**：21 个 legacy opt-out BATS 套件全部迁 scenario；pre-commit legacy 链
