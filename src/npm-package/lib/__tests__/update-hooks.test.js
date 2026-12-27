@@ -551,13 +551,17 @@ describe('updateHooks', () => {
   // ===== updateHooks integration tests =====
 
   describe('updateHooks', () => {
-    it('fails before any mutation on unsupported platforms', () => {
+    it('still installs hooks on a platform without dir_fd; only adapters skip', () => {
+      // Windows/macOS have no /proc/self/fd: the hooks and modules are plain
+      // file copies and must still install; only the adapter batch needs the
+      // dir_fd installer (code-walkthrough TC-01, cross-platform policy).
       const { mod, restorePackageRoot } = setupHooksModule();
       const origExists = fs.existsSync;
       vi.spyOn(fs, 'existsSync').mockImplementation((p) => (p === '/proc/self/fd' ? false : origExists(p)));
       try {
         expect(() => mod.updateHooks({ global: false, force: true, noBackup: true, scope: 'all' }))
-          .toThrow(/requires \/proc\/self\/fd/);
+          .not.toThrow();
+        expect(fs.existsSync(path.join(tmpProject, '.git', 'hooks', 'pre-commit'))).toBe(true);
       } finally {
         vi.restoreAllMocks();
         restorePackageRoot();

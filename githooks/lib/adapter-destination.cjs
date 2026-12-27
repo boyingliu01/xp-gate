@@ -31,7 +31,7 @@ def preflight():
 
 def assert_supported():
     if not preflight():
-        raise AdapterError('safe adapter installation requires Linux/WSL dir_fd syscalls')
+        raise AdapterError('adapter installation requires dir_fd syscalls (/proc/self/fd); on Windows/macOS the adapter step is skipped and hooks still install')
 
 def open_dir(parent_fd, name, create):
     try:
@@ -364,7 +364,7 @@ function preflight() {
 
 function assertSupportedPlatform() {
   if (!fs.existsSync('/proc/self/fd')) {
-    throw new Error('safe adapter installation requires /proc/self/fd (Linux/WSL)');
+    throw new Error('adapter installation requires /proc/self/fd dir_fd support; on Windows/macOS the adapter step is skipped and hooks still install');
   }
   run('preflight');
 }

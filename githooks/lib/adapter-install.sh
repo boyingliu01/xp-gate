@@ -27,7 +27,7 @@ xp_adapter_preflight() {
     const p = require(process.argv[1]);
     const r = p.preflight();
     if (!r.supported) {
-      console.error("Error: the safe adapter installer needs Linux/WSL dir_fd support (/proc/self/fd) and python3.");
+      console.error("Error: adapter installation needs dir_fd support (/proc/self/fd) and python3; on Windows/macOS the adapter step is skipped and hooks still install.");
       process.exit(1);
     }
   ' "$helper"

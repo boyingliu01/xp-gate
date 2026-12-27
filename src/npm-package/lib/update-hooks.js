@@ -401,8 +401,14 @@ function copyByScope(opts) {
     copyHooks(srcDir, hooksDestDir, dryRun, noBackup);
   }
   if (scope === 'all' || scope === 'adapters') {
-    printInfo('adapters');
-    copyAdapters(srcDir, adaptersDestDir, dryRun, noBackup);
+    // Only the adapter copy needs the dir_fd installer; every other step is a
+    // plain Node copy that works on Windows/macOS too.
+    if (supportsDirFd()) {
+      printInfo('adapters');
+      copyAdapters(srcDir, adaptersDestDir, dryRun, noBackup);
+    } else {
+      console.log('  ! adapters skipped (safe dir_fd installer unavailable)');
+    }
   }
   if (scope === 'all') {
     printInfo('gate scripts');
@@ -438,7 +444,6 @@ function printInfo(label) { console.log(`Updating ${label}...`); }
  */
 function updateHooks(options = {}) {
   const { global = false, force = false, dryRun = false, noBackup = false, scope = 'all' } = options;
-  assertSupportedPlatform();
   const srcDir = resolveSrcDir();
   const { hooksDestDir, adaptersDestDir, modulesDestDir } = resolveDirs(global);
 
@@ -448,11 +453,28 @@ function updateHooks(options = {}) {
   const modCheck = checkLocalModifications(srcDir, hooksDestDir, adaptersDestDir, force, dryRun);
   if (modCheck !== 0) return modCheck;
 
+  // The adapter copy needs the dir_fd installer; the hook/module copy is a
+  // plain Node copy. Windows/macOS keep working: only the adapter step skips
+  // (the same contract the shell installers follow, code-walkthrough TC-01).
   copyByScope({ scope, srcDir, hooksDestDir, adaptersDestDir, modulesDestDir, dryRun, noBackup });
   warnMissingModuleDeps(global, dryRun);
 
   if (!dryRun) console.log('\nUpdate complete!');
   return 0;
+}
+
+/**
+ * Whether this host can run the dir_fd adapter installer.
+ *
+ * @returns {boolean} true when /proc/self/fd + python3 support exist
+ */
+function supportsDirFd() {
+  try {
+    assertSupportedPlatform();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 module.exports = {
