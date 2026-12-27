@@ -116,6 +116,29 @@ function restoreScenarioGateEnv(saved, findingsFile) {
 /** Run one scenario gate: pre-push hook for push-only gates, else the normal runner. */
 async function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
   if (gate.prePushOnly) {
+    // A push-only gate that has a bash entry body (gate-entries/gate-<id>-entry.sh,
+    // e.g. gate S) runs through the same gate-entry-runner as the pre-commit gates:
+    // no pre-push hook spawn, no XP_GATE_PREPUSH_GATE selector. runBashGate returns
+    // GATE_NOT_RUN when the entry runner reports "no body" (status 2), which is the
+    // contract for a push-only gate that still lives inline in pre-push.
+    if (gateRunner && typeof gateRunner.runBashGate === 'function') {
+      const before = new Map(scenarioGateDetails);
+      const { statusFile, detailFile, metricsFile, restore } = useGateStatusFile(gate.id);
+      try {
+        const code = gateRunner.runBashGate(gate.id, t);
+        if (code !== GATE_NOT_RUN) {
+          const verdict = statusOverride(code, statusFile);
+          recordScenarioGateDetail(gate.id, detailFile);
+          const metrics = readGateMetrics(metricsFile);
+          if (metrics) scenarioGateMetrics.set(String(gate.id), metrics);
+          return verdict;
+        }
+      } finally {
+        restore();
+      }
+      scenarioGateDetails.clear();
+      for (const [k, v] of before) scenarioGateDetails.set(k, v);
+    }
     // Push-only gates have no subcommand; the pre-push hook runs the selected gate
     // when XP_GATE_PREPUSH_GATE is set. Give it a real ref line (empty stdin makes
     // context-bound gates stand down as a false clean — review CI-02).

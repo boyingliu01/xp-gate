@@ -10807,6 +10807,13 @@ specification:
             gate 裁决写出 .xp-gate/reports/pre-push/<YYYY-MM-DD-HHMMSS>.json，
             gate 行带 legacy id/name/status 与 SKIP 原因。
           test_type: unit
+        - id: AC-CHECKSCENARIO-PREPUSH-ENTRY-01
+          criteria: >
+            有 bash entry body 的 push-only gate（githooks/gate-entries/gate-<id>-entry.sh）
+            在 pre-push 场景中经 gate-entry-runner（runBashGate）执行，不 spawn pre-push
+            钩子、不使用 XP_GATE_PREPUSH_GATE 选择器；无 entry body 的 push-only gate
+            保留钩子 spawn 路径。
+          test_type: unit
         - id: AC-CHECKONLYGATE-01
           criteria: >
             XP_GATE_ONLY_GATE 为空时场景计划保持不变；给定 gate id 时只保留该
