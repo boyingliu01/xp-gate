@@ -92,9 +92,10 @@ describe('test-layers.ts', () => {
 
   it('exempt files do not count as unpaired', () => {
     const report = analyse({ src: ['types.ts', 'index.ts', 'constants.ts'] });
-    // All exempt files — pair rate should be 100% (0 needing tests)
+    // All exempt files — nothing needs pairing, so the rate is "not measured"
+    // (pairingLine already says so; the number must agree with it).
     expect(report.layer1.unpairedSources.length).toBe(0);
-    expect(report.layer1.pairRate).toBe(100);
+    expect(report.layer1.pairRate).toBe(0);
   });
 
   it('generates messages with layer statistics', () => {

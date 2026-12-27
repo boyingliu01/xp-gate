@@ -7,6 +7,11 @@
 import fs from 'fs';
 import path from 'path';
 import { buildOutputDirs } from './project-files';
+import {
+  analyzeTestLayersGateReport as gateReportOf,
+  removeStaleReport,
+  resolveSafeOutDir,
+} from './test-layers-gate';
 
 // ── Types ──
 
@@ -108,6 +113,8 @@ const TEST_FILE_PATTERNS: RegExp[] = [
   /\.bats$|[-_]verify\.sh$/,
   // Ruby: foo_spec.rb and spec/ directories (covered by the segment rule above).
   /_spec\.rb$/,
+  // PHP (LimeSurvey / Symfony): foo_test.php, test_foo.php and *Test.php.
+  /(?:^|\/)test_[^/]*\.php$|_test\.php$|Test\.php$/,
 ];
 
 /**
@@ -133,8 +140,8 @@ type TestLayer = 'unit' | 'integration' | 'e2e' | 'unknown';
  * directory segment, because both conventions are in use.
  */
 const LAYER_MARKERS: Array<{ layer: TestLayer; suffix: RegExp; segment: RegExp }> = [
-  { layer: 'e2e', suffix: /\.e2e\.test\./, segment: /\/e2e\// },
-  { layer: 'integration', suffix: /\.integration\.test\./, segment: /\/integration\// },
+  { layer: 'e2e', suffix: /\.e2e\.(test|spec)\./, segment: /(?:^|\/)e2e\// },
+  { layer: 'integration', suffix: /\.integration\.(test|spec)\./, segment: /(?:^|\/)integration\// },
 ];
 
 function classifyTestLayer(filePath: string): TestLayer {
@@ -180,12 +187,14 @@ const PAIRING_CONVENTIONS: readonly PairingConvention[] = [
     siblingPaths: (sourcePath, stem) => {
       const dir = path.dirname(sourcePath);
       const parent = path.dirname(dir);
-      return [
-        path.join(dir, `${stem}.test.ts`),
-        path.join(dir, `${stem}.spec.ts`),
-        path.join(dir, '__tests__', `${stem}.test.ts`),
-        path.join(parent, '__tests__', `${stem}.test.ts`),
-      ];
+      const ext = path.extname(sourcePath).toLowerCase();
+      const exts = ['.ts', '.tsx'].includes(ext) ? ['.ts'] : ['.js', '.mjs', '.cjs'];
+      return exts.flatMap((e) => [
+        path.join(dir, `${stem}.test${e}`),
+        path.join(dir, `${stem}.spec${e}`),
+        path.join(dir, '__tests__', `${stem}.test${e}`),
+        path.join(parent, '__tests__', `${stem}.test${e}`),
+      ]);
     },
   },
   {
@@ -216,6 +225,11 @@ const PAIRING_CONVENTIONS: readonly PairingConvention[] = [
     label: 'Ruby',
     extensions: ['.rb'],
     testBasenames: (stem) => [`${stem}_spec`],
+  },
+  {
+    label: 'PHP',
+    extensions: ['.php'],
+    testBasenames: (stem) => [`${stem}_test`, `test_${stem}`],
   },
 ];
 
@@ -283,10 +297,15 @@ function groupByTestBasename(allFiles: string[]): Map<string, string[]> {
   return grouped;
 }
 
-/** Build the index from the scanned paths. */
-function buildPairingIndex(allFiles: string[]): PairingIndex {
-  const paths = new Set(allFiles.map((f) => path.join('src', f)));
-  const testBasenames = groupByTestBasename(allFiles);
+/** Build the index from the scanned paths.
+ *
+ * `rooted` says whether the paths already carry their repo-relative root (the
+ * --gate scan starts at the repository root). The original console scan gives
+ * src-relative paths, which are rooted under 'src' here — once, never twice.
+ */
+function buildPairingIndex(allFiles: string[], rooted = false): PairingIndex {
+  const paths = new Set(allFiles.map((f) => (rooted ? f : path.join('src', f))));
+  const testBasenames = groupByTestBasename(rooted ? allFiles.filter(isTestFile) : allFiles);
   return { paths, testBasenames };
 }
 
@@ -330,7 +349,8 @@ function bySiblingPath(
   index: PairingIndex,
 ): string | null {
   for (const candidate of convention.siblingPaths?.(sourcePath, stem) ?? []) {
-    if (index.paths.has(candidate)) return candidate;
+    const normalized = candidate.replace(/\\/g, '/');
+    if (index.paths.has(normalized)) return normalized;
   }
   return null;
 }
@@ -444,7 +464,7 @@ function isSkippedDirectory(entry: fs.Dirent): boolean {
  * built for, and adding an extension whose tests are not named after their source
  * would create unpaired entries rather than pairing them.
  */
-const SCANNED_EXTENSIONS = ['.ts', '.js', '.cs', '.go', '.py', '.java', '.kt', '.rb', '.bats', '.sh'];
+const SCANNED_EXTENSIONS = ['.ts', '.js', '.cs', '.go', '.py', '.java', '.kt', '.rb', '.php', '.bats', '.sh'];
 
 /** Whether this file is one the scan reports. */
 function isScannableSource(name: string): boolean {
@@ -574,8 +594,10 @@ function buildLayerMessages(counts: LayerCounts, totalNeedingTests: number): str
 function computePairing(
   sourceFiles: string[],
   allFiles: string[],
+  opts: { rooted?: boolean } = {},
 ): { unpairedSources: string[]; outOfScopeSources: string[]; pairedCount: number } {
-  const index = buildPairingIndex(allFiles);
+  const rooted = opts.rooted === true;
+  const index = buildPairingIndex(allFiles, rooted);
   const unpairedSources: string[] = [];
   const outOfScopeSources: string[] = [];
   let pairedCount = 0;
@@ -590,7 +612,7 @@ function computePairing(
       outOfScopeSources.push(source);
       continue;
     }
-    if (findExpectedTest(path.join('src', source), convention, index)) {
+    if (findExpectedTest(rooted ? source : path.join('src', source), convention, index)) {
       pairedCount++;
     } else {
       unpairedSources.push(source);
@@ -799,7 +821,7 @@ export function analyzeTestLayers(cwd?: string): TestLayerReport {
       pairedSources: counts.pairedCount,
       unpairedSources: counts.unpairedSources,
       outOfScopeSources: counts.outOfScopeSources,
-      pairRate: totalNeedingTests > 0 ? Math.round((counts.pairedCount / totalNeedingTests) * 100) : 100,
+      pairRate: totalNeedingTests > 0 ? Math.round((counts.pairedCount / totalNeedingTests) * 100) : 0,
     },
     shellSuites: {
       total: shellOutsideSrc.length,
@@ -817,11 +839,55 @@ export function analyzeTestLayers(cwd?: string): TestLayerReport {
   };
 }
 
+
+
+export const testLayersInternals = {
+  isExcluded,
+  isExempt,
+  classifyTestLayer,
+  readDirectoryEntries,
+  isSkippedDirectory,
+  isScannableSource,
+  isPairingOutOfScope,
+  computePairing,
+};
+
+export { analyzeTestLayersGateReport } from './test-layers-gate';
+export type { GateReport, GateLayerCount, GateReflectionFile } from './test-layers-gate';
+
 // ── CLI Entry Point ──
 
 if (process.argv.includes('--run')) {
   const cwdIdx = process.argv.indexOf('--cwd');
-  const cwd = cwdIdx >= 0 ? process.argv[cwdIdx + 1] : process.cwd();
+  const cwdArg = cwdIdx >= 0 ? process.argv[cwdIdx + 1] : undefined;
+  const cwd = cwdArg !== undefined ? cwdArg : process.cwd();
+  if (cwdIdx >= 0 && (cwdArg === undefined || cwdArg.startsWith('--'))) {
+    console.error('test-layers --gate: --cwd requires a directory argument');
+    process.exit(2);
+  }
+  if (!fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) {
+    console.error(`test-layers --gate: --cwd directory not found: ${cwd}`);
+    process.exit(2);
+  }
+  if (process.argv.includes('--gate')) {
+    const gateReport = gateReportOf(cwd);
+    try {
+      // Refuse to write through a symlinked .xp-gate directory or report file: a
+      // crafted clone could point either outside the repository.
+      const outDir = resolveSafeOutDir(cwd);
+      if (outDir) {
+        fs.writeFileSync(path.join(outDir, 'test-layers-report.json'), JSON.stringify(gateReport, null, 2));
+      } else {
+        removeStaleReport(cwd);
+        console.error('test-layers --gate: report NOT written (unsafe or missing .xp-gate directory)');
+      }
+    } catch (err) {
+      removeStaleReport(cwd);
+      console.error(`test-layers --gate: report NOT written (${String(err)})`);
+    }
+    gateReport.messages.forEach(m => console.log(m));
+    process.exit(0);
+  }
   const report = analyzeTestLayers(cwd);
   report.messages.forEach(m => console.log(m));
   process.exit(0);

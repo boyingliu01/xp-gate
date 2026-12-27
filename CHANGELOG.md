@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.41.155.0] - 2026-12-25
+## [0.41.157.0] - 2026-12-27
 
 - **门禁体系重构（G-* 单一清单 + orchestrator 场景唯一路径）**：
   - `src/npm-package/lib/gate-manifest.json` 成为 gate id（G-*）、check 模式、场景绑定与策略的单一数据源；`githooks/gate-registry.sh`、`check-catalog`、`check-config`、`gate-list`/`gate-coverage` 元数据与 G-* 别名表均由清单生成（`node scripts/generate-gate-registry.cjs --check` 拦截漂移），并以 `gate-manifest-hash.json` 信任锚在 hook 启动时 fail-closed 校验清单哈希。
@@ -10,7 +10,22 @@
   - 场景路径补齐与 legacy 链对等的裁决面：bash gate body 的 status/detail 回传、独立上下文派生 `PROJECT_LANGS`/`STAGED_FILES`/`PROJECT_ROOT`、gate 6 层检查（`gate-6-layers.sh`）、gate 4 仅变更源码、pre-push 单门禁 ref line 与报告回读；pre-push inline ML/UI/S 跳过分支持 SKIP+reason。
   - meta-gate 缺陷语料改为场景路径断言（`tests/meta-gate/run.mjs` 固定 `XP_GATE_SCENARIO_HOOK=1` 与本仓库 CLI，解析场景裁决行）；gate 9/13 fixture 改 pre-push；gate 10 fixture 用 PATH shim 强制 semgrep 运行时错误。场景路径 23/23 caught。
   - hook 缺少 `hook-orchestrator.sh` 时 fail-closed（不再静默回落 legacy 链）；meta-gate PR 触发路径过滤扩到 `githooks/lib/**`、`githooks/adapters/**`、`adapter-common.sh`、`scripts/sync-package-content.js`。
-  - 合并 origin/main（0.41.154）并同步 mirrors 与 DSH 插件构建。
+  - 合并 origin/main（0.41.156）并同步 mirrors 与 DSH 插件构建。
+
+## [0.41.156.0] - 2026-12-27
+
+- 固定 Delphi 评审三席为国产 flash 模型（TokenSaver 网关）：`architecture=deepseek-v4.1-flash` / `technical=hy4-flash` / `security=qwen3.8-flash`，三家厂商互异；同步更新 `.delphi-config.json.example`、`INSTALL.md` 及全部已跟踪镜像。
+
+## [0.41.155.0] - 2026-12-26
+
+- 新增 `xp-gate test-layers --gate` P1 测量报告（xp-gate#1182，DR-007：只测量、不阻断）：
+  - `analyzeTestLayersGateReport` 输出 `.xp-gate/test-layers-report.json`（schema_version 1.0、verdict INFO、exit 0）：
+    层计数（unit/integration/e2e）、反射-only 文件（路径 + 内容 sha256）、scope 声明解析、e2e 声明状态、checks。
+  - CLI `--gate` 分支：不阻断、不执行任何 e2e 命令，报告含 `e2e.executed:false`。
+  - 修复 ESM 运行时 `require('crypto')` / `require('js-yaml')` 被 catch 吞掉导致 reflection/策略解析恒空的问题（改为顶层 import）。
+  - 把 `.php` 加入扫描扩展名与配对约定（PHP 项目此前完全不扫描）。
+  - 新增 `scripts/exp-test-layers-gate.sh` 实验脚本（4 fixture、11 断言）与 6 条 gate 报告测试。
+
 
 ## [0.41.154.0] - 2026-12-24
 

@@ -55,14 +55,15 @@ Then replace the provider/model placeholders:
 // The other two role model fields must be different trimmed IDs.
 ```
 
-The shipped `.delphi-config.json.example` defaults to three cheap FLASH-tier
-models on one WhaleCloud gateway, which is what most setups want:
+The shipped `.delphi-config.json.example` defaults to the pinned review seats for
+this release: three cheap domestic FLASH-tier models on the TokenSaver gateway
+(one vendor family per seat):
 
 | seat | model | purpose |
 |------|-------|---------|
-| architecture | `s-deepseek-v4.1-flash` | structure, boundaries, coupling |
-| technical | `s-glm-5.3-flash` | correctness, implementation risk |
-| security | `g-ling-3.1-flash` | cost, schedule, operability |
+| architecture | `deepseek-v4.1-flash` | structure, boundaries, coupling |
+| technical | `hy4-flash` | correctness, implementation risk |
+| security | `qwen3.8-flash` | security, auth, injection, trust boundaries |
 
 Before trusting a profile, confirm the three ids resolve to three **distinct
 backend** models on your gateway. Gateway aliases can map two different ids to
@@ -71,9 +72,9 @@ running one model twice:
 
 ```bash
 # prints the backend each id really reached
-for m in s-deepseek-v4.1-flash s-glm-5.3-flash g-ling-3.1-flash; do
-  curl -s https://YOUR_GATEWAY/v1/chat/completions \
-    -H "Authorization: Bearer $WHALECLOUD_API_KEY" -H 'Content-Type: application/json' \
+for m in deepseek-v4.1-flash hy4-flash qwen3.8-flash; do
+  curl -s https://gz3.nbotu.com/v1/chat/completions \
+    -H "Authorization: Bearer $TOKENSAVER_API_KEY" -H 'Content-Type: application/json' \
     -d "{\"model\":\"$m\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":5}" \
   | python -c 'import sys,json; print(json.load(sys.stdin).get("model"))'
 done
