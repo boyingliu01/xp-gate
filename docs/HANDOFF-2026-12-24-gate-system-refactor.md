@@ -150,6 +150,11 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第三十三轮（续）：走查第 5 轮 67%（technical + security APPROVED，
+  仅 architecture 剩 3 项：AR-01 双实现、AR-02 pre-push 893 行遗留、AR-03 迁移削弱断言）。
+  修 AR-03 之一：gate9-architecture 的 nested-TS 断言加强（verdict 行必须是真实状态、
+  走 pinned @archlinter/cli、baseline ratchet mode；args 形态已由 arch-staged-snapshot/
+  arch-invocation 单元测试钉住）（fd695593）。
 - 2026-12-27 第三十三轮：再次试做 pre-push 薄启动器（76 行）——7 个套件 20 个测试仍失败
   （issue-557 banner、issue-544 survivor、issue-569 summary、issue-572 skip-list、issue-580
   score 两个、issue-798 duration），因为它们驱动 legacy 报告写入器/评分器/banner。**已回退**。
