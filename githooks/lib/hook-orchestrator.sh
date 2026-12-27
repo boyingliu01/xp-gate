@@ -69,7 +69,54 @@ xp_gate_run_scenario_hook() {
     echo "❌ BLOCKED - XP_GATE_SCENARIO_HOOK=1 but no orchestrator CLI is available (install xp-gate or set XP_GATE_CLI)." >&2
     return 1
   fi
-  "${_xp_orch_cmd[@]}" check --scenario "$scenario" --manifest-hash "$GATE_MANIFEST_SHA256" "$project_root"
+  local _out _rc
+  _out=$("${_xp_orch_cmd[@]}" check --scenario "$scenario" --manifest-hash "$GATE_MANIFEST_SHA256" "$project_root" 2>&1)
+  _rc=$?
+  [ -n "$_out" ] && printf '%s\n' "$_out"
+  # The scenario path runs each gate in a subprocess, so its GATE_*_STATUS /
+  # detail variables never reach this shell — the pre-commit epilogue's
+  # generate_quality_report would then read them as unset and write an all-SKIP
+  # report (score 0.0) while every verdict row says PASS. Re-export the verdict
+  # rows (`[xp-gate check --scenario X] gate N = STATUS (detail)`) so the
+  # epilogue's report carries the scenario verdicts.
+  if [ "$scenario" = "pre-commit" ]; then
+    xp_orch_export_scenario_statuses <<< "$_out"
+  fi
+  return "$_rc"
+}
+
+# Parse the machine-readable verdict rows and export GATE_<N>_STATUS / _DETAIL
+# for the pre-commit epilogue's quality report (read-only: no gate decision
+# depends on these variables).
+xp_orch_export_scenario_statuses() {
+  local _line _row _status _detail _var
+  while IFS= read -r _line; do
+    case "$_line" in
+      *'] gate '[0-9A-Za-z]*' = '*) ;;
+      *) continue ;;
+    esac
+    _row="${_line#*] gate }"
+    _row="${_row%% = *}"
+    _status="${_line#* = }"
+    _detail=""
+    case "$_status" in
+      *' ('*')') _detail="${_status##* (}"; _detail="${_detail%)}"; _status="${_status%% (*}" ;;
+    esac
+    case "$_row" in
+      ''|*[!0-9A-Za-z]*) continue ;;
+    esac
+    _var="GATE_${_row^^}_STATUS"
+    case "$_status" in
+      PASS|FAIL|SKIP|WARN|ERROR) export "$_var=$_status" ;;
+    esac
+    if [ -n "$_detail" ]; then
+      # The epilogue JSON interpolates the detail into a string value, so strip
+      # the characters that would break (or forge) the report JSON.
+      _detail=$(printf '%s' "$_detail" | tr -d '\r\n\\"' | cut -c1-200)
+      export "GATE_${_row^^}_DETAIL=$_detail"
+      export "GATE_${_row^^}_REASON=$_detail"
+    fi
+  done
 }
 
 # Default (design §4.1): the orchestrator scenario path is the single execution
