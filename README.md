@@ -9,7 +9,7 @@
 [![npm downloads](https://img.shields.io/npm/dm/@boyingliu01/xp-gate?color=brightgreen)](https://www.npmjs.com/package/@boyingliu01/xp-gate)
 [![GitHub stars](https://img.shields.io/github/stars/boyingliu01/xp-gate?style=flat&color=yellow)](https://github.com/boyingliu01/xp-gate/stargazers)
 [![license](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
-[![platform](https://img.shields.io/badge/platform-Linux%20%7C%20WSL-lightgrey)]()
+[![platform](https://img.shields.io/badge/platform-Linux%20%7C%20WSL%20%7C%20Windows%20%7C%20macOS-lightgrey)]()
 
 [Delphi 评审](./skills/delphi-review) · [Sprint Flow](./skills/sprint-flow) · [变更日志](./CHANGELOG.md) · [贡献指南](./CONTRIBUTING.md)
 

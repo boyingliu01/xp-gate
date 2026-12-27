@@ -186,8 +186,9 @@ def install_one(src_parent_fd, src_name, dest_parent_fd, dest_name, overwrite, v
                 # renameat resolves publish_name by pathname once more, so a
                 # writer of this directory could swap it for a symlink in that
                 # window. The identity check below catches that AFTER dest_name
-                # was replaced, so it must also roll the damage back: unlink the
-                # unsafe entry and restore the prior destination (review SEC-1).
+                # was replaced: unlink the unsafe entry so attacker content is
+                # not left published (the prior inode is gone -- renameat
+                # already replaced it -- so the abort is reported, not undone).
                 prior = lstat_rel(dest_parent_fd, dest_name)
                 try:
                     os.rename(publish_name, dest_name,
