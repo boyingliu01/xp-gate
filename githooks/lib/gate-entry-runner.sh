@@ -235,7 +235,7 @@ xp_gate_load_entry() {
               gate-status project-lang toolchain-path native-path gate-context \
               file-classifier stage-split require-lib sprint-gate-report \
               gate-5c-alignment assertion-quality diff-coverage coverage-total \
-              python-incremental-typecheck python-test-selection hook-orchestrator gate-alias adapter-capabilities; do
+              python-incremental-typecheck python-test-selection hook-orchestrator gate-alias adapter-capabilities gate-body-helpers; do
     [ -f "$_dir/lib/$_lib.sh" ] && source "$_dir/lib/$_lib.sh" 2>/dev/null
   done
   # adapter-common.sh defines helpers the bodies call (any_changed_files_match).

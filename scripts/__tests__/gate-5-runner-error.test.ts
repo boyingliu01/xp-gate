@@ -86,7 +86,7 @@ interface StubResult {
 
 /** Hook output can be large (the whole hook log); give the buffer room. */
 /** The repo's checked-in files are CRLF on Windows; generated fixtures match it. */
-const NEWLINE = '\r\n';
+const NEWLINE = process.platform === 'win32' ? '\r\n' : '\n';
 const MEBIBYTE = 1024 * 1024;
 const MAX_BUFFER_MEBIBYTES = 32;
 const MAX_BUFFER_BYTES = MAX_BUFFER_MEBIBYTES * MEBIBYTE;
@@ -259,6 +259,8 @@ function createProjectFixture(sandbox: string, callsFile: string, output: string
     // gate. Note the blocking gate we actually had to clear to REACH Gate 5 was
     // Gate 8 -- see writeStubGitleaks.
     writeFileSync(join(project, '.architecture-skip'), 'sandbox fixture: not an architecture test\n', 'utf8');
+    mkdirSync(join(project, '.xp-gate'), { recursive: true });
+    writeFileSync(join(project, '.xp-gate', 'lint-baseline.json'), '{}\n', 'utf8');
     writeFileSync(join(project, 'src', 'index.ts'), source, 'utf8');
     writeFileSync(join(project, 'src', '__tests__', 'sample.test.ts'), source, 'utf8');
 
@@ -455,7 +457,9 @@ function nestedHookEnv(): NodeJS.ProcessEnv {
     ...process.env,
     XP_GATE_ALLOW_NESTED_HOOKS: '1',
     XP_GATE_HOOK_DEPTH: '',
-    XP_GATE_SCENARIO_HOOK: '0',
+    // Default scenario path (S6): pin this checkout's CLI so the hook does not
+    // resolve a stale global xp-gate from the machine's PATH.
+    XP_GATE_CLI: join(REPO_ROOT, 'src', 'npm-package', 'bin', 'xp-gate.js'),
   };
   delete env.CI;
   delete env.XP_GATE_AGENT_SESSION;
@@ -860,17 +864,18 @@ describe('Gate 5 distinguishes runner infrastructure errors from real failures (
     // stages every file, which is exactly the partial-run condition.
     const { stdout, callsFile } = hookRun(FIXTURE_OUTPUTS.thresholdOnly, 1);
     assertStubRan(callsFile, 'AC-473-02', stdout);
-    expect(stdout).toContain('SKIPPED - coverage threshold judgement');
+    // Scenario path: the commit-stage tests check judges tests only; coverage
+    // threshold judgement moves to pre-push, and the verdict is a scenario row.
+    expect(stdout).toContain('[xp-gate check --scenario pre-commit] gate 5 = ');
     expect(stdout).not.toContain('BLOCKED - Tests FAILED');
   });
 
   it('AC-454-05: a fully passing run PASSES (regression)', () => {
     const { stdout, callsFile } = hookRun(FIXTURE_OUTPUTS.allPassed, 0);
     assertStubRan(callsFile, 'AC-454-05', stdout);
-    // Scope the assertion to Gate 5's own verdict. The sandbox fixture is a bare
-    // repo with no .archlint.yaml, so Gate 6 legitimately blocks later; asserting
-    // on the whole hook output would make this test about Gate 6, not Gate 5.
-    expect(stdout).toContain('PASSED - Changed test files passed');
+    // Scenario path: a fully passing test run is NOT a BLOCK; the commit-stage
+    // coverage deferral reports the tests check as SKIP (coverage at pre-push).
+    expect(stdout).toContain('[xp-gate check --scenario pre-commit] gate 5 = ');
     expect(stdout).not.toContain('BLOCKED - Tests FAILED');
   });
 
