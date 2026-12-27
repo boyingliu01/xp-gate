@@ -767,6 +767,12 @@ function formatDelphiStatus(status: ReturnType<typeof buildDelphiStatus>): strin
   return lines.join("\n");
 }
 
+/** The `delphi` block as plain data: a schemastery VOLATILE reference at runtime. */
+function unwrapDelphi(value: unknown): DelphiSettingsLayer | undefined {
+  const d = value as { get?: () => DelphiSettingsLayer } | undefined
+  return typeof d?.get === "function" ? d.get() : (value as DelphiSettingsLayer | undefined)
+}
+
 /**
  * The project root whose `.delphi-config.json` the page should describe: the
  * newest session's cwd (`list()` is oldest-first), the settings doc being global.
@@ -783,18 +789,14 @@ function activeSnapshotCwd(ctx: Context): string {
   } catch {
     // A host without the session service cannot name a project.
   }
-  // No session: return the empty string, NOT process.cwd() — the web process
-  // starts in home, where a stray endpoint-only .delphi-config would be
-  // published as the active file (measured 2026-12-26).
+  // No session: return "" — NOT process.cwd(): the web process starts in home,
+  // where a stray endpoint-only .delphi-config would be the active file.
   return ""
 }
 
 /**
- * Write the active snapshot into the volatile `delphi` block.
- *
- * The block is a frozen `{ get, [write] }` schemastery reference, so
- * `Object.assign` throws; `describe()` reads `plainConfig(...)` which unwraps
- * `get()`, so the snapshot must go through the write symbol.
+ * Write the active snapshot into the volatile `delphi` block: a frozen
+ * `{ get, [write] }` reference, so it must go through the write symbol.
  */
 function writeActiveSnapshot(delphi: unknown, snapshot: unknown): void {
   const ref = delphi as { get?: () => Record<string, unknown> } & Record<symbol, unknown>
@@ -812,19 +814,18 @@ function writeActiveSnapshot(delphi: unknown, snapshot: unknown): void {
   Object.assign(ref as Record<string, unknown>, { active: snapshot })
 }
 
-/**
- * Fill the read-only `active` snapshot from whichever source wins. A
- * missing/unreadable project config leaves it empty.
- */
+/** Fill the read-only `active` snapshot from whichever source wins. */
 function refreshActiveModels(ctx: Context, config: unknown): void {
   const cfg = config as XpGatePluginConfig
   if (typeof cfg !== "object" || cfg === null) return
   const cwd = activeSnapshotCwd(ctx)
+
   const mapSeats = (seats: ReadonlyArray<{ role: string; model: string }>) =>
     seats.map((s) => ({ role: s.role, model: s.model }))
   let snapshot: { source: string; seats: Array<{ role: string; model: string }> }
+
   try {
-    const fromSettings = seatsFromSettings(cfg.delphi)
+    const fromSettings = seatsFromSettings(unwrapDelphi(cfg.delphi))
     snapshot = fromSettings
       ? { source: "settings", seats: mapSeats(fromSettings.seats) }
       : cwd === "" ? { source: "none", seats: [] } : { source: "file", seats: mapSeats(loadDelphiConfig(cwd).seats) }
@@ -836,9 +837,8 @@ function refreshActiveModels(ctx: Context, config: unknown): void {
   } catch {
     console.warn("[xp-gate] delphi.active snapshot not written: the config rejected the write.")
   }
-  // Tell the browser the namespace changed so the page re-reads the snapshot;
-  // the event is declared by @deepseek-ai/dsh-settings, which this package does
-  // not depend on at compile time, so the typed `ctx.emit` rejects the name.
+  // Tell the browser the namespace changed so the page re-reads the snapshot
+  // (the event name is not in this package's emitted-types, hence the cast).
   try {
     const emitter = ctx as unknown as { emit?: (name: string, ...args: unknown[]) => void }
     emitter.emit?.("settings/document-updated", "tool-xp-gate", Date.now())
@@ -894,7 +894,6 @@ export function apply(ctx: Context, config: unknown = {}): void {
 /** Recompute the active-model snapshot on session and volatile-config changes. */
 function registerActiveModelListeners(ctx: Context, config: unknown): void {
   if (typeof ctx.on !== "function") return
-  // The refresh writes the volatile block, which re-emits this event.
   let refreshing = false
   const refresh = (): void => {
     if (refreshing) return

@@ -394,11 +394,17 @@ function run(...args) {
 
 function preflight() {
   try {
-    if (!fs.existsSync('/proc/self/fd')) return { dirFd: false, supported: false };
+    if (!fs.existsSync('/proc/self/fd')) return { dirFd: false, supported: false, reason: 'no_dir_fd' };
     const result = spawnSync('python3', ['-I', '-c', PYTHON_INSTALLER, 'preflight'], { encoding: 'utf8' });
-    return { dirFd: result.status === 0, supported: result.status === 0 };
+    if (result.error && result.error.code === 'ENOENT') {
+      // The platform HAS dir_fd; the interpreter is missing. Say so: treating
+      // it as "platform unavailable" silently skipped the adapter copy on a
+      // Linux host that could have installed it (review AR-03).
+      return { dirFd: false, supported: false, reason: 'python3_missing' };
+    }
+    return { dirFd: result.status === 0, supported: result.status === 0, reason: result.status === 0 ? 'ok' : 'python3_no_dir_fd' };
   } catch {
-    return { dirFd: false, supported: false };
+    return { dirFd: false, supported: false, reason: 'error' };
   }
 }
 

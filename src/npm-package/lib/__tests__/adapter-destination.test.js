@@ -60,7 +60,7 @@ describe('adapter-destination canonical installer', () => {
     vi.resetModules();
     try {
       const mod = require('../adapter-destination.js');
-      expect(mod.preflight()).toEqual({ dirFd: false, supported: false });
+      expect(mod.preflight()).toEqual({ dirFd: false, supported: false, reason: 'no_dir_fd' });
       expect(() => mod.installFileAtomically(path.join(root, 'src.php'), path.join(root, 'nested', 'dest.php'), 'adapter'))
         .toThrow(/requires \/proc\/self\/fd/);
       expect(() => mod.ensureDirectory(path.join(root, 'nested'), 'nested'))

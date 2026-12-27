@@ -27,7 +27,11 @@ xp_adapter_preflight() {
     const p = require(process.argv[1]);
     const r = p.preflight();
     if (!r.supported) {
-      console.error("Error: adapter installation needs dir_fd support (/proc/self/fd) and python3; on Windows/macOS the adapter step is skipped and hooks still install.");
+      if (r.reason === "python3_missing") {
+        console.error("Error: python3 not found (required for the dir_fd adapter installer on this platform).");
+      } else {
+        console.error("Error: adapter installation needs dir_fd support (/proc/self/fd) and python3; on Windows/macOS the adapter step is skipped and hooks still install.");
+      }
       process.exit(1);
     }
   ' "$helper"

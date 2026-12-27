@@ -390,6 +390,7 @@ describe("delphi.active snapshot through the volatile wrapper", () => {
     const Schema = z.object({
       delphi: z
         .object({
+          baseUrl: z.string().default(""),
           seats: z.array(z.object({ role: z.string().default(""), model: z.string().default("") })).default([]),
           active: z
             .object({
@@ -401,7 +402,10 @@ describe("delphi.active snapshot through the volatile wrapper", () => {
         .volatile(),
     })
     const resolved = Schema["~standard"].validate({
-      delphi: { seats: [{ role: "architecture", model: "a" }, { role: "technical", model: "b" }, { role: "security", model: "c" }] },
+      delphi: {
+        baseUrl: "https://gw.example/gpt-proxy",
+        seats: [{ role: "architecture", model: "a" }, { role: "technical", model: "b" }, { role: "security", model: "c" }],
+      },
     }).value as { delphi: unknown }
     const { ctx } = makeCtx("ok")
     // DSH hands the plugin the resolved config: a stable copy whose `delphi`
@@ -409,10 +413,13 @@ describe("delphi.active snapshot through the volatile wrapper", () => {
     // unwrapped value by the caller, so mirror that shape here.
     const config = { delphi: resolved.delphi }
     apply(ctx, config)
-    const ref = resolved.delphi as { get: () => { active: { source: string; seats: unknown[] } } }
+    const ref = resolved.delphi as { get: () => { active: { source: string; seats: Array<{ model: string }> } } }
     expect(typeof ref.get).toBe("function")
-    expect(ref.get().active.source).not.toBe("")
-    expect(Array.isArray(ref.get().active.seats)).toBe(true)
+    // The seats saved on the page must WIN through the real volatile wrapper:
+    // `cfg.delphi` is a frozen {get,[write]} reference, so a read straight
+    // through it sees no `seats` at all and would fall back to "file"/"none".
+    expect(ref.get().active.source).toBe("settings")
+    expect(ref.get().active.seats.map((s) => s.model)).toEqual(["a", "b", "c"])
   })
 })
 
