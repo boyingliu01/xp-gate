@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { GLOBAL_HOOKS_DIR, GLOBAL_ADAPTERS_DIR, GLOBAL_MODULES_DIR, CONFIG_DIR } = require('./shared-paths.js');
 const { contextualError } = require('./io-error');
-const { assertSupportedPlatform, preflight, assertSafeDirectory, ensureDirectory, assertSafeDestination, installFileAtomically, backupFileAtomically } = require('./adapter-destination.js');
+const { assertSupportedPlatform, preflight, assertSafeDirectory, ensureDirectory, assertSafeDestination, assertSafeSource, installFileAtomically, backupFileAtomically } = require('./adapter-destination.js');
 
 /**
  * Get the xp-gate package root directory (src/npm-package/).
@@ -197,11 +197,13 @@ function copyAdapterFile(src, dest, dryRun, noBackup, label) {
     // installer then refuses (review TC-02). Test with lstat, not existsSync:
     // a DANGLING symlink is exactly what the real run refuses, and existsSync
     // reports false for it.
-    if (parentExists(dest)) {
-      try {
-        assertSafeDestination(dest, label);
-      } catch (err) { throw contextualError(`cannot update ${label}`, err); }
-    }
+    try {
+      // Check the SOURCE as well: existsSync follows a symlinked source, so a
+      // dry run would otherwise promise an update the real run refuses
+      // (review TC-02).
+      assertSafeSource(src, label);
+      if (parentExists(dest)) assertSafeDestination(dest, label);
+    } catch (err) { throw contextualError(`cannot update ${label}`, err); }
     console.log(`  would update: ${label}`);
     return true;
   }

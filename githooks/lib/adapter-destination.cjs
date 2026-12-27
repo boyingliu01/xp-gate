@@ -127,6 +127,7 @@ def install_one(src_parent_fd, src_name, dest_parent_fd, dest_name, overwrite):
         tmp_name = '.xp-adapter-' + secrets.token_hex(8)
         tmp_fd = os.open(tmp_name, TMP_FLAGS, mode, dir_fd=dest_parent_fd)
         staged = None
+        publish_name = None
         try:
             copy_fd(src_fd, tmp_fd, mode)
             staged = os.fstat(tmp_fd)
@@ -140,10 +141,19 @@ def install_one(src_parent_fd, src_name, dest_parent_fd, dest_name, overwrite):
                 pub_st = lstat_rel(dest_parent_fd, publish_name)
                 if not same_identity(staged, pub_st):
                     raise AdapterError('published adapter file replaced before rename: ' + publish_name)
-                # Atomic renameat keeps the old destination intact until the
-                # new inode is in place.
+                # renameat resolves publish_name by pathname once more, so a
+                # writer of this directory could swap it for a symlink in that
+                # window. The identity check below catches that AFTER dest_name
+                # was replaced, so it must also roll the damage back: unlink the
+                # unsafe entry and restore the prior destination (review SEC-1).
+                prior = lstat_rel(dest_parent_fd, dest_name)
                 os.rename(publish_name, dest_name,
                           src_dir_fd=dest_parent_fd, dst_dir_fd=dest_parent_fd)
+                swapped = lstat_rel(dest_parent_fd, dest_name)
+                if not same_identity(staged, swapped):
+                    if swapped is not None and stat.S_ISLNK(swapped.st_mode):
+                        os.unlink(dest_name, dir_fd=dest_parent_fd)
+                    raise AdapterError('installed adapter file identity mismatch: ' + dest_name)
                 entry = lstat_rel(dest_parent_fd, publish_name)
                 if entry is not None and same_identity(entry, staged):
                     os.unlink(publish_name, dir_fd=dest_parent_fd)
@@ -164,6 +174,14 @@ def install_one(src_parent_fd, src_name, dest_parent_fd, dest_name, overwrite):
             entry = lstat_rel(dest_parent_fd, tmp_name)
             if entry is not None and same_identity(entry, staged):
                 os.unlink(tmp_name, dir_fd=dest_parent_fd)
+            # The overwrite branch may abort between link() and rename(), leaving
+            # the random publish entry behind (review AR-02). Only remove it
+            # when it is still the inode we staged.
+            if publish_name is not None:
+                stray = lstat_rel(dest_parent_fd, publish_name)
+                if stray is not None and same_identity(stray, staged):
+                    os.unlink(publish_name, dir_fd=dest_parent_fd)
+
     finally:
         os.close(src_fd)
 
@@ -244,6 +262,11 @@ def cmd_batch(src_dir, dest_dir, mode):
             # replaces it.
             install_one(src_root, 'adapter-common.sh', dest_root, 'adapter-common.sh',
                         mode == 'overwrite')
+        # A source tree without adapters/ (e.g. a minimal fixture) installs the
+        # common helper only, matching copyAdapters() in shared-utils rather
+        # than aborting the whole batch (review AR-01).
+        if lstat_rel(src_root, 'adapters') is None:
+            return
         src_adapters = open_dir(src_root, 'adapters', False)
         dest_adapters = open_dir(dest_root, 'adapters', True)
         try:
