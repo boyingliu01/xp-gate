@@ -2584,7 +2584,17 @@ fi
 # and escalates to SKIP. Applied AFTER the epilogue above so it also catches the
 # plain full-run PASS -- marking only the subset branch was the #903 fix, and it
 # left the full run claiming a coverage verdict it had not produced either.
-if [ "${GATE_5_STATUS:-}" = "PASS" ]; then
+# The coverage-only arm IS the push-stage judgment (three-layer scenario model:
+# the `coverage` check runs only from the pre-push plan); escalating its PASS
+# back to SKIP would leave the coverage floor judged nowhere and turn the
+# tests -> coverage dependency into a not_applicable chain.
+# Same for the tests check that runs with the coverage option (the pre-push
+# plan's tests/full carries options.coverage=true): it IS the push-stage run,
+# and escalating it to SKIP makes the coverage node's dependency not_applicable
+# so the coverage floor is judged nowhere.
+if [ "${GATE_5_STATUS:-}" = "PASS" ] \
+   && [ "${_G5_SELECT:-}" != "coverage" ] \
+   && [ "${XP_GATE_GATE5_COVERAGE:-}" != "1" ]; then
   xp_gate_stage_mark_commit_coverage_gap GATE_5_STATUS GATE_5_DETAIL
 fi
 
