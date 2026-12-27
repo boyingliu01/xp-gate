@@ -245,7 +245,8 @@ run_gate5c_alignment() {
   run_pre_push_with_files "scripts/tool.cjs"
 
   [[ ! "$output" =~ "Documentation-only push" ]]
-  [[ "$output" =~ "GATE MW: CODE WALKTHROUGH VERIFIED" ]]
+  # Scenario path: the MW verdict row replaces the legacy closing banner line.
+  [[ "$output" =~ "gate MW = PASS" ]]
 }
 
 @test "push containing only .mjs is NOT classified as documentation-only" {
@@ -253,7 +254,8 @@ run_gate5c_alignment() {
   run_pre_push_with_files "src/entry.mjs"
 
   [[ ! "$output" =~ "Documentation-only push" ]]
-  [[ "$output" =~ "GATE MW: CODE WALKTHROUGH VERIFIED" ]]
+  # Scenario path: the MW verdict row replaces the legacy closing banner line.
+  [[ "$output" =~ "gate MW = PASS" ]]
 }
 
 @test "push containing only .md is still classified as documentation-only" {

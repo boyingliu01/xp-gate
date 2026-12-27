@@ -65,11 +65,16 @@ setup() {
   # no matter what happened -- #557's exact bug, still live for that one gate.
   # Any future rename of an assigned variable must not silently orphan a journal
   # field again.
+  # S6: the gate bodies live in gate-entries/gate-*-entry.sh (their status
+  # assignments moved with them); scan the implementation chain, like the
+  # phantom registry test does.
+  local impl
+  impl="$(cat "$PRE_PUSH" "$REPO_ROOT"/githooks/gate-entries/gate-*-entry.sh 2>/dev/null)"
   local missing=""
   local var
-  for var in GATE_MP_STATUS GATE_10_STATUS GATE_M_STATUS GATE_M_PY_STATUS \
+  for var in GATE_MP_STATUS GATE_M_STATUS GATE_M_PY_STATUS \
              GATE_M_GO_STATUS GATE_M_JAVA_STATUS GATE_DELPHI_STATUS GATE_S_STATUS; do
-    if ! grep -qE "^[[:space:]]*${var}=" "$PRE_PUSH"; then
+    if ! grep -qE "^[[:space:]]*${var}=" <<< "$impl"; then
       missing="$missing $var"
     fi
   done

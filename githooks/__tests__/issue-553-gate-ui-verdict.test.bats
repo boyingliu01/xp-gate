@@ -10,7 +10,8 @@
 # @covers AC-553-01
 
 REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-PREPUSH="$REPO_ROOT/githooks/pre-push"
+# S6: the UI block moved to gate-entries/gate-UI-entry.sh
+PREPUSH="$REPO_ROOT/githooks/gate-entries/gate-UI-entry.sh"
 
 @test "anti-vacuity: the UI gate block still exists" {
   grep -q 'IS_UI_SPRINT' "$PREPUSH"

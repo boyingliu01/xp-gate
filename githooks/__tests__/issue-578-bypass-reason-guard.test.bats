@@ -16,7 +16,8 @@
 bats_require_minimum_version 1.5.0
 
 setup() {
-  PRE_PUSH="$BATS_TEST_DIRNAME/../pre-push"
+  # S6: the UI block moved to gate-entries/gate-UI-entry.sh
+  PRE_PUSH="$BATS_TEST_DIRNAME/../gate-entries/gate-UI-entry.sh"
   WORK="$BATS_TEST_TMPDIR/work"
   mkdir -p "$WORK"
   cd "$WORK" || return 1

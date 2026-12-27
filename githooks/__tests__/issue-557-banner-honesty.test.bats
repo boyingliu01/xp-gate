@@ -11,10 +11,14 @@
 
 REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
 PREPUSH="$REPO_ROOT/githooks/pre-push"
+# S6: the gate bodies moved to gate-entries/gate-*-entry.sh; the pre-push hook
+# keeps the idempotent report/banner. Search the whole implementation chain.
+GATE_ENTRIES="$REPO_ROOT/githooks/gate-entries"
+IMPL_TEXT="$(cat "$PREPUSH" "$GATE_ENTRIES"/gate-*-entry.sh 2>/dev/null)"
 
 @test "anti-vacuity: the hook still runs Gate MP and Gate M (Python)" {
-  grep -q 'GATE MP' "$PREPUSH"
-  grep -q 'Gate M (Python)' "$PREPUSH"
+  printf '%s' "$IMPL_TEXT" | grep -q 'GATE MP'
+  printf '%s' "$IMPL_TEXT" | grep -q 'Gate M (Python)'
 }
 
 @test "the banner does not unconditionally claim ALL CHECKS PASSED" {
@@ -25,19 +29,19 @@ PREPUSH="$REPO_ROOT/githooks/pre-push"
 }
 
 @test "Gate MP records its skip reason" {
-  grep -q 'GATE_MP_SKIP_REASON\|GATE_MP_STATUS' "$PREPUSH"
+  grep -q 'GATE_MP_SKIP_REASON\|GATE_MP_STATUS' "$GATE_ENTRIES/gate-MP-entry.sh"
 }
 
 @test "Gate M (Python) records a skip reason on the no-source path" {
   # The outermost Python branch was the only path that assigned no status,
   # while Gate M (TypeScript) records a reason on every path.
-  run bash -c "grep -n -A3 'No changed Python source files' '$PREPUSH'"
+  run bash -c "grep -n -A3 'No changed Python source files' '$GATE_ENTRIES/gate-M-entry.sh'"
   [ "$status" -eq 0 ]
   [[ "$output" == *"REASON"* || "$output" == *"reason"* || "$output" == *"STATUS"* ]]
 }
 
 @test "Gate M (Python) TIMEOUT records that the score was never measured" {
-  run bash -c "grep -n -A4 'TIMEOUT (120s)' '$PREPUSH'"
+  run bash -c "grep -n -A4 'TIMEOUT (120s)' '$GATE_ENTRIES/gate-M-entry.sh'"
   [ "$status" -eq 0 ]
   [[ "$output" == *"REASON"* || "$output" == *"reason"* || "$output" == *"STATUS"* || "$output" == *"unmeasured"* ]]
 }
