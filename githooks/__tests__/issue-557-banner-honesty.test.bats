@@ -47,10 +47,21 @@ IMPL_TEXT="$(cat "$PREPUSH" "$GATE_ENTRIES"/gate-*-entry.sh 2>/dev/null)"
 }
 
 @test "the scenario verdict lines distinguish skipped gates from passed ones" {
-  # S6: the legacy closing banner is gone; the scenario path reports one verdict
-  # row per gate and a SKIP row always carries a reason in parentheses (never a
-  # bare "ALL CHECKS PASSED"). Assert that contract in the CLI writer.
-  local writer="$REPO_ROOT/src/npm-package/lib/check.js"
-  grep -q "gate \${rowNo} = \${status}\${detail ? \` (\${detail})\` : ''}" "$writer"
-  grep -q "reportScenarioGateVerdicts" "$writer"
+  # S6: drive the real renderer; a SKIP row carries its reason in parentheses,
+  # a PASS row does not, and the output never looks like a bare all-passed claim.
+  run node -e '
+    const check = require(process.argv[1]);
+    check.reportScenarioGateVerdicts("pre-push", {
+      gates: {
+        "G-UI": { status: "SKIP", failures: [{ detail: "no_ui_changes" }] },
+        "G-WALKTHROUGH": { status: "PASS", failures: [] },
+      },
+    }, { getGateSkipDetail: () => "" });
+  ' "$REPO_ROOT/src/npm-package/lib/check.js"
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -q 'gate UI = SKIP (no_ui_changes)'
+  echo "$output" | grep -q 'gate MW = PASS'
+  if echo "$output" | grep -q 'ALL CHECKS PASSED'; then
+    echo "a bare all-passed claim was emitted"; return 1
+  fi
 }

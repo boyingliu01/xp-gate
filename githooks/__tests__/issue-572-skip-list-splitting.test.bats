@@ -34,21 +34,36 @@ teardown() {
 
 @test "AC-599-06: the scenario verdict writer is the skip-list renderer (anti-vacuity)" {
   # S6: the legacy closing banner is gone; the scenario path prints one verdict
-  # row per gate and a SKIP row always carries its reason in parentheses. Assert
-  # the renderer is the one that emits the machine-readable row (not an empty
-  # truncation that would make the cases below vacuously green).
-  local writer="$REPO_ROOT/src/npm-package/lib/check.js"
-  grep -q 'function reportScenarioGateVerdicts' "$writer"
-  grep -q "gate \${rowNo} = \${status}" "$writer"
-  grep -q "SKIP (\${detail})\|(\${detail})" "$writer" 2>/dev/null || grep -q 'detail ?' "$writer"
+  # row per gate, and a SKIP row carries its reason in parentheses. Drive the
+  # real renderer (reportScenarioGateVerdicts) and assert its output.
+  run node -e '
+    const check = require(process.argv[1]);
+    check.reportScenarioGateVerdicts("pre-push", {
+      gates: {
+        "G-PREPUSH-SPRINT": { status: "SKIP", failures: [{ detail: "script not found, parity NOT verified" }] },
+        "G-WALKTHROUGH": { status: "PASS", failures: [] },
+      },
+    }, { getGateSkipDetail: () => "" });
+  ' "$REPO_ROOT/src/npm-package/lib/check.js"
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -q 'gate S = SKIP (script not found, parity NOT verified)'
+  echo "$output" | grep -q 'gate MW = PASS'
 }
 
 @test "AC-599-06: a comma inside a skip reason does not become a second gate" {
-  # S6: the scenario verdict line carries the reason in parentheses verbatim; a
-  # comma in a reason cannot be split into a second row because there is no
-  # comma-splitting banner any more — one verdict row per gate, always.
-  local writer="$REPO_ROOT/src/npm-package/lib/check.js"
-  grep -q "console.log(\`\[xp-gate check --scenario \${scenario}\] gate \${rowNo} = \${status}\${detail ? \` (\${detail})\` : ''}\`)" "$writer"
+  # S6: one verdict row per gate, reason verbatim; a comma inside the reason
+  # cannot split into a second row. Count the emitted lines.
+  run node -e '
+    const check = require(process.argv[1]);
+    check.reportScenarioGateVerdicts("pre-push", {
+      gates: {
+        "G-PREPUSH-SPRINT": { status: "SKIP", failures: [{ detail: "script not found, parity NOT verified|extra" }] },
+        "G-WALKTHROUGH": { status: "PASS", failures: [] },
+      },
+    }, { getGateSkipDetail: () => "" });
+  ' "$REPO_ROOT/src/npm-package/lib/check.js"
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s\n' "$output" | grep -c '^\[xp-gate check --scenario pre-push\] gate ')" -eq 2 ]
   # No pipe-delimited skip list / comma-splitting renderer remains in the hook.
   if grep -q 'GATES_SKIPPED' "$PRE_PUSH"; then
     echo "pre-push still renders a comma-splitting skip list:"; return 1
@@ -56,6 +71,35 @@ teardown() {
 }
 
 @test "AC-599-06: the scenario report names a skip reason for every SKIP row" {
-  local writer="$REPO_ROOT/src/npm-package/lib/check.js"
-  grep -q "details.skip_reason = detail || 'reason_not_recorded'" "$writer"
+  # Drive the real report writer and assert every SKIP row has skip_reason.
+  mkdir -p "$TEST_DIR/repo"
+  git -C "$TEST_DIR/repo" init -q . || return 1
+  git -C "$TEST_DIR/repo" config user.email t@t
+  git -C "$TEST_DIR/repo" config user.name t
+  date > "$TEST_DIR/repo/README.md" && git -C "$TEST_DIR/repo" add README.md && git -C "$TEST_DIR/repo" commit -qm init --no-verify
+  run node -e '
+    const path = require("node:path"), fs = require("node:fs");
+    const check = require(process.argv[1]);
+    const repo = process.argv[2];
+    check.writeScenarioPrePushReport({
+      exitCode: 0,
+      gates: {
+        "G-UI": { status: "SKIP", failures: [] },
+        "G-MOCK": { status: "SKIP", failures: [{ detail: "module_not_found" }] },
+        "G-WALKTHROUGH": { status: "PASS", failures: [] },
+      },
+      results: {},
+    }, repo);
+    const dir = path.join(repo, ".xp-gate", "reports", "pre-push");
+    const f = fs.readdirSync(dir).find((n) => n.endsWith(".json"));
+    const j = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
+    const skips = j.gates.filter((g) => g.status === "SKIP");
+    console.log(JSON.stringify({
+      skipRows: skips.length,
+      withReason: skips.filter((g) => typeof g.details.skip_reason === "string" && g.details.skip_reason.length > 0).length,
+      mockReason: skips.find((g) => g.id === "ML").details.skip_reason,
+    }));
+  ' "$REPO_ROOT/src/npm-package/lib/check.js" "$TEST_DIR/repo"
+  [ "$status" -eq 0 ]
+  [ "$output" = '{"skipRows":2,"withReason":2,"mockReason":"module_not_found"}' ]
 }

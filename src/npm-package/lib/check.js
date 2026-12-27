@@ -1374,4 +1374,8 @@ module.exports = {
   runBashGateWithVerdict,
   // Re-exported from check-tally.js for backwards compatibility.
   formatGateTally, tallyGateCodes, tallyWithNotApplicable, verdictFromStatusFile,
+  // Test seams: the scenario report writer and verdict renderer (#599 AC-11 /
+  // AC-06 behaviour).
+  writeScenarioPrePushReport,
+  reportScenarioGateVerdicts,
 };

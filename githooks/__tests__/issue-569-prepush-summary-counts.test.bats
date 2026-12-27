@@ -131,31 +131,80 @@ print(len(json.load(open(sys.argv[1], encoding='utf-8'))['gates']))
 }
 
 @test "AC-599-11: the scenario pre-push report computes gates_passed from the rows" {
-  # S6: the legacy write_pre_push_report/scorer path is gone. The scenario report
-  # writer (src/npm-package/lib/check.js) fills gates_passed from the PASS rows
-  # and gates_total from the row count -- never a hardcoded literal and never the
-  # squashed verdict.
-  local writer="$BATS_TEST_DIRNAME/../../src/npm-package/lib/check.js"
-  grep -q "rows.filter((r) => r.status === 'PASS').length" "$writer"
-  grep -q "gates_total: rows.length" "$writer"
-  if grep -q "gates_total': 8" "$writer"; then
-    echo "the literal 8 is still there"; return 1
-  fi
-  if grep -q "gates_passed': passed" "$writer"; then
-    echo "gates_passed is still the squashed verdict"; return 1
-  fi
+  # S6: the legacy write_pre_push_report/scorer path is gone. Drive the REAL
+  # scenario report writer (writeScenarioPrePushReport) against a temporary
+  # repository and read the journal it writes; gates_passed must count PASS
+  # rows and gates_total must equal the row count (never the literal 8, never
+  # the squashed verdict).
+  mkdir -p "$TEST_DIR/repo"
+  git -C "$TEST_DIR/repo" init -q . || return 1
+  git -C "$TEST_DIR/repo" config user.email t@t
+  git -C "$TEST_DIR/repo" config user.name t
+  date > "$TEST_DIR/repo/README.md" && git -C "$TEST_DIR/repo" add README.md && git -C "$TEST_DIR/repo" commit -qm init --no-verify
+  run node -e '
+    const path = require("node:path"), fs = require("node:fs");
+    const check = require(process.argv[1]);
+    const repo = process.argv[2];
+    const result = {
+      exitCode: 1,
+      gates: {
+        "G-WALKTHROUGH": { status: "FAIL", failures: [{ detail: "stale" }] },
+        "G-MOCK": { status: "PASS" },
+        "G-UI": { status: "PASS" },
+        "G-PREPUSH-SPRINT": { status: "SKIP" },
+        "G-MIRROR-HOOK": { status: "PASS" },
+      },
+      results: {},
+    };
+    check.writeScenarioPrePushReport(result, repo);
+    const dir = path.join(repo, ".xp-gate", "reports", "pre-push");
+    const f = fs.readdirSync(dir).find((n) => n.endsWith(".json"));
+    const j = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
+    console.log(JSON.stringify({
+      passed: j.overall.gates_passed,
+      total: j.overall.gates_total,
+      verdict: j.overall.verdict,
+      rows: j.gates.length,
+    }));
+  ' "$BATS_TEST_DIRNAME/../../src/npm-package/lib/check.js" "$TEST_DIR/repo"
+  [ "$status" -eq 0 ]
+  [ "$output" = '{"passed":3,"total":5,"verdict":"BLOCKED","rows":5}' ]
 }
 
 @test "AC-599-11: the scenario report's gates_total equals the listed gates and gates_passed counts PASS rows" {
-  # Behavioural: build the report object shape the writer produces and check the
-  # arithmetic directly (no report writer function extraction needed).
-  local writer="$BATS_TEST_DIRNAME/../../src/npm-package/lib/check.js"
-  grep -q "gates_total: rows.length" "$writer" || return 1
-  grep -q "rows.filter((r) => r.status === 'PASS').length" "$writer" || return 1
-  local expected
-  expected=$("$PY" -c '
-rows = ["PASS", "PASS", "PASS", "FAIL", "SKIP", "PASS"]
-print(sum(1 for r in rows if r == "PASS"), len(rows))
-')
-  [ "$expected" = "4 6" ]
+  # Behavioural: a second status mix, through the same real writer. gates_total
+  # must equal the listed rows, gates_passed must count PASS rows only.
+  mkdir -p "$TEST_DIR/repo2"
+  git -C "$TEST_DIR/repo2" init -q . || return 1
+  git -C "$TEST_DIR/repo2" config user.email t@t
+  git -C "$TEST_DIR/repo2" config user.name t
+  date > "$TEST_DIR/repo2/README.md" && git -C "$TEST_DIR/repo2" add README.md && git -C "$TEST_DIR/repo2" commit -qm init --no-verify
+  run node -e '
+    const path = require("node:path"), fs = require("node:fs");
+    const check = require(process.argv[1]);
+    const repo = process.argv[2];
+    const result = {
+      exitCode: 0,
+      gates: {
+        "G-WALKTHROUGH": { status: "PASS" },
+        "G-MOCK": { status: "PASS" },
+        "G-UI": { status: "SKIP", failures: [] },
+        "G-PREPUSH-SPRINT": { status: "WARN" },
+        "G-MIRROR-HOOK": { status: "PASS" },
+        "G-OUTPUT": { status: "PASS" },
+      },
+      results: {},
+    };
+    check.writeScenarioPrePushReport(result, repo);
+    const dir = path.join(repo, ".xp-gate", "reports", "pre-push");
+    const f = fs.readdirSync(dir).find((n) => n.endsWith(".json"));
+    const j = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
+    console.log(JSON.stringify({
+      passed: j.overall.gates_passed,
+      total: j.overall.gates_total,
+      verdict: j.overall.verdict,
+    }));
+  ' "$BATS_TEST_DIRNAME/../../src/npm-package/lib/check.js" "$TEST_DIR/repo2"
+  [ "$status" -eq 0 ]
+  [ "$output" = '{"passed":4,"total":6,"verdict":"PASS"}' ]
 }

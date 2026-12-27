@@ -60,6 +60,8 @@ setup() {
     if command -v "$c" >/dev/null 2>&1; then PY="$c"; break; fi
   done
   PRE_PUSH="$REPO_ROOT/githooks/pre-push"
+  TEST_DIR="$BATS_TEST_TMPDIR/work"
+  mkdir -p "$TEST_DIR"
 }
 
 @test "AC-580-01: an all-SKIP run has no score, not 0.0/10" {
@@ -160,7 +162,31 @@ setup() {
 }
 
 @test "AC-580-01: the scenario pre-push report never fabricates a score from the verdict" {
-  local writer="$REPO_ROOT/src/npm-package/lib/check.js"
-  grep -q "score: null, score_scope: null" "$writer"
-  grep -q "verdict: result.exitCode === 0 ? 'PASS' : 'BLOCKED'" "$writer"
+  # S6: drive the real scenario report writer and assert the journal's overall
+  # block: score must be null (never 10.0/10 or 0.0/10), verdict is PASS/BLOCKED
+  # from the exit code, gates_passed counts PASS rows.
+  mkdir -p "$TEST_DIR/repo"
+  git -C "$TEST_DIR/repo" init -q . || return 1
+  git -C "$TEST_DIR/repo" config user.email t@t
+  git -C "$TEST_DIR/repo" config user.name t
+  date > "$TEST_DIR/repo/README.md" && git -C "$TEST_DIR/repo" add README.md && git -C "$TEST_DIR/repo" commit -qm init --no-verify
+  run node -e '
+    const path = require("node:path"), fs = require("node:fs");
+    const check = require(process.argv[1]);
+    const repo = process.argv[2];
+    check.writeScenarioPrePushReport({
+      exitCode: 0,
+      gates: {
+        "G-WALKTHROUGH": { status: "PASS", failures: [] },
+        "G-MOCK": { status: "FAIL", failures: [{ detail: "x" }] },
+      },
+      results: {},
+    }, repo);
+    const dir = path.join(repo, ".xp-gate", "reports", "pre-push");
+    const f = fs.readdirSync(dir).find((n) => n.endsWith(".json"));
+    const j = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
+    console.log(JSON.stringify({ score: j.overall.score, scope: j.overall.score_scope, verdict: j.overall.verdict }));
+  ' "$BATS_TEST_DIRNAME/../../src/npm-package/lib/check.js" "$TEST_DIR/repo"
+  [ "$status" -eq 0 ]
+  [ "$output" = '{"score":null,"scope":null,"verdict":"PASS"}' ]
 }
