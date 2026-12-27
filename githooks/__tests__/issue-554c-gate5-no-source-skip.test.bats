@@ -83,6 +83,20 @@ run_hook() {
   if grep -qE 'gate 5 = PASS' <<<"$output"; then
     echo "scenario verdict claims PASS for an unmeasured gate:"; return 1
   fi
+
+  # And the machine-readable quality-status report (written by the scenario path's
+  # epilogue) must not record Gate 5 as PASS either — the same contract the legacy
+  # journal assertion pinned, read from the artifact the scenario path writes.
+  local report
+  report=$(find "$WORK"/.xp-gate/quality-status -name '*.json' 2>/dev/null | head -1)
+  [ -n "$report" ] || { echo "scenario path wrote no quality-status report; output tail:"; echo "$output" | tail -20; return 1; }
+  run node -e '
+    const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+    const g = r.gates && r.gates.gate5_tests;
+    if (!g) { console.error("no gates.gate5_tests in report"); process.exit(1); }
+    if (g.status === "PASS") { console.error("unmeasured Gate 5 recorded as PASS: " + JSON.stringify(g)); process.exit(1); }
+  ' "$report"
+  [ "$status" -eq 0 ]
 }
 
 @test "the no-source-file path names its own skip reason in the journal" {
