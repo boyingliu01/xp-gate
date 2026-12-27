@@ -216,6 +216,9 @@ function copyAdapterFile(src, dest, dryRun, noBackup, label) {
       // (review TC-02).
       assertSafeSource(src, label);
       if (parentExists(dest)) assertSafeDestination(dest, label);
+      // The real run also WRITES ${dest}.bak when a backup is enabled; a
+      // symlink/hardlink there must be refused in the dry run too (TC-01).
+      if (!noBackup && parentExists(dest)) assertSafeDestination(`${dest}.bak`, `${label}.bak`);
     } catch (err) { throw contextualError(`cannot update ${label}`, err); }
     console.log(`  would update: ${label}`);
     return true;

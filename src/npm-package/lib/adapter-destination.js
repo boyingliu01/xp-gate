@@ -186,8 +186,17 @@ def install_one(src_parent_fd, src_name, dest_parent_fd, dest_name, overwrite, v
                         # publish_name -> directory swap would leave behind at
                         # dest_name (review TC-02). Remove it the right way so
                         # the rollback cannot fail and leak the directory.
+                        # A NON-EMPTY directory cannot be rmdir'd: that leaves
+                        # the attacker's tree in place and is reported as a
+                        # distinct, loud AdapterError (TC-02).
                         if stat.S_ISDIR(swapped.st_mode):
-                            os.rmdir(dest_name, dir_fd=dest_parent_fd)
+                            try:
+                                os.rmdir(dest_name, dir_fd=dest_parent_fd)
+                            except OSError as err:
+                                raise AdapterError(
+                                    'a non-empty directory was swapped onto ' + dest_name
+                                    + ' and cannot be removed safely (' + str(err)
+                                    + '); inspect the directory before continuing')
                         else:
                             os.unlink(dest_name, dir_fd=dest_parent_fd)
                     # The old destination inode was replaced by renameat before
