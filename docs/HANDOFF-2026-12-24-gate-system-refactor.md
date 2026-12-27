@@ -150,6 +150,10 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第三十三轮：再次试做 pre-push 薄启动器（76 行）——7 个套件 20 个测试仍失败
+  （issue-557 banner、issue-544 survivor、issue-569 summary、issue-572 skip-list、issue-580
+  score 两个、issue-798 duration），因为它们驱动 legacy 报告写入器/评分器/banner。**已回退**。
+  结论：要薄化 pre-push，必须先把这 7 个套件改写到 scenario 输出/报告（或保留 legacy 报告语义）。
 - 2026-12-27 第三十二轮：试做「双实现清理」试点——删除 gate-7 shell 副本（githooks/gate-7.sh +
   gate-7-entry.sh + 镜像 + registry 改 inline + 清单/mirror 列表）→ 9 个 shell-only BATS 测试
   失败（gate-7.test / gate-7-adapter-resolution / gate-7-block-audit / gate-78-skip-reason）。
