@@ -48,7 +48,7 @@
 ### 6. 测试与防漏检
 
 - `tests/meta-gate/corpus` 覆盖 manifest 全部 23 个 gate；`node tests/meta-gate/run.mjs` 23/23 caught；`--verify-fixtures` 23 fixtures JSON OK。
-- meta-gate runner 在隔离本地 fixture 上下文中清除 `CI`/`XP_GATE_AGENT_SESSION`（`ISOLATED_FIXTURE_ENV_VARS`），并显式 `XP_GATE_SCENARIO_HOOK='0'`，因为 `parseGateRow` 解析 legacy gate-body 审计行；scrub 在 `...extraEnv` 之前；`AC-META-FIXTURE-ENV` 守卫测试钉死常量与顺序。
+- meta-gate runner 在隔离本地 fixture 上下文中清除 `CI`/`XP_GATE_AGENT_SESSION`（`ISOLATED_FIXTURE_ENV_VARS`），并显式 `XP_GATE_SCENARIO_HOOK='1'` + `XP_GATE_CLI=<本仓库 CLI>`（2026-12-25 迁移后；`parseGateRow` 先读场景裁决行 `[xp-gate check --scenario <s>] gate <id> = <STATUS> (<reason>)`，legacy 审计行只作兜底）；scrub 在 `...extraEnv` 之前；`AC-META-FIXTURE-ENV` 守卫测试钉死常量与顺序。legacy gate-body 审计行为由 hook 契约 BATS（`XP_GATE_SCENARIO_HOOK=0`）覆盖。
 - 17 个 legacy-chain BATS 套件与 `scripts/__tests__/gate-5-runner-error.test.ts` 显式 `XP_GATE_SCENARIO_HOOK=0`，并在 fixture 上下文 `unset CI XP_GATE_AGENT_SESSION`（`nestedHookEnv()` 中 `delete env.CI/XP_GATE_AGENT_SESSION`）。
 - `githooks/__tests__/hook-orchestrator-startup.test.bats`（5 例）：缺失哈希 fail-closed、缺失 CLI fail-closed、场景调用传 hash 并透传退出码、默认开启/显式退出、CI/agent 拒绝降级（`CI=true`/`CI=1`/`CI=_ci=1`/`XP_GATE_AGENT_SESSION=1`）。
 - `githooks/__tests__/gate-6-block-recorded.test.bats` 修复：结构断言只扫描 `gate_6_run()` 函数体（避免 Kotlin Konsist helper 的合法 `return 1` 误报）；`gate-6-entry.sh` Kotlin Konsist skip arm 补 `GATE_6_DETAIL`。
@@ -108,7 +108,7 @@
 - **合并 origin/main**（0.41.154）：冲突 gateway gate-6-entry.sh（Konsist 详情文案取
   main 侧）、gate-6-block-recorded.test.bats（取 main 的 awk 实现）；`sync-version` 与
   镜像同步；`npm run build:dsh-plugin` 修复 stale-build-guard，全量 vitest 通过。
-- **发版**：VERSION 0.41.155.0 + CHANGELOG 条目 + 全部 package/plugin/AGENTS.md 同步。
+- **发版（2026-12-27 合并后）**：VERSION **0.41.157.0**（main 已占 0.41.155.0 test-layers 与 0.41.156.0 delphi seats）+ CHANGELOG 条目 + 全部 package/plugin/AGENTS.md 同步。
   推送需 Gate MW 走查证据（见 §三）。
 
 ### 2026-12-25 走查状态（未通过）
