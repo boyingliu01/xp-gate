@@ -51,6 +51,7 @@ on:
       - 'githooks/post-commit'
       - 'githooks/post-merge'
       - 'tests/meta-gate/**'
+      - '.github/workflows/meta-gate.yml'
       - 'scripts/generate-gate-registry.cjs'
       - 'scripts/sync-package-content.js'
       - 'src/npm-package/bin/xp-gate.js'
