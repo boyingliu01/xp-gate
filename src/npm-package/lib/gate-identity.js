@@ -98,6 +98,8 @@ function isWorktreeChild(dir, name) {
  *    "other checkout" reason, different path. `.agents/` itself is STILL
  *    walked: it also holds `.agents/skills` and tracked content that must stay
  *    discoverable.
+ *  - `.agent-tmp` is gitignored scratch (the same tree the other guard tests
+ *    skip): a copy left there is not a shipped mirror.
  *
  * node_modules is deliberately NOT excluded: a packaged copy there is a real
  * mirror, and hiding it would suppress a real disagreement.
@@ -107,7 +109,7 @@ function isWorktreeChild(dir, name) {
  * @returns {boolean} true when the entry is skipped
  */
 function isSkippedDir(dir, name) {
-  if (name === '.git' || name === '.worktrees') return true
+  if (name === '.git' || name === '.worktrees' || name === '.agent-tmp') return true
   return isWorktreeChild(dir, name)
 }
 

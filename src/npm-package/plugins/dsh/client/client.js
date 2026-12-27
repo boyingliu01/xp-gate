@@ -227,10 +227,11 @@ window.__ModuleLoader__.load({
      */
     function activeModelsOf(value) {
       var delphi = (value && value.delphi) || {}
-      // The seats the operator typed on this page are the primary source: they
-      // are the same field the Host's review reads, so showing them cannot
-      // misreport what a review will use. They are ALSO the one thing a settings
-      // document cannot lie about without the review agreeing (review SEC-01).
+      // Deliberately NOT a copy of the Host policy (review AR-02): the Host
+      // resolves the winning source server-side and publishes it as `active`;
+      // this side only decides what to DISPLAY when the two disagree. The seats
+      // typed on this page win because they are the field the review reads, so
+      // showing them cannot misreport what a review will use (SEC-01).
       var stored = Array.isArray(delphi.seats) ? delphi.seats : []
       var fromSettings = stored.some(function (seat) { return (seat && seat.model || '').trim() !== '' })
       if (fromSettings) return { source: 'settings', seats: stored.map(normalizeActiveSeat) }

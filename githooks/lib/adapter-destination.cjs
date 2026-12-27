@@ -175,6 +175,13 @@ def install_one(src_parent_fd, src_name, dest_parent_fd, dest_name, overwrite):
                             dst_dir_fd=dest_parent_fd, follow_symlinks=True)
                 except OSError as err:
                     if err.errno == errno.EEXIST:
+                        # Someone else created dest_name between our lstat and
+                        # this link. Skipping is only safe if what is there now
+                        # is an ordinary file; a symlink/hardlink planted in the
+                        # race must not be reported as "already installed"
+                        # (review SEC-01).
+                        again = lstat_rel(dest_parent_fd, dest_name)
+                        assert_dest(again, dest_name)
                         return False
                     raise
             installed = lstat_rel(dest_parent_fd, dest_name)
