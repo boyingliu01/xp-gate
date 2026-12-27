@@ -22,11 +22,10 @@
 
 # Resolve source repo — works whether BATS runs from the worktree or the main checkout
 
-# Legacy-chain contract suite: hooks default to the orchestrator scenario path
-# (XP_GATE_SCENARIO_HOOK=1); these cases pin the pre-commit gate-body chain
-# semantics explicitly, so opt out of the scenario path here.
-export XP_GATE_SCENARIO_HOOK=0
-# Local legacy-chain fixture: suppress CI/agent enforcement context.
+# Default orchestrator scenario path (S6 migration); pin the checkout CLI.
+XP_GATE_CLI="${XP_GATE_CLI:-$BATS_TEST_DIRNAME/../../src/npm-package/bin/xp-gate.js}"
+export XP_GATE_CLI
+# Local fixture: suppress CI/agent enforcement context.
 unset CI XP_GATE_AGENT_SESSION
 SOURCE_GITHOOKS="${XP_GATE_GITHOOKS:-$(cd "$BATS_TEST_DIRNAME/.." && pwd)}"
 
@@ -177,6 +176,7 @@ EOF
   # Minimal archlint config so Gate 6 doesn't block on missing config
   echo "ignore: []" > .archlint.yaml
   echo "ignore: []" > web/.archlint.yaml
+  mkdir -p .xp-gate && echo '{}' > .xp-gate/lint-baseline.json
   # #570: the coverage arms block when they cannot measure anything, so a fixture
   # that omits coverage data would fail on Gate 5's project-level floor while
   # claiming to test Gate 5a's per-new-file rule. Supply passing data for both
@@ -210,9 +210,9 @@ teardown() {
   run git commit -m "add paired files"  # core.hooksPath pinned in setup
   echo "output: $output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"MULTILANGUAGE"* ]]
-  [[ "$output" != *"BLOCKED"* ]]
-  # The only pairing message may be the by-design WARNING for the new non-TS file
+  # Scenario verdict: gate 5 ran under the scenario plan (tests deferred to the
+  # pre-push coverage run) and no BLOCK for the paired files.
+  [[ "$output" == *"gate 5 = SKIP (typescript: tests deferred to the coverage run"* ]]
   [[ "$output" != *"BLOCKED: web/src/modules/training/session.ts"* ]]
   [[ "$output" != *"BLOCKED: web/src/modules/training/stores/training.ts"* ]]
 }
@@ -295,6 +295,8 @@ EOF
   run git commit -m "add paired file in single-language subdir"  # core.hooksPath pinned in setup
   echo "output: $output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Working in: web/"* ]]
+  # Scenario verdict: gate 5 evaluated the single-language subdir project
+  # (tests deferred to the pre-push run), no BLOCK.
+  [[ "$output" == *"gate 5 = SKIP (typescript: tests deferred to the coverage run"* ]]
   [[ "$output" != *"BLOCKED"* ]]
 }
