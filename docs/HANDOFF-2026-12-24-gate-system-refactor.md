@@ -150,6 +150,11 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第四轮：`java-gate` 迁移（dceab305 + f9bc103d）；发现并修复 scenario 路径缺口：
+  `gate-entry-runner.sh` 未定义 `resolve_adapter_path`/`_hook_resolve`/`_hook_tier_base`
+  （只在 pre-commit 前奏里），导致 gate-1 Java/PowerShell 臂在 scenario 路径恒报
+  "adapter not found" — 现在 runner 自己 source `hook-module-resolution.sh` 并定义了
+  这些 helper + 项目根 adapters fallback。lizard 需钉 1.26.1。
 - 2026-12-27 第三轮：`issue-582-ccn-baseline-stale` 已迁移（本轮第 10 个套件）；
   其余 6 个套件断言 legacy gate-body 文本（"MULTILANGUAGE"/"Working in: web/"/"Gate 0:
   Version Consistency Check"/"BLOCKED: <file>" 等）或 legacy quality-status 报告
