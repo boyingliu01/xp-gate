@@ -150,6 +150,15 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第十一轮：**全部 21 个 legacy opt-out 套件已迁移完毕**（最后一个
+  `issue-594-coverage-nan-pass`，ad6b42a9）。修 scenario pre-push coverage 根因
+  （0289d87e）：pre-push 计划里 tests/full 带 `options.coverage=true`、coverage/full
+  消费 tests，但 gate-5 的 commit-stage 降级 `xp_gate_stage_mark_commit_coverage_gap`
+  把这两个 push-stage 运行的 PASS 也降到 SKIP → 依赖 not_applicable → coverage 永远不跑。
+  现在 `_G5_SELECT=coverage` 或 `XP_GATE_GATE5_COVERAGE=1` 时不降级。验证：95% → PASS，
+  42%/Unknown → FAIL。issue-594 的 run_full_suite_hook 改为提交 staged 变更后跑
+  `XP_GATE_ONLY_GATE=check:coverage check --scenario pre-push`；fixture 加
+  node_modules/.bin/vitest stub + 基线；leftover-report 用例改为断言 scenario 语义。
 - 2026-12-27 第十轮：继续排查 scenario pre-push coverage：plan 里 `check:coverage` 选了
   `tests/full` + `coverage/full`（有依赖），但在 CLI 运行里只看到一次 Gate 5（tests 节点），
   coverage 节点的 selector=coverage 输出没出现，`issue-594` 的迁移因此还不能做。
