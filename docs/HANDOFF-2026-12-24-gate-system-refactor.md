@@ -152,7 +152,8 @@
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
 - 2026-12-27 第三十九轮：scenario pre-push 报告补 `duration_ms`（各 check 时长之和；无 check
   时为 null，不伪造 0）——缩小与 legacy report 的 schema 差距（ed6bdbf7）。fixture 验证
-  duration_ms=60。全量 vitest 运行中。
+  duration_ms=60。全量 vitest：5830 passed，1 失败为已知并行 flake（gate-runner.test.js
+  REQ-standalone-gates-08，隔离/单文件重跑均通过）。
 - 2026-12-27 第三十八轮：评估「pre-push 遗留 body 薄化」的测试改造量：7 个套件共约 35 个
   测试依赖 legacy pre-push 内部（write_pre_push_report / banner / prepush-score / survivor
   journal / duration clock）。场景路径没有 banner 与 legacy 报告字段；需逐个改写为 scenario
