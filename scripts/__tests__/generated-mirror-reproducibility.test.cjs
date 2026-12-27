@@ -49,6 +49,46 @@ const CANONICAL = path.join(REPO_ROOT, 'githooks', 'adapters');
 const MIRROR = path.join(REPO_ROOT, 'src', 'npm-package', 'adapters');
 const GENERATOR = path.join(REPO_ROOT, 'src', 'npm-package', 'scripts', 'generate-mirrors.cjs');
 
+/**
+ * Build a scratch checkout that carries only what the generator reads, so the
+ * reproducibility tests never write into the live tree.
+ *
+ * WHY: this suite used to run generate-mirrors.cjs against REPO_ROOT. Under
+ * vitest the workers run in parallel, and gate-runner.test.js was copying
+ * src/npm-package at the same moment -- the generator recreates src/npm-package/
+ * hooks/lib in place, so cpSync saw ENOENT on a file that was between delete and
+ * recreate. That was an intermittent red on CI, not a product defect.
+ */
+function makeScratchCheckout() {
+  const scratch = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'xpgate-mirrors-'));
+  const copy = (rel) => {
+    const src = path.join(REPO_ROOT, rel);
+    if (!fs.existsSync(src)) return;
+    const dest = path.join(scratch, rel);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.cpSync(src, dest, { recursive: true });
+  };
+  // Trees the generator reads (canonical sources) and the scripts/helpers it runs.
+  for (const rel of [
+    'githooks/adapters', 'githooks/lib',
+    'src/build-integrity', 'skills',
+    'src/mutation', 'src/mock-policy', 'src/principles',
+    'src/gates',
+    'src/npm-package/scripts', 'src/npm-package/lib',
+  ]) copy(rel);
+  return scratch;
+}
+
+/** Run the generator against a scratch checkout (XP_GATE_REPO_ROOT override). */
+function runGeneratorIn(scratch) {
+  return childProcess.spawnSync(process.execPath, [GENERATOR, '--quiet'], {
+    cwd: REPO_ROOT,
+    env: { ...process.env, XP_GATE_REPO_ROOT: scratch },
+    encoding: 'utf8',
+    timeout: 180000,
+  });
+}
+
 // The generator's own skip list (sync-package-content.js SKIP_DIRS). The test must
 // apply the same exclusions, or it compares a canonical listing that includes
 // build artefacts no generator should ever copy -- `githooks/lib/__pycache__/*.pyc`
@@ -92,24 +132,24 @@ it('REQ-E1-01: the generator reproduces githooks/adapters byte-for-byte', () => 
   assert.ok(before.length > 100,
     'the canonical adapter tree must be substantial, got ' + before.length + ' files');
 
-  const run = childProcess.spawnSync(process.execPath, [GENERATOR, '--quiet'], {
-    cwd: REPO_ROOT, encoding: 'utf8', timeout: 180000,
-  });
+  const scratch = makeScratchCheckout();
+  const run = runGeneratorIn(scratch);
   assert.strictEqual(run.status, 0,
     'generate-mirrors.cjs must succeed: ' + String(run.stderr).slice(0, 300));
 
-  assert.ok(fs.existsSync(MIRROR), 'the generator must create src/npm-package/adapters/');
+  const mirror = path.join(scratch, 'src', 'npm-package', 'adapters');
+  assert.ok(fs.existsSync(mirror), 'the generator must create src/npm-package/adapters/');
 
   // Completeness first: a generator that emits a subset passes a per-file
   // comparison that iterates only over what it produced.
-  const generated = listFiles(MIRROR);
+  const generated = listFiles(mirror);
   assert.deepStrictEqual(generated, before,
     'the generated tree must contain exactly the canonical file set, no more and no fewer');
 
   const mismatched = [];
   for (const relative of before) {
     const a = fs.readFileSync(path.join(CANONICAL, relative));
-    const b = fs.readFileSync(path.join(MIRROR, relative));
+    const b = fs.readFileSync(path.join(mirror, relative));
     if (!a.equals(b)) mismatched.push(relative);
   }
   assert.deepStrictEqual(mismatched, [],
@@ -127,7 +167,10 @@ it('REQ-E1-02: the generated mirror is not tracked by git', () => {
 
   // And it must be ignored positively, not merely untracked -- an untracked
   // directory shows up in `git status` as noise and invites `git add -A`.
-  const ignored = childProcess.spawnSync('git', ['check-ignore', '-q', 'src/npm-package/adapters'], {
+  // Trailing slash: a directory-only .gitignore entry makes check-ignore return 1
+  // for a not-yet-generated directory path without it (measured in a fresh
+  // worktree before the generator had run).
+  const ignored = childProcess.spawnSync('git', ['check-ignore', '-q', 'src/npm-package/adapters/'], {
     cwd: REPO_ROOT,
   });
   assert.strictEqual(ignored.status, 0, 'src/npm-package/adapters/ must be gitignored');
@@ -170,6 +213,9 @@ const MIRROR_PAIRS = Object.freeze([
   { name: 'mutation', canonical: path.join(REPO_ROOT, 'src', 'mutation'), mirror: path.join(REPO_ROOT, 'src', 'npm-package', 'mutation') },
   { name: 'mock-policy', canonical: path.join(REPO_ROOT, 'src', 'mock-policy'), mirror: path.join(REPO_ROOT, 'src', 'npm-package', 'mock-policy') },
   { name: 'principles', canonical: path.join(REPO_ROOT, 'src', 'principles'), mirror: path.join(REPO_ROOT, 'src', 'npm-package', 'principles') },
+  // gates/: in GENERATED_TREES since the SC-01 fix; the reproducibility proof
+  // must cover it too (CI-01).
+  { name: 'gates', canonical: path.join(REPO_ROOT, 'src', 'gates'), mirror: path.join(REPO_ROOT, 'src', 'npm-package', 'gates') },
 ]);
 
 for (const pair of MIRROR_PAIRS) {
@@ -182,19 +228,19 @@ for (const pair of MIRROR_PAIRS) {
     assert.ok(before.length > 0,
       `the canonical ${pair.name} tree must not be empty, got ${before.length} files`);
 
-    const run = childProcess.spawnSync(process.execPath, [GENERATOR, '--quiet'], {
-      cwd: REPO_ROOT, encoding: 'utf8', timeout: 180000,
-    });
+    const scratch = makeScratchCheckout();
+    const run = runGeneratorIn(scratch);
     assert.strictEqual(run.status, 0,
       'generate-mirrors.cjs must succeed: ' + String(run.stderr).slice(0, 300));
 
-    const generated = listFiles(pair.mirror);
+    const scratchMirror = path.join(scratch, 'src', 'npm-package', path.relative(path.join(REPO_ROOT, 'src', 'npm-package'), pair.mirror));
+    const generated = listFiles(scratchMirror);
     assert.deepStrictEqual(generated, before,
       `the generated ${pair.name} tree must contain exactly the canonical file set`);
 
     const mismatched = before.filter((relative) =>
       !fs.readFileSync(path.join(pair.canonical, relative))
-        .equals(fs.readFileSync(path.join(pair.mirror, relative))));
+        .equals(fs.readFileSync(path.join(scratchMirror, relative))));
     assert.deepStrictEqual(mismatched, [],
       `these ${pair.name} files were not reproduced byte-for-byte: ` + JSON.stringify(mismatched.slice(0, 10)));
   });
@@ -207,7 +253,7 @@ for (const pair of MIRROR_PAIRS) {
     assert.strictEqual(tracked, '',
       `${relativeMirror}/ must not be tracked; found: ` + tracked.split('\n').slice(0, 5).join(', '));
 
-    const ignored = childProcess.spawnSync('git', ['check-ignore', '-q', relativeMirror], {
+    const ignored = childProcess.spawnSync('git', ['check-ignore', '-q', `${relativeMirror}/`], {
       cwd: REPO_ROOT,
     });
     assert.strictEqual(ignored.status, 0,
@@ -288,7 +334,10 @@ it('REQ-E1-08: all 8 generated mirror trees are untracked, gitignored, and publi
     assert.strictEqual(tracked, '',
       `${rel}/ must not be tracked; found: ` + tracked.split('\n').slice(0, 5).join(', '));
 
-    const ignored = childProcess.spawnSync('git', ['check-ignore', '-q', rel], { cwd: REPO_ROOT });
+    // Trailing slash: `git check-ignore` on a not-yet-existing directory path
+    // returns 1 without it (measured in a worktree before generation ran), while
+    // the .gitignore entry itself is directory-only (`src/npm-package/gates/`).
+    const ignored = childProcess.spawnSync('git', ['check-ignore', '-q', `${rel}/`], { cwd: REPO_ROOT });
     assert.strictEqual(ignored.status, 0, `${rel}/ must be gitignored`);
 
     const filesEntry = tree === 'hooks/lib' ? 'hooks/' : `${tree}/`;
