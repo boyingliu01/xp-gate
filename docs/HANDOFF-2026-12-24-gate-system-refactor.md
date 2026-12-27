@@ -150,6 +150,15 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第十四轮：pre-push 内联门禁迁移评估。现状：pre-push hook 已经只做两件事——
+  (a) 无 `XP_GATE_PREPUSH_GATE` → 转 orchestrator 场景；(b) 有
+  `XP_GATE_PREPUSH_GATE` + `XP_GATE_PREPUSH_FROM_SCENARIO=1`（场景 runner 为
+  `prePushOnly` gate M/ML/UI/MW/S/MP/T 逐个 spawn）→ 跑对应内联块。剩余工作 = 把
+  这 7 个内联块（约 1400 行）搬到 `githooks/gate-entries/gate-<KEY>-entry.sh` 并提供
+  `gate_<KEY>_run`，让 `runScenarioGate` 走 `runBashGate` 而不是 spawn hook；随后删除
+  pre-push 内联体与 `XP_GATE_PREPUSH_GATE`/`XP_GATE_PREPUSH_FROM_SCENARIO` 机制。
+  该迁移 42 个测试文件引用 pre-push（大量断言内联输出），需逐个迁。建议此后按 gate
+  逐个做（先 MP 小、独立；S 只调 sprint-gate.sh；MW/M/T 大）。
 - 2026-12-27 第十三轮：修 round-12 留下的 scenario 缺口（fb75ff33）：移除 legacy
   gate-driver 加载后，顶层 helper 不再在 scenario 路径存在——`generate_quality_report`
   （gate-13-entry，pre-commit epilogue 调用）、`select_root_suite_targets`（gate-0-entry，
