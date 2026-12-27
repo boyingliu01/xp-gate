@@ -16,7 +16,8 @@ setup() {
   # yields an EMPTY extraction, which this fixture already refuses rather than
   # silently asserting against nothing.
   PRE_COMMIT="$REPO_ROOT/githooks/pre-commit"
-  REPORT_FN_SRC="$REPO_ROOT/githooks/gate-entries/gate-13-entry.sh"
+  # S6: generate_quality_report moved to githooks/lib/gate-body-helpers.sh.
+  REPORT_FN_SRC="$REPO_ROOT/githooks/lib/gate-body-helpers.sh"
   TEST_DIR="$(mktemp -d)"
 }
 

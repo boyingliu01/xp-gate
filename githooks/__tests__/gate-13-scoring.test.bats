@@ -13,7 +13,9 @@
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  PRE_COMMIT="$REPO_ROOT/githooks/gate-entries/gate-13-entry.sh"
+  # S6: generate_quality_report (ALL_GATE_NUMBERS, scoring loop, table) moved to
+  # githooks/lib/gate-body-helpers.sh.
+  PRE_COMMIT="$REPO_ROOT/githooks/lib/gate-body-helpers.sh"
 }
 
 @test "AC-687-01: the gate list is defined once and includes 13" {

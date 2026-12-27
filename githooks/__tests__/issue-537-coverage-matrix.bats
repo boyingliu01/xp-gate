@@ -35,7 +35,9 @@ setup() {
   # HOOK_ALL concatenates the preamble and every entry file, so each assertion
   # below still proves the string is SHIPPED somewhere in the hook, rather than
   # re-implementing the contract here.
-  HOOK_ALL="$(cat "$PRE_COMMIT" "$REPO_ROOT"/githooks/gate-entries/*.sh 2>/dev/null)"
+  # S6: the shared helpers (classify_coverage_reason, coverage_g6_reason_for,
+  # generate_quality_report) now live in githooks/lib/gate-body-helpers.sh.
+  HOOK_ALL="$(cat "$PRE_COMMIT" "$REPO_ROOT"/githooks/gate-entries/*.sh "$REPO_ROOT"/githooks/lib/gate-body-helpers.sh 2>/dev/null)"
   [ -n "$HOOK_ALL" ] || { echo "no hook sources to search"; return 1; }
 }
 
@@ -49,7 +51,7 @@ hook_count() { grep -c "$1" <<< "$HOOK_ALL"; }
 
 @test "classify_coverage_reason maps every documented reason" {
   # Source just the function, not the whole hook (which runs gates on load).
-  eval "$(sed -n '/^classify_coverage_reason()/,/^}/p' "$PRE_COMMIT")"
+  eval "$(sed -n '/^classify_coverage_reason()/,/^}/p' "$REPO_ROOT/githooks/lib/gate-body-helpers.sh")"
   [ "$(type -t classify_coverage_reason)" = "function" ]
 
   # PASS with no reason is the ONLY way to reach covered.
@@ -70,7 +72,7 @@ hook_count() { grep -c "$1" <<< "$HOOK_ALL"; }
   # Learned by running the hook for real: Gate 4 emits these three, none of
   # which were in the original mapping, so every principles cell came out
   # `unknown` on a normal commit.
-  eval "$(sed -n '/^classify_coverage_reason()/,/^}/p' "$PRE_COMMIT")"
+  eval "$(sed -n '/^classify_coverage_reason()/,/^}/p' "$REPO_ROOT/githooks/lib/gate-body-helpers.sh")"
   [ "$(classify_coverage_reason no_matching_files_changed SKIP)" = "no_changes" ]
   [ "$(classify_coverage_reason checker_not_found SKIP)" = "tool_missing" ]
   # A checker that ran and crashed measured nothing — unknown, not covered.
@@ -78,7 +80,7 @@ hook_count() { grep -c "$1" <<< "$HOOK_ALL"; }
 }
 
 @test "classify_coverage_reason never defaults an unknown reason to covered" {
-  eval "$(sed -n '/^classify_coverage_reason()/,/^}/p' "$PRE_COMMIT")"
+  eval "$(sed -n '/^classify_coverage_reason()/,/^}/p' "$REPO_ROOT/githooks/lib/gate-body-helpers.sh")"
   # The whole point: an unrecognised reason must FAIL CLOSED.
   [ "$(classify_coverage_reason some_future_reason SKIP)" = "unknown" ]
   [ "$(classify_coverage_reason some_future_reason PASS)" = "unknown" ]
@@ -135,7 +137,7 @@ hook_count() { grep -c "$1" <<< "$HOOK_ALL"; }
   # catch-all's reason leaked into the matrix for typescript too, so a covered
   # dimension was reported as tool_missing. The TS branch must set no reason at
   # all (absent reason + PASS status => covered).
-  eval "$(sed -n '/^classify_coverage_reason()/,/^}/p' "$PRE_COMMIT")"
+  eval "$(sed -n '/^classify_coverage_reason()/,/^}/p' "$REPO_ROOT/githooks/lib/gate-body-helpers.sh")"
   [ "$(classify_coverage_reason "" PASS)" = "covered" ]
 
   # The spending part is TYPE-SCOPED, not a global count. The reason token is
@@ -169,7 +171,7 @@ hook_count() { grep -c "$1" <<< "$HOOK_ALL"; }
 @test "no-tool languages still SKIP rather than BLOCK" {
   hook_has 'SKIPPED - Architecture validation (not configured for \$CURRENT_LANG)' || { echo "expected hook source to contain: SKIPPED - Architecture validation (not configured for \$CURRENT_LANG)"; return 1; }
   # And the gate must not exit 1 in that branch.
-  eval "$(sed -n '/^classify_coverage_reason()/,/^}/p' "$PRE_COMMIT")"
+  eval "$(sed -n '/^classify_coverage_reason()/,/^}/p' "$REPO_ROOT/githooks/lib/gate-body-helpers.sh")"
   [ "$(classify_coverage_reason no_archlint_detector SKIP)" = "tool_missing" ]
 }
 
@@ -215,8 +217,8 @@ hook_count() { grep -c "$1" <<< "$HOOK_ALL"; }
   # This test exercises the REAL report-side lookup, extracted from
   # pre-commit, not a hand-copied reimplementation (the earlier version of
   # this test was a copy with a vacuous `|| true` that could never fail).
-  eval "$(sed -n '/^classify_coverage_reason()/,/^}/p' "$PRE_COMMIT")"
-  eval "$(sed -n '/^coverage_g6_reason_for()/,/^}/p' "$PRE_COMMIT"           "$REPO_ROOT"/githooks/gate-entries/*.sh 2>/dev/null)"
+  eval "$(sed -n '/^classify_coverage_reason()/,/^}/p' "$REPO_ROOT/githooks/lib/gate-body-helpers.sh")"
+  eval "$(sed -n '/^coverage_g6_reason_for()/,/^}/p' "$PRE_COMMIT"           "$REPO_ROOT"/githooks/gate-entries/*.sh "$REPO_ROOT"/githooks/lib/gate-body-helpers.sh 2>/dev/null)"
   [ "$(type -t coverage_g6_reason_for)" = "function" ]
 
   GATE_6_STATUS="PASS"
@@ -247,7 +249,7 @@ hook_count() { grep -c "$1" <<< "$HOOK_ALL"; }
   # when their config is absent but used to record nothing, so the matrix read
   # "no reason + PASS" and called an unmeasured dimension `covered`. That is
   # precisely the false confidence this feature exists to remove.
-  eval "$(sed -n '/^classify_coverage_reason()/,/^}/p' "$PRE_COMMIT")"
+  eval "$(sed -n '/^classify_coverage_reason()/,/^}/p' "$REPO_ROOT/githooks/lib/gate-body-helpers.sh")"
   [ "$(classify_coverage_reason architecture_not_configured SKIP)" = "tool_missing" ]
   # Every config-missing branch must record the reason. Asserted as a lower
   # bound rather than an exact count: the count said 3 and went to 5 when #717
