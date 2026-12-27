@@ -41,6 +41,47 @@ if ! declare -F source_gate_lib >/dev/null 2>&1; then
   }
 fi
 
+
+# Adapter resolution helpers, copied from the pre-commit preamble (#S6
+# scenario parity). Guarded so a hook that already defined them wins.
+if ! declare -F _hook_tier_base >/dev/null 2>&1; then
+  _hook_tier_base() {
+    case "$1" in
+      ADAPTER_DIR)        printf '%s' "$ADAPTER_DIR" ;;
+      SCRIPT_DIR)         printf '%s' "$SCRIPT_DIR" ;;
+      GLOBAL_ADAPTER_DIR) _hook_tier_dir global GLOBAL_ADAPTER_DIR ;;
+      PROJECT_GITHOOKS)   _hook_tier_dir project PROJECT_GITHOOKS ;;
+      *)                  printf '%s' "" ;;
+    esac
+  }
+fi
+if ! declare -F _hook_resolve >/dev/null 2>&1; then
+  _hook_resolve() {
+    local module_name="$1"
+    local tiers_var="$2"
+    local entry base suffix base_dir candidate
+    eval "set -- \"\${${tiers_var}[@]}\""
+    for entry in "$@"; do
+      entry="${entry#*|}"
+      base="${entry%%|*}"
+      suffix="${entry#*|}"
+      base_dir="$(_hook_tier_base "$base")"
+      [ -n "$base_dir" ] || continue
+      candidate="$base_dir/${suffix/\{name\}/$module_name}"
+      if [ -f "$candidate" ]; then
+        printf '%s' "$candidate"
+        return 0
+      fi
+    done
+    return 1
+  }
+fi
+if ! declare -F resolve_adapter_path >/dev/null 2>&1; then
+  resolve_adapter_path() {
+    _hook_resolve "${1}" HOOK_ADAPTER_TIERS
+  }
+fi
+
 # The gate bodies call these. Kept in one place so the CLI path and the hook path
 # agree on what a gate body is allowed to assume exists.
 #
@@ -199,6 +240,34 @@ xp_gate_load_entry() {
   done
   # adapter-common.sh defines helpers the bodies call (any_changed_files_match).
   [ -f "$_dir/adapter-common.sh" ] && source "$_dir/adapter-common.sh" 2>/dev/null
+  # Adapter resolution (resolve_adapter_path / _hook_resolve / _hook_tier_base)
+  # lives in the pre-commit preamble, not in the gate bodies. The standalone
+  # scenario runner sources the same generated tier table and defines the same
+  # helpers, or gate-1/5's adapter arms report "adapter not found" under the
+  # scenario path (measured: Java adapter missing in the scenario pre-commit).
+  # The tier table and base dirs are needed even if the helper functions were
+  # already defined at source time (the top-level guards define them).
+  # shellcheck source=/dev/null
+  [ -f "$_dir/hook-module-resolution.sh" ] && source "$_dir/hook-module-resolution.sh" 2>/dev/null
+  SCRIPT_DIR="$_dir"
+  GLOBAL_ADAPTER_DIR="${GLOBAL_ADAPTER_DIR:-$HOME/.config/xp-gate/adapters}"
+  # shellcheck disable=SC2034  # read by _hook_tier_dir via indirect expansion
+  PROJECT_GITHOOKS="$(git rev-parse --show-toplevel 2>/dev/null)/githooks"
+  if declare -F _hook_tier_dir >/dev/null 2>&1 && declare -F _hook_resolve >/dev/null 2>&1; then
+    ADAPTER_DIR="$(_hook_resolve 'adapter-common' HOOK_ADAPTER_DIR_TIERS 2>/dev/null)" || ADAPTER_DIR="$SCRIPT_DIR"
+    ADAPTER_DIR="${ADAPTER_DIR%/adapter-common.sh}"
+  else
+    ADAPTER_DIR="$SCRIPT_DIR"
+  fi
+  # Project-root fallback: the pre-commit hook installs adapters next to itself
+  # (project/githooks or a flat project root used by fixtures), which is not a
+  # tier in HOOK_ADAPTER_DIR_TIERS when the runner lives in the package mirror.
+  if [ ! -d "$ADAPTER_DIR/adapters" ] && [ -z "$(find "$ADAPTER_DIR" -maxdepth 1 -name 'java.sh' 2>/dev/null)" ]; then
+    for _cand in "$_root/adapters" "$_root/githooks/adapters" "$_root/.git/hooks/adapters"; do
+      if [ -d "$_cand" ]; then ADAPTER_DIR="$_cand/.."; break; fi
+    done
+    unset _cand
+  fi
 
   local _entry="$_dir/gate-entries/gate-${_id}-entry.sh"
   [ -f "$_entry" ] || return 1
