@@ -150,6 +150,12 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第十五轮：**pre-push 内联门禁第一个迁移完成**（ae0b30a0）——gate S
+  （Sprint Flow）变成 `githooks/gate-entries/gate-S-entry.sh`（`gate_S_run`）；
+  `runScenarioGate` 对 prePushOnly 且存在 bash entry body 的 gate 走 `runBashGate`
+  而非 spawn pre-push hook（无 body 的仍走 spawn）。登记 deploy-manifest/mirror，
+  新增 AC-CHECKSCENARIO-PREPUSH-ENTRY-01 + `pre-push-gate-entry-routing.test.js`。
+  下一个按序：MP（mirror parity，约 130 行）→ MW/M/T（大）。
 - 2026-12-27 第十四轮：pre-push 内联门禁迁移评估。现状：pre-push hook 已经只做两件事——
   (a) 无 `XP_GATE_PREPUSH_GATE` → 转 orchestrator 场景；(b) 有
   `XP_GATE_PREPUSH_GATE` + `XP_GATE_PREPUSH_FROM_SCENARIO=1`（场景 runner 为
