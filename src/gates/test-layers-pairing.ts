@@ -230,7 +230,11 @@ export function byTestBasename(
 ): string | null {
   for (const name of convention.testBasenames?.(stem) ?? []) {
     const match = index.testBasenames.get(name.toLowerCase());
-    if (match && match.length > 0) return match[0];
+    // Only a test from the SAME language family counts: `foo_test` is Python's
+    // convention for .py and Go's for .go, so a Go test must not pair a Python
+    // source (SC-02).
+    const sameExt = match?.find((file) => convention.extensions.some((ext) => file.toLowerCase().endsWith(ext)));
+    if (sameExt) return sameExt;
   }
   return null;
 }
