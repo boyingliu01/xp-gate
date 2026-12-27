@@ -150,6 +150,13 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第二十五轮：shell/TS 双实现清理评估（未动代码）。现状：gate 3/7/8/10 在
+  gate-runner 有 TS handler（`src/gates/gate-{3,7,8,9}.ts`，scenario 路径走 `runTsGate`），
+  同时 shell `githooks/gate-{3,7,8,10}.sh` + `gate-entries/gate-N-entry.sh` 仍在（供
+  gate-entry-runner 的 needsHookContext 路径/测试）；gate 2 同时有 JS handler 与
+  `gate-2-entry.sh`（334 行）。测试大量引用 shell 脚本（gate-3.sh 43 个、gate-10.sh 33、
+  gate-8.sh 18、gate-7.sh 10；gate-2-entry.sh 7；TS 文件 2–7 个）。清理需先决定删哪一侧
+  （设计说删双实现、保留 TS）并逐个迁移测试——多轮工作量。
 - 2026-12-27 第二十四轮：尝试把 pre-push 缩成薄启动器（只剩 scenario 分支）——失败并
   已回退（git checkout）。原因：约 15 个测试仍依赖 pre-push 里的遗留报告写入器
   （write_pre_push_report）、closing banner 和 survivor journal（issue-544/569/572/580/
