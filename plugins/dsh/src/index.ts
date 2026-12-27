@@ -832,13 +832,14 @@ function refreshActiveModels(ctx: Context, config: unknown): void {
   } catch {
     snapshot = { source: "none", seats: [] }
   }
+  let wrote = cfg.delphi !== undefined && cfg.delphi !== null
   try {
-    if (cfg.delphi !== undefined && cfg.delphi !== null) writeActiveSnapshot(cfg.delphi, snapshot)
+    if (wrote) writeActiveSnapshot(cfg.delphi, snapshot)
   } catch {
     console.warn("[xp-gate] delphi.active snapshot not written: the config rejected the write.")
   }
-  // Tell the browser the namespace changed so the page re-reads the snapshot
-  // (the event name is not in this package's emitted-types, hence the cast).
+  // Announce the namespace change only after a successful write.
+  if (!wrote) return
   try {
     const emitter = ctx as unknown as { emit?: (name: string, ...args: unknown[]) => void }
     emitter.emit?.("settings/document-updated", "tool-xp-gate", Date.now())

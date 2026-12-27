@@ -224,6 +224,9 @@ function copyAdapterFile(src, dest, dryRun, noBackup, label) {
     return true;
   }
   try {
+    // Validate the SOURCE before mutating anything: a refused source must not
+    // leave a fresh ${dest}.bak behind (review TC-01/AR-01).
+    assertSafeSource(src, label);
     assertSafeDestination(dest, label);
     if (!noBackup && fs.existsSync(dest)) {
       backupFileAtomically(dest, `${dest}.bak`, `${label}.bak`);
