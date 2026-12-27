@@ -39,11 +39,10 @@
 # ASCII only.
 
 
-# Legacy-chain contract suite: hooks default to the orchestrator scenario path
-# (XP_GATE_SCENARIO_HOOK=1); these cases pin the pre-commit gate-body chain
-# semantics explicitly, so opt out of the scenario path here.
-export XP_GATE_SCENARIO_HOOK=0
-# Local legacy-chain fixture: suppress CI/agent enforcement context.
+# Default orchestrator scenario path (S6 migration); pin the checkout CLI.
+XP_GATE_CLI="${XP_GATE_CLI:-$BATS_TEST_DIRNAME/../../src/npm-package/bin/xp-gate.js}"
+export XP_GATE_CLI
+# Local fixture: suppress CI/agent enforcement context.
 unset CI XP_GATE_AGENT_SESSION
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
@@ -110,6 +109,8 @@ test("v",()=>{expect(v).toBe(1)});
   rm -f "$work/s.test.ts"
   git -C "$work" rm -q --cached s.test.ts
 
+  mkdir -p "$work/.xp-gate"
+  echo '{}' > "$work/.xp-gate/lint-baseline.json"
   cd "$work"
   run bash .git/hooks/pre-commit
 
