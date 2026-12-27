@@ -61,6 +61,27 @@ describe('test-layers --gate report (P1: measurement only)', () => {
     expect(r.pairing.unpaired).toEqual([]);
   });
 
+  it('rooted pairing pairs a src test with its source (rooted:true path)', () => {
+    const repo = makeRepo({
+      'src/foo.ts': 'export const foo = 1;\n',
+      'src/foo.test.ts': "import { foo } from './foo';\nit('x', () => { foo; });\n",
+    });
+    const r = analyzeTestLayersGateReport(repo);
+    expect(r.pairing.unpaired).toEqual([]);
+    expect(r.pairing.paired).toBeGreaterThanOrEqual(1);
+  });
+
+  it('does not count a non-test file as a test via basename bucket', () => {
+    const repo = makeRepo({
+      'src/foo.ts': 'export const foo = 1;\n',
+      'src/foo.spec.py': 'print(1)\n',
+      'src/foo_spec.py': 'print(2)\n',
+    });
+    const r = analyzeTestLayersGateReport(repo);
+    // src/foo_spec.py IS a test file (python convention); src/foo.ts has no TS test -> unpaired
+    expect(r.pairing.unpaired).toContain('src/foo.ts');
+  });
+
   it('reports scope mismatch when declared layers are not covered by coverage.include', () => {
     const repo = makeRepo({
       'src/foo.ts': 'export const foo = 1;\n',
