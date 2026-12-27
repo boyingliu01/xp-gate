@@ -153,9 +153,11 @@ EOF
   echo '// @no-test-required: Gate 6 fixture' > "$TEST_DIR/apps/nested/src/index.ts"
   git add .archlint.yaml .architecture-baseline.json apps/nested/package.json apps/nested/tsconfig.json apps/nested/src/index.ts
   run ./pre-commit
-  [[ "$output" == *"gate 6 = "?* ]]
+  # The verdict row is a real status, and the run really went through the
+  # pinned @archlinter/cli in baseline ratchet mode (not a silent short-circuit).
+  [[ "$output" =~ gate\ 6\ =\ (PASS|FAIL|SKIP|WARN) ]]
+  [[ "$output" == *"[xp-gate arch] archlint: xp-gate dependency (pinned)"* ]]
   [[ "$output" == *"Baseline ratchet mode"* ]]
-  [[ "$output" == *"architecture"* ]]
 }
 
 teardown() {
