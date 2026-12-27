@@ -82,6 +82,12 @@ const GENERATED_TREES = Object.freeze([
   // this tree at prepack, so adding it here changes nothing about what ships --
   // only whether the tree is generated on demand and therefore safe to untrack.
   { mirror: 'principles', canonical: path.join(REPO_ROOT, 'src', 'principles'), sync: 'module' },
+  // gates/: test-layers / pbt / python-health TS gate modules (#658). Shipped in
+  // files[] and produced by sync-package-content's syncModules('gates') at
+  // prepack, but never listed here — so generate-mirrors (and every parity
+  // check derived from GENERATED_TREES) skipped it while the tests counted it
+  // as one of the 8 generated trees (SC-01/SC-02).
+  { mirror: 'gates', canonical: path.join(REPO_ROOT, 'src', 'gates'), sync: 'module' },
 ]);
 
 function quiet(argv) {
