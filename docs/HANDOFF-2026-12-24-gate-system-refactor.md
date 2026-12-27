@@ -141,6 +141,20 @@
 - 驱动脚本：`/tmp/walkthrough-driver.mjs`（用 `/tmp/wt-delphi-config.json` 旧 seats
   配置 + `WT_TOOLS=off`），读 `~/.dsh/.credentials.yaml` 的 TOKENSAVER_API_KEY。
 
+### 2026-12-27 S6 迁移进度
+
+- 已迁移到默认 scenario 路径（去掉 `XP_GATE_SCENARIO_HOOK=0`，pin `XP_GATE_CLI`，
+  夹具补 `.xp-gate/lint-baseline.json` / 拷贝 registry+driver+gate-entries）：
+  gate-m2-threshold、gate-cjs-source-detection、changed-file-matcher、issue-898-meta-gate-history、
+  gate-2-absolute-path、gate-6-block-recorded、issue-g6-skip-reason、
+  gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
+- 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
+  修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 仍为 legacy（断言 legacy gate-body 文本或需要逐个适配）：gate9-architecture(20)、
+  java-gate(14)、multilang-subdir-gate1-discovery(3)、multilang-subdir-gate5a(5)、
+  issue-450(6)、issue-582(2)、issue-594(8)、issue-598(4)、issue-787(3)、issue-554c(3)，
+  外加 2 个测试 opt-out 本身的套件（hook-orchestrator-startup、pre-commit-scenario-hook）。
+
 ## 二、未完成（S2/S6 剩余）
 
 1. **legacy 链、pre-push 内联门禁、shell/TS 双实现与 adapter 副本的物理删除**
