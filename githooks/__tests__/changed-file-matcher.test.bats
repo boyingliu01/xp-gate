@@ -55,7 +55,9 @@ assert_matcher_available() {
   # leaves the code/SAST gates SKIPPED with a reason, never PASS.
   [[ "$output" == *"gate 1 = SKIP (no_matching_files)"* ]]
   [[ "$output" == *"gate 10 = SKIP (no supported language files changed)"* ]]
-  [[ "$output" == *"gate 7 = PASS"* ]]
+  # #800 / SC-01: no IaC file in the change set is a SKIP with a reason, never
+  # a PASS (the TS handler now agrees with the shell twin).
+  [[ "$output" == *"gate 7 = SKIP (no_iac_files_changed)"* ]]
   [[ "$output" == *"gate 5 = SKIP (docs_only_change)"* ]]
 }
 
@@ -65,7 +67,8 @@ assert_matcher_available() {
   assert_matcher_available
   [[ "$output" != *"gate 1 = SKIP (no_matching_files)"* ]]
   [[ "$output" != *"gate 10 = SKIP (no supported language files changed)"* ]]
-  [[ "$output" == *"gate 7 = PASS"* ]]
+  # A .js file is not IaC: the IaC gate has nothing to scan -> SKIP with reason.
+  [[ "$output" == *"gate 7 = SKIP (no_iac_files_changed)"* ]]
 }
 
 @test "YAML staged files activate lint and IaC but skip SAST" {
