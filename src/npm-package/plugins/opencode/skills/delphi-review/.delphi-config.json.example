@@ -8,10 +8,11 @@
     "",
     "The default profile routes all three seats through the TokenSaver gateway",
     "(https://gz3.nbotu.com), a single OpenAI-compatible endpoint, using three",
-    "distinct domestic FLASH-tier models (one vendor family per seat):",
-    "  architecture -> glm-5.3-flash   (Zhipu GLM)",
-    "  technical    -> hy4-flash       (Tencent Hunyuan)",
-    "  security  -> deepseek-flash  (DeepSeek)",
+    "distinct domestic FLASH-tier models (one vendor family per seat). These are",
+    "the pinned review seats for the next xp-gate release:",
+    "  architecture -> deepseek-v4.1-flash  (DeepSeek)",
+    "  technical    -> hy4-flash            (Tencent Hunyuan)",
+    "  security     -> qwen3.8-flash        (Alibaba Qwen)",
     "Export TOKENSAVER_API_KEY before running a review.",
     "NOTE: this base_url is for the DSH plugin, which appends /v1/chat/completions.",
     "The standalone CLI appends /chat/completions; use https://gz3.nbotu.com/v1 there.",
@@ -34,7 +35,7 @@
       "experts": {
         "architecture": {
           "provider": "tokensaver",
-          "model": "glm-5.3-flash"
+          "model": "deepseek-v4.1-flash"
         },
         "technical": {
           "provider": "tokensaver",
@@ -42,7 +43,7 @@
         },
         "security": {
           "provider": "tokensaver",
-          "model": "deepseek-flash"
+          "model": "qwen3.8-flash"
         }
       }
     },
@@ -57,7 +58,7 @@
       "experts": {
         "architecture": {
           "provider": "tokensaver",
-          "model": "glm-5.3-flash"
+          "model": "deepseek-v4.1-flash"
         },
         "technical": {
           "provider": "tokensaver",
@@ -65,7 +66,7 @@
         },
         "security": {
           "provider": "tokensaver",
-          "model": "deepseek-flash"
+          "model": "qwen3.8-flash"
         }
       }
     }

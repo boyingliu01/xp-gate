@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.41.156.0] - 2026-12-27
+
+- 固定 Delphi 评审三席为国产 flash 模型（TokenSaver 网关）：`architecture=deepseek-v4.1-flash` / `technical=hy4-flash` / `security=qwen3.8-flash`，三家厂商互异；同步更新 `.delphi-config.json.example`、`INSTALL.md` 及全部已跟踪镜像。
+
 ## [0.41.155.0] - 2026-12-26
 
 - 新增 `xp-gate test-layers --gate` P1 测量报告（xp-gate#1182，DR-007：只测量、不阻断）：
