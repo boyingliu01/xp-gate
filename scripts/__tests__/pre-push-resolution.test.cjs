@@ -24,10 +24,14 @@ const PRE_PUSH = path.join(REPO_ROOT, 'githooks', 'pre-push');
  * empty string, and assertions of the form "must not match" would pass.
  */
 function readPrePush() {
+  // S6: the Gate M body (which used hook-module-resolution.sh / _hook_tier_dir /
+  // ADAPTER_COMMON / GATE_M_SKIP_REASON·KIND) moved to gate-entries/gate-M-entry.sh.
+  // The subject is the pre-push implementation chain: the hook plus its M entry.
+  const M_ENTRY = path.join(REPO_ROOT, 'githooks', 'gate-entries', 'gate-M-entry.sh');
   try {
-    return fs.readFileSync(PRE_PUSH, 'utf8');
+    return `${fs.readFileSync(PRE_PUSH, 'utf8')}\n${fs.readFileSync(M_ENTRY, 'utf8')}`;
   } catch (err) {
-    throw new Error(`cannot read ${PRE_PUSH}: ${err instanceof Error ? err.message : String(err)}`);
+    throw new Error(`cannot read ${PRE_PUSH} or ${M_ENTRY}: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 

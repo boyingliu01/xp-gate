@@ -13,6 +13,8 @@ if ! gate_enabled M; then
   GATE_M_STATUS="SKIP"
   # shellcheck disable=SC2034
   GATE_M_SKIP_REASON="not_selected"
+  # shellcheck disable=SC2034
+  GATE_M_SKIP_KIND="not_selected"
   return 0
 fi
 # The pre-push hook passed TS_FILES (the .ts files in the pushed change set);

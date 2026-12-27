@@ -42,6 +42,7 @@ function normalise(s) {
     .replace(/completed in \d+s/g, 'completed in <N>s')
     .replace(/\b\d+(\.\d+)?\s?ms\b/g, '<MS>ms')
     .replace(/\bduration_ms['"]?\s*[:=]\s*\d+/g, 'duration_ms=<MS>')
+    .replace(/"executionTimeMs":\s*\d+/g, '"executionTimeMs": <MS>')
     .replace(/[A-Za-z]:\\[^\s'"]*Temp[^\s'"]*/gi, '<TMP>')
     .replace(/\/tmp\/[^\s'"]*/g, '<TMP>')
     .replace(/[A-Za-z]:\\[^\s'"]*\\Temp\\[^\s'"]*/gi, '<TMP>')

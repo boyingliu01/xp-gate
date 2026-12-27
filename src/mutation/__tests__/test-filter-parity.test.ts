@@ -12,10 +12,17 @@ import path from 'path';
 
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
 const prePush = fs.readFileSync(path.join(repoRoot, 'githooks', 'pre-push'), 'utf8');
+// S6: the Gate M bash block (with the CHANGED_SOURCE_FILES filter line) moved to
+// githooks/gate-entries/gate-M-entry.sh; the parity subject is the pre-push side
+// whichever file holds it.
+const gateMEntry = fs.readFileSync(
+  path.join(repoRoot, 'githooks', 'gate-entries', 'gate-M-entry.sh'),
+  'utf8',
+);
 const gateM = fs.readFileSync(path.join(repoRoot, 'src', 'mutation', 'gate-m.ts'), 'utf8');
 
 const prePushFilter =
-  prePush.split('\n').find((line) => line.includes('CHANGED_SOURCE_FILES=')) || '';
+  [...prePush.split('\n'), ...gateMEntry.split('\n')].find((line) => line.includes('CHANGED_SOURCE_FILES=')) || '';
 
 describe('test-path filter parity between pre-push and gate-m (#480)', () => {
   it('compares a real filter line, not an empty string', () => {
