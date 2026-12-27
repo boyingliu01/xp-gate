@@ -109,7 +109,7 @@ const TEST_FILE_PATTERNS: RegExp[] = [
   // Python: test_foo.py, foo_test.py
   /(?:^|\/)test_[^/]*\.py$|_test\.py$/,
   // .NET: xunit/nunit/mstest conventions, plus the namespace suffix.
-  /(?:^|\/)[A-Za-z0-9_.]*Tests?\.cs$/,
+  /(?:^|\/)[A-Za-z0-9_.]*Tests?\.cs$|Spec\.cs$/,
   // Go: foo_test.go and anything inside a testdata directory.
   /_test\.go$/,
   // Java/Kotlin: FooTest.java, FooIT.kt, FooSpec.kt

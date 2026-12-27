@@ -159,8 +159,10 @@ export function groupByTestBasename(allFiles: string[]): Map<string, string[]> {
  * src-relative paths, which are rooted under 'src' here — once, never twice.
  */
 export function buildPairingIndex(allFiles: string[], rooted = false): PairingIndex {
-  const paths = new Set(allFiles.map((f) => (rooted ? f : path.join('src', f))));
-  const testBasenames = groupByTestBasename(rooted ? allFiles.filter(isTestFile) : allFiles);
+  const paths = new Set(allFiles.map((f) => (rooted ? f : path.join('src', f)).replace(/\\/g, '/')));
+  // The basename bucket is a TEST bucket: a source file sharing a stem with a
+  // test must not be counted as its own test (SC-01).
+  const testBasenames = groupByTestBasename(allFiles.filter(isTestFile));
   return { paths, testBasenames };
 }
 
