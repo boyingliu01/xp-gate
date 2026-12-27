@@ -150,6 +150,13 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第二十九轮：修 SC-03 —— `gate-10.sh` 的 semgrep 规则缓存先 `gate10_rules_file_ok`
+  校验（非空 + 顶层 `rules:`）再用作 `--config`，避免被投毒/垃圾缓存削弱扫描
+  （46e3c643，新增 AC-GATE10-RULES-OFFLINE-05）。另发现并修掉 7 个因第 13 轮 helper
+  移动（generate_quality_report / classify_coverage_reason / coverage_g6_reason_for /
+  select_root_suite_targets / FAIL_LINES 移到 lib/gate-body-helpers.sh）而失败的 BATS：
+  gate-13-scoring、issue-489、issue-536、issue-537 coverage-matrix + skip-reasons、
+  issue-555、issue-564、gate-5-mirror-selection（e045fc0b）。
 - 2026-12-27 第二十八轮（续）：Delphi 走查两轮（0% → 33%，technical 席 APPROVED），按走查修：
   - AR-02：`issue-mw-main-skip` / `issue-598` 的 main/master-skip 负断言改扫 pre-push+gate-MW-entry
     （6560583c）；AR-04：`meta-gate.yml` PR 路径过滤补 `src/npm-package/lib/gate-*.ts` 等；
