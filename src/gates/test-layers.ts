@@ -630,6 +630,8 @@ export const testLayersInternals = {
   isScannableSource,
   isPairingOutOfScope,
   computePairing,
+  scanDirectory,
+  collectAdditionalTestRoots,
 };
 
 export { pairableExtensions, unpairableExtensions } from './test-layers-pairing';
