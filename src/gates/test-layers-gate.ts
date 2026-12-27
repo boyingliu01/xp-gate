@@ -143,12 +143,17 @@ function gateLayerCounts(files: string[], dir: string, layer: 'unit' | 'integrat
  * lcov (`coverage/lcov.info`) or coverage.json (`coverage/coverage-final.json`)
  * under the layer's declared paths; null when no usable report exists.
  */
+/** Whether a declared path prefix covers one lcov file path (repo-relative). */
+function pathCovers(prefix: string, file: string): boolean {
+  return file === prefix || file.startsWith(`${prefix}/`);
+}
+
 function normRel(p: string): string {
   return p.replace(/\\/g, '/').replace(/\/+$/, '').replace(/^\.\//, '');
 }
 
 /** One lcov SF: block's line hits, counted against `normPaths`. */
-function lcovBlockStats(lines: string[], start: number, normPaths: string[]): { covered: number; found: number; next: number } {
+function lcovBlockStats(lines: string[], start: number): { covered: number; found: number; next: number } {
   let covered = 0;
   let found = 0;
   let i = start;
@@ -176,8 +181,8 @@ function coveragePercentForLayer(dir: string, strategy: Record<string, unknown> 
   for (let i = 0; i < lines.length; i += 1) {
     if (!lines[i].startsWith('SF:')) continue;
     const current = normRel(lines[i].slice(3));
-    if (!normPaths.some((p) => current === p || current.startsWith(`${p}/`))) continue;
-    const stats = lcovBlockStats(lines, i + 1, normPaths);
+    if (!normPaths.some((p) => pathCovers(p, current))) continue;
+    const stats = lcovBlockStats(lines, i + 1);
     covered += stats.covered;
     found += stats.found;
   }
