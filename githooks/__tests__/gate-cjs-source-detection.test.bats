@@ -1,8 +1,9 @@
 #!/usr/bin/env bats
-# Legacy-chain contract suite: this fixture installs the pre-push hook WITHOUT
-# hook-orchestrator.sh, so pin the legacy chain explicitly (the default path
-# fails closed when the shared startup library is missing).
-export XP_GATE_SCENARIO_HOOK=0
+# Default orchestrator scenario path (S6 migration): the fixture copies the
+# shared hook-orchestrator library and pins the checkout CLI so the hook runs
+# through xp-gate check --scenario pre-push / pre-commit.
+XP_GATE_CLI="${XP_GATE_CLI:-$BATS_TEST_DIRNAME/../../src/npm-package/bin/xp-gate.js}"
+export XP_GATE_CLI
 
 # @test REQ-TDD-004
 # @intent Verify that CommonJS/ESM source files (.cjs/.mjs) are classified as source code by the pre-push walkthrough gate (Gate MW) and by the pre-commit Gate 5c annotation check, instead of falling through the documentation-only fast paths
