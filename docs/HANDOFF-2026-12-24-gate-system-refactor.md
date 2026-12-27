@@ -150,6 +150,12 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第二十轮：**pre-push 内联门禁第五个迁移完成**（461927c1）——gate MW
+  （code-walkthrough evidence validation）→ `githooks/gate-entries/gate-MW-entry.sh`
+  （`gate_MW_run`，HOOK_DIR 由入口位置推导，CURRENT_BRANCH 本地计算，exit→return，
+  GATE_DELPHI_STATUS/GATE_DELPHI_SKIP_REASON 不变）；登记 deploy-manifest/mirror；
+  routing 测试覆盖 MW。fixture 中 MW 无证据时 gate MW = FAIL（正确）。剩余 pre-push
+  内联：仅 M（mutation，含 python/go/java/kotlin 子块，最大）。
 - 2026-12-27 第十九轮：**pre-push 内联门禁第四个迁移完成**（68640cfa）——gate ML
   （MD mock density + run_gate_m3）→ `githooks/gate-entries/gate-ML-entry.sh`；
   gate-entry-runner 补预加载 `lib/run-tsx.sh`（run_gate_m3/gate-6 的 `run_tsx` 原来只在
