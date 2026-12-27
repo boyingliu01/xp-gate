@@ -228,8 +228,14 @@ inline_gate_implemented() {
     !skip
   ' "$PRE_PUSH" > "$copy"
   [ "$(wc -l < "$copy")" -lt "$(wc -l < "$PRE_PUSH")" ]
+  # S6: the UI body lives in gate-entries/gate-UI-entry.sh too — removing the
+  # implementation means removing both copies.
+  local entries="$BATS_TEST_TMPDIR/entries-noui"
+  mkdir -p "$entries"
+  cp "$REPO_ROOT"/githooks/gate-entries/*.sh "$entries/"
+  rm -f "$entries/gate-UI-entry.sh"
 
-  run inline_gate_implemented "$(cat "$copy" "$REPO_ROOT"/githooks/gate-entries/*.sh)" UI
+  run inline_gate_implemented "$(cat "$copy" "$entries"/*.sh)" UI
   [ "$status" -ne 0 ]
 }
 
@@ -240,7 +246,12 @@ inline_gate_implemented() {
     skip && /^}/ { skip = 0; next }
     !skip
   ' "$PRE_PUSH" > "$copy"
+  # S6: the ML body lives in gate-entries/gate-ML-entry.sh too.
+  local entries="$BATS_TEST_TMPDIR/entries-noml"
+  mkdir -p "$entries"
+  cp "$REPO_ROOT"/githooks/gate-entries/*.sh "$entries/"
+  rm -f "$entries/gate-ML-entry.sh"
 
-  run inline_gate_implemented "$(cat "$copy" "$REPO_ROOT"/githooks/gate-entries/*.sh)" ML
+  run inline_gate_implemented "$(cat "$copy" "$entries"/*.sh)" ML
   [ "$status" -ne 0 ]
 }
