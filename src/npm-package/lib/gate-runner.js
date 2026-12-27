@@ -968,12 +968,14 @@ const GATE_REGISTRY = {
   },
   // Pre-push gate descriptors (three-layer model / scenario runner).
   //
-  // They have no standalone CLI subcommand: their bodies live in githooks/pre-push.
+  // They have no standalone CLI subcommand: their bodies live in
+  // githooks/gate-entries/gate-<KEY>-entry.sh (S6: moved out of githooks/pre-push).
   // Registering them here means a scenario entry (e.g. `mutation`) resolves through
   // the normal runner path instead of becoming `no gate for check ...`. The
-  // scenario runner invokes the pre-push hook with XP_GATE_PREPUSH_GATE=<id> so the
-  // hook runs only that gate; `prePushOnly: true` marks them so the capability
-  // report keeps reporting them as push-only.
+  // scenario runner runs the gate entry through the gate-entry runner; only a
+  // push-only gate without an entry body still reports "did not run".
+  // `prePushOnly: true` marks them so the capability report keeps reporting them
+  // as push-only.
   'M': {
     prePushOnly: true,
   },
@@ -1770,9 +1772,9 @@ async function runGate(gateId, targetPath, opts = {}) {
     return reportPreCommitOnly(gateId, gate);
   }
   if (inv && inv.prePushOnly) {
-    // Push-only gates run through the pre-push hook (scenario runner selects one
-    // with XP_GATE_PREPUSH_GATE); there is no standalone CLI body.
-    return reportPreCommitOnly(gateId, { ...gate, reason: gate.reason || 'runs on git push (pre-push hook); use XP_GATE_PREPUSH_GATE' });
+    // Push-only gates have no standalone CLI body: they run from the scenario's
+    // pre-push plan through their gate entry (gate-entries/gate-<KEY>-entry.sh).
+    return reportPreCommitOnly(gateId, { ...gate, reason: gate.reason || 'runs on git push (pre-push scenario); use: xp-gate check --scenario pre-push' });
   }
 
   if (gate.run) {

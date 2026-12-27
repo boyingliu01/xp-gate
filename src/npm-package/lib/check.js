@@ -116,11 +116,11 @@ function restoreScenarioGateEnv(saved, findingsFile) {
 /** Run one scenario gate: pre-push hook for push-only gates, else the normal runner. */
 async function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
   if (gate.prePushOnly) {
-    // A push-only gate that has a bash entry body (gate-entries/gate-<id>-entry.sh,
-    // e.g. gate S) runs through the same gate-entry-runner as the pre-commit gates:
-    // no pre-push hook spawn, no XP_GATE_PREPUSH_GATE selector. runBashGate returns
-    // GATE_NOT_RUN when the entry runner reports "no body" (status 2), which is the
-    // contract for a push-only gate that still lives inline in pre-push.
+    // Every push-only gate (M/ML/UI/MW/S/MP) has a bash entry body
+    // (gate-entries/gate-<id>-entry.sh) and runs through the same gate-entry-runner
+    // as the pre-commit gates — no pre-push hook spawn, no XP_GATE_PREPUSH_GATE
+    // selector. runBashGate returns GATE_NOT_RUN when the entry runner reports
+    // "no body" (status 2): the gate then did not run (a stale/partial install).
     if (gateRunner && typeof gateRunner.runBashGate === 'function') {
       const before = new Map(scenarioGateDetails);
       const { statusFile, detailFile, metricsFile, restore } = useGateStatusFile(gate.id);
@@ -139,48 +139,6 @@ async function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
       scenarioGateDetails.clear();
       for (const [k, v] of before) scenarioGateDetails.set(k, v);
     }
-    // Push-only gates have no subcommand; the pre-push hook runs the selected gate
-    // when XP_GATE_PREPUSH_GATE is set. Give it a real ref line (empty stdin makes
-    // context-bound gates stand down as a false clean — review CI-02).
-    const { spawnSync, execFileSync } = require('node:child_process');
-    // The project's own hook wins; otherwise the installed/package copy (the
-    // hook is what defines the push-only gates, so a fixture without githooks/
-    // is not a reason to report the gate as failed with 127).
-    const hook = [
-      path.join(pathArg, 'githooks', 'pre-push'),
-      path.resolve(__dirname, '..', 'hooks', 'pre-push'),
-      path.join(os.homedir(), '.config', 'xp-gate', 'hooks', 'pre-push'),
-    ].find((candidate) => fs.existsSync(candidate));
-    if (!hook) {
-      console.log(`⏭️  Gate ${gate.id} did not run: pre-push hook not found`);
-      return GATE_NOT_RUN;
-    }
-    const branch = (() => { try { return execFileSync('git', ['branch', '--show-current'], { cwd: pathArg, encoding: 'utf8' }).trim() || 'sprint'; } catch { return 'sprint'; } })();
-    const headSha = (() => { try { return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: pathArg, encoding: 'utf8' }).trim(); } catch { return ''; } })();
-    const refLine = headSha ? `refs/heads/${branch} ${headSha} refs/heads/${branch} ${'0'.repeat(40)}
-` : '';
-    const e = { ...process.env, XP_GATE_PREPUSH_GATE: String(gate.id), XP_GATE_PREPUSH_FROM_SCENARIO: '1' };
-    delete e.XP_STAGED_ACM;
-    delete e.XP_GATE_STAGED_A; delete e.XP_GATE_STAGED_D; delete e.XP_GATE_STAGED_M;
-    const reportBefore = latestPrePushReport(pathArg);
-    // stdin MUST be a pipe for `input` to be delivered (stdio:'inherit' drops
-    // it, and the hook then reads no ref line and stands every gate down as
-    // "no files changed"). stdout/stderr keep the caller's visibility.
-    const stdio = gateSpawnStdio();
-    const pipedStdio = Array.isArray(stdio) ? ['pipe', stdio[1], stdio[2]] : ['pipe', 'inherit', 'inherit'];
-    const ret = spawnSync('bash', [hook], { cwd: pathArg, stdio: pipedStdio, env: e, input: refLine });
-    if (ret.status === null) return 2;
-    if (ret.status !== 0) return ret.status;
-    // The pre-push hook exits 0 for a gate that skipped (its verdict lives in the
-    // report it just wrote). Read that verdict so a skip is not reported PASS.
-    const reportAfter = latestPrePushReport(pathArg, reportBefore);
-    const status = prePushReportGateStatus(reportAfter, gate.id);
-    const detail = prePushReportGateDetail(reportAfter, gate.id);
-    if (detail) scenarioGateDetails.set(String(gate.id), detail);
-    if (!status || status === 'PASS') return 0;
-    if (status === 'SKIP') return GATE_NOT_RUN;
-    if (status === 'WARN') return GATE_WARN_EXIT_CODE;
-    return GATE_FAIL_EXIT_CODE;
   }
   const inv = gateRunner.describeGateInvocation(gate.id);
   if (inv && inv.needsHookContext) {
@@ -286,38 +244,6 @@ function statusOverride(code, statusFile) {
   if (!status) return code;
   const fromStatus = verdictFromStatusFile(status);
   return fromStatus === 0 ? code : fromStatus;
-}
-
-/**
- * The newest pre-push report file in the fixture, or null. `newerThan` limits to
- * files written after a given mtime so a stale report cannot decide a verdict.
- */
-function latestPrePushReport(root, newerThan = 0) {
-  try {
-    const dir = path.join(root, '.xp-gate', 'reports', 'pre-push');
-    const files = fs.readdirSync(dir).map((f) => path.join(dir, f)).filter((f) => f.endsWith('.json'));
-    if (files.length === 0) return null;
-    const latest = files.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
-    if (newerThan && fs.statSync(latest).mtimeMs <= newerThan) return null;
-    return JSON.parse(fs.readFileSync(latest, 'utf8'));
-  } catch {
-    return null;
-  }
-}
-
-/** Skip reason / detail of one legacy pre-push gate id in a pre-push report. */
-function prePushReportGateDetail(report, gateId) {
-  if (!report || !Array.isArray(report.gates)) return '';
-  const hit = report.gates.find((g) => String(g.id) === String(gateId));
-  if (!hit || !hit.details || typeof hit.details !== 'object') return '';
-  return String(hit.details.skip_reason || hit.details.detail || '');
-}
-
-/** Status of one legacy pre-push gate id in a pre-push report. */
-function prePushReportGateStatus(report, gateId) {
-  if (!report || !Array.isArray(report.gates)) return '';
-  const hit = report.gates.find((g) => String(g.id) === String(gateId));
-  return hit ? String(hit.status || '') : '';
 }
 
 /** Resolve changed files + per-status name lists for a scenario (git, cached). */
