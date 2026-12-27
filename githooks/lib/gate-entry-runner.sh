@@ -381,5 +381,15 @@ xp_gate_run_gate_entry() {
     [ -n "$_detail" ] || _detail="${!_unverified_var_upper:-}"
     [ -n "$_detail" ] && printf '%s' "$_detail" > "$XP_GATE_DETAIL_FILE"
   fi
+  # Optional numeric metrics the body exported for the scenario policy
+  # (gate-5 sets GATE_5_METRICS="value=<coverage percent>" in coverage mode).
+  # Written the same way as the status/detail files: one "name=value" per line.
+  if [ -n "${XP_GATE_METRICS_FILE:-}" ]; then
+    local _metrics_var="GATE_${_id}_METRICS"
+    local _metrics_var_upper="GATE_${_id^^}_METRICS"
+    local _metrics="${!_metrics_var:-}"
+    [ -n "$_metrics" ] || _metrics="${!_metrics_var_upper:-}"
+    [ -n "$_metrics" ] && printf '%s\n' "$_metrics" > "$XP_GATE_METRICS_FILE"
+  fi
   return $_rc
 }

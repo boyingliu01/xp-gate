@@ -161,7 +161,7 @@ async function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
   }
   const inv = gateRunner.describeGateInvocation(gate.id);
   if (inv && inv.needsHookContext) {
-    const { statusFile, detailFile, restore } = useGateStatusFile(gate.id);
+    const { statusFile, detailFile, metricsFile, restore } = useGateStatusFile(gate.id);
     // The scenario plan already narrowed the run to the selected gates; the
     // body-level XP_GATE_ONLY_GATE selector must not re-filter a gate that is
     // running as a selected gate's dependency (e.g. gate 1/tsc for gate 9).
@@ -173,6 +173,8 @@ async function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
       const code = gateRunner.runBashGate(gate.id, t);
       const verdict = statusOverride(code, statusFile);
       recordScenarioGateDetail(gate.id, detailFile);
+      const metrics = readGateMetrics(metricsFile);
+      if (metrics) scenarioGateMetrics.set(String(gate.id), metrics);
       return verdict;
     } finally {
       restore();
@@ -183,11 +185,13 @@ async function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
   // TS gates report PASS/SKIP/WARN all as exit 0 and write the real verdict to
   // XP_GATE_STATUS_FILE (gate-scope.ts, #1051). Without this a semgrep runtime
   // error SKIP read as PASS in the scenario verdict line.
-  const { statusFile, detailFile, restore } = useGateStatusFile(gate.id);
+  const { statusFile, detailFile, metricsFile, restore } = useGateStatusFile(gate.id);
   try {
     const code = await gateRunner.runGate(gate.id, t, opts || {});
     const verdict = statusOverride(code, statusFile);
     recordScenarioGateDetail(gate.id, detailFile);
+    const metrics = readGateMetrics(metricsFile);
+    if (metrics) scenarioGateMetrics.set(String(gate.id), metrics);
     return verdict;
   } finally {
     restore();
@@ -196,6 +200,9 @@ async function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
 
 /** Gate id -> reason detail captured from its status/detail files this run. */
 const scenarioGateDetails = new Map();
+
+/** Gate id -> numeric metrics the body exported this run (name=value lines). */
+const scenarioGateMetrics = new Map();
 
 /** Remember the gate body's own reason for the scenario verdict line. */
 function recordScenarioGateDetail(gateId, detailFile) {
@@ -209,20 +216,43 @@ function recordScenarioGateDetail(gateId, detailFile) {
 function useGateStatusFile(gateId) {
   const statusFile = path.join(os.tmpdir(), `xp-gate-status-${process.pid}-scenario-${gateId}.txt`);
   const detailFile = path.join(os.tmpdir(), `xp-gate-detail-${process.pid}-scenario-${gateId}.txt`);
+  const metricsFile = path.join(os.tmpdir(), `xp-gate-metrics-${process.pid}-scenario-${gateId}.txt`);
   const prev = process.env.XP_GATE_STATUS_FILE;
   const prevDetail = process.env.XP_GATE_DETAIL_FILE;
+  const prevMetrics = process.env.XP_GATE_METRICS_FILE;
   process.env.XP_GATE_STATUS_FILE = statusFile;
   process.env.XP_GATE_DETAIL_FILE = detailFile;
+  process.env.XP_GATE_METRICS_FILE = metricsFile;
   return {
     statusFile,
     detailFile,
+    metricsFile,
     restore() {
       if (prev === undefined) delete process.env.XP_GATE_STATUS_FILE;
       else process.env.XP_GATE_STATUS_FILE = prev;
       if (prevDetail === undefined) delete process.env.XP_GATE_DETAIL_FILE;
       else process.env.XP_GATE_DETAIL_FILE = prevDetail;
+      if (prevMetrics === undefined) delete process.env.XP_GATE_METRICS_FILE;
+      else process.env.XP_GATE_METRICS_FILE = prevMetrics;
     },
   };
+}
+
+/** Parse "name=value" lines from a gate body's metrics file into {name: number}. */
+function readGateMetrics(metricsFile) {
+  let raw = '';
+  try { raw = fs.readFileSync(metricsFile, 'utf8'); } catch { /* none written */ }
+  try { fs.unlinkSync(metricsFile); } catch { /* gone */ }
+  const metrics = {};
+  for (const line of raw.split('\n')) {
+    const idx = line.indexOf('=');
+    if (idx <= 0) continue;
+    const name = line.slice(0, idx).trim();
+    const value = Number(line.slice(idx + 1).trim());
+    if (!name || !Number.isFinite(value)) continue;
+    metrics[name] = value;
+  }
+  return Object.keys(metrics).length > 0 ? metrics : null;
 }
 
 /** Apply the gate body's own verdict (SKIP/WARN/BLOCK) over an exit-0 result. */
@@ -360,10 +390,16 @@ function makeScenarioRunner(gateRunner, pathArg, runGateAsCheck) {
     const ctx = selectScenarioGateEnv(checkId, mode, options, sharedResultEnv);
     const findingsFile = ctx.findingsFile;
     try {
-      return await runGateAsCheck({
+      const result = await runGateAsCheck({
         check: checkId, mode, target: pathArg, findingsFile,
         run: (t, opts) => runScenarioGate(gate, gateRunner, pathArg, t, opts),
       });
+      const metrics = scenarioGateMetrics.get(String(gate.id));
+      if (metrics) {
+        scenarioGateMetrics.delete(String(gate.id));
+        result.metrics = { ...(result.metrics || {}), ...metrics };
+      }
+      return result;
     } finally {
       restoreScenarioGateEnv(ctx, findingsFile);
     }
