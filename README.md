@@ -238,7 +238,7 @@ XP-Gate 由 **两个互补的发行渠道** 组成：
 
 ### 第一步：安装 npm 包（必需 — Git Hooks + 全流程基础设施）
 
-**前置条件**：Node.js ≥18.x、Git ≥2.38、bash、Python 3（安全适配器安装器内嵌的 dir_fd 实现由 python3 执行）；安全安装器（hooks + 适配器）整体需要 Linux/WSL 的 `/proc/self/fd`：`xp-gate init` / `install.sh` 在任何复制之前先做 preflight，macOS/Windows 会 fail-closed 退出（不是只挡适配器那一步）。
+**前置条件**：Node.js ≥18.x、Git ≥2.38、bash；适配器安装（`adapter-common.sh` + `adapters/*`）需要 Linux/WSL 的 `/proc/self/fd` 与 Python 3（安全 dir_fd 安装器），不可用时适配器这一步会跳过并打印警告，**hooks 照常安装**。
 
 ```bash
 npm install -g @boyingliu01/xp-gate

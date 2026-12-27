@@ -37,7 +37,6 @@ echo "   OpenCode Git Hooks Installation"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo ""
 
-xp_adapter_preflight || exit 1
 
 # Step 1: Detect shell
 echo "→ Step 1: Detecting shell environment..."
@@ -128,18 +127,24 @@ if [[ "$INSTALL_MODE" = "both" ]] || [[ "$INSTALL_MODE" = "project-only" ]]; the
     # Install adapter infrastructure to project
     PROJECT_GITHOOKS_DIR="$(git rev-parse --show-toplevel)/githooks"
     if [ -d "$PROJECT_GITHOOKS_DIR" ] && [ "$SCRIPT_DIR" != "$PROJECT_GITHOOKS_DIR" ]; then
-        xp_adapter_install_batch "$SCRIPT_DIR" "$PROJECT_GITHOOKS_DIR" no-clobber || exit 1
-        echo "${GREEN}✅ adapter-common.sh → Project githooks/${NC}"
-        echo "${GREEN}✅ adapters/*.{sh,php} → Project githooks/adapters/${NC}"
+        if xp_adapter_install_batch "$SCRIPT_DIR" "$PROJECT_GITHOOKS_DIR" no-clobber; then
+            echo "${GREEN}✅ adapter-common.sh → Project githooks/${NC}"
+            echo "${GREEN}✅ adapters/*.{sh,php} → Project githooks/adapters/${NC}"
+        else
+            echo "${YELLOW}⚠ adapters skipped (safe dir_fd installer unavailable); hooks are installed.${NC}"
+        fi
     fi
 fi
 
 install_adapters_to_target() {
     TARGET_DIR="$1"
     LABEL="$2"
-    xp_adapter_install_batch "$SCRIPT_DIR" "$TARGET_DIR" no-clobber || exit 1
-    echo "${GREEN}✅ adapter-common.sh → $LABEL${NC}"
-    echo "${GREEN}✅ adapters/*.{sh,php} → $LABEL${NC}"
+    if xp_adapter_install_batch "$SCRIPT_DIR" "$TARGET_DIR" no-clobber; then
+        echo "${GREEN}✅ adapter-common.sh → $LABEL${NC}"
+        echo "${GREEN}✅ adapters/*.{sh,php} → $LABEL${NC}"
+    else
+        echo "${YELLOW}⚠ adapters skipped (safe dir_fd installer unavailable); hooks are installed.${NC}"
+    fi
 }
 
 if [[ "$INSTALL_MODE" = "both" ]] || [[ "$INSTALL_MODE" = "global-only" ]]; then

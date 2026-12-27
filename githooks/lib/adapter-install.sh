@@ -41,3 +41,15 @@ xp_adapter_install_batch() {
   fi
   node "$helper" "$1" "$2" "$3"
 }
+
+# Try the adapter batch, but never let a missing platform capability abort the
+# caller's hook install: hooks are portable bash and need no dir_fd support.
+# Prints an explicit warning and returns non-zero so a caller can decide.
+# (code-walkthrough AR-03: preflight used to gate the whole install.)
+xp_adapter_install_batch_or_warn() {
+  if xp_adapter_install_batch "$1" "$2" "$3"; then
+    return 0
+  fi
+  echo "Warning: adapter installation skipped (safe dir_fd installer unavailable)." >&2
+  return 1
+}
