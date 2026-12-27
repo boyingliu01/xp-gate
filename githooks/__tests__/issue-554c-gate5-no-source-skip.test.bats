@@ -110,4 +110,20 @@ run_hook() {
   grep -qE 'gate 5 = SKIP \(no_code_files_changed' <<<"$output" || {
     echo "gate 5 skipped without a machine-readable reason; output was:"; echo "$output" | tail -20; return 1;
   }
+
+  # ...and the quality-status report the scenario epilogue writes carries the
+  # same reason (the report reads GATE_5_DETAIL, which the orchestrator
+  # re-exports from the verdict rows since round 35).
+  local report
+  report=$(find "$WORK"/.xp-gate/quality-status -name '*.json' 2>/dev/null | head -1)
+  [ -n "$report" ] || { echo "scenario path wrote no quality-status report"; return 1; }
+  run node -e '
+    const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+    const g = r.gates && r.gates.gate5_tests;
+    if (!g) { console.error("no gates.gate5_tests in report"); process.exit(1); }
+    if (!String(g.reason || "").includes("no_code_files_changed")) {
+      console.error("gate5 reason missing from report: " + JSON.stringify(g.reason)); process.exit(1);
+    }
+  ' "$report"
+  [ "$status" -eq 0 ]
 }
