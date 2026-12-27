@@ -150,6 +150,13 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第二十四轮：尝试把 pre-push 缩成薄启动器（只剩 scenario 分支）——失败并
+  已回退（git checkout）。原因：约 15 个测试仍依赖 pre-push 里的遗留报告写入器
+  （write_pre_push_report）、closing banner 和 survivor journal（issue-544/569/572/580/
+  798/557 部分），scenario 报告（check.js writeScenarioPrePushReport）没有这些字段。
+  结论：pre-push 目前保留 893 行（scenario 分支 + 不可达的 legacy body：PUSHED_FILES、
+  DOC_ONLY、报告写入、banner）。若要彻底薄化，需先把这些测试改写到 scenario 报告。
+  剩余 S6 项：shell/TS 双实现清理（gate-3/7/8/SAST/2 等）。
 - 2026-12-27 第二十三轮：删除 pre-push 六个内联门禁块（b9872df5）：M/ML/UI/MW/S/MP
   的内联块和 `_pp_gate_selected` / `_PP_SCENARIO_GATE` 选择器机制（manual
   XP_GATE_PREPUSH_GATE → XP_GATE_ONLY_GATE 转换保留）。测试改为扫描 gate-entries
