@@ -150,6 +150,15 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第二十八轮（续）：Delphi 走查两轮（0% → 33%，technical 席 APPROVED），按走查修：
+  - AR-02：`issue-mw-main-skip` / `issue-598` 的 main/master-skip 负断言改扫 pre-push+gate-MW-entry
+    （6560583c）；AR-04：`meta-gate.yml` PR 路径过滤补 `src/npm-package/lib/gate-*.ts` 等；
+  - SC-01：`src/gates/gate-7.ts` 无 IaC 文件时改为 SKIP(no_iac_files_changed)（与 shell twin
+    一致），更新 gate-7.test.ts + changed-file-matcher（cc798bd9）；
+  - SC-02：场景 opt-out（`XP_GATE_SCENARIO_HOOK=0`）在任何会话都被拒绝（legacy 链已不存在），
+    更新 hook-orchestrator-startup / pre-commit-scenario-hook 测试（9950f26f）。
+  全量 vitest 615 files / 5829 passed。**走查仍未共识**（剩 AR-01 报告 schema 不外泄、
+  AR-02 双实现、AR-03 meta-gate 路径手写、AR-04 main 分支证据合同）。
 - 2026-12-27 第二十八轮：merge origin/main（28ec32e9，无冲突；main 已到 2c307433，
   含 test-layers 修复 + gates-mirror-parity 新测试）。merge 后 `gates-mirror-parity`
   报 3 个漂移文件（test-layers*.ts），跑 `sync-package-content.js --fix` 修复
