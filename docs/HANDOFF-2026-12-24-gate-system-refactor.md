@@ -157,8 +157,12 @@
     一致），更新 gate-7.test.ts + changed-file-matcher（cc798bd9）；
   - SC-02：场景 opt-out（`XP_GATE_SCENARIO_HOOK=0`）在任何会话都被拒绝（legacy 链已不存在），
     更新 hook-orchestrator-startup / pre-commit-scenario-hook 测试（9950f26f）。
-  全量 vitest 615 files / 5829 passed。**走查仍未共识**（剩 AR-01 报告 schema 不外泄、
-  AR-02 双实现、AR-03 meta-gate 路径手写、AR-04 main 分支证据合同）。
+  全量 vitest 615 files / 5829 passed。**走查仍未共识**（33%：architecture/security 仍
+  REQUEST_CHANGES，technical APPROVED）。第三轮新发现：AR-01 header 文案（已修 5c08e1d7）、
+  AR-02 pre-push 893 行不可达 legacy body、AR-03 meta-gate adapters 路径、AR-04 测试
+  `|| true`（已修）、AR-05 双实现；security 席另提 SC-01 XP_GATE_ONLY_GATE 可选非安全
+  gate、SC-02 meta-gate 路径不全、SC-03 semgrep 缓存校验。**push 仍被 Gate MW 拦**
+  （无走查证据，不许 --no-verify）。
 - 2026-12-27 第二十八轮：merge origin/main（28ec32e9，无冲突；main 已到 2c307433，
   含 test-layers 修复 + gates-mirror-parity 新测试）。merge 后 `gates-mirror-parity`
   报 3 个漂移文件（test-layers*.ts），跑 `sync-package-content.js --fix` 修复
