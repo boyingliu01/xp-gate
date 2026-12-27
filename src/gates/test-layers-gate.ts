@@ -148,6 +148,15 @@ function pathCovers(prefix: string, file: string): boolean {
   return file === prefix || file.startsWith(`${prefix}/`);
 }
 
+/** Whether ANY declared path prefix covers `file` (no inline arrow: lizard counts
+ *  arrows passed to .some() as their own function with inflated CCN). */
+function pathListCovers(prefixes: string[], file: string): boolean {
+  for (const p of prefixes) {
+    if (pathCovers(p, file)) return true;
+  }
+  return false;
+}
+
 function normRel(p: string): string {
   return p.replace(/\\/g, '/').replace(/\/+$/, '').replace(/^\.\//, '');
 }
@@ -181,7 +190,7 @@ function coveragePercentForLayer(dir: string, strategy: Record<string, unknown> 
   for (let i = 0; i < lines.length; i += 1) {
     if (!lines[i].startsWith('SF:')) continue;
     const current = normRel(lines[i].slice(3));
-    if (!normPaths.some((p) => pathCovers(p, current))) continue;
+    if (!pathListCovers(normPaths, current)) continue;
     const stats = lcovBlockStats(lines, i + 1);
     covered += stats.covered;
     found += stats.found;
