@@ -155,6 +155,32 @@ describe('REQ-CHECK-SCENARIO pre-push change set handoff', () => {
     }
   });
 
+  it('AC-CHECKSCENARIO-CHANGESET-01: pushing the base branch itself does not empty the pre-push change set', async () => {
+    // A repo whose current branch IS main (git init default): merge-base HEAD main
+    // is HEAD, so the old range was HEAD...HEAD = empty and every pre-push gate
+    // saw "no changed code files". The range must fall through to HEAD~1.
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-scn-main-'));
+    const g = (...args) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd: tmp, encoding: 'utf8' }).trim();
+    try {
+      g('init', '-q');
+      g('config', 'user.email', 't@example.com');
+      g('config', 'user.name', 't');
+      fs.writeFileSync(path.join(tmp, 'a.ts'), 'export const a = 1;\n');
+      g('add', '.');
+      g('commit', '-q', '-m', 'base');
+      fs.writeFileSync(path.join(tmp, 'b.ts'), 'export const b = 2;\n');
+      g('add', '.');
+      g('commit', '-q', '-m', 'change');
+      expect(g('rev-parse', '--abbrev-ref', 'HEAD')).toBe('main');
+
+      const { seen } = await runScenarioSpied('pre-push', tmp, 'ambient');
+      expect(seen.length).toBe(1);
+      expect(seen[0]).toContain('b.ts');
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
   it('runScenario clears ambient XP_STAGED_ACM for non-pre-push scenarios and restores it (review CI-02)', async () => {
     const { seen, afterRun } = await runScenarioSpied('pre-commit', '.', 'stale-ambient');
     // Non-pre-push judges the staged index: the stale ambient value must not be

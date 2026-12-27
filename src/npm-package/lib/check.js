@@ -279,7 +279,10 @@ function createChangeSetResolver(pathArg, scenario) {
   let prePushRangeCache = null;
   const prePushRange = () => {
     if (prePushRangeCache) return prePushRangeCache;
+    const current = spRun('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: pathArg, encoding: 'utf8' });
+    const onBranch = current.status === 0 ? current.stdout.trim() : '';
     for (const base of ['origin/main', 'origin/master', 'main', 'master']) {
+      if (base === onBranch) continue; // pushing the base branch itself: diff is empty, not "this change"
       const mb = spRun('git', ['merge-base', 'HEAD', base], { cwd: pathArg, encoding: 'utf8' });
       if (mb.status === 0 && mb.stdout.trim()) { prePushRangeCache = { spec: `${mb.stdout.trim()}...HEAD`, kind: 'range' }; return prePushRangeCache; }
     }
