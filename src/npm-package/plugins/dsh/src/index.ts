@@ -772,8 +772,7 @@ function formatDelphiStatus(status: ReturnType<typeof buildDelphiStatus>): strin
  * The project root whose `.delphi-config.json` the page should describe.
  *
  * The settings document is global, so the snapshot picks ONE project: the
- * newest session's cwd (`list()` is oldest-first). The DSH web process starts
- * in home, where a stray endpoint-only file shadows the machine-wide config.
+ * newest session's cwd (`list()` is oldest-first).
  */
 function activeSnapshotCwd(ctx: Context): string {
   try {
@@ -791,11 +790,11 @@ function activeSnapshotCwd(ctx: Context): string {
 }
 
 /**
- * Write the active-model snapshot into the `delphi` config block.
+ * Write the active snapshot into the volatile `delphi` block.
  *
- * The block is a schemastery VOLATILE reference: a frozen `{ get, [write] }`
- * wrapper, where `Object.assign` throws. `describe()` reads `plainConfig(...)`,
- * which unwraps `get()`, so the snapshot must be written through that symbol.
+ * The block is a frozen `{ get, [write] }` schemastery reference, so
+ * `Object.assign` throws; `describe()` reads `plainConfig(...)` which unwraps
+ * `get()`, so the snapshot must go through the write symbol.
  */
 function writeActiveSnapshot(delphi: unknown, snapshot: unknown): void {
   const ref = delphi as { get?: () => Record<string, unknown> } & Record<symbol, unknown>
@@ -808,17 +807,14 @@ function writeActiveSnapshot(delphi: unknown, snapshot: unknown): void {
     ;(ref[writeSymbol] as (value: unknown) => void)(next)
     return
   }
-  // A schemastery upgrade that renames the symbol would otherwise show "not set"
-  // silently (review ARCH-2): say so instead.
+  // Say so instead of silently showing "not set" (review ARCH-2).
   console.warn("[xp-gate] delphi.active snapshot not written: no volatile write symbol.")
   Object.assign(ref as Record<string, unknown>, { active: snapshot })
 }
 
 /**
- * Fill the read-only `active` snapshot from whichever source wins.
- *
- * The browser has no Host tool channel, so the seats in effect ride the
- * settings document. A missing/unreadable project config leaves it empty.
+ * Fill the read-only `active` snapshot from whichever source wins. A
+ * missing/unreadable project config leaves it empty.
  */
 function refreshActiveModels(ctx: Context, config: unknown): void {
   const cfg = config as XpGatePluginConfig
@@ -895,15 +891,19 @@ export function apply(ctx: Context, config: unknown = {}): void {
   registerActiveModelListeners(ctx, config)
 }
 
-/**
- * Recompute the active-model snapshot on session and volatile-config changes.
- */
+/** Recompute the active-model snapshot on session and volatile-config changes. */
 function registerActiveModelListeners(ctx: Context, config: unknown): void {
   if (typeof ctx.on !== "function") return
-  const refresh = (): void => refreshActiveModels(ctx, config)
-  // A settings save replaces the whole volatile block, so `active` vanishes
-  // with it: recompute on the update rather than let the client round-trip a
-  // field a settings file could forge (review SEC-01).
+  // The refresh writes the volatile block, which re-emits this event.
+  let refreshing = false
+  const refresh = (): void => {
+    if (refreshing) return
+    refreshing = true
+    refreshActiveModels(ctx, config)
+    refreshing = false
+  }
+  // A save replaces the whole volatile block, so `active` vanishes: recompute
+  // on the update instead of letting a settings file forge it (SEC-01).
   const on = ctx.on as (name: string, fn: () => void) => unknown
   const offs = [
     ctx.on("session/created", refresh),

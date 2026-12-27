@@ -151,8 +151,19 @@ def install_one(src_parent_fd, src_name, dest_parent_fd, dest_name, overwrite):
                           src_dir_fd=dest_parent_fd, dst_dir_fd=dest_parent_fd)
                 swapped = lstat_rel(dest_parent_fd, dest_name)
                 if not same_identity(staged, swapped):
-                    if swapped is not None and stat.S_ISLNK(swapped.st_mode):
+                    # The rename landed SOMEONE ELSE's entry on dest_name. Unlink
+                    # it whenever it is not what we staged (a symlink, a
+                    # hardlink, or any other inode) so the attacker's content
+                    # does not stay published; then say what happened (SEC-01).
+                    if swapped is not None:
                         os.unlink(dest_name, dir_fd=dest_parent_fd)
+                    if prior is not None:
+                        # Best effort restore of the file this install replaced.
+                        try:
+                            os.link('/proc/self/fd/' + str(tmp_fd), dest_name,
+                                    dst_dir_fd=dest_parent_fd, follow_symlinks=True)
+                        except OSError:
+                            pass
                     raise AdapterError('installed adapter file identity mismatch: ' + dest_name)
                 entry = lstat_rel(dest_parent_fd, publish_name)
                 if entry is not None and same_identity(entry, staged):
@@ -172,7 +183,14 @@ def install_one(src_parent_fd, src_name, dest_parent_fd, dest_name, overwrite):
         finally:
             os.close(tmp_fd)
             entry = lstat_rel(dest_parent_fd, tmp_name)
-            if entry is not None and same_identity(entry, staged):
+            # When copy_fd raised, staged is still None and same_identity can
+            # never match, so the partial temp file would leak. It is a name we
+            # created in THIS directory: remove it while it is still a regular
+            # file (review TC-02).
+            if entry is not None and (
+                (staged is not None and same_identity(entry, staged))
+                or (staged is None and stat.S_ISREG(entry.st_mode))
+            ):
                 os.unlink(tmp_name, dir_fd=dest_parent_fd)
             # The overwrite branch may abort between link() and rename(), leaving
             # the random publish entry behind (review AR-02). Only remove it
