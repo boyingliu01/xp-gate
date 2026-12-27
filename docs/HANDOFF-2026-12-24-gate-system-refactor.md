@@ -150,6 +150,13 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第七轮：修 `check:<id>` 选择器——`resolveOnlyGateSelection` 把 `check:coverage` 放进
+  `checks`，但 `runScenario` 只传 `selection.gates` 给 `runCheckScenario`，导致 `XP_GATE_ONLY_GATE=check:coverage`
+  跑整条计划（coverage 被 tests selector 跳过）。现在合并 gates+checks 传进 onlyGate，导出
+  `resolveOnlyGateSelection` 并加 AC-CHECKONLYGATE-06 测试（d55ace0c）。
+  剩余 2 个 legacy 套件（issue-594、multilang-subdir-gate1-discovery）断言的是 legacy commit 时
+  覆盖率/tsc 语义；scenario 下 coverage 是 pre-push full 检查（需提交后再跑 pre-push 场景），
+  tsc 只在 pre-push full（build-integrity/compiler-strictness 消费），改写需重写断言。
 - 2026-12-27 第六轮：`gate9-architecture`（cde3abdc）、`issue-598-powershell-ccn-ratchet`（a6ca6e72）
   迁移；`native-path.sh` 修 bug：`NATIVE_PATH_CONSUMER` 是命令名（如 `pwsh`）时
   classify 得到 unknown → WSL 下把 Linux ELF pwsh 的脚本路径转成 `\\wsl.localhost\...`，
