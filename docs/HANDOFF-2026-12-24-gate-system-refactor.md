@@ -150,6 +150,16 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第十三轮：修 round-12 留下的 scenario 缺口（fb75ff33）：移除 legacy
+  gate-driver 加载后，顶层 helper 不再在 scenario 路径存在——`generate_quality_report`
+  （gate-13-entry，pre-commit epilogue 调用）、`select_root_suite_targets`（gate-0-entry，
+  gate-5 调用）、`run_node_bin`/`parse_lcov_coverage`/`classify_coverage_reason`/
+  `coverage_g6_reason_for`（pre-commit 前奏，gate-5/6 调用）。移到
+  `githooks/lib/gate-body-helpers.sh`，gate-entry-runner 预加载、pre-commit source，
+  登记 deploy-manifest + mirror。另：`record-hook-behaviour.cjs` 需要 pin 本仓库 CLI +
+  基线（scenario 路径）；`gate-5-runner-error.test.ts` 改为默认 scenario 路径。
+  验证：gate-5-runner-error 14/14；record-hook-behaviour 6 场景产出真实裁决 + Quality Report；
+  mirror check PASS。
 - 2026-12-27 第十二轮：**legacy 链从 hook 移除**（2a5e6ce0）——pre-commit 不再 source
   gate-driver.sh / `_xp_gate_load_entries`；pre-commit 与 pre-push 无条件走共享 orchestrator
   场景路径（缺 hook-orchestrator.sh fail-closed）；测试改为无条件契约。注意 pre-commit 里
