@@ -154,6 +154,17 @@ def install_one(src_parent_fd, src_name, dest_parent_fd, dest_name, overwrite, v
                     raise
                 installed = lstat_rel(dest_parent_fd, dest_name)
                 if not same_identity(staged, installed):
+                    # A swapped entry landed on dest_name between link and this
+                    # check: unlink it so attacker content is not left published
+                    # (review TC-02).
+                    if installed is not None:
+                        if stat.S_ISDIR(installed.st_mode):
+                            try:
+                                os.rmdir(dest_name, dir_fd=dest_parent_fd)
+                            except OSError:
+                                pass
+                        else:
+                            os.unlink(dest_name, dir_fd=dest_parent_fd)
                     raise AdapterError('installed adapter file identity mismatch: ' + dest_name)
                 return True
             if overwrite:
@@ -327,33 +338,36 @@ def cmd_batch(src_dir, dest_dir, mode):
         # Every child is opened THROUGH the pinned roots (open_dir on the fd),
         # never re-walked from '/': a directory renamed/swapped between the
         # validation and the copy cannot redirect the install (review TC-02).
-        common = lstat_rel(src_root, 'adapter-common.sh')
-        if common is not None:
-            assert_regular_source(common, 'adapter-common.sh')
-            # no-clobber is a promise about EVERY file this batch installs,
-            # adapter-common.sh included: overwriting a locally customised
-            # shared helper there would silently downgrade security settings
-            # (review SEC-02). The overwrite mode (explicit re-install) still
-            # replaces it.
-            install_one(src_root, 'adapter-common.sh', dest_root, 'adapter-common.sh',
-                        mode == 'overwrite')
-        # A source tree without adapters/ (e.g. a minimal fixture) installs the
-        # common helper only, matching copyAdapters() in shared-utils rather
-        # than aborting the whole batch (review AR-01).
-        if lstat_rel(src_root, 'adapters') is None:
-            return
-        src_adapters = open_dir(src_root, 'adapters', False)
-        dest_adapters = open_dir(dest_root, 'adapters', True)
+        # Validate the adapters directory BEFORE publishing anything: a symlinked
+        # adapters/ must not let adapter-common.sh land first and then abort
+        # the batch (review TC-01).
+        src_adapters = None
+        if lstat_rel(src_root, 'adapters') is not None:
+            src_adapters = open_dir(src_root, 'adapters', False)
+        dest_adapters = None
+        if src_adapters is not None:
+            dest_adapters = open_dir(dest_root, 'adapters', True)
         try:
-            names = os.listdir('/proc/self/fd/' + str(src_adapters))
-            for name in names:
-                if not name.endswith(('.sh', '.php')):
-                    continue
-                assert_regular_source(lstat_rel(src_adapters, name), 'adapters/' + name)
-                install_one(src_adapters, name, dest_adapters, name, mode == 'overwrite')
+            common = lstat_rel(src_root, 'adapter-common.sh')
+            if common is not None:
+                assert_regular_source(common, 'adapter-common.sh')
+                # no-clobber is a promise about EVERY file this batch installs,
+                # adapter-common.sh included (review SEC-02). The overwrite
+                # mode (explicit re-install) still replaces it.
+                install_one(src_root, 'adapter-common.sh', dest_root, 'adapter-common.sh',
+                            mode == 'overwrite')
+            if src_adapters is not None:
+                names = os.listdir('/proc/self/fd/' + str(src_adapters))
+                for name in names:
+                    if not name.endswith(('.sh', '.php')):
+                        continue
+                    assert_regular_source(lstat_rel(src_adapters, name), 'adapters/' + name)
+                    install_one(src_adapters, name, dest_adapters, name, mode == 'overwrite')
         finally:
-            os.close(src_adapters)
-            os.close(dest_adapters)
+            if src_adapters is not None:
+                os.close(src_adapters)
+            if dest_adapters is not None:
+                os.close(dest_adapters)
     finally:
         os.close(src_root)
         os.close(dest_root)
