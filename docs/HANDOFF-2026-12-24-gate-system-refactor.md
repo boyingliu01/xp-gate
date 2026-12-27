@@ -329,7 +329,14 @@
      `init` 不再 gitignore `adapters/gate-*.sh`；REQ-720 / AC-482 / #717 / #918 /
      gate-dual-copy-parity 测试改为单副本断言）。`copyAdapters` 仍从 `githooks/`
      复制 gate 脚本到全局 install。
-   - 现状：`githooks/pre-commit`（1478 行）仍保留 `_xp_gate_run_chain` + `gate-entries/` 分支；`githooks/pre-push`（2031 行）仍保留内联门禁；`githooks/gate-*.sh` 10 个与 `githooks/adapters/gate-*.sh` 8 个字节相同副本；`gate-3/7/8`、SAST、gate 2、build-integrity 的 shell/TS 双实现仍并存。
+   - **状态更新 2026-12-27（S6 收尾）**：pre-commit legacy 链（`_xp_gate_run_chain` +
+     gate-driver 加载）已删（2a5e6ce0，pre-commit 现 1379 行）；pre-push 六个内联门禁块
+     （M/ML/UI/MW/S/MP）已移到 `githooks/gate-entries/gate-<KEY>-entry.sh` 并从 pre-push
+     删除（b9872df5，pre-push 现 893 行，仅剩 scenario 分支 + 不可达 legacy 报告/banner）；
+     `runScenarioGate` 的死 spawn 兜底已删（cdf69adc）；全部 21 个 legacy opt-out BATS
+     套件已迁 scenario；全量 vitest 615 files / 5829 passed。**剩余**：pre-push 遗留
+     报告写入器/banner 的薄化（约 15 个测试仍依赖，见第二十四轮记录）；shell/TS 双实现
+     清理（gate-3/7/8/10、gate 2、build-integrity）；Delphi 走查；push。
    - 依赖：上述 legacy 分支是 17+ legacy-chain BATS 套件、`gate-5-runner-error.test.ts` 与 meta-gate 23 个缺陷语料的断言对象。删除前要么把这些套件迁移到 scenario 路径（G-* checks 断言），要么在测试侧保留明确 fixture 入口。
    - 建议顺序：先让 scenario 路径支持 `XP_GATE_ONLY_GATE`（按 legacy gate id / G-* 选择单个 check 或 gate），再改 `parseGateRow` 或 corpus 断言为 scenario 输出，逐个迁移 BATS 套件，最后删 legacy 分支与副本并跑黄金行为指纹对比（`scripts/record-hook-behaviour.cjs`）。
 2. **scenario 路径支持 `XP_GATE_ONLY_GATE`**：目前 scenario 路径只走 manifest 场景计划，忽略 legacy 单门禁选择器；这是 meta-gate 12 个 fixture 在 scenario 路径返回 SKIP（11/23 caught）的根因。`tests/meta-gate/run.mjs` 的 `XP_GATE_SCENARIO_HOOK=0` 是权宜之计，设计 §4.4 要求语料覆盖两个 hook/模式。
