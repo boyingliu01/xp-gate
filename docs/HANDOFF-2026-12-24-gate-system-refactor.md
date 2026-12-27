@@ -150,6 +150,11 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第二十七轮：全量 vitest 9 失败（3 文件）都源于 round-23 块迁移后静态 grep
+  pre-push 的测试：pre-push-resolution（读 pre-push + gate-M-entry；补 GATE_M_SKIP_KIND
+  not_selected 配对）、test-filter-parity（CHANGED_SOURCE_FILES 在 gate-M-entry）、
+  S0 基线去掉 absorbed 的 T。recorder normalise 增加 executionTimeMs（指纹对比噪声）。
+  三个文件 28/28 通过；两次 recorder 录制指纹一致（BEHAVIOUR IDENTICAL）。
 - 2026-12-27 第二十六轮：删除 `runScenarioGate` 的死 pre-push hook spawn 兜底
   （`XP_GATE_PREPUSH_GATE`+`XP_GATE_PREPUSH_FROM_SCENARIO` spawn + `latestPrePushReport`
   / `prePushReportGateStatus` / `prePushReportGateDetail`），因为六个 push-only gate 都有
