@@ -152,9 +152,10 @@ function coveragePercentForLayer(dir: string, strategy: Record<string, unknown> 
   let found = 0;
   let covered = 0;
   let current = '';
+  const normPaths = paths.map((p) => p.replace(/\\/g, '/').replace(/\/+$/, '').replace(/^\.\//, ''));
   for (const line of raw.split('\n')) {
-    if (line.startsWith('SF:')) { current = line.slice(3).replace(/\\/g, '/'); continue; }
-    if (!current || !paths.some((p) => current.startsWith(p))) continue;
+    if (line.startsWith('SF:')) { current = line.slice(3).replace(/\\/g, '/').replace(/^\.\//, ''); continue; }
+    if (!current || !normPaths.some((p) => current === p || current.startsWith(`${p}/`))) continue;
     if (line.startsWith('DA:')) {
       const [ln, hits] = line.slice(3).split(',');
       if (ln && hits !== undefined) { found += 1; if (Number(hits) > 0) covered += 1; }
@@ -256,10 +257,11 @@ function reflectionSharedHelpers(files: string[], dir: string): Array<GateReflec
     if (!REFLECTION_MARKERS.test(c)) continue;
     const stem = path.basename(f, path.extname(f));
     if (stem.endsWith('.test') || stem.endsWith('.spec')) continue; // a test itself, not a helper
+    const escaped = stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     let refs = 0;
     for (const [other, oc] of contents) {
       if (other === f) continue;
-      if (new RegExp(`\\b${stem}\\b`).test(oc) && isTestLike(other)) refs += 1;
+      if (new RegExp(`\\b${escaped}\\b`).test(oc) && isTestLike(other)) refs += 1;
     }
     if (refs >= 2) {
       out.push({ path: f, sha256: crypto.createHash('sha256').update(c).digest('hex'), in_baseline: false, refs });
