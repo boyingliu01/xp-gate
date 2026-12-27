@@ -443,12 +443,12 @@ while read -r local_ref local_sha remote_ref remote_sha; do
         PUSHED_FILES=$(git diff --name-only "$MERGE_BASE"...HEAD 2>/dev/null)
         TS_FILES=$(git diff --name-only "$MERGE_BASE"...HEAD 2>/dev/null | grep '\.ts$' || true)
       else
-        PUSHED_FILES=$(git diff-tree -r --name-only HEAD)
-        TS_FILES=$(git diff-tree -r --name-only HEAD | grep '\.ts$' || true)
+        PUSHED_FILES=$(git diff-tree --root -r --name-only HEAD)
+        TS_FILES=$(git diff-tree --root -r --name-only HEAD | grep '\.ts$' || true)
       fi
     else
-      PUSHED_FILES=$(git diff-tree -r --name-only HEAD)
-      TS_FILES=$(git diff-tree -r --name-only HEAD | grep '\.ts$' || true)
+      PUSHED_FILES=$(git diff-tree --root -r --name-only HEAD)
+      TS_FILES=$(git diff-tree --root -r --name-only HEAD | grep '\.ts$' || true)
     fi
   else
     # Existing branch - compare against what we're pushing from
