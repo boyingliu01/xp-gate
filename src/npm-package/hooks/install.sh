@@ -119,8 +119,8 @@ fi
 
 if [ -d "$TARGET_GITHOOKS" ]; then
   if [ "$1" != "--force" ]; then
-    xp_adapter_install_batch_or_warn "$HOOKS_DIR" "$TARGET_GITHOOKS" no-clobber
-    _adapter_rc=$?
+    _adapter_rc=0
+    xp_adapter_install_batch_or_warn "$HOOKS_DIR" "$TARGET_GITHOOKS" no-clobber || _adapter_rc=$?
     if [ "$_adapter_rc" -eq 0 ]; then
       echo "  + adapter-common.sh -> $TARGET_GITHOOKS/"
       echo "  + adapters/*.{sh,php} (merged into $TARGET_GITHOOKS/adapters/)"
@@ -137,8 +137,8 @@ echo "  Hooks:    $TARGET_HOOKS/{pre-commit,pre-push,post-merge}"
   fi
 fi
 
-xp_adapter_install_batch_or_warn "$HOOKS_DIR" "$TARGET_GITHOOKS" overwrite
-_adapter_rc=$?
+_adapter_rc=0
+xp_adapter_install_batch_or_warn "$HOOKS_DIR" "$TARGET_GITHOOKS" overwrite || _adapter_rc=$?
 if [ "$_adapter_rc" -eq 0 ]; then
   echo "  + adapter-common.sh -> $TARGET_GITHOOKS/"
   echo "  + adapters/*.{sh,php} -> $TARGET_GITHOOKS/adapters/"
