@@ -150,6 +150,14 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第三十五轮：发现并修 scenario 前奏质量报告缺口——scenario 的子进程 gate 状态
+  回不到 hook shell，generate_quality_report 全读成默认 SKIP（score 0.0）而 verdict 行全 PASS。
+  在 hook-orchestrator.sh 的 xp_gate_run_scenario_hook 捕获 CLI 输出，解析 `] gate N = STATUS (detail)`
+  行后 export GATE_<N>_STATUS/DETAIL/REASON（detail 去引号/反斜线/换行防 JSON 破）；
+  fixture 验证：7 PASS / 1 FAIL / score 8.8（原 all-SKIP 0.0）。另 meta-gate filter 补
+  `.github/workflows/meta-gate.yml` 自身（走查 AR-03）（38742dc4 / 5a23967d）。
+  走查第 6 轮仍 67%（architecture 剩 AR-01 pre-push legacy body、AR-02 554c reason 未进
+  quality-status JSON（修了：现在会带 detail/reason）、AR-03 已修）。
 - 2026-12-27 第三十四轮：AR-03（断言被削弱）继续修——issue-554c 迁移时把 quality-status
   报告断言换成了输出 grep；确认 scenario 前奏（generate_quality_report）仍写
   `.xp-gate/quality-status/<branch>.json`（含 gates.gate5_tests），已恢复报告断言
