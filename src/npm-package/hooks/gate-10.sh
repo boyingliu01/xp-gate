@@ -203,6 +203,17 @@ gate10_native_ruleset_path() {
   printf '%s' "$_p"
 }
 
+# A cached ruleset is only trusted when it still looks like a ruleset YAML
+# document: a non-empty file whose first content line declares the top-level
+# `rules:` list. The download path validates this once, but the file sits in a
+# user-writable cache for a week; re-check it before handing it to semgrep as
+# --config so a poisoned/stale/garbage cache cannot silently weaken the scan
+# (and the file is not accepted on its mere presence).
+gate10_rules_file_ok() {
+  local f="$1"
+  [ -s "$f" ] && grep -q '^rules:' "$f" 2>/dev/null
+}
+
 gate10_resolve_ruleset() {
   local ruleset="$1" dir file ttl now age_days
   dir=$(gate10_rules_cache_dir)
@@ -211,7 +222,7 @@ gate10_resolve_ruleset() {
   file="$dir/$(printf '%s' "$ruleset" | tr '/' '_').yml"
   ttl="${XP_GATE_SEMGREP_RULES_TTL_H:-168}"
 
-  if [ -f "$file" ]; then
+  if [ -f "$file" ] && gate10_rules_file_ok "$file"; then
     now=$(date +%s)
     local mtime
     mtime=$(stat -c %Y "$file" 2>/dev/null || stat -f %m "$file" 2>/dev/null || echo 0)

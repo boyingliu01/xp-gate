@@ -16,7 +16,9 @@ setup() {
   # leave it undefined), and the SAST no-code path lives in gate-10-entry.sh.
   # Each assertion reads the file that actually holds its subject.
   PRE_COMMIT="$REPO_ROOT/githooks/pre-commit"
-  REPORT_FN_SRC="$REPO_ROOT/githooks/gate-entries/gate-13-entry.sh"
+  # S6: generate_quality_report moved to lib/gate-body-helpers.sh (preloaded by
+  # both the pre-commit epilogue and the gate-entry runner).
+  REPORT_FN_SRC="$REPO_ROOT/githooks/lib/gate-body-helpers.sh"
   SAST_SRC="$REPO_ROOT/githooks/gate-entries/gate-10-entry.sh"
   TEST_DIR="$(mktemp -d)"
 }

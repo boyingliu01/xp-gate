@@ -169,3 +169,35 @@ DRIVER
   }
   return 0
 }
+
+@test "AC-GATE10-RULES-OFFLINE-05: a poisoned cache file is not accepted as --config" {
+  # SC-03: the cache sits in a user-writable dir for a week. A file that no
+  # longer looks like a ruleset (e.g. replaced with an HTML page or a rules
+  # file with rules: [] replaced) must not be handed to semgrep on its mere
+  # presence: the resolver re-validates the cached file's shape.
+  local work="$BATS_TEST_TMPDIR/rules3"
+  mkdir -p "$work/cache"
+  printf '<html>not a ruleset</html>\n' > "$work/cache/p_security-audit.yml"
+
+  cat > "$work/drive.sh" <<'DRIVER'
+set -u
+XP_GATE_SEMGREP_RULES_DIR="__WORK__/cache"
+GATE_10_START=1
+. "__WORK__/gate-10-rules.sh"
+out=$(gate10_resolve_ruleset "p/security-audit" 2>/dev/null)
+printf 'RESOLVED=%s' "$out"
+DRIVER
+  sed -i "s|__WORK__|$work|g" "$work/drive.sh"
+  sed -n '/^# @@RULES-RESOLVER-START@@/,/^# @@RULES-RESOLVER-END@@/p' "$SCRIPT" \
+    > "$work/gate-10-rules.sh"
+
+  run env HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 \
+    bash "$work/drive.sh"
+  # With the poisoned cache ignored and no network, the resolver falls back to
+  # the registry name (not the cache file), so semgrep fails visibly.
+  [[ "$output" == *"RESOLVED=p/security-audit"* ]] || {
+    echo "a poisoned cache file was accepted as the ruleset path:"
+    printf '%s\n' "$output"
+    return 1
+  }
+}
