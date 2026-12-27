@@ -695,8 +695,7 @@ export const Config = z.object({
 
 /**
  * #978: read-only Delphi status tool. Reports the effective seats/config source
- * and the last review evidence, with secrets redacted and unresolved routing
- * marked unverified. Never modifies config or the review.
+ * and the last review evidence; secrets redacted, routing marked unverified.
  */
 function delphiStatusTool(settings: DelphiSettingsLayer | undefined) {
   return defineTool({
@@ -769,10 +768,8 @@ function formatDelphiStatus(status: ReturnType<typeof buildDelphiStatus>): strin
 }
 
 /**
- * The project root whose `.delphi-config.json` the page should describe.
- *
- * The settings document is global, so the snapshot picks ONE project: the
- * newest session's cwd (`list()` is oldest-first).
+ * The project root whose `.delphi-config.json` the page should describe: the
+ * newest session's cwd (`list()` is oldest-first), the settings doc being global.
  */
 function activeSnapshotCwd(ctx: Context): string {
   try {
@@ -784,9 +781,12 @@ function activeSnapshotCwd(ctx: Context): string {
       if (typeof cwd === "string" && cwd.length > 0) return cwd
     }
   } catch {
-    // A host without the session service still gets the process cwd fallback.
+    // A host without the session service cannot name a project.
   }
-  return process.cwd()
+  // No session: return the empty string, NOT process.cwd() — the web process
+  // starts in home, where a stray endpoint-only .delphi-config would be
+  // published as the active file (measured 2026-12-26).
+  return ""
 }
 
 /**
@@ -827,7 +827,7 @@ function refreshActiveModels(ctx: Context, config: unknown): void {
     const fromSettings = seatsFromSettings(cfg.delphi)
     snapshot = fromSettings
       ? { source: "settings", seats: mapSeats(fromSettings.seats) }
-      : { source: "file", seats: mapSeats(loadDelphiConfig(cwd).seats) }
+      : cwd === "" ? { source: "none", seats: [] } : { source: "file", seats: mapSeats(loadDelphiConfig(cwd).seats) }
   } catch {
     snapshot = { source: "none", seats: [] }
   }

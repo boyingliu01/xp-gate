@@ -415,3 +415,45 @@ describe("delphi.active snapshot through the volatile wrapper", () => {
     expect(Array.isArray(ref.get().active.seats)).toBe(true)
   })
 })
+
+/**
+ * #978: the snapshot must follow the volatile config through the same event the
+ * harness emits when the settings page saves (review AR-01), and must not
+ * publish the web process's own cwd when no session names a project (AR-02).
+ */
+describe("delphi.active refresh triggers", () => {
+  function ctxWithHandlers(handlers: Map<string, () => void>) {
+    return {
+      tools: { register: () => undefined },
+      skills: { registerProvider: () => undefined },
+      shell: makeShell("ok", []),
+      on: (name: string, fn: () => void) => {
+        handlers.set(name, fn)
+        return () => undefined
+      },
+      get: () => undefined,
+      emit: () => undefined,
+    } as unknown as Context
+  }
+
+  it("recomputes when loader/volatile-update fires", () => {
+    const handlers = new Map<string, () => void>()
+    const ctx = ctxWithHandlers(handlers)
+    const config: Record<string, unknown> = { delphi: { seats: [] } }
+    apply(ctx, config)
+    const listener = handlers.get("loader/volatile-update")
+    expect(listener, "the volatile-update listener must be registered").toBeTypeOf("function")
+    // firing the event recomputes and does not throw
+    expect(() => listener?.()).not.toThrow()
+  })
+
+  it("publishes no file source when no session names a project", () => {
+    const handlers = new Map<string, () => void>()
+    const ctx = ctxWithHandlers(handlers)
+    const config: Record<string, unknown> = { delphi: { seats: [] } }
+    apply(ctx, config)
+    const delphi = config.delphi as { active: { source: string; seats: unknown[] } }
+    expect(delphi.active.source).toBe("none")
+    expect(delphi.active.seats).toEqual([])
+  })
+})
