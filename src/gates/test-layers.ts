@@ -349,7 +349,8 @@ function bySiblingPath(
   index: PairingIndex,
 ): string | null {
   for (const candidate of convention.siblingPaths?.(sourcePath, stem) ?? []) {
-    if (index.paths.has(candidate)) return candidate;
+    const normalized = candidate.replace(/\\/g, '/');
+    if (index.paths.has(normalized)) return normalized;
   }
   return null;
 }

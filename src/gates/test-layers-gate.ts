@@ -168,7 +168,9 @@ function scopeMismatchOf(strategy: Record<string, unknown> | null): string[] {
   for (const [layer, paths] of Object.entries(declared)) {
     const covered = paths.every((p) => {
       const norm = p.replace(/\\/g, '/').replace(/\/+$/, '');
-      return include.some((inc) => inc === norm || norm.startsWith(`${inc}/`) || inc.startsWith(`${norm}/`));
+      // include must cover the declared path: equal, or a parent directory.
+      // (inc inside the declared path does NOT cover the whole declared layer.)
+      return include.some((inc) => inc === norm || norm.startsWith(`${inc}/`));
     });
     if (!covered) out.push(layer);
   }
