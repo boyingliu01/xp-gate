@@ -260,8 +260,8 @@ write_pre_push_report() {
     # The two inline arms. Listing them here is what lets the registry check find a report
     # row for them; setting the variable alone left the pair "declared but unreported",
     # which reads exactly like a gate that is absent from the chain.
-    printf '%s\n' "    {'id': 'ML', 'name': 'Mock Layering', 'status': '${GATE_ML_STATUS:-SKIP}', 'details': {}},"
-    printf '%s\n' "    {'id': 'UI', 'name': 'UI Sprint', 'status': '${GATE_UI_STATUS:-SKIP}', 'details': {}},"
+    printf '%s\n' "    {'id': 'ML', 'name': 'Mock Layering', 'status': '${GATE_ML_STATUS:-SKIP}', 'details': {'skip_reason': '${GATE_ML_SKIP_REASON:-}'}},"
+    printf '%s\n' "    {'id': 'UI', 'name': 'UI Sprint', 'status': '${GATE_UI_STATUS:-SKIP}', 'details': {'skip_reason': '${GATE_UI_SKIP_REASON:-}'}},"
     printf '%s\n' "    {'id': 'S', 'name': 'Sprint Flow Enforcement', 'status': '${GATE_S_STATUS:-SKIP}', 'details': {'skip_reason': '${GATE_S_SKIP_REASON:-}'}}"
     printf '%s\n' ']'
     printf '%s\n' 'for _g in _gates:'
