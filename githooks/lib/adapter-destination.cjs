@@ -140,6 +140,22 @@ def install_one(src_parent_fd, src_name, dest_parent_fd, dest_name, overwrite, v
             # Both paths publish from the open descriptor via
             # linkat(AT_SYMLINK_FOLLOW) on /proc/self/fd/<tmp_fd>, never from a
             # replaceable staged name.
+            if overwrite and dest_st is None:
+                # Nothing to overwrite: a direct linkat is the same publication
+                # without the publish/rename window (review TC-01).
+                try:
+                    os.link('/proc/self/fd/' + str(tmp_fd), dest_name,
+                            dst_dir_fd=dest_parent_fd, follow_symlinks=True)
+                except OSError as err:
+                    if err.errno == errno.EEXIST:
+                        again = lstat_rel(dest_parent_fd, dest_name)
+                        assert_dest(again, dest_name)
+                        return False
+                    raise
+                installed = lstat_rel(dest_parent_fd, dest_name)
+                if not same_identity(staged, installed):
+                    raise AdapterError('installed adapter file identity mismatch: ' + dest_name)
+                return True
             if overwrite:
                 publish_name = '.xp-adapter-pub-' + secrets.token_hex(8)
                 os.link('/proc/self/fd/' + str(tmp_fd), publish_name,
