@@ -82,6 +82,73 @@ describe('test-layers --gate report (P1: measurement only)', () => {
     expect(r.pairing.unpaired).toContain('src/foo.ts');
   });
 
+  it('min_percent comes from the strategy (default 80) and below_threshold follows percent', () => {
+    const repo = makeRepo({
+      'src/foo.ts': 'export const foo = 1;\n',
+      'src/foo.test.ts': "it('x', () => {});\n",
+      '.xp-gate/test-strategy.yml': 'layers:\n  unit:\n    paths: [src]\n    min_percent: 50\n',
+      'coverage/lcov.info': 'SF:src/foo.ts\nDA:1,1\nDA:2,1\nDA:3,0\n',
+    });
+    const r = analyzeTestLayersGateReport(repo);
+    expect(r.layers.unit.min_percent).toBe(50);
+    expect(r.layers.unit.percent).toBeCloseTo(66.67, 1);
+    expect(r.layers.unit.below_threshold).toBe(false);
+  });
+
+  it('below_threshold is true when percent < min_percent', () => {
+    const repo = makeRepo({
+      'src/foo.ts': 'export const foo = 1;\n',
+      'src/foo.test.ts': "it('x', () => {});\n",
+      '.xp-gate/test-strategy.yml': 'layers:\n  unit:\n    paths: [src]\n    min_percent: 90\n',
+      'coverage/lcov.info': 'SF:src/foo.ts\nDA:1,1\nDA:2,0\n',
+    });
+    const r = analyzeTestLayersGateReport(repo);
+    expect(r.layers.unit.percent).toBe(50);
+    expect(r.layers.unit.below_threshold).toBe(true);
+  });
+
+  it('an empty test file does not satisfy pairing (SC-01)', () => {
+    const repo = makeRepo({
+      'src/foo.ts': 'export const foo = 1;\n',
+      'src/foo.test.ts': '',
+    });
+    const r = analyzeTestLayersGateReport(repo);
+    expect(r.pairing.unpaired).toContain('src/foo.ts');
+    expect(r.pairing.paired).toBe(0);
+  });
+
+  it('rate is null when nothing needs pairing (not a fabricated 0)', () => {
+    const repo = makeRepo({ 'src/foo.ts': 'export const foo = 1;\n' });
+    const r = analyzeTestLayersGateReport(repo);
+    expect(r.pairing.needed).toBe(1);
+    const empty = makeRepo({ 'src/index.ts': 'export *;\n' });
+    const re = analyzeTestLayersGateReport(empty);
+    expect(re.pairing.needed).toBe(0);
+    expect(re.pairing.rate).toBeNull();
+  });
+
+  it('in_baseline is true only when the baseline records the same path+sha256', () => {
+    const content = '<?php $r = new ReflectionMethod("Foo", "hi"); $r->invokeMethod($a);\n';
+    const crypto = require('crypto');
+    const sha = crypto.createHash('sha256').update(content).digest('hex');
+    const repo = makeRepo({
+      'src/foo_test.php': content,
+      '.xp-gate/test-layers-baseline.json': JSON.stringify({ reflection_only: [{ path: 'src/foo_test.php', sha256: sha }] }),
+    });
+    const r = analyzeTestLayersGateReport(repo);
+    expect(r.legacy.reflection_only[0].in_baseline).toBe(true);
+  });
+
+  it('shared_helpers reports a reflection helper referenced by two tests', () => {
+    const repo = makeRepo({
+      'src/helper.php': '<?php $r = new ReflectionMethod("X", "y"); $r->invokeMethod($a);\n',
+      'src/a_test.php': '<?php helper();\n',
+      'src/b_test.php': '<?php helper();\n',
+    });
+    const r = analyzeTestLayersGateReport(repo);
+    expect(r.legacy.shared_helpers.some((h) => h.path.includes('helper.php'))).toBe(true);
+  });
+
   it('reports scope mismatch when declared layers are not covered by coverage.include', () => {
     const repo = makeRepo({
       'src/foo.ts': 'export const foo = 1;\n',

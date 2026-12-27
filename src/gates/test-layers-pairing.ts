@@ -59,7 +59,7 @@ const PAIRING_CONVENTIONS: readonly PairingConvention[] = [
     // The previous sibling rule could never pair a .cs file — it built
     // `<name>.cs.test.ts`-shaped paths — which is why adding `cs` to the old
     // allow-list alone produced a measured 0/20 (#956).
-    testBasenames: (stem) => [`${stem}Test`, `${stem}Tests`, `${stem}Spec`],
+    testBasenames: (stem) => [`${stem}Test`, `${stem}Tests`, `${stem}Spec`, `${stem}.Test`, `${stem}.Tests`, `${stem}.Spec`],
   },
   {
     label: 'Python',
@@ -159,7 +159,14 @@ export function groupByTestBasename(allFiles: string[]): Map<string, string[]> {
  * src-relative paths, which are rooted under 'src' here — once, never twice.
  */
 export function buildPairingIndex(allFiles: string[], rooted = false): PairingIndex {
-  const paths = new Set(allFiles.map((f) => (rooted ? f : path.join('src', f)).replace(/\\/g, '/')));
+  const norm = (f: string) => f.replace(/\\/g, '/');
+  const paths = new Set<string>();
+  for (const f of allFiles) {
+    paths.add(rooted ? norm(f) : path.join('src', f).replace(/\\/g, '/'));
+    // Console scans also pull test roots outside src/ (tests/, __tests__/, plugin/):
+    // those paths are already repo-relative, so index them as-is too (MC-01).
+    if (!rooted && !f.startsWith('src/')) paths.add(norm(f));
+  }
   // The basename bucket is a TEST bucket: a source file sharing a stem with a
   // test must not be counted as its own test (SC-01).
   const testBasenames = groupByTestBasename(allFiles.filter(isTestFile));
