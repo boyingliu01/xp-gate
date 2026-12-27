@@ -6,7 +6,7 @@
   - `src/npm-package/lib/gate-manifest.json` 成为 gate id（G-*）、check 模式、场景绑定与策略的单一数据源；`githooks/gate-registry.sh`、`check-catalog`、`check-config`、`gate-list`/`gate-coverage` 元数据与 G-* 别名表均由清单生成（`node scripts/generate-gate-registry.cjs --check` 拦截漂移），并以 `gate-manifest-hash.json` 信任锚在 hook 启动时 fail-closed 校验清单哈希。
   - 统一状态词表 / 退出码 / 审计：SKIP 无原因与长期 SKIP 告警；`NOT_CHECKED` fail-closed；`total/skipped/verified` 暴露。
   - `check --all` 全量报告（`--json` 稳定 finding、`--exclude` 列出原因）；pre-commit 跑增量 G-TEST，pre-push 跑全量 G-COVERAGE（全量测试只跑一次）。
-  - pre-commit / pre-push 默认走 orchestrator 场景路径（`githooks/lib/hook-orchestrator.sh` 共享启动；`XP_GATE_SCENARIO_HOOK=0` 为 legacy 退出开关，CI/agent 会话强制拒绝降级）。场景路径支持 `XP_GATE_ONLY_GATE`（legacy id/语义名/G-*），并打印每 gate 机器可读裁决行。
+  - pre-commit / pre-push 默认走 orchestrator 场景路径（`githooks/lib/hook-orchestrator.sh` 共享启动；`XP_GATE_SCENARIO_HOOK=0` 已失效：legacy 链已删除，场景路径是唯一路径，该开关在所有会话被忽略）。场景路径支持 `XP_GATE_ONLY_GATE`（legacy id/语义名/G-*），并打印每 gate 机器可读裁决行。
   - 场景路径补齐与 legacy 链对等的裁决面：bash gate body 的 status/detail 回传、独立上下文派生 `PROJECT_LANGS`/`STAGED_FILES`/`PROJECT_ROOT`、gate 6 层检查（`gate-6-layers.sh`）、gate 4 仅变更源码、pre-push 单门禁 ref line 与报告回读；pre-push inline ML/UI/S 跳过分支持 SKIP+reason。
   - meta-gate 缺陷语料改为场景路径断言（`tests/meta-gate/run.mjs` 固定 `XP_GATE_SCENARIO_HOOK=1` 与本仓库 CLI，解析场景裁决行）；gate 9/13 fixture 改 pre-push；gate 10 fixture 用 PATH shim 强制 semgrep 运行时错误。场景路径 23/23 caught。
   - hook 缺少 `hook-orchestrator.sh` 时 fail-closed（不再静默回落 legacy 链）；meta-gate PR 触发路径过滤扩到 `githooks/lib/**`、`githooks/adapters/**`、`adapter-common.sh`、`scripts/sync-package-content.js`。
