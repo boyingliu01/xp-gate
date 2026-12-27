@@ -150,6 +150,11 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第六轮：`gate9-architecture`（cde3abdc）、`issue-598-powershell-ccn-ratchet`（a6ca6e72）
+  迁移；`native-path.sh` 修 bug：`NATIVE_PATH_CONSUMER` 是命令名（如 `pwsh`）时
+  classify 得到 unknown → WSL 下把 Linux ELF pwsh 的脚本路径转成 `\\wsl.localhost\...`，
+  pwsh 测 0 文件。现在先用 `command -v` 解析名字（e48c7da3）。
+  剩余 legacy 套件：issue-594-coverage-nan-pass、multilang-subdir-gate1-discovery。
 - 2026-12-27 第五轮：`multilang-subdir-gate5a` 迁移（013dddfc）；抽出
   `githooks/lib/adapter-capabilities.sh`（`adapter_declares_coverage_runs_tests` /
   `adapter_delegates_tests_to_ci` 原只在 pre-commit 前奏），gate-entry-runner preload
