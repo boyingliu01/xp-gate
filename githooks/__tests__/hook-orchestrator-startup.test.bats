@@ -50,19 +50,20 @@ setup() {
   [[ "$output" == *"check --scenario pre-commit --manifest-hash bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb /work/project"* ]]
 }
 
-@test "AC-CHECKHOOKSCENARIO-03: orchestrator is the default path; XP_GATE_SCENARIO_HOOK=0 opts out" {
+@test "AC-CHECKHOOKSCENARIO-03: orchestrator is the only path; XP_GATE_SCENARIO_HOOK=0 is ignored everywhere" {
   run bash -c '
     unset XP_GATE_SCENARIO_HOOK
     . "$1"
     xp_gate_scenario_enabled && echo DEFAULT_ON
     XP_GATE_SCENARIO_HOOK=0
-    if xp_gate_scenario_enabled; then echo STILL_ON; else echo OPT_OUT; fi
+    # S6: the legacy chain is gone — the opt-out is ignored in local sessions too.
+    xp_gate_scenario_enabled && echo OPT_OUT_IGNORED
     XP_GATE_SCENARIO_HOOK=1
     xp_gate_scenario_enabled && echo EXPLICIT_ON
   ' _ "$LIB"
   [ "$status" -eq 0 ]
   [[ "$output" == *"DEFAULT_ON"* ]]
-  [[ "$output" == *"OPT_OUT"* ]]
+  [[ "$output" == *"OPT_OUT_IGNORED"* ]]
   [[ "$output" == *"EXPLICIT_ON"* ]]
 }
 

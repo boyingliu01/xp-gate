@@ -72,12 +72,20 @@ setup() {
     XP_GATE_SCENARIO_HOOK=0 XP_GATE_AGENT_SESSION=1 _scenario_hook_optout && echo AGENT_OPTED_OUT
     unset XP_GATE_AGENT_SESSION
     XP_GATE_SCENARIO_HOOK=0 _scenario_hook_optout && echo LOCAL_OPTED_OUT
+    true
   ' _ "$LIB"
   [ "$status" -eq 0 ]
   [[ "$output" != *"CI_OPTED_OUT"* ]]
   [[ "$output" != *"AGENT_OPTED_OUT"* ]]
-  [[ "$output" == *"LOCAL_OPTED_OUT"* ]]
+  # S6: the legacy chain is gone; no session can opt out to it any more.
+  [[ "$output" != *"LOCAL_OPTED_OUT"* ]]
+  # S6: the hooks no longer consult the opt-out at all (the scenario path is the
+  # only path); pre-push keeps the fail-closed fallback definition for a library
+  # that could not be sourced, and it must refuse.
   for hook in "$HOOK" "$BATS_TEST_DIRNAME/../pre-push"; do
+    if ! grep -q '_scenario_hook_optout' "$hook"; then
+      continue
+    fi
     run bash -c '
       eval "$(sed -n "/^if ! declare -F _scenario_hook_optout/,/^fi$/p" "$1")"
       declare -F _scenario_hook_optout >/dev/null || { echo NO_FALLBACK; exit 1; }

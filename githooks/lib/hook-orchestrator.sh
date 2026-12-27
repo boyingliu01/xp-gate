@@ -81,30 +81,18 @@ xp_gate_run_scenario_hook() {
 # local legacy-contract fixtures/migrations. The hooks call this (through
 # _scenario_hook_optout) so the predicate cannot drift between three copies.
 _xp_scenario_optout_allowed() {
-  case "${XP_GATE_SCENARIO_HOOK:-1}" in
-    0|false|off|no) ;;
-    *) return 1 ;;
-  esac
-  local _ci="${CI:-}"
-  case "$_ci" in
-    ''|0|false|off|no) _ci="" ;;
-    *) _ci="1" ;;
-  esac
-  if [ -n "$_ci" ] || [ "${XP_GATE_AGENT_SESSION:-}" = "1" ]; then
-    return 1
-  fi
-  return 0
+  # S6: the legacy chain is gone, so there is nothing to opt out TO. The
+  # scenario path is the single execution path in every session (local too);
+  # XP_GATE_SCENARIO_HOOK=0 is ignored everywhere, not only in CI/agent runs.
+  return 1
 }
 
 xp_gate_scenario_enabled() {
   case "${XP_GATE_SCENARIO_HOOK:-1}" in
     0|false|off|no)
-      if _xp_scenario_optout_allowed; then
-        return 1
-      fi
-      # The opt-out is IGNORED here (not blocked): the scenario path still runs,
-      # so say exactly that instead of claiming a block that did not happen.
-      echo "⚠️  XP_GATE_SCENARIO_HOOK=0 legacy opt-out ignored in CI/agent sessions — running the orchestrator scenario path" >&2
+      # Say the opt-out was ignored rather than claiming a block that did not
+      # happen: the orchestrator scenario path still runs.
+      echo "⚠️  XP_GATE_SCENARIO_HOOK=0 legacy opt-out ignored (scenario path is the only path) — running the orchestrator scenario" >&2
       return 0
       ;;
     *) return 0 ;;
