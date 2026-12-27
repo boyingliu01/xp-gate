@@ -150,6 +150,9 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第三十七轮：文档同步——CHANGELOG 0.41.157.0 补「场景质量报告带真实裁决」条目
+  （3fd7435d）；设计文档状态行更新为 S6 主体完成 + 剩余三项（shell/TS 双实现、pre-push
+  legacy body 薄化、走查共识）（6bd4e84d）。未动代码逻辑。
 - 2026-12-27 第三十六轮：恢复 issue-554c 的「跳过原因进 quality-status JSON」断言（第三十五轮
   的导出修复后 reason 已有 `no_code_files_changed`）（e7765f2a）。走查第 7 轮 0%（新发现：
   AR-01 gate9-architecture 断言仍不如原版（commit-snapshot diff 参数/cwd 不再验证）、
