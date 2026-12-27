@@ -150,6 +150,11 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第十七轮：pre-push 内联门禁 **Gate T 是 absorbed**（manifest row
+  `absorbed: true`，绑定 G-COVERAGE；pre-push 场景计划无 T 节点 → 内联 T 块是死代码）。
+  删除 T 内联块 + 注释 + 报告行 + `_pp_gate_selected T` 行（bf07c349）；AC-907-04 改为
+  断言 manifest 的 coverage consumes tests(full, coverage:true) 契约。gate-registry-phantom
+  与 issue-907 套件通过。剩余 pre-push 内联：M / ML / UI / MW。
 - 2026-12-27 第十六轮：**pre-push 内联门禁第二个迁移完成**（de19c8d3）——gate MP
   （gate-script mirror parity）→ `githooks/gate-entries/gate-MP-entry.sh`
   （`gate_MP_run`，含 `_mp_now_ms`/`_mp_staged_drift` + 主体，exit→return）；
