@@ -104,6 +104,30 @@ function initializeGitProject() {
   }
 }
 
+/**
+ * Copy the package tree into a temp fixture.
+ *
+ * The generated mirror trees (hooks/lib, adapters, gates, ...) are not checked
+ * into git; another vitest worker (generated-mirror-reproducibility) may be
+ * regenerating them at the same instant, and cpSync can hit a file between its
+ * delete and recreate (ENOENT). Retrying briefly absorbs that race instead of
+ * turning a clean checkout into an intermittent red.
+ */
+function copyPackageFixture(dest, attempts = 5) {
+  const src = path.resolve(__dirname, '../..');
+  for (let i = 0; i < attempts; i += 1) {
+    try {
+      fs.cpSync(src, dest, { recursive: true });
+      return;
+    } catch (err) {
+      if (err && err.code === 'ENOENT' && i < attempts - 1) {
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
 // Runs runGateAdapter in a child node process (worker threads forbid process
 // chdir, and runGateAdapter execs bash), capturing stdout/exit status.
 function runChildAdapter(gateRunnerAbsPath, fragmentPath, cwd = tmpProject, opts = null) {
@@ -214,7 +238,7 @@ describe('gate-runner.js — runGateAdapter', () => {
 
   it('runs a standalone gate bash fallback through the public CLI (REQ-standalone-gates-05)', () => {
     const packageFixture = path.join(tmpProject, 'package');
-    fs.cpSync(path.resolve(__dirname, '../..'), packageFixture, { recursive: true });
+    copyPackageFixture(packageFixture);
     const cliPath = path.join(packageFixture, 'bin', 'xp-gate.js');
     const gatesDir = path.join(tmpProject, 'githooks', 'gates');
     fs.mkdirSync(gatesDir, { recursive: true });
@@ -241,7 +265,7 @@ describe('gate-runner.js — runGateAdapter', () => {
     const packageFixture = path.join(tmpProject, 'package');
     const callerProject = path.join(tmpProject, 'caller');
     const targetProject = path.join(tmpProject, 'target');
-    fs.cpSync(path.resolve(__dirname, '../..'), packageFixture, { recursive: true });
+    copyPackageFixture(packageFixture);
     fs.mkdirSync(path.join(callerProject, 'githooks', 'gates'), { recursive: true });
     fs.mkdirSync(path.join(targetProject, 'githooks', 'gates'), { recursive: true });
     fs.writeFileSync(
@@ -300,7 +324,7 @@ describe('gate-runner.js — runGateAdapter', () => {
 
   it('loads parent-layout adapter-common and packaged now-ms through the public CLI (REQ-standalone-gates-08)', () => {
     const packageFixture = path.join(tmpProject, 'package');
-    fs.cpSync(path.resolve(__dirname, '../..'), packageFixture, { recursive: true });
+    copyPackageFixture(packageFixture);
     const gatesDir = path.join(tmpProject, 'githooks', 'gates');
     fs.mkdirSync(gatesDir, { recursive: true });
     fs.writeFileSync(
@@ -333,7 +357,7 @@ describe('gate-runner.js — runGateAdapter', () => {
   it('propagates a failing fragment exit through the public CLI (REQ-standalone-gates-09)', () => {
     const packageFixture = path.join(tmpProject, 'package');
     const targetProject = path.join(tmpProject, 'failing-target');
-    fs.cpSync(path.resolve(__dirname, '../..'), packageFixture, { recursive: true });
+    copyPackageFixture(packageFixture);
     const gatesDir = path.join(targetProject, 'githooks', 'gates');
     fs.mkdirSync(gatesDir, { recursive: true });
     fs.writeFileSync(path.join(gatesDir, 'gate-9-failure.sh'), 'exit 23\n');

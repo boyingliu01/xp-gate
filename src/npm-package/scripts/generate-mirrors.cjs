@@ -54,8 +54,17 @@ const fs = require('node:fs');
 const { contextualError } = require('../lib/io-error');
 const path = require('node:path');
 
-const PKG_ROOT = path.resolve(__dirname, '..');
-const REPO_ROOT = path.resolve(PKG_ROOT, '..', '..');
+const DEFAULT_PKG_ROOT = path.resolve(__dirname, '..');
+const DEFAULT_REPO_ROOT = path.resolve(DEFAULT_PKG_ROOT, '..', '..');
+// XP_GATE_REPO_ROOT lets a test (or another checkout) have the generator write
+// into a scratch copy instead of the live tree -- the same escape hatch doctor.js
+// uses. Default stays the module's own checkout.
+const REPO_ROOT = process.env.XP_GATE_REPO_ROOT
+  ? path.resolve(process.env.XP_GATE_REPO_ROOT)
+  : DEFAULT_REPO_ROOT;
+const PKG_ROOT = process.env.XP_GATE_REPO_ROOT
+  ? path.join(REPO_ROOT, 'src', 'npm-package')
+  : DEFAULT_PKG_ROOT;
 
 /** Mirrors generated here, each with the canonical tree it comes from. */
 const GENERATED_TREES = Object.freeze([
