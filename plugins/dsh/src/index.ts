@@ -794,10 +794,7 @@ function activeSnapshotCwd(ctx: Context): string {
   return ""
 }
 
-/**
- * Write the active snapshot into the volatile `delphi` block: a frozen
- * `{ get, [write] }` reference, so it must go through the write symbol.
- */
+/** Write the active snapshot into the volatile `delphi` block (a frozen ref). */
 function writeActiveSnapshot(delphi: unknown, snapshot: unknown): void {
   const ref = delphi as { get?: () => Record<string, unknown> } & Record<symbol, unknown>
   const writeSymbol =
@@ -832,14 +829,14 @@ function refreshActiveModels(ctx: Context, config: unknown): void {
   } catch {
     snapshot = { source: "none", seats: [] }
   }
-  let wrote = cfg.delphi !== undefined && cfg.delphi !== null
+  let wrote = false
   try {
-    if (wrote) writeActiveSnapshot(cfg.delphi, snapshot)
+    const d = cfg.delphi
+    if (d !== undefined && d !== null) { writeActiveSnapshot(d, snapshot); wrote = true }
   } catch {
-    console.warn("[xp-gate] delphi.active snapshot not written: the config rejected the write.")
+    console.warn("[xp-gate] delphi.active not written: the config rejected the write.")
   }
-  // Announce the namespace change only after a successful write.
-  if (!wrote) return
+  if (!wrote) return // announce only after a successful write
   try {
     const emitter = ctx as unknown as { emit?: (name: string, ...args: unknown[]) => void }
     emitter.emit?.("settings/document-updated", "tool-xp-gate", Date.now())
@@ -902,6 +899,9 @@ function registerActiveModelListeners(ctx: Context, config: unknown): void {
     refreshActiveModels(ctx, config)
     refreshing = false
   }
+  // The write above re-emits loader/volatile-update only when the value
+  // CHANGED (the loader deep-compares before emitting), so the echo cannot
+  // loop: the second refresh computes the identical snapshot and stops.
   // A save replaces the whole volatile block, so `active` vanishes: recompute
   // on the update instead of letting a settings file forge it (SEC-01).
   const on = ctx.on as (name: string, fn: () => void) => unknown

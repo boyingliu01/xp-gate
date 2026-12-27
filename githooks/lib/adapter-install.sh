@@ -55,8 +55,16 @@ xp_adapter_install_batch() {
 # a blanket `|| true` would swallow security refusals.)
 xp_adapter_install_batch_or_warn() {
   local helper
-  if ! helper=$(_xp_adapter_canonical) || ! command -v node >/dev/null 2>&1 || ! xp_adapter_preflight; then
-    echo "Warning: adapter installation skipped (safe dir_fd installer unavailable)." >&2
+  if ! helper=$(_xp_adapter_canonical); then
+    echo "Warning: adapter installation skipped (adapter-destination helper not found)." >&2
+    return 42
+  fi
+  if ! command -v node >/dev/null 2>&1; then
+    echo "Warning: adapter installation skipped (node not found)." >&2
+    return 42
+  fi
+  if ! xp_adapter_preflight; then
+    echo "Warning: adapter installation skipped (dir_fd/python3 unavailable on this host)." >&2
     return 42
   fi
   node "$helper" "$1" "$2" "$3"
