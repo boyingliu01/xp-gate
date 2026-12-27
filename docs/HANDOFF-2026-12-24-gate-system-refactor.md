@@ -150,6 +150,14 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第三十轮：修走查 AR-03 —— `meta-gate.yml` PR 路径过滤补 6 个 hook-engine
+  文件（post-merge/post-commit/install.sh/hook-module-resolution.sh/deploy-manifest.sh/
+  verify.sh），并新增 `scripts/__tests__/meta-gate-path-filter.test.cjs`：从仓库枚举
+  githooks 下已发布文件并在过滤器 pattern 里逐一匹配（下一个引擎文件漏列即红）。
+  另确认：gate 2/3/4/6/7/8/10 有 TS handler（scenario 走 runGate→TS），其 bash entry
+  （gate-*-entry.sh + gate-*.sh）在 scenario 不被调用但仍被测试/`language-capability` 引用；
+  `record_gate_audit` 在 pre-commit 与 gate-entry-runner 两份实现内容不同（hook 版 vs
+  CLI 版），不是可直接合并的复制。
 - 2026-12-27 第二十九轮：修 SC-03 —— `gate-10.sh` 的 semgrep 规则缓存先 `gate10_rules_file_ok`
   校验（非空 + 顶层 `rules:`）再用作 `--config`，避免被投毒/垃圾缓存削弱扫描
   （46e3c643，新增 AC-GATE10-RULES-OFFLINE-05）。另发现并修掉 7 个因第 13 轮 helper
