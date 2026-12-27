@@ -237,7 +237,13 @@ def cmd_batch(src_dir, dest_dir, mode):
         common = lstat_rel(src_root, 'adapter-common.sh')
         if common is not None:
             assert_regular_source(common, 'adapter-common.sh')
-            install_one(src_root, 'adapter-common.sh', dest_root, 'adapter-common.sh', True)
+            # no-clobber is a promise about EVERY file this batch installs,
+            # adapter-common.sh included: overwriting a locally customised
+            # shared helper there would silently downgrade security settings
+            # (review SEC-02). The overwrite mode (explicit re-install) still
+            # replaces it.
+            install_one(src_root, 'adapter-common.sh', dest_root, 'adapter-common.sh',
+                        mode == 'overwrite')
         src_adapters = open_dir(src_root, 'adapters', False)
         dest_adapters = open_dir(dest_root, 'adapters', True)
         try:

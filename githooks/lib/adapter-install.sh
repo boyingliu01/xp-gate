@@ -23,7 +23,14 @@ xp_adapter_preflight() {
     echo "Error: node is required for safe adapter installation" >&2
     return 1
   fi
-  node -e 'const p = require(process.argv[1]); if (!p.preflight().supported) process.exit(1)' "$helper"
+  node -e '
+    const p = require(process.argv[1]);
+    const r = p.preflight();
+    if (!r.supported) {
+      console.error("Error: the safe adapter installer needs Linux/WSL dir_fd support (/proc/self/fd) and python3.");
+      process.exit(1);
+    }
+  ' "$helper"
 }
 
 xp_adapter_install_batch() {

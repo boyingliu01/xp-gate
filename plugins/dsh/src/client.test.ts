@@ -280,18 +280,21 @@ describe("delphi active models display", () => {
     ])
   })
 
-  it("prefers the Host snapshot over stale settings seats", () => {
+  it("prefers the settings seats the operator typed over the Host snapshot", () => {
+    // The seats beside it are what the review actually reads; a snapshot that
+    // disagreed would be reporting a different panel than the one labelled
+    // "settings" on the same page (review SEC-01).
     const active = activeOf({
       delphi: {
-        seats: [{ role: "architecture", model: "old-a" }],
+        seats: [{ role: "architecture", model: "typed-a" }],
         active: {
           source: "settings",
-          seats: [{ role: "architecture", model: "saved-a" }],
+          seats: [{ role: "architecture", model: "stale-a" }],
         },
       },
     })
     expect(active?.source).toBe("settings")
-    expect(active?.seats[0].model).toBe("saved-a")
+    expect(active?.seats[0].model).toBe("typed-a")
   })
 
   it("falls back to settings seats when the Host has not filled the snapshot", () => {

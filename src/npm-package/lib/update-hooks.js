@@ -168,6 +168,24 @@ function copyHooks(srcDir, destDir, dryRun, noBackup) {
  * @param {boolean} dryRun
  * @param {boolean} noBackup
  */
+/**
+ * Whether `dest`'s parent directory already exists.
+ *
+ * A dry run creates nothing, so the test is about the PARENT: when it exists a
+ * dangling symlink at `dest` is observable and must be refused, exactly like a
+ * real run; when it does not, there is no entry to judge yet.
+ *
+ * @param {string} dest destination path being checked
+ * @returns {boolean} true when the parent directory exists
+ */
+function parentExists(dest) {
+  try {
+    return fs.statSync(path.dirname(dest)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 function copyAdapterFile(src, dest, dryRun, noBackup, label) {
   if (!fs.existsSync(src)) {
     console.warn(`  ⚠ ${label} not found, skipping`);
@@ -176,9 +194,10 @@ function copyAdapterFile(src, dest, dryRun, noBackup, label) {
   if (dryRun) {
     // A dry run must still report the same destination refusal a real run
     // would hit -- otherwise --dry-run says "would update" for a path the
-    // installer then refuses (review TC-02). The destination's parent may not
-    // exist yet in a dry run (nothing is created), so only assert when it does.
-    if (fs.existsSync(dest)) {
+    // installer then refuses (review TC-02). Test with lstat, not existsSync:
+    // a DANGLING symlink is exactly what the real run refuses, and existsSync
+    // reports false for it.
+    if (parentExists(dest)) {
       try {
         assertSafeDestination(dest, label);
       } catch (err) { throw contextualError(`cannot update ${label}`, err); }

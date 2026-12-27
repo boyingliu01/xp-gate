@@ -209,6 +209,18 @@ describe('updateHooks', () => {
       expect(fs.readFileSync(sentinel, 'utf8')).toBe('sentinel');
     });
 
+    it('dry run refuses a dangling symlink destination, like a real run', () => {
+      const mod = setupModule();
+      const dest = path.join(tmpProject, 'adapters-dangling');
+      fs.mkdirSync(path.join(dest, 'adapters'), { recursive: true });
+      // A symlink pointing at a path that does not exist: existsSync reports
+      // false, so a dry-run guard keyed on it would print "would update" for
+      // the exact entry the real run refuses (review TC-02).
+      fs.symlinkSync(path.join(tmpProject, 'nowhere'), path.join(dest, 'adapters', 'php-semantic-check.php'));
+      expect(() => mod.copyAdapters(tmpPackage, dest, true, true))
+        .toThrow(/refusing to overwrite symlink/);
+    });
+
     it('refuses hard-linked adapter destinations', () => {
       const mod = setupModule();
       const dest = path.join(tmpProject, 'adapters-hard');

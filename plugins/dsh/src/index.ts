@@ -771,11 +771,9 @@ function formatDelphiStatus(status: ReturnType<typeof buildDelphiStatus>): strin
 /**
  * The project root whose `.delphi-config.json` the page should describe.
  *
- * The settings document is global, so the snapshot picks ONE project. Live
- * sessions win over the process cwd (the DSH web process starts in home, where
- * a stray endpoint-only file shadows the machine-wide config).
- * `SessionStore.list()` documents "in creation order" — oldest first — so the
- * walk is backwards to take the NEWEST session.
+ * The settings document is global, so the snapshot picks ONE project: the
+ * newest session's cwd (`list()` is oldest-first). The DSH web process starts
+ * in home, where a stray endpoint-only file shadows the machine-wide config.
  */
 function activeSnapshotCwd(ctx: Context): string {
   try {
@@ -898,17 +896,19 @@ export function apply(ctx: Context, config: unknown = {}): void {
 }
 
 /**
- * Recompute the active-model snapshot when a session opens or closes.
- *
- * A session in another directory changes which `.delphi-config.json` is the
- * effective one. `ctx.on` binds to the fiber (listeners die with the plugin);
- * the effect keeps a re-entered apply from stacking a second pair (F3).
+ * Recompute the active-model snapshot on session and volatile-config changes.
  */
 function registerActiveModelListeners(ctx: Context, config: unknown): void {
   if (typeof ctx.on !== "function") return
+  const refresh = (): void => refreshActiveModels(ctx, config)
+  // A settings save replaces the whole volatile block, so `active` vanishes
+  // with it: recompute on the update rather than let the client round-trip a
+  // field a settings file could forge (review SEC-01).
+  const on = ctx.on as (name: string, fn: () => void) => unknown
   const offs = [
-    ctx.on("session/created", () => refreshActiveModels(ctx, config)),
-    ctx.on("session/disposed", () => refreshActiveModels(ctx, config)),
+    ctx.on("session/created", refresh),
+    ctx.on("session/disposed", refresh),
+    on("loader/volatile-update", refresh),
   ]
   try {
     const effect = (ctx as { effect?: (fn: () => () => void, label?: string) => unknown }).effect
@@ -917,8 +917,8 @@ function registerActiveModelListeners(ctx: Context, config: unknown): void {
       for (const off of offs) if (typeof off === "function") off()
     }, "xp-gate: active-model snapshot listeners")
   } catch {
-    // A context proxy without `effect` (a minimal test harness) still has the
-    // fiber-bound `ctx.on` disposers; nothing to register.
+    // A context proxy without `effect` (a minimal harness) still has the
+    // fiber-bound `ctx.on` disposers.
   }
 }
 

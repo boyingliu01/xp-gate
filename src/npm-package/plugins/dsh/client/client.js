@@ -195,9 +195,6 @@ window.__ModuleLoader__.load({
         thresholdPercent: typeof delphi.thresholdPercent === 'number' ? delphi.thresholdPercent : DEFAULT_THRESHOLD_PERCENT,
         maxRounds: typeof delphi.maxRounds === 'number' ? delphi.maxRounds : DEFAULT_MAX_ROUNDS,
       }
-      // Carry the Host's read-only snapshot so a save round-trips it instead of
-      // blanking the panel (review AR-04).
-      if (delphi.active !== undefined) draft.active = delphi.active
       return draft
     }
 
@@ -229,11 +226,15 @@ window.__ModuleLoader__.load({
      * a green row, because an empty answer must not look like a configured one.
      */
     function activeModelsOf(value) {
-      // The Host fills `delphi.active` with the source that wins (settings seats,
-      // else .delphi-config.json read on the Host). It is the authoritative
-      // snapshot; the settings-seat derivation below only covers a Host that has
-      // not refreshed yet.
       var delphi = (value && value.delphi) || {}
+      // The seats the operator typed on this page are the primary source: they
+      // are the same field the Host's review reads, so showing them cannot
+      // misreport what a review will use. They are ALSO the one thing a settings
+      // document cannot lie about without the review agreeing (review SEC-01).
+      var stored = Array.isArray(delphi.seats) ? delphi.seats : []
+      var fromSettings = stored.some(function (seat) { return (seat && seat.model || '').trim() !== '' })
+      if (fromSettings) return { source: 'settings', seats: stored.map(normalizeActiveSeat) }
+      // No seats saved here: show the Host snapshot of .delphi-config.json.
       var active = delphi.active || (value && value.delphiActive)
       if (active && Array.isArray(active.seats) && active.seats.length > 0) {
         return {
@@ -241,9 +242,6 @@ window.__ModuleLoader__.load({
           seats: active.seats.map(normalizeActiveSeat),
         }
       }
-      var stored = Array.isArray(delphi.seats) ? delphi.seats : []
-      var fromSettings = stored.some(function (seat) { return (seat && seat.model || '').trim() !== '' })
-      if (fromSettings) return { source: 'settings', seats: stored.map(normalizeActiveSeat) }
       return null
     }
 
@@ -279,11 +277,10 @@ window.__ModuleLoader__.load({
         thresholdPercent: Number(draft.thresholdPercent),
         maxRounds: Number(draft.maxRounds),
       }
-      // Preserve the Host's read-only `active` snapshot across a save: the op
-      // replaces the WHOLE block, so omitting it would blank the panel until
-      // the Host fills it again (review AR-04). It is copied from the current
-      // snapshot, never computed here — the Host stays the only writer.
-      if (draft.active !== undefined) delphi.active = draft.active
+      // `active` is the Host's read-only snapshot and deliberately NOT written:
+      // a settings file that could set it would let an edited document forge
+      // the displayed seats (review SEC-01). The save replaces the whole block,
+      // so the Host recomputes the snapshot on the volatile update that follows.
       // DSH's SettingsPathOpView: path-addressed, one op per field. The whole
       // block is one op so the sections can never be saved half-way.
       return [{ op: 'set', path: ['delphi'], value: delphi }]
