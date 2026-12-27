@@ -74,7 +74,9 @@ setup() {
   # The refactor's premise: the hook must NOT skip Gate MW on main/master.
   # A main-branch fixture must still be gated (meta-gate asserts the defect is
   # still blocked there); this pin fails if a protected-branch skip returns.
-  if grep -q 'main_branch_push' "$REPO_ROOT/githooks/pre-push"; then
+  # S6: Gate MW's body also lives in gate-entries/gate-MW-entry.sh.
+  if grep -q 'main_branch_push' "$REPO_ROOT/githooks/pre-push" \
+    "$REPO_ROOT/githooks/gate-entries/gate-MW-entry.sh"; then
     echo "pre-push skips Gate MW on main/master again; the design forbids it"
     return 1
   fi

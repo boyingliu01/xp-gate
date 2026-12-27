@@ -24,6 +24,11 @@ on:
     paths:
       - 'src/npm-package/lib/check*.js'
       - 'src/npm-package/lib/gate-*.js'
+      - 'src/npm-package/lib/gate-*.ts'
+      - 'src/npm-package/lib/audit-log.ts'
+      - 'src/npm-package/lib/ui-detector.ts'
+      - 'src/npm-package/lib/ui-review.ts'
+      - 'src/npm-package/lib/test-alignment*.ts'
       - 'src/npm-package/lib/gate-manifest.json'
       - 'githooks/pre-commit'
       - 'githooks/pre-push'

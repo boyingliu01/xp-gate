@@ -8,21 +8,25 @@
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   PRE_PUSH="$REPO_ROOT/githooks/pre-push"
+  # S6: Gate MW's body (the result-file requirement) moved to
+  # gate-entries/gate-MW-entry.sh; the closing banner stays in pre-push.
+  MW_ENTRY="$REPO_ROOT/githooks/gate-entries/gate-MW-entry.sh"
+  IMPL_TEXT="$(cat "$PRE_PUSH" "$MW_ENTRY" 2>/dev/null)"
 }
 
 @test "pre-push has no main/master skip guard for Gate MW" {
-  run grep -n 'Gate MW skipped' "$PRE_PUSH"
+  run grep -n 'Gate MW skipped' <<< "$IMPL_TEXT"
   [ "$status" -ne 0 ]
-  run grep -n 'main_branch_push' "$PRE_PUSH"
+  run grep -n 'main_branch_push' <<< "$IMPL_TEXT"
   [ "$status" -ne 0 ]
 }
 
 @test "the Gate MW result-file requirement is not behind a branch-name condition" {
-  run grep -n 'CURRENT_BRANCH" = "main"' "$PRE_PUSH"
+  run grep -n 'CURRENT_BRANCH" = "main"' <<< "$IMPL_TEXT"
   [ "$status" -ne 0 ]
-  run grep -n 'CURRENT_BRANCH" = "master"' "$PRE_PUSH"
+  run grep -n 'CURRENT_BRANCH" = "master"' <<< "$IMPL_TEXT"
   [ "$status" -ne 0 ]
-  run grep -n 'GATE MW: CODE WALKTHROUGH REQUIRED' "$PRE_PUSH"
+  run grep -n 'GATE MW: CODE WALKTHROUGH REQUIRED' "$MW_ENTRY"
   [ "$status" -eq 0 ]
 }
 
