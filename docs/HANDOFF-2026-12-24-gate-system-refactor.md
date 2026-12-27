@@ -150,6 +150,11 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第二十二轮：开始删 pre-push 内联门禁（c2ddd51d）——删除死掉的 GATE 10
+  Build Integrity 内联块（scenario 的 build-integrity 走 gate 9 entry）+ 报告行 '10'
+  （AC-599-11 端到端计数已更新）。下一步：删 MP/S/M/MD+ML/UI/MW 的内联块（大量测试引用
+  这些块的文本，需逐一迁移到 gate-entry 断言）+ _pp_gate_selected 机制 + 遗留报告写入 +
+  收尾 banner，把 pre-push 缩成薄启动器。
 - 2026-12-27 第二十一轮：**pre-push 内联门禁最后一个（第六个）迁移完成**（ca832e2c）——
   gate M（mutation，TS/Python/Go/Java/Kotlin 五子块）→
   `githooks/gate-entries/gate-M-entry.sh`（PUSHED_FILES→CHANGED_FILES，
