@@ -150,6 +150,12 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第三十二轮：试做「双实现清理」试点——删除 gate-7 shell 副本（githooks/gate-7.sh +
+  gate-7-entry.sh + 镜像 + registry 改 inline + 清单/mirror 列表）→ 9 个 shell-only BATS 测试
+  失败（gate-7.test / gate-7-adapter-resolution / gate-7-block-audit / gate-78-skip-reason）。
+  因 `resolveGateScript` 的 bash fallback 是代码注释里写的 designed path（包内无 TS module 时
+  才回退）且 `gate-registry.sh` 用文件名索引，**已回退**（未提交），结论待用户裁决：双实现清理
+  是否= 删 shell fallback（需同步改 registry/能力报告/测试），还是删 TS。现状 mirror PASS，工作树干净。
 - 2026-12-27 第三十一轮：第三/四轮走查（安全席已 APPROVED，architecture/technical 仍
   REQUEST_CHANGES，33%）。按走查修：AR-01 docs 中 `XP_GATE_SCENARIO_HOOK=0` 描述改为
   「已失效，所有会话忽略」（README/CHANGELOG/design，9d79342c）；AR-02 meta-gate
