@@ -143,23 +143,43 @@ function gateLayerCounts(files: string[], dir: string, layer: 'unit' | 'integrat
  * lcov (`coverage/lcov.info`) or coverage.json (`coverage/coverage-final.json`)
  * under the layer's declared paths; null when no usable report exists.
  */
+function normRel(p: string): string {
+  return p.replace(/\\/g, '/').replace(/\/+$/, '').replace(/^\.\//, '');
+}
+
+/** One lcov SF: block's line hits, counted against `normPaths`. */
+function lcovBlockStats(lines: string[], start: number, normPaths: string[]): { covered: number; found: number; next: number } {
+  let covered = 0;
+  let found = 0;
+  let i = start;
+  for (; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (line.startsWith('SF:') && i > start) break;
+    if (!line.startsWith('DA:')) continue;
+    const [ln, hits] = line.slice(3).split(',');
+    if (!ln || hits === undefined) continue;
+    found += 1;
+    if (Number(hits) > 0) covered += 1;
+  }
+  return { covered, found, next: i };
+}
+
 function coveragePercentForLayer(dir: string, strategy: Record<string, unknown> | null, layer: 'unit' | 'integration' | 'e2e'): number | null {
   const paths = declaredLayerPaths(strategy)[layer];
   if (!paths || paths.length === 0) return null;
-  const lcov = path.join(dir, 'coverage', 'lcov.info');
-  const raw = readBounded(lcov);
+  const raw = readBounded(path.join(dir, 'coverage', 'lcov.info'));
   if (raw === null) return null;
+  const lines = raw.split('\n');
+  const normPaths = paths.map(normRel);
   let found = 0;
   let covered = 0;
-  let current = '';
-  const normPaths = paths.map((p) => p.replace(/\\/g, '/').replace(/\/+$/, '').replace(/^\.\//, ''));
-  for (const line of raw.split('\n')) {
-    if (line.startsWith('SF:')) { current = line.slice(3).replace(/\\/g, '/').replace(/^\.\//, ''); continue; }
-    if (!current || !normPaths.some((p) => current === p || current.startsWith(`${p}/`))) continue;
-    if (line.startsWith('DA:')) {
-      const [ln, hits] = line.slice(3).split(',');
-      if (ln && hits !== undefined) { found += 1; if (Number(hits) > 0) covered += 1; }
-    }
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!lines[i].startsWith('SF:')) continue;
+    const current = normRel(lines[i].slice(3));
+    if (!normPaths.some((p) => current === p || current.startsWith(`${p}/`))) continue;
+    const stats = lcovBlockStats(lines, i + 1, normPaths);
+    covered += stats.covered;
+    found += stats.found;
   }
   if (found === 0) return null;
   return Math.round((covered / found) * 10000) / 100;
@@ -246,23 +266,38 @@ function reflectionOnlyFiles(files: string[], dir: string): GateReflectionFile[]
  * tests that mention them). Per the requirement's `legacy.shared_helpers`:
  * a shared helper is a legit but worth-reporting place for reflection-only use.
  */
-function reflectionSharedHelpers(files: string[], dir: string): Array<GateReflectionFile & { refs: number }> {
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Files that read as test files — the bucket whose references count. */
+function readContents(files: string[], dir: string): Map<string, string> {
   const contents = new Map<string, string>();
   for (const f of files) {
     const c = readBounded(path.join(dir, f));
     if (c !== null) contents.set(f, c);
   }
+  return contents;
+}
+
+/** How many test files mention `stem` (escaped regex word boundary). */
+function refCount(stem: string, self: string, contents: Map<string, string>): number {
+  const re = new RegExp(`\\b${escapeRegExp(stem)}\\b`);
+  let refs = 0;
+  for (const [other, oc] of contents) {
+    if (other !== self && isTestLike(other) && re.test(oc)) refs += 1;
+  }
+  return refs;
+}
+
+function reflectionSharedHelpers(files: string[], dir: string): Array<GateReflectionFile & { refs: number }> {
+  const contents = readContents(files, dir);
   const out: Array<GateReflectionFile & { refs: number }> = [];
   for (const [f, c] of contents) {
     if (!REFLECTION_MARKERS.test(c)) continue;
     const stem = path.basename(f, path.extname(f));
     if (stem.endsWith('.test') || stem.endsWith('.spec')) continue; // a test itself, not a helper
-    const escaped = stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    let refs = 0;
-    for (const [other, oc] of contents) {
-      if (other === f) continue;
-      if (new RegExp(`\\b${escaped}\\b`).test(oc) && isTestLike(other)) refs += 1;
-    }
+    const refs = refCount(stem, f, contents);
     if (refs >= 2) {
       out.push({ path: f, sha256: crypto.createHash('sha256').update(c).digest('hex'), in_baseline: false, refs });
     }
