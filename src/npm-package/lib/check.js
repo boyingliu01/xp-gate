@@ -542,13 +542,19 @@ function writeScenarioPrePushReport(result, pathArg) {
   const timePart = iso.slice(11, 19).replace(/:/g, '');
   const reportFile = path.join(reportDir, `${datePart}-${timePart}.json`);
   const failed = rows.filter((r) => r.status === 'FAIL' || r.status === 'ERROR').length;
+  // The legacy writer measured a wall-clock run duration; the scenario report
+  // sums its per-check durations (a real number when at least one check ran,
+  // omitted as null rather than a fabricated 0 when none did).
+  const checkResults = result && result.results ? Object.values(result.results) : [];
+  const measured = checkResults.reduce((n, r) => n + (typeof r.duration_ms === 'number' ? r.duration_ms : 0), 0);
+  const durationMs = checkResults.length > 0 ? measured : null;
   const report = {
     timestamp: iso,
     trigger: 'pre-push',
     branch,
     commit,
     scenario: 'pre-push',
-    duration_ms: null,
+    duration_ms: durationMs,
     changed_files: [],
     // gates_passed: the count of PASS rows (the legacy writer scored through
     // prepush-score.py; the scenario report fills the count it can derive).
