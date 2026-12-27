@@ -143,6 +143,22 @@
 
 ### 2026-12-27 S6 迁移进度
 
+- 2026-12-27 第四十轮（goal 结束状态）：分支 `feat/gate-system-refactor` HEAD `fb69d81e`
+  （本轮另加本文件提交），origin/main 之后 244 提交，落后 0，mirror PASS，工作树干净。
+  **已完成**：21 个 legacy opt-out BATS 套件全部迁 scenario；pre-commit legacy 链
+  （`_xp_gate_run_chain` + gate-driver 加载）删除；pre-push 六个内联门禁块
+  （M/ML/UI/MW/S/MP）移入 `githooks/gate-entries/gate-<KEY>-entry.sh` 并从 pre-push 删除；
+  `runScenarioGate` 死 spawn 兜底删除；scenario pre-push 报告补 gates_passed/duration_ms；
+  pre-commit manager scenario 质量报告回传 GATE_*_STATUS/DETAIL（不再 all-SKIP 0 分）；
+  多个 scenario 缺口修复（run-tsx 预加载、gate-7 TS SKIP、opt-out 全会话拒绝等）。
+  **未完成（下一会话）**：① shell/TS 双实现清理（gate 2/3/4/6/7/8/10 的 bash entry + shell
+  仍存在但 scenario 走 TS handler；需用户裁决删 shell fallback 还是 TS；试点 gate-7 回退）；
+  ② pre-push 893 行不可达 legacy body（write_pre_push_report/banner/scorer）薄化——7 套件
+  ~35 测试依赖，需先改写到 scenario 报告；③ Delphi 走查共识（近几轮 0–67%，要 3/3 APPROVED
+  才写证据）→ **push 仍被 Gate MW 拦**。
+- 走查记录：第 4 轮 67%（安全席 APPROVED）、第 7 轮 0%（新发现 SC-01 semgrep 缓存来源、
+  SC-02 XP_GATE_CLI 完整性、AR-01 gate9 断言、AR-02 双实现）。走查驱动
+  `/tmp/walkthrough-driver.mjs`（`WT_CONFIG=/tmp/wt-delphi-config.json`，`WT_TOOLS=off`）。
 - 已迁移到默认 scenario 路径（去掉 `XP_GATE_SCENARIO_HOOK=0`，pin `XP_GATE_CLI`，
   夹具补 `.xp-gate/lint-baseline.json` / 拷贝 registry+driver+gate-entries）：
   gate-m2-threshold、gate-cjs-source-detection、changed-file-matcher、issue-898-meta-gate-history、
