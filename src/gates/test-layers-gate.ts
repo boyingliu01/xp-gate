@@ -199,6 +199,11 @@ export function removeStaleReport(cwd: string): void {
   } catch { /* nothing to remove */ }
 }
 
+/** Whether the path exists as a symlink (including dangling ones). */
+function isSymlink(p: string): boolean {
+  try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; }
+}
+
 /** Resolve the .xp-gate output dir, refusing a symlinked dir or report file. */
 export function resolveSafeOutDir(cwd: string): string | null {
   const outDir = path.join(cwd, '.xp-gate');
@@ -207,7 +212,11 @@ export function resolveSafeOutDir(cwd: string): string | null {
     if (fs.existsSync(outDir) && !fs.lstatSync(outDir).isDirectory()) return null;
     fs.mkdirSync(outDir, { recursive: true });
     const outFile = path.join(outDir, 'test-layers-report.json');
-    if (fs.existsSync(outFile) && fs.lstatSync(outFile).isSymbolicLink()) fs.unlinkSync(outFile);
+    // lstatSync does not follow the link, so a DANGLING symlink is still
+    // detected (existsSync returns false for it) and removed before writing.
+    if (fs.existsSync(outFile) || isSymlink(outFile)) {
+      if (fs.lstatSync(outFile).isSymbolicLink()) fs.unlinkSync(outFile);
+    }
     return outDir;
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;

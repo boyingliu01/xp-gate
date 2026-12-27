@@ -72,6 +72,14 @@ describe('test-layers --gate report (P1: measurement only)', () => {
     expect(r.scope.mismatch).toEqual(['controllers']);
   });
 
+  it('does not let a child include cover a declared layer (scope containment)', () => {
+    const repo = makeRepo({
+      '.xp-gate/test-strategy.yml': 'layers:\n  services:\n    paths: [src]\ncoverage:\n  include: [src/gates]\n',
+    });
+    const r = analyzeTestLayersGateReport(repo);
+    expect(r.scope.mismatch).toEqual(['services']);
+  });
+
   it('does not report scope mismatch when coverage.include covers every declared layer', () => {
     const repo = makeRepo({
       '.xp-gate/test-strategy.yml': 'layers:\n  services:\n    paths: [application/models/services]\ncoverage:\n  include: [application/models/services]\n',
