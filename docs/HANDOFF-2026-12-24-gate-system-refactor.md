@@ -150,6 +150,14 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第九轮：scenario pre-push coverage 修复（ef874892）——gate-5 的
+  `COVERAGE_ONLY_ARM` 是 elif 会跳过整个 else（覆盖率测量所在），`check:coverage`
+  什么都没测就 exit 0；改为在链前设标志进入 else 只跳过 test arm。另把覆盖率百分比
+  透传给 gate policy：gate-5 设 `GATE_5_METRICS=value=<pct>`，gate-entry-runner 写
+  `XP_GATE_METRICS_FILE`，check.js 读进 `result.metrics`（此前 G-COVERAGE 的
+  `thresholds.coverage.min=80` 永远 `threshold_metric_missing`）。剩余问题：
+  `check:coverage` 单跑时 tests 节点依赖/`TESTS_RAN_ANY` 未就绪 → 状态 SKIP
+  `tests_skipped`，仍需 plan 内 tests/full 先跑（依赖 `consumes`）。
 - 2026-12-27 第八轮：修 3 个 scenario 缺口——(1) `prePushRange()` 在默认分支 main 上
   merge-base HEAD main = HEAD → 空变更集；跳过被推送的分支自身（25213d5b，AC-CHECKSCENARIO-CHANGESET-01）；
   (2) scenario bash gate env 缺 `AUDIT_SCRIPT_DIR`（gate-1 TypeScript 臂解析 /lib/typecheck.sh
