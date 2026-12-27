@@ -1,8 +1,10 @@
 #!/usr/bin/env bats
-# Legacy-chain contract suite: this fixture installs the pre-push hook WITHOUT
-# hook-orchestrator.sh, so pin the legacy chain explicitly (the default path
-# fails closed when the shared startup library is missing).
-export XP_GATE_SCENARIO_HOOK=0
+# Default orchestrator scenario path (S6 migration): the fixture copies the
+# shared hook-orchestrator library and pins the checkout's CLI, so pre-push runs
+# through `xp-gate check --scenario pre-push` (the gate ML body is the same).
+# Do not set XP_GATE_SCENARIO_HOOK=0 — the legacy chain is being removed.
+XP_GATE_CLI="${XP_GATE_CLI:-$BATS_TEST_DIRNAME/../../src/npm-package/bin/xp-gate.js}"
+export XP_GATE_CLI
 
 # @test REQ-TDD-004
 # @intent Verify Gate M2 threshold adjustment behavior
@@ -60,6 +62,10 @@ MOCK
   # The shared scenario startup: pre-push now fails closed without it (the
   # legacy opt-out stays available only when the library can be sourced).
   cp "$SOURCE_GITHOOKS/lib/hook-orchestrator.sh" .git/hooks/lib/hook-orchestrator.sh
+  # Scenario startup needs the registry (GATE_MANIFEST_SHA256) and the gate entries.
+  cp "$SOURCE_GITHOOKS/gate-registry.sh" .git/hooks/gate-registry.sh 2>/dev/null || true
+  cp "$SOURCE_GITHOOKS/gate-driver.sh" .git/hooks/gate-driver.sh 2>/dev/null || true
+  cp -R "$SOURCE_GITHOOKS/gate-entries" .git/hooks/gate-entries 2>/dev/null || true
   # #569/#580: the pre-push journal needs the scorer, and its absence is
   # fail-CLOSED (pre-push `return 1`). Without this copy every case in THIS file
   # hit "❌ Gate M journal: prepush-score.py not found" — and because pre-push
@@ -317,4 +323,17 @@ EOF
   [ "$status" -eq 0 ]  # Must NOT block in Phase 1
   [[ "$output" == *"WARNING"* ]]
   [[ "$output" != *"BLOCKED"* ]]
+}
+
+@test "AC-TDD-002-11: pre-push runs through the scenario orchestrator (default path)" {
+  create_test_file_with_density "src/foo.test.ts" 29 100
+  git add src/foo.test.ts && git commit --no-verify -q -m "add test"
+  run_pre_push
+  [ "$status" -eq 0 ]
+  # The scenario runner writes its own report with a scenario marker; the
+  # legacy EXIT trap writes no such field.
+  local report
+  report=$(ls -t .xp-gate/reports/pre-push/*.json 2>/dev/null | head -1)
+  [ -n "$report" ]
+  grep -q '"scenario": "pre-push"' "$report"
 }
