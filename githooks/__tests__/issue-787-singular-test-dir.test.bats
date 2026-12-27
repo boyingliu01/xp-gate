@@ -15,11 +15,10 @@
 # "did you mean tests/" is not actionable advice.
 
 
-# Legacy-chain contract suite: hooks default to the orchestrator scenario path
-# (XP_GATE_SCENARIO_HOOK=1); these cases pin the pre-commit gate-body chain
-# semantics explicitly, so opt out of the scenario path here.
-export XP_GATE_SCENARIO_HOOK=0
-# Local legacy-chain fixture: suppress CI/agent enforcement context.
+# Default orchestrator scenario path (S6 migration); pin the checkout CLI.
+XP_GATE_CLI="${XP_GATE_CLI:-$BATS_TEST_DIRNAME/../../src/npm-package/bin/xp-gate.js}"
+export XP_GATE_CLI
+# Local fixture: suppress CI/agent enforcement context.
 unset CI XP_GATE_AGENT_SESSION
 SOURCE_GITHOOKS="${XP_GATE_GITHOOKS:-$(cd "$BATS_TEST_DIRNAME/.." && pwd)}"
 
@@ -49,6 +48,9 @@ MOCK
   # That is correct behaviour for a real repo, but this fixture exists only to
   # exercise Gate 5a's pairing logic, so it declares a minimal one.
   echo "ignore: []" > .archlint.yaml
+  # Scenario path: Boy Scout policy needs the lint baseline snapshot.
+  mkdir -p .xp-gate
+  echo '{}' > .xp-gate/lint-baseline.json
 }
 
 teardown() {
