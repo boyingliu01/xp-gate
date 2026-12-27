@@ -187,7 +187,15 @@ function parentExists(dest) {
 }
 
 function copyAdapterFile(src, dest, dryRun, noBackup, label) {
-  if (!fs.existsSync(src)) {
+  // lstat, not existsSync: existsSync follows the link, so a DANGLING symlink
+  // source reads as absent and prints "not found, skipping" while the canonical
+  // installer refuses exactly that entry (review AR-02).
+  let srcExists = true;
+  try { fs.lstatSync(src); } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+    srcExists = false;
+  }
+  if (!srcExists) {
     console.warn(`  ⚠ ${label} not found, skipping`);
     return false;
   }
