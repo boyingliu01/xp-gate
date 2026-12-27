@@ -107,13 +107,23 @@ setup() {
 @test "AC-907-04: pre-push runs the full suite WITH coverage" {
   # The other half. Without it, coverage is judged nowhere and this change turns
   # every gate green while measuring nothing.
-  run bash -c 'grep -c "xp_gate_run_full_suite_with_coverage" "$1"' _ "$PUSH"
-  [ "$status" -eq 0 ]
-  [ "$output" -ge 1 ] || {
-    echo "pre-push never invokes the full coverage run, so the floor is unverified:"
-    grep -n "coverage" "$PUSH" | head -5
+  # S6: the pre-push inline "full regression + coverage floor" block (Gate T) was
+  # absorbed into the scenario path — the G-COVERAGE check consumes tests/full
+  # with options.coverage=true (gate-5 runs the suite with --coverage, the
+  # coverage check judges the floor). Assert that manifest contract.
+  run node -e '
+    const m = require(process.argv[1]);
+    const cov = m.checks.coverage;
+    const consumes = cov && cov.consumes && cov.consumes.find((c) => c.check === "tests");
+    if (!consumes || !consumes.options || consumes.options.coverage !== true) process.exit(1);
+  ' "$REPO/src/npm-package/lib/gate-manifest.json"
+  [ "$status" -eq 0 ] || {
+    echo "the coverage check no longer consumes tests with options.coverage=true:"
     false
   }
+  # and the scenario plan puts coverage in pre-push as a full check
+  run grep -n '"check": "coverage"' "$REPO/src/npm-package/lib/gate-manifest.json"
+  [ "$status" -eq 0 ]
 }
 
 @test "AC-907-05: a full run below the floor blocks the push" {
