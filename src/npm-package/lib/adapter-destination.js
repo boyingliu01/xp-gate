@@ -102,6 +102,22 @@ def assert_dest(st, label):
 def same_identity(left, right):
     return left is not None and right is not None and (left.st_dev, left.st_ino) == (right.st_dev, right.st_ino)
 
+def remove_swapped(parent_fd, name, entry):
+    # A swapped entry landed on dest_name: remove it so attacker content is
+    # not left published. A directory needs rmdir (unlink raises EISDIR); a
+    # NON-empty directory cannot be removed -- report it loudly instead of
+    # swallowing the error (review TC-01/SEC-01).
+    if entry is None:
+        return
+    if stat.S_ISDIR(entry.st_mode):
+        try:
+            os.rmdir(name, dir_fd=parent_fd)
+        except OSError as err:
+            raise AdapterError(
+                'a non-empty directory was swapped onto ' + name + ' (' + str(err) + ')')
+    else:
+        os.unlink(name, dir_fd=parent_fd)
+
 def copy_fd(src_fd, dst_fd, mode):
     while True:
         chunk = os.read(src_fd, COPY_BUFFER)
@@ -157,14 +173,7 @@ def install_one(src_parent_fd, src_name, dest_parent_fd, dest_name, overwrite, v
                     # A swapped entry landed on dest_name between link and this
                     # check: unlink it so attacker content is not left published
                     # (review TC-02).
-                    if installed is not None:
-                        if stat.S_ISDIR(installed.st_mode):
-                            try:
-                                os.rmdir(dest_name, dir_fd=dest_parent_fd)
-                            except OSError:
-                                pass
-                        else:
-                            os.unlink(dest_name, dir_fd=dest_parent_fd)
+                    remove_swapped(dest_parent_fd, dest_name, installed)
                     raise AdapterError('installed adapter file identity mismatch: ' + dest_name)
                 return True
             if overwrite:
@@ -192,29 +201,7 @@ def install_one(src_parent_fd, src_name, dest_parent_fd, dest_name, overwrite, v
                     # it whenever it is not what we staged (a symlink, a
                     # hardlink, or any other inode) so the attacker's content
                     # does not stay published; then say what happened (SEC-01).
-                    if swapped is not None:
-                        # os.unlink raises EISDIR for a directory, which a
-                        # publish_name -> directory swap would leave behind at
-                        # dest_name (review TC-02). Remove it the right way so
-                        # the rollback cannot fail and leak the directory.
-                        # A NON-EMPTY directory cannot be rmdir'd: that leaves
-                        # the attacker's tree in place and is reported as a
-                        # distinct, loud AdapterError (TC-02).
-                        if stat.S_ISDIR(swapped.st_mode):
-                            try:
-                                os.rmdir(dest_name, dir_fd=dest_parent_fd)
-                            except OSError as err:
-                                raise AdapterError(
-                                    'a non-empty directory was swapped onto ' + dest_name
-                                    + ' and cannot be removed safely (' + str(err)
-                                    + '); inspect the directory before continuing')
-                        else:
-                            os.unlink(dest_name, dir_fd=dest_parent_fd)
-                    # The old destination inode was replaced by renameat before
-                    # we could look at it again; there is nothing safe to put
-                    # back. The prior entry is captured only so the error
-                    # message can say whether this was an overwrite of an
-                    # existing adapter.
+                    remove_swapped(dest_parent_fd, dest_name, swapped)
                     had_prior = 'an existing adapter' if prior is not None else 'nothing'
                     raise AdapterError(
                         'installed adapter file identity mismatch: ' + dest_name
@@ -239,6 +226,7 @@ def install_one(src_parent_fd, src_name, dest_parent_fd, dest_name, overwrite, v
                     raise
             installed = lstat_rel(dest_parent_fd, dest_name)
             if not same_identity(staged, installed):
+                remove_swapped(dest_parent_fd, dest_name, installed)
                 raise AdapterError('installed adapter file identity mismatch: ' + dest_name)
             return True
         finally:
