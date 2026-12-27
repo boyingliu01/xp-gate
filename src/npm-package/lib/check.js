@@ -550,7 +550,9 @@ function writeScenarioPrePushReport(result, pathArg) {
     scenario: 'pre-push',
     duration_ms: null,
     changed_files: [],
-    overall: { score: null, score_scope: null, gates_passed: null, gates_total: rows.length, verdict: result.exitCode === 0 ? 'PASS' : 'BLOCKED' },
+    // gates_passed: the count of PASS rows (the legacy writer scored through
+    // prepush-score.py; the scenario report fills the count it can derive).
+    overall: { score: null, score_scope: null, gates_passed: rows.filter((r) => r.status === 'PASS').length, gates_total: rows.length, verdict: result.exitCode === 0 ? 'PASS' : 'BLOCKED' },
     gates: rows,
     warnings: [],
     errors: failed > 0 ? [`${failed} gate(s) did not pass`] : [],
