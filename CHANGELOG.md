@@ -10,6 +10,8 @@
   - 场景路径补齐与 legacy 链对等的裁决面：bash gate body 的 status/detail 回传、独立上下文派生 `PROJECT_LANGS`/`STAGED_FILES`/`PROJECT_ROOT`、gate 6 层检查（`gate-6-layers.sh`）、gate 4 仅变更源码、pre-push 单门禁 ref line 与报告回读；pre-push inline ML/UI/S 跳过分支持 SKIP+reason。
   - meta-gate 缺陷语料改为场景路径断言（`tests/meta-gate/run.mjs` 固定 `XP_GATE_SCENARIO_HOOK=1` 与本仓库 CLI，解析场景裁决行）；gate 9/13 fixture 改 pre-push；gate 10 fixture 用 PATH shim 强制 semgrep 运行时错误。场景路径 23/23 caught。
   - hook 缺少 `hook-orchestrator.sh` 时 fail-closed（不再静默回落 legacy 链）；meta-gate PR 触发路径过滤扩到 `githooks/lib/**`、`githooks/adapters/**`、`adapter-common.sh`、`scripts/sync-package-content.js`。
+  - 场景路径质量报告带真实裁决：hook-orchestrator 解析 scenario 裁决行并回传
+    `GATE_*_STATUS/DETAIL/REASON`，pre-commit 后置的 `generate_quality_report` 不再写全 SKIP / 0 分。
   - 合并 origin/main（0.41.156）并同步 mirrors 与 DSH 插件构建。
 
 ## [0.41.156.0] - 2026-12-27
