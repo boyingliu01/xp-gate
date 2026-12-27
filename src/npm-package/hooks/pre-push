@@ -739,27 +739,21 @@ if [ -n "${XP_GATE_PREPUSH_GATE:-}" ] && [ "${XP_GATE_PREPUSH_FROM_SCENARIO:-}" 
 fi
 if [ -z "${XP_GATE_PREPUSH_GATE:-}" ]; then
   if ! declare -F xp_gate_scenario_enabled >/dev/null 2>&1; then
-    # Same fail-closed contract as pre-commit: a missing orchestrator library
-    # must not silently downgrade to the legacy chain (and skip the
-    # manifest-hash check). The explicit local legacy opt-out is the only way.
-    if ! _scenario_hook_optout; then
-      echo "❌ BLOCKED - hook-orchestrator.sh is missing (stale install); reinstall: xp-gate doctor --sync-hooks" >&2
-      exit 1
-    fi
-  elif xp_gate_scenario_enabled; then
-    if ! declare -F xp_gate_run_scenario_hook >/dev/null 2>&1; then
-      echo "❌ BLOCKED - hook-orchestrator.sh is missing (stale install); reinstall: xp-gate doctor --sync-hooks" >&2
-      exit 1
-    fi
-    # The scenario runner writes its own pre-push report from the results; the
-    # EXIT trap below is the legacy writer and would otherwise append an all-SKIP
-    # journal from the GATE_* variables this path never populates.
-    _PRE_PUSH_REPORT_DONE=1
-    if ! xp_gate_run_scenario_hook pre-push "$PROJECT_ROOT"; then
-      exit 1
-    fi
-    exit 0
+    echo "❌ BLOCKED - hook-orchestrator.sh is missing (stale install); reinstall: xp-gate doctor --sync-hooks" >&2
+    exit 1
   fi
+  if ! declare -F xp_gate_run_scenario_hook >/dev/null 2>&1; then
+    echo "❌ BLOCKED - hook-orchestrator.sh is missing (stale install); reinstall: xp-gate doctor --sync-hooks" >&2
+    exit 1
+  fi
+  # The scenario runner writes its own pre-push report from the results; the
+  # EXIT trap below is the legacy writer and would otherwise append an all-SKIP
+  # journal from the GATE_* variables this path never populates.
+  _PRE_PUSH_REPORT_DONE=1
+  if ! xp_gate_run_scenario_hook pre-push "$PROJECT_ROOT"; then
+    exit 1
+  fi
+  exit 0
 fi
 
 SPRINT_GATE_SCRIPT=""

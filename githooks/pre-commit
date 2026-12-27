@@ -1394,15 +1394,6 @@ echo ""
 # directory adapters are looked up in, not the one the gate bodies live in.
 XP_GATE_CHAIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# shellcheck source=/dev/null
-. "$XP_GATE_CHAIN_DIR/gate-driver.sh" || {
-  echo "❌ FATAL: could not load gate-driver.sh from $XP_GATE_CHAIN_DIR" >&2
-  echo "   Reinstall the hooks: xp-gate doctor --sync-hooks" >&2
-  exit 1
-}
-
-_xp_gate_load_entries "$XP_GATE_CHAIN_DIR/gate-entries" || exit 1
-
 # Shared scenario startup (CLI resolution + manifest-hash/version contract).
 _XP_HOOK_ORCH_LIB="$XP_GATE_CHAIN_DIR/lib/hook-orchestrator.sh"
 if [ -f "$_XP_HOOK_ORCH_LIB" ]; then
@@ -1422,25 +1413,18 @@ if ! declare -F _scenario_hook_optout >/dev/null 2>&1; then
   _scenario_hook_optout() { return 1; }
 fi
 if ! declare -F xp_gate_scenario_enabled >/dev/null 2>&1; then
-  # The orchestrator library is the default execution path's startup contract.
-  # Treating a missing library as "not enabled" would silently run the legacy
-  # chain (and skip the manifest-hash check) on a partial/stale install, even in
-  # CI/agent sessions. Fail closed unless the explicit local legacy opt-out is set.
-  if ! _scenario_hook_optout; then
-    echo "❌ BLOCKED - hook-orchestrator.sh is missing (stale install); reinstall: xp-gate doctor --sync-hooks" >&2
-    exit 1
-  fi
-  _xp_gate_run_chain
-elif xp_gate_scenario_enabled; then
-  if ! declare -F xp_gate_run_scenario_hook >/dev/null 2>&1; then
-    echo "❌ BLOCKED - hook-orchestrator.sh is missing (stale install); reinstall: xp-gate doctor --sync-hooks" >&2
-    exit 1
-  fi
-  if ! xp_gate_run_scenario_hook pre-commit "$PROJECT_ROOT"; then
-    exit 1
-  fi
-else
-  _xp_gate_run_chain
+  # The orchestrator library is the only execution path's startup contract.
+  # A missing library is a stale/partial install: fail closed, never a silent
+  # legacy downgrade (and never skip the manifest-hash check).
+  echo "❌ BLOCKED - hook-orchestrator.sh is missing (stale install); reinstall: xp-gate doctor --sync-hooks" >&2
+  exit 1
+fi
+if ! declare -F xp_gate_run_scenario_hook >/dev/null 2>&1; then
+  echo "❌ BLOCKED - hook-orchestrator.sh is missing (stale install); reinstall: xp-gate doctor --sync-hooks" >&2
+  exit 1
+fi
+if ! xp_gate_run_scenario_hook pre-commit "$PROJECT_ROOT"; then
+  exit 1
 fi
 
 # Post-commit bypass marker: write a sentinel file in .git/ directory

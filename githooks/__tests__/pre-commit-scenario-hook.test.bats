@@ -11,7 +11,7 @@ setup() {
   LIB="$BATS_TEST_DIRNAME/../lib/hook-orchestrator.sh"
 }
 
-@test "AC-CHECKHOOKSCENARIO-01: the hook has an opt-in scenario switch that fails closed when CLI is missing" {
+@test "AC-CHECKHOOKSCENARIO-01: the hook runs the scenario path and fails closed when CLI is missing" {
   run grep -n 'xp_gate_scenario_enabled' "$HOOK"
   [ "$status" -eq 0 ]
   run grep -n 'XP_GATE_SCENARIO_HOOK' "$LIB"
@@ -26,9 +26,10 @@ setup() {
   [ "$status" -eq 0 ]
   run bash -n "$HOOK"
   [ "$status" -eq 0 ]
-  # Default path still calls the legacy chain (no silent switch).
+  # S6: the legacy gate-driver chain is gone from the hook; the scenario path is
+  # unconditional (no fallback call to _xp_gate_run_chain).
   run grep -n '_xp_gate_run_chain' "$HOOK"
-  [ "$status" -eq 0 ]
+  [ "$status" -ne 0 ]
 }
 
 @test "AC-CHECKHOOKSCENARIO-02: scenario path passes the pinned manifest hash and fails closed without it" {
