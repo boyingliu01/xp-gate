@@ -586,9 +586,12 @@ function sprintTool(shell: Context["shell"], dialect: ShellDialect) {
 }
 
 /**
- * #994: after a successful sprint-init, record THIS session as the sprint's owner
- * so the guard only jails this session — an unrelated session sharing the directory
- * must not be blocked. Best-effort: no state file => guard keeps owner-absent behaviour.
+ * #994/#1195: after a successful sprint subcommand, record THIS session as the
+ * sprint's owner so the guard only jails this session — an unrelated session
+ * sharing the directory must not be blocked. Every subcommand that can write or
+ * touch state claims ownership: a `phase-transition` run from the main cwd
+ * recreates `.sprint-state/` there (no owner => locks the whole session), which
+ * is the case this fixes. Best-effort: no state file => no-op.
  */
 function claimSprintOwnerAfterInit(
   subcommand: string,
@@ -596,7 +599,8 @@ function claimSprintOwnerAfterInit(
   cwd: string,
   sessionId: string | symbol | number | undefined,
 ): void {
-  if (subcommand !== "sprint-init" || sessionId === undefined) return
+  void subcommand
+  if (sessionId === undefined) return
   const stateDir = dir ? resolve(cwd, dir) : cwd
   claimSprintOwner(stateDir, String(sessionId))
 }

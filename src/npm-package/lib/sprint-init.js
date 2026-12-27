@@ -363,6 +363,13 @@ function buildSprintState(opts) {
     metrics: {},
   };
 
+  // #1195: bash-driven sprints (npx xp-gate sprint-init) have no DSH session
+  // object to read the owner from. When the caller exports the session id, record
+  // it so the DSH sprint guard scopes to that session instead of locking every
+  // session that shares this directory.
+  const guardOwner = process.env.XP_GATE_GUARD_OWNER;
+  if (guardOwner) newState.guard_owner_session_id = guardOwner;
+
   applyPreviousRetro(newState, previousRetro);
   return { sprintId, newState };
 }
