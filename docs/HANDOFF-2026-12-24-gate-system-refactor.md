@@ -150,6 +150,10 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第五轮：`multilang-subdir-gate5a` 迁移（013dddfc）；抽出
+  `githooks/lib/adapter-capabilities.sh`（`adapter_declares_coverage_runs_tests` /
+  `adapter_delegates_tests_to_ci` 原只在 pre-commit 前奏），gate-entry-runner preload
+  并登记 deploy-manifest / check-hook-mirror（c67e06d6、0e326546）。
 - 2026-12-27 第四轮：`java-gate` 迁移（dceab305 + f9bc103d）；发现并修复 scenario 路径缺口：
   `gate-entry-runner.sh` 未定义 `resolve_adapter_path`/`_hook_resolve`/`_hook_tier_base`
   （只在 pre-commit 前奏里），导致 gate-1 Java/PowerShell 臂在 scenario 路径恒报
@@ -161,8 +165,8 @@
   （`gates.gate5_tests`），迁移需逐条改写断言。环境：lizard 必须钉 1.26.1
   （`pip install --user lizard==1.26.1`；1.26.2 会让 `ccn-report --check` 拒绝比较）。
 - 仍为 legacy（断言 legacy gate-body 文本或需要逐个适配）：gate9-architecture(20)、
-  java-gate(14)、multilang-subdir-gate1-discovery(3)、multilang-subdir-gate5a(5)、
-  issue-450(6)、issue-582(2)、issue-594(8)、issue-598(4)、issue-787(3)、issue-554c(3)，
+  issue-450(6)、issue-582(2)、issue-594(8)、issue-598(4)、issue-787(3)、issue-554c(3)（均已迁移），
+  剩余：gate9-architecture、issue-594、issue-598、multilang-subdir-gate1-discovery；
   外加 2 个测试 opt-out 本身的套件（hook-orchestrator-startup、pre-commit-scenario-hook）。
 
 ## 二、未完成（S2/S6 剩余）
