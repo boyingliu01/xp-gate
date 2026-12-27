@@ -479,7 +479,9 @@ async function runScenario(scenario, target, options = {}) {
       repoRoot: pathArg,
       changedFiles,
       runner: makeScenarioRunner(gateRunner, pathArg, runGateAsCheck),
-      onlyGate: selection ? selection.gates : null,
+      onlyGate: selection
+        ? [...selection.gates, ...selection.checks]
+        : null,
     });
   } finally {
     if (previousStagedAcm === undefined) delete process.env.XP_STAGED_ACM;
@@ -1333,7 +1335,7 @@ function listGates() {
 // BOTH halves: the branch added the low-level helpers, main added `celebrateCleanRun`.
 // Either export list alone breaks the other side's callers.
 module.exports = {
-  runScenario, resolveGateToken, resolveScenarioGate, parseCheckArgs, gitChangedNames, readChangedFiles,
+  runScenario, resolveGateToken, resolveScenarioGate, resolveOnlyGateSelection, parseCheckArgs, gitChangedNames, readChangedFiles,
   check, checkAllGates, runChangedBrief, fileExtension,
   printBriefSummary, normalizeGateExit, celebrateCleanRun,
   verdictLabel,

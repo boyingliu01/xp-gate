@@ -13,6 +13,8 @@ const { CHECK_MODES } = require('../check-catalog.js');
 const { buildCheckPlan } = require('../check-orchestrator.js');
 const { runCheckScenario } = require('../check-scenario.js');
 const { selectScenarioPlan, parseOnlyGateSelector } = require('../check-scenario.js');
+const { resolveOnlyGateSelection } = require('../check.js');
+const gateRunnerStub = { getAllGates: () => [], resolveAlias: (t) => (t === 'g3' ? 'g3' : null) };
 
 const CATALOG = { eslint: { modes: CHECK_MODES }, tsc: { modes: CHECK_MODES }, tests: { modes: CHECK_MODES }, coverage: { modes: CHECK_MODES, consumes: [{ check: 'tests', mode: 'same' }] } };
 
@@ -89,5 +91,30 @@ describe('REQ-CHECK-SCENARIO-ONLY-GATE selector fail-closed contract', () => {
     expect(out.selected).toBe(true);
     expect(Object.keys(out.results)).toEqual(['eslint/incremental']);
     expect(out.results['tsc/incremental']).toBeUndefined();
+  });
+});
+
+describe('REQ-CHECK-SCENARIO-ONLY-GATE check:<id> token', () => {
+  it('AC-CHECKONLYGATE-06: check:<id> names a tool-level check, not a gate', () => {
+    const sel = resolveOnlyGateSelection(gateRunnerStub, ['check:coverage']);
+    expect(sel.checks).toEqual(['coverage']);
+    expect(sel.gates).toEqual([]);
+    expect(sel.unknown).toEqual([]);
+  });
+
+  it('AC-CHECKONLYGATE-06: a check token narrows the plan to that check (with its consumed dependency)', async () => {
+    const calls = [];
+    const out = await runCheckScenario({
+      scenario: 'pre-push', catalog: CATALOG, config: CONFIG, repoRoot: process.cwd(),
+      changedFiles: [], onlyGate: ['coverage'],
+      runner: async (a) => { calls.push(a.check + '/' + a.mode); return clean(a.check, a.mode); },
+    });
+    expect(calls).toEqual(['tests/full', 'coverage/full']);
+    expect(out.selected).toBe(true);
+  });
+
+  it('AC-CHECKONLYGATE-06: an unknown check token is collected as unknown, never dropped', () => {
+    const sel = resolveOnlyGateSelection(gateRunnerStub, ['check:nope']);
+    expect(sel.unknown).toEqual(['check:nope']);
   });
 });
