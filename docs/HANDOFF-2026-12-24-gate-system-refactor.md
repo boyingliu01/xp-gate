@@ -150,6 +150,10 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第三十四轮：AR-03（断言被削弱）继续修——issue-554c 迁移时把 quality-status
+  报告断言换成了输出 grep；确认 scenario 前奏（generate_quality_report）仍写
+  `.xp-gate/quality-status/<branch>.json`（含 gates.gate5_tests），已恢复报告断言
+  （3274a890）。其余迁移提交未发现丢报告断言。
 - 2026-12-27 第三十三轮（续）：走查第 5 轮 67%（technical + security APPROVED，
   仅 architecture 剩 3 项：AR-01 双实现、AR-02 pre-push 893 行遗留、AR-03 迁移削弱断言）。
   修 AR-03 之一：gate9-architecture 的 nested-TS 断言加强（verdict 行必须是真实状态、
