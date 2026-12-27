@@ -157,14 +157,15 @@ def install_one(src_parent_fd, src_name, dest_parent_fd, dest_name, overwrite):
                     # does not stay published; then say what happened (SEC-01).
                     if swapped is not None:
                         os.unlink(dest_name, dir_fd=dest_parent_fd)
-                    if prior is not None:
-                        # Best effort restore of the file this install replaced.
-                        try:
-                            os.link('/proc/self/fd/' + str(tmp_fd), dest_name,
-                                    dst_dir_fd=dest_parent_fd, follow_symlinks=True)
-                        except OSError:
-                            pass
-                    raise AdapterError('installed adapter file identity mismatch: ' + dest_name)
+                    # The old destination inode was replaced by renameat before
+                    # we could look at it again; there is nothing safe to put
+                    # back. The prior entry is captured only so the error
+                    # message can say whether this was an overwrite of an
+                    # existing adapter.
+                    had_prior = 'an existing adapter' if prior is not None else 'nothing'
+                    raise AdapterError(
+                        'installed adapter file identity mismatch: ' + dest_name
+                        + ' (replaced ' + had_prior + '; refusing to continue)')
                 entry = lstat_rel(dest_parent_fd, publish_name)
                 if entry is not None and same_identity(entry, staged):
                     os.unlink(publish_name, dir_fd=dest_parent_fd)
