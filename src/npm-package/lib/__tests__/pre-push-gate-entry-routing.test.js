@@ -64,6 +64,11 @@ describe('REQ-CHECK-SCENARIO pre-push gate routing', () => {
       await checkModule.runScenario('pre-push', tmp, { onlyGate: 'MW' });
       expect(calls).toContain('MW');
       expect(hookSpawns).toBe(0);
+
+      calls.length = 0; hookSpawns = 0;
+      await checkModule.runScenario('pre-push', tmp, { onlyGate: 'M' });
+      expect(calls).toContain('M');
+      expect(hookSpawns).toBe(0);
     } finally {
       gateRunner.runBashGate = original;
       cp.spawnSync = originalSpawn;
