@@ -1,11 +1,11 @@
 #!/usr/bin/env bats
 
 
-# Legacy-chain contract suite: hooks default to the orchestrator scenario path
-# (XP_GATE_SCENARIO_HOOK=1); these cases pin the pre-commit gate-body chain
-# semantics explicitly, so opt out of the scenario path here.
-export XP_GATE_SCENARIO_HOOK=0
-# Local legacy-chain fixture: suppress CI/agent enforcement context.
+# Default orchestrator scenario path (S6 migration): pin the checkout CLI so
+# the hook routes through xp-gate check --scenario pre-commit.
+XP_GATE_CLI="${XP_GATE_CLI:-$BATS_TEST_DIRNAME/../../src/npm-package/bin/xp-gate.js}"
+export XP_GATE_CLI
+# Local fixture: suppress CI/agent enforcement context.
 unset CI XP_GATE_AGENT_SESSION
 setup() {
   TEST_DIR=$(mktemp -d)
@@ -24,6 +24,9 @@ setup() {
   . "$BATS_TEST_DIRNAME/helpers/install-hook-set.bash"
   install_hook_set "$BATS_TEST_DIRNAME/.." "$TEST_DIR/.git/hooks"
   HOOK_PATH="$TEST_DIR/.git/hooks/pre-commit"
+  # Scenario path needs the Boy Scout lint baseline (fail-closed policy).
+  mkdir -p "$TEST_DIR/.xp-gate"
+  echo '{}' > "$TEST_DIR/.xp-gate/lint-baseline.json"
 }
 
 teardown() {
@@ -48,29 +51,27 @@ assert_matcher_available() {
   run_hook_for "docs/policy notes.md"
 
   assert_matcher_available
-  # #798 reworded Gate 1's doc-only branch: it used to say "No code files
-  # changed, skipping lint" and report PASSED, which read as "linted and clean"
-  # for a commit where lint never ran. "Not applicable" and "passed" must not
-  # read the same, so the branch now says SKIPPED and names its scope.
-  [[ "$output" =~ "SKIPPED - Code quality: no changed code files in this run" ]]
-  [[ "$output" =~ "No IaC files changed, skipping Gate 7" ]]
-  [[ "$output" =~ "No code files changed, skipping SAST scan" ]]
+  # Scenario verdict rows replace the legacy gate-body prose: a docs-only commit
+  # leaves the code/SAST gates SKIPPED with a reason, never PASS.
+  [[ "$output" == *"gate 1 = SKIP (no_matching_files)"* ]]
+  [[ "$output" == *"gate 10 = SKIP (no supported language files changed)"* ]]
+  [[ "$output" == *"gate 7 = PASS"* ]]
+  [[ "$output" == *"gate 5 = SKIP (docs_only_change)"* ]]
 }
 
 @test "JavaScript staged files activate code and SAST but skip IaC" {
   run_hook_for "src/-entry file.js"
 
   assert_matcher_available
-  [[ ! "$output" =~ "No code files changed, skipping lint" ]]
-  [[ "$output" =~ "No IaC files changed, skipping Gate 7" ]]
-  [[ ! "$output" =~ "No code files changed, skipping SAST scan" ]]
+  [[ "$output" != *"gate 1 = SKIP (no_matching_files)"* ]]
+  [[ "$output" != *"gate 10 = SKIP (no supported language files changed)"* ]]
+  [[ "$output" == *"gate 7 = PASS"* ]]
 }
 
 @test "YAML staged files activate lint and IaC but skip SAST" {
   run_hook_for "infra/-deployment file.yaml"
 
   assert_matcher_available
-  [[ ! "$output" =~ "No code files changed, skipping lint" ]]
-  [[ ! "$output" =~ "No IaC files changed, skipping Gate 7" ]]
-  [[ "$output" =~ "No code files changed, skipping SAST scan" ]]
+  [[ "$output" == *"gate 10 = SKIP (no supported language files changed)"* ]]
+  [[ "$output" == *"gate 7 = PASS"* ]]
 }
