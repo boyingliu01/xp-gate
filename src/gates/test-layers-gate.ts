@@ -42,8 +42,8 @@ export interface GateReport {
   changed_files_basis: string;
   changed_files: string[];
   layers: { unit: GateLayerCount; integration: GateLayerCount; e2e: GateLayerCount };
-  pairing: { paired: number; needed: number; rate: number; unpaired: string[]; out_of_scope: string[] };
-  legacy: { reflection_only: GateReflectionFile[]; shared_helpers: GateReflectionFile[] };
+  pairing: { paired: number; needed: number; rate: number | null; unpaired: string[]; out_of_scope: string[] };
+  legacy: { reflection_only: GateReflectionFile[]; shared_helpers: Array<GateReflectionFile & { refs: number }> };
   scope: { declared_layers: string[]; coverage_include: string[]; mismatch: string[] };
   waivers: string[];
   e2e: { declared: boolean; not_applicable: boolean; command: string[] | null; executed: false };
@@ -59,16 +59,12 @@ function gateLayerOf(filePath: string): 'unit' | 'integration' | 'e2e' {
   return layer === 'unknown' ? 'unit' : layer;
 }
 
-/** Every file under `dir`, relative forward-slash paths. */
-function walkFiles(dir: string, base = dir): string[] {
-  const out: string[] = [];
-  for (const entry of internals().readDirectoryEntries(dir)) {
-    if (internals().isSkippedDirectory(entry)) continue;
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...walkFiles(full, base));
-    else out.push(path.relative(base, full).replace(/\\/g, '/'));
-  }
-  return out;
+/** Scan roots matching the console analyzer: src/ plus the conventional test roots.
+ *  Delegates to the console scanner so the two reports cannot drift (arch MC-02). */
+function gateScanRoots(dir: string): string[] {
+  const srcFiles = internals().scanDirectory(path.join(dir, 'src'))
+    .map((f: string) => `src/${f.replace(/\\/g, '/')}`);
+  return [...srcFiles, ...internals().collectAdditionalTestRoots(dir).map((f: string) => f.replace(/\\/g, '/'))];
 }
 
 function isTestLike(filePath: string): boolean {
@@ -119,15 +115,88 @@ const REFLECTION_MARKERS = /ReflectionMethod|ReflectionProperty|invokeMethod|set
  * Measurement only: verdict is always INFO and exit code always 0. Blocking
  * policy belongs to the consumer (quality-hub, DR-007), never this report.
  */
-/** Layer counts for one layer key. */
-function gateLayerCounts(files: string[], dir: string, layer: 'unit' | 'integration' | 'e2e'): GateLayerCount {
+/** Layer counts for one layer key.
+ *
+ * `percent` is the layer's line coverage read from the project's own coverage
+ * report (lcov/cobertura/coverage.json); null when there is no report.
+ * `min_percent` comes from .xp-gate/test-strategy.yml (default 80).
+ */
+function gateLayerCounts(files: string[], dir: string, layer: 'unit' | 'integration' | 'e2e', strategy: Record<string, unknown> | null): GateLayerCount {
   const layerFiles = files.filter(f => gateLayerOf(f) === layer);
+  // Count only readable regular files (symlinks / oversized files are not measured):
+  // test_files and test_cases must describe the same set (MC-05).
+  let counted = 0;
   let cases = 0;
   for (const f of layerFiles) {
     const content = readBounded(path.join(dir, f));
-    if (content !== null) cases += countCases(content);
+    if (content === null) continue;
+    counted += 1;
+    cases += countCases(content);
   }
-  return { test_files: layerFiles.length, test_cases: cases, min_percent: 0, percent: null, below_threshold: false };
+  const minPercent = layerMinPercent(strategy, layer);
+  const percent = coveragePercentForLayer(dir, strategy, layer);
+  return { test_files: counted, test_cases: cases, min_percent: minPercent, percent, below_threshold: percent !== null && percent < minPercent };
+}
+
+/**
+ * The layer's line-coverage percentage, read from the project's own report.
+ * lcov (`coverage/lcov.info`) or coverage.json (`coverage/coverage-final.json`)
+ * under the layer's declared paths; null when no usable report exists.
+ */
+/** Whether a declared path prefix covers one lcov file path (repo-relative). */
+function pathCovers(prefix: string, file: string): boolean {
+  return file === prefix || file.startsWith(`${prefix}/`);
+}
+
+/** Whether ANY declared path prefix covers `file` (no inline arrow: lizard counts
+ *  arrows passed to .some() as their own function with inflated CCN). */
+function pathListCovers(prefixes: string[], file: string): boolean {
+  for (const p of prefixes) {
+    if (pathCovers(p, file)) return true;
+  }
+  return false;
+}
+
+function normRel(p: string): string {
+  return p.replace(/\\/g, '/').replace(/\/+$/, '').replace(/^\.\//, '');
+}
+
+/** One lcov SF: block's line hits, counted against `normPaths`. */
+function lcovBlockStats(lines: string[], start: number): { covered: number; found: number; next: number } {
+  let covered = 0;
+  let found = 0;
+  let i = start;
+  for (; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (line.startsWith('SF:') && i > start) break;
+    if (!line.startsWith('DA:')) continue;
+    const [ln, hits] = line.slice(3).split(',');
+    if (!ln || hits === undefined) continue;
+    found += 1;
+    if (Number(hits) > 0) covered += 1;
+  }
+  return { covered, found, next: i };
+}
+
+function coveragePercentForLayer(dir: string, strategy: Record<string, unknown> | null, layer: 'unit' | 'integration' | 'e2e'): number | null {
+  const paths = declaredLayerPaths(strategy)[layer];
+  if (!paths || paths.length === 0) return null;
+  const raw = readBounded(path.join(dir, 'coverage', 'lcov.info'));
+  if (raw === null) return null;
+  const lines = raw.split('\n');
+  const normPaths = paths.map(normRel);
+  let found = 0;
+  let covered = 0;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!lines[i].startsWith('SF:')) continue;
+    const current = normRel(lines[i].slice(3));
+    if (!pathListCovers(normPaths, current)) continue;
+    const stats = lcovBlockStats(lines, i + 1);
+    covered += stats.covered;
+    found += stats.found;
+  }
+  if (found === 0) return null;
+  return Math.round((covered / found) * 10000) / 100;
 }
 
 /** Declared layer keys from the parsed strategy object. */
@@ -142,6 +211,15 @@ function coverageIncludeOf(strategy: Record<string, unknown> | null): string[] {
   return Array.isArray(coverage?.include)
     ? (coverage.include as unknown[]).filter((x): x is string => typeof x === 'string')
     : [];
+}
+
+/** Per-layer min_percent from the strategy (the layer `paths` may be declared). */
+function layerMinPercent(strategy: Record<string, unknown> | null, layer: string): number {
+  const layers = strategy?.layers;
+  if (!layers || typeof layers !== 'object') return 80;
+  const cfg = (layers as Record<string, unknown>)[layer];
+  const v = cfg && typeof cfg === 'object' ? (cfg as { min_percent?: unknown }).min_percent : undefined;
+  return typeof v === 'number' && Number.isFinite(v) ? v : 80;
 }
 
 /** Declared layer paths, keyed by layer name. */
@@ -177,16 +255,82 @@ function scopeMismatchOf(strategy: Record<string, unknown> | null): string[] {
   return out;
 }
 
-/** Reflection-only test files, each with its content sha256. */
+/** Reflection-only test files, each with its content sha256.
+ *
+ * `in_baseline` is computed against `.xp-gate/test-layers-baseline.json`'s
+ * `reflection_only` list ({path, sha256} entries): a file is baselined only
+ * when the same path AND the same content hash are recorded there.
+ */
 function reflectionOnlyFiles(files: string[], dir: string): GateReflectionFile[] {
+  const baseline = readLegacyBaseline(dir);
   const out: GateReflectionFile[] = [];
   for (const f of files) {
     const content = readBounded(path.join(dir, f));
     if (content !== null && REFLECTION_MARKERS.test(content)) {
-      out.push({ path: f, sha256: crypto.createHash('sha256').update(content).digest('hex'), in_baseline: false });
+      const sha256 = crypto.createHash('sha256').update(content).digest('hex');
+      out.push({ path: f, sha256, in_baseline: baseline.has(`${f}\u0000${sha256}`) });
     }
   }
   return out;
+}
+
+/**
+ * Shared helpers: test-directory files that carry reflection markers and are
+ * referenced by more than one test file (by basename stem, `refs` = count of
+ * tests that mention them). Per the requirement's `legacy.shared_helpers`:
+ * a shared helper is a legit but worth-reporting place for reflection-only use.
+ */
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Files that read as test files — the bucket whose references count. */
+function readContents(files: string[], dir: string): Map<string, string> {
+  const contents = new Map<string, string>();
+  for (const f of files) {
+    const c = readBounded(path.join(dir, f));
+    if (c !== null) contents.set(f, c);
+  }
+  return contents;
+}
+
+/** How many test files mention `stem` (escaped regex word boundary). */
+function refCount(stem: string, self: string, contents: Map<string, string>): number {
+  const re = new RegExp(`\\b${escapeRegExp(stem)}\\b`);
+  let refs = 0;
+  for (const [other, oc] of contents) {
+    if (other !== self && isTestLike(other) && re.test(oc)) refs += 1;
+  }
+  return refs;
+}
+
+function reflectionSharedHelpers(files: string[], dir: string): Array<GateReflectionFile & { refs: number }> {
+  const contents = readContents(files, dir);
+  const out: Array<GateReflectionFile & { refs: number }> = [];
+  for (const [f, c] of contents) {
+    if (!REFLECTION_MARKERS.test(c)) continue;
+    const stem = path.basename(f, path.extname(f));
+    if (stem.endsWith('.test') || stem.endsWith('.spec')) continue; // a test itself, not a helper
+    const refs = refCount(stem, f, contents);
+    if (refs >= 2) {
+      out.push({ path: f, sha256: crypto.createHash('sha256').update(c).digest('hex'), in_baseline: false, refs });
+    }
+  }
+  return out;
+}
+
+/** The (path + sha256) pairs recorded in `.xp-gate/test-layers-baseline.json`. */
+function readLegacyBaseline(dir: string): Set<string> {
+  const keys = new Set<string>();
+  const raw = readBounded(path.join(dir, '.xp-gate', 'test-layers-baseline.json'));
+  if (raw === null) return keys;
+  try {
+    const parsed = JSON.parse(raw) as { reflection_only?: Array<{ path?: unknown; sha256?: unknown }> };
+    for (const e of parsed?.reflection_only ?? []) {
+      if (typeof e?.path === 'string' && typeof e?.sha256 === 'string') keys.add(`${e.path}\u0000${e.sha256}`);
+    }
+  } catch { /* malformed baseline: nothing is baselined */ }
+  return keys;
 }
 
 /** Drop a previous run's report so a failed write never leaves stale evidence. */
@@ -240,15 +384,23 @@ function e2eDeclaration(strategy: Record<string, unknown> | null): GateReport['e
 }
 
 /** Pairing block for the gate report (P1: no blocking, unpaired listed). */
-function gatePairing(sourceFiles: string[], allFiles: string[]): GateReport['pairing'] {
+function gatePairing(sourceFiles: string[], allFiles: string[], dir: string): GateReport['pairing'] {
+  // An EMPTY file named like a test must not satisfy pairing (SC-01): only a
+  // test file with at least one case/assertion counts as a test for pairing.
+  const withContent = allFiles.filter((f) => {
+    if (!isTestLike(f)) return true;
+    const c = readBounded(path.join(dir, f));
+    return c !== null && c.trim().length > 0;
+  });
   // Gate paths are repo-root relative, so computePairing is told they are
   // already rooted (rooted: true) — it must not add a second 'src/' prefix.
-  const { unpairedSources, outOfScopeSources, pairedCount } = internals().computePairing(sourceFiles, allFiles, { rooted: true });
+  const { unpairedSources, outOfScopeSources, pairedCount } = internals().computePairing(sourceFiles, withContent, { rooted: true });
   const needed = sourceFiles.filter((f) => !internals().isExempt(path.basename(f)) && !internals().isPairingOutOfScope(f)).length;
   return {
     paired: pairedCount,
     needed,
-    rate: needed > 0 ? pairedCount / needed : 0,
+    // needed=0 means nothing to pair: null ('not measured'), not a fabricated 0 (#910).
+    rate: needed > 0 ? pairedCount / needed : null,
     unpaired: unpairedSources,
     out_of_scope: outOfScopeSources,
   };
@@ -259,7 +411,7 @@ export type { GateLayerCount, GateReflectionFile };
 /** The P1 measurement report for `xp-gate test-layers --gate`. */
 export function analyzeTestLayersGateReport(cwd?: string): GateReport {
   const dir = cwd || process.cwd();
-  const allFiles = walkFiles(dir);
+  const allFiles = gateScanRoots(dir);
   const testFiles = allFiles.filter(isTestLike);
   const sourceFiles = allFiles.filter(f => !internals().isExcluded(f) && !isTestLike(f) && internals().isScannableSource(f));
   const strategy = readTestStrategy(dir);
@@ -267,11 +419,11 @@ export function analyzeTestLayersGateReport(cwd?: string): GateReport {
   const reflectionOnly = reflectionOnlyFiles(testFiles, dir);
 
   const layers = {
-    unit: gateLayerCounts(testFiles, dir, 'unit'),
-    integration: gateLayerCounts(testFiles, dir, 'integration'),
-    e2e: gateLayerCounts(testFiles, dir, 'e2e'),
+    unit: gateLayerCounts(testFiles, dir, 'unit', strategy),
+    integration: gateLayerCounts(testFiles, dir, 'integration', strategy),
+    e2e: gateLayerCounts(testFiles, dir, 'e2e', strategy),
   };
-  const pairing = gatePairing(sourceFiles, allFiles);
+  const pairing = gatePairing(sourceFiles, allFiles, dir);
   const e2e = e2eDeclaration(strategy);
 
   return {
@@ -284,7 +436,7 @@ export function analyzeTestLayersGateReport(cwd?: string): GateReport {
     changed_files: [],
     layers,
     pairing,
-    legacy: { reflection_only: reflectionOnly, shared_helpers: [] },
+    legacy: { reflection_only: reflectionOnly, shared_helpers: reflectionSharedHelpers(allFiles, dir) },
     scope: { declared_layers: declaredLayers, coverage_include: coverageIncludeOf(strategy), mismatch: scopeMismatchOf(strategy) },
     waivers: [],
     e2e,
