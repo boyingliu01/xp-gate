@@ -154,7 +154,7 @@
   含 test-layers 修复 + gates-mirror-parity 新测试）。merge 后 `gates-mirror-parity`
   报 3 个漂移文件（test-layers*.ts），跑 `sync-package-content.js --fix` 修复
   （src/npm-package/gates/ 是 gitignore 的生成物）。merge 前全量 vitest
-  614 files / 5820 passed / 0 failed；merge 后重跑中。HEAD 28ec32e9，落后 main 0。
+  614 files / 5820 passed / 0 failed；merge 后全量 vitest：615 files / 5829 passed / 0 failed。HEAD b7b7fc59，落后 main 0。
 - 2026-12-27 第二十七轮：全量 vitest 9 失败（3 文件）都源于 round-23 块迁移后静态 grep
   pre-push 的测试：pre-push-resolution（读 pre-push + gate-M-entry；补 GATE_M_SKIP_KIND
   not_selected 配对）、test-filter-parity（CHANGED_SOURCE_FILES 在 gate-M-entry）、
