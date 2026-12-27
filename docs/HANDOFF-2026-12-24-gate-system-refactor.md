@@ -150,6 +150,12 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第二十六轮：删除 `runScenarioGate` 的死 pre-push hook spawn 兜底
+  （`XP_GATE_PREPUSH_GATE`+`XP_GATE_PREPUSH_FROM_SCENARIO` spawn + `latestPrePushReport`
+  / `prePushReportGateStatus` / `prePushReportGateDetail`），因为六个 push-only gate 都有
+  entry，走 `runBashGate`；无 entry body 的 push-only gate 现在经普通 runner 兜底报
+  "did not run"。更新 gate-runner 过时注释（cdf69adc）。scenario 测试 22 passed；
+  scenario-pre-push-default-path + pre-push-scenario-hook 通过。
 - 2026-12-27 第二十五轮：shell/TS 双实现清理评估（未动代码）。现状：gate 3/7/8/10 在
   gate-runner 有 TS handler（`src/gates/gate-{3,7,8,9}.ts`，scenario 路径走 `runTsGate`），
   同时 shell `githooks/gate-{3,7,8,10}.sh` + `gate-entries/gate-N-entry.sh` 仍在（供
