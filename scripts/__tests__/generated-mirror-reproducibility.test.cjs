@@ -166,7 +166,10 @@ it('REQ-E1-02: the generated mirror is not tracked by git', () => {
 
   // And it must be ignored positively, not merely untracked -- an untracked
   // directory shows up in `git status` as noise and invites `git add -A`.
-  const ignored = childProcess.spawnSync('git', ['check-ignore', '-q', 'src/npm-package/adapters'], {
+  // Trailing slash: a directory-only .gitignore entry makes check-ignore return 1
+  // for a not-yet-generated directory path without it (measured in a fresh
+  // worktree before the generator had run).
+  const ignored = childProcess.spawnSync('git', ['check-ignore', '-q', 'src/npm-package/adapters/'], {
     cwd: REPO_ROOT,
   });
   assert.strictEqual(ignored.status, 0, 'src/npm-package/adapters/ must be gitignored');
@@ -246,7 +249,7 @@ for (const pair of MIRROR_PAIRS) {
     assert.strictEqual(tracked, '',
       `${relativeMirror}/ must not be tracked; found: ` + tracked.split('\n').slice(0, 5).join(', '));
 
-    const ignored = childProcess.spawnSync('git', ['check-ignore', '-q', relativeMirror], {
+    const ignored = childProcess.spawnSync('git', ['check-ignore', '-q', `${relativeMirror}/`], {
       cwd: REPO_ROOT,
     });
     assert.strictEqual(ignored.status, 0,

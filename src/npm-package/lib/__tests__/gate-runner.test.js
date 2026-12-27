@@ -113,14 +113,21 @@ function initializeGitProject() {
  * delete and recreate (ENOENT). Retrying briefly absorbs that race instead of
  * turning a clean checkout into an intermittent red.
  */
-function copyPackageFixture(dest, attempts = 5) {
+const COPY_RACE_CODES = new Set(['ENOENT', 'EPERM', 'EACCES', 'ENOTEMPTY', 'EBUSY', 'EAGAIN']);
+
+function copyPackageFixture(dest, attempts = 8) {
   const src = path.resolve(__dirname, '../..');
   for (let i = 0; i < attempts; i += 1) {
     try {
       fs.cpSync(src, dest, { recursive: true });
       return;
     } catch (err) {
-      if (err && err.code === 'ENOENT' && i < attempts - 1) {
+      // A parallel worker regenerating a mirror tree can make a path vanish
+      // mid-copy (ENOENT) or briefly refuse access. Retry with a small backoff;
+      // anything else is a real failure.
+      if (err && COPY_RACE_CODES.has(err.code) && i < attempts - 1) {
+        const until = Date.now() + 25 * (i + 1);
+        while (Date.now() < until) { /* short spin: the file appears in ms */ }
         continue;
       }
       throw err;
