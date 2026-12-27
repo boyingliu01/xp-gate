@@ -298,6 +298,17 @@ jobs:
             npm --prefix plugins/dsh run build
           fi
 
+          # src/npm-package/{adapters,hooks/lib,skills,gates,...} are generated
+          # mirrors (gitignored, produced by generate-mirrors.cjs at prepack).
+          # A fresh checkout has none of them, and Gate 5's vitest suite reads
+          # them (update-skill, doctor-delphi, gate-runner, mirror-parity):
+          # without this step those tests only passed because another test file
+          # happened to run the generator as a side effect.
+          if [[ -f "src/npm-package/scripts/generate-mirrors.cjs" ]]; then
+            echo "Generating npm-package mirror trees (gitignored artifacts)..."
+            node src/npm-package/scripts/generate-mirrors.cjs --quiet
+          fi
+
       # Gate 1: Code Quality (Static Analysis + Linting)
       - name: 'Gate 1: Code Quality (Static Analysis + Linting)'
         run: |

@@ -4,8 +4,14 @@
 const fs = require('fs');
 const path = require('path');
 
-const PKG_ROOT = path.resolve(__dirname, '..');
-const REPO_ROOT = path.resolve(PKG_ROOT, '..', '..');
+const DEFAULT_PKG_ROOT = path.resolve(__dirname, '..');
+const DEFAULT_REPO_ROOT = path.resolve(DEFAULT_PKG_ROOT, '..', '..');
+const REPO_ROOT = process.env.XP_GATE_REPO_ROOT
+  ? path.resolve(process.env.XP_GATE_REPO_ROOT)
+  : DEFAULT_REPO_ROOT;
+const PKG_ROOT = process.env.XP_GATE_REPO_ROOT
+  ? path.join(REPO_ROOT, 'src', 'npm-package')
+  : DEFAULT_PKG_ROOT;
 
 const CORE_SKILLS = [
   'admin-template-guidelines',
