@@ -125,6 +125,7 @@ const MODULE_FILES = Object.freeze([
   'gate-entries/gate-13-entry.sh',
   'gate-entries/gate-S-entry.sh',
   'gate-entries/gate-MP-entry.sh',
+  'gate-entries/gate-UI-entry.sh',
   'gate-entries/subdir-restore.sh',
   'lib/Measure-PowerShellComplexity.ps1',
   'lib/assertion-quality.sh',
