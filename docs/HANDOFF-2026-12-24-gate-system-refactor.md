@@ -150,6 +150,14 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第二十一轮：**pre-push 内联门禁最后一个（第六个）迁移完成**（ca832e2c）——
+  gate M（mutation，TS/Python/Go/Java/Kotlin 五子块）→
+  `githooks/gate-entries/gate-M-entry.sh`（PUSHED_FILES→CHANGED_FILES，
+  TS_FILES 由 CHANGED_FILES 派生）。至此 M/ML/UI/MW/S/MP 六个 prePushOnly gate
+  都有 entry；`runScenarioGate` 的 spawn 分支（XP_GATE_PREPUSH_GATE）对这些 gate
+  不再触发。**下一步**：删除 githooks/pre-push 里的全部内联门禁块（MP/S/GATE 10
+  build integrity/M/MD+ML/UI/MW）+ `_pp_gate_selected` 机制 + 遗留 pre-push 报告
+  写入 + 收尾 banner，并把 pre-push 缩成薄启动器（scenario 分支）。
 - 2026-12-27 第二十轮：**pre-push 内联门禁第五个迁移完成**（461927c1）——gate MW
   （code-walkthrough evidence validation）→ `githooks/gate-entries/gate-MW-entry.sh`
   （`gate_MW_run`，HOOK_DIR 由入口位置推导，CURRENT_BRANCH 本地计算，exit→return，
