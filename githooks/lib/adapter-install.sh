@@ -42,14 +42,18 @@ xp_adapter_install_batch() {
   node "$helper" "$1" "$2" "$3"
 }
 
-# Try the adapter batch, but never let a missing platform capability abort the
-# caller's hook install: hooks are portable bash and need no dir_fd support.
-# Prints an explicit warning and returns non-zero so a caller can decide.
-# (code-walkthrough AR-03: preflight used to gate the whole install.)
+# Run the adapter batch; a MISSING PLATFORM CAPABILITY (dir_fd / python3) is a
+# skip, but a real refusal from the installer (symlink, hardlink, identity
+# mismatch) must propagate and abort the install.
+# Exit status: 0 installed, 42 = platform unavailable (caller may continue),
+# anything else = hard failure the caller must propagate.
+# (code-walkthrough AR-03/SC-01: preflight used to gate the whole install, and
+# a blanket `|| true` would swallow security refusals.)
 xp_adapter_install_batch_or_warn() {
-  if xp_adapter_install_batch "$1" "$2" "$3"; then
-    return 0
+  local helper
+  if ! helper=$(_xp_adapter_canonical) || ! command -v node >/dev/null 2>&1 || ! xp_adapter_preflight; then
+    echo "Warning: adapter installation skipped (safe dir_fd installer unavailable)." >&2
+    return 42
   fi
-  echo "Warning: adapter installation skipped (safe dir_fd installer unavailable)." >&2
-  return 1
+  node "$helper" "$1" "$2" "$3"
 }

@@ -119,11 +119,13 @@ fi
 
 if [ -d "$TARGET_GITHOOKS" ]; then
   if [ "$1" != "--force" ]; then
-    if xp_adapter_install_batch "$HOOKS_DIR" "$TARGET_GITHOOKS" no-clobber; then
+    xp_adapter_install_batch_or_warn "$HOOKS_DIR" "$TARGET_GITHOOKS" no-clobber
+    _adapter_rc=$?
+    if [ "$_adapter_rc" -eq 0 ]; then
       echo "  + adapter-common.sh -> $TARGET_GITHOOKS/"
       echo "  + adapters/*.{sh,php} (merged into $TARGET_GITHOOKS/adapters/)"
-    else
-      echo "  ! adapters skipped (safe dir_fd installer unavailable); hooks are installed."
+    elif [ "$_adapter_rc" -ne 42 ]; then
+      exit "$_adapter_rc"
     fi
     echo ""
     echo "Git hooks and adapter infrastructure installed to current project."
@@ -135,11 +137,13 @@ echo "  Hooks:    $TARGET_HOOKS/{pre-commit,pre-push,post-merge}"
   fi
 fi
 
-if xp_adapter_install_batch "$HOOKS_DIR" "$TARGET_GITHOOKS" overwrite; then
+xp_adapter_install_batch_or_warn "$HOOKS_DIR" "$TARGET_GITHOOKS" overwrite
+_adapter_rc=$?
+if [ "$_adapter_rc" -eq 0 ]; then
   echo "  + adapter-common.sh -> $TARGET_GITHOOKS/"
   echo "  + adapters/*.{sh,php} -> $TARGET_GITHOOKS/adapters/"
-else
-  echo "  ! adapters skipped (safe dir_fd installer unavailable); hooks are installed."
+elif [ "$_adapter_rc" -ne 42 ]; then
+  exit "$_adapter_rc"
 fi
 echo ""
 echo "Git hooks and adapter infrastructure installed to current project."

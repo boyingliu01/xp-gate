@@ -25,8 +25,6 @@ fi
 # shellcheck source=/dev/null
 . "$HOOKS_DIR/lib/adapter-install.sh"
 
-xp_adapter_preflight || exit 1
-
 if ! git rev-parse --git-dir &>/dev/null; then
   echo "Error: Not a git repository. Must be run from within a project."
   exit 1
@@ -121,9 +119,14 @@ fi
 
 if [ -d "$TARGET_GITHOOKS" ]; then
   if [ "$1" != "--force" ]; then
-    xp_adapter_install_batch "$HOOKS_DIR" "$TARGET_GITHOOKS" no-clobber || exit 1
-    echo "  + adapter-common.sh -> $TARGET_GITHOOKS/"
-    echo "  + adapters/*.{sh,php} (merged into $TARGET_GITHOOKS/adapters/)"
+    xp_adapter_install_batch_or_warn "$HOOKS_DIR" "$TARGET_GITHOOKS" no-clobber
+    _adapter_rc=$?
+    if [ "$_adapter_rc" -eq 0 ]; then
+      echo "  + adapter-common.sh -> $TARGET_GITHOOKS/"
+      echo "  + adapters/*.{sh,php} (merged into $TARGET_GITHOOKS/adapters/)"
+    elif [ "$_adapter_rc" -ne 42 ]; then
+      exit "$_adapter_rc"
+    fi
     echo ""
     echo "Git hooks and adapter infrastructure installed to current project."
 echo "  Hooks:    $TARGET_HOOKS/{pre-commit,pre-push,post-merge}"
@@ -134,10 +137,14 @@ echo "  Hooks:    $TARGET_HOOKS/{pre-commit,pre-push,post-merge}"
   fi
 fi
 
-xp_adapter_install_batch "$HOOKS_DIR" "$TARGET_GITHOOKS" overwrite || exit 1
-
-echo "  + adapter-common.sh -> $TARGET_GITHOOKS/"
-echo "  + adapters/*.{sh,php} -> $TARGET_GITHOOKS/adapters/"
+xp_adapter_install_batch_or_warn "$HOOKS_DIR" "$TARGET_GITHOOKS" overwrite
+_adapter_rc=$?
+if [ "$_adapter_rc" -eq 0 ]; then
+  echo "  + adapter-common.sh -> $TARGET_GITHOOKS/"
+  echo "  + adapters/*.{sh,php} -> $TARGET_GITHOOKS/adapters/"
+elif [ "$_adapter_rc" -ne 42 ]; then
+  exit "$_adapter_rc"
+fi
 echo ""
 echo "Git hooks and adapter infrastructure installed to current project."
 echo "  Hooks:    $TARGET_HOOKS/{pre-commit,pre-push}"
