@@ -10831,6 +10831,12 @@ specification:
             子集运行时被 deselect 的 gate 不出现在结果里，且返回 selected=true，
             并在 CLI 输出中显式说明"deseleded gates not run, not a pass"。
           test_type: unit
+        - id: AC-CHECKONLYGATE-06
+          criteria: >
+            check:<id> token（如 check:coverage）选择一个工具级 check 而非 gate：
+            解析进 checks 列表并传入场景计划过滤；未知 check token 收集为 unknown
+            而不静默丢弃。
+          test_type: unit
 
     - id: REQ-CHECK-ALL-RUNNER
       description: >
