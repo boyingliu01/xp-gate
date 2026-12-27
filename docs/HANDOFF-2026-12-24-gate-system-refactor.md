@@ -150,6 +150,11 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第三十一轮：第三/四轮走查（安全席已 APPROVED，architecture/technical 仍
+  REQUEST_CHANGES，33%）。按走查修：AR-01 docs 中 `XP_GATE_SCENARIO_HOOK=0` 描述改为
+  「已失效，所有会话忽略」（README/CHANGELOG/design，9d79342c）；AR-02 meta-gate
+  filter 补 `src/npm-package/hooks/**`、`gate-registry.sh` 等镜像路径（9d79342c）；
+  scenario pre-push 报告填 `overall.gates_passed`（PASS 行数，85512c54）。
 - 2026-12-27 第三十轮：修走查 AR-03 —— `meta-gate.yml` PR 路径过滤补 6 个 hook-engine
   文件（post-merge/post-commit/install.sh/hook-module-resolution.sh/deploy-manifest.sh/
   verify.sh），并新增 `scripts/__tests__/meta-gate-path-filter.test.cjs`：从仓库枚举
