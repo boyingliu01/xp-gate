@@ -150,6 +150,12 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第十六轮：**pre-push 内联门禁第二个迁移完成**（de19c8d3）——gate MP
+  （gate-script mirror parity）→ `githooks/gate-entries/gate-MP-entry.sh`
+  （`gate_MP_run`，含 `_mp_now_ms`/`_mp_staged_drift` + 主体，exit→return）；
+  routing 测试覆盖 MP。剩余 pre-push 内联门禁：M（mutation，含 python/go/java/kotlin
+  子块，最大）、ML（mock layering）、UI（ui sprint）、MW（walkthrough）、T（full
+  regression + coverage floor）。
 - 2026-12-27 第十五轮：**pre-push 内联门禁第一个迁移完成**（ae0b30a0）——gate S
   （Sprint Flow）变成 `githooks/gate-entries/gate-S-entry.sh`（`gate_S_run`）；
   `runScenarioGate` 对 prePushOnly 且存在 bash entry body 的 gate 走 `runBashGate`
