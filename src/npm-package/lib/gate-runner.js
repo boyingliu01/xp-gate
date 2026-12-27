@@ -1692,7 +1692,10 @@ function buildBashGateEnv(runner, allMode, allModeFiles) {
   // #984: gate-13 resolves its adapter via $GATE_DIR, so point it at the hooks root
   // that holds this runner (otherwise it PASSES on commit but SKIPs under --all).
   const hooksRoot = path.dirname(path.dirname(runner));
-  return { ...process.env, GATE_DIR: hooksRoot, ...scopeEnv, ...(contextReady ? { XP_GATE_CONTEXT_READY: '1' } : {}) };
+  // AUDIT_SCRIPT_DIR is what the gate bodies use to find sibling libs (gate-1's
+  // typecheck.sh, gate-3's Measure-PowerShellComplexity.ps1); the hook preamble
+  // sets it, the scenario path must too or those arms silently skip.
+  return { ...process.env, GATE_DIR: hooksRoot, AUDIT_SCRIPT_DIR: hooksRoot, ...scopeEnv, ...(contextReady ? { XP_GATE_CONTEXT_READY: '1' } : {}) };
 }
 
 function runBashGate(gateId, targetPath, opts = {}) {
