@@ -173,8 +173,8 @@ URL=test-url
 export CURRENT_BRANCH REMOTE URL
 # Three gates passed, one failed, the rest skipped: a majority, so the score is
 # real and the counts must reflect the list rather than the verdict.
-GATE_MP_STATUS=PASS GATE_10_STATUS=PASS GATE_M_STATUS=PASS GATE_M_PY_STATUS=FAIL
-export GATE_MP_STATUS GATE_10_STATUS GATE_M_STATUS GATE_M_PY_STATUS
+GATE_MP_STATUS=PASS GATE_M_STATUS=PASS GATE_M_PY_STATUS=FAIL
+export GATE_MP_STATUS GATE_M_STATUS GATE_M_PY_STATUS
 # shellcheck disable=SC1090
 source "$HOOK_DIR/.report_fn_$$.sh"
 write_pre_push_report 0
@@ -209,8 +209,8 @@ print(json.load(open(sys.argv[1], encoding='utf-8'))['overall']['gates_total'])
     echo "journal lists $listed gates but claims gates_total=$total"
     return 1
   }
-  [ "$passed" = "3" ] || {
-    echo "expected gates_passed=3, journal says $passed"
+  [ "$passed" = "2" ] || {
+    echo "expected gates_passed=2, journal says $passed"
     return 1
   }
 }
