@@ -150,6 +150,12 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第十轮：继续排查 scenario pre-push coverage：plan 里 `check:coverage` 选了
+  `tests/full` + `coverage/full`（有依赖），但在 CLI 运行里只看到一次 Gate 5（tests 节点），
+  coverage 节点的 selector=coverage 输出没出现，`issue-594` 的迁移因此还不能做。
+  （单独 `runScenario('pre-push', '.', {onlyGate:'coverage'})` 是 unknown gate，因
+  resolveOnlyGateSelection 只把 check:<id> 当 check token，裸 'coverage' 无效；CLI 用
+  `XP_GATE_ONLY_GATE=check:coverage` 才会走 checks 路径。）
 - 2026-12-27 第九轮：scenario pre-push coverage 修复（ef874892）——gate-5 的
   `COVERAGE_ONLY_ARM` 是 elif 会跳过整个 else（覆盖率测量所在），`check:coverage`
   什么都没测就 exit 0；改为在链前设标志进入 else 只跳过 test arm。另把覆盖率百分比
