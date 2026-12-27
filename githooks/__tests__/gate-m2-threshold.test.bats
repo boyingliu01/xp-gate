@@ -325,7 +325,7 @@ EOF
   [[ "$output" != *"BLOCKED"* ]]
 }
 
-@test "AC-TDD-002-11: pre-push runs through the scenario orchestrator (default path)" {
+@test "AC-CHECKSCENARIO-REPORT-01: pre-push runs through the scenario orchestrator (default path)" {
   create_test_file_with_density "src/foo.test.ts" 29 100
   git add src/foo.test.ts && git commit --no-verify -q -m "add test"
   run_pre_push
