@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # ============================================================================
+# GATE UI: UI SPRINT DETECTION & RESULT VALIDATION (pre-push gate body)
+#
 # gate-UI entry — the pre-push UI sprint detection & result validation gate.
 #
 # Extracted from githooks/pre-push (the inline block "if _pp_gate_selected UI").

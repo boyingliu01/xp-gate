@@ -40,7 +40,9 @@
 
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  PREPUSH="$REPO/githooks/pre-push"
+  # S6: the gate MP body lives in gate-entries/gate-MP-entry.sh (the pre-push
+  # hook is a thin launcher).
+  PREPUSH="$REPO/githooks/gate-entries/gate-MP-entry.sh"
   MIRROR="$REPO/scripts/check-hook-mirror.sh"
 }
 
@@ -138,7 +140,7 @@ setup() {
 
     MP_ROOT="$fix"
     export MP_ROOT
-    . <(sed -n "/^_mp_staged_drift() {/,/^}/p" "$REPO/githooks/pre-push")
+    . <(sed -n "/^_mp_staged_drift() {/,/^}/p" "$REPO/githooks/gate-entries/gate-MP-entry.sh")
     if _mp_staged_drift >/dev/null; then
       echo "the predicate reported no drift on a half-staged canonical/mirror pair"
       exit 1
@@ -174,7 +176,7 @@ setup() {
 
     MP_ROOT="$fix"
     export MP_ROOT
-    . <(sed -n "/^_mp_staged_drift() {/,/^}/p" "$REPO/githooks/pre-push")
+    . <(sed -n "/^_mp_staged_drift() {/,/^}/p" "$REPO/githooks/gate-entries/gate-MP-entry.sh")
     _mp_staged_drift >/dev/null || {
       echo "the predicate fired on a correctly staged pair"
       exit 1

@@ -72,13 +72,21 @@ function cliGateIds() {
  * rather than a gate.
  */
 function prepushDrivenIds() {
-  let text;
+  // S6: the pre-push hook is a thin launcher; the push-only gates live as
+  // gate entries (githooks/gate-entries/gate-<KEY>-entry.sh, `gate_<KEY>_run`).
+  // The driven set is the entries' ids — the same set the report rows used to
+  // name.
+  const entriesDir = path.join(REPO_ROOT, 'githooks', 'gate-entries');
+  let names;
   try {
-    text = fs.readFileSync(PRE_PUSH, 'utf8');
+    names = fs.readdirSync(entriesDir);
   } catch (err) {
-    throw new Error(`cannot read ${PRE_PUSH}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    throw new Error(`cannot read ${entriesDir}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
-  const ids = [...text.matchAll(/\{'id': '([A-Z]+)', 'name':/g)].map((m) => m[1]);
+  const ids = names
+    .map((n) => /^gate-([A-Z]+)-entry\.sh$/.exec(n))
+    .filter(Boolean)
+    .map((m) => m[1]);
   return [...new Set(ids)];
 }
 
@@ -153,7 +161,8 @@ it('AC-S0-08: DELPHI is not a gate (reverse judgement on the predicate)', () => 
   // MW's status variable is named GATE_DELPHI_STATUS, which a `GATE_<X>_STATUS` parser
   // reads as a gate called DELPHI. Assert the variable still exists (so this test is
   // describing reality) and that the predicate does not report it.
-  const text = fs.readFileSync(PRE_PUSH, 'utf8');
+  const mwEntry = path.join(REPO_ROOT, 'githooks', 'gate-entries', 'gate-MW-entry.sh');
+  const text = fs.readFileSync(PRE_PUSH, 'utf8') + fs.readFileSync(mwEntry, 'utf8');
   if (!text.includes('GATE_DELPHI_STATUS')) {
     throw new Error('GATE_DELPHI_STATUS is gone from pre-push; this exclusion no longer describes reality');
   }

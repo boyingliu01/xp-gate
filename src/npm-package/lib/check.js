@@ -332,6 +332,35 @@ function setupScenarioStagedEnv(scenario, changedFiles, diffNames) {
 }
 
 /** Build the scenario runner closure (env isolate + gate dispatch). */
+/**
+ * True when every pushed ref is a tag pointing at a commit already published on
+ * the base branch (legacy #491 rule: "a tag carries no code beyond the commit
+ * it points at"). Reads XP_GATE_PUSH_REFS ("<ref> <sha>" lines, exported by the
+ * pre-push hook). A commit only on a side branch is NOT published.
+ */
+function pushedRefsArePublishedTags(pathArg) {
+  const raw = process.env.XP_GATE_PUSH_REFS;
+  if (!raw || !raw.trim()) return false;
+  const { spawnSync } = require('node:child_process');
+  const run = (args) => spawnSync('git', args, { cwd: pathArg, encoding: 'utf8' });
+  let base = null;
+  for (const cand of ['origin/main', 'origin/master']) {
+    if (run(['rev-parse', '--verify', cand]).status === 0) { base = cand; break; }
+  }
+  if (!base) return false;
+  for (const line of raw.split('\n')) {
+    const [ref, sha] = line.trim().split(/\s+/);
+    if (!ref) continue;
+    if (!ref.startsWith('refs/tags/')) return false;
+    if (!sha) return false;
+    const commit = run(['rev-parse', '--verify', `${sha}^{commit}`]);
+    if (commit.status !== 0) return false;
+    const anc = run(['merge-base', '--is-ancestor', commit.stdout.trim(), base]);
+    if (anc.status !== 0) return false;
+  }
+  return true;
+}
+
 function makeScenarioRunner(gateRunner, pathArg, runGateAsCheck) {
   return async ({ check: checkId, mode, sharedResultEnv, options }) => {
     const gate = resolveScenarioGate(gateRunner, checkId);
@@ -339,6 +368,12 @@ function makeScenarioRunner(gateRunner, pathArg, runGateAsCheck) {
     const ctx = selectScenarioGateEnv(checkId, mode, options, sharedResultEnv);
     const findingsFile = ctx.findingsFile;
     try {
+      if (checkId === 'code-walkthrough' && pushedRefsArePublishedTags(pathArg)) {
+        return {
+          check: checkId, mode, status: 'not_applicable', errors: 0, warnings: 0, findings: [],
+          duration_ms: 0, detail: 'tag_on_published_commit (no new code content)',
+        };
+      }
       const result = await runGateAsCheck({
         check: checkId, mode, target: pathArg, findingsFile,
         run: (t, opts) => runScenarioGate(gate, gateRunner, pathArg, t, opts),

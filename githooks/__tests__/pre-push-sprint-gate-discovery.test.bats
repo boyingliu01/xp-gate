@@ -11,7 +11,8 @@
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  PRE_PUSH="$REPO_ROOT/githooks/pre-push"
+  # S6: the sprint-gate discovery loop moved into gate-entries/gate-S-entry.sh.
+  PRE_PUSH="$REPO_ROOT/githooks/gate-entries/gate-S-entry.sh"
   WORK="$(mktemp -d)"
   FAKE_HOME="$WORK/home"
   mkdir -p "$FAKE_HOME/.config/xp-gate/adapters"
@@ -25,7 +26,9 @@ teardown() {
 # the whole pre-push (mutation, mock policy, walkthrough …). The loop is pure
 # path resolution, which is exactly what regressed.
 load_resolution_loop() {
-  awk '/^for _sprint_gate_dir in/,/^done$/' "$PRE_PUSH" > "$WORK/loop.sh"
+  # The loop is indented inside gate_S_run() in gate-S-entry.sh (it was top-level
+  # in the old pre-push hook).
+  awk '/^[[:space:]]*for _sprint_gate_dir in/,/^[[:space:]]*done$/' "$PRE_PUSH" > "$WORK/loop.sh"
   [ -s "$WORK/loop.sh" ] || { echo "sprint-gate discovery loop not found" >&2; return 1; }
 }
 

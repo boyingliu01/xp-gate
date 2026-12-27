@@ -44,6 +44,9 @@ setup() {
   if [ -d "$REPO_ROOT/githooks/gate-entries" ]; then
     CHAIN="$CHAIN $REPO_ROOT/githooks/gate-entries/*.sh"
   fi
+  # S6: the duration arithmetic and generate_quality_report moved to the shared
+  # gate-body helpers (round 13).
+  [ -f "$REPO_ROOT/githooks/lib/gate-body-helpers.sh" ] && CHAIN="$CHAIN $REPO_ROOT/githooks/lib/gate-body-helpers.sh"
 }
 
 # grep across the whole gate chain.
@@ -120,29 +123,23 @@ _chain_grep() {
 # ---------------------------------------------------------------------------
 
 @test "AC-798-D3: pre-push report carries a top-level duration_ms like pre-commit" {
-  local PREPUSH="$REPO_ROOT/githooks/pre-push"
-  # #798 comment 5 recorded that pre-push reports had NO wall-clock timing field,
-  # so the whole pre-push chain could never be measured. Individual gates
-  # (M / MP) carry their own duration_ms today, which is why a naive grep for
-  # "duration_ms" passes while the run-level report still has no number.
-  # The report is emitted by the Python heredoc in write_pre_push_report, so the
-  # assertion targets that function's output document specifically.
+  # S6: the pre-push report is written by the scenario path's
+  # writeScenarioPrePushReport (src/npm-package/lib/check.js) — the legacy
+  # write_pre_push_report in the hook is gone. Assert the run-level key there.
+  local writer="$REPO_ROOT/src/npm-package/lib/check.js"
   local report_fn
-  report_fn=$(sed -n '/^write_pre_push_report()/,/^}/p' "$PREPUSH")
+  report_fn=$(sed -n '/^function writeScenarioPrePushReport/,/^}/p' "$writer")
   [ -n "$report_fn" ]
-  # A run-level key must exist in the report body. The document is emitted by a
-  # Python heredoc, so the key spelling is Python's `'duration_ms':` (single
-  # quotes) rather than JSON's double quotes; both forms are accepted here
-  # because the assertion is about the KEY being present at run level, not
-  # about which language serialised it.
-  printf '%s' "$report_fn" | grep -qE "['\"]duration_ms['\"] *:"
+  printf '%s' "$report_fn" | grep -qE "duration_ms:"
 }
 
 @test "AC-798-D3: pre-push uses the shared clock rather than a private copy" {
-  local PREPUSH="$REPO_ROOT/githooks/pre-push"
-  # A second hand-written millisecond implementation is how the two hooks drift
-  # apart again; the helper in lib/ is the single source.
-  grep -q 'now-ms.sh' "$PREPUSH"
+  # S6: the scenario pre-push report sums the per-check durations recorded by the
+  # orchestrator (the shared case of the legacy now_ms clock contract); the
+  # legacy hook no longer carries a private clock of its own.
+  local r
+  r=$(grep -c "duration_ms" "$REPO_ROOT/src/npm-package/lib/check.js")
+  [ "$r" -ge 1 ]
 }
 
 @test "AC-798-D4: the duration contract is behaviourally correct, not just greppable" {

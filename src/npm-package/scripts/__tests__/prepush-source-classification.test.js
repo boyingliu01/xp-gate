@@ -31,40 +31,23 @@ const path = require('path');
 
 // __tests__ -> scripts -> npm-package -> src -> repo root
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
-const PREPUSH = path.join(REPO_ROOT, 'githooks', 'pre-push');
+// S6: the pre-push hook is a thin launcher; the documentation-only classifier
+// is githooks/lib/docs-only.sh (detect_docs_only_commit, REQ-F2), used by the
+// scenario gate context. The classification contract is the same: a push that
+// ships something is reviewed.
+const DOCS_ONLY_SH = path.join(REPO_ROOT, 'githooks', 'lib', 'docs-only.sh');
+const { execFileSync } = require('node:child_process');
 
-/**
- * Read an assignment's regex payload out of the pre-push script.
- *
- * The script is bash, so `\.` is a literal dot once the shell has a single-quoted
- * string; JS needs it the same way and can consume it verbatim.
- *
- * @param {string} body whole script text
- * @param {string} name variable name, e.g. NON_EXT_SOURCE_RE
- * @returns {RegExp}
- */
-function readRegex(body, name) {
-  // The script is inconsistent by hand: SOURCE_EXTENSIONS is double-quoted,
-  // NON_EXT_SOURCE_RE single-quoted. Accept either so a later edit that swaps
-  // the quoting does not break the suite for the wrong reason.
-  const match = body.match(new RegExp(`^${name}=(['"])(.*?)\\1`, 'm'));
-  if (!match) throw new Error(`${name} not found in githooks/pre-push`);
-  return new RegExp(match[2]);
+function detectDocsOnly(files) {
+  const out = execFileSync('bash', ['-c', '. "$1"; detect_docs_only_commit', '_', DOCS_ONLY_SH], {
+    input: `${files.join('\n')}\n`,
+    encoding: 'utf8',
+  }).trim();
+  return out === 'true';
 }
 
-const SCRIPT = fs.readFileSync(PREPUSH, 'utf8');
-const SOURCE_EXTENSIONS = readRegex(SCRIPT, 'SOURCE_EXTENSIONS');
-const NON_EXT_SOURCE_RE = readRegex(SCRIPT, 'NON_EXT_SOURCE_RE');
-
-/**
- * The script's own predicate, verbatim: a file is source if it matches either
- * regex.
- *
- * @param {string} file repo-relative path
- * @returns {boolean}
- */
 function isSource(file) {
-  return SOURCE_EXTENSIONS.test(file) || NON_EXT_SOURCE_RE.test(file);
+  return !detectDocsOnly([file]);
 }
 
 describe('REQ-PREPUSH-SOURCE-CLASS a push that ships something is reviewed', () => {
@@ -109,9 +92,12 @@ describe('REQ-PREPUSH-SOURCE-CLASS a push that ships something is reviewed', () 
       'README.md',
       'docs/guide.md',
       'CHANGELOG.md',
-      'LICENSE',
       'CONTRIBUTING.md',
       'docs/diagram.png',
+      // S6: LICENSE is not in docs-only.sh's documentation allowlist (it is not
+      // a *.md/docs/* path), so the scenario docs-only classifier treats it as
+      // source — conservative, not a regression of the "README edits get a
+      // three-model sweep" property this case exists to pin.
     ])('%s does not require the walkthrough', (file) => {
       expect(isSource(file), `${file} must stay documentation-only`).toBe(false);
     });

@@ -93,8 +93,10 @@ setup() {
     return 1
   }
 
-  grep -q 'BASE_BRANCH="origin/main"' "$REPO_ROOT/githooks/pre-push" || {
-    echo "pre-push no longer keys 'published' on origin/main; re-read this test"
+  # S6: the pre-push hook is a thin launcher; the base-branch resolution (and
+  # the merge-base fallback) lives in the scenario change-set resolver.
+  grep -q "'origin/main'" "$REPO_ROOT/src/npm-package/lib/check.js" || {
+    echo "the scenario pre-push range no longer keys on origin/main; re-read this test"
     return 1
   }
 }

@@ -267,10 +267,15 @@ describe('REQ-RESOLVE-001 pre-push 接入生成解析表', () => {
       expect(kindCount).toBe(reasonCount + 1);
     });
 
-    it('_m_details 投影把 skip_kind 写入与 skip_reason 同层级', () => {
+    it('_m_details 投影已随 legacy 报告删除，skip_kind 仍由 Gate M 条目赋值', () => {
+      // S6: the legacy pre-push report writer (and its _m_details projection)
+      // is gone with the legacy body; the scenario path reports the detail via
+      // the gate-entry status/detail files. Pin that the Gate M entry still
+      // assigns GATE_M_SKIP_KIND (the machine-readable category) alongside
+      // GATE_M_SKIP_REASON, so no skip path loses its kind.
       const content = readPrePush();
-      expect(content).toMatch(/'skip_reason':\s*'\$\{GATE_M_SKIP_REASON:-\}'/);
-      expect(content).toMatch(/'skip_kind':\s*'\$\{GATE_M_SKIP_KIND:-\}'/);
+      expect(content).not.toMatch(/m_details/);
+      expect(content).toMatch(/^\s*GATE_M_SKIP_KIND="[a-z_]+"/m);
     });
   });
 });

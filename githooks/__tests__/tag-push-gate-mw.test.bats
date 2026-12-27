@@ -15,6 +15,7 @@
 #   - tag reachable only from a NON-base remote branch → BLOCK (Round-1 tech)
 
 SOURCE_GITHOOKS="${XP_GATE_GITHOOKS:-$(cd "$BATS_TEST_DIRNAME/.." && pwd)}"
+CLI="${XP_GATE_CLI:-$(cd "$BATS_TEST_DIRNAME/../.." && pwd)/src/npm-package/bin/xp-gate.js}"
 
 ZEROS="0000000000000000000000000000000000000000"
 
@@ -58,6 +59,12 @@ MOCK
   git push -q origin HEAD:refs/heads/main
 
   mkdir -p .git/hooks/lib
+  # S6: the pre-push hook is a thin launcher over the scenario orchestrator;
+  # install the complete hook set (orchestrator lib, registry, gate-entries)
+  # and pin this checkout's CLI.
+  # shellcheck source=/dev/null
+  . "$BATS_TEST_DIRNAME/helpers/install-hook-set.bash"
+  install_hook_set "$SOURCE_GITHOOKS" .git/hooks
   cp "$SOURCE_GITHOOKS/pre-push" .git/hooks/pre-push
   chmod +x .git/hooks/pre-push
   cp "$SOURCE_GITHOOKS/lib/validate-code-walkthrough.cjs" .git/hooks/lib/validate-code-walkthrough.cjs
@@ -104,7 +111,7 @@ push_tag_ref() {
   else
     printf '%s\n' "$tag_line" > "$stdin_file"
   fi
-  run .git/hooks/pre-push origin https://example.com < "$stdin_file"
+  run env XP_GATE_CLI="$CLI" .git/hooks/pre-push origin https://example.com < "$stdin_file"
 }
 
 @test "tag on an already-published commit passes despite stale evidence" {

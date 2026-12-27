@@ -46,6 +46,11 @@ IMPL_TEXT="$(cat "$PREPUSH" "$GATE_ENTRIES"/gate-*-entry.sh 2>/dev/null)"
   [[ "$output" == *"REASON"* || "$output" == *"reason"* || "$output" == *"STATUS"* || "$output" == *"unmeasured"* ]]
 }
 
-@test "the banner distinguishes skipped gates from passed ones" {
-  grep -qE 'GATES_SKIPPED|SKIPPED_GATES|ALL CHECKS PASSED \(' "$PREPUSH"
+@test "the scenario verdict lines distinguish skipped gates from passed ones" {
+  # S6: the legacy closing banner is gone; the scenario path reports one verdict
+  # row per gate and a SKIP row always carries a reason in parentheses (never a
+  # bare "ALL CHECKS PASSED"). Assert that contract in the CLI writer.
+  local writer="$REPO_ROOT/src/npm-package/lib/check.js"
+  grep -q "gate \${rowNo} = \${status}\${detail ? \` (\${detail})\` : ''}" "$writer"
+  grep -q "reportScenarioGateVerdicts" "$writer"
 }
