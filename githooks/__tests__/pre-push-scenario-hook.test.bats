@@ -1,9 +1,9 @@
 #!/usr/bin/env bats
 # @test REQ-CHECK-HOOK-SCENARIO
-# @intent The pre-push hook can route a push through the configured scenario via
-#         the shared orchestrator. Default stays on the legacy body path until
-#         the scenario path completes full hook regression; XP_GATE_PREPUSH_GATE
-#         single-gate invocations must not recurse into the scenario runner.
+# @intent The pre-push hook routes a push through the configured scenario via
+#         the shared orchestrator — the scenario path is the default (S6: the
+#         legacy inline body is gone). A manual XP_GATE_PREPUSH_GATE is
+#         translated into the scenario plan selector (never a legacy bypass).
 # @covers AC-CHECKHOOKSCENARIO-01
 setup() {
   HOOK="$BATS_TEST_DIRNAME/../pre-push"

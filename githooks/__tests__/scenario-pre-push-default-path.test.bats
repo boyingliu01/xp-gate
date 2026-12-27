@@ -35,7 +35,9 @@ teardown() {
 @test "AC-CHECKSCENARIO-REPORT-01: scenario pre-push evaluates push-only gates and reports reasons" {
   run env XP_GATE_CLI="$CLI" XP_GATE_ONLY_GATE=MP,ML,UI,S,MW \
     node "$CLI" check --scenario pre-push --manifest-hash "$HASH" .
-  [ "$status" -eq 0 ] || true   # MW may fail without walkthrough evidence
+  # MW fails without walkthrough evidence in this fixture, so the run exits
+  # non-zero — assert the status explicitly rather than discarding it.
+  [ "$status" -ne 0 ]
   local out="$output"
   [[ "$out" == *"gate MP = "* ]]
   [[ "$out" == *"gate ML = "* ]]
