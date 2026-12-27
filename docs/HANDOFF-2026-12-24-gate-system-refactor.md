@@ -150,6 +150,12 @@
   gate-13-typescript-type-checker、gate-5-delete-detection（9 套）。
 - 修复：pre-push 报告 ML/UI 行加 skip_reason（3dd5c1f1）；pre-push `diff-tree --root`
   修复根提交无 PUSHED_FILES（aef02873）；新增 `scenario-pre-push-default-path.test.bats`（6cba4b53）。
+- 2026-12-27 第三十八轮：评估「pre-push 遗留 body 薄化」的测试改造量：7 个套件共约 35 个
+  测试依赖 legacy pre-push 内部（write_pre_push_report / banner / prepush-score / survivor
+  journal / duration clock）。场景路径没有 banner 与 legacy 报告字段；需逐个改写为 scenario
+  裁决行/报告的断言（费时，本轮未动）。当前状态：240 commits ahead of origin/main，mirror
+  PASS，工作树干净，全量 vitest 616 files / 5831 passed（第 35 轮）。剩余：shell/TS 双实现、
+  pre-push legacy body 薄化、Delphi 走查共识（push 被 Gate MW 拦）。
 - 2026-12-27 第三十七轮：文档同步——CHANGELOG 0.41.157.0 补「场景质量报告带真实裁决」条目
   （3fd7435d）；设计文档状态行更新为 S6 主体完成 + 剩余三项（shell/TS 双实现、pre-push
   legacy body 薄化、走查共识）（6bd4e84d）。未动代码逻辑。
