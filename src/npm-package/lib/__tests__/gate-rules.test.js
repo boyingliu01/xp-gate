@@ -240,6 +240,7 @@ describe('gate-rules 覆盖率与条件规则 (#652)', () => {
       'diff_coverage_lines: 80',
       "diff_coverage_branches: '70'",
       '# diff_coverage_critical_lines: 50',
+      'diff_coverage_critical_branches: 80%',
     ].join('\n');
     withTempRepo({ 'githooks/gate-entries/gate-5-entry.sh': entry, '.xp-gate/test-profile.yaml': profile }, (dir) => {
       const rules = collectGateRules({ cwd: dir });
@@ -247,6 +248,7 @@ describe('gate-rules 覆盖率与条件规则 (#652)', () => {
       expect(byId['coverage.diff-lines'].threshold).toBe(75);
       expect(byId['coverage.diff-branches'].threshold).toBe(70);
       expect(byId['coverage.critical-lines'].threshold).toBe(95);
+      expect(byId['coverage.critical-branches'].threshold).toBe(90);
       expect(byId['coverage.floor']).toBeUndefined();
     });
   });
@@ -264,7 +266,7 @@ describe('gate-rules 覆盖率与条件规则 (#652)', () => {
       const floor = rules.find((r) => r.id === 'coverage.floor');
       expect(floor).toBeDefined();
       expect(floor.threshold).toBe(86);
-      expect(floor.evidence).toBe('vitest.config.ts (coverage.thresholds.lines)');
+      expect(floor.evidence).toBe('vitest.config.ts coverage.thresholds.lines');
     });
   });
 });
