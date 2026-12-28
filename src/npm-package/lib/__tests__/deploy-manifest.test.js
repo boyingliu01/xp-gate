@@ -71,13 +71,12 @@ describe('deploy-manifest (REQ-DEPLOY-001)', () => {
       // v1 手抄漏 gate-12-file-hygiene.sh 的教训：显式钉死最易漏的成员
       expect(GATE_FILES).toContain('gate-12-file-hygiene.sh');
       expect(GATE_FILES).toContain('gate-registry.sh');
-      expect(GATE_FILES).toContain('gate-6-layers.sh');
       // 11 -> 10 after githooks/gate-9.sh was deleted (#738/#717). That file was
       // never sourced by any hook: the SAST gate is gate-10.sh. Shipping it to
       // consumer repos advertised a gate script that could not run, and it let
       // a SAST fix be written into a file nothing executes. If this count grows
       // again, the new member must be a script some hook actually sources.
-      expect(GATE_FILES).toHaveLength(9);
+      expect(GATE_FILES).toHaveLength(4);
     });
   });
 

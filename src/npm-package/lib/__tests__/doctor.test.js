@@ -584,15 +584,15 @@ describe('doctor', () => {
     ensureDir(projectAdaptersDir());
     writeText(path.join(projectAdaptersDir(), 'typescript.sh'), '#!/bin/bash\n');
     const result = await runDoctorWithMock(['--fix'], 0);
-    expect(fs.existsSync(path.join(projectAdaptersDir(), 'gate-3.sh'))).toBe(true);
-    expect(fs.existsSync(path.join(projectAdaptersDir(), 'gate-4.sh'))).toBe(true);
-    expect(fs.existsSync(path.join(projectAdaptersDir(), 'gate-8.sh'))).toBe(true);
+    expect(fs.existsSync(path.join(projectAdaptersDir(), 'gate-12-file-hygiene.sh'))).toBe(true);
+    expect(fs.existsSync(path.join(projectAdaptersDir(), 'gate-13-compiler-strictness.sh'))).toBe(true);
     // gate-9.sh was deleted (#738/#717). It carried a "DEAD CODE — NOT
     // EXECUTED" banner and no hook sourced it; the SAST gate is gate-10.sh.
     // Restoring it would re-ship a script that cannot run into every consumer
     // repo — which is how a C# SAST fix once landed in a file nothing executes.
     expect(fs.existsSync(path.join(projectAdaptersDir(), 'gate-9.sh'))).toBe(false);
-    expect(fs.existsSync(path.join(projectAdaptersDir(), 'gate-10.sh'))).toBe(true);
+    // S6: the shell twins (gate-3/4/6/7/8/10) were deleted — TS/scenario handles them.
+    expect(fs.existsSync(path.join(projectAdaptersDir(), 'gate-10.sh'))).toBe(false);
     expectLog('Restored');
   });
 
@@ -600,9 +600,9 @@ describe('doctor', () => {
     setupLocalInstall();
     seedVersionCache();
     createGateScripts(projectAdaptersDir());
-    const originalContent = readText(path.join(projectAdaptersDir(), 'gate-3.sh'));
+    const originalContent = readText(path.join(projectAdaptersDir(), 'gate-12-file-hygiene.sh'));
     const result = await runDoctorWithMock(['--fix'], 0);
-    const currentContent = readText(path.join(projectAdaptersDir(), 'gate-3.sh'));
+    const currentContent = readText(path.join(projectAdaptersDir(), 'gate-12-file-hygiene.sh'));
     expect(currentContent).toBe(originalContent);
   });
 

@@ -65,7 +65,7 @@
 # sha256 of src/npm-package/lib/gate-manifest.json, pinned at generation time.
 # Hooks pass this to `xp-gate check --scenario ... --manifest-hash`; a mismatch
 # fails closed with a reinstall hint (design §4.1 / §4.5 layer 5).
-export GATE_MANIFEST_SHA256="cb5e086ffc17683752d19f0794e688c480e29b6cc02bb80fe050dce7a0fdfac8"
+export GATE_MANIFEST_SHA256="25bc4fd5345f0c3137f487404b63a2a8fdebd4ae94f4ab594cd1f4418cff6980"
 GATE_REGISTRY_ROWS=(
   # 12b and 12c were named in XP_GATE_ORDER and their bodies ran, but they had
   # no row here. Everything that reads the registry therefore could not see them:
@@ -101,14 +101,14 @@ GATE_REGISTRY_ROWS=(
   "version-consistency|0|inline|YES|pre-commit"
   "code-quality|1|inline|YES|pre-commit"
   "duplicate-code|2|inline|NO|pre-commit"
-  "complexity|3|gate-3.sh|YES|pre-commit"
-  "principles|4|gate-4.sh|YES|pre-commit"
+  "complexity|3|inline|YES|pre-commit"
+  "principles|4|inline|YES|pre-commit"
   "tests-coverage|5|inline|YES|pre-commit"
-  "architecture|6|gate-6-layers.sh|YES|pre-commit"
+  "architecture|6|inline|YES|pre-commit"
   "iac-security|7|inline|YES|pre-commit"
-  "secret-scanning|8|gate-8.sh|YES|pre-commit"
+  "secret-scanning|8|inline|YES|pre-commit"
   "build-integrity|9|inline|YES|pre-commit"
-  "sast|10|gate-10.sh|YES|pre-commit"
+  "sast|10|inline|YES|pre-commit"
   "sprint-flow|11|sprint-gate.sh|YES|pre-commit"
   "file-hygiene|12|gate-12-file-hygiene.sh|YES|pre-commit"
   "mirror-parity|12b|inline|YES|pre-commit"

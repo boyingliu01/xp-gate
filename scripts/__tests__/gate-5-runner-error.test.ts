@@ -126,8 +126,10 @@ const ASSUMED_VITEST_MAJOR = 1;
  * `xp-gate init`), so the entry only asserted a property over a file no user
  * could run.
  */
+// S6: the shell gate-4.sh twin is gone; gate 4 runs through the principles
+// engine's TS entry on the scenario path (gate-runner.js calls it directly).
 const GATE_4_COPIES = [
-  'githooks/gate-4.sh',
+  'src/npm-package/lib/gate-runner.js',
 ];
 
 /** `set -e` in any spelling: bare, bundled (`set -euo pipefail`), or long-form. */
@@ -902,10 +904,11 @@ describe('Gate 5 distinguishes runner infrastructure errors from real failures (
         .split('\n')
         .filter((line) => !/^\s*#/.test(line))
         .join('\n');
-      expect(code, `${rel} must capture the exit status inline`).toContain('|| PRINCIPLES_EXIT=$?');
-      // The form the comment forbids: a bare call whose status is read afterwards.
-      // Separated, the assignment observes the PREVIOUS command under `set -e`.
-      expect(code, `${rel} reads $? on a line of its own`).not.toMatch(/^\s*PRINCIPLES_EXIT=\$\?$/m);
+      // S6: the TS path returns the principles exit code directly instead of
+      // capturing it in a shell variable; assert the contract that remains:
+      // the gate-4 handler awaits the principles call and returns its code.
+      expect(code, `${rel} must call the principles engine`).toContain('principles(');
+      expect(code, `${rel} must return the principles exit code`).toMatch(/return\s+code;/);
     }
   });
 
