@@ -482,12 +482,15 @@ function updateHooks(options = {}) {
  * @returns {boolean} true when /proc/self/fd + python3 support exist
  */
 function supportsDirFd() {
-  try {
-    assertSupportedPlatform();
-    return true;
-  } catch {
-    return false;
+  // Distinguish "this OS has no dir_fd" (skip adapters, keep going) from a
+  // dir_fd-capable Linux that is BROKEN (no python3): the latter must fail
+  // loudly rather than leave adapters stale (review TC-02/SEC-03).
+  const pf = preflight();
+  if (pf.supported) return true;
+  if (pf.reason === 'python3_missing') {
+    throw new Error('python3 is required for the adapter installer but was not found');
   }
+  return false;
 }
 
 module.exports = {
