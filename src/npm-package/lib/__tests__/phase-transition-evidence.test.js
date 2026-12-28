@@ -511,6 +511,7 @@ describe('phase-transition evidence validation', () => {
     });
 
     it('(f) allows bypass with --skip-evidence and --reason via handlePhaseTransition', async () => {
+      git('init --quiet --template=', tmpDir);
       createSprintState(tmpDir, 2);
       // No evidence file — would normally BLOCK
       const code = await handlePhaseTransition([
@@ -531,6 +532,7 @@ describe('phase-transition evidence validation', () => {
     });
 
     it('(g) rejects --skip-evidence without --reason', async () => {
+      git('init --quiet --template=', tmpDir);
       createSprintState(tmpDir, 2);
       const code = await handlePhaseTransition([
         '4', 'completed', '--dir', tmpDir,
@@ -671,6 +673,7 @@ describe('phase-transition evidence validation', () => {
     });
 
     it('does NOT validate evidence for non-completed statuses', async () => {
+      git('init --quiet --template=', tmpDir);
       createSprintState(tmpDir, 2);
       // in_progress should not trigger evidence validation
       const code = await handlePhaseTransition(['4', 'in_progress', '--dir', tmpDir]);
@@ -678,6 +681,7 @@ describe('phase-transition evidence validation', () => {
     });
 
     it('handlePhaseTransition BLOCKs phase 4 completed without evidence for new sprint', async () => {
+      git('init --quiet --template=', tmpDir);
       createSprintState(tmpDir, 2);
       const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       const code = await handlePhaseTransition(['4', 'completed', '--dir', tmpDir]);

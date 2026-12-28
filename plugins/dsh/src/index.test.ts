@@ -1,4 +1,7 @@
 import { describe, it, expect } from "vitest"
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import type { Context } from "@deepseek-ai/cordis"
 import type { ShellExecRequest, ShellExecSpec, ShellRunResult } from "@deepseek-ai/dsh-shell"
 import type { SkillProvider, SkillProviderControl, SkillProviderObservation } from "@deepseek-ai/dsh-skill"
@@ -85,6 +88,33 @@ describe("apply", () => {
     expect(names).toContain("gate-check")
     expect(names).toContain("gate-principles")
     expect(names).toContain("gate-arch")
+  })
+
+  it("#1195 claims sprint ownership after non-init subcommands", async () => {
+    const root = mkdtempSync(join(tmpdir(), "dsh-sprint-owner-"))
+    try {
+      mkdirSync(join(root, ".sprint-state"), { recursive: true })
+      writeFileSync(
+        join(root, ".sprint-state", "sprint-state.json"),
+        JSON.stringify({ id: "sprint-x", phase: 2, status: "in_progress" }),
+      )
+      const { ctx, captured } = makeCtx("ok")
+      apply(ctx)
+      const sprint = captured.find((c) => (c as CapturedTool).name === "sprint") as CapturedTool
+      await sprint.execute(
+        { subcommand: "phase-transition", phase: "2", status: "in_progress", dir: root },
+        {
+          signal: new AbortController().signal,
+          agent: { id: "session-A", session: { header: { cwd: root } } },
+        },
+      )
+      const parsed = JSON.parse(
+        readFileSync(join(root, ".sprint-state", "sprint-state.json"), "utf8"),
+      ) as { guard_owner_session_id?: string }
+      expect(parsed.guard_owner_session_id).toBe("session-A")
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   /**

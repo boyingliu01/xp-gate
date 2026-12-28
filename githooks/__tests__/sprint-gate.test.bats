@@ -85,6 +85,20 @@ has_json_parser() {
   [[ "$output" == *"not a sprint project"* ]]
 }
 
+# ── Non-git directory → DENY (fail-closed, #1200) ────────────────────
+
+@test "sprint-gate.sh DENIES outside a git repository (#1200)" {
+  local non_git="$BATS_TEST_TMPDIR/non-git"
+  mkdir -p "$non_git"
+  run bash -c "cd '$non_git' && bash '$SPRINT_GATE' --pre-commit"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'"decision":"deny"'* ]]
+  [[ "$output" == *"not inside a git repository"* ]]
+  run bash -c "cd '$non_git' && bash '$SPRINT_GATE' --pre-push"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *'"decision":"deny"'* ]]
+}
+
 # ── Missing sprint-state.json → SKIP (non-sprint commit) ─────────────
 
 @test "sprint-gate.sh --pre-commit SKIPs when sprint-state.json missing" {

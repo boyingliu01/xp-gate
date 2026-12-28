@@ -28,6 +28,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { SprintStateManager } = require('./sprint-state-manager');
 const { renderDashboard } = require('./phase-transition');
+const { isInsideGitWorkTree } = require('./prepush-evidence');
 const { sanitizeInlineText } = require('./sprint-format.js');
 
 /**
@@ -466,6 +467,11 @@ async function handleSprintInit(args = []) {
   if (early !== null) return early;
 
   const { forceFlag, dryRunFlag, projectDir, issues, taskDescription, worktreeFailed } = parsed;
+
+  if (!isInsideGitWorkTree(projectDir)) {
+    console.error(`Error: not a git repository: ${projectDir}. Sprint Flow requires a git working tree; run "git init" or cd into a repository.`);
+    return 1;
+  }
 
   const manager = new SprintStateManager(projectDir);
   const branch = detectBranch(projectDir);

@@ -154,6 +154,44 @@ describe('handleSprintInit', () => {
     expect(state.task_description).toBe('Build the thing');
   });
 
+  it('rejects a non-git project directory without writing state (#1200)', async () => {
+    const nonGit = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-gate-sprint-nongit-'));
+    try {
+      const { code, out } = await capture(() => handleSprintInit(['No repo', '--dir', nonGit]));
+      expect(code).toBe(1);
+      expect(out).toContain('not a git repository');
+      expect(fs.existsSync(path.join(nonGit, '.sprint-state'))).toBe(false);
+    } finally {
+      removeTree(nonGit);
+    }
+  });
+
+  it('records guard_owner_session_id from XP_GATE_GUARD_OWNER (#1195)', async () => {
+    const prev = process.env.XP_GATE_GUARD_OWNER;
+    process.env.XP_GATE_GUARD_OWNER = 'session-xyz';
+    try {
+      const { code } = await capture(() => handleSprintInit(['Owned task', '--dir', tmpDir]));
+      expect(code).toBe(0);
+    } finally {
+      if (prev === undefined) delete process.env.XP_GATE_GUARD_OWNER;
+      else process.env.XP_GATE_GUARD_OWNER = prev;
+    }
+    const state = JSON.parse(readText(path.join(tmpDir, '.sprint-state', 'sprint-state.json')));
+    expect(state.guard_owner_session_id).toBe('session-xyz');
+  });
+
+  it('omits guard_owner_session_id when XP_GATE_GUARD_OWNER is unset (#1195)', async () => {
+    const prev = process.env.XP_GATE_GUARD_OWNER;
+    delete process.env.XP_GATE_GUARD_OWNER;
+    try {
+      await capture(() => handleSprintInit(['Unowned task', '--dir', tmpDir]));
+    } finally {
+      if (prev !== undefined) process.env.XP_GATE_GUARD_OWNER = prev;
+    }
+    const state = JSON.parse(readText(path.join(tmpDir, '.sprint-state', 'sprint-state.json')));
+    expect(state.guard_owner_session_id).toBeUndefined();
+  });
+
   it('records a worktree failure in isolation and prints an explicit warning', async () => {
     const { code, out } = await capture(() => handleSprintInit([
       'Worktree failed', '--worktree-failed', 'fatal: not a git repository', '--dir', tmpDir,

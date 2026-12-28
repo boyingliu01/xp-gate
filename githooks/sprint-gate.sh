@@ -63,8 +63,8 @@ esac
 
 # --- Locate repo root and sprint state ---
 REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
-  echo '{"decision":"skip","reason":"not inside a git repository"}'
-  exit 0
+  echo '{"decision":"deny","reason":"not inside a git repository — Sprint Flow requires a git working tree; run git init or cd into a repository"}'
+  exit 1
 }
 
 SPRINT_STATE_DIR="$REPO_ROOT/.sprint-state"

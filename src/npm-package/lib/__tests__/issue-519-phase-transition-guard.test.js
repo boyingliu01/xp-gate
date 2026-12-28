@@ -18,6 +18,7 @@ import os from 'node:os';
 import { handlePhaseTransition } from '../phase-transition.js';
 import { SprintStateManager } from '../sprint-state-manager.js';
 import { migrateState } from '../sprint-state-migrator.js';
+import { createRepository } from './helpers/phase-transition-fixtures.js';
 
 function writeState(dir, state) {
   try {
@@ -50,6 +51,7 @@ describe('#519 phase-transition sequence guard', () => {
 
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'p519-'));
+    createRepository(dir, 'initial commit');
   });
 
   afterEach(() => {
@@ -135,6 +137,7 @@ describe('#519 before/after echo', () => {
   let dir;
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'p519echo-'));
+    createRepository(dir, 'initial commit');
   });
   afterEach(() => {
     fs.rmSync(dir, { recursive: true, force: true });

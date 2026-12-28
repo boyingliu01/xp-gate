@@ -575,24 +575,26 @@ function sprintTool(shell: Context["shell"], dialect: ShellDialect) {
       // sprint command under another dialect would need its own design.
       const command = buildSprintCommand(args.subcommand, args, dialect)
       const output = await runXpGate(shell, exec.signal, command, cwd, DEFAULT_TIMEOUT_MS)
-      claimSprintOwnerAfterInit(args.subcommand, args.dir, cwd, exec.agent?.id)
+      claimSprintOwnerAfterInit(args.dir, cwd, exec.agent?.id)
       return output
     },
   })
 }
 
 /**
- * #994: after a successful sprint-init, record THIS session as the sprint's owner
- * so the guard only jails this session — an unrelated session sharing the directory
- * must not be blocked. Best-effort: no state file => guard keeps owner-absent behaviour.
+ * #994/#1195: after a successful sprint subcommand, record THIS session as the
+ * sprint's owner so the guard only jails this session — an unrelated session
+ * sharing the directory must not be blocked. Every subcommand that can write
+ * state claims ownership: a `phase-transition` run from the main cwd recreates
+ * `.sprint-state/` there with no owner, which locked the whole session.
+ * Best-effort: no state file => no-op.
  */
 function claimSprintOwnerAfterInit(
-  subcommand: string,
   dir: string | undefined,
   cwd: string,
   sessionId: string | symbol | number | undefined,
 ): void {
-  if (subcommand !== "sprint-init" || sessionId === undefined) return
+  if (sessionId === undefined) return
   const stateDir = dir ? resolve(cwd, dir) : cwd
   claimSprintOwner(stateDir, String(sessionId))
 }

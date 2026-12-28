@@ -999,6 +999,11 @@ async function handlePhaseTransition(args = []) {
 
   if (!validateTransitionInput(phase, status)) return 1;
 
+  if (!isInsideGitWorkTree(projectDir)) {
+    console.error(`Error: not a git repository: ${projectDir}. Sprint Flow requires a git working tree; run "git init" or cd into a repository.`);
+    return 1;
+  }
+
   // Execute transition
   try {
     const manager = new SprintStateManager(projectDir);
@@ -1034,7 +1039,7 @@ async function handlePhaseTransition(args = []) {
 
 const {
   checkEvidence, checkWalkthrough, checkBypassAudit, validateWalkthroughVerdict,
-  loadWalkthroughFile, createRepositoryGitEnv, GIT_REPOSITORY_ENV_VARS,
+  loadWalkthroughFile, createRepositoryGitEnv, GIT_REPOSITORY_ENV_VARS, isInsideGitWorkTree,
 } = require('./prepush-evidence.js');
 
 module.exports = { buildHistoryLookup, buildProgressBar, statusIcon, formatDuration, appendOutputsSection, appendFrameHeader,

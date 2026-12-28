@@ -68,7 +68,7 @@ function resetRepoTemplate() {
 function createRepository(dir, message) {
   // Copy the prepared template (init + config already done, so no process is
   // launched for either), then make the one commit that encodes `message`.
-  copyTree(repoTemplate(), dir);
+  if (!fs.existsSync(path.join(dir, '.git'))) copyTree(repoTemplate(), dir);
   writeText(path.join(dir, 'file.txt'), message);
   git('add file.txt', dir);
   git(`commit --quiet -m "${message}"`, dir);

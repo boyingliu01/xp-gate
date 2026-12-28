@@ -31,6 +31,7 @@ describe('phase-transition', () => {
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'phase-transition-test-'));
+    createRepository(tmpDir, 'initial commit');
   });
 
   afterEach(() => {
@@ -117,6 +118,35 @@ describe('phase-transition', () => {
       expect(state.phase_history).toHaveLength(1);
       expect(state.phase_history[0].status).toBe('completed');
       expect(state.phase_history[0].phase_name).toBe('PREP');
+    });
+
+    it('rejects a non-git project directory (#1200)', async () => {
+      const nonGit = fs.mkdtempSync(path.join(os.tmpdir(), 'phase-transition-nongit-'));
+      try {
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const code = await handlePhaseTransition(['1', 'completed', '--dir', nonGit]);
+        const stderr = errorSpy.mock.calls.map(c => c.join(' ')).join('\n');
+        errorSpy.mockRestore();
+        expect(code).toBe(1);
+        expect(stderr).toContain('not a git repository');
+        expect(fs.existsSync(path.join(nonGit, '.sprint-state'))).toBe(false);
+      } finally {
+        fs.rmSync(nonGit, { recursive: true, force: true });
+      }
+    });
+
+    it('records guard_owner_session_id from XP_GATE_GUARD_OWNER (#1195)', async () => {
+      const prev = process.env.XP_GATE_GUARD_OWNER;
+      process.env.XP_GATE_GUARD_OWNER = 'session-xyz';
+      try {
+        const code = await handlePhaseTransition(['1', 'completed', '--dir', tmpDir]);
+        expect(code).toBe(0);
+      } finally {
+        if (prev === undefined) delete process.env.XP_GATE_GUARD_OWNER;
+        else process.env.XP_GATE_GUARD_OWNER = prev;
+      }
+      const state = JSON.parse(readText(path.join(tmpDir, '.sprint-state', 'sprint-state.json')));
+      expect(state.guard_owner_session_id).toBe('session-xyz');
     });
 
     it('records outputs when --outputs flag is provided', async () => {

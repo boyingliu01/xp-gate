@@ -32,6 +32,29 @@ function createRepositoryGitEnv() {
   return env;
 }
 
+/**
+ * Whether `dir` is inside a git working tree.
+ *
+ * Repository-scoped environment: hook variables (GIT_DIR/GIT_WORK_TREE) can
+ * point at a different repository and must not answer for `dir`.
+ *
+ * @param {string} dir
+ * @returns {boolean}
+ */
+function isInsideGitWorkTree(dir) {
+  if (typeof dir !== 'string' || dir.length === 0) return false;
+  try {
+    return execFileSync('git', ['rev-parse', '--is-inside-work-tree'], {
+      cwd: dir,
+      env: createRepositoryGitEnv(),
+      encoding: 'utf8',
+      stdio: 'pipe',
+    }).trim() === 'true';
+  } catch {
+    return false;
+  }
+}
+
 function checkEvidence(phase, projectDir) {
   return validateEvidence(phase, projectDir);
 }
@@ -171,4 +194,4 @@ function checkBypassAudit(projectDir) {
   return { ok: bypassedCommits.length === 0, bypassedCommits };
 }
 
-module.exports = { checkEvidence, checkWalkthrough, checkBypassAudit, validateWalkthroughVerdict, loadWalkthroughFile, createRepositoryGitEnv, GIT_REPOSITORY_ENV_VARS };
+module.exports = { checkEvidence, checkWalkthrough, checkBypassAudit, validateWalkthroughVerdict, loadWalkthroughFile, createRepositoryGitEnv, GIT_REPOSITORY_ENV_VARS, isInsideGitWorkTree };

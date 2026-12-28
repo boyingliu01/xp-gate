@@ -88,6 +88,14 @@ class SprintStateManager {
   }
 
   write(state) {
+    // #1195: bash-driven sprints have no DSH session object. When the caller
+    // exports XP_GATE_GUARD_OWNER, carry it into any state written without an
+    // owner so the DSH guard scopes to that session instead of locking every
+    // session that shares this directory.
+    const guardOwner = process.env.XP_GATE_GUARD_OWNER;
+    if (guardOwner && !state.guard_owner_session_id) {
+      state.guard_owner_session_id = guardOwner;
+    }
     try {
       if (!fs.existsSync(this.stateDir)) {
         fs.mkdirSync(this.stateDir, { recursive: true });

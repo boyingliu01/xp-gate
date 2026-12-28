@@ -109,6 +109,39 @@ describe('SprintStateManager', () => {
       const tmpExists = fs.existsSync(path.join(tmpDir, '.sprint-state', 'sprint-state.json.tmp'));
       expect(tmpExists).toBe(false);
     });
+
+    it('records XP_GATE_GUARD_OWNER on written state when unowned (#1195)', () => {
+      const prev = process.env.XP_GATE_GUARD_OWNER;
+      process.env.XP_GATE_GUARD_OWNER = 'session-env';
+      try {
+        manager.write({ _schema_version: 1, id: 'owned', phase: 1, status: 'in_progress' });
+      } finally {
+        if (prev === undefined) delete process.env.XP_GATE_GUARD_OWNER;
+        else process.env.XP_GATE_GUARD_OWNER = prev;
+      }
+      const written = JSON.parse(
+        fs.readFileSync(path.join(tmpDir, '.sprint-state', 'sprint-state.json'), 'utf8'),
+      );
+      expect(written.guard_owner_session_id).toBe('session-env');
+    });
+
+    it('preserves an existing guard owner when XP_GATE_GUARD_OWNER is set (#1195)', () => {
+      const prev = process.env.XP_GATE_GUARD_OWNER;
+      process.env.XP_GATE_GUARD_OWNER = 'session-env';
+      try {
+        manager.write({
+          _schema_version: 1, id: 'owned', phase: 1, status: 'in_progress',
+          guard_owner_session_id: 'session-original',
+        });
+      } finally {
+        if (prev === undefined) delete process.env.XP_GATE_GUARD_OWNER;
+        else process.env.XP_GATE_GUARD_OWNER = prev;
+      }
+      const written = JSON.parse(
+        fs.readFileSync(path.join(tmpDir, '.sprint-state', 'sprint-state.json'), 'utf8'),
+      );
+      expect(written.guard_owner_session_id).toBe('session-original');
+    });
   });
 
   describe('transitionPhase()', () => {
