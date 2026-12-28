@@ -202,6 +202,78 @@ seed_clean_tree() {
   [[ "$output" == *"src/infrastructure/db"* ]]
 }
 
+@test "a multi-line type-only re-export from a forbidden layer is classified" {
+  write_config
+  seed_clean_tree
+  printf 'export type {\n  X,\n} from "../infrastructure/db";\n' > src/domain/type.ts
+  run node "$GATE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"src/domain/type.ts"* ]]
+}
+
+@test "a split import (default binding on one line, from on the next) is classified" {
+  write_config
+  seed_clean_tree
+  printf 'import defaultExport\n  from "../infrastructure/db";\n' > src/domain/split.ts
+  run node "$GATE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"src/domain/split.ts"* ]]
+}
+
+@test "a computed dynamic import is reported as a coverage gap, not a pass" {
+  write_config
+  seed_clean_tree
+  printf 'const p = "../infrastructure/db";\nconst m = import(p);\nexport const x = m;\n' > src/domain/dyn.ts
+  run node "$GATE"
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"layer_dynamic_import_unresolved"* ]]
+}
+
+@test "an unreadable classified source file is a coverage WARN, not a silent pass" {
+  if [ "$(id -u)" -eq 0 ]; then
+    skip "root can read a chmod 000 file"
+  fi
+  write_config
+  seed_clean_tree
+  printf 'export const a = 1;\n' > src/domain/unreadable.ts
+  chmod 000 src/domain/unreadable.ts
+  run node "$GATE"
+  chmod 644 src/domain/unreadable.ts
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"layer_source_unreadable"* ]]
+}
+
+@test "a symlink pointing outside the scan root is not read" {
+  write_config
+  seed_clean_tree
+  OUTSIDE="$(mktemp)"
+  printf 'import { x } from "../infrastructure/db";\n' > "$OUTSIDE"
+  ln -s "$OUTSIDE" src/domain/link.ts
+  run node "$GATE"
+  rm -f "$OUTSIDE"
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"layer_source_unreadable"* ]]
+}
+
+@test "uppercase-extension files match lowercase layer patterns" {
+  cat > "$XP_GATE_LAYER_CONFIG" <<'YAML'
+version: 1
+layers:
+  domain:
+    pattern: "src/domain/**/*.ts"
+    allowedImports: []
+    forbiddenImports: ["src/infrastructure/**"]
+  infrastructure:
+    pattern: "src/infrastructure/**/*.ts"
+    allowedImports: ["src/domain/**"]
+YAML
+  seed_clean_tree
+  printf 'import { x } from "../infrastructure/db";\nexport const y = x;\n' > src/domain/UPPER.TS
+  run node "$GATE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"src/domain/UPPER.TS"* ]]
+}
+
 @test "the violation is named, not just counted -- a count alone is unactionable" {
   write_config
   seed_clean_tree

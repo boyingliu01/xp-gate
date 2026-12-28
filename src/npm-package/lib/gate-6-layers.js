@@ -198,7 +198,7 @@ function globToRegex(glob) {
       out += ch;
     }
   }
-  return new RegExp(`^${out}$`);
+  return new RegExp(`^${out}$`, 'i');
 }
 
 function layerOf(file, rows, existingFiles) {
@@ -448,7 +448,9 @@ function stripCLikeComments(rawLine, state) {
       i += 1;
       continue;
     }
-    if (rawLine.slice(i, i + 3) === '"""') {
+    // Java text blocks (""" ... """) span lines; JS/TS has no such literal, so
+    // stray triple quotes must not swallow later imports (walkthrough SEC-01).
+    if (state.allowTriple && rawLine.slice(i, i + 3) === '"""') {
       state.triple = '"""';
       out += '"""';
       i += 3;
@@ -460,13 +462,12 @@ function stripCLikeComments(rawLine, state) {
     out += ch;
     i += 1;
   }
+  // ''': only template literals legally span lines in JS/TS;
+  // an unterminated single/double quote is reset at EOL so a stray quote cannot
+  // hide the rest of the file.
+  if (state.quote && state.quote !== '`') state.quote = null;
   return out;
 }
-
-/**
- * Strip Python `#` comments outside string literals and skip triple-quoted
- * string bodies (docstrings must not contribute import edges).
- */
 function stripPyComments(rawLine, state) {
   let out = '';
   let quote = null;
@@ -543,6 +544,12 @@ function preparePyLines(text) {
   return out;
 }
 
+
+/**
+ * Prepare comment-stripped logical lines for JS/TS/Java. A multi-line
+ * `import {\n x\n} from "..."` (or `export { ... } from`) is joined so the
+ * specifier is parsed (walkthrough AR-01).
+ */
 function netBraceDepth(line) {
   let d = 0;
   for (const ch of line) {
@@ -552,13 +559,30 @@ function netBraceDepth(line) {
   return d;
 }
 
+/** Does this line start an import/export statement that continues below? */
+function statementNeedsContinuation(line) {
+  const trimmed = line.trim();
+  if (!/^(import|export)\b/.test(trimmed)) return false;
+  if (/\bfrom\s*["'`]/.test(trimmed) || /^import\s*["'`]/.test(trimmed)) return false;
+  if (/^export\s+(default|const|let|var|function|class|async)\b/.test(trimmed)) return false;
+  if (netBraceDepth(line) > 0) return true;
+  if (/\bfrom\s*$/.test(trimmed)) return true;
+  if (/^import\b/.test(trimmed) && !/;\s*$/.test(trimmed)) return true;
+  if (/^export\s+(type\s+)?[{*]/.test(trimmed)) {
+    if (/[};]\s*$/.test(trimmed)) return false;
+    return true;
+  }
+  return false;
+}
+
 /**
- * Prepare comment-stripped logical lines for JS/TS/Java. A multi-line
- * `import {\n x\n} from "..."` (or `export { ... } from`) is joined so the
- * specifier is parsed (walkthrough AR-01).
+ * Prepare comment-stripped logical lines for JS/TS/Java. Multi-line imports and
+ * re-exports (`import defaultExport\n from "..."`, `import { x } from\n "..."`,
+ * `export type {\n X\n} from "..."`) are joined into one statement so the
+ * specifier is seen (walkthrough AR-01/TC-01).
  */
-function prepareJsLines(text) {
-  const state = { inBlock: false, quote: null, triple: null };
+function prepareJsLines(text, ext) {
+  const state = { inBlock: false, quote: null, triple: null, allowTriple: ext === 'java' };
   const out = [];
   let pending = null;
   let depth = 0;
@@ -570,17 +594,16 @@ function prepareJsLines(text) {
       if (depth <= 0) { out.push(pending); pending = null; depth = 0; }
       continue;
     }
-    if (/^\s*import\b/.test(line) || /^\s*export\s*[{*]/.test(line)) {
-      if (/\bfrom\s*["'`]/.test(line) || /^\s*import\s*["'`]/.test(line)) { out.push(line); continue; }
-      const d = netBraceDepth(line);
-      if (d > 0) { pending = line; depth = d; continue; }
+    if (statementNeedsContinuation(line)) {
+      pending = line;
+      depth = netBraceDepth(line);
+      continue;
     }
     out.push(line);
   }
   if (pending !== null) out.push(pending);
   return out;
 }
-
 /**
  * Extract JS/TS module specifiers from a comment-stripped logical line. Strings
  * are tokenized and skipped, so import-shaped text inside a string literal is
@@ -589,6 +612,7 @@ function prepareJsLines(text) {
  */
 function extractJsSpecs(line) {
   const specs = [];
+  let unresolved = false;
   const n = line.length;
   let i = 0;
   const isId = (c) => /[A-Za-z0-9_$]/.test(c);
@@ -633,11 +657,12 @@ function extractJsSpecs(line) {
   };
   const readTemplate = (start) => {
     const inner = [];
+    let subUnresolved = false;
     let j = start + 1;
     while (j < n) {
       const tc = line[j];
       if (tc === '\\') { j += 2; continue; }
-      if (tc === '`') return { specs: inner, end: j + 1 };
+      if (tc === '`') return { specs: inner, unresolved: subUnresolved, end: j + 1 };
       if (tc === '$' && line[j + 1] === '{') {
         let depth = 1;
         let q = j + 2;
@@ -650,19 +675,24 @@ function extractJsSpecs(line) {
           q += 1;
         }
         const expr = line.slice(exprStart, q);
-        if (expr) inner.push(...extractJsSpecs(expr));
+        if (expr) {
+          const r = extractJsSpecs(expr);
+          inner.push(...r.specs);
+          if (r.unresolved) subUnresolved = true;
+        }
         j = q + 1;
         continue;
       }
       j += 1;
     }
-    return { specs: inner, end: n };
+    return { specs: inner, unresolved: subUnresolved, end: n };
   };
   while (i < n) {
     const c = line[i];
     if (c === '`') {
       const tpl = readTemplate(i);
       specs.push(...tpl.specs);
+      if (tpl.unresolved) unresolved = true;
       i = tpl.end;
       continue;
     }
@@ -678,6 +708,9 @@ function extractJsSpecs(line) {
           k += 1;
           while (k < n && /\s/.test(line[k])) k += 1;
           if (isQuote(line[k])) { const s = readString(k); specs.push(s.value); i = s.end; continue; }
+          // computed require(...) — cannot resolve; surface as a coverage gap
+          // rather than silently ignoring the edge (walkthrough SEC-02).
+          unresolved = true;
         }
       } else if (word === 'import') {
         let k = j;
@@ -687,9 +720,11 @@ function extractJsSpecs(line) {
           let k2 = k + 1;
           while (k2 < n && /\s/.test(line[k2])) k2 += 1;
           if (isQuote(line[k2])) { const s = readString(k2); specs.push(s.value); i = s.end; continue; }
+          unresolved = true;
+        } else {
+          const found = scanForFrom(k);
+          if (found) { specs.push(found.value); i = found.end; continue; }
         }
-        const found = scanForFrom(k);
-        if (found) { specs.push(found.value); i = found.end; continue; }
       } else if (word === 'export') {
         const found = scanForFrom(j);
         if (found) { specs.push(found.value); i = found.end; continue; }
@@ -699,10 +734,9 @@ function extractJsSpecs(line) {
     }
     i += 1;
   }
-  return specs;
+  return { specs, unresolved };
 }
-
-function scanFile(file, text, rows, index) {
+function scanFile(file, text, rows, index, coverage) {
   const src = layerOf(file, rows, index.files);
   if (!src) return [];
   const findings = [];
@@ -711,20 +745,14 @@ function scanFile(file, text, rows, index) {
   // Logical lines: Python joins parenthesized imports; JS/TS/Java joins
   // multi-line import/export statements and strips comments with persistent
   // string state.
-  const lines = pyMode ? preparePyLines(text) : prepareJsLines(text);
+  const lines = pyMode ? preparePyLines(text) : prepareJsLines(text, ext);
   for (const line of lines) {
     if (!line.trim()) continue;
-    let m;
     if (ext === 'py') {
-      // Python handling is scoped to .py files — the Python regex must never
-      // steal a TS/Java import whose identifier happens to match a module key
-      // (walkthrough TC-01). Relative imports (`from .x`, `from ..infra` and
-      // `from . import y`) are resolved against the current package path (AR-02).
       const pyImportLine = /^[ \t]*import\s+(.+)$/.exec(line);
       const pyFrom = /^[ \t]*from\s+(\.*)([A-Za-z_][A-Za-z0-9_.]*)?\s+import\s+(.+)$/.exec(line);
       let pyTargets = [];
       if (pyImportLine) {
-        // `import a.b, c.d` — every comma-separated module is resolved (TC-02).
         const mods = pyImportLine[1]
           .split(',')
           .map((x) => x.trim().split(/\s+as\s+/)[0].trim())
@@ -749,8 +777,6 @@ function scanFile(file, text, rows, index) {
       if (pyImportLine || pyFrom) continue;
     }
     if (ext === 'java') {
-      // Wildcard imports (`import pkg.*;`, `import static X.*;`) are resolved by
-      // matching every indexed class under the prefix (walkthrough AR-01).
       const javaImport = /^[ \t]*import\s+(?:static\s+)?([A-Za-z_][A-Za-z0-9_.]*)(\.\*)?\s*;/.exec(line);
       if (javaImport) {
         const wildcard = Boolean(javaImport[2]);
@@ -774,11 +800,10 @@ function scanFile(file, text, rows, index) {
         continue;
       }
     }
-    // static from-imports, side-effect imports, dynamic imports and require().
-    // extractJsSpecs tokenizes strings, so import-shaped text inside a string is
-    // not an edge (walkthrough TC-01).
     if (!['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts'].includes(ext)) continue;
-    for (const spec of extractJsSpecs(line)) {
+    const parsed = extractJsSpecs(line);
+    if (parsed.unresolved && coverage) coverage.unresolvedDynamic += 1;
+    for (const spec of parsed.specs) {
       const tgt = resolveSpec(file, spec);
       if (!tgt) continue;
       const dst = layerOf(tgt, rows, index.files);
@@ -788,7 +813,6 @@ function scanFile(file, text, rows, index) {
   }
   return findings;
 }
-
 function loadBaseline() {
   try {
     const parsed = JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8'));
@@ -817,25 +841,66 @@ let seen = 0;
 let classified = 0;
 const unparsedLangs = new Set();
 let unparsedCount = 0;
+let unreadableCount = 0;
+const unreadableFiles = [];
+const coverage = { unresolvedDynamic: 0 };
+let rootReal = path.resolve(SCAN_ROOT);
+try { rootReal = fs.realpathSync(rootReal); } catch { /* keep resolved path */ }
 const findings = [];
 for (const f of files) {
-  let text;
-  try { text = fs.readFileSync(path.join(SCAN_ROOT, f), 'utf8'); } catch { continue; }
-  seen += 1;
   const ext = path.extname(f).slice(1).toLowerCase();
-  if (layerOf(f, rows, index.files)) {
+  const inLayer = layerOf(f, rows, index.files);
+  seen += 1;
+  if (inLayer) {
     classified += 1;
     if (!PARSED_EXTS.has(ext)) { unparsedCount += 1; unparsedLangs.add(ext); }
   }
+  const full = path.join(SCAN_ROOT, f);
+  let text = null;
+  try {
+    // Confine reads: a tracked symlink must not escape the scan root
+    // (walkthrough SEC-03).
+    const real = fs.realpathSync(full);
+    if (real !== rootReal && !real.startsWith(rootReal + path.sep)) {
+      throw new Error('outside scan root');
+    }
+    text = fs.readFileSync(full, 'utf8');
+  } catch {
+    text = null;
+  }
+  if (text === null) {
+    if (inLayer) { unreadableCount += 1; unreadableFiles.push(f); }
+    continue;
+  }
   if (!PARSED_EXTS.has(ext)) continue;
-  findings.push(...scanFile(f, text, rows, index));
+  findings.push(...scanFile(f, text, rows, index, coverage));
+}
+function coverageGapText() {
+  const parts = [];
+  if (unreadableCount > 0) {
+    const sample = unreadableFiles.slice(0, 5).join(', ');
+    parts.push(`${unreadableCount} classified file(s) could not be read or resolve outside the scan root (${sample}${unreadableFiles.length > 5 ? ', ...' : ''})`);
+  }
+  if (coverage.unresolvedDynamic > 0) {
+    parts.push(`${coverage.unresolvedDynamic} computed dynamic import/require specifier(s) could not be resolved`);
+  }
+  if (unparsedCount > 0) {
+    parts.push(`${unparsedCount} classified file(s) use language(s) this checker cannot parse (${[...unparsedLangs].sort().join(', ')})`);
+  }
+  return parts.join('; ');
+}
+function coverageGapReason() {
+  if (unreadableCount > 0) return 'layer_source_unreadable';
+  if (coverage.unresolvedDynamic > 0) return 'layer_dynamic_import_unresolved';
+  return 'layer_languages_unparsed';
 }
 if (findings.length === 0) {
   if (classified === 0) {
     verdict(3, `⚠️  0 of ${seen} scanned file(s) match any of the ${layerCount} declared layer(s) — nothing was actually checked.`, 'layer_config_matches_no_files');
   }
-  if (unparsedCount > 0) {
-    verdict(3, `⚠️  ${unparsedCount} classified file(s) use language(s) this checker cannot parse (${[...unparsedLangs].sort().join(', ')}) — layer boundaries NOT fully checked.`, 'layer_languages_unparsed');
+  const gap = coverageGapText();
+  if (gap) {
+    verdict(3, `⚠️  ${gap} — layer boundaries NOT fully checked.`, coverageGapReason());
   }
   verdict(0, `✅ Layer boundaries verified (${layerCount} layers, ${classified} file(s) classified, 0 violations).`, 'layers_checked');
 }
@@ -845,11 +910,12 @@ const known = fs.existsSync(BASELINE_PATH) ? loadBaseline() : null;
 if (fs.existsSync(BASELINE_PATH) && !known) verdict(2, `❌ BLOCKED - ${BASELINE} exists but cannot be parsed (fail-closed).`, 'layer_baseline_unreadable');
 if (known) newFindings = findings.filter((f) => !known.has([f[0], f[1], f[2], f[3]].join('\t')));
 if (newFindings.length === 0) {
-  if (unparsedCount > 0) {
+  const gap = coverageGapText();
+  if (gap) {
     verdict(
       3,
-      `⚠️  ${total} layer violation(s), all in baseline — no new violations; ${unparsedCount} classified file(s) use language(s) this checker cannot parse (${[...unparsedLangs].sort().join(', ')}) — layer boundaries NOT fully checked.`,
-      'layer_languages_unparsed',
+      `⚠️  ${total} layer violation(s), all in baseline — no new violations; ${gap} — layer boundaries NOT fully checked.`,
+      coverageGapReason(),
     );
   }
   verdict(3, `⚠️  ${total} layer violation(s), all in baseline — no new violations.`, 'layers_checked_baselined');
@@ -862,9 +928,8 @@ for (const f of newFindings.slice(0, 10)) {
 }
 if (newFindings.length > 10) say(`   ... and ${newFindings.length - 10} more`);
 if (forbiddenSeen > 0) say('   Some edges are listed in a layer\'s forbiddenImports, an explicit denial.');
-if (unparsedCount > 0) {
-  say(`   NOTE: ${unparsedCount} classified file(s) use language(s) this checker cannot parse (${[...unparsedLangs].sort().join(', ')}) — layer boundaries NOT fully checked.`);
-}
+const gapText = coverageGapText();
+if (gapText) say(`   NOTE: ${gapText} — layer boundaries NOT fully checked.`);
 say('   A layer may import only what its allowedImports lists.');
 say(`   To accept an existing violation, record it in ${BASELINE}.`);
 verdict(1, '', forbiddenSeen > 0 ? 'layer_violation_forbidden_import' : 'layer_violation_unlisted_import');

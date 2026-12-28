@@ -762,6 +762,19 @@ function findTsGateEntry(gateModule) {
  * @param {string} root project directory
  * @returns {number|null}
  */
+function buildLayerChildEnv(root, layerCfg) {
+  const env = {};
+  for (const k of ['PATH', 'HOME', 'TMPDIR', 'TEMP', 'TMP', 'SYSTEMROOT', 'USERPROFILE', 'COMSPEC', 'PATHEXT', 'OS']) {
+    if (process.env[k] !== undefined) env[k] = process.env[k];
+  }
+  for (const k of Object.keys(process.env)) {
+    if (k.startsWith('XP_GATE_LAYER_')) env[k] = process.env[k];
+  }
+  env.XP_GATE_REPO_ROOT = root;
+  env.XP_GATE_LAYER_CONFIG = layerCfg;
+  return env;
+}
+
 function runLayerChecker(root) {
   // S6: the layer checker is a JS module shipped beside this runner — the shell
   // gate-6-layers.sh was deleted with the other shell twins. It is run in a
@@ -797,10 +810,10 @@ function runLayerChecker(root) {
   const r = spawnSync(process.execPath, [checker], {
     cwd: root,
     encoding: 'utf8',
-    // Pin the child's base root to the directory we validated the config
-    // against, so inherited XP_GATE_REPO_ROOT cannot make parent and child
-    // resolve different paths.
-    env: { ...process.env, XP_GATE_REPO_ROOT: root, XP_GATE_LAYER_CONFIG: layerCfg },
+    // Minimal allowlisted child environment: never inherit NODE_OPTIONS or
+    // unrelated secrets, and pin the base root to the directory we validated
+    // the config against (walkthrough SEC-04).
+    env: buildLayerChildEnv(root, layerCfg),
   });
   if (r.stdout) process.stdout.write(r.stdout);
   if (r.stderr) process.stderr.write(r.stderr);
