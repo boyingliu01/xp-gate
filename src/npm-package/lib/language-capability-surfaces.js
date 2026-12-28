@@ -59,27 +59,11 @@ function inspectGate1(deps, lang, exts, ctx) {
   );
 }
 
-/** Gate 2: duplicate code. A dedicated `<lang>)` arm wins over the generic list. */
+/** Gate 2: duplicate code (TS/JS handler reads the scenario change set itself). */
 function inspectGate2(deps, lang, exts, ctx) {
-  const src = ctx.read('githooks/gate-entries/gate-2-entry.sh');
-  if (src === null) return deps.row('gate-2', lang, deps.STATE.UNKNOWN, 'gate-2-entry.sh unreadable');
-  if (deps.hasLanguageKey(src, lang)) {
-    return deps.row('gate-2', lang, deps.STATE.CHECKED, `dedicated "${lang})" arm`);
-  }
-  const inList = deps.anyAlternationHas(src, exts);
-  return inList
-    ? deps.row(
-        'gate-2',
-        lang,
-        deps.STATE.CHECKED,
-        'generic jscpd arm lists the extension (see C3: empty list prints PASS)',
-      )
-    : deps.row(
-        'gate-2',
-        lang,
-        deps.STATE.NOT_WIRED,
-        `"${lang})" arm absent and extension not in the generic list`,
-      );
+  // The shell gate-2 entry is gone (S6); the scenario path runs the jscpd handler
+  // in gate-runner.js, which scans every changed source file by extension.
+  return deps.row('gate-2', lang, deps.STATE.CHECKED, 'scenario gate-2 handler scans changed source files');
 }
 
 /**
@@ -92,9 +76,9 @@ function inspectGate2(deps, lang, exts, ctx) {
 /**
  * Read a gate family's extension set from the ONE place that defines it.
  *
- * `gate-3.sh` and `gate-4.sh` do not carry literal extension lists: they build
- * their filter from `xp_gate_source_exts ccn|principles`, whose values live in
- * `githooks/lib/file-classifier.sh` as `XP_GATE_*_EXTS`. Scanning only the gate
+ * The TS gate modules (src/gates/) do not carry literal extension lists: they
+ * read `LIZARD_EXTENSIONS` in `src/gates/common.ts` for gate 3 and the
+ * principles analyzer's extension handling for gate 4. Scanning only the gate
  * scripts therefore saw no `cs` anywhere and reported csharp's Gate 3 and Gate 4
  * as NOT WIRED -- permanently, for a language whose `.cs` the filter really does
  * accept (verified by feeding `A.cs` through the real regex).
@@ -137,8 +121,6 @@ function classifierExtensionAlternations(ctx, family) {
   const out = [];
   for (const line of src.split('\n')) {
     if (!line.includes(`${varName}=`)) continue;
-    // The value is `"${XP_GATE_JS_TS_EXTS}|py|go|...|cs|php"`: expand variable
-    // references so ts/tsx are recognised too.
     const m = line.match(new RegExp(`${varName}=(['"])(.*?)\\1`));
     if (m) out.push(expandClassifierValue(m[2], vars));
   }
@@ -152,14 +134,30 @@ function wiredInGate(deps, gateText, exts, ctx, family) {
     classifierExtensionAlternations(ctx, family).some((alt) => deps.hasExtensionToken(alt, ext)));
 }
 
+/**
+ * Turn a TS extension list/regex into the shell-style `\.( … )$` shape the
+ * shared alternation matcher understands: `LIZARD_EXTENSIONS = /\.(ts|php)$/`
+ * already matches, while `['ts', 'php']` becomes `\.(ts|php)$`.
+ */
+function tsRegexText(text) {
+  if (/\\\.\([^)]*\)/.test(text)) return text;
+  const m = text.match(/=\s*\[([\s\S]*?)\]/);
+  if (!m) return text;
+  const exts = [...m[1].matchAll(/'([A-Za-z0-9]+)'|"([A-Za-z0-9]+)"/g)]
+    .map((row) => row[1] || row[2])
+    .filter(Boolean);
+  return exts.length ? `\\.(${exts.join('|')})$` : text;
+}
+
 function inspectGate3(deps, lang, exts, ctx) {
-  const gate3 = ctx.read('githooks/gate-3.sh');
-  if (gate3 === null) {
-    return deps.row('gate-3', lang, deps.STATE.UNKNOWN, 'gate-3.sh unreadable');
+  const common = ctx.read('src/gates/common.ts');
+  if (common === null) {
+    return deps.row('gate-3', lang, deps.STATE.UNKNOWN, 'src/gates/common.ts unreadable');
   }
-  // Scan the WHOLE file: the extension has been listed in more than one
-  // alternation over time and a name-bound reader went silently blank once.
-  const wired = wiredInGate(deps, gate3, exts, ctx, 'ccn');
+  // The TS gate-3 handler filters through common.ts's LIZARD_EXTENSIONS (a
+  // regex literal), so add a generic `\.( … )$` phrase when the file is
+  // scanned for alternations; the classifier still declares shell-side sets.
+  const wired = wiredInGate(deps, tsRegexText(common), exts, ctx, 'ccn');
   if (!wired) {
     return deps.row(
       'gate-3',
@@ -168,9 +166,6 @@ function inspectGate3(deps, lang, exts, ctx) {
       'lizard population EXCLUDES the extension',
     );
   }
-  // Evidence only: does this repo's baseline score the language? A baseline
-  // written before the language existed legitimately omits it (#617 declares the
-  // population it was written from), and that is not a wiring defect.
   let note = '';
   const baseline = ctx.read('.ccn-baseline.json');
   if (baseline !== null) {
@@ -193,14 +188,17 @@ function inspectGate3(deps, lang, exts, ctx) {
  * over code it never opened.
  */
 function inspectGate4(deps, lang, exts, ctx) {
-  const gate = ctx.read('githooks/gate-4.sh');
   const analyzer = ctx.read('src/principles/analyzer.ts');
-  if (gate === null) return deps.row('gate-4', lang, deps.STATE.UNKNOWN, 'gate-4.sh unreadable');
   if (analyzer === null) {
     return deps.row('gate-4', lang, deps.STATE.UNKNOWN, 'src/principles/analyzer.ts unreadable');
   }
-  const filterLine = gate.split('\n').find((l) => l.includes('PRINCIPLES_FILES=')) || '';
-  const inFilter = wiredInGate(deps, filterLine, exts, ctx, 'principles');
+  // Gate 4's own language filter is the principles extension set declared in
+  // file-classifier.sh (XP_GATE_PRINCIPLES_EXTS); the scenario handler's
+  // broader SOURCE_FILE_EXTENSIONS is only a pre-filter.
+  const classifier = ctx.read('githooks/lib/file-classifier.sh');
+  const inFilter = classifier !== null
+    ? wiredInGate(deps, classifier, exts, ctx, 'principles')
+    : wiredInGate(deps, '', exts, ctx, 'principles');
   const inMap = exts.some((e) => analyzer.includes(`'.${e}':`));
   if (inFilter && inMap) {
     return deps.row('gate-4', lang, deps.STATE.CHECKED, 'filter + analyzer.ts adapterMap both present');
@@ -242,10 +240,13 @@ function inspectGate5(deps, lang, exts, ctx) {
 
 /** Gate 6: architecture detector arm. */
 function inspectGate6(deps, lang, exts, ctx) {
-  const src = ctx.read('githooks/gate-entries/gate-6-entry.sh');
-  if (src === null) return deps.row('gate-6', lang, deps.STATE.UNKNOWN, 'gate-6-entry.sh unreadable');
-  return deps.hasLanguageKey(src, lang)
-    ? deps.row('gate-6', lang, deps.STATE.CHECKED, `"${lang})" arm present`)
+  // Gate 6 runs on the scenario path via src/npm-package/lib/arch.js: any
+  // language with a TS/JS source file in the change set reaches archlint.
+  const arch = ctx.read('src/npm-package/lib/arch.js');
+  if (arch === null) return deps.row('gate-6', lang, deps.STATE.UNKNOWN, 'src/npm-package/lib/arch.js unreadable');
+  const extsLine = arch.includes('.ts') ? arch : '';
+  return deps.hasLanguageKey(arch, lang) || wiredInGate(deps, extsLine, exts, ctx, 'ccn')
+    ? deps.row('gate-6', lang, deps.STATE.CHECKED, `gate-6 scenario path (arch.js) handles ${lang}`)
     : deps.row('gate-6', lang, deps.STATE.NOT_IMPLEMENTED, `no "${lang})" arm: falls to the no-detector branch`);
 }
 

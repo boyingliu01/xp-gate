@@ -142,7 +142,7 @@ describe('未接线必须被报成 NOT WIRED，且每个面独立判定', () => 
     // had no '.cs' entry, so the file was accepted and then dropped.
     const f = fixture({
       'githooks/adapters/php.sh': ADAPTER,
-      'githooks/gate-4.sh': "PRINCIPLES_FILES=$(echo \"$CHANGED_FILES\" | grep -E '\\.(ts|php)$')\n",
+      'githooks/lib/file-classifier.sh': "XP_GATE_PRINCIPLES_EXTS=\"ts|php\"\n",
       'src/principles/analyzer.ts': "const adapterMap = { '.ts': TypeScriptAdapter };\n",
     });
     try {
@@ -193,15 +193,15 @@ describe('不得误报：已接线的面必须读成 checked', () => {
   it('reads a fully wired fixture as all-checked', () => {
     const f = fixture({
       'githooks/adapters/php.sh': ADAPTER,
-      'githooks/gate-3.sh': "CC_FILES=$(echo \"$CHANGED_FILES\" | grep -E '\\.(ts|php)$')\n",
-      'githooks/gate-4.sh': "PRINCIPLES_FILES=$(echo \"$CHANGED_FILES\" | grep -E '\\.(ts|php)$')\n",
+      'src/gates/common.ts': "const LIZARD_EXTENSIONS = /\\.(ts|php)$/;\n",
+      'githooks/lib/file-classifier.sh': "XP_GATE_PRINCIPLES_EXTS=\"ts|php\"\n",
+      'src/npm-package/lib/gate-runner.js': "const SOURCE_FILE_EXTENSIONS = [\n  'ts', 'php',\n];\n",
+      'src/npm-package/lib/arch.js': "const ARCH_LANGS = ['php'];\n",
       'githooks/gate-entries/gate-0-entry.sh': '_detect_ext_lang "php" || true\n',
       'githooks/gate-entries/gate-1-entry.sh': 'any_changed_files_match "\\.(ts|php)$" || true\n',
-      'githooks/gate-entries/gate-2-entry.sh': "SOURCE_FILES=$(echo \"$CHANGED_FILES\" | grep -E '\\.(ts|php)$')\n",
       'githooks/gate-entries/gate-5-entry.sh': "CODE_EXTENSIONS=\"\\.(ts|php)$\"\n",
-      'githooks/gate-entries/gate-6-entry.sh': '      php)\n        echo arch\n        ;;\n',
       'githooks/gate-entries/gate-9-entry.sh': '      php)\n        echo build\n        ;;\n',
-      'githooks/gate-10.sh': 'SEMGREP_RULES+=(--config="$(gate10_resolve_ruleset "p/php")")\n',
+      'sast/rulesets/p/php': 'rules:\n',
       'githooks/gate-13-compiler-strictness.sh': 'gate13_run_php_analysis() { return 0; }\n',
       'githooks/gate-entries/gate-13-entry.sh': 'gate13_run_php_analysis; _g13_rc=$?\n',
       'src/principles/analyzer.ts': "const adapterMap = { '.php': PhpAdapter };\n",
@@ -343,8 +343,8 @@ describe('real repository invariants', () => {
         'XP_GATE_CCN_EXTS="${XP_GATE_JS_TS_EXTS}|py|cs"',
         'XP_GATE_PRINCIPLES_EXTS="${XP_GATE_JS_TS_EXTS}|py|cs"',
       ].join('\n'),
-      'githooks/gate-3.sh': 'echo xp_gate_source_exts ccn\n',
-      'githooks/gate-4.sh': 'PRINCIPLES_FILES=$(xp_gate_ext_regex principles)\n',
+      'src/gates/common.ts': "const LIZARD_EXTENSIONS = /\\.(ts|tsx)$/;\n",
+      'src/npm-package/lib/gate-runner.js': "const SOURCE_FILE_EXTENSIONS = [\n  'ts', 'tsx',\n];\n",
       'src/principles/analyzer.ts': "adapterMap = { '.ts': a, '.tsx': b }\n",
     });
     try {
