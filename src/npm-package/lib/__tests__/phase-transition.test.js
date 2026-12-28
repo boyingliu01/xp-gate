@@ -23,6 +23,7 @@ import {
   checkWalkthrough,
   checkBypassAudit,
 } from '../phase-transition.js';
+import { stringDisplayWidth } from '../sprint-format.js';
 import { git, createRepository, expert, resetRepoTemplate } from './helpers/phase-transition-fixtures.js';
 
 describe('phase-transition', () => {
@@ -258,6 +259,25 @@ describe('phase-transition', () => {
       });
       expect(result).not.toContain('\u001b');
       expect(result).toContain('red / detail next');
+    });
+
+    it('strips full ECMA-48 CSI sequences and keeps wide-character dashboard rows aligned', () => {
+      const result = renderDashboard({
+        id: 'sprint-nogit',
+        task_description: 'Feature',
+        phase: 1,
+        status: 'in_progress',
+        phase_history: [],
+        isolation: {
+          branch: 'unknown',
+          worktree_failed: true,
+          worktree_error: '\u001b[38:2::255:0:0m彩色\u001b[0m理由'.repeat(30),
+        },
+      });
+      expect(result).not.toContain('[38:2::255:0:0m');
+      const reasonRow = result.split('\n').find((line) => line.includes('原因:'));
+      expect(reasonRow).toBeDefined();
+      expect(stringDisplayWidth(reasonRow)).toBe(60);
     });
 
     it('handles minimal state gracefully', () => {
