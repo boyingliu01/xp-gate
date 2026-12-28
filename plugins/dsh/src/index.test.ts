@@ -401,12 +401,14 @@ describe("delphi.active snapshot through the volatile wrapper", () => {
         })
         .volatile(),
     })
-    const resolved = Schema["~standard"].validate({
+    const validation = await Schema["~standard"].validate({
       delphi: {
         baseUrl: "https://gw.example/gpt-proxy",
         seats: [{ role: "architecture", model: "a" }, { role: "technical", model: "b" }, { role: "security", model: "c" }],
       },
-    }).value as { delphi: unknown }
+    })
+    if ("issues" in validation) throw new Error("config validation failed")
+    const resolved = validation.value as { delphi: unknown }
     const { ctx } = makeCtx("ok")
     // DSH hands the plugin the resolved config: a stable copy whose `delphi`
     // field is the volatile reference. `seats` is read from the reference's

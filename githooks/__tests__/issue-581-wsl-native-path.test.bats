@@ -221,7 +221,9 @@ STUB
     PATH='$stub:'\"\$PATH\"
     export PATH
     source '$REPO_ROOT/githooks/lib/native-path.sh' || exit 70
-    GATE_9_SCRIPT='$HOME/.config/xp-gate/modules/build-integrity/gate-10.ts'
+    # Fixed path, not $HOME: CI shard 4/4 runs with an empty HOME under /tmp
+    # (#935), and the stub converter maps only /c and /home paths.
+    GATE_9_SCRIPT='/home/u/.config/xp-gate/modules/build-integrity/gate-10.ts'
     GATE_9_SCRIPT=\$(to_native_path \"\$GATE_9_SCRIPT\")
     printf '%s' \"\$GATE_9_SCRIPT\"
   "
