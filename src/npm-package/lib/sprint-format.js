@@ -111,4 +111,36 @@ function renderUnit(u) {
   return `${head}${tail}`;
 }
 
-module.exports = { statusIcon, formatDuration };
+/** Maximum display length for one-line diagnostic text (fits a dashboard row). */
+const MAX_INLINE_TEXT_LENGTH = 200;
+
+/**
+ * Make untrusted one-line diagnostic text safe for terminal/frame rendering.
+ *
+ * Git stderr can contain ANSI escapes, control characters, line separators and
+ * `|`; printed verbatim in the fixed-width dashboard those break the frame or
+ * corrupt the terminal. Strip ANSI sequences, collapse all control/line
+ * separators to spaces, neutralise `|`, and bound the length.
+ *
+ * @param {unknown} value
+ * @param {number} [maxLength]
+ * @returns {string}
+ */
+function sanitizeInlineText(value, maxLength = MAX_INLINE_TEXT_LENGTH) {
+  let text = String(value ?? '');
+  text = text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '');
+  text = text.replace(/\u001b\][^\u0007]*(?:\u0007|\u001b\\)/g, '');
+  let out = '';
+  for (const ch of text) {
+    const code = ch.codePointAt(0);
+    const isControl = code < 0x20 || code === 0x7f || (code >= 0x80 && code <= 0x9f);
+    if (isControl || code === 0x2028 || code === 0x2029) out += ' ';
+    else if (ch === '|') out += '/';
+    else out += ch;
+  }
+  out = out.replace(/\s+/g, ' ').trim();
+  if (out.length > maxLength) out = `${out.slice(0, maxLength - 1)}…`;
+  return out;
+}
+
+module.exports = { statusIcon, formatDuration, sanitizeInlineText };

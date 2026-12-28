@@ -243,6 +243,23 @@ describe('phase-transition', () => {
       expect(result).toContain('line1 line2');
     });
 
+    it('sanitises ANSI escapes, pipes and Unicode line separators in the reason', () => {
+      const result = renderDashboard({
+        id: 'sprint-nogit',
+        task_description: 'Feature',
+        phase: 1,
+        status: 'in_progress',
+        phase_history: [],
+        isolation: {
+          branch: 'unknown',
+          worktree_failed: true,
+          worktree_error: '\u001b[31mred\u001b[0m | detail\u2028next',
+        },
+      });
+      expect(result).not.toContain('\u001b');
+      expect(result).toContain('red / detail next');
+    });
+
     it('handles minimal state gracefully', () => {
       const state = {
         id: 'sprint-min',

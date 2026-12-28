@@ -28,6 +28,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { SprintStateManager } = require('./sprint-state-manager');
 const { renderDashboard } = require('./phase-transition');
+const { sanitizeInlineText } = require('./sprint-format.js');
 
 /**
  * Detect current git branch.
@@ -544,10 +545,12 @@ function createAndAnnounce(manager, ctx) {
  * @param {string} projectDir directory the sprint will use
  */
 function printWorktreeFailureWarning(reason, projectDir) {
+  const safeReason = sanitizeInlineText(reason);
+  const safeDir = sanitizeInlineText(projectDir);
   console.log('');
   console.log('⚠️  WORKTREE ISOLATION FAILED — 降级继续（无隔离）');
-  console.log(`   原因: ${reason}`);
-  console.log(`   工作目录: ${projectDir}`);
+  console.log(`   原因: ${safeReason}`);
+  console.log(`   工作目录: ${safeDir}`);
   console.log('   风险: 无 worktree 隔离，sprint 变更与当前分支共享目录；hooks/门禁可能不生效');
   console.log('   修复: 修复 git 环境后重新创建 worktree，或手动创建 worktree 后恢复');
 }
