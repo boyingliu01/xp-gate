@@ -50,7 +50,9 @@ setup() {
 
 @test "AC-944-04: both consuming entries load the library themselves" {
   # So a standalone `xp-gate check 5` works without the driver.
-  for entry in gate-5-entry gate-6-entry; do
+  # S6: gate-6-entry.sh was deleted (TS/scenario gate 6); gate-5-entry.sh and
+  # gate-0-entry.sh are the surviving entry loaders of project-lang.sh.
+  for entry in gate-5-entry gate-0-entry; do
     run grep -c 'project-lang.sh' "$REPO_ROOT/githooks/gate-entries/$entry.sh"
     [ "$output" -ge 1 ]
   done

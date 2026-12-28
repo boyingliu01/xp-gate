@@ -116,9 +116,6 @@
       "AC-TDD-001-13",
       "AC-TDD-001-14"
     ],
-    "githooks/__tests__/gate-8-staged-scan.test.bats": [
-      "AC-SEC-001-01"
-    ],
     "githooks/__tests__/gate-cjs-source-detection.test.bats": [
       "AC-TDD-002-11"
     ],

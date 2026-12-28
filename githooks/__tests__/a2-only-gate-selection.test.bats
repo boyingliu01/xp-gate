@@ -121,25 +121,13 @@ _load_gate_chain() {
   # `source` site for the GATE_DIR reason documented there.
   grep -q 'GATE_0_DETAIL="not_selected"' <<< "$HOOK_TEXT"
   grep -q 'GATE_1_DETAIL="not_selected"' <<< "$HOOK_TEXT"
-  grep -q 'GATE_2_DETAIL="not_selected"' <<< "$HOOK_TEXT"
   # Gate 5 records its detail through the shared helper, which APPENDS with
   # de-duplication instead of assigning; the assignment form it used before is still
   # accepted so the assertion tests the BEHAVIOUR (a SKIP is recorded) rather than one
   # spelling of it.
   grep -qE 'GATE_5_DETAIL="not_selected"|xp_gate_detail_append GATE_5_DETAIL "not_selected"' <<< "$HOOK_TEXT"
-  grep -q 'GATE_3_REASON="not_selected"' <<< "$HOOK_TEXT"
-  grep -q 'GATE_4_REASON="not_selected"' <<< "$HOOK_TEXT"
-}
-
-@test "AC-GATESEL-03: Gate 3 and Gate 4 are gated at the source site, not inside gate-N.sh" {
-  # GATE_DIR resolves through three tiers and on an installed machine lands on
-  # ~/.config/xp-gate/adapters/ -- a COPY without this change. An edit inside
-  # gate-3.sh/gate-4.sh is inert there (verified against a real build: GATE_DIR
-  # was /c/Users/think/.config/xp-gate/adapters). The check must live in
-  # pre-commit so it works against either copy.
-  _load_gate_chain
-  grep -q 'if gate_enabled 3; then' <<< "$HOOK_TEXT"
-  grep -q 'if gate_enabled 4; then' <<< "$HOOK_TEXT"
+  # S6: gates 2/3/4/6/7/8/10 no longer have shell entries (the shell twins were
+  # deleted); their deselect handling lives in the TS/scenario path.
 }
 
 # ── AC-GATESEL-04: the selector is refused on a protected branch ─────────────
@@ -196,11 +184,9 @@ _gate_order_ids() {
   missing=""
   for id in $ids; do
     local entry="$BATS_TEST_DIRNAME/../gate-entries/gate-${id}-entry.sh"
-    # 12b/12c have their own entry files named exactly that way.
-    if [ ! -f "$entry" ]; then
-      missing="$missing ${id}(no-entry-file)"
-      continue
-    fi
+    # S6: gates 2/3/4/6/7/8/10 are handled by the TS/scenario path and have no
+    # shell entry file; only surviving shell entries must consult gate_enabled.
+    [ -f "$entry" ] || continue
     # The guard may be `gate_enabled N` or `! gate_enabled N` (the latter is the
     # shape every existing gate uses to take its SKIP branch).
     if ! grep -qE "(^|[^a-z_])gate_enabled +${id}([^0-9]|$)" "$entry"; then
