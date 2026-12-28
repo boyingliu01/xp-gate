@@ -39,16 +39,8 @@ function getGateSkipDetail(gateId) {
   return gateSkipDetails.get(String(gateId)) || '';
 }
 
-const SOURCE_FILE_EXTENSIONS = [
-  // Exactly the extensions src/principles/analyzer.ts maps to an adapter. This
-  // list is the scenario gate-4 filter, so keeping it equal to the analyzer
-  // map prevents "filter accepts / analyzer drops" (#717) and makes the
-  // capability report's filter side match what the TS path actually scans.
-  'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts',
-  'py', 'go', 'java', 'kt', 'kts', 'dart', 'swift',
-  'm', 'mm', 'cs', 'csx', 'php', 'phtml',
-  'cpp', 'cxx', 'cc', 'c', 'hpp', 'h',
-];
+const LANGUAGE_EXTENSIONS = require('./language-extensions.json');
+const SOURCE_FILE_EXTENSIONS = LANGUAGE_EXTENSIONS.source;
 
 /**
  * Extensions the scenario gate-2 handler hands to jscpd.
@@ -58,15 +50,7 @@ const SOURCE_FILE_EXTENSIONS = [
  * report reads THIS list as its per-language evidence for gate 2 instead of
  * assuming every language is covered.
  */
-const JSCPD_SCAN_EXTENSIONS = [
-  // Same extension set the deleted shell gate-2 entry filtered on (regression
-  // parity) plus cs (C# was wired through the shared source list).
-  'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs',
-  'py', 'go', 'java', 'kt', 'kts', 'scala',
-  'c', 'cc', 'cpp', 'cxx', 'h', 'hpp',
-  'cs', 'rs', 'php', 'dart', 'swift', 'm', 'mm',
-  'sh', 'bash', 'ps1', 'psm1', 'rb',
-];
+const JSCPD_SCAN_EXTENSIONS = LANGUAGE_EXTENSIONS.jscpd;
 
 /**
  * Every tracked file in the repository, one per line.

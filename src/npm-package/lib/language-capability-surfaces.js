@@ -61,19 +61,20 @@ function inspectGate1(deps, lang, exts, ctx) {
 
 /** Gate 2: duplicate code (scenario handler in gate-runner.js). */
 function inspectGate2(deps, lang, exts, ctx) {
-  // Derive per-language coverage from the extension list the scenario gate-2
-  // handler actually filters by (JSCPD_SCAN_EXTENSIONS in gate-runner.js), not
-  // from a blanket CHECKED for every language (AR-03/TC-02/SC-02).
+  // The extension list is a structured contract shared with the gate runner
+  // (language-extensions.json), so there is no regex scrape to drift (AR-02).
+  const contract = ctx.read('src/npm-package/lib/language-extensions.json');
+  if (contract === null) return deps.row('gate-2', lang, deps.STATE.UNKNOWN, 'language-extensions.json unreadable');
+  let parsed;
+  try { parsed = JSON.parse(contract); } catch { return deps.row('gate-2', lang, deps.STATE.UNKNOWN, 'language-extensions.json is not valid JSON'); }
+  const supported = new Set(Array.isArray(parsed.jscpd) ? parsed.jscpd : []);
   const runner = ctx.read('src/npm-package/lib/gate-runner.js');
   if (runner === null) return deps.row('gate-2', lang, deps.STATE.UNKNOWN, 'src/npm-package/lib/gate-runner.js unreadable');
-  const block = runner.match(/const JSCPD_SCAN_EXTENSIONS = \[([\s\S]*?)\];/);
-  if (!block) {
-    return deps.row('gate-2', lang, deps.STATE.NOT_IMPLEMENTED, 'gate-2 handler has no JSCPD_SCAN_EXTENSIONS list');
+  const handlerPresent = /['"]2['"]\s*:\s*\{/.test(runner) && /runJscpd\s*\(/.test(runner);
+  if (!handlerPresent) {
+    return deps.row('gate-2', lang, deps.STATE.NOT_IMPLEMENTED, 'no scenario gate-2 handler (runJscpd) in gate-runner.js');
   }
-  const supported = new Set([...block[1].matchAll(/'([a-z0-9]+)'|"([a-z0-9]+)"/g)].map((m) => m[1] || m[2]));
   const wired = exts.some((e) => supported.has(e));
-  // The gate-2 handler exists, so an unsupported extension is NOT_WIRED (like
-  // gates 3/4), never NOT_IMPLEMENTED (walkthrough TC-01).
   return wired
     ? deps.row('gate-2', lang, deps.STATE.CHECKED, `gate-2 jscpd handler scans ${lang} extensions`)
     : deps.row('gate-2', lang, deps.STATE.NOT_WIRED, `gate-2 jscpd handler does not scan ${lang} extensions`);
@@ -205,18 +206,15 @@ function inspectGate4(deps, lang, exts, ctx) {
   if (analyzer === null) {
     return deps.row('gate-4', lang, deps.STATE.UNKNOWN, 'src/principles/analyzer.ts unreadable');
   }
-  // The scenario gate-4 handler filters the change set with SOURCE_FILE_EXTENSIONS
-  // in gate-runner.js; derive the filter side from that ACTUAL list, not from a
-  // shell-side classifier the TS path never reads (AR-03).
-  const runner = ctx.read('src/npm-package/lib/gate-runner.js');
-  if (runner === null) {
-    return deps.row('gate-4', lang, deps.STATE.UNKNOWN, 'src/npm-package/lib/gate-runner.js unreadable');
+  const contract = ctx.read('src/npm-package/lib/language-extensions.json');
+  if (contract === null) {
+    return deps.row('gate-4', lang, deps.STATE.UNKNOWN, 'language-extensions.json unreadable');
   }
-  const block = runner.match(/const SOURCE_FILE_EXTENSIONS = \[([\s\S]*?)\];/);
-  if (!block) {
-    return deps.row('gate-4', lang, deps.STATE.UNKNOWN, 'gate-runner.js has no SOURCE_FILE_EXTENSIONS list');
+  let parsed;
+  try { parsed = JSON.parse(contract); } catch {
+    return deps.row('gate-4', lang, deps.STATE.UNKNOWN, 'language-extensions.json is not valid JSON');
   }
-  const supported = new Set([...block[1].matchAll(/'([a-z0-9]+)'|"([a-z0-9]+)"/g)].map((m) => m[1] || m[2]));
+  const supported = new Set(Array.isArray(parsed.source) ? parsed.source : []);
   const inFilter = exts.some((e) => supported.has(e));
   const inMap = exts.some((e) => analyzer.includes(`'.${e}':`));
   if (inFilter && inMap) {
@@ -238,7 +236,7 @@ function inspectGate4(deps, lang, exts, ctx) {
       'adapterMap has an entry but the filter rejects the extension: the adapter is unreachable',
     );
   }
-  return deps.row('gate-4', lang, deps.STATE.NOT_WIRED, 'extension absent from gate-runner SOURCE_FILE_EXTENSIONS');
+  return deps.row('gate-4', lang, deps.STATE.NOT_WIRED, 'extension absent from language-extensions.json source list');
 }
 
 /** Gate 5: test/coverage entry. An absent extension takes the #763 skip. */

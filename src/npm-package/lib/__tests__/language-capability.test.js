@@ -142,7 +142,7 @@ describe('未接线必须被报成 NOT WIRED，且每个面独立判定', () => 
     // had no '.cs' entry, so the file was accepted and then dropped.
     const f = fixture({
       'githooks/adapters/php.sh': ADAPTER,
-      'src/npm-package/lib/gate-runner.js': "const SOURCE_FILE_EXTENSIONS = [\n  'ts', 'php',\n];\n",
+      'src/npm-package/lib/language-extensions.json': JSON.stringify({ source: ['ts', 'php'], jscpd: ['ts', 'php'] }),
       'src/principles/analyzer.ts': "const adapterMap = { '.ts': TypeScriptAdapter };\n",
     });
     try {
@@ -195,7 +195,8 @@ describe('不得误报：已接线的面必须读成 checked', () => {
       'githooks/adapters/php.sh': ADAPTER,
       'src/gates/common.ts': "const LIZARD_EXTENSIONS = /\\.(ts|php)$/;\n",
       'githooks/lib/file-classifier.sh': "XP_GATE_PRINCIPLES_EXTS=\"ts|php\"\n",
-      'src/npm-package/lib/gate-runner.js': "const SOURCE_FILE_EXTENSIONS = [\n  'ts', 'php',\n];\nconst JSCPD_SCAN_EXTENSIONS = [\n  'ts', 'php',\n];\n'2': { run() { return runJscpd(); } },\nfunction runJscpd() {}\n",
+      'src/npm-package/lib/gate-runner.js': "'2': { run() { return runJscpd(); } },\nfunction runJscpd() {}\n",
+      'src/npm-package/lib/language-extensions.json': JSON.stringify({ source: ['ts', 'php'], jscpd: ['ts', 'php'] }),
       'src/npm-package/lib/arch.js': "const ARCH_LANGS = ['php'];\n",
       'githooks/gate-entries/gate-0-entry.sh': '_detect_ext_lang "php" || true\n',
       'githooks/gate-entries/gate-1-entry.sh': 'any_changed_files_match "\\.(ts|php)$" || true\n',
@@ -344,7 +345,7 @@ describe('real repository invariants', () => {
         'XP_GATE_PRINCIPLES_EXTS="${XP_GATE_JS_TS_EXTS}|py|cs"',
       ].join('\n'),
       'src/gates/common.ts': "const LIZARD_EXTENSIONS = /\\.(ts|tsx)$/;\n",
-      'src/npm-package/lib/gate-runner.js': "const SOURCE_FILE_EXTENSIONS = [\n  'ts', 'tsx',\n];\n",
+      'src/npm-package/lib/language-extensions.json': JSON.stringify({ source: ['ts', 'tsx'], jscpd: ['ts', 'tsx'] }),
       'src/principles/analyzer.ts': "adapterMap = { '.ts': a, '.tsx': b }\n",
     });
     try {

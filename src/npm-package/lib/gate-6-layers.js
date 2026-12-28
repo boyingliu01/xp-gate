@@ -407,22 +407,31 @@ function recordEdge(findings, rows, file, src, dst, tgt) {
 
 /**
  * Strip C-style comments (`//`, `/* *\/`) while respecting string literals.
- * Quote/block state persists across lines (multi-line template literals and
- * Java text blocks), so a `/*` inside a string never opens a block comment.
- * Used for JS/TS and Java files only.
+ * Quote/block/triple state persists across lines; a continuation line inside a
+ * string emits only the code after its closing delimiter, so import-shaped text
+ * inside a multi-line template literal or Java text block is not seen as code.
  */
 function stripCLikeComments(rawLine, state) {
   let out = '';
   let i = 0;
-  while (i < rawLine.length) {
-    if (state.triple) {
-      const end = rawLine.indexOf(state.triple, i);
-      if (end === -1) { out += rawLine.slice(i); return out; }
-      out += rawLine.slice(i, end + 3);
-      state.triple = null;
-      i = end + 3;
-      continue;
+  if (state.triple) {
+    const end = rawLine.indexOf(state.triple);
+    if (end === -1) return '';
+    state.triple = null;
+    i = end + 3;
+  } else if (state.quote) {
+    const q = state.quote;
+    let j = 0;
+    while (j < rawLine.length) {
+      const c = rawLine[j];
+      if (c === '\\') { j += 2; continue; }
+      if (c === q) { state.quote = null; j += 1; break; }
+      j += 1;
     }
+    if (state.quote) return '';
+    i = j;
+  }
+  while (i < rawLine.length) {
     if (state.inBlock) {
       if (rawLine[i] === '*' && rawLine[i + 1] === '/') { state.inBlock = false; i += 2; }
       else i += 1;
@@ -522,16 +531,56 @@ function preparePyLines(text) {
   return out;
 }
 
+function netBraceDepth(line) {
+  let d = 0;
+  for (const ch of line) {
+    if (ch === '{' || ch === '(' || ch === '[') d += 1;
+    else if (ch === '}' || ch === ')' || ch === ']') d -= 1;
+  }
+  return d;
+}
+
 /**
- * Extract JS/TS module specifiers from a comment-stripped line. Strings are
- * tokenized and skipped, so import-shaped text inside a string literal is not
- * treated as an edge (walkthrough TC-01).
+ * Prepare comment-stripped logical lines for JS/TS/Java. A multi-line
+ * `import {\n x\n} from "..."` (or `export { ... } from`) is joined so the
+ * specifier is parsed (walkthrough AR-01).
+ */
+function prepareJsLines(text) {
+  const state = { inBlock: false, quote: null, triple: null };
+  const out = [];
+  let pending = null;
+  let depth = 0;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = stripCLikeComments(raw, state);
+    if (pending !== null) {
+      pending += ' ' + line;
+      depth += netBraceDepth(line);
+      if (depth <= 0 && /\bfrom\s*["'`]/.test(pending)) { out.push(pending); pending = null; depth = 0; }
+      continue;
+    }
+    if (/^\s*import\b/.test(line) || /^\s*export\s*[{*]/.test(line)) {
+      if (/\bfrom\s*["'`]/.test(line) || /^\s*import\s*["'`]/.test(line)) { out.push(line); continue; }
+      const d = netBraceDepth(line);
+      if (d > 0) { pending = line; depth = d; continue; }
+    }
+    out.push(line);
+  }
+  if (pending !== null) out.push(pending);
+  return out;
+}
+
+/**
+ * Extract JS/TS module specifiers from a comment-stripped logical line. Strings
+ * are tokenized and skipped, so import-shaped text inside a string literal is
+ * not treated as an edge (walkthrough TC-01). Handles static imports, side-effect
+ * imports, dynamic imports, require(), and re-exports (`export ... from`).
  */
 function extractJsSpecs(line) {
   const specs = [];
   const n = line.length;
   let i = 0;
   const isId = (c) => /[A-Za-z0-9_$]/.test(c);
+  const isQuote = (c) => c === '"' || c === "'" || c === '`';
   const readString = (start) => {
     const q = line[start];
     let j = start + 1;
@@ -545,73 +594,60 @@ function extractJsSpecs(line) {
     }
     return { value: val, end: n };
   };
+  const scanForFrom = (start) => {
+    let p = start;
+    while (p < n) {
+      const cc = line[p];
+      if (isQuote(cc)) { p = readString(p).end; continue; }
+      if (cc === ';') return null;
+      if (isId(cc) && (p === 0 || !isId(line[p - 1]))) {
+        let e = p;
+        while (e < n && isId(line[e])) e += 1;
+        const w = line.slice(p, e);
+        if (w === 'from') {
+          let q = e;
+          while (q < n && /\s/.test(line[q])) q += 1;
+          if (isQuote(line[q])) {
+            const s = readString(q);
+            return { value: s.value, end: s.end };
+          }
+        }
+        p = e;
+        continue;
+      }
+      p += 1;
+    }
+    return null;
+  };
   while (i < n) {
     const c = line[i];
-    if (c === '"' || c === "'" || c === '`') { i = readString(i).end; continue; }
+    if (isQuote(c)) { i = readString(i).end; continue; }
     if (isId(c) && (i === 0 || !isId(line[i - 1]))) {
       let j = i;
       while (j < n && isId(line[j])) j += 1;
       const word = line.slice(i, j);
-      if (word === 'require' || word === 'import') {
+      if (word === 'require') {
         let k = j;
         while (k < n && /\s/.test(line[k])) k += 1;
-        if (word === 'require') {
-          if (line[k] === '(') {
-            k += 1;
-            while (k < n && /\s/.test(line[k])) k += 1;
-            if (line[k] === '"' || line[k] === "'" || line[k] === '`') {
-              const s = readString(k);
-              specs.push(s.value);
-              i = s.end;
-              continue;
-            }
-          }
-        } else {
-          if (line[k] === '"' || line[k] === "'" || line[k] === '`') {
-            const s = readString(k);
-            specs.push(s.value);
-            i = s.end;
-            continue;
-          }
-          if (line[k] === '(') {
-            let k2 = k + 1;
-            while (k2 < n && /\s/.test(line[k2])) k2 += 1;
-            if (line[k2] === '"' || line[k2] === "'" || line[k2] === '`') {
-              const s = readString(k2);
-              specs.push(s.value);
-              i = s.end;
-              continue;
-            }
-          }
-          // import ... from 'spec'
-          let p = k;
-          let found = false;
-          while (p < n) {
-            const cc = line[p];
-            if (cc === '"' || cc === "'" || cc === '`') { p = readString(p).end; continue; }
-            if (cc === ';') break;
-            if (isId(cc) && (p === 0 || !isId(line[p - 1]))) {
-              let e = p;
-              while (e < n && isId(line[e])) e += 1;
-              const w = line.slice(p, e);
-              if (w === 'from') {
-                let q = e;
-                while (q < n && /\s/.test(line[q])) q += 1;
-                if (line[q] === '"' || line[q] === "'" || line[q] === '`') {
-                  const s = readString(q);
-                  specs.push(s.value);
-                  i = s.end;
-                  found = true;
-                  break;
-                }
-              }
-              p = e;
-              continue;
-            }
-            p += 1;
-          }
-          if (found) continue;
+        if (line[k] === '(') {
+          k += 1;
+          while (k < n && /\s/.test(line[k])) k += 1;
+          if (isQuote(line[k])) { const s = readString(k); specs.push(s.value); i = s.end; continue; }
         }
+      } else if (word === 'import') {
+        let k = j;
+        while (k < n && /\s/.test(line[k])) k += 1;
+        if (isQuote(line[k])) { const s = readString(k); specs.push(s.value); i = s.end; continue; }
+        if (line[k] === '(') {
+          let k2 = k + 1;
+          while (k2 < n && /\s/.test(line[k2])) k2 += 1;
+          if (isQuote(line[k2])) { const s = readString(k2); specs.push(s.value); i = s.end; continue; }
+        }
+        const found = scanForFrom(k);
+        if (found) { specs.push(found.value); i = found.end; continue; }
+      } else if (word === 'export') {
+        const found = scanForFrom(j);
+        if (found) { specs.push(found.value); i = found.end; continue; }
       }
       i = j;
       continue;
@@ -627,12 +663,11 @@ function scanFile(file, text, rows, index) {
   const findings = [];
   const ext = path.extname(file).slice(1).toLowerCase();
   const pyMode = ext === 'py';
-  const lines = pyMode ? preparePyLines(text) : text.split(/\r?\n/);
-  const commentState = pyMode ? null : { inBlock: false, quote: null, triple: null };
-  for (const rawLine of lines) {
-    // Language-aware comment stripping: Python only has # (plus docstrings);
-    // JS/TS/Java use // and /* */ with state persisting across lines.
-    const line = pyMode ? rawLine : stripCLikeComments(rawLine, commentState);
+  // Logical lines: Python joins parenthesized imports; JS/TS/Java joins
+  // multi-line import/export statements and strips comments with persistent
+  // string state.
+  const lines = pyMode ? preparePyLines(text) : prepareJsLines(text);
+  for (const line of lines) {
     if (!line.trim()) continue;
     let m;
     if (ext === 'py') {

@@ -147,6 +147,32 @@ seed_clean_tree() {
   [[ "$output" == *"src/infrastructure/db"* ]]
 }
 
+@test "a re-export from a forbidden layer is classified" {
+  write_config
+  seed_clean_tree
+  printf 'export { x } from "../infrastructure/db";\n' > src/domain/reexport.ts
+  run node "$GATE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"src/domain/reexport.ts"* ]]
+}
+
+@test "a multi-line import from a forbidden layer is classified" {
+  write_config
+  seed_clean_tree
+  printf 'import {\n  x,\n} from "../infrastructure/db";\nexport const y = x;\n' > src/domain/multi.ts
+  run node "$GATE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"src/domain/multi.ts"* ]]
+}
+
+@test "import-like text inside a multi-line template literal is not an edge" {
+  write_config
+  seed_clean_tree
+  printf 'const t = `line1\nimport { x } from "../infrastructure/db";\n`;\nexport const y = 1;\n' > src/domain/tpl.ts
+  run node "$GATE"
+  [ "$status" -eq 0 ]
+}
+
 @test "the violation is named, not just counted -- a count alone is unactionable" {
   write_config
   seed_clean_tree
