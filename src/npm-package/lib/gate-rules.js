@@ -46,6 +46,14 @@ const RULE_NUMBERS = {
   'solid.lsp': 'XPG-SOLID-003',
   'solid.ocp': 'XPG-SOLID-004',
   'solid.srp': 'XPG-SOLID-005',
+  'coverage.floor': 'XPG-COV-001',
+  'coverage.diff-lines': 'XPG-COV-002',
+  'coverage.diff-branches': 'XPG-COV-003',
+  'coverage.critical-lines': 'XPG-COV-004',
+  'coverage.critical-branches': 'XPG-COV-005',
+  'gate5.new-ts-test': 'XPG-TEST-001',
+  'mirror.sync': 'XPG-MIR-001',
+  'test.required-annotations': 'XPG-TST-001',
 };
 
 const RULE_CATEGORIES = {
@@ -54,6 +62,10 @@ const RULE_CATEGORIES = {
   'boy-scout': 'BS',
   ccn: 'CCN',
   duplication: 'DUP',
+  coverage: 'COV',
+  gate5: 'TEST',
+  mirror: 'MIR',
+  test: 'TST',
 };
 
 /** Width of a generated rule category code. */
@@ -235,6 +247,138 @@ function boyScoutRules(cwd) {
   return out;
 }
 
+
+/** Read a key from the optional test-profile YAML without a runtime dependency. */
+function readTestProfile(cwd) {
+  try {
+    const file = path.join(cwd, '.xp-gate', 'test-profile.yaml');
+    const raw = fs.readFileSync(file, 'utf8');
+    const out = {};
+    for (const m of raw.matchAll(/^\s*([a-z_]+)\s*:\s*([0-9]+(?:\.[0-9]+)?)\s*$/gm)) out[m[1]] = Number(m[2]);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/** Parse the optional test-profile YAML (no runtime dependency). */
+function profileNumber(profile, key, fallback) {
+  return profile && typeof profile[key] === 'number' ? profile[key] : fallback;
+}
+
+/** Resolve the coverage floor from vitest config / coverage-threshold resolver. */
+function resolveCoverageFloor(cwd) {
+  let floor = 80;
+  let evidence = 'githooks/gate-entries/gate-5-entry.sh (COVERAGE_THRESHOLD fallback)';
+  try {
+    const { resolveCoverageThreshold } = require('./coverage-threshold.js');
+    const resolved = resolveCoverageThreshold({});
+    if (resolved && typeof resolved.value === 'number') {
+      floor = resolved.value;
+      evidence = resolved.source === 'vitest.config.ts' ? 'vitest.config.ts (coverage.thresholds.lines)' : 'coverage-threshold.js';
+    }
+  } catch {
+    // keep the documented fallback below
+  }
+  try {
+    const vitest = fs.readFileSync(path.join(cwd, 'vitest.config.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const block = vitest.match(/thresholds:\s*\{([\s\S]*?)\}/);
+    const m = block && block[1].match(/lines\s*:\s*(\d+)/);
+    if (m) {
+      floor = Number(m[1]);
+      evidence = 'vitest.config.ts (coverage.thresholds.lines)';
+    }
+  } catch {
+    // no vitest config readable, keep the resolved/fallback value
+  }
+  return { floor, evidence };
+}
+
+/** Read the changed-line thresholds from diff-coverage.sh defaults. */
+function readDiffCoverageDefaults(cwd) {
+  const defaults = { lines: 90, branches: 85, criticalLines: 95, criticalBranches: 90 };
+  try {
+    const sh = fs.readFileSync(path.join(cwd, 'githooks', 'lib', 'diff-coverage.sh'), 'utf8');
+    const pick = (re, fallback) => { const m = sh.match(re); return m ? Number(m[1]) : fallback; };
+    defaults.lines = pick(/diff_coverage_lines\s+(\d+)\s*\)/, defaults.lines);
+    defaults.branches = pick(/diff_coverage_branches\s+(\d+)\s*\)/, defaults.branches);
+    defaults.criticalLines = pick(/critical_line_threshold="\$\{5:-(\d+)\}\"/, defaults.criticalLines);
+    defaults.criticalBranches = pick(/critical_branch_threshold="\$\{6:-(\d+)\}\"/, defaults.criticalBranches);
+  } catch {
+    // keep documented defaults
+  }
+  return defaults;
+}
+
+/** Coverage floors enforced by Gate 5 and the changed-line gate. */
+function coverageRules(cwd) {
+  const { floor, evidence } = resolveCoverageFloor(cwd);
+  const defaults = readDiffCoverageDefaults(cwd);
+  const profile = readTestProfile(cwd);
+  const source = profile ? 'githooks/lib/diff-coverage.sh / .xp-gate/test-profile.yaml' : 'githooks/lib/diff-coverage.sh';
+  return [
+    { id: 'coverage.floor', source: 'coverage', severity: 'block', threshold: floor, evidence },
+    { id: 'coverage.diff-lines', source: 'coverage', severity: 'block', threshold: profileNumber(profile, 'diff_coverage_lines', defaults.lines), evidence: source },
+    { id: 'coverage.diff-branches', source: 'coverage', severity: 'block', threshold: profileNumber(profile, 'diff_coverage_branches', defaults.branches), evidence: source },
+    { id: 'coverage.critical-lines', source: 'coverage', severity: 'block', threshold: profileNumber(profile, 'diff_coverage_critical_lines', defaults.criticalLines), evidence: source },
+    { id: 'coverage.critical-branches', source: 'coverage', severity: 'block', threshold: profileNumber(profile, 'diff_coverage_critical_branches', defaults.criticalBranches), evidence: source },
+  ];
+}
+
+/** Gate 5a's new-file pairing rule and Gate 5c's annotation rule. */
+function gate5Rules(cwd) {
+  const out = [];
+  const entry = path.join(cwd, 'githooks', 'gate-entries', 'gate-5-entry.sh');
+  let hasPairing = false;
+  try {
+    const text = fs.readFileSync(entry, 'utf8');
+    hasPairing = /NEW_TS_FILES|BLOCKED_TS_FILES|Gate 5a/.test(text);
+  } catch {
+    hasPairing = false;
+  }
+  if (hasPairing) {
+    out.push({
+      id: 'gate5.new-ts-test',
+      source: 'gate5',
+      severity: 'block',
+      threshold: null,
+      evidence: 'githooks/gate-entries/gate-5-entry.sh (Gate 5a)',
+    });
+  }
+  let has5c = false;
+  try {
+    has5c = /gate_5c_alignment/.test(fs.readFileSync(path.join(cwd, 'githooks', 'lib', 'gate-5c-alignment.sh'), 'utf8'));
+  } catch {
+    has5c = false;
+  }
+  if (has5c) {
+    out.push({
+      id: 'test.required-annotations',
+      source: 'test',
+      severity: 'block',
+      threshold: null,
+      evidence: 'githooks/lib/gate-5c-alignment.sh (@test REQ-XXX)',
+    });
+  }
+  return out;
+}
+
+/** Repository-level mirror discipline (only when this repo has the mirror sync). */
+function mirrorRules(cwd) {
+  const sync = path.join(cwd, 'src', 'npm-package', 'scripts', 'sync-package-content.js');
+  const check = path.join(cwd, 'scripts', 'check-hook-mirror.sh');
+  if (!fs.existsSync(sync) || !fs.existsSync(check)) return [];
+  return [
+    {
+      id: 'mirror.sync',
+      source: 'mirror',
+      severity: 'block',
+      threshold: null,
+      evidence: 'src/npm-package/scripts/sync-package-content.js (/ synced by scripts/check-hook-mirror.sh)',
+    },
+  ];
+}
+
 /**
  * Collect every rule that can block or warn a commit.
  *
@@ -243,7 +387,15 @@ function boyScoutRules(cwd) {
  */
 function collectGateRules(opts = {}) {
   const cwd = opts.cwd || process.cwd();
-  const rules = [...principlesRules(cwd), ...jscpdRules(cwd), ...ccnRules(cwd), ...boyScoutRules(cwd)];
+  const rules = [
+    ...principlesRules(cwd),
+    ...jscpdRules(cwd),
+    ...ccnRules(cwd),
+    ...boyScoutRules(cwd),
+    ...coverageRules(cwd),
+    ...gate5Rules(cwd),
+    ...mirrorRules(cwd),
+  ];
   // #609 §19: attach stable, collision-free rule numbers from the same source
   // the report renders — so the number can never drift from the rule it names.
   assignRuleNumbers(rules);
@@ -265,4 +417,31 @@ function renderGateRules(rules) {
   return lines.join('\n');
 }
 
-module.exports = { collectGateRules, renderGateRules, assignRuleNumbers, validateRuleNumbers, RULE_NUMBERS };
+
+/**
+ * Render the compact "executable threshold card" (about 1.5K tokens) that
+ * BUILD/ralph-loop agents can paste into a prompt. It is generated from the
+ * same rules as the markdown table, never hand-copied.
+ */
+function renderGateRulesCard(rules) {
+  const lines = [
+    '# xp-gate BUILD 门禁硬约束（生成代码前必读，超限即 BLOCK）',
+    '> 由 `xp-gate gate-rules --card` 从配置生成，勿手改；提交前运行 `xp-gate check . --changed --brief` 预检。',
+  ];
+  const bySeverity = { block: rules.filter((r) => r.severity === 'block'), warn: rules.filter((r) => r.severity === 'warn') };
+  for (const rule of bySeverity.block) {
+    lines.push(`- [${rule.ruleNumber}] ${rule.id}: ${rule.threshold === null ? '见 evidence' : rule.threshold}（绝不可超）`);
+  }
+  lines.push('- 新增函数放文件末尾，避免推移 .ccn-baseline.json 的行号锚；新增 .ts/.tsx 文件须同目录有 .test./.spec. 测试（Gate 5a）');
+  lines.push('- 新文件 0 warning；修改文件 warning 数不得高于 .warnings-baseline.json（Boy Scout）');
+  lines.push('- 改 githooks/** 或 skills/** 后运行 `node src/npm-package/scripts/sync-package-content.js --fix`，并确认 `bash scripts/check-hook-mirror.sh` PASS（mirror.sync）');
+  lines.push('- 测试文件须带 @test REQ-XXX 注解，REQ 必须存在于 specification.yaml（Gate 5c）；建议同时写 @intent / @covers');
+  lines.push('');
+  lines.push('## 其余规则（WARN 及以下）');
+  for (const rule of bySeverity.warn.slice(0, 12)) {
+    lines.push(`- [${rule.ruleNumber}] ${rule.id}: ${rule.threshold === null ? '—' : rule.threshold}`);
+  }
+  return lines.join('\n') + '\n';
+}
+
+module.exports = { collectGateRules, renderGateRules, renderGateRulesCard, assignRuleNumbers, validateRuleNumbers, RULE_NUMBERS };

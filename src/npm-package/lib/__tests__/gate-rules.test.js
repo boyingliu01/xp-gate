@@ -114,7 +114,7 @@ describe('gate-rules 统一规则编号 (#609 §19)', () => {
     const { RULE_NUMBERS, validateRuleNumbers } = require('../gate-rules');
     // require 时已运行 validateRuleNumbers；这里显式断言真实表合法，反驳
     // "18 条塞进 10 个槽位" 的误读：编号含类别前缀，XPG-CC-001 与 XPG-SOLID-001 不同。
-    expect(Object.keys(RULE_NUMBERS).length).toBe(18);
+    expect(Object.keys(RULE_NUMBERS).length).toBeGreaterThanOrEqual(18);
     expect(() => validateRuleNumbers(RULE_NUMBERS)).not.toThrow();
     const numbers = Object.values(RULE_NUMBERS);
     expect(new Set(numbers).size).toBe(numbers.length);
@@ -141,5 +141,49 @@ describe('gate-rules 统一规则编号 (#609 §19)', () => {
     expect(() => validateRuleNumbers({ 'x.y': 'bad-number' })).toThrow(/malformed/);
     // 反证：编号落在生成保留段之外被拒（011+ 属于生成）
     expect(() => validateRuleNumbers({ 'x.y': 'XPG-CC-099' })).toThrow(/outside/);
+  });
+});
+
+/**
+ * @test REQ-652 BUILD 阶段的门禁清单必须覆盖会阻断提交的覆盖率、测试配对与镜像规则
+ * @intent 历史会话显示覆盖率、Gate 5a 新文件无测试、镜像同步是真实阻断来源；只列
+ *         principles/CCN 的清单仍会漏掉这些规则，模型因此在提交/推送时才被打回。
+ * @covers AC-652-02
+ */
+describe('gate-rules 覆盖阻断规则扩展 (#652)', () => {
+  it('AC-652-02: 覆盖率、测试配对、注解、镜像规则均出现在真实仓库清单中', () => {
+    const { collectGateRules } = require('../gate-rules');
+    const ids = collectGateRules({ cwd: REPO }).map((r) => r.id);
+    for (const id of [
+      'coverage.floor',
+      'gate5.new-ts-test',
+      'test.required-annotations',
+      'mirror.sync',
+    ]) {
+      expect(ids).toContain(id);
+    }
+  });
+
+  it('AC-652-02: 覆盖率阈值来自项目的 vitest 配置，不是写死的数字', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const { collectGateRules } = require('../gate-rules');
+    const rules = collectGateRules({ cwd: REPO });
+    const floor = rules.find((r) => r.id === 'coverage.floor');
+    const diffLines = rules.find((r) => r.id === 'coverage.diff-lines');
+    const vitest = fs.readFileSync(path.join(REPO, 'vitest.config.ts'), 'utf8');
+    const decl = vitest.match(/thresholds:\s*\{[\s\S]*?lines\s*:\s*(\d+)/);
+    expect(decl).not.toBeNull();
+    expect(floor.threshold).toBe(Number(decl[1]));
+    expect(diffLines.threshold).toBe(90);
+    expect(floor.ruleNumber).toMatch(/^XPG-COV-\d{3}$/);
+  });
+
+  it('AC-652-03: --card 可渲染成短版阈值卡并含出处', () => {
+    const { collectGateRules, renderGateRulesCard } = require('../gate-rules');
+    const card = renderGateRulesCard(collectGateRules({ cwd: REPO }));
+    expect(card).toContain('XPG-CCN-010');
+    expect(card).toContain('XPG-COV-001');
+    expect(card.length).toBeLessThan(6000);
   });
 });

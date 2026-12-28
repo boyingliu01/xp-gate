@@ -46,6 +46,9 @@ Phase 1: 迭代循环 (max_iterations=15 默认)
     ├── Dispatch 独立 subagent (unspecified-high + test-driven-development)
     │     Context: 当前 REQ + AC + permanent learnings + contextual learnings
     │              + AGENTS.md + git log -5 + Mock 边界策略
+    │              + `xp-gate gate-rules --card` 生成的硬约束摘要
+    ├── 每个 REQ 收尾先跑 `xp-gate check . --changed --brief` 预检（覆盖 CCN/Principles 等）；
+    │      覆盖率、Gate 5a 新文件配对、镜像同步仍以 git 钩子为准
     │
     ├── 三层验证
     │     ├── L1: typecheck + lint → FAIL? → retry
