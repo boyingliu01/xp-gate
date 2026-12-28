@@ -304,6 +304,19 @@ const LANGUAGE_REGISTRY = {
       // adapter returns 2 rather than reporting "no tests". Declaring it here lets
       // `doctor` and `install-tools` name the gap before a commit discovers it.
       tool('cargo-llvm-cov', 'cargo llvm-cov --version', ['Gate 5 (Coverage)'], 'cargo install cargo-llvm-cov', true),
+      {
+        // #1189: archunit is a Rust crate, not a CLI; there is no binary to probe.
+        // Detected by scanning Cargo.toml, like Java ArchUnit and Kotlin Konsist.
+        name: 'archunit',
+        detectBy: 'build-file',
+        install: {
+          darwin: 'cargo add --dev archunit',
+          linux: 'cargo add --dev archunit',
+          win32: 'cargo add --dev archunit',
+        },
+        optional: true,
+        gates: ['Gate 4 (Architecture)'],
+      },
     ],
   },
 

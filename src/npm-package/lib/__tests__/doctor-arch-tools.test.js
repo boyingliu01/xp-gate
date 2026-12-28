@@ -59,7 +59,7 @@ archunit = { module = "com.tngtech.archunit:archunit-junit5", version = "1.2.1" 
 describe('AC-726-01/05 — 架构工具在注册表中可见', () => {
   it('每个支持的语言都暴露架构工具条目', () => {
     const arch = getArchitectureTools();
-    expect(Object.keys(arch).sort()).toEqual(['go', 'java', 'kotlin', 'python', 'typescript']);
+    expect(Object.keys(arch).sort()).toEqual(['go', 'java', 'kotlin', 'python', 'rust', 'typescript']);
     for (const tools of Object.values(arch)) {
       expect(tools.length).toBeGreaterThan(0);
     }
@@ -112,6 +112,13 @@ describe('AC-726-03 — 构建依赖检测（ArchUnit / Konsist）', () => {
   it('Gradle 声明 Konsist -> kotlin 已安装', () => {
     const dir = projectWith({ 'build.gradle.kts': GRADLE_KONSIST });
     const result = detectBuildFileDependency('kotlin', dir);
+    expect(result.available).toBe(true);
+    cleanup();
+  });
+
+  it('Rust Cargo.toml 声明 archunit -> 已安装', () => {
+    const dir = projectWith({ 'Cargo.toml': '[dev-dependencies]\narchunit = "0.1.0"\n' });
+    const result = detectBuildFileDependency('rust', dir);
     expect(result.available).toBe(true);
     cleanup();
   });

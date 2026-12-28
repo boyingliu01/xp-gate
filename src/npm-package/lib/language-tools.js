@@ -281,6 +281,7 @@ const BUILD_FILE_CANDIDATES = [
   'build.gradle',
   'build.gradle.kts',
   'gradle/libs.versions.toml',
+  'Cargo.toml',
 ];
 
 /**
@@ -294,6 +295,7 @@ const BUILD_FILE_CANDIDATES = [
 const ARCH_DEPENDENCY_COORDINATES = {
   java: 'com.tngtech.archunit',
   kotlin: 'com.lemonappdev',
+  rust: 'archunit',
 };
 
 /**

@@ -45,6 +45,136 @@ _gate6_powershell_arch_checker() {
   return 0
 }
 
+# #1189: Rust architecture via archunit tests (tests/architecture.rs) or an
+# architecture.yaml `rust.checker` command/file. Detection is a helper so the
+# verdict logic can be tested with a stub cargo below.
+# shellcheck disable=SC2329
+_gate6_rust_arch_checker() {
+  local cfg=""
+  if [ -f "architecture.yaml" ]; then
+    cfg=$(awk '
+      /^[[:space:]]*$/ { next }
+      /^[^[:space:]]/ {
+        section = ($0 ~ /^rust:[[:space:]]*$/) ? 1 : 0
+        next
+      }
+      section && $1 == "checker:" {
+        v = $0
+        sub(/^[[:space:]]*checker:[[:space:]]*/, "", v)
+        gsub(/^["'"'"']|["'"'"']$/, "", v)
+        print v
+        exit
+      }
+    ' architecture.yaml 2>/dev/null)
+  fi
+  printf '%s' "$cfg"
+}
+
+# #1189: the Rust packages that carry an archunit architecture test.
+# Prints package directories (`.` for the repo root), space-separated.
+# shellcheck disable=SC2329
+_gate6_rust_arch_packages() {
+  local _p _out=""
+  while IFS= read -r _p; do
+    [ -n "$_p" ] || continue
+    [ -f "$_p/Cargo.toml" ] || continue
+    _out="${_out} ${_p}"
+  done <<RUSTARCHPKGS
+$(find . -path ./node_modules -prune -o -path ./target -prune -o \
+    -path '*/node_modules' -prune -o -path '*/target' -prune -o \
+    -type f -path '*/tests/architecture.rs' -print 2>/dev/null \
+  | sed 's|^\./||; s|^tests/architecture.rs$|.|; s|/tests/architecture.rs$||')
+RUSTARCHPKGS
+  printf '%s' "$_out"
+}
+
+# #1189: resolve cargo like the Rust adapter does: explicit override, PATH, then
+# the rustup location a non-login hook shell does not see.
+# shellcheck disable=SC2329
+_gate6_rust_cargo() {
+  if [ -n "${XP_GATE_CARGO_BIN:-}" ]; then
+    printf '%s' "$XP_GATE_CARGO_BIN"
+    return 0
+  fi
+  if command -v cargo >/dev/null 2>&1; then
+    printf '%s' "cargo"
+    return 0
+  fi
+  local _cand
+  for _cand in "${HOME:-/nonexistent}/.cargo/bin/cargo" "${HOME:-/nonexistent}/.cargo/bin/cargo.exe"; do
+    if [ -x "$_cand" ]; then
+      printf '%s' "$_cand"
+      return 0
+    fi
+  done
+  return 0
+}
+
+# #1189: run the Rust architecture check and set GATE6_RUST_VERDICT/REASON.
+# PASS/FAIL/SKIP mirror the Kotlin helper's contract: a missing architecture
+# setup is SKIP with architecture_not_configured; a missing cargo after the
+# project opted in is FAIL (fail-closed, matching the Rust adapter).
+# shellcheck disable=SC2329
+_gate6_rust_arch_check() {
+  GATE6_RUST_VERDICT="SKIP"
+  GATE6_RUST_REASON="architecture_not_configured"
+  local checker pkg pkg_list cargo_bin out rc
+  checker=$(_gate6_rust_arch_checker)
+  if [ -n "$checker" ]; then
+    echo "     Running Rust architecture checker: $checker"
+    if [ -f "$checker" ]; then
+      out=$(bash "$checker" 2>&1)
+    else
+      out=$(bash -c "$checker" 2>&1)
+    fi
+    rc=$?
+    printf '%s\n' "$out" | tail -20
+    if [ "$rc" -ne 0 ]; then
+      echo ""
+      echo "     ❌ BLOCKED - Rust architecture check failed (exit $rc)"
+      GATE6_RUST_VERDICT="FAIL"
+      GATE6_RUST_REASON="architecture_tests_failed"
+      return 0
+    fi
+    echo "     ✅ Rust architecture validation completed."
+    GATE6_RUST_VERDICT="PASS"
+    return 0
+  fi
+
+  pkg_list=$(_gate6_rust_arch_packages)
+  if [ -z "$pkg_list" ]; then
+    echo "     ℹ️  Rust architecture is NOT CONFIGURED — no tests/architecture.rs and no architecture.yaml rust.checker"
+    echo "     ⏭️  SKIPPED - Rust architecture validation (NOT CONFIGURED)"
+    return 0
+  fi
+
+  cargo_bin=$(_gate6_rust_cargo)
+  if [ -z "$cargo_bin" ] || { [ "$cargo_bin" != "cargo" ] && [ ! -x "$cargo_bin" ]; }; then
+    echo "     ❌ BLOCKED - cargo not found; Rust architecture tests cannot run (fail-closed)"
+    echo "     Install the Rust toolchain (https://rustup.rs)."
+    GATE6_RUST_VERDICT="FAIL"
+    GATE6_RUST_REASON="rust_cargo_missing"
+    return 0
+  fi
+
+  for pkg in $pkg_list; do
+    echo "     Running Rust architecture tests (cargo test --test architecture) in $pkg..."
+    out=$(cd "$pkg" && "$cargo_bin" test --test architecture 2>&1)
+    rc=$?
+    printf '%s\n' "$out" | tail -20
+    if [ "$rc" -ne 0 ]; then
+      echo ""
+      echo "     ❌ BLOCKED - Rust architecture test(s) failed (exit $rc)"
+      echo "     Fix the layering violation(s) above before committing."
+      GATE6_RUST_VERDICT="FAIL"
+      GATE6_RUST_REASON="architecture_tests_failed"
+      return 0
+    fi
+  done
+  echo "     ✅ Rust architecture validation completed."
+  GATE6_RUST_VERDICT="PASS"
+}
+
 # ARCH-15 (#700): whether this Kotlin project declares Konsist in a build file.
 # Consulted by the Kotlin arm; extracted so the detection is directly testable.
 # shellcheck disable=SC2329
@@ -983,6 +1113,30 @@ CSARCHPROJ
             ;;
         esac
         ;;
+      "rust")
+        # #1189: run archunit-style tests/architecture.rs (or architecture.yaml
+        # rust.checker). The verdict logic lives in _gate6_rust_arch_check.
+        _gate6_rust_arch_check
+        case "$GATE6_RUST_VERDICT" in
+          FAIL)
+            if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
+              GATE_6_REASON_BY_LANG["$CURRENT_LANG"]="${GATE6_RUST_REASON:-architecture_tests_failed}"
+            fi
+            GATE_6_DETAIL="rust: ${GATE6_RUST_REASON:-architecture_tests_failed}"
+            GATE_6_STATUS="FAIL"
+            return 1
+            ;;
+          PASS)
+            GATE_6_DETAIL="rust: architecture tests passed"
+            ;;
+          SKIP)
+            if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
+              GATE_6_REASON_BY_LANG["$CURRENT_LANG"]="${GATE6_RUST_REASON:-architecture_not_configured}"
+            fi
+            xp_gate_detail_append GATE_6_DETAIL "architecture_skipped: rust ${GATE6_RUST_REASON:-architecture_not_configured}"
+            ;;
+        esac
+        ;;
       *)
         echo "     ⏭️  SKIPPED - Architecture validation (not configured for $CURRENT_LANG)"
         if [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
@@ -1347,4 +1501,3 @@ esac
 
 
 # Called by pre-commit's ordered driver.
-

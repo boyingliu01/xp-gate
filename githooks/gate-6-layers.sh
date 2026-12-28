@@ -249,14 +249,14 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   # Python repository: 1 of 28 files classified, reported as "verified".
   FILE_LIST=$(git ls-files --cached --others --exclude-standard -- \
       '*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' '*.cjs' '*.java' \
-      '*.py' '*.go' '*.cs' '*.kt' '*.kts' '*.rb' '*.php' '*.scala' 2>/dev/null \
+      '*.py' '*.go' '*.cs' '*.kt' '*.kts' '*.rb' '*.php' '*.scala' '*.rs' 2>/dev/null \
     | grep -v '^\.layer-fixture' || true)
 else
   FILE_LIST=$(find "$LAYER_SCAN_ROOT" -type f \
     \( -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.jsx' \
        -o -name '*.mjs' -o -name '*.cjs' -o -name '*.java' \
        -o -name '*.py' -o -name '*.go' -o -name '*.cs' -o -name '*.kt' \
-       -o -name '*.kts' -o -name '*.rb' -o -name '*.php' -o -name '*.scala' \) \
+       -o -name '*.kts' -o -name '*.rb' -o -name '*.php' -o -name '*.scala' -o -name '*.rs' \) \
     -not -path '*/node_modules/*' -not -path '*/.git/*' \
     -not -path '*/dist/*' -not -path '*/coverage/*' \
     -not -path '*/.stryker-tmp/*' -not -path '*/.layer-fixture*' 2>/dev/null | sed 's|^\./||')
@@ -359,7 +359,33 @@ done <<PYLIST
 $FILE_LIST
 PYLIST
 
-FINDINGS=$(XP_LAYER_TSV="$LAYER_TSV_FILE" XP_LAYER_STATS="$LAYER_STATS_FILE" XP_LAYER_JAVA="$LAYER_JAVA_INDEX" XP_LAYER_PY="$LAYER_PY_INDEX" awk '
+# #1189: Rust `use crate::module::item` names a module, not a path. Build a
+# module -> file index from the same file list (relative to the crate's src/).
+LAYER_RS_INDEX="${TMPDIR:-/tmp}/xp-layer-rs.$$"
+: > "$LAYER_RS_INDEX"
+while IFS= read -r _rf; do
+  [ -n "$_rf" ] || continue
+  case "$_rf" in
+    *.rs)
+      _rmod="${_rf%.rs}"
+      _rmod="${_rmod%/mod}"
+      case "$_rmod" in
+        */src/*) _rmod="${_rmod#*/src/}" ;;
+        src/*) _rmod="${_rmod#src/}" ;;
+      esac
+      case "$_rmod" in
+        main|lib|"") continue ;;
+      esac
+      _rkey=$(printf '%s' "$_rmod" | tr '/' '.')
+      printf '%s\t%s\n' "$_rkey" "$_rf" >> "$LAYER_RS_INDEX"
+      ;;
+  esac
+done <<RSLIST
+$FILE_LIST
+RSLIST
+unset _rf _rmod _rkey
+
+FINDINGS=$(XP_LAYER_TSV="$LAYER_TSV_FILE" XP_LAYER_STATS="$LAYER_STATS_FILE" XP_LAYER_JAVA="$LAYER_JAVA_INDEX" XP_LAYER_PY="$LAYER_PY_INDEX" XP_LAYER_RS="$LAYER_RS_INDEX" awk '
   BEGIN {
     # #943: dotted package name -> repo-relative .java path, built by the caller.
     while ((getline jrow < ENVIRON["XP_LAYER_JAVA"]) > 0) {
@@ -377,6 +403,12 @@ FINDINGS=$(XP_LAYER_TSV="$LAYER_TSV_FILE" XP_LAYER_STATS="$LAYER_STATS_FILE" XP_
       if (pf[1] != "" && pf[2] != "") pymap[pf[1]] = pf[2]
     }
     close(ENVIRON["XP_LAYER_PY"])
+    while ((getline rrow < ENVIRON["XP_LAYER_RS"]) > 0) {
+      if (rrow == "") continue
+      split(rrow, rf, "\t")
+      if (rf[1] != "" && rf[2] != "") rsmap[rf[1]] = rf[2]
+    }
+    close(ENVIRON["XP_LAYER_RS"])
     n = 0
     while ((getline row < ENVIRON["XP_LAYER_TSV"]) > 0) {
       if (row == "") continue
@@ -428,9 +460,16 @@ FINDINGS=$(XP_LAYER_TSV="$LAYER_TSV_FILE" XP_LAYER_STATS="$LAYER_STATS_FILE" XP_
   # and against the extension-stripped target. Directory patterns
   # (`src/lib/**`) end in a slash or a wildcard and match the first way, so they
   # are unaffected.
-  function layer_of_target(tgt,   best, k, j, cand, exts) {
+  function layer_of_target(tgt,   best, k, j, cand, exts, stem) {
     best = layer_of(tgt)
     if (best != 0) return best
+    # #1189: Rust targets keep their `.rs` (the module index carries full paths),
+    # so a file pattern written without the extension still has to match.
+    stem = tgt
+    if (sub(/[.]rs$/, "", stem) && stem != tgt) {
+      best = layer_of(stem)
+      if (best != 0) return best
+    }
     # The target has NO extension (resolve() stripped it) while a FILE pattern
     # keeps one -- so the candidate is the target WITH each possible extension,
     # not the other way round. Getting this backwards looks equivalent and is
@@ -549,6 +588,32 @@ FINDINGS=$(XP_LAYER_TSV="$LAYER_TSV_FILE" XP_LAYER_STATS="$LAYER_STATS_FILE" XP_
     # // in http:// inside string literals.
     if (line ~ /^[ \t]*(\/\/|[#]|[*]|\/\*)/) next
     rest = line
+    if (file ~ /[.]rs$/) {
+      # #1189: Rust `use crate::...` imports resolve through the module index.
+      while (match(rest, /(pub[ \t]+)?use[ \t]+crate::[A-Za-z0-9_:{},* \t]+;?/)) {
+        spec = substr(rest, RSTART, RLENGTH)
+        rest = substr(rest, RSTART + RLENGTH)
+        sub(/^.*use[ \t]+/, "", spec)
+        sub(/[ \t]*;$/, "", spec)
+        sub(/::\{.*$/, "", spec)
+        sub(/::\*$/, "", spec)
+        sub(/^crate::/, "", spec)
+        gsub(/::/, ".", spec)
+        _rm = spec
+        while (_rm != "" && !(_rm in rsmap) && index(_rm, ".") > 0) sub(/[.][A-Za-z0-9_]+$/, "", _rm)
+        if (_rm == "" || !(_rm in rsmap)) continue
+        tgt = rsmap[_rm]
+        dst = layer_of_target(tgt)
+        if (dst == 0 || dst == src) continue
+        if (forbidden_hit(src, tgt, lname[dst])) {
+          printf "%s\t%s\t%s\t%s\tforbidden\n", file, lname[src], lname[dst], tgt
+          continue
+        }
+        if (allowed_ok(src, tgt, lname[dst])) continue
+        printf "%s\t%s\t%s\t%s\n", file, lname[src], lname[dst], tgt
+      }
+      next
+    }
     # Two specifier forms are scanned, alternating so both are found in one pass:
     #   ES/TS   import ... from "x"
     #   CJS     require("x")   (single-quoted form is scanned too)

@@ -440,3 +440,49 @@ YAML
   run bash "$GATE"
   [ "$status" -eq 0 ]
 }
+
+@test "#1189: Rust crate:: imports crossing a forbidden layer are reported" {
+  cat > "$XP_GATE_LAYER_CONFIG" <<'YAML'
+version: 1
+layers:
+  domain:
+    pattern: "src/domain/**"
+    allowedImports: []
+    forbiddenImports: ["src/infrastructure/**"]
+  infrastructure:
+    pattern: "src/infrastructure/**"
+    allowedImports: ["src/domain/**"]
+    forbiddenImports: []
+YAML
+  mkdir -p src/domain src/infrastructure
+  printf 'pub struct Entity;\n' > src/domain/entity.rs
+  printf 'pub struct Store;\n' > src/infrastructure/db.rs
+  printf 'use crate::infrastructure::db::Store;\n' > src/domain/service.rs
+  run bash "$GATE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"src/domain/service.rs"* ]]
+  [[ "$output" == *"domain -> infrastructure"* ]]
+  [[ "$output" == *"src/infrastructure/db.rs"* ]]
+}
+
+@test "#1189: Rust allowed crate:: import across layers passes" {
+  cat > "$XP_GATE_LAYER_CONFIG" <<'YAML'
+version: 1
+layers:
+  domain:
+    pattern: "src/domain/**"
+    allowedImports: []
+    forbiddenImports: []
+  application:
+    pattern: "src/application/**"
+    allowedImports: ["src/domain/**"]
+    forbiddenImports: []
+YAML
+  mkdir -p src/domain src/application
+  printf 'pub struct Entity;\n' > src/domain/entity.rs
+  printf 'use crate::domain::entity::Entity;\n' > src/application/service.rs
+  run bash "$GATE"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"2 file(s) classified"* ]]
+  [[ "$output" == *"Layer boundaries verified"* ]]
+}
