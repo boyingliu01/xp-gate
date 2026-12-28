@@ -28,11 +28,6 @@ DEPLOY_HOOK_FILES=(
 # Consumed by the sourcing parent, not here.
 # shellcheck disable=SC2034
 DEPLOY_GATE_FILES=(
-  'gate-3.sh'
-  'gate-4.sh'
-  'gate-6-layers.sh'
-  'gate-8.sh'
-  'gate-10.sh'
   'gate-12-file-hygiene.sh'
   'gate-13-compiler-strictness.sh'
   'gate-registry.sh'
@@ -60,14 +55,8 @@ DEPLOY_MODULE_FILES=(
   'gate-driver.sh'
   'gate-entries/gate-0-entry.sh'
   'gate-entries/gate-1-entry.sh'
-  'gate-entries/gate-2-entry.sh'
-  'gate-entries/gate-3-entry.sh'
-  'gate-entries/gate-4-entry.sh'
   'gate-entries/gate-5-entry.sh'
-  'gate-entries/gate-6-entry.sh'
-  'gate-entries/gate-8-entry.sh'
   'gate-entries/gate-9-entry.sh'
-  'gate-entries/gate-10-entry.sh'
   'gate-entries/gate-11-entry.sh'
   'gate-entries/gate-12-entry.sh'
   'gate-entries/gate-12b-entry.sh'
