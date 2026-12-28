@@ -64,7 +64,15 @@ xp_adapter_install_batch_or_warn() {
     return 42
   fi
   if ! xp_adapter_preflight; then
-    echo "Warning: adapter installation skipped (dir_fd/python3 unavailable on this host)." >&2
+    # Distinguish "this OS has no dir_fd" (skip, keep going) from "Linux with
+    # dir_fd but python3 is missing" (a broken environment -- fail loudly,
+    # do not silently skip the adapter step) (review SC-01).
+    _reason=$(node -e 'const p=require(process.argv[1]);process.stdout.write(String(p.preflight().reason||""))' "$helper" 2>/dev/null || true)
+    if [ "$_reason" = "python3_missing" ]; then
+      echo "Error: python3 is required for the adapter installer on this platform but was not found." >&2
+      return 1
+    fi
+    echo "Warning: adapter installation skipped (dir_fd unavailable on this host)." >&2
     return 42
   fi
   node "$helper" "$1" "$2" "$3"
