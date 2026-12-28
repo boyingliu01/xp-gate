@@ -794,7 +794,8 @@ function runLayerChecker(root) {
       // An explicit operator config that is missing must fail closed, never be
       // downgraded to the no-config skip path (walkthrough AR-01/TC-01).
       console.error(`[gate-6] BLOCK: XP_GATE_LAYER_CONFIG points to a missing config: ${envCfg}`);
-      return 1;
+      console.error('[gate-6] reason: layer_config_missing');
+      return 2;
     }
     layerCfg = envCfg;
   } else if (fs.existsSync(path.join(root, 'architecture.yaml'))) {

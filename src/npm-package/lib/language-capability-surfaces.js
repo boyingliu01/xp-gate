@@ -165,10 +165,10 @@ function inspectGate3(deps, lang, exts, ctx) {
   if (common === null) {
     return deps.row('gate-3', lang, deps.STATE.UNKNOWN, 'src/gates/common.ts unreadable');
   }
-  // The TS gate-3 handler filters through common.ts's LIZARD_EXTENSIONS (a
-  // regex literal), so add a generic `\.( … )$` phrase when the file is
-  // scanned for alternations; the classifier still declares shell-side sets.
-  const wired = wiredInGate(deps, tsRegexText(common), exts, ctx, 'ccn');
+  // The TS gate-3 handler filters through common.ts's LIZARD_EXTENSIONS. Derive
+  // the answer SOLELY from that file: ORing the shell classifier would report
+  // CHECKED for an extension LIZARD_EXTENSIONS excludes (walkthrough TC-03).
+  const wired = deps.anyAlternationHas(tsRegexText(common), exts);
   if (!wired) {
     return deps.row(
       'gate-3',

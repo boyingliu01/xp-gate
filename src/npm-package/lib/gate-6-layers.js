@@ -40,7 +40,16 @@ const PARSED_EXTS = new Set(['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts
 // whose layers are entirely in an unsupported language reports WARN (not a
 // silent PASS) — a false "verified" is worse than an honest "not checked"
 // (walkthrough AR-01/AR-02).
-const SOURCE_EXTS = ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts', 'java', 'py', 'go', 'cs', 'kt', 'kts', 'rb', 'php', 'scala'];
+// Source-ish extensions to enumerate. Languages not in PARSED_EXTS are still
+// listed and collected so classified files in them trigger the unparsed-language
+// WARN instead of disappearing from the scan (TC-01).
+const SOURCE_EXTS = [
+  'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts',
+  'java', 'py', 'go', 'cs', 'csx', 'kt', 'kts', 'scala', 'rb',
+  'php', 'phtml', 'swift', 'dart', 'm', 'mm', 'rs',
+  'c', 'cc', 'cpp', 'cxx', 'h', 'hpp',
+  'sh', 'bash', 'ps1', 'psm1',
+];
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'coverage', '.stryker-tmp', 'build', 'target', 'vendor']);
 
 function say(text) {
@@ -209,19 +218,24 @@ function layerOf(file, rows) {
   // target has it stripped (./router -> src/router); try the target WITH each
   // extension the scanner knows.
   if (/[.](ts|tsx|js|jsx|mjs|cjs|mts|cts)$/.test(file)) return null;
+  // Try `${file}.<ext>` and directory-index `${file}/index.<ext>` — a barrel
+  // import (import from '../domain' -> src/domain/index.ts) must be classified
+  // just like a direct file specifier (walkthrough AR-01).
   for (const ext of ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts']) {
-    let found = null;
-    let foundLen = -1;
-    for (const row of rows) {
-      for (const pat of row.patterns) {
-        const re = globToRegex(pat);
-        if (pat.length > foundLen && re.test(`${file}.${ext}`)) {
-          found = row.name;
-          foundLen = pat.length;
+    for (const candidate of [`${file}.${ext}`, `${file}/index.${ext}`]) {
+      let found = null;
+      let foundLen = -1;
+      for (const row of rows) {
+        for (const pat of row.patterns) {
+          const re = globToRegex(pat);
+          if (pat.length > foundLen && re.test(candidate)) {
+            found = row.name;
+            foundLen = pat.length;
+          }
         }
       }
+      if (found !== null) return found;
     }
-    if (found !== null) return found;
   }
   return null;
 }
@@ -229,9 +243,12 @@ function layerOf(file, rows) {
 function collectFiles() {
   const root = path.resolve(SCAN_ROOT);
   try {
-    const out = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '--',
+    // -z: paths are emitted verbatim (no quoting of spaces/quotes/unicode), so a
+    // file whose name git would otherwise C-quote cannot silently escape the
+    // layer scan (walkthrough TC-02/SEC-01).
+    const out = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--',
       ...SOURCE_EXTS.map((e) => `*.${e}`)], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-    return out.split('\n').filter(Boolean).filter((f) => !f.startsWith('.layer-fixture')).map((f) => f.replace(/\\/g, '/'));
+    return out.split('\0').filter(Boolean).filter((f) => !f.startsWith('.layer-fixture'));
   } catch {
     const out = [];
     const walk = (dir, rel) => {

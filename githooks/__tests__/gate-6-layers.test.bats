@@ -77,6 +77,17 @@ seed_clean_tree() {
   [[ "$output" == *"domain -> infrastructure"* ]]
 }
 
+@test "a directory/barrel import resolves to index.ts and is classified as a violation" {
+  write_config
+  seed_clean_tree
+  printf 'export const x = 1;\n' > src/infrastructure/index.ts
+  printf 'import { x } from "../infrastructure";\nexport const y = x;\n' \
+    > src/domain/violation.ts
+  run node "$GATE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"imports src/infrastructure"* ]]
+}
+
 @test "the violation is named, not just counted -- a count alone is unactionable" {
   write_config
   seed_clean_tree
