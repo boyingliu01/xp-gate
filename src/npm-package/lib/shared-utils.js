@@ -121,7 +121,7 @@ function copyAdapters(srcDir, destDir) {
   // /proc/self/fd. On Windows/macOS that step is skipped (with a warning) and
   // the cross-platform helpers below still run (code-walkthrough TC-01).
   const dirFd = preflight();
-  if (dirFd.reason === 'python3_missing') {
+  if (dirFd.reason === 'python3_missing' || dirFd.reason === 'python3_error') {
     throw new Error('python3 is required for the adapter installer but was not found');
   }
   if (dirFd.supported) assertSafeDirectory(destDir, 'destination directory');

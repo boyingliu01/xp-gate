@@ -68,7 +68,7 @@ xp_adapter_install_batch_or_warn() {
     # dir_fd but python3 is missing" (a broken environment -- fail loudly,
     # do not silently skip the adapter step) (review SC-01).
     _reason=$(node -e 'const p=require(process.argv[1]);process.stdout.write(String(p.preflight().reason||""))' "$helper" 2>/dev/null || true)
-    if [ "$_reason" = "python3_missing" ]; then
+    if [ "$_reason" = "python3_missing" ] || [ "$_reason" = "python3_error" ]; then
       echo "Error: python3 is required for the adapter installer on this platform but was not found." >&2
       return 1
     fi
