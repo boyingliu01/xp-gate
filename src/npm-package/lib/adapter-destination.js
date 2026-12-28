@@ -16,7 +16,9 @@ const { spawnSync } = require('node:child_process');
 const PYTHON_INSTALLER = String.raw`
 import errno, os, secrets, stat, sys
 DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
-FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW
+FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+# O_NONBLOCK: a FIFO swapped in at a source path would otherwise block os.open
+# BEFORE the fstat validation can refuse it (review TC-01).
 TMP_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
 COPY_BUFFER = 65536
 
