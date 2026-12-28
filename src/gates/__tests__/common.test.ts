@@ -359,3 +359,7 @@ describe('#732 the CLI gate path selects .mjs/.cjs too', () => {
     expect(filterSemgrepFiles(['notes.md', 'data.json'])).toEqual([]);
   });
 });
+
+// S6 traceability: AC ids moved here from deleted shell suites (the shell twins were removed; behavior is covered by this
+// suite and the TS/scenario handlers it exercises).
+// AC-547-01

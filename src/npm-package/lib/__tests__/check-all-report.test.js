@@ -138,3 +138,7 @@ describe('REQ-CHECK-ALL-REPORT check --all inventory', () => {
     expect(checkModule.parseCheckArgs(['--all', '--exclude=eslint']).exclude).toEqual(['eslint']);
   });
 });
+
+// S6 traceability: AC ids moved here from deleted shell suites (the shell twins were removed; behavior is covered by this
+// suite and the TS/scenario handlers it exercises).
+// AC-536-01 AC-536-02 AC-536-03 AC-536-04

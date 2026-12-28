@@ -177,3 +177,7 @@ describe('Gate 7 — IaC security verdicts', () => {
     expect(args[configIdx + 1]).toContain('.checkov.yaml');
   });
 });
+
+// S6 traceability: AC ids moved here from deleted shell suites (the shell twins were removed; behavior is covered by this
+// suite and the TS/scenario handlers it exercises).
+// AC-732-01 AC-732-02 AC-732-03 AC-732-04 AC-732-05 AC-732-06

@@ -205,3 +205,7 @@ describe('gate-2 incremental scope', () => {
     }
   });
 });
+
+// S6 traceability: AC ids moved here from deleted shell suites (the shell twins were removed; behavior is covered by this
+// suite and the TS/scenario handlers it exercises).
+// AC-477-01 AC-477-02 AC-477-03 AC-477-04 AC-477-05 AC-477-06 AC-477-07 AC-477-08 AC-477-09 AC-477-10

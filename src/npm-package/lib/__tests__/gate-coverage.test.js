@@ -308,3 +308,7 @@ describe('REQ-GATEID-007 — artifact selection is deterministic or fails', () =
     expect(readQualityStatus(root, 'cam-b').artifact.commit).toBe('bbb');
   });
 });
+
+// S6 traceability: AC ids moved here from deleted shell suites (the shell twins were removed; behavior is covered by this
+// suite and the TS/scenario handlers it exercises).
+// AC-537-02 AC-A-01 AC-A-02 AC-A2-01 AC-A2-02 AC-B-01 AC-B-02 AC-C-01 AC-C-02 AC-D-02 AC-E-01

@@ -160,15 +160,36 @@ function parseLayers(text) {
 }
 
 function globToRegex(glob) {
-  // Escape every regex metacharacter except the glob wildcards, so `[`, `+`, `?`
-  // in a path pattern are literals and can never make new RegExp throw.
-  let s = String(glob)
-    .replace(/([.+^${}()|[\]\\])/g, '\\$1')
-    .replace(/\*\*/g, '\u0001')
-    .replace(/\*/g, '[^/]*')
-    .replace(/\u0001/g, '.*');
-  s = s.replace(/^\//, '');
-  return new RegExp(`^${s}$`);
+  // Glob semantics, with regex metacharacters escaped:
+  //   **/  -> zero or more directories   (src/**/*.ts matches src/a.ts)
+  //   **   -> any characters incl. /
+  //   *    -> any characters except /
+  //   ?    -> one character except /
+  let out = '';
+  const str = String(glob);
+  for (let i = 0; i < str.length; i += 1) {
+    const ch = str[i];
+    if (ch === '*') {
+      if (str[i + 1] === '*') {
+        i += 1;
+        if (str[i + 1] === '/') {
+          i += 1;
+          out += '(?:.*/)?';
+        } else {
+          out += '.*';
+        }
+      } else {
+        out += '[^/]*';
+      }
+    } else if (ch === '?') {
+      out += '[^/]';
+    } else if ('\\.+^${}()|[]'.includes(ch)) {
+      out += `\\${ch}`;
+    } else {
+      out += ch;
+    }
+  }
+  return new RegExp(`^${out}$`);
 }
 
 function layerOf(file, rows) {
@@ -284,8 +305,31 @@ function scanFile(file, text, rows, index) {
   if (!src) return [];
   const findings = [];
   const lines = text.split(/\r?\n/);
-  for (const line of lines) {
-    if (/^[ \t]*(\/\/|#|\*|\/\*)/.test(line)) continue;
+  let inBlock = false;
+  for (const rawLine of lines) {
+    // Remove block comments (including multi-line) and trailing line comments
+    // before parsing, so a commented-out import is never treated as an edge
+    // and a continuation line inside /* ... */ is not read as code (TC-03).
+    let line = rawLine;
+    if (inBlock) {
+      const endIdx = line.indexOf('*/');
+      if (endIdx === -1) continue;
+      line = line.slice(endIdx + 2);
+      inBlock = false;
+    }
+    for (;;) {
+      const openIdx = line.indexOf('/*');
+      if (openIdx === -1) break;
+      const closeIdx = line.indexOf('*/', openIdx + 2);
+      if (closeIdx === -1) {
+        line = line.slice(0, openIdx);
+        inBlock = true;
+        break;
+      }
+      line = line.slice(0, openIdx) + line.slice(closeIdx + 2);
+    }
+    line = line.replace(/[ \t]*\/\/.*$/, '').replace(/(^|[ \t])#.*$/, '$1');
+    if (!line.trim()) continue;
     // Python / Java imports first; TS/JS both handled by the same specifier loop.
     let m;
     const pyImport = /^[ \t]*import\s+([A-Za-z_][A-Za-z0-9_.]*)/.exec(line);
