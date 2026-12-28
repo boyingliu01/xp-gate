@@ -252,7 +252,7 @@ function collectFiles() {
     // layer scan (walkthrough TC-02/SEC-01).
     const out = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--',
       ...SOURCE_EXTS.map((e) => `*.${e}`)], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-    return out.split('\0').filter(Boolean).filter((f) => !f.startsWith('.layer-fixture'));
+    return out.split('\0').filter(Boolean);
   } catch {
     const out = [];
     const walk = (dir, rel) => {
@@ -261,7 +261,7 @@ function collectFiles() {
       for (const ent of entries) {
         const r = rel ? `${rel}/${ent.name}` : ent.name;
         if (ent.isDirectory()) {
-          if (SKIP_DIRS.has(ent.name) || ent.name.startsWith('.layer-fixture')) continue;
+          if (SKIP_DIRS.has(ent.name)) continue;
           walk(path.join(dir, ent.name), r);
         } else if (SOURCE_EXTS.includes(path.extname(ent.name).slice(1).toLowerCase())) {
           out.push(r);
@@ -514,7 +514,16 @@ let newFindings = findings;
 const known = fs.existsSync(BASELINE_PATH) ? loadBaseline() : null;
 if (fs.existsSync(BASELINE_PATH) && !known) verdict(2, `❌ BLOCKED - ${BASELINE} exists but cannot be parsed (fail-closed).`, 'layer_baseline_unreadable');
 if (known) newFindings = findings.filter((f) => !known.has([f[0], f[1], f[2], f[3]].join('\t')));
-if (newFindings.length === 0) verdict(3, `⚠️  ${total} layer violation(s), all in baseline — no new violations.`, 'layers_checked_baselined');
+if (newFindings.length === 0) {
+  if (unparsedCount > 0) {
+    verdict(
+      3,
+      `⚠️  ${total} layer violation(s), all in baseline — no new violations; ${unparsedCount} classified file(s) use language(s) this checker cannot parse (${[...unparsedLangs].sort().join(', ')}) — layer boundaries NOT fully checked.`,
+      'layer_languages_unparsed',
+    );
+  }
+  verdict(3, `⚠️  ${total} layer violation(s), all in baseline — no new violations.`, 'layers_checked_baselined');
+}
 const forbiddenSeen = newFindings.filter((f) => f[4] === 'forbidden').length;
 say(`❌ BLOCKED - ${newFindings.length} new layer violation(s) (of ${total} total):`);
 for (const f of newFindings.slice(0, 10)) {
@@ -523,6 +532,9 @@ for (const f of newFindings.slice(0, 10)) {
 }
 if (newFindings.length > 10) say(`   ... and ${newFindings.length - 10} more`);
 if (forbiddenSeen > 0) say('   Some edges are listed in a layer\'s forbiddenImports, an explicit denial.');
+if (unparsedCount > 0) {
+  say(`   NOTE: ${unparsedCount} classified file(s) use language(s) this checker cannot parse (${[...unparsedLangs].sort().join(', ')}) — layer boundaries NOT fully checked.`);
+}
 say('   A layer may import only what its allowedImports lists.');
 say(`   To accept an existing violation, record it in ${BASELINE}.`);
 verdict(1, '', forbiddenSeen > 0 ? 'layer_violation_forbidden_import' : 'layer_violation_unlisted_import');
