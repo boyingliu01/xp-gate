@@ -88,10 +88,19 @@ seed_clean_tree() {
 
 @test "no layer config yields exit 3 and says so, never a silent pass" {
   seed_clean_tree
-  run node "$GATE"
+  # No explicit XP_GATE_LAYER_CONFIG: the default architecture.yaml is absent.
+  run env -u XP_GATE_LAYER_CONFIG node "$GATE"
   [ "$status" -eq 3 ]
   [[ "$output" == *"NOT checked"* ]]
   [[ "$output" == *"no_layer_config"* ]]
+}
+
+@test "explicit XP_GATE_LAYER_CONFIG pointing to a missing file BLOCKS (exit 2)" {
+  seed_clean_tree
+  export XP_GATE_LAYER_CONFIG="$WORK/does-not-exist.yaml"
+  run node "$GATE"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"layer_config_missing"* ]]
 }
 
 @test "a config with no usable layers is BLOCKED (exit 2), not silently passed" {

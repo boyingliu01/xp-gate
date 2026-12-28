@@ -35,12 +35,12 @@ const BASELINE_PATH = resolveFromBase(BASELINE);
 const SCAN_ROOT = resolveFromBase(process.env.XP_GATE_LAYER_SCAN_ROOT || '.');
 
 // Languages scanFile() actually parses.
-const PARSED_EXTS = new Set(['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'java', 'py']);
+const PARSED_EXTS = new Set(['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts', 'java', 'py']);
 // Languages the scanner enumerates. Unparsed ones are still counted so a repo
 // whose layers are entirely in an unsupported language reports WARN (not a
 // silent PASS) — a false "verified" is worse than an honest "not checked"
 // (walkthrough AR-01/AR-02).
-const SOURCE_EXTS = ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'java', 'py', 'go', 'cs', 'kt', 'kts', 'rb', 'php', 'scala'];
+const SOURCE_EXTS = ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts', 'java', 'py', 'go', 'cs', 'kt', 'kts', 'rb', 'php', 'scala'];
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'coverage', '.stryker-tmp', 'build', 'target', 'vendor']);
 
 function say(text) {
@@ -208,8 +208,8 @@ function layerOf(file, rows) {
   // #862: a FILE-level pattern keeps its extension while the resolved import
   // target has it stripped (./router -> src/router); try the target WITH each
   // extension the scanner knows.
-  if (/[.](ts|tsx|js|jsx|mjs|cjs)$/.test(file)) return null;
-  for (const ext of ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs']) {
+  if (/[.](ts|tsx|js|jsx|mjs|cjs|mts|cts)$/.test(file)) return null;
+  for (const ext of ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts']) {
     let found = null;
     let foundLen = -1;
     for (const row of rows) {
@@ -253,7 +253,7 @@ function collectFiles() {
 }
 
 function resolveSpec(fromFile, spec) {
-  spec = spec.replace(/\.(ts|tsx|js|jsx|mjs|cjs)$/, '');
+  spec = spec.replace(/\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/, '');
   if (!/^\.\.?\//.test(spec)) return '';
   const dirs = fromFile.split('/').slice(0, -1);
   let trail = spec;
@@ -400,6 +400,12 @@ function loadBaseline() {
 }
 
 if (!fs.existsSync(CONFIG_PATH)) {
+  if (process.env.XP_GATE_LAYER_CONFIG) {
+    // An explicit operator config that is missing fails closed (exit 2), even
+    // when the checker is invoked directly — the caller's no-config skip path
+    // must not downgrade it (walkthrough AR-02).
+    verdict(2, `❌ BLOCKED - XP_GATE_LAYER_CONFIG points to a missing config (${CONFIG}).`, 'layer_config_missing');
+  }
   verdict(3, `⚠️  No layer config (${CONFIG}) — layer boundaries NOT checked.`, 'no_layer_config');
 }
 const rows = parseConfig(CONFIG_PATH);
