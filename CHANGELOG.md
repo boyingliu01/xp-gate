@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.41.157.0] - 2026-12-28
+
+- DSH 插件：配置页只读展示 Delphi 当前使用的三个模型（生效来源 + 三席模型），Host 通过 volatile 快照写入并随会话/配置更新刷新。
+- 安装器跨平台支持：Windows/macOS 不再要求 Linux/WSL；hooks 与 gate 脚本照常安装，仅依赖 dir_fd 的适配器拷贝在缺少 `/proc/self/fd` 时跳过并给出明确警告；Linux 上缺少或无法启动 `python3` 时明确失败。
+- 加固 PHP adapter 安装器：dir_fd 固定描述符、符号链接/硬链接与 TOCTOU 防护、发布失败回滚与临时文件清理、no-clobber 语义、`python3 -I` 隔离与 `O_NONBLOCK`；merge 安装升级共享 `adapter-common.sh`（旧文件保留为 `.bak`）。
+- 新增 `archstd` 架构标准门禁与 `xp-gate archstd` 子命令（CLI 仅从仓库内解析，可用 `ARCHSTD_CLI` 指定并记录执行路径）。
+- 修复 `test-layers` 配对索引、PHP/JS 测试识别、`--gate` 报告与若干边界问题。
+- `sprint-flow` 在 worktree 隔离失败时显式告警，并修复 ANSI 宽度渲染。
+- 全量测试不再收集 `.agents/worktrees` 与其他会话的临时目录，避免并发会话污染 Gate T。
 ## [0.41.156.0] - 2026-12-27
 
 - 固定 Delphi 评审三席为国产 flash 模型（TokenSaver 网关）：`architecture=deepseek-v4.1-flash` / `technical=hy4-flash` / `security=qwen3.8-flash`，三家厂商互异；同步更新 `.delphi-config.json.example`、`INSTALL.md` 及全部已跟踪镜像。
