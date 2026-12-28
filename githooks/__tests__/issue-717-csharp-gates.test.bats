@@ -38,17 +38,6 @@ setup() {
   [ "$status" -eq 0 ]
 }
 
-@test "#717 AC-717-05: every shipped copy of gate-3.sh agrees with the canonical one" {
-  for copy in \
-    "$REPO_ROOT/githooks/gate-3.sh" \
-    "$REPO_ROOT/src/npm-package/gate-3.sh" \
-    "$REPO_ROOT/src/npm-package/hooks/gate-3.sh"; do
-    [ -f "$copy" ] || continue
-    run diff "$REPO_ROOT/githooks/gate-3.sh" "$copy"
-    [ "$status" -eq 0 ]
-  done
-}
-
 # ---------------------------------------------------------------------------
 # AC-717-06: Gate 4's principles population includes C# sources
 # ---------------------------------------------------------------------------

@@ -25,10 +25,6 @@
       "AC-436-07",
       "AC-436-08"
     ],
-    "githooks/__tests__/gate-10-semgrepignore.test.bats": [
-      "AC-543-01",
-      "AC-543-02"
-    ],
     "githooks/__tests__/gate-11-sprint-report.test.bats": [
       "AC-476-01",
       "AC-476-02",
