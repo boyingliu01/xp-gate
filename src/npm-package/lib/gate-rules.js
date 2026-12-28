@@ -16,6 +16,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 
 /**
  * #609 §19 / 指南: stable, machine-readable rule numbers `XPG-<CAT>-<NNN>`.
@@ -313,25 +314,98 @@ function dotnetPropFiles(dir, remaining, out) {
   return out;
 }
 
+/**
+ * Candidate .props/.csproj paths in the same order as the hook's
+ * `find . -maxdepth 3 ... | head -50`. On POSIX call find itself so the order
+ * cannot drift; elsewhere fall back to the filesystem walk.
+ */
+function dotnetPropCandidates(cwd) {
+  if (process.platform !== 'win32') {
+    try {
+      const out = execFileSync(
+        'find',
+        ['.', '-maxdepth', '3', '(', '-name', '*.props', '-o', '-name', '*.csproj', ')', '-not', '-path', './.git/*'],
+        { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+      );
+      return out.split('\n').filter(Boolean).slice(0, 50);
+    } catch {
+      // fall through to the JS walk
+    }
+  }
+  return dotnetPropFiles(cwd, 3, []).slice(0, 50).map((f) => `./${path.relative(cwd, f)}`);
+}
+
 function dotnetCoverageFloor(cwd) {
   const re = /<(?:CoverageThreshold|Threshold)\s*>\s*(\d+)\s*</;
-  const rootProps = path.join(cwd, 'Directory.Build.props');
+  const rootProps = path.resolve(cwd, 'Directory.Build.props');
   const fromRoot = fileNumber(cwd, 'Directory.Build.props', re);
   if (fromRoot !== null) return { floor: fromRoot, evidence: 'Directory.Build.props CoverageThreshold' };
-  const files = dotnetPropFiles(cwd, 3, []).slice(0, 50).filter((f) => f !== rootProps);
-  for (const file of files) {
+  for (const rel of dotnetPropCandidates(cwd)) {
+    const file = path.resolve(cwd, rel);
+    if (file === rootProps) continue;
     let value = null;
     try {
       value = numberFrom(fs.readFileSync(file, 'utf8'), re);
     } catch {
       value = null;
     }
-    if (value !== null) return { floor: value, evidence: `${path.relative(cwd, file)} Threshold` };
+    if (value !== null) return { floor: value, evidence: `${rel.replace(/^\.\//, '')} Threshold` };
   }
   return null;
 }
 
 const VITEST_CONFIG_FILES = ['vitest.config.ts', 'vitest.config.js', 'vitest.config.mts'];
+const COVERAGE_TOOLING_FILES = [
+  'package.json',
+  'pyproject.toml',
+  '.coveragerc',
+  'go.mod',
+  'setup.cfg',
+  ...VITEST_CONFIG_FILES,
+];
+
+/** Whether this project is a coverage-capable toolchain (so the floor applies). */
+function hasCoverageTooling(cwd) {
+  if (COVERAGE_TOOLING_FILES.some((f) => fs.existsSync(path.join(cwd, f)))) return true;
+  return dotnetPropFiles(cwd, 3, []).length > 0;
+}
+
+const PACKAGE_HOOKS_ROOT = path.resolve(__dirname, '..', 'hooks');
+
+/**
+ * Where to read hook bodies from: the developer checkout's githooks/ when this
+ * project has one, otherwise the hook copy shipped with the installed package.
+ */
+function hookSourceRoot(cwd) {
+  const local = path.join(cwd, 'githooks');
+  if (fs.existsSync(path.join(local, 'gate-entries', 'gate-5-entry.sh'))) return local;
+  return PACKAGE_HOOKS_ROOT;
+}
+
+/** Remove shell `#` comments so commented-out calls cannot be read as active. */
+function stripShellComments(raw) {
+  return String(raw)
+    .split(/\r?\n/)
+    .map((line) => line.replace(/(^|[ \t])#.*$/, '$1'))
+    .join('\n');
+}
+
+/**
+ * Mirror the hook's sed range: from the first line matching `thresholds: {`
+ * through the first line containing `}`, take the first `lines: N`. The hook
+ * reads the raw file (no comment stripping), so this does too.
+ */
+function vitestLinesThreshold(raw) {
+  const lines = String(raw).split(/\r?\n/);
+  const start = lines.findIndex((line) => /thresholds[ \t]*:[ \t]*\{/.test(line));
+  if (start === -1) return null;
+  for (let i = start; i < lines.length; i += 1) {
+    const m = lines[i].match(/lines[ \t]*:[ \t]*(\d+)/);
+    if (m) return Number(m[1]);
+    if (lines[i].includes('}')) break;
+  }
+  return null;
+}
 
 /**
  * Mirror the precedence in `_resolve_coverage_threshold` (githooks/pre-commit):
@@ -347,9 +421,7 @@ function resolveCoverageFloor(cwd) {
   if (coveragerc !== null) return { floor: coveragerc, evidence: '.coveragerc fail_under' };
   for (const name of VITEST_CONFIG_FILES) {
     try {
-      const cfg = stripComments(fs.readFileSync(path.join(cwd, name), 'utf8'));
-      const block = cfg.match(/thresholds\s*:\s*\{([\s\S]*?)\}/);
-      const floor = block ? numberFrom(block[1], /lines\s*:\s*(\d+)/) : null;
+      const floor = vitestLinesThreshold(fs.readFileSync(path.join(cwd, name), 'utf8'));
       if (floor !== null) return { floor, evidence: `${name} coverage.thresholds.lines` };
     } catch {
       // try the next candidate
@@ -357,16 +429,18 @@ function resolveCoverageFloor(cwd) {
   }
   const dotnet = dotnetCoverageFloor(cwd);
   if (dotnet) return dotnet;
-  // `_resolve_coverage_threshold` falls back to 80 when no config declares one.
+  // `_resolve_coverage_threshold` falls back to 80, but only a project that
+  // has a coverage-capable toolchain ever reaches that branch of Gate 5.
+  if (!hasCoverageTooling(cwd)) return null;
   return { floor: 80, evidence: 'githooks/pre-commit _resolve_coverage_threshold (default 80)' };
 }
 
-const DIFF_COVERAGE_FALLBACKS = {
-  diff_coverage_lines: 90,
-  diff_coverage_branches: 85,
-  diff_coverage_critical_lines: 95,
-  diff_coverage_critical_branches: 90,
-};
+const DIFF_COVERAGE_KEYS = [
+  'diff_coverage_lines',
+  'diff_coverage_branches',
+  'diff_coverage_critical_lines',
+  'diff_coverage_critical_branches',
+];
 
 /**
  * The `diff_coverage_threshold <key> <fallback>` calls present in Gate 5's
@@ -374,11 +448,12 @@ const DIFF_COVERAGE_FALLBACKS = {
  */
 function readDiffCoverageCalls(cwd) {
   try {
-    const sh = stripComments(fs.readFileSync(path.join(cwd, 'githooks', 'gate-entries', 'gate-5-entry.sh'), 'utf8'));
+    const root = hookSourceRoot(cwd);
+    const sh = stripShellComments(fs.readFileSync(path.join(root, 'gate-entries', 'gate-5-entry.sh'), 'utf8'));
     const calls = {};
-    for (const [key, fallback] of Object.entries(DIFF_COVERAGE_FALLBACKS)) {
-      const m = sh.match(new RegExp(String.raw`diff_coverage_threshold\s+${key}(?:\s+(\d+))?`));
-      if (m) calls[key] = m[1] ? Number(m[1]) : fallback;
+    for (const key of DIFF_COVERAGE_KEYS) {
+      const m = sh.match(new RegExp(String.raw`diff_coverage_threshold\s+${key}\s+(\d+)`));
+      if (m) calls[key] = Number(m[1]);
     }
     return Object.keys(calls).length > 0 ? calls : null;
   } catch {
@@ -400,6 +475,7 @@ function coverageRules(cwd) {
   if (floorInfo) {
     out.push({ id: 'coverage.floor', source: 'coverage', severity: 'block', threshold: floorInfo.floor, evidence: floorInfo.evidence });
   }
+  if (!hasCoverageTooling(cwd)) return out;
   const calls = readDiffCoverageCalls(cwd);
   if (!calls) return out;
   const profile = readTestProfileLines(cwd);
@@ -418,37 +494,39 @@ function coverageRules(cwd) {
 /** Gate 5a's new-file pairing rule and Gate 5c's annotation rule. */
 function gate5Rules(cwd) {
   const out = [];
-  const entry = path.join(cwd, 'githooks', 'gate-entries', 'gate-5-entry.sh');
-  let hasPairing = false;
-  try {
-    const text = fs.readFileSync(entry, 'utf8');
-    hasPairing = /NEW_TS_FILES|BLOCKED_TS_FILES|Gate 5a/.test(text);
-  } catch {
-    hasPairing = false;
+  const root = hookSourceRoot(cwd);
+  const hasNode = fs.existsSync(path.join(cwd, 'package.json')) || fs.existsSync(path.join(cwd, 'tsconfig.json'));
+  if (hasNode) {
+    try {
+      const sh = stripShellComments(fs.readFileSync(path.join(root, 'gate-entries', 'gate-5-entry.sh'), 'utf8'));
+      if (/NEW_TS_FILES=|BLOCKED_TS_FILES/.test(sh)) {
+        out.push({
+          id: 'gate5.new-ts-test',
+          source: 'gate5',
+          severity: 'block',
+          threshold: null,
+          evidence: 'githooks/gate-entries/gate-5-entry.sh (Gate 5a)',
+        });
+      }
+    } catch {
+      // hook body unreadable: no pairing rule claimed
+    }
   }
-  if (hasPairing) {
-    out.push({
-      id: 'gate5.new-ts-test',
-      source: 'gate5',
-      severity: 'block',
-      threshold: null,
-      evidence: 'githooks/gate-entries/gate-5-entry.sh (Gate 5a)',
-    });
-  }
-  let has5c = false;
-  try {
-    has5c = /gate_5c_alignment/.test(fs.readFileSync(path.join(cwd, 'githooks', 'lib', 'gate-5c-alignment.sh'), 'utf8'));
-  } catch {
-    has5c = false;
-  }
-  if (has5c) {
-    out.push({
-      id: 'test.required-annotations',
-      source: 'test',
-      severity: 'block',
-      threshold: null,
-      evidence: 'githooks/lib/gate-5c-alignment.sh (@test REQ-XXX)',
-    });
+  if (fs.existsSync(path.join(cwd, 'specification.yaml'))) {
+    try {
+      const lib = stripShellComments(fs.readFileSync(path.join(root, 'lib', 'gate-5c-alignment.sh'), 'utf8'));
+      if (/gate_5c_alignment\s*\(\)\s*\{/.test(lib)) {
+        out.push({
+          id: 'test.required-annotations',
+          source: 'test',
+          severity: 'block',
+          threshold: null,
+          evidence: 'githooks/lib/gate-5c-alignment.sh (@test REQ-XXX)',
+        });
+      }
+    } catch {
+      // hook body unreadable: no annotation rule claimed
+    }
   }
   return out;
 }
@@ -528,7 +606,9 @@ function renderGateRulesCard(rules) {
   }
   if (ids.has('boy-scout.new-file')) lines.push('- 新文件 0 warning；修改文件 warning 数不得高于 .warnings-baseline.json（Boy Scout）');
   if (ids.has('mirror.sync')) lines.push('- 改 githooks/** 或 skills/** 后运行 sync-package-content.js --fix，并确认 check-hook-mirror.sh PASS（mirror.sync）');
-  if (ids.has('test.required-annotations')) lines.push('- 测试文件须带 @test REQ-XXX 注解，REQ 必须存在于 specification.yaml（Gate 5c）');
+  if (ids.has('test.required-annotations')) {
+    lines.push('- 测试文件中已有的 @test REQ-XXX 注解必须指向 specification.yaml 中存在的 REQ（Gate 5c；req-ids 缺失或过期时跳过）');
+  }
   if (ids.has('ccn.block')) lines.push('- 新增函数放文件末尾，避免推移 .ccn-baseline.json 的行号锚');
   return lines.join('\n') + '\n';
 }

@@ -212,14 +212,12 @@ describe('gate-rules 覆盖率与条件规则 (#652)', () => {
     }
   }
 
-  it('AC-652-02: 无声明阈值时 coverage.floor 退回 hook 的 80 默认值，不声明未安装的 gate5 / mirror 规则', () => {
+  it('AC-652-02: 无覆盖率工具链与钩子时不声明 coverage / gate5 / mirror 规则', () => {
     const { collectGateRules, renderGateRulesCard } = require('../gate-rules');
     withTempRepo({ '.principlesrc': '{"rules":{"clean-code":{"long-function":{"enabled":true,"threshold":50,"severity":"error"}}}}' }, (dir) => {
       const rules = collectGateRules({ cwd: dir });
       const ids = rules.map((r) => r.id);
-      const floor = rules.find((r) => r.id === 'coverage.floor');
-      expect(floor.threshold).toBe(80);
-      expect(floor.evidence).toContain('default 80');
+      expect(ids).not.toContain('coverage.floor');
       expect(ids).not.toContain('coverage.diff-lines');
       expect(ids).not.toContain('gate5.new-ts-test');
       expect(ids).not.toContain('mirror.sync');
@@ -244,7 +242,11 @@ describe('gate-rules 覆盖率与条件规则 (#652)', () => {
       '# diff_coverage_critical_lines: 50',
       'diff_coverage_critical_branches: 80%',
     ].join('\n');
-    withTempRepo({ 'githooks/gate-entries/gate-5-entry.sh': entry, '.xp-gate/test-profile.yaml': profile }, (dir) => {
+    withTempRepo({
+      'package.json': '{}',
+      'githooks/gate-entries/gate-5-entry.sh': entry,
+      '.xp-gate/test-profile.yaml': profile,
+    }, (dir) => {
       const rules = collectGateRules({ cwd: dir });
       const byId = Object.fromEntries(rules.map((r) => [r.id, r]));
       expect(byId['coverage.diff-lines'].threshold).toBe(75);
@@ -255,10 +257,10 @@ describe('gate-rules 覆盖率与条件规则 (#652)', () => {
     });
   });
 
-  it('AC-652-02: 注释中的 thresholds 引用不会冒充真实 vitest 阈值', () => {
+  it('AC-652-02: vitest 阈值块按原样解析（与钩子的 sed 范围一致）', () => {
     const { collectGateRules } = require('../gate-rules');
     const vitest = [
-      '// thresholds: { lines: 10 }',
+      '// thresholds are declared below',
       'export default { test: { coverage: { thresholds: {',
       '  lines: 86,',
       '} } } }',
