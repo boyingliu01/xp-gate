@@ -40,11 +40,14 @@ function getGateSkipDetail(gateId) {
 }
 
 const SOURCE_FILE_EXTENSIONS = [
-  'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs',
-  'py', 'go', 'java', 'kt', 'kts', 'scala',
-  'c', 'cc', 'cpp', 'cxx', 'h', 'hpp',
-  'rs', 'php', 'dart', 'swift', 'm', 'mm',
-  'sh', 'bash', 'ps1', 'psm1', 'rb',
+  // Exactly the extensions src/principles/analyzer.ts maps to an adapter. This
+  // list is the scenario gate-4 filter, so keeping it equal to the analyzer
+  // map prevents "filter accepts / analyzer drops" (#717) and makes the
+  // capability report's filter side match what the TS path actually scans.
+  'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts',
+  'py', 'go', 'java', 'kt', 'kts', 'dart', 'swift',
+  'm', 'mm', 'cs', 'csx', 'php', 'phtml',
+  'cpp', 'cxx', 'cc', 'c', 'hpp', 'h',
 ];
 
 /**
@@ -791,10 +794,7 @@ function runLayerChecker(root) {
     layerCfg = '.architecturerc';
   }
   if (!layerCfg) return null;
-  const checker = firstExisting([
-    path.join(__dirname, 'gate-6-layers.js'),
-    path.resolve(__dirname, '..', '..', '..', 'src', 'npm-package', 'lib', 'gate-6-layers.js'),
-  ]);
+  const checker = firstExisting([path.join(__dirname, 'gate-6-layers.js')]);
   if (!checker) {
     console.error('[gate-6] BLOCK: layer config declared, but gate-6-layers.js was not found beside the runner.');
     return 1;

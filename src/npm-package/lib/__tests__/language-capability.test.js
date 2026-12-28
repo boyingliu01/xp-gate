@@ -142,7 +142,7 @@ describe('未接线必须被报成 NOT WIRED，且每个面独立判定', () => 
     // had no '.cs' entry, so the file was accepted and then dropped.
     const f = fixture({
       'githooks/adapters/php.sh': ADAPTER,
-      'githooks/lib/file-classifier.sh': "XP_GATE_PRINCIPLES_EXTS=\"ts|php\"\n",
+      'src/npm-package/lib/gate-runner.js': "const SOURCE_FILE_EXTENSIONS = [\n  'ts', 'php',\n];\n",
       'src/principles/analyzer.ts': "const adapterMap = { '.ts': TypeScriptAdapter };\n",
     });
     try {
@@ -281,7 +281,7 @@ describe('real repository invariants', () => {
     for (const lang of ['shell', 'powershell', 'iac']) {
       const gate4 = rows.find((r) => r.language === lang && r.surface === 'gate-4');
       expect(gate4.state).toBe(STATE.NOT_WIRED);
-      expect(gate4.evidence).toMatch(/extension absent from gate-4\.sh/);
+      expect(gate4.evidence).toMatch(/extension absent from/);
     }
   });
 

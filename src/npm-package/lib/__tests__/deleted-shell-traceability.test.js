@@ -108,4 +108,43 @@ describe('S6 shell-twin deletion traceability', () => {
     expect(REMOVED_SHELL_SUITE_AC_IDS.length).toBeGreaterThan(0);
     expect(REMOVED_SHELL_SUITE_AC_IDS.every((id) => /^AC-[A-Za-z0-9]+-\d+/.test(id))).toBe(true);
   });
+
+  it('surviving TS/scenario replacements and their test suites exist', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const root = path.resolve(__dirname, '../../../..');
+    const replacements = [
+      'src/gates/gate-3.ts',
+      'src/gates/gate-7.ts',
+      'src/gates/gate-8.ts',
+      'src/gates/gate-9.ts',
+      'src/gates/__tests__/gate-3.test.ts',
+      'src/gates/__tests__/gate-7.test.ts',
+      'src/gates/__tests__/gate-8.test.ts',
+      'src/gates/__tests__/gate-9.test.ts',
+      'src/npm-package/lib/gate-6-layers.js',
+      'githooks/__tests__/gate-6-layers.test.bats',
+      'src/npm-package/lib/arch.js',
+      'src/npm-package/lib/gate-runner.js',
+      'src/principles/analyzer.ts',
+    ];
+    for (const rel of replacements) {
+      expect(fs.existsSync(path.join(root, rel)), rel).toBe(true);
+    }
+  });
+
+  it('gate-runner keeps handlers for every gate whose shell twin was deleted', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const src = fs.readFileSync(
+      path.resolve(__dirname, '../../../..', 'src/npm-package/lib/gate-runner.js'),
+      'utf8',
+    );
+    for (const id of ['2', '4', '6']) {
+      expect(new RegExp(`'${id}': \\{`).test(src), `gate ${id} handler`).toBe(true);
+    }
+    for (const mod of ['gate-3', 'gate-7', 'gate-8', 'gate-9']) {
+      expect(src, `runTsGate('${mod}')`).toContain(`runTsGate('${mod}'`);
+    }
+  });
 });

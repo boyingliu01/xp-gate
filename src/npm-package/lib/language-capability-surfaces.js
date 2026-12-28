@@ -203,13 +203,19 @@ function inspectGate4(deps, lang, exts, ctx) {
   if (analyzer === null) {
     return deps.row('gate-4', lang, deps.STATE.UNKNOWN, 'src/principles/analyzer.ts unreadable');
   }
-  // Gate 4's own language filter is the principles extension set declared in
-  // file-classifier.sh (XP_GATE_PRINCIPLES_EXTS); the scenario handler's
-  // broader SOURCE_FILE_EXTENSIONS is only a pre-filter.
-  const classifier = ctx.read('githooks/lib/file-classifier.sh');
-  const inFilter = classifier !== null
-    ? wiredInGate(deps, classifier, exts, ctx, 'principles')
-    : wiredInGate(deps, '', exts, ctx, 'principles');
+  // The scenario gate-4 handler filters the change set with SOURCE_FILE_EXTENSIONS
+  // in gate-runner.js; derive the filter side from that ACTUAL list, not from a
+  // shell-side classifier the TS path never reads (AR-03).
+  const runner = ctx.read('src/npm-package/lib/gate-runner.js');
+  if (runner === null) {
+    return deps.row('gate-4', lang, deps.STATE.UNKNOWN, 'src/npm-package/lib/gate-runner.js unreadable');
+  }
+  const block = runner.match(/const SOURCE_FILE_EXTENSIONS = \[([\s\S]*?)\];/);
+  if (!block) {
+    return deps.row('gate-4', lang, deps.STATE.UNKNOWN, 'gate-runner.js has no SOURCE_FILE_EXTENSIONS list');
+  }
+  const supported = new Set([...block[1].matchAll(/'([a-z0-9]+)'/g)].map((m) => m[1]));
+  const inFilter = exts.some((e) => supported.has(e));
   const inMap = exts.some((e) => analyzer.includes(`'.${e}':`));
   if (inFilter && inMap) {
     return deps.row('gate-4', lang, deps.STATE.CHECKED, 'filter + analyzer.ts adapterMap both present');
@@ -230,7 +236,7 @@ function inspectGate4(deps, lang, exts, ctx) {
       'adapterMap has an entry but the filter rejects the extension: the adapter is unreachable',
     );
   }
-  return deps.row('gate-4', lang, deps.STATE.NOT_WIRED, 'extension absent from gate-4.sh PRINCIPLES_FILES');
+  return deps.row('gate-4', lang, deps.STATE.NOT_WIRED, 'extension absent from gate-runner SOURCE_FILE_EXTENSIONS');
 }
 
 /** Gate 5: test/coverage entry. An absent extension takes the #763 skip. */
