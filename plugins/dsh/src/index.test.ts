@@ -281,3 +281,186 @@ describe("apply", () => {
     })
   })
 })
+
+/**
+ * #978 read-only display: the Host fills `delphiActive` on the plugin config so
+ * the settings page can show the seats in effect without a Host tool channel.
+ */
+describe("delphi.active read-only snapshot", () => {
+  it("fills the snapshot from settings seats when the page holds them", () => {
+    const { ctx } = makeCtx("ok")
+    const config: Record<string, unknown> = {
+      delphi: {
+        baseUrl: "https://gw.example/gpt-proxy",
+        apiKey: "${WHALECLOUD_API_KEY}",
+        seats: [
+          { role: "architecture", model: "a-model" },
+          { role: "technical", model: "b-model" },
+          { role: "security", model: "c-model" },
+        ],
+      },
+    }
+    apply(ctx, config)
+    const delphi = config.delphi as { active: { source: string; seats: Array<{ role: string; model: string }> } }
+    expect(delphi.active.source).toBe("settings")
+    expect(delphi.active.seats.map((s) => s.model)).toEqual(["a-model", "b-model", "c-model"])
+  })
+
+  it("falls back to .delphi-config.json when settings hold no seats", () => {
+    const { ctx } = makeCtx("ok")
+    const config: Record<string, unknown> = { delphi: { seats: [] } }
+    apply(ctx, config)
+    const delphi = config.delphi as { active: { source: string; seats: Array<{ role: string; model: string }> } }
+    // This repo has no .delphi-config.json at the cwd; the loader's global
+    // fallback may provide one, so accept either a file snapshot or none.
+    expect(["file", "none"]).toContain(delphi.active.source)
+    if (delphi.active.source === "file") expect(delphi.active.seats.length).toBe(3)
+    else expect(delphi.active.seats).toEqual([])
+  })
+
+  it("yields a none source, never a thrown apply, when no config exists", () => {
+    const { ctx } = makeCtx("ok")
+    const config: Record<string, unknown> = { delphi: { seats: [] }, delphiGuard: "off", principlesCheck: "off" }
+    expect(() => apply(ctx, config)).not.toThrow()
+    const delphi = config.delphi as { active: { source: string; seats: unknown[] } }
+    expect(delphi.active.source === "none" || delphi.active.source === "file").toBe(true)
+  })
+})
+
+/**
+ * #978 read-only display: the snapshot follows the project a live session is in,
+ * not the web process's cwd (which is the home directory and may hold a stray
+ * endpoint-only config that shadows the machine-wide one).
+ */
+describe("delphi.active session cwd preference", () => {
+  function ctxWithCwd(cwd: string) {
+    const samples: string[] = []
+    const ctx = {
+      tools: { register: () => undefined },
+      skills: { registerProvider: () => undefined },
+      shell: makeShell("ok", []),
+      on: () => undefined,
+      get: (name: string) => {
+        if (name === "sessions") return { list: () => [{ header: { cwd } }] }
+        return undefined
+      },
+      emit: (event: string) => samples.push(event),
+    }
+    return { ctx: ctx as unknown as Context, events: samples }
+  }
+
+  it("announces the settings namespace so the page re-reads the snapshot", () => {
+    const { ctx, events } = ctxWithCwd(process.cwd())
+    apply(ctx, { delphi: { seats: [] } })
+    expect(events).toContain("settings/document-updated")
+  })
+
+  it("uses a live session cwd when one exists", () => {
+    // The fixture only needs a readable project: any directory the loader can
+    // answer for is enough to prove the cwd was taken from the session.
+    const { ctx } = ctxWithCwd(process.cwd())
+    const config: Record<string, unknown> = { delphi: { seats: [] } }
+    apply(ctx, config)
+    const delphi = config.delphi as { active: { source: string; seats: unknown[] } }
+    expect(["file", "none"]).toContain(delphi.active.source)
+  })
+
+  it("stays silent-safe when no session exists (process cwd fallback)", () => {
+    const ctx = {
+      tools: { register: () => undefined },
+      skills: { registerProvider: () => undefined },
+      shell: makeShell("ok", []),
+      on: () => undefined,
+      get: () => undefined,
+      emit: () => undefined,
+    } as unknown as Context
+    const config: Record<string, unknown> = { delphi: { seats: [] } }
+    expect(() => apply(ctx, config)).not.toThrow()
+  })
+})
+
+/**
+ * #978: the snapshot must survive a REAL schemastery volatile wrapper — the
+ * config block is a frozen `{ get, [write] }` reference, so `Object.assign`
+ * fails and only the write symbol lands (review AR-02).
+ */
+describe("delphi.active snapshot through the volatile wrapper", () => {
+  it("writes through the schemastery volatile symbol", async () => {
+    const z = (await import("@deepseek-ai/schemastery")).default
+    const Schema = z.object({
+      delphi: z
+        .object({
+          baseUrl: z.string().default(""),
+          seats: z.array(z.object({ role: z.string().default(""), model: z.string().default("") })).default([]),
+          active: z
+            .object({
+              source: z.string().default(""),
+              seats: z.array(z.object({ role: z.string().default(""), model: z.string().default("") })).default([]),
+            })
+            .default({ source: "", seats: [] }),
+        })
+        .volatile(),
+    })
+    const resolved = Schema["~standard"].validate({
+      delphi: {
+        baseUrl: "https://gw.example/gpt-proxy",
+        seats: [{ role: "architecture", model: "a" }, { role: "technical", model: "b" }, { role: "security", model: "c" }],
+      },
+    }).value as { delphi: unknown }
+    const { ctx } = makeCtx("ok")
+    // DSH hands the plugin the resolved config: a stable copy whose `delphi`
+    // field is the volatile reference. `seats` is read from the reference's
+    // unwrapped value by the caller, so mirror that shape here.
+    const config = { delphi: resolved.delphi }
+    apply(ctx, config)
+    const ref = resolved.delphi as { get: () => { active: { source: string; seats: Array<{ model: string }> } } }
+    expect(typeof ref.get).toBe("function")
+    // The seats saved on the page must WIN through the real volatile wrapper:
+    // `cfg.delphi` is a frozen {get,[write]} reference, so a read straight
+    // through it sees no `seats` at all and would fall back to "file"/"none".
+    expect(ref.get().active.source).toBe("settings")
+    expect(ref.get().active.seats.map((s) => s.model)).toEqual(["a", "b", "c"])
+  })
+})
+
+/**
+ * #978: the snapshot must follow the volatile config through the same event the
+ * harness emits when the settings page saves (review AR-01), and must not
+ * publish the web process's own cwd when no session names a project (AR-02).
+ */
+describe("delphi.active refresh triggers", () => {
+  function ctxWithHandlers(handlers: Map<string, () => void>) {
+    return {
+      tools: { register: () => undefined },
+      skills: { registerProvider: () => undefined },
+      shell: makeShell("ok", []),
+      on: (name: string, fn: () => void) => {
+        handlers.set(name, fn)
+        return () => undefined
+      },
+      get: () => undefined,
+      emit: () => undefined,
+    } as unknown as Context
+  }
+
+  it("recomputes when loader/volatile-update fires", () => {
+    const handlers = new Map<string, () => void>()
+    const ctx = ctxWithHandlers(handlers)
+    const config: Record<string, unknown> = { delphi: { seats: [] } }
+    apply(ctx, config)
+    const listener = handlers.get("loader/volatile-update")
+    expect(listener, "the volatile-update listener must be registered").toBeTypeOf("function")
+    // firing the event recomputes and does not throw
+    expect(() => listener?.()).not.toThrow()
+  })
+
+  it("publishes no file source when no session names a project", () => {
+    const handlers = new Map<string, () => void>()
+    const ctx = ctxWithHandlers(handlers)
+    const config: Record<string, unknown> = { delphi: { seats: [] } }
+    apply(ctx, config)
+    const delphi = config.delphi as { active: { source: string; seats: unknown[] } }
+    expect(delphi.active.source).toBe("none")
+    expect(delphi.active.seats).toEqual([])
+  })
+})

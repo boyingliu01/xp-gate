@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -e
 
+
 HOOKS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # The deploy manifest is a bash array projection generated from
@@ -21,6 +22,8 @@ if [ ! -f "$DEPLOY_MANIFEST" ]; then
 fi
 # shellcheck source=/dev/null
 . "$DEPLOY_MANIFEST"
+# shellcheck source=/dev/null
+. "$HOOKS_DIR/lib/adapter-install.sh"
 
 if ! git rev-parse --git-dir &>/dev/null; then
   echo "Error: Not a git repository. Must be run from within a project."
@@ -116,13 +119,22 @@ fi
 
 if [ -d "$TARGET_GITHOOKS" ]; then
   if [ "$1" != "--force" ]; then
-    mkdir -p "$TARGET_GITHOOKS/adapters"
-    if [ -f "$HOOKS_DIR/adapter-common.sh" ]; then
-      cp "$HOOKS_DIR/adapter-common.sh" "$TARGET_GITHOOKS/adapter-common.sh"
-      echo "  + adapter-common.sh -> $TARGET_GITHOOKS/"
+    # Record whether adapter-common.sh already existed BEFORE the copy, so the
+    # message can say "preserved" rather than claiming it was copied (SEC-04).
+    _had_common=0
+    [ -f "$TARGET_GITHOOKS/adapter-common.sh" ] && _had_common=1
+    _adapter_rc=0
+    xp_adapter_install_batch_or_warn "$HOOKS_DIR" "$TARGET_GITHOOKS" no-clobber || _adapter_rc=$?
+    if [ "$_adapter_rc" -eq 0 ]; then
+      if [ "$_had_common" -eq 1 ]; then
+        echo "  = adapter-common.sh preserved (no-clobber) -> $TARGET_GITHOOKS/"
+      else
+        echo "  + adapter-common.sh -> $TARGET_GITHOOKS/"
+      fi
+      echo "  + adapters/*.{sh,php} (merged into $TARGET_GITHOOKS/adapters/)"
+    elif [ "$_adapter_rc" -ne 42 ]; then
+      exit "$_adapter_rc"
     fi
-    cp -n "$HOOKS_DIR/adapters/"*.sh "$TARGET_GITHOOKS/adapters/" 2>/dev/null || true
-    echo "  + adapters/*.sh (merged into $TARGET_GITHOOKS/adapters/)"
     echo ""
     echo "Git hooks and adapter infrastructure installed to current project."
 echo "  Hooks:    $TARGET_HOOKS/{pre-commit,pre-push,post-merge}"
@@ -133,12 +145,14 @@ echo "  Hooks:    $TARGET_HOOKS/{pre-commit,pre-push,post-merge}"
   fi
 fi
 
-mkdir -p "$TARGET_GITHOOKS/adapters"
-cp "$HOOKS_DIR/adapter-common.sh" "$TARGET_GITHOOKS/adapter-common.sh"
-cp "$HOOKS_DIR/adapters/"*.sh "$TARGET_GITHOOKS/adapters/"
-
-echo "  + adapter-common.sh -> $TARGET_GITHOOKS/"
-echo "  + adapters/*.sh -> $TARGET_GITHOOKS/adapters/"
+_adapter_rc=0
+xp_adapter_install_batch_or_warn "$HOOKS_DIR" "$TARGET_GITHOOKS" overwrite || _adapter_rc=$?
+if [ "$_adapter_rc" -eq 0 ]; then
+  echo "  + adapter-common.sh -> $TARGET_GITHOOKS/"
+  echo "  + adapters/*.{sh,php} -> $TARGET_GITHOOKS/adapters/"
+elif [ "$_adapter_rc" -ne 42 ]; then
+  exit "$_adapter_rc"
+fi
 echo ""
 echo "Git hooks and adapter infrastructure installed to current project."
 echo "  Hooks:    $TARGET_HOOKS/{pre-commit,pre-push}"

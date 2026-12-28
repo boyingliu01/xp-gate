@@ -87,6 +87,13 @@ window.__ModuleLoader__.load({
       readOnly: 'This deployment stores settings read-only.',
       unavailable: 'This plugin is not loaded, so it cannot be configured right now.',
       fallbackNote: 'No seats saved here yet, so reviews use .delphi-config.json.',
+      activeModels: 'Active Delphi models',
+      activeModelsHint: 'Read-only. The source that wins right now is listed first.',
+      sourceSettings: 'Source: this page (overrides .delphi-config.json)',
+      sourceFile: 'Source: .delphi-config.json',
+      sourceNone: 'Source: none — no Delphi seats are configured yet.',
+      seatNone: '(not set)',
+      routingUnverified: 'gateway routing not observed',
     }
 
     var zh = {
@@ -115,6 +122,13 @@ window.__ModuleLoader__.load({
       readOnly: '本部署的设置是只读的。',
       unavailable: '插件未加载，暂时无法配置。',
       fallbackNote: '这里还没有保存席位上，评审仍使用 .delphi-config.json。',
+      activeModels: '当前 Delphi 使用的模型',
+      activeModelsHint: '只读展示。实际生效的来源排在最前。',
+      sourceSettings: '来源：本页配置（覆盖 .delphi-config.json）',
+      sourceFile: '来源：.delphi-config.json',
+      sourceNone: '来源：无 —— 目前还没有配置 Delphi 席位。',
+      seatNone: '（未设置）',
+      routingUnverified: '网关路由未观测',
     }
 
     /** The active locale's BCP-47 tag, read defensively: a missing API is not an error. */
@@ -174,13 +188,14 @@ window.__ModuleLoader__.load({
      */
     function draftFrom(value) {
       var delphi = (value && value.delphi) || {}
-      return {
+      var draft = {
         seats: seatsOf(delphi),
         baseUrl: delphi.baseUrl || '',
         apiKey: delphi.apiKey || '',
         thresholdPercent: typeof delphi.thresholdPercent === 'number' ? delphi.thresholdPercent : DEFAULT_THRESHOLD_PERCENT,
         maxRounds: typeof delphi.maxRounds === 'number' ? delphi.maxRounds : DEFAULT_MAX_ROUNDS,
       }
+      return draft
     }
 
     /** One draft seat: the stored strings, with the role defaulting to this seat's slot. */
@@ -196,6 +211,48 @@ window.__ModuleLoader__.load({
       var seats = []
       for (var i = 0; i < SEAT_COUNT; i++) seats.push(draftSeat(stored[i], i))
       return seats
+    }
+
+    /**
+     * The read-only "which models does Delphi actually use" projection.
+     *
+     * The browser bundle has no Host tool channel, so this is derived from the
+     * settings snapshot the page already holds: the plugin's `delphi` section when
+     * the operator saved seats there, otherwise the project's `.delphi-config.json`
+     * (read on the Host and served by settings.describe). The Host re-checks seats
+     * on every run; this view only reports what will be tried.
+     *
+     * `null` means no source could be determined — shown as "not set", never as
+     * a green row, because an empty answer must not look like a configured one.
+     */
+    function activeModelsOf(value) {
+      var delphi = (value && value.delphi) || {}
+      // Deliberately NOT a copy of the Host policy (review AR-02): the Host
+      // resolves the winning source server-side and publishes it as `active`;
+      // this side only decides what to DISPLAY when the two disagree. The seats
+      // typed on this page win because they are the field the review reads, so
+      // showing them cannot misreport what a review will use (SEC-01).
+      var stored = Array.isArray(delphi.seats) ? delphi.seats : []
+      var fromSettings = stored.some(function (seat) { return (seat && seat.model || '').trim() !== '' })
+      if (fromSettings) return { source: 'settings', seats: stored.map(normalizeActiveSeat) }
+      // No seats saved here: show the Host snapshot of .delphi-config.json.
+      var active = delphi.active || (value && value.delphiActive)
+      if (active && Array.isArray(active.seats) && active.seats.length > 0) {
+        return {
+          source: active.source === 'file' ? 'file' : 'settings',
+          seats: active.seats.map(normalizeActiveSeat),
+        }
+      }
+      return null
+    }
+
+    /** One display seat: role plus the model string, trimmed and never null. */
+    function normalizeActiveSeat(seat, index) {
+      var stored = seat || {}
+      return {
+        role: typeof stored.role === 'string' && stored.role ? stored.role : DEFAULT_ROLES[index],
+        model: typeof stored.model === 'string' ? stored.model.trim() : '',
+      }
     }
 
     /** Every distinctness rule the Host will re-check, applied to the draft. */
@@ -221,6 +278,10 @@ window.__ModuleLoader__.load({
         thresholdPercent: Number(draft.thresholdPercent),
         maxRounds: Number(draft.maxRounds),
       }
+      // `active` is the Host's read-only snapshot and deliberately NOT written:
+      // a settings file that could set it would let an edited document forge
+      // the displayed seats (review SEC-01). The save replaces the whole block,
+      // so the Host recomputes the snapshot on the volatile update that follows.
       // DSH's SettingsPathOpView: path-addressed, one op per field. The whole
       // block is one op so the sections can never be saved half-way.
       return [{ op: 'set', path: ['delphi'], value: delphi }]
@@ -356,6 +417,7 @@ window.__ModuleLoader__.load({
         children.push(React.createElement('p', { key: 'fb', style: { fontSize: STYLE_FONT_SIZE_SMALL } }, t('fallbackNote')))
       }
 
+      children.push(React.createElement(activeModelsSection, { key: 'active', f: f }))
       children.push(React.createElement(seatsSection, { key: 'seats', f: f }))
       children.push(React.createElement(gatewaySection, { key: 'gateway', f: f }))
       children.push(React.createElement(consensusSection, { key: 'consensus', f: f }))
@@ -368,6 +430,49 @@ window.__ModuleLoader__.load({
 
       children.push(React.createElement(saveAction, { key: 'actions', f: f }))
       return children
+    }
+
+    /**
+     * The read-only "currently active Delphi models" section.
+     *
+     * Shown above the editors so the answer to "which three models will a review
+     * use right now" is the first thing on the page. Nothing here is an input:
+     * the operator edits seats in the section below, and this only reflects the
+     * winning source back.
+     */
+    function activeModelsSection(props) {
+      var f = props.f
+      var t = f.t
+      var active = f.active
+      var children = [
+        React.createElement('h4', { key: 'h', style: { margin: '0 0 4px', fontSize: STYLE_FONT_SIZE_BODY } }, t('activeModels')),
+        React.createElement(
+          'p',
+          { key: 'hint', style: { fontSize: STYLE_FONT_SIZE_SMALL, color: 'var(--dsw-alias-label-tertiary)', margin: 0 } },
+          t('activeModelsHint'),
+        ),
+        React.createElement(
+          'p',
+          { key: 'src', style: { fontSize: STYLE_FONT_SIZE_SMALL, margin: '4px 0' } },
+          active ? t(active.source === 'settings' ? 'sourceSettings' : 'sourceFile') : t('sourceNone'),
+        ),
+      ]
+      if (active) {
+        children.push(
+          React.createElement(
+            'ul',
+            { key: 'seats', style: { margin: '2px 0', paddingLeft: 18, fontSize: STYLE_FONT_SIZE_SMALL } },
+            active.seats.map(function (seat, index) {
+              return React.createElement(
+                'li',
+                { key: index },
+                seat.role + ': ' + (seat.model || t('seatNone')) + ' (' + t('routingUnverified') + ')',
+              )
+            }),
+          ),
+        )
+      }
+      return React.createElement('section', { style: { marginTop: STYLE_SPACING_WIDE } }, children)
     }
 
     /** One red line of form feedback. */
@@ -579,6 +684,7 @@ window.__ModuleLoader__.load({
         writing: facts.disabled || Boolean(facts.problem),
         noSeats: facts.noSeats,
         writable: facts.writable,
+        active: facts.active,
         problem: facts.problem,
         failed: state.failed,
         saving: state.saving,
@@ -668,6 +774,7 @@ window.__ModuleLoader__.load({
       var failedState = React.useState(false)
       return {
         snapshot: snapshotState[0],
+        snapshotValue: snapshotState[0] ? snapshotState[0].value : undefined,
         draft: draftState[0],
         setDraft: draftState[1],
         setSnapshot: snapshotState[1],
@@ -691,6 +798,7 @@ window.__ModuleLoader__.load({
         problem: validationError(draft.seats, draft.baseUrl),
         disabled: !writable || state.saving,
         noSeats: !draft.seats.some(function (seat) { return (seat.model || '').trim() }),
+        active: activeModelsOf(state.snapshotValue),
       }
     }
 
@@ -747,6 +855,7 @@ window.__ModuleLoader__.load({
     module.exports.ROW_ID = ROW_ID
     module.exports.saveOperations = saveOperations
     module.exports.seatsOf = seatsOf
+    module.exports.activeModelsOf = activeModelsOf
     module.exports.validationError = validationError
     module.exports.DEFAULTS = {
       thresholdPercent: DEFAULT_THRESHOLD_PERCENT,

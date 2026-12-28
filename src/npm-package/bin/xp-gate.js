@@ -732,7 +732,7 @@ for (const { id: gateId } of gateRunner.getAllGates().filter((gate) => /^\d+$/.t
 }
 
 // Named utility gates (analytics/report tools)
-for (const gateId of ['python-health', 'test-layers', 'pbt']) {
+for (const gateId of ['python-health', 'test-layers', 'pbt', 'archstd']) {
   const gateInfo = gateRunner.GATE_REGISTRY[gateId];
   if (gateInfo) {
     COMMANDS[gateId] = {

@@ -7,11 +7,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { GLOBAL_HOOKS_DIR, GLOBAL_ADAPTERS_DIR, GLOBAL_MODULES_DIR, CONFIG_DIR } = require('./shared-paths.js');
 const { contextualError } = require('./io-error');
+const { assertSupportedPlatform, preflight, assertSafeDirectory, ensureDirectory, assertSafeDestination, assertSafeSource, installFileAtomically, backupFileAtomically } = require('./adapter-destination.js');
 
 /**
  * Get the xp-gate package root directory (src/npm-package/).
  * @returns {string}
  */
+
 function getPackageRoot() {
   return path.resolve(__dirname, '..');
 }
@@ -36,23 +38,28 @@ function getProjectHooksDir() {
  * @param {string} adaptersDestDir - Destination adapters directory
  * @returns {string[]} List of locally modified file names
  */
-function detectLocalModifications(srcDir, hooksDestDir, adaptersDestDir) {
+function detectLocalModifications(srcDir, hooksDestDir, adaptersDestDir, opts = {}) {
   const modified = [];
+  // When the host cannot install adapters (no dir_fd), an adapter difference is
+  // not a reason to abort the hook update: the adapter step is skipped anyway.
+  const includeAdapters = opts.adapters !== false;
 
   // The hook list is the manifest's — a hook that gets installed is also one whose
   // local modifications get detected (REQ-DEPLOY-001).
   require('./deploy-manifest.js').HOOK_FILES.forEach(hook => {
     pushIfModified(path.join(srcDir, 'hooks', hook), path.join(hooksDestDir, hook), hook, modified);
   });
-  pushIfModified(path.join(srcDir, 'adapter-common.sh'), path.join(adaptersDestDir, 'adapter-common.sh'), 'adapter-common.sh', modified);
+  if (includeAdapters) {
+    pushIfModified(path.join(srcDir, 'adapter-common.sh'), path.join(adaptersDestDir, 'adapter-common.sh'), 'adapter-common.sh', modified);
+  }
 
   const srcAdaptersDir = path.join(srcDir, 'adapters');
-  if (fs.existsSync(srcAdaptersDir)) {
+  if (includeAdapters && fs.existsSync(srcAdaptersDir)) {
     let adapterFiles;
     try { adapterFiles = fs.readdirSync(srcAdaptersDir); }
     catch (err) { throw contextualError(`cannot list ${srcAdaptersDir}`, err); }
     for (const f of adapterFiles) {
-      if (f.endsWith('.sh')) pushIfModified(path.join(srcAdaptersDir, f), path.join(adaptersDestDir, 'adapters', f), `adapters/${f}`, modified);
+      if (f.endsWith('.sh') || f.endsWith('.php')) pushIfModified(path.join(srcAdaptersDir, f), path.join(adaptersDestDir, 'adapters', f), `adapters/${f}`, modified);
     }
   }
 
@@ -166,23 +173,94 @@ function copyHooks(srcDir, destDir, dryRun, noBackup) {
  * @param {boolean} dryRun
  * @param {boolean} noBackup
  */
+/**
+ * Whether `dest`'s parent directory already exists.
+ *
+ * A dry run creates nothing, so the test is about the PARENT: when it exists a
+ * dangling symlink at `dest` is observable and must be refused, exactly like a
+ * real run; when it does not, there is no entry to judge yet.
+ *
+ * @param {string} dest destination path being checked
+ * @returns {boolean} true when the parent directory exists
+ */
+function parentExists(dest) {
+  try {
+    return fs.statSync(path.dirname(dest)).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function copyAdapterFile(src, dest, dryRun, noBackup, label) {
+  // lstat, not existsSync: existsSync follows the link, so a DANGLING symlink
+  // source reads as absent and prints "not found, skipping" while the canonical
+  // installer refuses exactly that entry (review AR-02).
+  let srcExists = true;
+  try { fs.lstatSync(src); } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+    srcExists = false;
+  }
+  if (!srcExists) {
+    console.warn(`  ⚠ ${label} not found, skipping`);
+    return false;
+  }
+  if (dryRun) {
+    // A dry run must still report the same destination refusal a real run
+    // would hit -- otherwise --dry-run says "would update" for a path the
+    // installer then refuses (review TC-02). Test with lstat, not existsSync:
+    // a DANGLING symlink is exactly what the real run refuses, and existsSync
+    // reports false for it.
+    try {
+      // Check the SOURCE as well: existsSync follows a symlinked source, so a
+      // dry run would otherwise promise an update the real run refuses
+      // (review TC-02).
+      assertSafeSource(src, label);
+      if (parentExists(dest)) assertSafeDestination(dest, label);
+      // The real run only backs up when dest exists (existsSync semantics);
+      // mirror that condition so dry-run refuses the same .bak targets (TC-02).
+      if (!noBackup && fs.existsSync(dest)) assertSafeDestination(`${dest}.bak`, `${label}.bak`);
+    } catch (err) { throw contextualError(`cannot update ${label}`, err); }
+    console.log(`  would update: ${label}`);
+    return true;
+  }
+  try {
+    // Validate the SOURCE before mutating anything: a refused source must not
+    // leave a fresh ${dest}.bak behind (review TC-01/AR-01).
+    assertSafeSource(src, label);
+    assertSafeDestination(dest, label);
+    if (!noBackup && fs.existsSync(dest)) {
+      backupFileAtomically(dest, `${dest}.bak`, `${label}.bak`);
+    }
+    installFileAtomically(src, dest, label);
+  } catch (err) { throw contextualError(`cannot update ${label}`, err); }
+  console.log(`  ✓ ${label}`);
+  return true;
+}
+
 function copyAdapters(srcDir, destDir, dryRun, noBackup) {
+  if (dryRun) {
+    assertSafeDirectory(destDir, 'adapter destination directory');
+    assertSafeDirectory(path.join(destDir, 'adapters'), 'adapters directory');
+  } else {
+    ensureDirectory(destDir, 'adapter destination directory');
+    ensureDirectory(path.join(destDir, 'adapters'), 'adapters directory');
+  }
   // Copy adapter-common.sh from package root
   const adapterCommonSrc = path.join(srcDir, 'adapter-common.sh');
   const adapterCommonDest = path.join(destDir, 'adapter-common.sh');
-  atomicCopyFile(adapterCommonSrc, adapterCommonDest, dryRun, noBackup, 'adapter-common.sh');
+  copyAdapterFile(adapterCommonSrc, adapterCommonDest, dryRun, noBackup, 'adapter-common.sh');
 
-  // Copy adapters/*.sh
+  // Copy adapters/*.sh and adapters/*.php
   const srcAdaptersDir = path.join(srcDir, 'adapters');
   if (fs.existsSync(srcAdaptersDir)) {
     let adapterFiles;
     try { adapterFiles = fs.readdirSync(srcAdaptersDir); }
     catch (err) { throw contextualError(`cannot list ${srcAdaptersDir}`, err); }
     adapterFiles.forEach(f => {
-      if (f.endsWith('.sh')) {
+      if (f.endsWith('.sh') || f.endsWith('.php')) {
         const src = path.join(srcAdaptersDir, f);
         const dest = path.join(destDir, 'adapters', f);
-        atomicCopyFile(src, dest, dryRun, noBackup, `adapters/${f}`);
+        copyAdapterFile(src, dest, dryRun, noBackup, `adapters/${f}`);
       }
     });
   }
@@ -315,9 +393,11 @@ function printUpdateHeader(opts) {
   console.log('');
 }
 
-function checkLocalModifications(srcDir, hooksDestDir, adaptersDestDir, force, dryRun) {
+function checkLocalModifications(srcDir, hooksDestDir, adaptersDestDir, force, dryRun, includeAdapters = true) {
   if (force || dryRun) return 0;
-  const localMods = detectLocalModifications(srcDir, hooksDestDir, adaptersDestDir);
+  const localMods = includeAdapters
+    ? detectLocalModifications(srcDir, hooksDestDir, adaptersDestDir)
+    : detectLocalModifications(srcDir, hooksDestDir, adaptersDestDir, { adapters: false });
   if (localMods.length === 0) return 0;
   console.warn(`[WARN] Detected ${localMods.length} locally modified file(s):`);
   localMods.forEach(f => {
@@ -334,8 +414,14 @@ function copyByScope(opts) {
     copyHooks(srcDir, hooksDestDir, dryRun, noBackup);
   }
   if (scope === 'all' || scope === 'adapters') {
-    printInfo('adapters');
-    copyAdapters(srcDir, adaptersDestDir, dryRun, noBackup);
+    // Only the adapter copy needs the dir_fd installer; every other step is a
+    // plain Node copy that works on Windows/macOS too.
+    if (supportsDirFd()) {
+      printInfo('adapters');
+      copyAdapters(srcDir, adaptersDestDir, dryRun, noBackup);
+    } else {
+      console.log('  ! adapters skipped (safe dir_fd installer unavailable)');
+    }
   }
   if (scope === 'all') {
     printInfo('gate scripts');
@@ -377,14 +463,34 @@ function updateHooks(options = {}) {
   ensureDirsExist(adaptersDestDir, hooksDestDir, modulesDestDir);
   printUpdateHeader({ global, srcDir, hooksDestDir, adaptersDestDir, modulesDestDir, scope, dryRun });
 
-  const modCheck = checkLocalModifications(srcDir, hooksDestDir, adaptersDestDir, force, dryRun);
+  const modCheck = checkLocalModifications(srcDir, hooksDestDir, adaptersDestDir, force, dryRun, supportsDirFd());
   if (modCheck !== 0) return modCheck;
 
+  // The adapter copy needs the dir_fd installer; the hook/module copy is a
+  // plain Node copy. Windows/macOS keep working: only the adapter step skips
+  // (the same contract the shell installers follow, code-walkthrough TC-01).
   copyByScope({ scope, srcDir, hooksDestDir, adaptersDestDir, modulesDestDir, dryRun, noBackup });
   warnMissingModuleDeps(global, dryRun);
 
   if (!dryRun) console.log('\nUpdate complete!');
   return 0;
+}
+
+/**
+ * Whether this host can run the dir_fd adapter installer.
+ *
+ * @returns {boolean} true when /proc/self/fd + python3 support exist
+ */
+function supportsDirFd() {
+  // Distinguish "this OS has no dir_fd" (skip adapters, keep going) from a
+  // dir_fd-capable Linux that is BROKEN (no python3): the latter must fail
+  // loudly rather than leave adapters stale (review TC-02/SEC-03).
+  const pf = preflight();
+  if (pf.supported) return true;
+  if (pf.reason === 'python3_missing' || pf.reason === 'python3_error') {
+    throw new Error('python3 is required for the adapter installer but was not found');
+  }
+  return false;
 }
 
 module.exports = {
@@ -396,6 +502,7 @@ module.exports = {
   copySprintGate,
   copyModules,
   warnMissingModuleDeps,
+  preflight,
   atomicCopyFile,
   getPackageRoot,
   getProjectHooksDir,

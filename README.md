@@ -9,7 +9,7 @@
 [![npm downloads](https://img.shields.io/npm/dm/@boyingliu01/xp-gate?color=brightgreen)](https://www.npmjs.com/package/@boyingliu01/xp-gate)
 [![GitHub stars](https://img.shields.io/github/stars/boyingliu01/xp-gate?style=flat&color=yellow)](https://github.com/boyingliu01/xp-gate/stargazers)
 [![license](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
-[![platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20WSL%20%7C%20Windows-lightgrey)]()
+[![platform](https://img.shields.io/badge/platform-Linux%20%7C%20WSL%20%7C%20Windows%20%7C%20macOS-lightgrey)]()
 
 [Delphi 评审](./skills/delphi-review) · [Sprint Flow](./skills/sprint-flow) · [变更日志](./CHANGELOG.md) · [贡献指南](./CONTRIBUTING.md)
 
@@ -238,7 +238,7 @@ XP-Gate 由 **两个互补的发行渠道** 组成：
 
 ### 第一步：安装 npm 包（必需 — Git Hooks + 全流程基础设施）
 
-**前置条件**：Node.js ≥18.x、Git ≥2.38、bash（Linux/macOS 自带，Windows 需 [Git Bash](https://git-scm.com/download/win)）。
+**前置条件**：Node.js ≥18.x、Git ≥2.38、bash。**Windows / macOS 同样支持**：hooks 与全部 gate 脚本照常安装；只有「适配器拷贝」这一步依赖 Linux 的 `/proc/self/fd` + Python 3（安全 dir_fd 安装器），在这些平台上会跳过并打印警告。
 
 ```bash
 npm install -g @boyingliu01/xp-gate

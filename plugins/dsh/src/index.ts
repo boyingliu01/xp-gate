@@ -627,6 +627,22 @@ const DelphiSeatSchema = z.object({
 })
 
 /**
+ * Read-only active-model snapshot for the settings page.
+ *
+ * The browser bundle has no Host tool channel, so the page can only show what the
+ * settings document carries. This field is NOT operator input: the Host fills it
+ * at apply time from the source that will actually win (the `delphi` seats in this
+ * config, else `.delphi-config.json`), and the page renders it read-only. It has no
+ * default and is never written by the form, so a save cannot forge it.
+ */
+const DelphiActiveSchema = z.object({
+  source: z.string().default(""),
+  seats: z
+    .array(z.object({ role: z.string().default(""), model: z.string().default("") }))
+    .default([]),
+})
+
+/**
  * Runtime schema for the keys above.
  *
  * Exported as a schema, not just a type: DSH validates against it and surfaces the
@@ -665,6 +681,11 @@ export const Config = z.object({
         .max(100)
         .description("Approval bar, 90-100; with 3 seats 90 means 3/3 approvals."),
       maxRounds: z.number().min(1).max(MAX_DELPHI_ROUNDS).description("Round cap before the review reports NO CONSENSUS."),
+      active: DelphiActiveSchema
+        .default({ source: "", seats: [] })
+        .description(
+          "Read-only snapshot of the Delphi seats actually in effect right now (settings when set, else .delphi-config.json). Filled by the Host; the page renders it and never writes it.",
+        ),
     })
     .volatile()
     .description(
@@ -674,8 +695,7 @@ export const Config = z.object({
 
 /**
  * #978: read-only Delphi status tool. Reports the effective seats/config source
- * and the last review evidence, with secrets redacted and unresolved routing
- * marked unverified. Never modifies config or the review.
+ * and the last review evidence; secrets redacted, routing marked unverified.
  */
 function delphiStatusTool(settings: DelphiSettingsLayer | undefined) {
   return defineTool({
@@ -747,6 +767,84 @@ function formatDelphiStatus(status: ReturnType<typeof buildDelphiStatus>): strin
   return lines.join("\n");
 }
 
+/** The `delphi` block as plain data: a schemastery VOLATILE reference at runtime. */
+function unwrapDelphi(value: unknown): DelphiSettingsLayer | undefined {
+  const d = value as { get?: () => DelphiSettingsLayer } | undefined
+  return typeof d?.get === "function" ? d.get() : (value as DelphiSettingsLayer | undefined)
+}
+
+/**
+ * The project root whose `.delphi-config.json` the page should describe: the
+ * newest session's cwd (`list()` is oldest-first), the settings doc being global.
+ */
+function activeSnapshotCwd(ctx: Context): string {
+  try {
+    type Listed = Array<{ header?: { cwd?: string } }>
+    const sessions = ctx.get?.("sessions") as { list?: () => Listed } | undefined
+    const listed: Listed = sessions?.list?.() ?? []
+    for (let i = listed.length - 1; i >= 0; i--) {
+      const cwd = listed[i]?.header?.cwd
+      if (typeof cwd === "string" && cwd.length > 0) return cwd
+    }
+  } catch {
+    // A host without the session service cannot name a project.
+  }
+  // No session: return "" — NOT process.cwd(): the web process starts in home,
+  // where a stray endpoint-only .delphi-config would be the active file.
+  return ""
+}
+
+/** Write the active snapshot into the volatile `delphi` block (a frozen ref). */
+function writeActiveSnapshot(delphi: unknown, snapshot: unknown): void {
+  const ref = delphi as { get?: () => Record<string, unknown> } & Record<symbol, unknown>
+  const writeSymbol =
+    ref !== null && typeof ref === "object"
+      ? Object.getOwnPropertySymbols(ref).find((s) => String(s).includes("volatile.write"))
+      : undefined
+  const next = { ...(typeof ref.get === "function" ? ref.get() : {}), active: snapshot }
+  if (writeSymbol !== undefined && typeof ref[writeSymbol] === "function") {
+    ;(ref[writeSymbol] as (value: unknown) => void)(next)
+    return
+  }
+  // Say so instead of silently showing "not set" (review ARCH-2).
+  console.warn("[xp-gate] delphi.active snapshot not written: no volatile write symbol.")
+  Object.assign(ref as Record<string, unknown>, { active: snapshot })
+}
+
+/** Fill the read-only `active` snapshot from whichever source wins. */
+function refreshActiveModels(ctx: Context, config: unknown): void {
+  const cfg = config as XpGatePluginConfig
+  if (typeof cfg !== "object" || cfg === null) return
+  const cwd = activeSnapshotCwd(ctx)
+
+  const mapSeats = (seats: ReadonlyArray<{ role: string; model: string }>) =>
+    seats.map((s) => ({ role: s.role, model: s.model }))
+  let snapshot: { source: string; seats: Array<{ role: string; model: string }> }
+
+  try {
+    const fromSettings = seatsFromSettings(unwrapDelphi(cfg.delphi))
+    snapshot = fromSettings
+      ? { source: "settings", seats: mapSeats(fromSettings.seats) }
+      : cwd === "" ? { source: "none", seats: [] } : { source: "file", seats: mapSeats(loadDelphiConfig(cwd).seats) }
+  } catch {
+    snapshot = { source: "none", seats: [] }
+  }
+  let wrote = false
+  try {
+    const d = cfg.delphi
+    if (d !== undefined && d !== null) { writeActiveSnapshot(d, snapshot); wrote = true }
+  } catch {
+    console.warn("[xp-gate] delphi.active not written: the config rejected the write.")
+  }
+  if (!wrote) return // announce only after a successful write
+  try {
+    const emitter = ctx as unknown as { emit?: (name: string, ...args: unknown[]) => void }
+    emitter.emit?.("settings/document-updated", "tool-xp-gate", Date.now())
+  } catch {
+    console.warn("[xp-gate] delphi.active refresh event not emitted: the page keeps its snapshot.")
+  }
+}
+
 export function apply(ctx: Context, config: unknown = {}): void {
   const cfg = config as Partial<XpGatePluginConfig>
   const shell = ctx.shell
@@ -787,6 +885,41 @@ export function apply(ctx: Context, config: unknown = {}): void {
   ctx.skills.registerProvider(() => createSkillProvider(bundledSkillsRoot()))
 
   registerHooks(ctx, shell, dialect, cfg)
+  refreshActiveModels(ctx, config)
+  registerActiveModelListeners(ctx, config)
+}
+
+/** Recompute the active-model snapshot on session and volatile-config changes. */
+function registerActiveModelListeners(ctx: Context, config: unknown): void {
+  if (typeof ctx.on !== "function") return
+  let refreshing = false
+  const refresh = (): void => {
+    if (refreshing) return
+    refreshing = true
+    refreshActiveModels(ctx, config)
+    refreshing = false
+  }
+  // The write above re-emits loader/volatile-update only when the value
+  // CHANGED (the loader deep-compares before emitting), so the echo cannot
+  // loop: the second refresh computes the identical snapshot and stops.
+  // A save replaces the whole volatile block, so `active` vanishes: recompute
+  // on the update instead of letting a settings file forge it (SEC-01).
+  const on = ctx.on as (name: string, fn: () => void) => unknown
+  const offs = [
+    ctx.on("session/created", refresh),
+    ctx.on("session/disposed", refresh),
+    on("loader/volatile-update", refresh),
+  ]
+  try {
+    const effect = (ctx as { effect?: (fn: () => () => void, label?: string) => unknown }).effect
+    if (typeof effect !== "function") return
+    effect.call(ctx, () => () => {
+      for (const off of offs) if (typeof off === "function") off()
+    }, "xp-gate: active-model snapshot listeners")
+  } catch {
+    // A context proxy without `effect` (a minimal harness) still has the
+    // fiber-bound `ctx.on` disposers.
+  }
 }
 
 /**

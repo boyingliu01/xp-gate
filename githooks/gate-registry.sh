@@ -120,6 +120,7 @@ GATE_REGISTRY_ROWS=(
   "python-health|python-health|inline|NO|cli"
   "test-layers|test-layers|inline|NO|cli"
   "pbt|pbt|inline|NO|cli"
+  "archstd|archstd|inline|NO|cli"
 )
 
 # Report-key overrides for rows whose historical artifact key is not derivable
@@ -170,6 +171,7 @@ export GATE_SCOPES=(
   "python-health|none|none|all *"
   "test-layers|none|none|all *"
   "pbt|none|none|all *"
+  "archstd|none|none|all *"
 )
 
 export GATE_REPORT_KEY_OVERRIDES=(

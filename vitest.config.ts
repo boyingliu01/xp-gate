@@ -18,6 +18,16 @@ export default defineConfig({
     // tree would silently delete real coverage.
     exclude: [
       'src/_wip/**', '**/node_modules/**', '.opencode/**', '.omo/**', '.worktrees/**',
+      // DSH agent worktrees live under `.agents/worktrees/`, not `.worktrees/`.
+      // Without this line the full suite collects the worktrees of every
+      // session: measured 2026-12-26, 620 test files failed under
+      // `.agents/worktrees/dsh-*/`, and Gate T read that as "the suite failed"
+      // (full_suite_failed_or_unmeasured) and blocked the push.
+      '.agents/worktrees/**',
+      // `.agent-tmp/` is gitignored scratch; a leftover copy of generated
+      // plugin tests there (`.agent-tmp/fix-generated-20261223/...`) was
+      // collected and failed on 2026-12-26. Scratch, never part of the suite.
+      '.agent-tmp/**',
       '.stryker-tmp/**', '.xp-gate/**', 'dist/**', 'coverage/**',
       // Mirrors of `plugins/`, `skills/`, and the four src subtrees.
       // `plugins/dsh/` is deliberately absent from this list (#569). It is the

@@ -322,7 +322,7 @@ function copyAdapterTree() {
     if (entry.isDirectory()) {
       copyDir(srcPath, destPath);
       copied += 1;
-    } else if (entry.isFile() && entry.name.endsWith('.sh')) {
+    } else if (entry.isFile() && (entry.name.endsWith('.sh') || entry.name.endsWith('.php'))) {
       fs.copyFileSync(srcPath, destPath);
       copied += 1;
     }

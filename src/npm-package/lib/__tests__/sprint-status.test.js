@@ -162,6 +162,16 @@ describe('sprint-status: formatSprintTable', () => {
     expect(typeof output).toBe('string');
   });
 
+  test('warns when worktree isolation failed', () => {
+    const state = {
+      ...ACTIVE_STATE,
+      isolation: { ...ACTIVE_STATE.isolation, worktree_failed: true, worktree_error: 'not a git repository' },
+    };
+    const output = sprintStatus.formatSprintTable(state);
+    expect(output).toContain('WORKTREE ISOLATION FAILED');
+    expect(output).toContain('not a git repository');
+  });
+
   // AC-SPRINTSTATUS-001-06: JSON mode
   test('jsonMode returns raw state as JSON string', () => {
     const json = sprintStatus.jsonMode(ACTIVE_STATE);

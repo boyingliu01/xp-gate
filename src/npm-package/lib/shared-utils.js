@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { contextualError } = require('./io-error');
+const { assertSafeDirectory, installFileAtomically, preflight } = require('./adapter-destination.js');
 
 /**
  * Recursively copy a directory.
@@ -114,12 +115,21 @@ function copyHooks(srcDir, destDir) {
   });
 }
 
+
 function copyAdapters(srcDir, destDir) {
+  // The adapter copy goes through the dir_fd installer, which needs Linux
+  // /proc/self/fd. On Windows/macOS that step is skipped (with a warning) and
+  // the cross-platform helpers below still run (code-walkthrough TC-01).
+  const dirFd = preflight();
+  if (dirFd.reason === 'python3_missing' || dirFd.reason === 'python3_error') {
+    throw new Error('python3 is required for the adapter installer but was not found');
+  }
+  if (dirFd.supported) assertSafeDirectory(destDir, 'destination directory');
   const adaptersDir = path.join(srcDir, 'adapters');
   const { ADAPTER_COMMON } = require('./deploy-manifest.js');
   const adapterCommon = path.join(srcDir, ADAPTER_COMMON);
-  if (fs.existsSync(adapterCommon)) {
-    fs.copyFileSync(adapterCommon, path.join(destDir, ADAPTER_COMMON));
+  if (dirFd.supported && fs.existsSync(adapterCommon)) {
+    installFileAtomically(adapterCommon, path.join(destDir, ADAPTER_COMMON), ADAPTER_COMMON);
   }
   // Shared shell helpers the fragments `source` at runtime (ccn-ratchet.sh and
   // friends). Without this, gate-3.sh resolves $GATE_DIR/lib/ccn-ratchet.sh to a
@@ -129,16 +139,18 @@ function copyAdapters(srcDir, destDir) {
   if (fs.existsSync(libSrc)) {
     copyDirRecursive(libSrc, path.join(destDir, 'lib'));
   }
-  if (fs.existsSync(adaptersDir)) {
+  if (dirFd.supported && fs.existsSync(adaptersDir)) {
     let adapterFiles;
     try { adapterFiles = fs.readdirSync(adaptersDir); }
     catch (err) { throw contextualError(`cannot list ${adaptersDir}`, err); }
     adapterFiles.forEach(f => {
-      if (f.endsWith('.sh')) {
-        try { fs.copyFileSync(path.join(adaptersDir, f), path.join(destDir, f)); }
+      if (f.endsWith('.sh') || f.endsWith('.php')) {
+        try { installFileAtomically(path.join(adaptersDir, f), path.join(destDir, f), `adapters/${f}`); }
         catch (err) { throw contextualError(`cannot copy adapter ${f}`, err); }
       }
     });
+  } else if (!dirFd.supported) {
+    console.warn('  ! adapter copy skipped (safe dir_fd installer unavailable)');
   }
   const githooksDir = path.resolve(srcDir, '..', '..', 'githooks');
   if (fs.existsSync(githooksDir)) {

@@ -14,6 +14,18 @@
 
 set -e
 
+# shellcheck source=/dev/null
+for _adapter_helper in \
+  "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/githooks/lib/adapter-install.sh" \
+  "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/hooks/lib/adapter-install.sh"; do
+  if [ -f "$_adapter_helper" ]; then . "$_adapter_helper"; break; fi
+done
+if [ -z "${_adapter_helper:-}" ] || [ ! -f "$_adapter_helper" ]; then
+  echo "Error: missing lib/adapter-install.sh" >&2
+  exit 1
+fi
+
+
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -24,6 +36,7 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 echo "   OpenCode Git Hooks Installation"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo ""
+
 
 # Step 1: Detect shell
 echo "→ Step 1: Detecting shell environment..."
@@ -90,21 +103,21 @@ echo "→ Step 4: Installing hooks..."
 install_hooks() {
     TARGET_DIR="$1"
     LABEL="$2"
-    
+
     mkdir -p "$TARGET_DIR"
-    
+
     for hook in pre-commit pre-push; do
         SOURCE="$SCRIPT_DIR/$hook"
         TARGET="$TARGET_DIR/$hook"
-        
+
         if [[ ! -f "$SOURCE" ]]; then
             echo "${RED}❌ ERROR: $SOURCE not found${NC}"
             exit 1
         fi
-        
+
         cp "$SOURCE" "$TARGET"
         chmod +x "$TARGET"
-        
+
         echo "${GREEN}✅ $hook → $LABEL${NC}"
     done
 }
@@ -114,26 +127,40 @@ if [[ "$INSTALL_MODE" = "both" ]] || [[ "$INSTALL_MODE" = "project-only" ]]; the
     # Install adapter infrastructure to project
     PROJECT_GITHOOKS_DIR="$(git rev-parse --show-toplevel)/githooks"
     if [ -d "$PROJECT_GITHOOKS_DIR" ] && [ "$SCRIPT_DIR" != "$PROJECT_GITHOOKS_DIR" ]; then
-        mkdir -p "$PROJECT_GITHOOKS_DIR/adapters"
-        if [[ -f "$SCRIPT_DIR/adapter-common.sh" ]]; then
-            cp "$SCRIPT_DIR/adapter-common.sh" "$PROJECT_GITHOOKS_DIR/adapter-common.sh"
-            echo "${GREEN}✅ adapter-common.sh → Project githooks/${NC}"
+        _had_common=0
+        [ -f "$PROJECT_GITHOOKS_DIR/adapter-common.sh" ] && _had_common=1
+        _adapter_rc=0
+        xp_adapter_install_batch_or_warn "$SCRIPT_DIR" "$PROJECT_GITHOOKS_DIR" no-clobber || _adapter_rc=$?
+        if [ "$_adapter_rc" -eq 0 ]; then
+            if [ "$_had_common" -eq 1 ]; then
+                echo "${GREEN}✅ adapter-common.sh preserved (no-clobber) → Project githooks/${NC}"
+            else
+                echo "${GREEN}✅ adapter-common.sh → Project githooks/${NC}"
+            fi
+            echo "${GREEN}✅ adapters/*.{sh,php} → Project githooks/adapters/${NC}"
+        elif [ "$_adapter_rc" -ne 42 ]; then
+            exit "$_adapter_rc"
         fi
-        cp -n "$SCRIPT_DIR/adapters/"*.sh "$PROJECT_GITHOOKS_DIR/adapters/" 2>/dev/null || true
-        echo "${GREEN}✅ adapters/*.sh → Project githooks/adapters/${NC}"
     fi
 fi
 
 install_adapters_to_target() {
     TARGET_DIR="$1"
     LABEL="$2"
-    mkdir -p "$TARGET_DIR/adapters"
-    if [[ -f "$SCRIPT_DIR/adapter-common.sh" ]]; then
-        cp "$SCRIPT_DIR/adapter-common.sh" "$TARGET_DIR/adapter-common.sh"
-        echo "${GREEN}✅ adapter-common.sh → $LABEL${NC}"
+    _had_common=0
+    [ -f "$TARGET_DIR/adapter-common.sh" ] && _had_common=1
+    _adapter_rc=0
+    xp_adapter_install_batch_or_warn "$SCRIPT_DIR" "$TARGET_DIR" no-clobber || _adapter_rc=$?
+    if [ "$_adapter_rc" -eq 0 ]; then
+        if [ "$_had_common" -eq 1 ]; then
+            echo "${GREEN}✅ adapter-common.sh preserved (no-clobber) → $LABEL${NC}"
+        else
+            echo "${GREEN}✅ adapter-common.sh → $LABEL${NC}"
+        fi
+        echo "${GREEN}✅ adapters/*.{sh,php} → $LABEL${NC}"
+    elif [ "$_adapter_rc" -ne 42 ]; then
+        exit "$_adapter_rc"
     fi
-    cp -n "$SCRIPT_DIR/adapters/"*.sh "$TARGET_DIR/adapters/" 2>/dev/null || true
-    echo "${GREEN}✅ adapters/*.sh → $LABEL${NC}"
 }
 
 if [[ "$INSTALL_MODE" = "both" ]] || [[ "$INSTALL_MODE" = "global-only" ]]; then
@@ -148,7 +175,7 @@ echo "→ Step 5: Verifying syntax..."
 verify_hooks() {
     TARGET_DIR="$1"
     LABEL="$2"
-    
+
     for hook in pre-commit pre-push; do
         TARGET="$TARGET_DIR/$hook"
         if "$SHELL_NAME" -n "$TARGET" 2>&1; then

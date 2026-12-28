@@ -24,7 +24,7 @@
 | 0 | **检测当前环境** | 运行 `git rev-parse --git-dir` 和 `git rev-parse --git-common-dir`。如果 `GIT_DIR != GIT_COMMON`：已在 worktree 中 → 输出 "Already in isolated worktree" → 进入 Part B |
 | 0.5 | **Sprint Lock 检测（Issue #144）** | 检查 `.sprint-state/sprint.lock` 是否存在: `[ -f .sprint-state/sprint.lock ]`。如果存在: 读取锁内容，检查是否 stale（超过 24 小时或 worktree 目录不存在）→ stale → 输出 `[WARN] 发现过期 sprint lock，将覆盖` → 更新锁。非 stale → 输出 `[BLOCK] 已有活跃 sprint (ID: {sprint_id}, started: {started_at})。请先完成当前 sprint 或手动删除 .sprint-state/sprint.lock` → 退出。锁不存在 → 创建锁: `echo '{"sprint_id":"sprint-YYYY-MM-DD-NN","started_at":"<ISO8601>"}' > .sprint-state/sprint.lock` |
 | 1 | **检查保护分支** | 获取当前分支名 `git branch --show-current`。保护分支列表: `main, master, develop, trunk, mainline`。保护分支 → 强制创建 worktree。非保护分支 → 依然创建 worktree（推荐，不阻断） |
-| 2 | **创建 worktree** | 创建目录: `mkdir -p .worktrees/sprint`。检测已有 NN 编号: `ls .worktrees/sprint/ 2>/dev/null \| grep -oE '[0-9]{2}$' \| sort -n \| tail -1`（取最后两位数字，数值排序，取最大），NN = 结果 + 1（无结果则从 01 开始）。运行 `git worktree add .worktrees/sprint/sprint-YYYY-MM-DD-NN -b sprint/YYYY-MM-DD-NN`。**注意**: `cd` 在 AI agent 单次工具调用中不保持状态，步骤 3-6 必须通过 `workdir` 参数或 `&&` 链式命令在新 worktree 目录下执行 |
+| 2 | **创建 worktree** | 创建目录: `mkdir -p .worktrees/sprint`。检测已有 NN 编号: `ls .worktrees/sprint/ 2>/dev/null \| grep -oE '[0-9]{2}$' \| sort -n \| tail -1`（取最后两位数字，数值排序，取最大），NN = 结果 + 1（无结果则从 01 开始）。运行 `git worktree add .worktrees/sprint/sprint-YYYY-MM-DD-NN -b sprint/YYYY-MM-DD-NN`。**注意**: `cd` 在 AI agent 单次工具调用中不保持状态，步骤 3-6 必须通过 `workdir` 参数或 `&&` 链式命令在新 worktree 目录下执行。**失败时**走下方「worktree 创建失败降级契约（MANDATORY）」——允许降级继续，但必须显式告知用户 |
 | 3 | **项目 setup** | 在 worktree 目录下: 检测项目类型: `package.json` → `npm install`, `go.mod` → `go mod download`, `pyproject.toml` → `pip/poetry install` |
 | 4 | **.gitignore 校验** | 在**仓库根目录**（非 worktree）执行: `git check-ignore -q .worktrees`。如果未忽略 → 将 `.worktrees/` 添加到 `.gitignore` → `git add .gitignore` → `git commit -m 'chore: ignore .worktrees directory'` |
 | 5 | **Sprint State 记录** | `mkdir -p .sprint-state` 在 worktree 目录下。写入 `.sprint-state/sprint-state.json`（如已存在则合并，保留原有字段），新增/更新 `isolation` 对象，设置 `phase: 1`，`status: "running"` |
@@ -51,9 +51,34 @@
 
 | 错误场景 | 回退行为 |
 |---------|---------|
-| `git worktree add` 失败（沙箱/权限问题） | 输出 `[ERROR] git worktree add 失败: {error}` → `[WARN] 无法创建 worktree 隔离，将在当前目录继续。请手动设置隔离分支。` → 在当前目录继续 |
+| `git worktree add` 失败（非 git 仓库 / 沙箱 / 权限问题等） | **降级继续，但必须显式告知用户**：在对话中输出醒目 `⚠️ WORKTREE ISOLATION FAILED` 警告块（原因/工作目录/风险/修复）→ 用 `sprint-init --worktree-failed "<原因>"` 记录 `isolation.worktree_failed: true` + `isolation.worktree_error` → 在当前目录继续；在 Phase 1 Summary 和最终交付中再次说明。**禁止静默降级** |
 | `.gitignore` 自动添加失败 | 输出 `[WARN] 无法自动添加 .gitignore，请手动将 .worktrees/ 添加到 .gitignore` → 继续 |
 | 基线测试失败 | 输出 `[FAIL] 基线测试未通过:` + 失败详情 → 询问用户 `'基线测试失败，是否继续 sprint？(y/N)'` |
+
+### worktree 创建失败降级契约（MANDATORY）
+
+`git worktree add` 失败时**可以**降级在当前目录继续，但**必须显式告知用户**——只写进工具输出/日志然后静默继续是禁止的。
+
+1. 在对话中输出醒目警告块（不得省略、不得压缩成一句“继续”）：
+
+   ```
+   ⚠️ WORKTREE ISOLATION FAILED — 降级继续（无隔离）
+     原因: <git stderr 首行>
+     工作目录: <当前目录>
+     风险: 无 worktree 隔离，sprint 变更与当前分支共享目录；hooks/门禁可能不生效
+     修复: 修复 git 环境（如非 git 仓库先 git init）后重新创建 worktree，或手动创建 worktree 后恢复
+   ```
+
+2. 记录到 `.sprint-state/sprint-state.json` 的 `isolation`，用 CLI 而不是手写文件：
+
+   ```bash
+   npx xp-gate sprint-init "<task_description>" --worktree-failed "<git worktree stderr 首行>"
+   ```
+
+   该命令会打印同样的警告块，并写入 `isolation.worktree_failed: true`、`isolation.worktree_error: "<原因>"`。
+   `<原因>` 含空格时必须加引号（或使用 `--worktree-failed=<原因>`）；空值/缺值按 `unknown error` 记录，仍会输出警告，不会静默跳过。
+3. 在 **Phase 1 Summary** 与 **最终交付** 中再次明确说明“本次 sprint 无 worktree 隔离”，让用户在后续阶段仍能看到。
+4. 降级只影响隔离，**不豁免任何门禁**：GITHOOKS-GATE、DELPHI-GATE 等仍按原规则执行。
 
 ### sprint-state.json isolation 对象格式
 
@@ -63,10 +88,15 @@
     "worktree_path": ".worktrees/sprint/sprint-2026-05-24-01",
     "branch": "sprint/2026-05-24-01",
     "created_from": "main",
-    "created_from_commit": "abc123def..."
+    "created_from_commit": "abc123def...",
+    "worktree_failed": false,
+    "worktree_error": null
   }
 }
 ```
+
+> 降级继续时：`worktree_failed: true`，`worktree_error` 为失败原因，`worktree_path` 为当前工作目录；
+> `sprint-status` 与 `phase-transition --render` 的进度面板会显示 `WORKTREE ISOLATION FAILED` 警告。
 
 ---
 

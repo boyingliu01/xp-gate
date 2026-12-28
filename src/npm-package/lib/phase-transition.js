@@ -23,7 +23,12 @@
 'use strict';
 
 const path = require('path');
-const { statusIcon, formatDuration: formatDurationShared } = require('./sprint-format.js');
+const {
+  statusIcon,
+  formatDuration: formatDurationShared,
+  sanitizeInlineText,
+  padToWidth,
+} = require('./sprint-format.js');
 
 /**
  * The dashboard renders an unmeasured duration as `-` so the column keeps its width;
@@ -657,6 +662,14 @@ function renderDashboard(state) {
   // Build lines
   const lines = [];
   appendFrameHeader(lines, { sprintId, taskDesc, branch, overallStatus, startedAt });
+
+  if (state.isolation?.worktree_failed) {
+    const warnRow = (content) => `|${padToWidth(content, FRAME_INNER_WIDTH)}|`;
+    const reason = sanitizeInlineText(state.isolation.worktree_error || 'worktree creation failed');
+    lines.push(warnRow(''));
+    lines.push(warnRow('  ⚠️  WORKTREE ISOLATION FAILED — 降级继续（无隔离）'));
+    lines.push(warnRow(`     原因: ${reason}`));
+  }
 
   for (let i = PHASE_PREP; i <= PHASE_CLOSE; i++) {
     const entry = historyLookup[String(i)];

@@ -70,6 +70,50 @@ const HOOKS_OF_RECORD = new Set(['pre-commit', 'pre-push', 'cli']);
 const EMPTY_OVERRIDES = new Map();
 
 /**
+ * Whether a directory child is a DSH worktree root (`.agents/worktrees`).
+ *
+ * `.agents/` also holds tracked skills and other content, so it cannot be
+ * skipped wholesale — only its `worktrees` child is another checkout's tree.
+ * Detected by name rather than by git registration: an orphaned worktree
+ * directory (its branch deleted, its `.git` file removed) is still another
+ * checkout's files and must not be counted as a copy of this declaration.
+ *
+ * @param {string} dir absolute path of the parent directory being walked
+ * @param {string} name the child directory name
+ * @returns {boolean} true when the child is the DSH worktree root
+ */
+function isWorktreeChild(dir, name) {
+  return path.basename(dir) === '.agents' && name === 'worktrees'
+}
+
+/**
+ * Whether a directory entry is excluded from the registry-copy walk.
+ *
+ *  - `.git` holds no shipped copy; walking it only costs time.
+ *  - `.worktrees` holds OTHER CHECKOUTS of this same repository: their registry
+ *    files are another branch's, so counting them turns "is this checkout
+ *    consistent" into "are all branches identical" and fails on every ordinary
+ *    merge or feature branch.
+ *  - `.agents/worktrees` is the DSH agent's equivalent of `.worktrees` — same
+ *    "other checkout" reason, different path. `.agents/` itself is STILL
+ *    walked: it also holds `.agents/skills` and tracked content that must stay
+ *    discoverable.
+ *  - `.agent-tmp` is gitignored scratch (the same tree the other guard tests
+ *    skip): a copy left there is not a shipped mirror.
+ *
+ * node_modules is deliberately NOT excluded: a packaged copy there is a real
+ * mirror, and hiding it would suppress a real disagreement.
+ *
+ * @param {string} dir absolute path of the parent being walked
+ * @param {string} name directory entry name
+ * @returns {boolean} true when the entry is skipped
+ */
+function isSkippedDir(dir, name) {
+  if (name === '.git' || name === '.worktrees' || name === '.agent-tmp') return true
+  return isWorktreeChild(dir, name)
+}
+
+/**
  * Find every copy of the registry, deterministically.
  *
  * The policy is stated over the SET of discovered copies, never over a pair
@@ -99,21 +143,7 @@ function discoverRegistryCopies(repoRoot) {
     for (const entry of entries) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        // Two exclusions, for two different reasons:
-        //
-        //  * `.git` holds no shipped copy; walking it only costs time.
-        //  * `.worktrees` holds OTHER CHECKOUTS of this same repository. Their
-        //    registry files are not copies of this checkout's declaration, they
-        //    are another branch's -- so counting them turns "is this checkout
-        //    consistent" into "are all branches identical", which fails during
-        //    any ordinary merge or feature branch and reports disagreement at
-        //    paths belonging to some other working tree. Found while merging
-        //    this very sprint: main discovered 6 copies, 3 of them the sprint
-        //    worktree's.
-        //
-        // node_modules is deliberately NOT excluded: a packaged copy there is a
-        // real mirror, and hiding it would suppress a real disagreement.
-        if (entry.name === '.git' || entry.name === '.worktrees') continue;
+        if (isSkippedDir(dir, entry.name)) continue;
         walk(full);
         continue;
       }

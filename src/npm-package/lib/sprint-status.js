@@ -9,7 +9,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { statusIcon, formatDuration: formatDurationShared } = require('./sprint-format.js');
+const { statusIcon, formatDuration: formatDurationShared, sanitizeInlineText } = require('./sprint-format.js');
 
 /**
  * A list row shows nothing for an unmeasured duration: "instantaneous" and "not
@@ -171,6 +171,10 @@ function formatSprintTable(state) {
 
   if (isStale(state)) {
     lines.push('⚠️  State may be stale (last updated >1h ago)');
+  }
+  if (state.isolation?.worktree_failed) {
+    const reason = sanitizeInlineText(state.isolation.worktree_error || 'worktree creation failed');
+    lines.push(`⚠️  WORKTREE ISOLATION FAILED: ${reason}`);
   }
   lines.push('');
 

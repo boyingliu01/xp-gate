@@ -260,6 +260,11 @@ next_phase_context: [key info for next phase]
    ```bash
    git worktree add .worktrees/sprint-$(date +%Y%m%d-%H%M%S) -b sprint/YYYY-MM-DD-NN
    ```
+
+   > **worktree 创建失败（非 git 仓库/权限/沙箱等）**：允许降级在当前目录继续，但**必须显式告知用户**：
+   > 在对话中输出 `⚠️ WORKTREE ISOLATION FAILED` 警告块（原因/工作目录/风险/修复），
+   > 并用 `npx xp-gate sprint-init "<task_description>" --worktree-failed "<原因>"` 记录
+   > `isolation.worktree_failed=true`；Phase 1 Summary 与最终交付中再次说明。**禁止静默降级**。
 4. AUTO-ESTIMATE 规模评估（分析功能描述复杂度）
 5. 分类：lightweight / standard / complex
 6. 执行 `npx xp-gate sprint-init "<task_description>"` 初始化状态
@@ -320,6 +325,7 @@ next_phase_context: [key info for next phase]
 |----------|-----------|
 | Route Q&A, explanation, or code-search requests to sprint-flow | Only trigger for explicit feature development/implementation requests |
 | Skip Phase 1/6 PREP isolation, edit directly on main/master/develop | Default: create worktree; only bypass with `--no-isolate` or `--force` + user confirmation |
+| Silently continue after `git worktree add` fails | Output `⚠️ WORKTREE ISOLATION FAILED` to the user, record `isolation.worktree_failed=true` (via `xp-gate sprint-init --worktree-failed "<reason>"`), then continue |
 | Skip AUTO-ESTIMATE and apply full heavy pipeline blindly | Evaluate lightweight/standard/complex first, follow recommended or user-confirmed flow |
 | Skip Delphi review in DESIGN, go straight to BUILD | All requirement levels (lightweight/standard/complex) must pass R1 需求评审 + R2 delphi-review; APPROVED before coding |
 | Skip TDD, implement code directly | Phase 3/6 BUILD must follow RED → GREEN → REFACTOR; tests and implementation delivered together |

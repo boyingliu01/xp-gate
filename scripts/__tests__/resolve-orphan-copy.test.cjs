@@ -58,7 +58,11 @@ describe('REQ-RESOLVE-002 删除顶层死副本', () => {
           // "how many sandboxes are lying around" — measured: a leftover run
           // contributed 6 phantom hits and failed the assertion with no defect
           // behind it. Same reason `dist`/`coverage` are excluded.
-          if (['node_modules', '.git', '.worktrees', 'dist', 'coverage', '.stryker-tmp'].includes(entry.name)) continue;
+          // `.agent-tmp` is an ignored scratch tree and `.agents` holds the DSH
+          // agent's worktrees (other checkouts of this repo); both produced
+          // phantom hits on 2026-12-26.
+          if (['node_modules', '.git', '.worktrees', 'dist', 'coverage', '.stryker-tmp', '.agent-tmp'].includes(entry.name)) continue;
+          if (entry.name === 'worktrees' && path.basename(dir) === '.agents') continue;
           const full = path.join(dir, entry.name);
           if (entry.isDirectory()) { walk(full); continue; }
           if (!entry.name.endsWith('.sh')) continue;

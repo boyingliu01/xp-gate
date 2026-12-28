@@ -9,6 +9,7 @@
  *
  * Usage:
  *   xp-gate sprint-init "<task_description>" [--issues "<#123,#456>"] [--force] [--dry-run] [--dir <path>]
+ *     [--worktree-failed "<reason>"]
  *
  * Non-interactive design (LLM orchestrator cannot handle stdin):
  *   - Default: existing active sprint → error exit 1
@@ -27,6 +28,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { SprintStateManager } = require('./sprint-state-manager');
 const { renderDashboard } = require('./phase-transition');
+const { sanitizeInlineText } = require('./sprint-format.js');
 
 /**
  * Detect current git branch.
@@ -157,12 +159,29 @@ function parseSprintInitArgs(args) {
   const issuesValue = takeValue('--issues');
   const projectDir = dirValue === null ? process.cwd() : dirValue;
   const issues = issuesValue === null ? '' : issuesValue;
+  let worktreeFailed = null;
+  const inlineWorktreeFailed = args.findIndex((a) => a.startsWith('--worktree-failed='));
+  if (inlineWorktreeFailed >= 0) {
+    const value = args[inlineWorktreeFailed].slice('--worktree-failed='.length).trim();
+    worktreeFailed = value || 'unknown error';
+  } else {
+    const worktreeFailedIndex = args.indexOf('--worktree-failed');
+    if (worktreeFailedIndex >= 0) {
+      const next = args[worktreeFailedIndex + 1];
+      if (next !== undefined && !next.startsWith('--')) {
+        consumed.add(worktreeFailedIndex + 1);
+        worktreeFailed = next.trim() || 'unknown error';
+      } else {
+        worktreeFailed = 'unknown error';
+      }
+    }
+  }
 
   const taskDescription = firstPositional(args, consumed);
   if (!taskDescription) {
     return { helpFlag, error: 'Missing task_description. Usage: xp-gate sprint-init "<task_description>"' };
   }
-  return { helpFlag, forceFlag, dryRunFlag, projectDir, issues, taskDescription };
+  return { helpFlag, forceFlag, dryRunFlag, projectDir, issues, taskDescription, worktreeFailed };
 }
 
 /**
@@ -336,7 +355,10 @@ function readPreviousRetro(projectDir) {
  * @returns {{sprintId: string, newState: object}}
  */
 function buildSprintState(opts) {
-  const { projectDir, branch, taskDescription, issues, previousRetro } = opts;
+  const { projectDir, branch, taskDescription, issues, previousRetro, worktreeFailed } = opts;
+  const isolationFailure = worktreeFailed === null || worktreeFailed === undefined
+    ? null
+    : (String(worktreeFailed).trim() || 'unknown error');
   const sprintId = generateSprintId();
   const startedAt = new Date().toISOString();
   const newState = {
@@ -358,6 +380,10 @@ function buildSprintState(opts) {
     isolation: {
       worktree_path: projectDir,
       branch,
+      ...(isolationFailure !== null ? {
+        worktree_failed: true,
+        worktree_error: isolationFailure,
+      } : {}),
     },
     outputs: issues ? { issues } : {},
     metrics: {},
@@ -425,7 +451,8 @@ function printSprintInitUsage() {
     console.log('  --issues <list>    Comma-separated issue numbers (e.g. "#123,#456")');
     console.log('  --force            Override existing active sprint (backs up old state)');
     console.log('  --dry-run          Pre-check conflicts without writing');
-    console.log('  --dir <path>       Project directory (default: cwd)');
+  console.log('  --dir <path>       Project directory (default: cwd)');
+  console.log('  --worktree-failed <reason>  Record that worktree isolation failed (degrades but warns)');
     console.log('');
     console.log('Examples:');
     console.log('  xp-gate sprint-init "Implement user auth"');
@@ -438,7 +465,7 @@ async function handleSprintInit(args = []) {
   const early = earlyExitFor(parsed);
   if (early !== null) return early;
 
-  const { forceFlag, dryRunFlag, projectDir, issues, taskDescription } = parsed;
+  const { forceFlag, dryRunFlag, projectDir, issues, taskDescription, worktreeFailed } = parsed;
 
   const manager = new SprintStateManager(projectDir);
   const branch = detectBranch(projectDir);
@@ -454,7 +481,7 @@ async function handleSprintInit(args = []) {
     return 0;
   }
 
-  createAndAnnounce(manager, { projectDir, branch, taskDescription, issues });
+  createAndAnnounce(manager, { projectDir, branch, taskDescription, issues, worktreeFailed });
   return 0;
 }
 
@@ -488,9 +515,10 @@ function reportDryRunAllow(existingState, branch, taskDescription) {
  * @param {{projectDir: string, branch: string, taskDescription: string, issues: string}} ctx
  */
 function createAndAnnounce(manager, ctx) {
-  const { projectDir, branch, taskDescription, issues } = ctx;
+  const { projectDir, branch, taskDescription, issues, worktreeFailed } = ctx;
   const { sprintId, newState } = buildSprintState({
-    projectDir, branch, taskDescription, issues, previousRetro: readPreviousRetro(projectDir),
+    projectDir, branch, taskDescription, issues, worktreeFailed,
+    previousRetro: readPreviousRetro(projectDir),
   });
 
   manager.write(newState);
@@ -499,8 +527,32 @@ function createAndAnnounce(manager, ctx) {
   console.log(`   Task: ${taskDescription.trim()}`);
   console.log(`   Branch: ${branch}`);
   if (issues) console.log(`   Issues: ${issues}`);
+  if (worktreeFailed !== null && worktreeFailed !== undefined) {
+    printWorktreeFailureWarning(String(worktreeFailed).trim() || 'unknown error', projectDir);
+  }
   console.log('');
   console.log(renderDashboard(newState));
+}
+
+/**
+ * Tell the user, in the conversation, that sprint isolation degraded.
+ *
+ * A worktree creation failure must not be hidden in a tool log: the sprint will
+ * run in the current directory without isolation, so the person reading the
+ * dashboard has to know. Same wording is documented in phase-1-prep.md.
+ *
+ * @param {string} reason git worktree stderr / failure reason
+ * @param {string} projectDir directory the sprint will use
+ */
+function printWorktreeFailureWarning(reason, projectDir) {
+  const safeReason = sanitizeInlineText(reason);
+  const safeDir = sanitizeInlineText(projectDir);
+  console.log('');
+  console.log('⚠️  WORKTREE ISOLATION FAILED — 降级继续（无隔离）');
+  console.log(`   原因: ${safeReason}`);
+  console.log(`   工作目录: ${safeDir}`);
+  console.log('   风险: 无 worktree 隔离，sprint 变更与当前分支共享目录；hooks/门禁可能不生效');
+  console.log('   修复: 修复 git 环境后重新创建 worktree，或手动创建 worktree 后恢复');
 }
 
 module.exports = { handleSprintInit, detectBranch, generateSprintId, backupSprintState, parseSprintInitArgs };
