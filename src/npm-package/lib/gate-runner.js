@@ -59,10 +59,13 @@ const SOURCE_FILE_EXTENSIONS = [
  * assuming every language is covered.
  */
 const JSCPD_SCAN_EXTENSIONS = [
+  // Same extension set the deleted shell gate-2 entry filtered on (regression
+  // parity) plus cs (C# was wired through the shared source list).
   'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs',
   'py', 'go', 'java', 'kt', 'kts', 'scala',
   'c', 'cc', 'cpp', 'cxx', 'h', 'hpp',
-  'cs', 'rb', 'php', 'swift', 'dart',
+  'cs', 'rs', 'php', 'dart', 'swift', 'm', 'mm',
+  'sh', 'bash', 'ps1', 'psm1', 'rb',
 ];
 
 /**
@@ -808,7 +811,10 @@ function runLayerChecker(root) {
   const r = spawnSync(process.execPath, [checker], {
     cwd: root,
     encoding: 'utf8',
-    env: { ...process.env, XP_GATE_LAYER_CONFIG: layerCfg },
+    // Pin the child's base root to the directory we validated the config
+    // against, so inherited XP_GATE_REPO_ROOT cannot make parent and child
+    // resolve different paths.
+    env: { ...process.env, XP_GATE_REPO_ROOT: root, XP_GATE_LAYER_CONFIG: layerCfg },
   });
   if (r.stdout) process.stdout.write(r.stdout);
   if (r.stderr) process.stderr.write(r.stderr);

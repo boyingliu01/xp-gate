@@ -70,7 +70,7 @@ function inspectGate2(deps, lang, exts, ctx) {
   if (!block) {
     return deps.row('gate-2', lang, deps.STATE.NOT_IMPLEMENTED, 'gate-2 handler has no JSCPD_SCAN_EXTENSIONS list');
   }
-  const supported = new Set([...block[1].matchAll(/'([a-z0-9]+)'/g)].map((m) => m[1]));
+  const supported = new Set([...block[1].matchAll(/'([a-z0-9]+)'|"([a-z0-9]+)"/g)].map((m) => m[1] || m[2]));
   const wired = exts.some((e) => supported.has(e));
   return wired
     ? deps.row('gate-2', lang, deps.STATE.CHECKED, `gate-2 jscpd handler scans ${lang} extensions`)
@@ -214,7 +214,7 @@ function inspectGate4(deps, lang, exts, ctx) {
   if (!block) {
     return deps.row('gate-4', lang, deps.STATE.UNKNOWN, 'gate-runner.js has no SOURCE_FILE_EXTENSIONS list');
   }
-  const supported = new Set([...block[1].matchAll(/'([a-z0-9]+)'/g)].map((m) => m[1]));
+  const supported = new Set([...block[1].matchAll(/'([a-z0-9]+)'|"([a-z0-9]+)"/g)].map((m) => m[1] || m[2]));
   const inFilter = exts.some((e) => supported.has(e));
   const inMap = exts.some((e) => analyzer.includes(`'.${e}':`));
   if (inFilter && inMap) {

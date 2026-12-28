@@ -100,7 +100,9 @@ function parseLayers(text) {
     if (/^[ \t]*$/.test(rawLine)) continue;
     const indentMatch = rawLine.match(/^[ \t]*/);
     const indent = indentMatch ? indentMatch[0].length : 0;
-    const body = rawLine.trim();
+    // Strip a trailing inline comment before any structural match, so
+    // `domain: # core` is still a layer header and `- path # note` a clean item.
+    const body = rawLine.trim().replace(/[ \t]+#.*$/, '').trim();
     if (!inLayers) {
       if (body === 'layers:') inLayers = true;
       continue;
@@ -109,7 +111,7 @@ function parseLayers(text) {
     // still part of the block; only a zero-indent KEY ends it (AR-05).
     if (indent === 0 && !/^-([ \t]|$)/.test(body)) break;
     if (layerIndent < 0) layerIndent = indent;
-    if (indent === layerIndent && /^[A-Za-z0-9_-]+:[ \t]*$/.test(body)) {
+    if (indent === layerIndent && /^[A-Za-z0-9_.-]+:[ \t]*$/.test(body)) {
       flush();
       current = { name: body.slice(0, body.indexOf(':')), patterns: [], allowed: [], forbidden: [] };
       listKey = null;
@@ -158,7 +160,13 @@ function parseLayers(text) {
 }
 
 function globToRegex(glob) {
-  let s = String(glob).replace(/\./g, '\\.').replace(/\*\*/g, '\u0001').replace(/\*/g, '[^/]*').replace(/\u0001/g, '.*');
+  // Escape every regex metacharacter except the glob wildcards, so `[`, `+`, `?`
+  // in a path pattern are literals and can never make new RegExp throw.
+  let s = String(glob)
+    .replace(/([.+^${}()|[\]\\])/g, '\\$1')
+    .replace(/\*\*/g, '\u0001')
+    .replace(/\*/g, '[^/]*')
+    .replace(/\u0001/g, '.*');
   s = s.replace(/^\//, '');
   return new RegExp(`^${s}$`);
 }
