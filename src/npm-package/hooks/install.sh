@@ -119,18 +119,10 @@ fi
 
 if [ -d "$TARGET_GITHOOKS" ]; then
   if [ "$1" != "--force" ]; then
-    # Record whether adapter-common.sh already existed BEFORE the copy, so the
-    # message can say "preserved" rather than claiming it was copied (SEC-04).
-    _had_common=0
-    [ -f "$TARGET_GITHOOKS/adapter-common.sh" ] && _had_common=1
     _adapter_rc=0
     xp_adapter_install_batch_or_warn "$HOOKS_DIR" "$TARGET_GITHOOKS" no-clobber || _adapter_rc=$?
     if [ "$_adapter_rc" -eq 0 ]; then
-      if [ "$_had_common" -eq 1 ]; then
-        echo "  = adapter-common.sh preserved (no-clobber) -> $TARGET_GITHOOKS/"
-      else
-        echo "  + adapter-common.sh -> $TARGET_GITHOOKS/"
-      fi
+      echo "  + adapter-common.sh -> $TARGET_GITHOOKS/"
       echo "  + adapters/*.{sh,php} (merged into $TARGET_GITHOOKS/adapters/)"
     elif [ "$_adapter_rc" -ne 42 ]; then
       exit "$_adapter_rc"

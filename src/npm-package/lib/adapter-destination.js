@@ -340,12 +340,18 @@ def cmd_batch(src_dir, dest_dir, mode):
             common = lstat_rel(src_root, 'adapter-common.sh')
             if common is not None:
                 assert_regular_source(common, 'adapter-common.sh')
-                # no-clobber is a promise about EVERY file this batch installs,
-                # adapter-common.sh included (review SEC-02). The overwrite
-                # mode (explicit re-install) still replaces it.
-                if not install_one(src_root, 'adapter-common.sh', dest_root, 'adapter-common.sh',
-                                   mode == 'overwrite'):
-                    print('skipped: adapter-common.sh already present (no-clobber)')
+                # adapter-common.sh is the shared helper every adapter in this
+                # batch sources -- it is versioned code, not user content, so
+                # a merge install must UPGRADE it (a preserved old helper paired
+                # with new adapters is a runtime breakage). The safety refusals
+                # happen before any skip; adapters/* keep no-clobber (AR-01).
+                if mode != 'overwrite':
+                    existing = lstat_rel(dest_root, 'adapter-common.sh')
+                    if existing is not None:
+                        assert_dest(existing, 'adapter-common.sh')
+                        install_one(dest_root, 'adapter-common.sh', dest_root,
+                                    'adapter-common.sh.bak', True, validate_source=False)
+                install_one(src_root, 'adapter-common.sh', dest_root, 'adapter-common.sh', True)
             if src_adapters is not None:
                 names = os.listdir('/proc/self/fd/' + str(src_adapters))
                 for name in names:

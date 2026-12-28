@@ -40,6 +40,24 @@ describe('adapter-destination canonical installer', () => {
     expect(fs.existsSync(path.join(root, 'dst', 'adapters', 'php.sh'))).toBe(false);
   });
 
+  it('merge (no-clobber) overwrites adapter-common.sh but preserves adapters', () => {
+    const mod = require('../adapter-destination.js');
+    const src = path.join(root, 'src');
+    const dest = path.join(root, 'dst');
+    fs.mkdirSync(path.join(src, 'adapters'), { recursive: true });
+    fs.mkdirSync(path.join(dest, 'adapters'), { recursive: true });
+    fs.writeFileSync(path.join(src, 'adapter-common.sh'), 'new helper');
+    fs.writeFileSync(path.join(src, 'adapters', 'php.sh'), 'new adapter');
+    fs.writeFileSync(path.join(dest, 'adapter-common.sh'), 'old helper');
+    fs.writeFileSync(path.join(dest, 'adapters', 'php.sh'), 'custom adapter');
+    mod.installAdaptersBatch(src, dest, 'no-clobber');
+    // the shared helper is versioned code: upgrade it, keeping the old one as .bak
+    expect(fs.readFileSync(path.join(dest, 'adapter-common.sh'), 'utf8')).toBe('new helper');
+    expect(fs.readFileSync(path.join(dest, 'adapter-common.sh.bak'), 'utf8')).toBe('old helper');
+    // a locally customised adapter stays untouched under no-clobber
+    expect(fs.readFileSync(path.join(dest, 'adapters', 'php.sh'), 'utf8')).toBe('custom adapter');
+  });
+
   it('leaves no staging alias and single-link destination after successful no-clobber install', () => {
     const mod = require('../adapter-destination.js');
     const src = path.join(root, 'src.php');
