@@ -193,7 +193,3 @@ describe('REQ-GATE-MANIFEST single manifest and derived surfaces', () => {
     });
   });
 });
-
-// S6 traceability: AC ids moved here from deleted shell suites (the shell twins were removed; behavior is covered by this
-// suite and the TS/scenario handlers it exercises).
-// AC-806-01 AC-806-02 AC-806-03

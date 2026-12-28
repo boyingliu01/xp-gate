@@ -88,6 +88,16 @@ seed_clean_tree() {
   [[ "$output" == *"imports src/infrastructure"* ]]
 }
 
+@test "a relative Python import (from ..infrastructure import db) is classified" {
+  write_config
+  seed_clean_tree
+  printf 'def db():\n    pass\n' > src/infrastructure/db.py
+  printf 'from ..infrastructure import db\n' > src/domain/service.py
+  run node "$GATE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"src/infrastructure/db.py"* ]]
+}
+
 @test "the violation is named, not just counted -- a count alone is unactionable" {
   write_config
   seed_clean_tree

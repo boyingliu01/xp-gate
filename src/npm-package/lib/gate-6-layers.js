@@ -201,7 +201,7 @@ function globToRegex(glob) {
   return new RegExp(`^${out}$`);
 }
 
-function layerOf(file, rows) {
+function layerOf(file, rows, existingFiles) {
   let best = null;
   let bestLen = -1;
   for (const row of rows) {
@@ -223,6 +223,10 @@ function layerOf(file, rows) {
   // just like a direct file specifier (walkthrough AR-01).
   for (const ext of ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts']) {
     for (const candidate of [`${file}.${ext}`, `${file}/index.${ext}`]) {
+      // Only classify candidates that actually exist, so an unresolved target
+      // cannot be matched against a stale pattern and invent a violation
+      // (walkthrough TC-02).
+      if (existingFiles && !existingFiles.has(candidate)) continue;
       let found = null;
       let foundLen = -1;
       for (const row of rows) {
@@ -314,13 +318,52 @@ function buildIndex(files) {
       if (noInit.startsWith('src/')) py.set(noInit.slice(4).split('/').join('.'), f);
     }
   }
-  return { java, py };
+  return { java, py, files: new Set(files) };
+}
+
+/**
+ * Resolve Python import targets to scanned files.
+ *
+ * `dots` is the leading dot string of a relative `from` (`''` = absolute),
+ * `module` the dotted module after the dots (or ''), `names` the imported
+ * symbols. Absolute imports look up by dotted module key; relative imports
+ * resolve against the current file's package path. Prefix matching lets
+ * `from ..infra import db` resolve to `src/infra/db.py` when no module file
+ * exists for the package itself.
+ */
+function resolvePyTargets(file, dots, module, names, index) {
+  const dir = file.split('/').slice(0, -1);
+  let base = [];
+  if (dots) {
+    const up = dots.length - 1;
+    base = up > 0 ? dir.slice(0, Math.max(0, dir.length - up)) : dir;
+  }
+  const modParts = module ? module.split('.') : [];
+  const candidates = [];
+  if (module) candidates.push([...base, ...modParts]);
+  if (module && names.length > 0) {
+    for (const n of names) candidates.push([...base, ...modParts, n]);
+  } else if (!module) {
+    for (const n of names) candidates.push([...base, n]);
+  }
+  const out = [];
+  const add = (tgt) => { if (tgt && !out.includes(tgt)) out.push(tgt); };
+  for (const parts of candidates) {
+    if (parts.length === 0) continue;
+    const key = parts.join('.');
+    if (index.py.has(key)) { add(index.py.get(key)); continue; }
+    for (const [k, v] of index.py) {
+      if (k.startsWith(`${key}.`) || k.startsWith(`${key}/`)) { add(v); break; }
+    }
+  }
+  return out;
 }
 
 function scanFile(file, text, rows, index) {
-  const src = layerOf(file, rows);
+  const src = layerOf(file, rows, index.files);
   if (!src) return [];
   const findings = [];
+  const ext = path.extname(file).slice(1).toLowerCase();
   const lines = text.split(/\r?\n/);
   let inBlock = false;
   for (const rawLine of lines) {
@@ -347,56 +390,65 @@ function scanFile(file, text, rows, index) {
     }
     line = line.replace(/[ \t]*\/\/.*$/, '').replace(/(^|[ \t])#.*$/, '$1');
     if (!line.trim()) continue;
-    // Python / Java imports first; TS/JS both handled by the same specifier loop.
     let m;
-    const pyImport = /^[ \t]*import\s+([A-Za-z_][A-Za-z0-9_.]*)/.exec(line);
-    const pyFrom = /^[ \t]*from\s+([A-Za-z_][A-Za-z0-9_.]*)\s+import\b/.exec(line);
-    if (pyImport && index.py.has(pyImport[1])) {
-      const tgt = index.py.get(pyImport[1]);
-      const dst = layerOf(tgt, rows);
-      if (dst && dst !== src) {
-        const row = rows.find((r) => r.name === src);
-        const forb = row.forbidden.includes(dst) || row.forbidden.includes(tgt);
-        if (forb) findings.push([file, src, dst, tgt, 'forbidden']);
-        else if (!row.allowed.includes(dst) && !row.allowed.some((a) => globToRegex(a).test(tgt))) findings.push([file, src, dst, tgt]);
+    if (ext === 'py') {
+      // Python handling is scoped to .py files — the Python regex must never
+      // steal a TS/Java import whose identifier happens to match a module key
+      // (walkthrough TC-01). Relative imports (`from .x`, `from ..infra` and
+      // `from . import y`) are resolved against the current package path (AR-02).
+      const pyImport = /^[ \t]*import\s+([A-Za-z_][A-Za-z0-9_.]*)/.exec(line);
+      const pyFrom = /^[ \t]*from\s+(\.*)([A-Za-z_][A-Za-z0-9_.]*)?\s+import\s+(.+)$/.exec(line);
+      let pyTargets = [];
+      if (pyImport) {
+        pyTargets = resolvePyTargets(file, '', pyImport[1], [], index);
+      } else if (pyFrom) {
+        const names = pyFrom[3]
+          .replace(/[()]/g, '')
+          .split(',')
+          .map((x) => x.trim().split(/\s+as\s+/)[0].trim())
+          .filter(Boolean);
+        pyTargets = resolvePyTargets(file, pyFrom[1], pyFrom[2] || '', names, index);
       }
-      continue;
-    }
-    if (pyFrom && index.py.has(pyFrom[1])) {
-      const tgt = index.py.get(pyFrom[1]);
-      const dst = layerOf(tgt, rows);
-      if (dst && dst !== src) {
-        const row = rows.find((r) => r.name === src);
-        const forb = row.forbidden.includes(dst) || row.forbidden.includes(tgt);
-        if (forb) findings.push([file, src, dst, tgt, 'forbidden']);
-        else if (!row.allowed.includes(dst) && !row.allowed.some((a) => globToRegex(a).test(tgt))) findings.push([file, src, dst, tgt]);
-      }
-      continue;
-    }
-    const javaImport = /^[ \t]*import\s+(?:static\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*;/.exec(line);
-    if (javaImport) {
-      let probe = javaImport[1];
-      while (!index.java.has(probe) && probe.includes('.')) probe = probe.slice(0, probe.lastIndexOf('.'));
-      const tgt = index.java.get(probe);
-      if (tgt) {
-        const dst = layerOf(tgt, rows);
-        if (dst && dst !== src) {
+      if (pyTargets.length > 0) {
+        for (const tgt of pyTargets) {
+          const dst = layerOf(tgt, rows, index.files);
+          if (!dst || dst === src) continue;
           const row = rows.find((r) => r.name === src);
           const forb = row.forbidden.includes(dst) || row.forbidden.includes(tgt);
           if (forb) findings.push([file, src, dst, tgt, 'forbidden']);
           else if (!row.allowed.includes(dst) && !row.allowed.some((a) => globToRegex(a).test(tgt))) findings.push([file, src, dst, tgt]);
         }
+        continue;
       }
-      continue;
+      if (pyImport || pyFrom) continue;
+    }
+    if (ext === 'java') {
+      const javaImport = /^[ \t]*import\s+(?:static\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*;/.exec(line);
+      if (javaImport) {
+        let probe = javaImport[1];
+        while (!index.java.has(probe) && probe.includes('.')) probe = probe.slice(0, probe.lastIndexOf('.'));
+        const tgt = index.java.get(probe);
+        if (tgt) {
+          const dst = layerOf(tgt, rows, index.files);
+          if (dst && dst !== src) {
+            const row = rows.find((r) => r.name === src);
+            const forb = row.forbidden.includes(dst) || row.forbidden.includes(tgt);
+            if (forb) findings.push([file, src, dst, tgt, 'forbidden']);
+            else if (!row.allowed.includes(dst) && !row.allowed.some((a) => globToRegex(a).test(tgt))) findings.push([file, src, dst, tgt]);
+          }
+        }
+        continue;
+      }
     }
     // static from-imports, side-effect imports (`import "./x"`), dynamic
     // imports (`import("./x")`) and CommonJS require() (walkthrough SEC-2).
+    if (!['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts'].includes(ext)) continue;
     const re = /(?:from\s+["']([^"']+)["'])|(?:import\s+["']([^"']+)["'])|(?:import\s*\(\s*["']([^"']+)["']\s*\))|(?:require\(\s*["']([^"']+)["']\s*\))/g;
     while ((m = re.exec(line)) !== null) {
       const spec = m[1] || m[2] || m[3] || m[4];
       const tgt = resolveSpec(file, spec);
       if (!tgt) continue;
-      const dst = layerOf(tgt, rows);
+      const dst = layerOf(tgt, rows, index.files);
       if (!dst || dst === src) continue;
       const row = rows.find((r) => r.name === src);
       const forb = row.forbidden.includes(dst) || row.forbidden.includes(tgt);

@@ -237,7 +237,3 @@ describe('gate-9.ts', () => {
     expect(argv).toContain('--config=p/security-audit');
   });
 });
-
-// S6 traceability: AC ids moved here from deleted shell suites (the shell twins were removed; behavior is covered by this
-// suite and the TS/scenario handlers it exercises).
-// AC-475-01 AC-475-02 AC-475-03 AC-475-04 AC-518-01 AC-518-02 AC-518-03 AC-518-04 AC-518-05 AC-518-06 AC-518-07 AC-518-08 AC-518-09 AC-518-10 AC-518-11 AC-518-12 AC-518-13 AC-543-01 AC-543-02 AC-548-01 AC-558-01 AC-559-01 AC-A-02 AC-A-02-00 AC-A-02-01 AC-A-02-02 AC-A-02-03 AC-A-02-04 AC-A-02-05

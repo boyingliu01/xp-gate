@@ -107,7 +107,3 @@ describe('gate-8.ts', () => {
     expect(gitleaksCall[1]).toEqual(expect.arrayContaining([expect.stringContaining('--config=')]));
   });
 });
-
-// S6 traceability: AC ids moved here from deleted shell suites (the shell twins were removed; behavior is covered by this
-// suite and the TS/scenario handlers it exercises).
-// AC-793-01 AC-793-02 AC-SEC-001-01

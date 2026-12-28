@@ -62,7 +62,3 @@ describe('镜像清单完整性 (#654)', () => {
     expect(unlisted).toEqual(['githooks/lib/orphan.sh']);
   });
 });
-
-// S6 traceability: AC ids moved here from deleted shell suites (the shell twins were removed; behavior is covered by this
-// suite and the TS/scenario handlers it exercises).
-// AC-510-01 AC-510-02 AC-510-03 AC-510-04 AC-548-02

@@ -204,7 +204,3 @@ describe('ccn-ratchet helper extraction edge cases (CCN paydown)', () => {
     expect(verdicts[2].kind).toBe('BLOCK');
   });
 });
-
-// S6 traceability: AC ids moved here from deleted shell suites (the shell twins were removed; behavior is covered by this
-// suite and the TS/scenario handlers it exercises).
-// AC-507-01-01 AC-507-01-02 AC-507-01-03 AC-507-01-04 AC-507-01-05 AC-507-01-06 AC-507-01-07 AC-507-01-08 AC-507-01-09 AC-507-02-01 AC-507-02-02 AC-507-02-03 AC-507-02-04 AC-507-02-05 AC-507-04-02 AC-507-04-03 AC-CCNRATCHET-001
