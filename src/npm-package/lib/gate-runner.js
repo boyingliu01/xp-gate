@@ -833,11 +833,19 @@ const GATE_REGISTRY = {
   '2': {
     run: (targetPath, opts = {}) => {
       const allScope = !opts || opts.scope !== 'diff';
+      const changed = allScope ? null : resolveDiffChangedFiles(targetPath || process.cwd());
+      // Docs-only parity with the deleted shell gate-2 entry: a directory-only
+      // change has no code to compare (walkthrough AR-03).
+      if (changed && changed.length > 0
+        && changed.every((f) => /\.(md|mdx|markdown|txt|rst|adoc)$/i.test(f))) {
+        setGateSkipDetail('2', 'docs_only_change');
+        process.stderr.write('[gate-2] SKIP: docs-only change (no code to compare).\n');
+        return GATE_NOT_RUN;
+      }
       const jscpdExts = new Set(JSCPD_SCAN_EXTENSIONS);
       const files = allScope
         ? null
-        : resolveDiffChangedFiles(targetPath || process.cwd())
-          .filter((f) => jscpdExts.has(path.extname(f).slice(1).toLowerCase()));
+        : (changed || []).filter((f) => jscpdExts.has(path.extname(f).slice(1).toLowerCase()));
       if (!allScope && files.length === 0) {
         setGateSkipDetail('2', 'no_changed_files');
         process.stderr.write(

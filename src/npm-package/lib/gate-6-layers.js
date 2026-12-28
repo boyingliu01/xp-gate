@@ -23,6 +23,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const LANGUAGE_EXTENSIONS = require('./language-extensions.json');
 
 const CONFIG = process.env.XP_GATE_LAYER_CONFIG || 'architecture.yaml';
 const BASELINE = process.env.XP_GATE_LAYER_BASELINE || '.layer-baseline.json';
@@ -40,16 +41,8 @@ const PARSED_EXTS = new Set(['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts
 // whose layers are entirely in an unsupported language reports WARN (not a
 // silent PASS) — a false "verified" is worse than an honest "not checked"
 // (walkthrough AR-01/AR-02).
-// Source-ish extensions to enumerate. Languages not in PARSED_EXTS are still
-// listed and collected so classified files in them trigger the unparsed-language
-// WARN instead of disappearing from the scan (TC-01).
-const SOURCE_EXTS = [
-  'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts',
-  'java', 'py', 'go', 'cs', 'csx', 'kt', 'kts', 'scala', 'rb',
-  'php', 'phtml', 'swift', 'dart', 'm', 'mm', 'rs',
-  'c', 'cc', 'cpp', 'cxx', 'h', 'hpp',
-  'sh', 'bash', 'ps1', 'psm1', 'vue', 'svelte', 'astro',
-];
+// Layer-scan enumeration list comes from the shared contract (walkthrough AR-02).
+const SOURCE_EXTS = LANGUAGE_EXTENSIONS.layers;
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'coverage', '.stryker-tmp', 'build', 'target', 'vendor']);
 
 function say(text) {
@@ -322,23 +315,36 @@ function buildIndex(files) {
   const java = new Map();
   const py = new Map();
   const fileMap = new Map();
+  const javaTop = new Set();
+  const pyTop = new Set();
+  const addTop = (set, key) => { const first = key.split('.')[0]; if (first) set.add(first); };
   for (const f of files) {
     fileMap.set(f.toLowerCase(), f);
     const lower = f.toLowerCase();
     if (lower.endsWith('.java')) {
       const stem = f.slice(0, -5);
       const rel = stem.includes('/java/') ? stem.slice(stem.indexOf('/java/') + 6) : stem;
-      java.set(rel.split('/').join('.'), f);
-      java.set(stem.split('/').join('.').replace(/^\./, ''), f);
+      const k1 = rel.split('/').join('.');
+      const k2 = stem.split('/').join('.').replace(/^\./, '');
+      java.set(k1, f);
+      java.set(k2, f);
+      addTop(javaTop, k1);
+      addTop(javaTop, k2);
     } else if (lower.endsWith('.py')) {
       const stem = f.slice(0, -3);
       const noInit = stem.replace(/\/__init__$/i, '');
-      py.set(noInit.split('/').join('.'), f);
+      const k1 = noInit.split('/').join('.');
+      py.set(k1, f);
       py.set(noInit, f);
-      if (noInit.startsWith('src/')) py.set(noInit.slice(4).split('/').join('.'), f);
+      addTop(pyTop, k1);
+      if (noInit.startsWith('src/')) {
+        const k2 = noInit.slice(4).split('/').join('.');
+        py.set(k2, f);
+        addTop(pyTop, k2);
+      }
     }
   }
-  return { java, py, files: fileMap };
+  return { java, py, files: fileMap, javaTop, pyTop };
 }
 
 /**
@@ -697,7 +703,7 @@ function extractJsSpecs(line) {
       continue;
     }
     if (c === '"' || c === "'") { i = readString(i).end; continue; }
-    if (isId(c) && (i === 0 || !isId(line[i - 1]))) {
+    if (isId(c) && (i === 0 || (!isId(line[i - 1]) && line[i - 1] !== '.'))) {
       let j = i;
       while (j < n && isId(line[j])) j += 1;
       const word = line.slice(i, j);
@@ -752,12 +758,17 @@ function scanFile(file, text, rows, index, coverage) {
       const pyImportLine = /^[ \t]*import\s+(.+)$/.exec(line);
       const pyFrom = /^[ \t]*from\s+(\.*)([A-Za-z_][A-Za-z0-9_.]*)?\s+import\s+(.+)$/.exec(line);
       let pyTargets = [];
+      let pyInternalUnresolved = false;
       if (pyImportLine) {
         const mods = pyImportLine[1]
           .split(',')
           .map((x) => x.trim().split(/\s+as\s+/)[0].trim())
           .filter(Boolean);
-        for (const mod of mods) pyTargets.push(...resolvePyTargets(file, '', mod, [], index));
+        for (const mod of mods) {
+          const resolved = resolvePyTargets(file, '', mod, [], index);
+          pyTargets.push(...resolved);
+          if (resolved.length === 0 && index.pyTop.has(mod.split('.')[0])) pyInternalUnresolved = true;
+        }
       } else if (pyFrom) {
         const names = pyFrom[3]
           .replace(/[()]/g, '')
@@ -765,7 +776,15 @@ function scanFile(file, text, rows, index, coverage) {
           .map((x) => x.trim().split(/\s+as\s+/)[0].trim())
           .filter(Boolean);
         pyTargets = resolvePyTargets(file, pyFrom[1], pyFrom[2] || '', names, index);
+        if (pyTargets.length === 0) {
+          const mod = pyFrom[2] || '';
+          const internal = Boolean(pyFrom[1])
+            || (mod && index.pyTop.has(mod.split('.')[0]))
+            || names.some((n) => n !== '*' && index.pyTop.has(n.split('.')[0]));
+          if (internal) pyInternalUnresolved = true;
+        }
       }
+      if (pyInternalUnresolved && coverage) coverage.unresolvedImports += 1;
       if (pyTargets.length > 0) {
         for (const tgt of pyTargets) {
           const dst = layerOf(tgt, rows, index.files);
@@ -791,6 +810,10 @@ function scanFile(file, text, rows, index, coverage) {
           while (!index.java.has(probe) && probe.includes('.')) probe = probe.slice(0, probe.lastIndexOf('.'));
           const tgt = index.java.get(probe);
           if (tgt) targets.push(tgt);
+        }
+        if (targets.length === 0 && coverage) {
+          const first = javaImport[1].split('.')[0];
+          if (index.javaTop.has(first)) coverage.unresolvedImports += 1;
         }
         for (const tgt of targets) {
           const dst = layerOf(tgt, rows, index.files);
@@ -843,7 +866,7 @@ const unparsedLangs = new Set();
 let unparsedCount = 0;
 let unreadableCount = 0;
 const unreadableFiles = [];
-const coverage = { unresolvedDynamic: 0 };
+const coverage = { unresolvedDynamic: 0, unresolvedImports: 0 };
 let rootReal = path.resolve(SCAN_ROOT);
 try { rootReal = fs.realpathSync(rootReal); } catch { /* keep resolved path */ }
 const findings = [];
@@ -884,6 +907,9 @@ function coverageGapText() {
   if (coverage.unresolvedDynamic > 0) {
     parts.push(`${coverage.unresolvedDynamic} computed dynamic import/require specifier(s) could not be resolved`);
   }
+  if (coverage.unresolvedImports > 0) {
+    parts.push(`${coverage.unresolvedImports} internal Python/Java import(s) could not be resolved to a scanned file`);
+  }
   if (unparsedCount > 0) {
     parts.push(`${unparsedCount} classified file(s) use language(s) this checker cannot parse (${[...unparsedLangs].sort().join(', ')})`);
   }
@@ -892,6 +918,7 @@ function coverageGapText() {
 function coverageGapReason() {
   if (unreadableCount > 0) return 'layer_source_unreadable';
   if (coverage.unresolvedDynamic > 0) return 'layer_dynamic_import_unresolved';
+  if (coverage.unresolvedImports > 0) return 'layer_import_unresolved';
   return 'layer_languages_unparsed';
 }
 if (findings.length === 0) {

@@ -7,6 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import { execFileSync } from 'child_process';
+import { fileURLToPath } from 'url';
 
 // ── Types ──
 
@@ -281,7 +282,30 @@ export function getTempDir(): string {
  * Must stay equivalent to XP_GATE_CCN_EXTS in githooks/lib/file-classifier.sh,
  * which the commit-time hook uses. Pinned by gate-732-source-extensions.test.bats.
  */
-const LIZARD_EXTENSIONS = /\.(mjs|cjs|mts|cts|ts|tsx|js|jsx|py|go|java|swift|cpp|c|hpp|h|m|mm|kt|cs|dart|php|phtml)$/;
+function readLizardList(p: string): string[] | null {
+  try {
+    const data = JSON.parse(fs.readFileSync(p, 'utf8')) as { lizard?: unknown };
+    return Array.isArray(data.lizard) && data.lizard.length > 0 ? data.lizard.map(String) : null;
+  } catch {
+    return null;
+  }
+}
+
+function loadLizardExtensions(): string[] {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    path.join(here, '..', 'npm-package', 'lib', 'language-extensions.json'),
+    path.join(here, '..', 'lib', 'language-extensions.json'),
+  ];
+  for (const p of candidates) {
+    const list = readLizardList(p);
+    if (list) return list;
+  }
+  throw new Error('language-extensions.json with a lizard list is required for Gate 3');
+}
+
+// Single source: language-extensions.json (shared with the capability report).
+const LIZARD_EXTENSIONS = new RegExp(`\\.(${loadLizardExtensions().join('|')})$`);
 
 /**
  * File extensions that semgrep supports.

@@ -204,4 +204,23 @@ describe('gate-2 incremental scope', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('skips a docs-only diff with reason docs_only_change', async () => {
+    const { execFileSync } = require('node:child_process');
+    const os = require('node:os');
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const { runGate, getGateSkipDetail, GATE_NOT_RUN } = require('../gate-runner.js');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate2-docs-only-'));
+    try {
+      execFileSync('git', ['init', '-q'], { cwd: dir, stdio: 'ignore' });
+      fs.writeFileSync(path.join(dir, 'README.md'), '# docs\n');
+      execFileSync('git', ['add', 'README.md'], { cwd: dir, stdio: 'ignore' });
+      const code = await runGate('2', dir, { scope: 'diff' });
+      expect(code).toBe(GATE_NOT_RUN);
+      expect(getGateSkipDetail('2')).toBe('docs_only_change');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

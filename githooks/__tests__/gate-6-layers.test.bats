@@ -274,6 +274,34 @@ YAML
   [[ "$output" == *"src/domain/UPPER.TS"* ]]
 }
 
+@test "a receiver-qualified obj.require(...) is not a dependency edge" {
+  write_config
+  seed_clean_tree
+  printf 'const x = obj.require("../infrastructure/db");\nexport const y = x;\n' > src/domain/member.ts
+  run node "$GATE"
+  [ "$status" -eq 0 ]
+}
+
+@test "an unresolvable relative Python import is reported as a coverage gap" {
+  write_config
+  seed_clean_tree
+  printf 'from ..missing import x\n' > src/domain/service.py
+  run node "$GATE"
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"layer_import_unresolved"* ]]
+}
+
+@test "an unresolvable internal Java import is reported as a coverage gap" {
+  write_config
+  seed_clean_tree
+  mkdir -p src/infrastructure/db
+  printf 'public class Db {}\n' > src/infrastructure/db/Db.java
+  printf 'import src.infrastructure.Missing;\npublic class A {}\n' > src/domain/A.java
+  run node "$GATE"
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"layer_import_unresolved"* ]]
+}
+
 @test "the violation is named, not just counted -- a count alone is unactionable" {
   write_config
   seed_clean_tree

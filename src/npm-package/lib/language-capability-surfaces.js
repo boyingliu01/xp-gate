@@ -164,14 +164,16 @@ function tsRegexText(text) {
 }
 
 function inspectGate3(deps, lang, exts, ctx) {
-  const common = ctx.read('src/gates/common.ts');
-  if (common === null) {
-    return deps.row('gate-3', lang, deps.STATE.UNKNOWN, 'src/gates/common.ts unreadable');
+  const contract = ctx.read('src/npm-package/lib/language-extensions.json');
+  if (contract === null) {
+    return deps.row('gate-3', lang, deps.STATE.UNKNOWN, 'language-extensions.json unreadable');
   }
-  // Derived ONLY from the LIZARD_EXTENSIONS declaration (not another regex in
-  // common.ts and not the shell classifier) [AR-03/TC-03].
-  const decl = /LIZARD_EXTENSIONS\s*=\s*(\/(?:[^\/\n]|\\.)+\/[a-z]*|\[[\s\S]*?\])/.exec(common);
-  const wired = Boolean(decl) && deps.anyAlternationHas(tsRegexText(decl[1]), exts);
+  let parsed;
+  try { parsed = JSON.parse(contract); } catch {
+    return deps.row('gate-3', lang, deps.STATE.UNKNOWN, 'language-extensions.json is not valid JSON');
+  }
+  const supported = new Set(Array.isArray(parsed.lizard) ? parsed.lizard : []);
+  const wired = exts.some((e) => supported.has(e));
   if (!wired) {
     return deps.row(
       'gate-3',
