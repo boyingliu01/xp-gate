@@ -660,9 +660,10 @@ function renderDashboard(state) {
 
   if (state.isolation?.worktree_failed) {
     const warnRow = (content) => `|${content.slice(0, FRAME_INNER_WIDTH).padEnd(FRAME_INNER_WIDTH)}|`;
+    const reason = String(state.isolation.worktree_error || 'worktree creation failed').replace(/\r?\n/g, ' ');
     lines.push(warnRow(''));
     lines.push(warnRow('  ⚠️  WORKTREE ISOLATION FAILED — 降级继续（无隔离）'));
-    lines.push(warnRow(`     原因: ${state.isolation.worktree_error || 'worktree creation failed'}`));
+    lines.push(warnRow(`     原因: ${reason}`));
   }
 
   for (let i = PHASE_PREP; i <= PHASE_CLOSE; i++) {

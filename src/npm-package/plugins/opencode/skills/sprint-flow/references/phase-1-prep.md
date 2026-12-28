@@ -76,6 +76,7 @@
    ```
 
    该命令会打印同样的警告块，并写入 `isolation.worktree_failed: true`、`isolation.worktree_error: "<原因>"`。
+   `<原因>` 含空格时必须加引号（或使用 `--worktree-failed=<原因>`）；空值/缺值按 `unknown error` 记录，仍会输出警告，不会静默跳过。
 3. 在 **Phase 1 Summary** 与 **最终交付** 中再次明确说明“本次 sprint 无 worktree 隔离”，让用户在后续阶段仍能看到。
 4. 降级只影响隔离，**不豁免任何门禁**：GITHOOKS-GATE、DELPHI-GATE 等仍按原规则执行。
 

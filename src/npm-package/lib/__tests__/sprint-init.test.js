@@ -165,6 +165,17 @@ describe('handleSprintInit', () => {
     expect(out).toContain('WORKTREE ISOLATION FAILED');
   });
 
+  it('records an unknown-error failure instead of silently skipping an empty reason', async () => {
+    const { code, out } = await capture(() => handleSprintInit([
+      'Worktree failed empty', '--worktree-failed', '', '--dir', tmpDir,
+    ]));
+    expect(code).toBe(0);
+    const state = JSON.parse(readText(path.join(tmpDir, '.sprint-state', 'sprint-state.json')));
+    expect(state.isolation.worktree_failed).toBe(true);
+    expect(state.isolation.worktree_error).toBe('unknown error');
+    expect(out).toContain('WORKTREE ISOLATION FAILED');
+  });
+
   it('is idempotent for the same task on the same branch', async () => {
     await capture(() => handleSprintInit(['Same task', '--dir', tmpDir]));
     const { code, out } = await capture(() => handleSprintInit(['Same task', '--dir', tmpDir]));
@@ -241,6 +252,11 @@ describe('parseSprintInitArgs', () => {
     const r = parseSprintInitArgs(['Task', '--worktree-failed', 'git worktree add failed: not a git repository']);
     expect(r.worktreeFailed).toBe('git worktree add failed: not a git repository');
     expect(r.taskDescription).toBe('Task');
+  });
+
+  it('normalises an empty --worktree-failed value and accepts the inline form', () => {
+    expect(parseSprintInitArgs(['Task', '--worktree-failed', '']).worktreeFailed).toBe('unknown error');
+    expect(parseSprintInitArgs(['Task', '--worktree-failed=git failed']).worktreeFailed).toBe('git failed');
   });
 
   it('fails when no description is given', () => {

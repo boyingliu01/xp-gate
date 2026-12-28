@@ -231,6 +231,18 @@ describe('phase-transition', () => {
       expect(result).toContain('not a git repository');
     });
 
+    it('keeps multi-line worktree failure reasons on one dashboard row', () => {
+      const result = renderDashboard({
+        id: 'sprint-nogit',
+        task_description: 'Feature',
+        phase: 1,
+        status: 'in_progress',
+        phase_history: [],
+        isolation: { branch: 'unknown', worktree_failed: true, worktree_error: 'line1\nline2' },
+      });
+      expect(result).toContain('line1 line2');
+    });
+
     it('handles minimal state gracefully', () => {
       const state = {
         id: 'sprint-min',

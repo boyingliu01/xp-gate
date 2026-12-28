@@ -173,7 +173,8 @@ function formatSprintTable(state) {
     lines.push('⚠️  State may be stale (last updated >1h ago)');
   }
   if (state.isolation?.worktree_failed) {
-    lines.push(`⚠️  WORKTREE ISOLATION FAILED: ${state.isolation.worktree_error || 'worktree creation failed'}`);
+    const reason = String(state.isolation.worktree_error || 'worktree creation failed').replace(/\r?\n/g, ' ');
+    lines.push(`⚠️  WORKTREE ISOLATION FAILED: ${reason}`);
   }
   lines.push('');
 

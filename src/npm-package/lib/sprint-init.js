@@ -159,14 +159,20 @@ function parseSprintInitArgs(args) {
   const projectDir = dirValue === null ? process.cwd() : dirValue;
   const issues = issuesValue === null ? '' : issuesValue;
   let worktreeFailed = null;
-  const worktreeFailedIndex = args.indexOf('--worktree-failed');
-  if (worktreeFailedIndex >= 0) {
-    const next = args[worktreeFailedIndex + 1];
-    if (next !== undefined && !next.startsWith('--')) {
-      consumed.add(worktreeFailedIndex + 1);
-      worktreeFailed = next;
-    } else {
-      worktreeFailed = 'unknown error';
+  const inlineWorktreeFailed = args.findIndex((a) => a.startsWith('--worktree-failed='));
+  if (inlineWorktreeFailed >= 0) {
+    const value = args[inlineWorktreeFailed].slice('--worktree-failed='.length).trim();
+    worktreeFailed = value || 'unknown error';
+  } else {
+    const worktreeFailedIndex = args.indexOf('--worktree-failed');
+    if (worktreeFailedIndex >= 0) {
+      const next = args[worktreeFailedIndex + 1];
+      if (next !== undefined && !next.startsWith('--')) {
+        consumed.add(worktreeFailedIndex + 1);
+        worktreeFailed = next.trim() || 'unknown error';
+      } else {
+        worktreeFailed = 'unknown error';
+      }
     }
   }
 
@@ -349,6 +355,9 @@ function readPreviousRetro(projectDir) {
  */
 function buildSprintState(opts) {
   const { projectDir, branch, taskDescription, issues, previousRetro, worktreeFailed } = opts;
+  const isolationFailure = worktreeFailed === null || worktreeFailed === undefined
+    ? null
+    : (String(worktreeFailed).trim() || 'unknown error');
   const sprintId = generateSprintId();
   const startedAt = new Date().toISOString();
   const newState = {
@@ -370,9 +379,9 @@ function buildSprintState(opts) {
     isolation: {
       worktree_path: projectDir,
       branch,
-      ...(worktreeFailed ? {
+      ...(isolationFailure !== null ? {
         worktree_failed: true,
-        worktree_error: worktreeFailed,
+        worktree_error: isolationFailure,
       } : {}),
     },
     outputs: issues ? { issues } : {},
@@ -517,7 +526,9 @@ function createAndAnnounce(manager, ctx) {
   console.log(`   Task: ${taskDescription.trim()}`);
   console.log(`   Branch: ${branch}`);
   if (issues) console.log(`   Issues: ${issues}`);
-  if (worktreeFailed) printWorktreeFailureWarning(worktreeFailed, projectDir);
+  if (worktreeFailed !== null && worktreeFailed !== undefined) {
+    printWorktreeFailureWarning(String(worktreeFailed).trim() || 'unknown error', projectDir);
+  }
   console.log('');
   console.log(renderDashboard(newState));
 }
