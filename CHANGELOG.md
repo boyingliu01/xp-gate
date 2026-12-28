@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.41.158.0] - 2026-12-29
+
+- DSH Delphi code-walkthrough：每轮开始把上一轮台账中仍 OPEN 的 finding（id/severity/location/title）自动拼入 addressed，专家无需从零重推问题；已 RESOLVED 的条目不进入该段（maxRounds 默认仍为 5，不限制评审只读工具能力）。
+- DSH `delphi-review`：只读仓库工具的 `repoRoot` 改为由 `evidenceDir` 解析出的被评审树（缺省/无效回退 session cwd），并在工具不可用或 evidenceDir 无效时给出可操作提示；sprint verdict 落点保持原语义。
+
 ## [0.41.157.0] - 2026-12-28
 
 - DSH 插件：配置页只读展示 Delphi 当前使用的三个模型（生效来源 + 三席模型），Host 通过 volatile 快照写入并随会话/配置更新刷新。

@@ -94,6 +94,25 @@ function laterRoundPrompt(
 }
 
 /**
+ * The still-open findings a later round must be told about.
+ *
+ * Without this the panel only gets the caller's `addressed` text; on a review
+ * run without that parameter every round re-derived its own problems from
+ * scratch and the same blocking items kept resurfacing. Feeding the open
+ * ledger entries back gives the seats a concrete list to answer.
+ */
+function openFindingsDigest(ledger: Ledger): string {
+  const open = ledger.findings.filter((f) => f.status === "open")
+  if (open.length === 0) return ""
+  const lines = open.map((f) => `- [${f.id}] ${f.severity} @ ${f.location} — ${f.title.slice(0, 120)}`)
+  return [
+    "Unresolved from the previous round (still OPEN in the ledger):",
+    ...lines,
+    "Reply only to these; do not re-raise entries marked RESOLVED or DISPROVED.",
+  ].join("\n")
+}
+
+/**
  * Run a full review. Round 1 is anonymous; each later round sees the aggregate
  * plus whatever the caller says was addressed, then re-votes.
  */
@@ -115,7 +134,8 @@ export async function runReview(
   let ledger: Ledger = emptyLedger()
 
   for (let n = 1; n <= maxRounds; n++) {
-    const result = await nextRound({ effective, rounds, subject, addressed, ledger, n, signal })
+    const roundAddressed = [addressed, openFindingsDigest(ledger)].filter(Boolean).join("\n\n")
+    const result = await nextRound({ effective, rounds, subject, addressed: roundAddressed, ledger, n, signal })
     rounds.push(result.round)
     ledger = result.ledger
     if (reachedConsensus(result.round, opts.seats.length, threshold, ledger, mode)) {

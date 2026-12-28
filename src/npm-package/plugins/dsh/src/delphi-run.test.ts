@@ -227,3 +227,93 @@ describe("runReview × 台账：3/3 语义不变（T13）", () => {
     expect(out.findings.every((f) => f.status !== "open")).toBe(true)
   })
 })
+
+/**
+ * @test REQ-DSH-016
+ * @intent 每轮开始时把上一轮仍 OPEN 的 finding 自动拼进 addressed，专家才能
+ *         知道还有哪些阻塞项未解决，而不是每轮重新自由发挥导致不收敛。
+ *         已 RESOLVED 的条目不再出现在该段中。
+ * @covers AC-DSH-016-03
+ */
+describe("open findings are fed back to later rounds", () => {
+  /** Scripted fetch that records every request body by round. */
+  function capturingFetch(plan: Array<Record<string, string>>) {
+    let round = 0
+    let seen = 0
+    const bodies: Array<Record<string, unknown>> = []
+    const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown> & { model: string }
+      bodies.push(body)
+      const table = plan[Math.min(round, plan.length - 1)]
+      seen += 1
+      if (seen % 3 === 0) round += 1
+      const report = table[body.model]
+      if (report === undefined) return new Response("nope", { status: 404 })
+      return new Response(
+        JSON.stringify({
+          model: `resolved-${body.model}`,
+          choices: [{ finish_reason: "stop", message: { content: report } }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      )
+    }) as unknown as typeof fetch
+    return { fetchImpl, bodies }
+  }
+
+  function report(severity: string, description: string, location: string): string {
+    return [
+      "### Findings",
+      "| ID | Severity | Description | Location | Fix |",
+      "|---|---|---|---|---|",
+      `| F1 | ${severity} | ${description} | ${location} | fix it |`,
+      "",
+      "### VERDICT",
+      "REQUEST_CHANGES",
+      "### CONFIDENCE",
+      "8",
+    ].join("\n")
+  }
+
+  /** The digest section out of a JSON-serialised request body. */
+  function digestOf(body: unknown): string {
+    const text = JSON.stringify(body)
+    const start = text.indexOf("Unresolved from the previous round")
+    if (start === -1) return ""
+    const end = text.indexOf("Reply only to these", start)
+    return text.slice(start, end === -1 ? start + 4000 : end)
+  }
+
+  it("puts the previous round's open findings into the next round's prompt, excluding resolved ones", async () => {
+    const alpha = report("major", "alpha blocker in parser", "src/a.ts")
+    const beta = report("major", "beta blocker in router", "src/b.ts")
+    const gamma = report("major", "gamma blocker in auth", "src/c.ts")
+
+    const { fetchImpl, bodies } = capturingFetch([
+      { "m-a": alpha, "m-b": beta, "m-c": gamma },
+      { "m-a": APPROVE, "m-b": beta, "m-c": gamma },
+      { "m-a": APPROVE, "m-b": APPROVE, "m-c": APPROVE },
+    ])
+    const out = await runReview(
+      { baseUrl: "https://x.test/gw", apiKey: "k", seats, fetchImpl, mode: "code-walkthrough" },
+      "subject",
+    )
+
+    expect(out.totalRounds).toBe(3)
+    expect(bodies).toHaveLength(9)
+    // Round 2 prompt: all three round-1 findings are still open.
+    for (const body of bodies.slice(3, 6)) {
+      const digest = digestOf(body)
+      expect(digest).toContain("alpha blocker in parser")
+      expect(digest).toContain("beta blocker in router")
+      expect(digest).toContain("gamma blocker in auth")
+    }
+    // Round 3 prompt: A's finding was closed by A's approval in round 2;
+    // the other two are still open.
+    for (const body of bodies.slice(6, 9)) {
+      const digest = digestOf(body)
+      expect(digest).not.toContain("alpha blocker in parser")
+      expect(digest).toContain("beta blocker in router")
+      expect(digest).toContain("gamma blocker in auth")
+    }
+  })
+})
