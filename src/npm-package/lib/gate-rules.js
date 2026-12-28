@@ -266,6 +266,11 @@ function profileNumber(profile, key, fallback) {
   return profile && typeof profile[key] === 'number' ? profile[key] : fallback;
 }
 
+/** Strip block and line comments before regex-reading a config file. */
+function stripComments(raw) {
+  return raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+}
+
 /** Resolve the coverage floor from vitest config / coverage-threshold resolver. */
 function resolveCoverageFloor(cwd) {
   let floor = 80;
@@ -275,17 +280,18 @@ function resolveCoverageFloor(cwd) {
     const resolved = resolveCoverageThreshold({});
     if (resolved && typeof resolved.value === 'number') {
       floor = resolved.value;
-      evidence = resolved.source === 'vitest.config.ts' ? 'vitest.config.ts (coverage.thresholds.lines)' : 'coverage-threshold.js';
+      evidence = resolved.declared ? 'coverage-threshold.js' : 'coverage-threshold.js (implicit fallback)';
     }
   } catch {
     // keep the documented fallback below
   }
   try {
-    const vitest = fs.readFileSync(path.join(cwd, 'vitest.config.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    const block = vitest.match(/thresholds:\s*\{([\s\S]*?)\}/);
-    const m = block && block[1].match(/lines\s*:\s*(\d+)/);
-    if (m) {
-      floor = Number(m[1]);
+    const vitest = stripComments(fs.readFileSync(path.join(cwd, 'vitest.config.ts'), 'utf8'));
+    const floorBlock = vitest.match(/floor\s*:\s*\{([\s\S]*?)\}/);
+    const lines = floorBlock && floorBlock[1].match(/lines\s*:\s*(\d+)/);
+    const declared = lines || vitest.match(/thresholds\s*:\s*\{[^{}]*?lines\s*:\s*(\d+)/);
+    if (declared) {
+      floor = Number(declared[1]);
       evidence = 'vitest.config.ts (coverage.thresholds.lines)';
     }
   } catch {
@@ -294,16 +300,19 @@ function resolveCoverageFloor(cwd) {
   return { floor, evidence };
 }
 
-/** Read the changed-line thresholds from diff-coverage.sh defaults. */
+/** Read the changed-line thresholds from Gate 5's diff_coverage_threshold calls. */
 function readDiffCoverageDefaults(cwd) {
   const defaults = { lines: 90, branches: 85, criticalLines: 95, criticalBranches: 90 };
   try {
-    const sh = fs.readFileSync(path.join(cwd, 'githooks', 'lib', 'diff-coverage.sh'), 'utf8');
-    const pick = (re, fallback) => { const m = sh.match(re); return m ? Number(m[1]) : fallback; };
-    defaults.lines = pick(/diff_coverage_lines\s+(\d+)\s*\)/, defaults.lines);
-    defaults.branches = pick(/diff_coverage_branches\s+(\d+)\s*\)/, defaults.branches);
-    defaults.criticalLines = pick(/critical_line_threshold="\$\{5:-(\d+)\}\"/, defaults.criticalLines);
-    defaults.criticalBranches = pick(/critical_branch_threshold="\$\{6:-(\d+)\}\"/, defaults.criticalBranches);
+    const sh = stripComments(fs.readFileSync(path.join(cwd, 'githooks', 'gate-entries', 'gate-5-entry.sh'), 'utf8'));
+    const pick = (key, fallback) => {
+      const m = sh.match(new RegExp(String.raw`diff_coverage_threshold\s+${key}\s+(\d+)`));
+      return m ? Number(m[1]) : fallback;
+    };
+    defaults.lines = pick('diff_coverage_lines', defaults.lines);
+    defaults.branches = pick('diff_coverage_branches', defaults.branches);
+    defaults.criticalLines = pick('diff_coverage_critical_lines', defaults.criticalLines);
+    defaults.criticalBranches = pick('diff_coverage_critical_branches', defaults.criticalBranches);
   } catch {
     // keep documented defaults
   }
@@ -315,7 +324,7 @@ function coverageRules(cwd) {
   const { floor, evidence } = resolveCoverageFloor(cwd);
   const defaults = readDiffCoverageDefaults(cwd);
   const profile = readTestProfile(cwd);
-  const source = profile ? 'githooks/lib/diff-coverage.sh / .xp-gate/test-profile.yaml' : 'githooks/lib/diff-coverage.sh';
+  const source = profile ? 'githooks/gate-entries/gate-5-entry.sh / .xp-gate/test-profile.yaml' : 'githooks/gate-entries/gate-5-entry.sh (diff_coverage_threshold)';
   return [
     { id: 'coverage.floor', source: 'coverage', severity: 'block', threshold: floor, evidence },
     { id: 'coverage.diff-lines', source: 'coverage', severity: 'block', threshold: profileNumber(profile, 'diff_coverage_lines', defaults.lines), evidence: source },
@@ -428,7 +437,11 @@ function renderGateRulesCard(rules) {
     '# xp-gate BUILD 门禁硬约束（生成代码前必读，超限即 BLOCK）',
     '> 由 `xp-gate gate-rules --card` 从配置生成，勿手改；提交前运行 `xp-gate check . --changed --brief` 预检。',
   ];
-  const bySeverity = { block: rules.filter((r) => r.severity === 'block'), warn: rules.filter((r) => r.severity === 'warn') };
+  const bySeverity = {
+    block: rules.filter((r) => r.severity === 'block'),
+    warn: rules.filter((r) => r.severity === 'warn'),
+    other: rules.filter((r) => r.severity !== 'block' && r.severity !== 'warn'),
+  };
   for (const rule of bySeverity.block) {
     lines.push(`- [${rule.ruleNumber}] ${rule.id}: ${rule.threshold === null ? '见 evidence' : rule.threshold}（绝不可超）`);
   }
@@ -438,7 +451,7 @@ function renderGateRulesCard(rules) {
   lines.push('- 测试文件须带 @test REQ-XXX 注解，REQ 必须存在于 specification.yaml（Gate 5c）；建议同时写 @intent / @covers');
   lines.push('');
   lines.push('## 其余规则（WARN 及以下）');
-  for (const rule of bySeverity.warn.slice(0, 12)) {
+  for (const rule of [...bySeverity.warn, ...bySeverity.other]) {
     lines.push(`- [${rule.ruleNumber}] ${rule.id}: ${rule.threshold === null ? '—' : rule.threshold}`);
   }
   return lines.join('\n') + '\n';
