@@ -127,10 +127,16 @@ if [[ "$INSTALL_MODE" = "both" ]] || [[ "$INSTALL_MODE" = "project-only" ]]; the
     # Install adapter infrastructure to project
     PROJECT_GITHOOKS_DIR="$(git rev-parse --show-toplevel)/githooks"
     if [ -d "$PROJECT_GITHOOKS_DIR" ] && [ "$SCRIPT_DIR" != "$PROJECT_GITHOOKS_DIR" ]; then
+        _had_common=0
+        [ -f "$PROJECT_GITHOOKS_DIR/adapter-common.sh" ] && _had_common=1
         _adapter_rc=0
         xp_adapter_install_batch_or_warn "$SCRIPT_DIR" "$PROJECT_GITHOOKS_DIR" no-clobber || _adapter_rc=$?
         if [ "$_adapter_rc" -eq 0 ]; then
-            echo "${GREEN}✅ adapter-common.sh → Project githooks/${NC}"
+            if [ "$_had_common" -eq 1 ]; then
+                echo "${GREEN}✅ adapter-common.sh preserved (no-clobber) → Project githooks/${NC}"
+            else
+                echo "${GREEN}✅ adapter-common.sh → Project githooks/${NC}"
+            fi
             echo "${GREEN}✅ adapters/*.{sh,php} → Project githooks/adapters/${NC}"
         elif [ "$_adapter_rc" -ne 42 ]; then
             exit "$_adapter_rc"
@@ -141,10 +147,16 @@ fi
 install_adapters_to_target() {
     TARGET_DIR="$1"
     LABEL="$2"
+    _had_common=0
+    [ -f "$TARGET_DIR/adapter-common.sh" ] && _had_common=1
     _adapter_rc=0
     xp_adapter_install_batch_or_warn "$SCRIPT_DIR" "$TARGET_DIR" no-clobber || _adapter_rc=$?
     if [ "$_adapter_rc" -eq 0 ]; then
-        echo "${GREEN}✅ adapter-common.sh → $LABEL${NC}"
+        if [ "$_had_common" -eq 1 ]; then
+            echo "${GREEN}✅ adapter-common.sh preserved (no-clobber) → $LABEL${NC}"
+        else
+            echo "${GREEN}✅ adapter-common.sh → $LABEL${NC}"
+        fi
         echo "${GREEN}✅ adapters/*.{sh,php} → $LABEL${NC}"
     elif [ "$_adapter_rc" -ne 42 ]; then
         exit "$_adapter_rc"

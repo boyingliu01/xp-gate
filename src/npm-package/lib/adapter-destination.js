@@ -345,15 +345,17 @@ def cmd_batch(src_dir, dest_dir, mode):
                 # no-clobber is a promise about EVERY file this batch installs,
                 # adapter-common.sh included (review SEC-02). The overwrite
                 # mode (explicit re-install) still replaces it.
-                install_one(src_root, 'adapter-common.sh', dest_root, 'adapter-common.sh',
-                            mode == 'overwrite')
+                if not install_one(src_root, 'adapter-common.sh', dest_root, 'adapter-common.sh',
+                                   mode == 'overwrite'):
+                    print('skipped: adapter-common.sh already present (no-clobber)')
             if src_adapters is not None:
                 names = os.listdir('/proc/self/fd/' + str(src_adapters))
                 for name in names:
                     if not name.endswith(('.sh', '.php')):
                         continue
                     assert_regular_source(lstat_rel(src_adapters, name), 'adapters/' + name)
-                    install_one(src_adapters, name, dest_adapters, name, mode == 'overwrite')
+                    if not install_one(src_adapters, name, dest_adapters, name, mode == 'overwrite'):
+                        print('skipped: adapters/' + name + ' already present (no-clobber)')
         finally:
             if src_adapters is not None:
                 os.close(src_adapters)
