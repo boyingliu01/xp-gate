@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.41.159.0] - 2026-12-29
+
+- 新增 `xp-gate gate-rules --card`：从既有生成式门禁规则清单渲染短版阈值卡（规则编号、严重度、阈值、出处），可直接放进构建提示词；与现有 markdown/--json 清单同源生成；`sprint-flow` 的 phase-3-build 与 `ralph-loop` 指引增加 `gate-rules --card` 与 `xp-gate check . --changed --brief` 预检说明并同步技能镜像。
+- 修复 `sprint` 子命令在 git 仓库外 fail closed，并为各 Sprint 子命令记录 guard_owner_session_id（#1195/#1200）。
+- 修复 DSH settings 测试类型与 empty-HOME native-path 测试，解除 main CI 阻塞。
+
 ## [0.41.158.0] - 2026-12-29
 
 - DSH Delphi code-walkthrough：每轮开始把上一轮台账中仍 OPEN 的 finding（id/severity/location/title）自动拼入 addressed，专家无需从零重推问题；已 RESOLVED 的条目不进入该段（maxRounds 默认仍为 5，不限制评审只读工具能力）。
