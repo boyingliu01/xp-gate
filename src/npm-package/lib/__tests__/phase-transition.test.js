@@ -218,6 +218,19 @@ describe('phase-transition', () => {
       expect(result).toContain('pr: #42');
     });
 
+    it('renders an explicit warning when worktree isolation failed', () => {
+      const result = renderDashboard({
+        id: 'sprint-nogit',
+        task_description: 'Feature',
+        phase: 1,
+        status: 'in_progress',
+        phase_history: [],
+        isolation: { branch: 'unknown', worktree_failed: true, worktree_error: 'not a git repository' },
+      });
+      expect(result).toContain('WORKTREE ISOLATION FAILED');
+      expect(result).toContain('not a git repository');
+    });
+
     it('handles minimal state gracefully', () => {
       const state = {
         id: 'sprint-min',

@@ -172,6 +172,9 @@ function formatSprintTable(state) {
   if (isStale(state)) {
     lines.push('⚠️  State may be stale (last updated >1h ago)');
   }
+  if (state.isolation?.worktree_failed) {
+    lines.push(`⚠️  WORKTREE ISOLATION FAILED: ${state.isolation.worktree_error || 'worktree creation failed'}`);
+  }
   lines.push('');
 
   const historyByPhase = buildPhaseLookup(state);

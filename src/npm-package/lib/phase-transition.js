@@ -658,6 +658,13 @@ function renderDashboard(state) {
   const lines = [];
   appendFrameHeader(lines, { sprintId, taskDesc, branch, overallStatus, startedAt });
 
+  if (state.isolation?.worktree_failed) {
+    const warnRow = (content) => `|${content.slice(0, FRAME_INNER_WIDTH).padEnd(FRAME_INNER_WIDTH)}|`;
+    lines.push(warnRow(''));
+    lines.push(warnRow('  ⚠️  WORKTREE ISOLATION FAILED — 降级继续（无隔离）'));
+    lines.push(warnRow(`     原因: ${state.isolation.worktree_error || 'worktree creation failed'}`));
+  }
+
   for (let i = PHASE_PREP; i <= PHASE_CLOSE; i++) {
     const entry = historyLookup[String(i)];
     const icon = statusIcon(entry?.status || (i < currentPhase ? 'completed' : i === currentPhase ? 'in_progress' : 'pending'));
