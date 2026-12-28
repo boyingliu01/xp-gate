@@ -39,10 +39,10 @@ const IDENTITY = path.join(REPO_ROOT, 'src', 'npm-package', 'lib', 'gate-identit
  * How many rows `githooks/gate-registry.sh` declares.
  *
  * Named because the number is a FACT ABOUT THE REGISTRY, not a choice this test
- * makes: 26 gates are registered, and a case that counts them has to say which
- * count it expects. A bare 26 reads as an arbitrary literal.
+ * makes: 27 gates are registered, and a case that counts them has to say which
+ * count it expects. A bare 27 reads as an arbitrary literal.
  */
-const REGISTRY_ROW_COUNT = 26;
+const REGISTRY_ROW_COUNT = 27;
 
 /** The closed set of scenario-scope values. A gate declares one per scenario. */
 // `all *` joined the set in S4: whole tree, but only when the caller asked with

@@ -888,6 +888,12 @@ const GATE_REGISTRY = {
       return runTsGate('pbt-detect', targetPath, opts);
     },
   },
+  'archstd': {
+    name: 'Architecture Standard',
+    description: 'GitOps configuration repository check against the architecture standard',
+    aliases: ['archstd', 'arch-std'],
+    run: (targetPath) => require('./archstd-gate.js').run(targetPath),
+  },
   // Pre-push gate descriptors (three-layer model / scenario runner).
   //
   // They have no standalone CLI subcommand: their bodies live in githooks/pre-push.
