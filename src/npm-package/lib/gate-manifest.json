@@ -246,7 +246,7 @@
       { "name": "principles", "number": "4", "impl": "gate-4.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-PRINCIPLES"], "scopes": ["diff", "diff", "all"] },
       { "name": "tests-coverage", "number": "5", "impl": "inline", "blocks": "YES", "hook": "pre-commit", "gates": ["G-COVERAGE", "G-TEST"], "scopes": ["diff", "diff", "all"] },
       { "name": "architecture", "number": "6", "impl": "gate-6-layers.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-ARCH"], "scopes": ["diff", "diff", "all"] },
-      { "name": "iac-security", "number": "7", "impl": "gate-7.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-IAC"], "scopes": ["diff", "diff", "all"] },
+      { "name": "iac-security", "number": "7", "impl": "inline", "blocks": "YES", "hook": "pre-commit", "gates": ["G-IAC"], "scopes": ["diff", "diff", "all"] },
       { "name": "secret-scanning", "number": "8", "impl": "gate-8.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-SECRET"], "scopes": ["diff", "diff", "all"] },
       { "name": "build-integrity", "number": "9", "impl": "inline", "blocks": "YES", "hook": "pre-commit", "gates": ["G-BUILD"], "scopes": ["diff", "diff", "all"] },
       { "name": "sast", "number": "10", "impl": "gate-10.sh", "blocks": "YES", "hook": "pre-commit", "gates": ["G-SAST"], "scopes": ["diff", "diff", "all"] },

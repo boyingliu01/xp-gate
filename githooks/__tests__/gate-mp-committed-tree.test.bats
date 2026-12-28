@@ -6,7 +6,7 @@
 #         old gate while the repo looks fixed.
 #
 #         This is not hypothetical. Two of this session's commits did exactly that:
-#         githooks/gate-driver.sh and githooks/gate-7.sh were edited, their mirrors
+#         githooks/gate-driver.sh and githooks/gate-8.sh were edited, their mirrors
 #         were regenerated on disk, `scripts/check-hook-mirror.sh` passed, the push
 #         succeeded -- and the COMMITTED mirror was still the old file:
 #
@@ -130,13 +130,13 @@ setup() {
     git config user.email t@t
     git config user.name t
     mkdir -p githooks src/npm-package
-    printf 'old\n' > githooks/gate-7.sh
-    printf 'old\n' > src/npm-package/gate-7.sh
+    printf 'old\n' > githooks/gate-8.sh
+    printf 'old\n' > src/npm-package/gate-8.sh
     git add -A && git commit -qm base --no-verify
 
-    printf 'new-with-fix\n' > githooks/gate-7.sh
-    printf 'new-with-fix\n' > src/npm-package/gate-7.sh   # regenerated on disk
-    git add githooks/gate-7.sh                            # but only ONE half staged
+    printf 'new-with-fix\n' > githooks/gate-8.sh
+    printf 'new-with-fix\n' > src/npm-package/gate-8.sh   # regenerated on disk
+    git add githooks/gate-8.sh                            # but only ONE half staged
 
     MP_ROOT="$fix"
     export MP_ROOT
@@ -147,7 +147,7 @@ setup() {
     fi
     # And it must name the offending pair, not just fail.
     local_out=$(_mp_staged_drift || true)
-    printf '%s' "$local_out" | grep -q "gate-7.sh" || {
+    printf '%s' "$local_out" | grep -q "gate-8.sh" || {
       echo "drift detected but the pair was not named: $local_out"
       exit 1
     }
@@ -166,13 +166,13 @@ setup() {
     git config user.email t@t
     git config user.name t
     mkdir -p githooks src/npm-package
-    printf 'old\n' > githooks/gate-7.sh
-    printf 'old\n' > src/npm-package/gate-7.sh
+    printf 'old\n' > githooks/gate-8.sh
+    printf 'old\n' > src/npm-package/gate-8.sh
     git add -A && git commit -qm base --no-verify
 
-    printf 'new\n' > githooks/gate-7.sh
-    printf 'new\n' > src/npm-package/gate-7.sh
-    git add githooks/gate-7.sh src/npm-package/gate-7.sh
+    printf 'new\n' > githooks/gate-8.sh
+    printf 'new\n' > src/npm-package/gate-8.sh
+    git add githooks/gate-8.sh src/npm-package/gate-8.sh
 
     MP_ROOT="$fix"
     export MP_ROOT

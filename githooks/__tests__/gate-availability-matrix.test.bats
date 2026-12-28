@@ -238,27 +238,22 @@ TS
 }
 
 # @test FIXED BEHAVIOUR: Gate 7 must NOT report PASSED when there was nothing to
-#       scan (#800). "No IaC files in this change set" is a SKIP, and the status
-#       variable must agree with the printed text -- the quality report reads
-#       GATE_7_STATUS, so a PASS here is exactly how a security gate that never
-#       ran gets counted as a security gate that passed.
+#       scan (#800). On the scenario path gate 7 is the TS handler
+#       (src/gates/gate-7.ts): no IaC file in the change set is a SKIP with the
+#       reason no_iac_files_changed, never a PASS.
 @test "AC-806-03: Gate 7 SKIPs (not PASSes) when no IaC file exists to scan" {
-  echo '{"compilerOptions":{"strict":true}}' > tsconfig.json
+  echo '{"name":"fixture","version":"1.0.0"}' > package.json
   echo 'export const x = 1;' > a.ts
   git add -A
   local res
-  res=$(run_gate gate-7.sh typescript)
-  [ "${res%%|*}" = "SKIP" ]
-  # It must SKIP for the no-input reason, not because the adapter vanished --
-  # otherwise this test would also pass if IaC support were removed entirely.
+  res=$(cd "$WORK" && node "$REPO_ROOT/src/npm-package/bin/xp-gate.js" check 7 2>&1)
   case "$res" in
-    *"no IaC files in this change set"*) : ;;
-    *) false ;;
+    *"SKIPPED"*) : ;;
+    *) printf 'expected SKIP for no IaC files, got:\n%s\n' "$res" >&3; false ;;
   esac
-  # The verdict must not claim a pass, in any wording.
   case "$res" in
-    *"✅ PASSED"*) false ;;
-    *) : ;;
+    *"no_iac_files_changed"*) : ;;
+    *) printf 'expected the no_iac_files_changed reason, got:\n%s\n' "$res" >&3; false ;;
   esac
 }
 
@@ -269,9 +264,16 @@ TS
   printf 'FROM node:18\nENV API_KEY=supersecret123\n' > Dockerfile
   git add -A
   local res
-  res=$(run_gate gate-7.sh unknown)
+  # A clean real IaC change is expected to BLOCK here (the fixture Dockerfile has
+  # a high-entropy API_KEY), so the exit code is not what is asserted: the gate
+  # must have RUN and not returned the no-input SKIP.
+  res=$(cd "$WORK" && node "$REPO_ROOT/src/npm-package/bin/xp-gate.js" check 7 2>&1) || true
   case "$res" in
-    *"No IaC files detected"*) false ;;
+    *"no_iac_files_changed"*) false ;;
     *) : ;;
+  esac
+  case "$res" in
+    *"iac"*|*"IaC"*) : ;;
+    *) false ;;
   esac
 }

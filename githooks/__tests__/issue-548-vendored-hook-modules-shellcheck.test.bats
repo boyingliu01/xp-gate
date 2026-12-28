@@ -8,7 +8,7 @@
 #         flagged SC2034 "appears unused", because the linter cannot see across
 #         the source boundary. Five modules carried it: gate-3.sh (GATE_3_REASON,
 #         CCN_WARN/BLOCK_THRESHOLD consumed by the sourced ccn-ratchet lib),
-#         gate-4.sh, gate-7.sh, gate-10.sh, hook-module-resolution.sh.
+#         gate-4.sh, gate-10.sh, hook-module-resolution.sh.
 # @covers AC-548-02
 
 setup() {
@@ -18,7 +18,6 @@ setup() {
   MODULES=(
     gate-3.sh
     gate-4.sh
-    gate-7.sh
     gate-10.sh
     hook-module-resolution.sh
   )

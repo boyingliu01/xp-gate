@@ -156,7 +156,11 @@ EOF
   # The verdict row is a real status, and the run really went through the
   # pinned @archlinter/cli in baseline ratchet mode (not a silent short-circuit).
   [[ "$output" =~ gate\ 6\ =\ (PASS|FAIL|SKIP|WARN) ]]
-  [[ "$output" == *"[xp-gate arch] archlint: xp-gate dependency (pinned)"* ]]
+  # The architecture scan must run from the REPOSITORY ROOT (not the nested
+  # app directory), or archlint would scan the wrong tree and a nested project
+  # would be reported clean against the wrong baseline.
+  [[ "$output" == *"[xp-gate arch] Project root: $TEST_DIR"* ]]
+  [[ "$output" == *"[xp-gate arch] archlint: xp-gate dependency (pinned) ("* ]]
   [[ "$output" == *"Baseline ratchet mode"* ]]
 }
 
@@ -166,11 +170,30 @@ teardown() {
 }
 
 @test "local archlint resolves to a project-root binary" {
-  run grep -F 'if [ -x "$PROJECT_ROOT/node_modules/.bin/archlint" ]; then' "$TEST_DIR/pre-commit" "$TEST_DIR"/gate-entries/*.sh
-  [ "$status" -eq 0 ]
-
-  run grep -F 'ARCHLINT_BIN="$PROJECT_ROOT/node_modules/.bin/archlint"' "$TEST_DIR/pre-commit" "$TEST_DIR"/gate-entries/*.sh
-  [ "$status" -eq 0 ]
+  # Scenario path: gate 6 is the TS architecture check (arch.js). Its default
+  # path resolves the PINNED @archlinter/cli (xp-gate's own dependency) before
+  # the project's node_modules, so a project-local binary must NOT silently
+  # override it; and the scan runs from the repository root. The legacy
+  # gate-body's `ARCHLINT_BIN="$PROJECT_ROOT/node_modules/.bin/archlint"` literal
+  # is gone; this pins the resolution contract the scenario path implements.
+  mkdir -p "$TEST_DIR/node_modules/@archlinter/cli/bin" "$TEST_DIR/src"
+  cat > "$TEST_DIR/node_modules/@archlinter/cli/package.json" <<'EOF'
+{"name":"@archlinter/cli","version":"0.17.1","bin":{"archlint":"bin/archlint.js"}}
+EOF
+  cat > "$TEST_DIR/node_modules/@archlinter/cli/bin/archlint.js" <<'EOF'
+#!/usr/bin/env node
+process.exit(0);
+EOF
+  echo '{}' > "$TEST_DIR/.archlint.yaml"
+  echo '{}' > "$TEST_DIR/.architecture-baseline.json"
+  echo 'export const x = 1;' > "$TEST_DIR/src/index.ts"
+  git add .archlint.yaml .architecture-baseline.json src/index.ts
+  run ./pre-commit
+  # The pinned dependency wins; the project-local copy does not override it.
+  [[ "$output" == *"[xp-gate arch] archlint: xp-gate dependency (pinned)"* ]]
+  [[ "$output" != *"archlint: project node_modules"* ]]
+  # The scan ran from the repository root, not from the fixture's nested paths.
+  [[ "$output" == *"[xp-gate arch] Project root: $TEST_DIR"* ]]
 }
 
 @test "Gate 9 header displayed in pre-commit output" {

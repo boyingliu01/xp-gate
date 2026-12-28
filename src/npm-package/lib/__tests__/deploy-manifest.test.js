@@ -77,7 +77,7 @@ describe('deploy-manifest (REQ-DEPLOY-001)', () => {
       // consumer repos advertised a gate script that could not run, and it let
       // a SAST fix be written into a file nothing executes. If this count grows
       // again, the new member must be a script some hook actually sources.
-      expect(GATE_FILES).toHaveLength(10);
+      expect(GATE_FILES).toHaveLength(9);
     });
   });
 

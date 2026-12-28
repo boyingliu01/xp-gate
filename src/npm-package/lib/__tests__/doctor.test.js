@@ -586,7 +586,6 @@ describe('doctor', () => {
     const result = await runDoctorWithMock(['--fix'], 0);
     expect(fs.existsSync(path.join(projectAdaptersDir(), 'gate-3.sh'))).toBe(true);
     expect(fs.existsSync(path.join(projectAdaptersDir(), 'gate-4.sh'))).toBe(true);
-    expect(fs.existsSync(path.join(projectAdaptersDir(), 'gate-7.sh'))).toBe(true);
     expect(fs.existsSync(path.join(projectAdaptersDir(), 'gate-8.sh'))).toBe(true);
     // gate-9.sh was deleted (#738/#717). It carried a "DEAD CODE — NOT
     // EXECUTED" banner and no hook sourced it; the SAST gate is gate-10.sh.

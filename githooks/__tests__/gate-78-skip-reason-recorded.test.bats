@@ -29,29 +29,8 @@
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  G7="$REPO_ROOT/githooks/gate-7.sh"
   G8="$REPO_ROOT/githooks/gate-8.sh"
-  REPORT="$REPO_ROOT/githooks/gate-entries/gate-13-entry.sh"
-}
-
-# @covers gate 7 declares and assigns a reason
-@test "gate-7 records why it skipped" {
-  run grep -c 'GATE_7_REASON=' "$G7"
-  # declaration + two SKIP arms
-  [ "$output" -ge 3 ]
-  run grep -c 'GATE_7_REASON="no_iac_files_changed"' "$G7"
-  [ "$output" = "1" ]
-  run grep -c 'GATE_7_REASON="adapter_not_found"' "$G7"
-  [ "$output" = "1" ]
-}
-
-# @covers gate 7's two SKIP arms stay distinguishable
-@test "gate-7 does not collapse its two SKIP reasons into one" {
-  local a b
-  a=$(grep -c 'GATE_7_REASON="no_iac_files_changed"' "$G7")
-  b=$(grep -c 'GATE_7_REASON="adapter_not_found"' "$G7")
-  [ "$a" = "1" ]
-  [ "$b" = "1" ]
+  REPORT="$REPO_ROOT/githooks/lib/gate-body-helpers.sh"
 }
 
 # @covers gate 8 declares and assigns a reason
@@ -64,10 +43,8 @@ setup() {
   [ "$output" = "1" ]
 }
 
-# @covers the report has a slot for each of them
-@test "the quality report carries a reason field for gates 2, 7 and 8" {
-  run grep -c '"reason": "${GATE_7_REASON:-}"' "$REPORT"
-  [ "$output" = "1" ]
+# @covers the report has a slot for the still-shell gates
+@test "the quality report carries a reason field for gates 2 and 8" {
   run grep -c '"reason": "${GATE_8_REASON:-}"' "$REPORT"
   [ "$output" = "1" ]
   run grep -c '"reason": "${GATE_2_DETAIL:-}"' "$REPORT"
@@ -88,10 +65,8 @@ setup() {
   [ "$output" = "1" ]
 }
 
-# @covers both gates still parse
-@test "gate-7 and gate-8 parse after the change" {
-  run bash -n "$G7"
-  [ "$status" -eq 0 ]
+# @covers the gate and the report still parse after the change
+@test "gate-8 and the report parse after the change" {
   run bash -n "$G8"
   [ "$status" -eq 0 ]
   run bash -n "$REPORT"
