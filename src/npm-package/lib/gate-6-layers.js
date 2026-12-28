@@ -407,33 +407,42 @@ function recordEdge(findings, rows, file, src, dst, tgt) {
 
 /**
  * Strip C-style comments (`//`, `/* *\/`) while respecting string literals.
- * Used for JS/TS and Java files only — Python has no such comment syntax, and
- * applying this to Python let a string containing `/*` hide later imports
- * (walkthrough SEC-01/SC-01).
+ * Quote/block state persists across lines (multi-line template literals and
+ * Java text blocks), so a `/*` inside a string never opens a block comment.
+ * Used for JS/TS and Java files only.
  */
 function stripCLikeComments(rawLine, state) {
   let out = '';
-  let quote = null;
   let i = 0;
   while (i < rawLine.length) {
-    const ch = rawLine[i];
-    if (state.inBlock) {
-      if (ch === '*' && rawLine[i + 1] === '/') {
-        state.inBlock = false;
-        i += 2;
-        continue;
-      }
-      i += 1;
+    if (state.triple) {
+      const end = rawLine.indexOf(state.triple, i);
+      if (end === -1) { out += rawLine.slice(i); return out; }
+      out += rawLine.slice(i, end + 3);
+      state.triple = null;
+      i = end + 3;
       continue;
     }
-    if (quote) {
+    if (state.inBlock) {
+      if (rawLine[i] === '*' && rawLine[i + 1] === '/') { state.inBlock = false; i += 2; }
+      else i += 1;
+      continue;
+    }
+    const ch = rawLine[i];
+    if (state.quote) {
       out += ch;
       if (ch === '\\' && i + 1 < rawLine.length) { out += rawLine[i + 1]; i += 2; continue; }
-      if (ch === quote) quote = null;
+      if (ch === state.quote) state.quote = null;
       i += 1;
       continue;
     }
-    if (ch === '"' || ch === "'" || ch === '`') { quote = ch; out += ch; i += 1; continue; }
+    if (rawLine.slice(i, i + 3) === '"""') {
+      state.triple = '"""';
+      out += '"""';
+      i += 3;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') { state.quote = ch; out += ch; i += 1; continue; }
     if (ch === '/' && rawLine[i + 1] === '/') break;
     if (ch === '/' && rawLine[i + 1] === '*') { state.inBlock = true; i += 2; continue; }
     out += ch;
@@ -444,7 +453,7 @@ function stripCLikeComments(rawLine, state) {
 
 /**
  * Strip Python `#` comments outside string literals and skip triple-quoted
- * string bodies (docstrings must not contribute import edges) (SEC-01/SC-01).
+ * string bodies (docstrings must not contribute import edges).
  */
 function stripPyComments(rawLine, state) {
   let out = '';
@@ -478,19 +487,152 @@ function stripPyComments(rawLine, state) {
   return out;
 }
 
+/**
+ * Prepare Python comment-stripped logical lines: a parenthesized
+ * `from ..infra import (\n db,\n)` statement is joined into one line so its
+ * imported names are parsed (walkthrough TC-02).
+ */
+function preparePyLines(text) {
+  const out = [];
+  let buf = null;
+  let depth = 0;
+  const state = { triple: null };
+  for (const raw of text.split(/\r?\n/)) {
+    const line = stripPyComments(raw, state);
+    if (buf !== null) {
+      buf += ' ' + line;
+      for (let k = 0; k < line.length; k += 1) {
+        if (line[k] === '(') depth += 1;
+        else if (line[k] === ')') depth -= 1;
+      }
+      if (depth <= 0) { out.push(buf); buf = null; }
+      continue;
+    }
+    if (/^\s*from\s+\S+\s+import\b/.test(line)) {
+      let d = 0;
+      for (let k = 0; k < line.length; k += 1) {
+        if (line[k] === '(') d += 1;
+        else if (line[k] === ')') d -= 1;
+      }
+      if (d > 0) { buf = line; depth = d; continue; }
+    }
+    out.push(line);
+  }
+  if (buf !== null) out.push(buf);
+  return out;
+}
+
+/**
+ * Extract JS/TS module specifiers from a comment-stripped line. Strings are
+ * tokenized and skipped, so import-shaped text inside a string literal is not
+ * treated as an edge (walkthrough TC-01).
+ */
+function extractJsSpecs(line) {
+  const specs = [];
+  const n = line.length;
+  let i = 0;
+  const isId = (c) => /[A-Za-z0-9_$]/.test(c);
+  const readString = (start) => {
+    const q = line[start];
+    let j = start + 1;
+    let val = '';
+    while (j < n) {
+      const c = line[j];
+      if (c === '\\') { val += line[j + 1] || ''; j += 2; continue; }
+      if (c === q) return { value: val, end: j + 1 };
+      val += c;
+      j += 1;
+    }
+    return { value: val, end: n };
+  };
+  while (i < n) {
+    const c = line[i];
+    if (c === '"' || c === "'" || c === '`') { i = readString(i).end; continue; }
+    if (isId(c) && (i === 0 || !isId(line[i - 1]))) {
+      let j = i;
+      while (j < n && isId(line[j])) j += 1;
+      const word = line.slice(i, j);
+      if (word === 'require' || word === 'import') {
+        let k = j;
+        while (k < n && /\s/.test(line[k])) k += 1;
+        if (word === 'require') {
+          if (line[k] === '(') {
+            k += 1;
+            while (k < n && /\s/.test(line[k])) k += 1;
+            if (line[k] === '"' || line[k] === "'" || line[k] === '`') {
+              const s = readString(k);
+              specs.push(s.value);
+              i = s.end;
+              continue;
+            }
+          }
+        } else {
+          if (line[k] === '"' || line[k] === "'" || line[k] === '`') {
+            const s = readString(k);
+            specs.push(s.value);
+            i = s.end;
+            continue;
+          }
+          if (line[k] === '(') {
+            let k2 = k + 1;
+            while (k2 < n && /\s/.test(line[k2])) k2 += 1;
+            if (line[k2] === '"' || line[k2] === "'" || line[k2] === '`') {
+              const s = readString(k2);
+              specs.push(s.value);
+              i = s.end;
+              continue;
+            }
+          }
+          // import ... from 'spec'
+          let p = k;
+          let found = false;
+          while (p < n) {
+            const cc = line[p];
+            if (cc === '"' || cc === "'" || cc === '`') { p = readString(p).end; continue; }
+            if (cc === ';') break;
+            if (isId(cc) && (p === 0 || !isId(line[p - 1]))) {
+              let e = p;
+              while (e < n && isId(line[e])) e += 1;
+              const w = line.slice(p, e);
+              if (w === 'from') {
+                let q = e;
+                while (q < n && /\s/.test(line[q])) q += 1;
+                if (line[q] === '"' || line[q] === "'" || line[q] === '`') {
+                  const s = readString(q);
+                  specs.push(s.value);
+                  i = s.end;
+                  found = true;
+                  break;
+                }
+              }
+              p = e;
+              continue;
+            }
+            p += 1;
+          }
+          if (found) continue;
+        }
+      }
+      i = j;
+      continue;
+    }
+    i += 1;
+  }
+  return specs;
+}
+
 function scanFile(file, text, rows, index) {
   const src = layerOf(file, rows, index.files);
   if (!src) return [];
   const findings = [];
   const ext = path.extname(file).slice(1).toLowerCase();
-  const lines = text.split(/\r?\n/);
-  const commentState = ext === 'py' ? { triple: null } : { inBlock: false };
+  const pyMode = ext === 'py';
+  const lines = pyMode ? preparePyLines(text) : text.split(/\r?\n/);
+  const commentState = pyMode ? null : { inBlock: false, quote: null, triple: null };
   for (const rawLine of lines) {
     // Language-aware comment stripping: Python only has # (plus docstrings);
-    // JS/TS/Java use // and /* */ (walkthrough SEC-01/SC-01, TC-03).
-    const line = ext === 'py'
-      ? stripPyComments(rawLine, commentState)
-      : stripCLikeComments(rawLine, commentState);
+    // JS/TS/Java use // and /* */ with state persisting across lines.
+    const line = pyMode ? rawLine : stripCLikeComments(rawLine, commentState);
     if (!line.trim()) continue;
     let m;
     if (ext === 'py') {
@@ -552,12 +694,11 @@ function scanFile(file, text, rows, index) {
         continue;
       }
     }
-    // static from-imports, side-effect imports (`import "./x"`), dynamic
-    // imports (`import("./x")`) and CommonJS require() (walkthrough SEC-2).
+    // static from-imports, side-effect imports, dynamic imports and require().
+    // extractJsSpecs tokenizes strings, so import-shaped text inside a string is
+    // not an edge (walkthrough TC-01).
     if (!['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts'].includes(ext)) continue;
-    const re = /(?:from\s+["']([^"']+)["'])|(?:import\s+["']([^"']+)["'])|(?:import\s*\(\s*["']([^"']+)["']\s*\))|(?:require\(\s*["']([^"']+)["']\s*\))/g;
-    while ((m = re.exec(line)) !== null) {
-      const spec = m[1] || m[2] || m[3] || m[4];
+    for (const spec of extractJsSpecs(line)) {
       const tgt = resolveSpec(file, spec);
       if (!tgt) continue;
       const dst = layerOf(tgt, rows, index.files);

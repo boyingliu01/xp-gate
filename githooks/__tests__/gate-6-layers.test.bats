@@ -119,6 +119,34 @@ seed_clean_tree() {
   [[ "$output" == *"src/infrastructure/db/Db.java"* ]]
 }
 
+@test "import-like text inside a JS string is not reported as a violation" {
+  write_config
+  seed_clean_tree
+  printf "export const s = 'from \"../infrastructure/db\"';\n" > src/domain/strings.ts
+  run node "$GATE"
+  [ "$status" -eq 0 ]
+}
+
+@test "a parenthesized multi-line Python import is classified" {
+  write_config
+  seed_clean_tree
+  printf 'def db():\n    pass\n' > src/infrastructure/db.py
+  printf 'from ..infrastructure import (\n    db,\n)\n' > src/domain/service.py
+  run node "$GATE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"src/infrastructure/db.py"* ]]
+}
+
+@test "a multi-line template literal containing /* does not hide a later import" {
+  write_config
+  seed_clean_tree
+  printf 'const t = `line1\n/* still string\n`;\nimport { x } from "../infrastructure/db";\nexport const y = x;\n' \
+    > src/domain/t.ts
+  run node "$GATE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"src/infrastructure/db"* ]]
+}
+
 @test "the violation is named, not just counted -- a count alone is unactionable" {
   write_config
   seed_clean_tree
