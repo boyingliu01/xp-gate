@@ -1,0 +1,371 @@
+'use strict';
+
+/**
+ * Gate 6 layer-boundary checker — JS port of the deleted githooks/gate-6-layers.sh
+ * (S6: the shell twin was removed in favour of the TS/scenario path).
+ *
+ * Reads the project layer config (architecture.yaml by default, with the
+ * historical YAML dialect: singular/plural pattern keys, flow and block lists,
+ * map and sequence forms), walks the source tree (git ls-files when in a repo,
+ * recursive readdir otherwise, honouring .gitignore via git), resolves relative
+ * imports and reports cross-layer edges.
+ *
+ * Verdict contract (exit codes, unchanged):
+ *   0 PASS, 1 FAIL (new violations), 2 BLOCK (config unusable), 3 WARN
+ *   (no config / only baselined violations / vacuous config).
+ *
+ * Env knobs (unchanged):
+ *   XP_GATE_LAYER_CONFIG    default architecture.yaml
+ *   XP_GATE_LAYER_BASELINE  default .layer-baseline.json
+ *   XP_GATE_LAYER_SCAN_ROOT default .
+ */
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+const CONFIG = process.env.XP_GATE_LAYER_CONFIG || 'architecture.yaml';
+const BASELINE = process.env.XP_GATE_LAYER_BASELINE || '.layer-baseline.json';
+const SCAN_ROOT = process.env.XP_GATE_LAYER_SCAN_ROOT || '.';
+
+const SOURCE_EXTS = ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'java', 'py', 'go', 'cs', 'kt', 'kts', 'rb', 'php', 'scala'];
+const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'coverage', '.stryker-tmp', 'build', 'target', 'vendor']);
+
+function say(text) {
+  process.stdout.write(`     ${text}\n`);
+}
+
+function verdict(code, text, reason) {
+  if (text) say(text);
+  if (reason) say(`       reason: ${reason}`);
+  process.exit(code);
+}
+
+function parseConfig(file) {
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    return [];
+  }
+  return parseLayers(text);
+}
+
+function cleanList(v) {
+  v = String(v || '').trim().replace(/#.*$/, '').trim();
+  v = v.replace(/^\[/, '').replace(/\]$/, '');
+  const out = [];
+  for (const raw of v.split(',')) {
+    const item = raw.trim().replace(/^["']|["']$/g, '');
+    if (item) out.push(item);
+  }
+  return out;
+}
+
+/**
+ * Parse the `layers:` block from a YAML-ish layer config into rows of
+ * { name, pattern, allowed: string[], forbidden: string[] }.
+ */
+function parseLayers(text) {
+  const lines = text.split(/\r?\n/);
+  const rows = [];
+  let inLayers = false;
+  let layerIndent = -1;
+  let current = null;
+  let listKey = null;
+  const flush = () => {
+    if (!current || !current.name) { current = null; return; }
+    rows.push({ name: current.name, patterns: current.patterns.slice(), allowed: current.allowed.slice(), forbidden: current.forbidden.slice() });
+    current = null;
+  };
+  const ensure = () => {
+    if (!current) current = { name: '', patterns: [], allowed: [], forbidden: [] };
+  };
+  for (const rawLine of lines) {
+    if (/^[ \t]*#/.test(rawLine)) continue;
+    if (/^[ \t]*$/.test(rawLine)) continue;
+    const indentMatch = rawLine.match(/^[ \t]*/);
+    const indent = indentMatch ? indentMatch[0].length : 0;
+    const body = rawLine.trim();
+    if (!inLayers) {
+      if (body === 'layers:') inLayers = true;
+      continue;
+    }
+    if (indent === 0) break;
+    if (layerIndent < 0) layerIndent = indent;
+    if (indent === layerIndent && /^[A-Za-z0-9_-]+:[ \t]*$/.test(body)) {
+      flush();
+      current = { name: body.slice(0, body.indexOf(':')), patterns: [], allowed: [], forbidden: [] };
+      listKey = null;
+      continue;
+    }
+    if (indent === layerIndent && body.startsWith('- ')) {
+      if (/^-[ \t]*name:[ \t]*/.test(body)) {
+        flush();
+        let name = body.slice(body.indexOf(':') + 1).trim().replace(/^["']|["']$/g, '');
+        name = name.replace(/[ \t]+#.*$/, '');
+        current = { name, patterns: [], allowed: [], forbidden: [] };
+        listKey = null;
+      }
+      continue;
+    }
+    if (!current || !current.name) continue;
+    if (/^name:/.test(body)) {
+      current.name = body.slice(5).trim().replace(/^["']|["']$/g, '');
+    } else if (/^(patterns?|paths?):/.test(body)) {
+      const rest = body.slice(body.indexOf(':') + 1);
+      const list = cleanList(rest);
+      current.patterns.push(...list);
+      listKey = list.length ? null : 'patterns';
+    } else if (/^(allowedImports|allowed_imports):/.test(body)) {
+      const rest = body.slice(body.indexOf(':') + 1);
+      const list = cleanList(rest);
+      current.allowed.push(...list);
+      listKey = list.length ? null : 'allowed';
+    } else if (/^(forbiddenImports|forbidden_imports):/.test(body)) {
+      const rest = body.slice(body.indexOf(':') + 1);
+      const list = cleanList(rest);
+      current.forbidden.push(...list);
+      listKey = list.length ? null : 'forbidden';
+    } else if (listKey && /^- /.test(body)) {
+      const item = body.slice(2).trim().replace(/^["']|["']$/g, '');
+      if (!item) continue;
+      current[listKey].push(item);
+    } else if (/^[A-Za-z0-9_-]+:/.test(body)) {
+      listKey = null;
+    }
+  }
+  flush();
+  return rows;
+}
+
+function globToRegex(glob) {
+  let s = String(glob).replace(/\./g, '\\.').replace(/\*\*/g, '\u0001').replace(/\*/g, '[^/]*').replace(/\u0001/g, '.*');
+  s = s.replace(/^\//, '');
+  return new RegExp(`^${s}$`);
+}
+
+function layerOf(file, rows) {
+  let best = null;
+  let bestLen = -1;
+  for (const row of rows) {
+    for (const pat of row.patterns) {
+      const re = globToRegex(pat);
+      if (pat.length > bestLen && re.test(file)) {
+        best = row.name;
+        bestLen = pat.length;
+      }
+    }
+  }
+  if (best !== null) return best;
+  // #862: a FILE-level pattern keeps its extension while the resolved import
+  // target has it stripped (./router -> src/router); try the target WITH each
+  // extension the scanner knows.
+  if (/[.](ts|tsx|js|jsx|mjs|cjs)$/.test(file)) return null;
+  for (const ext of ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs']) {
+    let found = null;
+    let foundLen = -1;
+    for (const row of rows) {
+      for (const pat of row.patterns) {
+        const re = globToRegex(pat);
+        if (pat.length > foundLen && re.test(`${file}.${ext}`)) {
+          found = row.name;
+          foundLen = pat.length;
+        }
+      }
+    }
+    if (found !== null) return found;
+  }
+  return null;
+}
+
+function collectFiles() {
+  const root = path.resolve(SCAN_ROOT);
+  try {
+    const out = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '--',
+      ...SOURCE_EXTS.map((e) => `*.${e}`)], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    return out.split('\n').filter(Boolean).filter((f) => !f.startsWith('.layer-fixture')).map((f) => f.replace(/\\/g, '/'));
+  } catch {
+    const out = [];
+    const walk = (dir, rel) => {
+      let entries;
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      for (const ent of entries) {
+        const r = rel ? `${rel}/${ent.name}` : ent.name;
+        if (ent.isDirectory()) {
+          if (SKIP_DIRS.has(ent.name) || ent.name.startsWith('.layer-fixture')) continue;
+          walk(path.join(dir, ent.name), r);
+        } else if (SOURCE_EXTS.includes(path.extname(ent.name).slice(1).toLowerCase())) {
+          out.push(r);
+        }
+      }
+    };
+    walk(root, '');
+    return out;
+  }
+}
+
+function resolveSpec(fromFile, spec) {
+  spec = spec.replace(/\.(ts|tsx|js|jsx|mjs|cjs)$/, '');
+  if (!/^\.\.?\//.test(spec)) return '';
+  const dirs = fromFile.split('/').slice(0, -1);
+  let trail = spec;
+  const rest = [];
+  while (trail.startsWith('./') || trail.startsWith('../')) {
+    if (trail.startsWith('./')) { trail = trail.slice(2); continue; }
+    trail = trail.slice(3);
+    if (dirs.length === 0) return '';
+    dirs.pop();
+  }
+  rest.push(trail);
+  return [...dirs, ...rest].filter(Boolean).join('/');
+}
+
+function parseImports(line) {
+  const specs = [];
+  let rest = line;
+  const re = /import\s+(?:static\s+)?[A-Za-z_][A-Za-z0-9_.]*\s*;|import\s+[A-Za-z_][A-Za-z0-9_.]*(?:,?\s+[A-Za-z_][A-Za-z0-9_.]*)*\s*$|from\s+[A-Za-z_][A-Za-z0-9_.]*\s+import|from\s+"[^"]+"|from\s+'[^']+'|require\(\s*"[^"]+"\s*\)|require\(\s*'[^']+'\s*\)/g;
+  let m;
+  while ((m = re.exec(rest)) !== null) {
+    specs.push({ kind: 'import', spec: m[0] });
+    void rest;
+  }
+  return specs;
+}
+
+function buildIndex(files) {
+  const java = new Map();
+  const py = new Map();
+  for (const f of files) {
+    if (f.endsWith('.java')) {
+      const stem = f.slice(0, -5);
+      const rel = stem.includes('/java/') ? stem.slice(stem.indexOf('/java/') + 6) : stem;
+      java.set(rel.split('/').join('.'), f);
+      java.set(stem.split('/').join('.').replace(/^\./, ''), f);
+    } else if (f.endsWith('.py')) {
+      const stem = f.slice(0, -3);
+      const key = stem.replace(/\/__init__$/, '').split('/').join('.');
+      py.set(key, f);
+      py.set(stem, f);
+      if (stem.startsWith('src/')) py.set(stem.slice(4), f);
+    }
+  }
+  return { java, py };
+}
+
+function scanFile(file, text, rows, index) {
+  const src = layerOf(file, rows);
+  if (!src) return [];
+  const findings = [];
+  const lines = text.split(/\r?\n/);
+  for (const line of lines) {
+    if (/^[ \t]*(\/\/|#|\*|\/\*)/.test(line)) continue;
+    // Python / Java imports first; TS/JS both handled by the same specifier loop.
+    let m;
+    const pyImport = /^[ \t]*import\s+([A-Za-z_][A-Za-z0-9_.]*)/.exec(line);
+    const pyFrom = /^[ \t]*from\s+([A-Za-z_][A-Za-z0-9_.]*)\s+import\b/.exec(line);
+    if (pyImport && index.py.has(pyImport[1])) {
+      const tgt = index.py.get(pyImport[1]);
+      const dst = layerOf(tgt, rows);
+      if (dst && dst !== src) {
+        const row = rows.find((r) => r.name === src);
+        const forb = row.forbidden.includes(dst) || row.forbidden.includes(tgt);
+        if (forb) findings.push([file, src, dst, tgt, 'forbidden']);
+        else if (!row.allowed.includes(dst) && !row.allowed.some((a) => globToRegex(a).test(tgt))) findings.push([file, src, dst, tgt]);
+      }
+      continue;
+    }
+    if (pyFrom && index.py.has(pyFrom[1])) {
+      const tgt = index.py.get(pyFrom[1]);
+      const dst = layerOf(tgt, rows);
+      if (dst && dst !== src) {
+        const row = rows.find((r) => r.name === src);
+        const forb = row.forbidden.includes(dst) || row.forbidden.includes(tgt);
+        if (forb) findings.push([file, src, dst, tgt, 'forbidden']);
+        else if (!row.allowed.includes(dst) && !row.allowed.some((a) => globToRegex(a).test(tgt))) findings.push([file, src, dst, tgt]);
+      }
+      continue;
+    }
+    const javaImport = /^[ \t]*import\s+(?:static\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*;/.exec(line);
+    if (javaImport) {
+      let probe = javaImport[1];
+      while (!index.java.has(probe) && probe.includes('.')) probe = probe.slice(0, probe.lastIndexOf('.'));
+      const tgt = index.java.get(probe);
+      if (tgt) {
+        const dst = layerOf(tgt, rows);
+        if (dst && dst !== src) {
+          const row = rows.find((r) => r.name === src);
+          const forb = row.forbidden.includes(dst) || row.forbidden.includes(tgt);
+          if (forb) findings.push([file, src, dst, tgt, 'forbidden']);
+          else if (!row.allowed.includes(dst) && !row.allowed.some((a) => globToRegex(a).test(tgt))) findings.push([file, src, dst, tgt]);
+        }
+      }
+      continue;
+    }
+    const re = /(?:from\s+["']([^"']+)["'])|(?:require\(\s*["']([^"']+)["']\s*\))/g;
+    while ((m = re.exec(line)) !== null) {
+      const spec = m[1] || m[2];
+      const tgt = resolveSpec(file, spec);
+      if (!tgt) continue;
+      const dst = layerOf(tgt, rows);
+      if (!dst || dst === src) continue;
+      const row = rows.find((r) => r.name === src);
+      const forb = row.forbidden.includes(dst) || row.forbidden.includes(tgt);
+      if (forb) findings.push([file, src, dst, tgt, 'forbidden']);
+      else if (!row.allowed.includes(dst) && !row.allowed.some((a) => globToRegex(a).test(tgt))) findings.push([file, src, dst, tgt]);
+    }
+  }
+  return findings;
+}
+
+function loadBaseline() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
+    return new Set((parsed.accepted || []).map((e) => (typeof e === 'string' ? e : [e.file, e.from, e.to, e.imports].join('\t'))));
+  } catch {
+    return null;
+  }
+}
+
+if (!fs.existsSync(CONFIG)) {
+  verdict(3, `⚠️  No layer config (${CONFIG}) — layer boundaries NOT checked.`, 'no_layer_config');
+}
+const rows = parseConfig(CONFIG);
+if (!rows.length) verdict(2, `❌ BLOCKED - ${CONFIG} exists but declares no usable layers.`, 'layer_config_unparsable');
+const layerCount = rows.length;
+const files = collectFiles();
+if (!files.length) verdict(3, `⚠️  No source files under ${SCAN_ROOT} — layer boundaries NOT checked.`, 'no_source_files');
+const index = buildIndex(files);
+let seen = 0;
+let classified = 0;
+const findings = [];
+for (const f of files) {
+  let text;
+  try { text = fs.readFileSync(path.join(SCAN_ROOT, f), 'utf8'); } catch { continue; }
+  seen += 1;
+  if (layerOf(f, rows)) classified += 1;
+  findings.push(...scanFile(f, text, rows, index));
+}
+if (findings.length === 0) {
+  if (classified === 0) {
+    verdict(3, `⚠️  0 of ${seen} scanned file(s) match any of the ${layerCount} declared layer(s) — nothing was actually checked.`, 'layer_config_matches_no_files');
+  }
+  verdict(0, `✅ Layer boundaries verified (${layerCount} layers, ${classified} file(s) classified, 0 violations).`, 'layers_checked');
+}
+const total = findings.length;
+let newFindings = findings;
+const known = fs.existsSync(BASELINE) ? loadBaseline() : null;
+if (fs.existsSync(BASELINE) && !known) verdict(2, `❌ BLOCKED - ${BASELINE} exists but cannot be parsed (fail-closed).`, 'layer_baseline_unreadable');
+if (known) newFindings = findings.filter((f) => !known.has([f[0], f[1], f[2], f[3]].join('\t')));
+if (newFindings.length === 0) verdict(3, `⚠️  ${total} layer violation(s), all in baseline — no new violations.`, 'layers_checked_baselined');
+const forbiddenSeen = newFindings.filter((f) => f[4] === 'forbidden').length;
+say(`❌ BLOCKED - ${newFindings.length} new layer violation(s) (of ${total} total):`);
+for (const f of newFindings.slice(0, 10)) {
+  const suffix = f[4] === 'forbidden' ? '  (forbiddenImports)' : '';
+  say(`   - ${f[0]}  [${f[1]} -> ${f[2]}]  imports ${f[3]}${suffix}`);
+}
+if (newFindings.length > 10) say(`   ... and ${newFindings.length - 10} more`);
+if (forbiddenSeen > 0) say('   Some edges are listed in a layer\'s forbiddenImports, an explicit denial.');
+say('   A layer may import only what its allowedImports lists.');
+say(`   To accept an existing violation, record it in ${BASELINE}.`);
+verdict(1, '', forbiddenSeen > 0 ? 'layer_violation_forbidden_import' : 'layer_violation_unlisted_import');

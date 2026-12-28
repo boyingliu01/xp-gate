@@ -19,7 +19,7 @@ const { execFileSync, spawnSync } = require('node:child_process');
 const { runGate } = require('../gate-runner.js');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
-const CHECKER = path.join(REPO_ROOT, 'githooks', 'gate-6-layers.sh');
+const CHECKER = path.join(REPO_ROOT, 'src', 'npm-package', 'lib', 'gate-6-layers.js');
 
 function writeFixture(dir) {
   fs.writeFileSync(path.join(dir, 'architecture.yaml'), [
@@ -58,7 +58,7 @@ describe('REQ-GATE6-SCENARIO-LAYER scenario gate 6 enforces layer boundaries', (
     try {
       execFileSync('git', ['init', '-q'], { cwd: dir });
       writeFixture(dir);
-      const r = spawnSync('bash', [CHECKER], { cwd: dir, encoding: 'utf8' });
+      const r = spawnSync(process.execPath, [CHECKER], { cwd: dir, encoding: 'utf8' });
       expect(r.status).toBe(1);
       expect(`${r.stdout}${r.stderr}`).toContain('layer_violation_forbidden_import');
     } finally {

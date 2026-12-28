@@ -16,7 +16,7 @@
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  GATE="$REPO_ROOT/githooks/gate-6-layers.sh"
+  GATE="$REPO_ROOT/src/npm-package/lib/gate-6-layers.js"
   FIXTURE="$(mktemp -d)"
 }
 
@@ -51,7 +51,7 @@ YAML
 @test "AC-943-01: a forbidden Java cross-layer import is reported" {
   make_project 'import com.acme.rules.WhaleRules;'
 
-  run bash -c "cd '$FIXTURE' && bash '$GATE'"
+  run bash -c "cd '$FIXTURE' && node '$GATE'"
   [[ "$output" == *"sql -> rules"* ]]
 }
 
@@ -59,7 +59,7 @@ YAML
   # The fix must not turn every Java import into a violation.
   make_project 'import com.acme.api.Api;'
 
-  run bash -c "cd '$FIXTURE' && bash '$GATE'"
+  run bash -c "cd '$FIXTURE' && node '$GATE'"
   [[ "$output" == *"0 violations"* ]]
 }
 
@@ -68,13 +68,13 @@ YAML
   # report every standard-library import as a violation.
   make_project 'import java.util.List;'
 
-  run bash -c "cd '$FIXTURE' && bash '$GATE'"
+  run bash -c "cd '$FIXTURE' && node '$GATE'"
   [[ "$output" == *"0 violations"* ]]
 }
 
 @test "AC-943-04: the scanner understands the `import static` form too" {
   make_project 'import static com.acme.rules.WhaleRules.helper;'
 
-  run bash -c "cd '$FIXTURE' && bash '$GATE'"
+  run bash -c "cd '$FIXTURE' && node '$GATE'"
   [[ "$output" == *"sql -> rules"* ]]
 }

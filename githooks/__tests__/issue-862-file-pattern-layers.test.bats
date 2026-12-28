@@ -31,7 +31,7 @@
 
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  CHECKER="$REPO/githooks/gate-6-layers.sh"
+  CHECKER="$REPO/src/npm-package/lib/gate-6-layers.js"
   WORK="$BATS_TEST_TMPDIR/repo"
   mkdir -p "$WORK/src"
   cd "$WORK" || return 1
@@ -51,7 +51,7 @@ teardown() {
 run_checker() {
   run env XP_GATE_LAYER_CONFIG=architecture.yaml \
       XP_GATE_LAYER_BASELINE="$BATS_TEST_TMPDIR/.lb.json" \
-      bash "$CHECKER"
+      node "$CHECKER"
 }
 
 @test "AC-862-01: an import across a file-level boundary is a violation" {

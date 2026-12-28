@@ -19,7 +19,7 @@
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  GATE="$REPO_ROOT/githooks/gate-6-layers.sh"
+  GATE="$REPO_ROOT/src/npm-package/lib/gate-6-layers.js"
   WORK="$(mktemp -d)"
   cd "$WORK"
   # No git init: the gate takes the find() fallback for bare directories, which
@@ -60,7 +60,7 @@ seed_clean_tree() {
 @test "clean tree passes with exit 0" {
   write_config
   seed_clean_tree
-  run bash "$GATE"
+  run node "$GATE"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Layer boundaries verified"* ]]
 }
@@ -71,7 +71,7 @@ seed_clean_tree() {
   # The textbook violation ARCH-001 describes: domain must not reach outward.
   printf 'import { x } from "../infrastructure/db";\nexport const y = x;\n' \
     > src/domain/violation.ts
-  run bash "$GATE"
+  run node "$GATE"
   [ "$status" -eq 1 ]
   [[ "$output" == *"src/domain/violation.ts"* ]]
   [[ "$output" == *"domain -> infrastructure"* ]]
@@ -82,13 +82,13 @@ seed_clean_tree() {
   seed_clean_tree
   printf 'import { x } from "../infrastructure/db";\nexport const y = x;\n' \
     > src/domain/violation.ts
-  run bash "$GATE"
+  run node "$GATE"
   [[ "$output" == *"imports src/infrastructure/db"* ]]
 }
 
 @test "no layer config yields exit 3 and says so, never a silent pass" {
   seed_clean_tree
-  run bash "$GATE"
+  run node "$GATE"
   [ "$status" -eq 3 ]
   [[ "$output" == *"NOT checked"* ]]
   [[ "$output" == *"no_layer_config"* ]]
@@ -97,7 +97,7 @@ seed_clean_tree() {
 @test "a config with no usable layers is BLOCKED (exit 2), not silently passed" {
   printf 'version: 1\n' > "$XP_GATE_LAYER_CONFIG"
   seed_clean_tree
-  run bash "$GATE"
+  run node "$GATE"
   [ "$status" -eq 2 ]
   [[ "$output" == *"layer_config_unparsable"* ]]
 }
@@ -110,7 +110,7 @@ seed_clean_tree() {
   cat > "$XP_GATE_LAYER_BASELINE" <<'JSON'
 {"accepted": ["src/domain/violation.ts\tdomain\tinfrastructure\tsrc/infrastructure/db"]}
 JSON
-  run bash "$GATE"
+  run node "$GATE"
   [ "$status" -eq 3 ]
   [[ "$output" == *"baseline"* ]]
 }
@@ -125,7 +125,7 @@ JSON
 JSON
   printf 'import { x } from "../infrastructure/db";\nexport const b = x;\n' \
     > src/domain/fresh.ts
-  run bash "$GATE"
+  run node "$GATE"
   [ "$status" -eq 1 ]
   [[ "$output" == *"src/domain/fresh.ts"* ]]
   [[ "$output" != *"src/domain/known.ts"* ]]
@@ -150,7 +150,7 @@ YAML
   printf 'export const s = 1;\n' > src/shared/s.ts
   printf 'import { d } from "../domain/d";\nimport { s } from "../shared/s";\nexport const a = d + s;\n' \
     > src/application/a.ts
-  run bash "$GATE"
+  run node "$GATE"
   [ "$status" -eq 0 ]
 }
 
@@ -168,7 +168,7 @@ YAML
   mkdir -p src/domain src/application
   printf 'export const d = 1;\n' > src/domain/d.ts
   printf 'import { d } from "../domain/d";\nexport const a = d;\n' > src/application/a.ts
-  run bash "$GATE"
+  run node "$GATE"
   [ "$status" -eq 0 ]
 }
 
@@ -193,7 +193,7 @@ YAML
   printf 'export const d = 1;\n' > src/domain/d.ts
   printf 'import { d } from "../../domain/d";\nexport const x = d;\n' \
     > src/infrastructure/db/x.ts
-  run bash "$GATE"
+  run node "$GATE"
   [ "$status" -eq 0 ]
 }
 
@@ -203,7 +203,7 @@ YAML
   mkdir -p scripts
   printf 'import { Entity } from "../src/domain/entity";\nexport const s = Entity;\n' \
     > scripts/tool.ts
-  run bash "$GATE"
+  run node "$GATE"
   [ "$status" -eq 0 ]
 }
 
@@ -212,7 +212,7 @@ YAML
   seed_clean_tree
   printf '// import { x } from "../infrastructure/db";\nexport const y = 1;\n' \
     > src/domain/commented.ts
-  run bash "$GATE"
+  run node "$GATE"
   [ "$status" -eq 0 ]
 }
 
@@ -228,7 +228,7 @@ YAML
   git add -A
   printf 'import { x } from "../infrastructure/db";\nexport const y = x;\n' \
     > src/domain/untracked.ts
-  run bash "$GATE"
+  run node "$GATE"
   [ "$status" -eq 1 ]
   [[ "$output" == *"src/domain/untracked.ts"* ]]
 }
@@ -243,7 +243,7 @@ YAML
   git add -A
   mkdir -p dist
   printf 'import { x } from "../infrastructure/db";\n' > dist/bundle.ts
-  run bash "$GATE"
+  run node "$GATE"
   [ "$status" -eq 0 ]
 }
 
@@ -270,7 +270,7 @@ layers:
 YAML
   mkdir -p src/somewhere
   printf 'export const x = 1;\n' > src/somewhere/thing.ts
-  run bash "$GATE"
+  run node "$GATE"
   [ "$status" -eq 3 ]
   [[ "$output" == *"nothing was actually checked"* ]]
   [[ "$output" == *"layer_config_matches_no_files"* ]]
@@ -282,7 +282,7 @@ YAML
   # is a real pass and must stay exit 0.
   write_config
   seed_clean_tree
-  run bash "$GATE"
+  run node "$GATE"
   [ "$status" -eq 0 ]
   [[ "$output" == *"file(s) classified"* ]]
 }
@@ -307,7 +307,7 @@ YAML
   printf 'export const v = 1;\n' > src/domain/a.ts
   printf 'export const s = 1;\n' > src/shared/b.ts
   printf 'import { v } from "../domain/a";\nexport const i = v;\n' > src/infrastructure/c.ts
-  run bash "$GATE"
+  run node "$GATE"
   [ "$status" -eq 0 ]
   # 3 files across 2 layers, all classified -- not the zero-classified warn.
   [[ "$output" == *"3 file(s) classified"* ]]
@@ -327,7 +327,7 @@ YAML
   mkdir -p src/domain src/infrastructure
   printf 'import { i } from "../infrastructure/c";\nexport const d = i;\n' > src/domain/a.ts
   printf 'export const i = 1;\n' > src/infrastructure/c.ts
-  run bash "$GATE"
+  run node "$GATE"
   [ "$status" -eq 1 ]
   [[ "$output" == *"domain -> infrastructure"* ]]
 }
@@ -366,7 +366,7 @@ YAML
   mkdir -p src/domain src/application
   printf 'export const d = 1;\n' > src/domain/d.ts
   printf 'import { d } from "../domain/d";\nexport const a = d;\n' > src/application/a.ts
-  run bash "$GATE"
+  run node "$GATE"
   [ "$status" -eq 1 ]
   [[ "$output" == *"application -> domain"* ]]
   [[ "$output" == *"forbidden"* ]]
@@ -389,7 +389,7 @@ YAML
   mkdir -p src/domain src/application
   printf 'export const d = 1;\n' > src/domain/d.ts
   printf 'export const a = 1;\n' > src/application/a.ts
-  run bash "$GATE"
+  run node "$GATE"
   [ "$status" -eq 0 ]
 }
 
@@ -413,7 +413,7 @@ YAML
   printf 'export const i = 1;\n' > src/infrastructure/c.js
   printf 'const { i } = require("../infrastructure/c");\nmodule.exports = { i };\n' \
     > src/domain/a.cjs
-  run bash "$GATE"
+  run node "$GATE"
   [ "$status" -eq 1 ]
   [[ "$output" == *"src/domain/a.cjs"* ]]
   [[ "$output" == *"domain -> infrastructure"* ]]
@@ -426,7 +426,7 @@ YAML
   seed_clean_tree
   printf 'const { Entity } = require("../domain/entity");\nmodule.exports = { Entity };\n' \
     > src/infrastructure/db.js
-  run bash "$GATE"
+  run node "$GATE"
   [ "$status" -eq 0 ]
 }
 
@@ -437,6 +437,6 @@ YAML
   seed_clean_tree
   printf '// const { x } = require("../infrastructure/db");\nexport const y = 1;\n' \
     > src/domain/commented.cjs
-  run bash "$GATE"
+  run node "$GATE"
   [ "$status" -eq 0 ]
 }

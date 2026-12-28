@@ -22,7 +22,7 @@
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  SCRIPT="$REPO_ROOT/githooks/gate-6-layers.sh"
+  SCRIPT="$REPO_ROOT/src/npm-package/lib/gate-6-layers.js"
   WORK="$BATS_TEST_TMPDIR/work"
   mkdir -p "$WORK"
   cd "$WORK" || return 1
@@ -95,7 +95,7 @@ YAML
   # change set contains only the fixture's own files.
   git rm -q --cached -r --ignore-unmatch .xp-gate >/dev/null 2>&1 || true
   rm -rf .xp-gate
-  run env XP_GATE_REPO_ROOT="$WORK" bash "$SCRIPT"
+  run env XP_GATE_REPO_ROOT="$WORK" node "$SCRIPT"
   [ "$status" -eq 0 ]
   # Three .py files exist. Reporting fewer means they were never candidates --
   # which is exactly the defect: 1 of 28 on the repository in the issue.
@@ -108,7 +108,7 @@ YAML
 
 @test "AC-972-02: a cross-layer Python import is reported, not silently allowed" {
   python_project
-  run env XP_GATE_REPO_ROOT="$WORK" bash "$SCRIPT"
+  run env XP_GATE_REPO_ROOT="$WORK" node "$SCRIPT"
   # service/thing.py imports application.app, which the config forbids.
   [[ "$output" == *"service/thing.py"* ]] || {
     echo "the forbidden service -> application import was not reported:"
@@ -137,7 +137,7 @@ YAML
   # change set contains only the fixture's own files.
   git rm -q --cached -r --ignore-unmatch .xp-gate >/dev/null 2>&1 || true
   rm -rf .xp-gate
-  run env XP_GATE_REPO_ROOT="$WORK" bash "$SCRIPT"
+  run env XP_GATE_REPO_ROOT="$WORK" node "$SCRIPT"
   # Both files are in the same declared layer, so there is nothing to violate --
   # but the summary still has to account for every scanned source file.
   [[ "$output" == *"2 file(s) classified"* ]] || {
@@ -167,7 +167,7 @@ YAML
   # change set contains only the fixture's own files.
   git rm -q --cached -r --ignore-unmatch .xp-gate >/dev/null 2>&1 || true
   rm -rf .xp-gate
-  run env XP_GATE_REPO_ROOT="$WORK" bash "$SCRIPT"
+  run env XP_GATE_REPO_ROOT="$WORK" node "$SCRIPT"
   [ "$status" -eq 0 ]
   [[ "$output" == *"layers_checked"* ]]
   [[ "$output" == *"2 file(s) classified"* ]]

@@ -28,7 +28,7 @@
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   export REPO_ROOT
-  CHECKER="$REPO_ROOT/githooks/gate-6-layers.sh"
+  CHECKER="$REPO_ROOT/src/npm-package/lib/gate-6-layers.js"
   WORK="$BATS_TEST_TMPDIR/proj"
   mkdir -p "$WORK/src/shared" "$WORK/src/canary"
   cd "$WORK" || return 1
@@ -45,7 +45,7 @@ _run_with_config() {
   local body="$1"
   mkdir -p "$WORK/.xp-gate"
   printf '%s\n' "$body" > "$WORK/architecture.yaml"
-  ( cd "$WORK" && bash "$CHECKER" >/dev/null 2>&1 ); echo $?
+  ( cd "$WORK" && node "$CHECKER" >/dev/null 2>&1 ); echo $?
 }
 
 @test "AC-811-11: the SEQUENCE form declares layers instead of failing closed" {
