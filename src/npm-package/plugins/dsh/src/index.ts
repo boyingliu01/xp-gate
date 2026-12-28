@@ -27,7 +27,7 @@ import { REVIEW_MODES } from "./delphi-prompts.js"
 import type { ReviewMode } from "./delphi-prompts.js"
 import type { ReviewOutcome } from "./delphi-run.js"
 import { formatOutcome, runReview } from "./delphi-run.js"
-import { repoToolsAvailable } from "./delphi-repo-tools.js"
+import { reviewRepoRoot, reviewSprintTargetNote, reviewToolsNote, reviewVerdictNote } from "./review-repo-root.js"
 import { buildEvidence } from "./evidence.js"
 import { resolveEvidenceDir } from "./evidence-target.js"
 import type { EvidenceFinding } from "./evidence.js"
@@ -259,7 +259,7 @@ async function writeWalkthroughEvidence(
 }
 
 /** Everything a review needs from the tool call, minus the material under review. */
-interface ReviewRequest {
+export interface ReviewRequest {
   readonly addressed: string
   readonly maxRounds: number | undefined
   readonly cwd: string
@@ -273,7 +273,6 @@ interface ReviewRequest {
   /** Seats from the settings page; empty means "read .delphi-config.json". */
   readonly settings: DelphiSettingsLayer | undefined
 }
-
 /**
  * Build the review options from whichever source is configured.
  *
@@ -285,10 +284,11 @@ interface ReviewRequest {
  * Both paths end in the same `validateSeats`, so neither can produce a panel the
  * skill would reject.
  */
-async function reviewOptions(
+export async function reviewOptions(
   request: ReviewRequest,
   resolveApiKey: ApiKeyResolver,
 ): Promise<{ options: DelphiOptions; provider: string; described: string; cfg?: ResolvedDelphiConfig }> {
+  const repoRoot = reviewRepoRoot(request)
   const fromSettings = seatsFromSettings(request.settings)
   if (fromSettings) {
     // The seat list is already validated; only the key still has to be resolved,
@@ -302,7 +302,7 @@ async function reviewOptions(
         thresholdPercent: fromSettings.thresholdPercent,
         maxRounds: request.maxRounds ?? fromSettings.maxRounds,
         mode: request.mode ?? "design",
-        repoRoot: request.cwd,
+        repoRoot,
       },
       provider: "settings",
       described: fromSettings.seats.map((s) => s.model).join(", "),
@@ -325,7 +325,7 @@ async function reviewOptions(
       ...options,
       maxRounds: request.maxRounds ?? cfg.maxRounds,
       mode: request.mode ?? "design",
-      repoRoot: request.cwd,
+      repoRoot,
     },
     provider: cfg.provider,
     described: cfg.seats.map((s) => s.model).join(", "),
@@ -426,12 +426,8 @@ async function runDelphiReview(subject: string, request: ReviewRequest): Promise
       : ""
     const targetDir = evidenceDir === undefined ? cwd : resolve(cwd, evidenceDir)
     const verdictResult = recordSprintVerdict(targetDir, outcome)
-    const verdictNote = verdictResult === "write-failed"
-      ? "\n\nSPRINT VERDICT NOT WRITTEN: consensus was reached but .sprint-state/delphi-reviewed.json could not be written; the sprint guard remains locked. Check permissions and retry."
-      : verdictResult === "revoke-failed"
-        ? "\n\nSPRINT VERDICT NOT INVALIDATED: the prior APPROVED verdict could not be removed or overwritten; the sprint guard is locked fail-closed for this session. Fix .sprint-state permissions and re-run delphi-review."
-        : ""
-    const toolsNote = options.repoRoot && repoToolsAvailable(options.repoRoot) ? "" : "\n\nRepository verification tools were unavailable for this review."
+    const verdictNote = reviewVerdictNote(verdictResult)
+    const toolsNote = reviewToolsNote(options.repoRoot, evidenceDir, cwd) + reviewSprintTargetNote(verdictResult, targetDir, outcome.consensus)
     return `${formatOutcome(outcome)}\n\n${formatPluginFooter(provider, described)}${suffix}${toolsNote}${verdictNote}`
   } catch (e) {
     // Config problems are the common failure; report them as guidance
