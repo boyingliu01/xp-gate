@@ -212,12 +212,14 @@ describe('gate-rules 覆盖率与条件规则 (#652)', () => {
     }
   }
 
-  it('AC-652-02: 无 vitest 与 Gate 5 文件时不声明 coverage / gate5 / mirror 规则', () => {
+  it('AC-652-02: 无声明阈值时 coverage.floor 退回 hook 的 80 默认值，不声明未安装的 gate5 / mirror 规则', () => {
     const { collectGateRules, renderGateRulesCard } = require('../gate-rules');
     withTempRepo({ '.principlesrc': '{"rules":{"clean-code":{"long-function":{"enabled":true,"threshold":50,"severity":"error"}}}}' }, (dir) => {
       const rules = collectGateRules({ cwd: dir });
       const ids = rules.map((r) => r.id);
-      expect(ids).not.toContain('coverage.floor');
+      const floor = rules.find((r) => r.id === 'coverage.floor');
+      expect(floor.threshold).toBe(80);
+      expect(floor.evidence).toContain('default 80');
       expect(ids).not.toContain('coverage.diff-lines');
       expect(ids).not.toContain('gate5.new-ts-test');
       expect(ids).not.toContain('mirror.sync');
@@ -249,7 +251,7 @@ describe('gate-rules 覆盖率与条件规则 (#652)', () => {
       expect(byId['coverage.diff-branches'].threshold).toBe(70);
       expect(byId['coverage.critical-lines'].threshold).toBe(95);
       expect(byId['coverage.critical-branches'].threshold).toBe(90);
-      expect(byId['coverage.floor']).toBeUndefined();
+      expect(byId['coverage.floor'].threshold).toBe(80);
     });
   });
 

@@ -291,9 +291,11 @@ function fileNumber(cwd, rel, re) {
   }
 }
 
-/** Collect .props/.csproj files up to `depth` below cwd (hook's maxdepth 3). */
-function dotnetPropFiles(dir, depth, out) {
-  if (depth < 0) return out;
+/**
+ * Collect .props/.csproj files up to `remaining` directory levels below cwd.
+ * Mirrors `find . -maxdepth 3`: files directly in cwd are depth 1.
+ */
+function dotnetPropFiles(dir, remaining, out) {
   let entries;
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -301,9 +303,11 @@ function dotnetPropFiles(dir, depth, out) {
     return out;
   }
   for (const entry of entries) {
-    if (entry.name === '.git' || entry.name === 'node_modules') continue;
+    if (entry.name === '.git') continue;
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) dotnetPropFiles(full, depth - 1, out);
+    if (entry.isDirectory()) {
+      if (remaining > 1) dotnetPropFiles(full, remaining - 1, out);
+    }
     else if (entry.name.endsWith('.props') || entry.name.endsWith('.csproj')) out.push(full);
   }
   return out;
@@ -314,7 +318,7 @@ function dotnetCoverageFloor(cwd) {
   const rootProps = path.join(cwd, 'Directory.Build.props');
   const fromRoot = fileNumber(cwd, 'Directory.Build.props', re);
   if (fromRoot !== null) return { floor: fromRoot, evidence: 'Directory.Build.props CoverageThreshold' };
-  const files = dotnetPropFiles(cwd, 3, []).filter((f) => f !== rootProps).slice(0, 50);
+  const files = dotnetPropFiles(cwd, 3, []).slice(0, 50).filter((f) => f !== rootProps);
   for (const file of files) {
     let value = null;
     try {
@@ -332,7 +336,8 @@ const VITEST_CONFIG_FILES = ['vitest.config.ts', 'vitest.config.js', 'vitest.con
 /**
  * Mirror the precedence in `_resolve_coverage_threshold` (githooks/pre-commit):
  * pyproject fail_under -> .coveragerc -> vitest thresholds.lines ->
- * Directory.Build.props / *.props / *.csproj. Null when nothing declares one.
+ * Directory.Build.props / *.props / *.csproj, and its 80 default when nothing
+ * declares one.
  */
 function resolveCoverageFloor(cwd) {
   const failUnder = /^[ \t]*fail_under[ \t]*=[ \t]*["']?(\d+)/m;
@@ -350,7 +355,10 @@ function resolveCoverageFloor(cwd) {
       // try the next candidate
     }
   }
-  return dotnetCoverageFloor(cwd);
+  const dotnet = dotnetCoverageFloor(cwd);
+  if (dotnet) return dotnet;
+  // `_resolve_coverage_threshold` falls back to 80 when no config declares one.
+  return { floor: 80, evidence: 'githooks/pre-commit _resolve_coverage_threshold (default 80)' };
 }
 
 const DIFF_COVERAGE_FALLBACKS = {
