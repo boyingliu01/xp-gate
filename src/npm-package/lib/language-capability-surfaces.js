@@ -59,11 +59,17 @@ function inspectGate1(deps, lang, exts, ctx) {
   );
 }
 
-/** Gate 2: duplicate code (TS/JS handler reads the scenario change set itself). */
+/** Gate 2: duplicate code (scenario handler in gate-runner.js). */
 function inspectGate2(deps, lang, exts, ctx) {
-  // The shell gate-2 entry is gone (S6); the scenario path runs the jscpd handler
-  // in gate-runner.js, which scans every changed source file by extension.
-  return deps.row('gate-2', lang, deps.STATE.CHECKED, 'scenario gate-2 handler scans changed source files');
+  // S6: gate 2 has no shell entry. The scenario path runs the jscpd handler in
+  // gate-runner.js over the changed-file set; derive the row from that handler
+  // actually existing rather than asserting coverage for every language (AR-04/F2).
+  const runner = ctx.read('src/npm-package/lib/gate-runner.js');
+  if (runner === null) return deps.row('gate-2', lang, deps.STATE.UNKNOWN, 'src/npm-package/lib/gate-runner.js unreadable');
+  const handlerPresent = /['"]2['"]\s*:\s*\{/.test(runner) && /runJscpd\s*\(/.test(runner);
+  return handlerPresent
+    ? deps.row('gate-2', lang, deps.STATE.CHECKED, 'scenario gate-2 handler runs jscpd over the changed-file set')
+    : deps.row('gate-2', lang, deps.STATE.NOT_IMPLEMENTED, 'no scenario gate-2 handler (runJscpd) in gate-runner.js');
 }
 
 /**
@@ -240,14 +246,15 @@ function inspectGate5(deps, lang, exts, ctx) {
 
 /** Gate 6: architecture detector arm. */
 function inspectGate6(deps, lang, exts, ctx) {
-  // Gate 6 runs on the scenario path via src/npm-package/lib/arch.js: any
-  // language with a TS/JS source file in the change set reaches archlint.
+  // Gate 6 runs on the scenario path via src/npm-package/lib/arch.js. A language
+  // is covered when arch.js's extension map names one of its extensions (or the
+  // language name itself). Derive from that file, not a fabricated gate text (AR-04).
   const arch = ctx.read('src/npm-package/lib/arch.js');
   if (arch === null) return deps.row('gate-6', lang, deps.STATE.UNKNOWN, 'src/npm-package/lib/arch.js unreadable');
-  const extsLine = arch.includes('.ts') ? arch : '';
-  return deps.hasLanguageKey(arch, lang) || wiredInGate(deps, extsLine, exts, ctx, 'ccn')
-    ? deps.row('gate-6', lang, deps.STATE.CHECKED, `gate-6 scenario path (arch.js) handles ${lang}`)
-    : deps.row('gate-6', lang, deps.STATE.NOT_IMPLEMENTED, `no "${lang})" arm: falls to the no-detector branch`);
+  const wired = deps.hasLanguageKey(arch, lang) || exts.some((e) => arch.includes(`'.${e}'`));
+  return wired
+    ? deps.row('gate-6', lang, deps.STATE.CHECKED, `arch.js language map covers ${lang}`)
+    : deps.row('gate-6', lang, deps.STATE.NOT_IMPLEMENTED, `arch.js language map has no ${lang} extension`);
 }
 
 /**

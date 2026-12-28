@@ -28,11 +28,16 @@ const CONFIG = process.env.XP_GATE_LAYER_CONFIG || 'architecture.yaml';
 const BASELINE = process.env.XP_GATE_LAYER_BASELINE || '.layer-baseline.json';
 const SCAN_ROOT = process.env.XP_GATE_LAYER_SCAN_ROOT || '.';
 
-const SOURCE_EXTS = ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'java', 'py', 'go', 'cs', 'kt', 'kts', 'rb', 'php', 'scala'];
+// Only the languages scanFile() actually parses. Advertising an extension the
+// scanner cannot read made those files count as "classified" while no import
+// was ever examined — a false PASS (walkthrough AR-01).
+const SOURCE_EXTS = ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'java', 'py'];
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'coverage', '.stryker-tmp', 'build', 'target', 'vendor']);
 
 function say(text) {
-  process.stdout.write(`     ${text}\n`);
+  // Synchronous fd write: process.stdout.write on a pipe is buffered and can
+  // be truncated when process.exit runs right after (walkthrough F3).
+  fs.writeSync(1, `     ${text}\n`);
 }
 
 function verdict(code, text, reason) {
@@ -91,7 +96,9 @@ function parseLayers(text) {
       if (body === 'layers:') inLayers = true;
       continue;
     }
-    if (indent === 0) break;
+    // A zero-indent sequence item (`- name: X` directly under `layers:`) is
+    // still part of the block; only a zero-indent KEY ends it (AR-05).
+    if (indent === 0 && !/^-([ \t]|$)/.test(body)) break;
     if (layerIndent < 0) layerIndent = indent;
     if (indent === layerIndent && /^[A-Za-z0-9_-]+:[ \t]*$/.test(body)) {
       flush();
@@ -244,10 +251,10 @@ function buildIndex(files) {
       java.set(stem.split('/').join('.').replace(/^\./, ''), f);
     } else if (f.endsWith('.py')) {
       const stem = f.slice(0, -3);
-      const key = stem.replace(/\/__init__$/, '').split('/').join('.');
-      py.set(key, f);
-      py.set(stem, f);
-      if (stem.startsWith('src/')) py.set(stem.slice(4), f);
+      const noInit = stem.replace(/\/__init__$/, '');
+      py.set(noInit.split('/').join('.'), f);
+      py.set(noInit, f);
+      if (noInit.startsWith('src/')) py.set(noInit.slice(4).split('/').join('.'), f);
     }
   }
   return { java, py };
@@ -302,9 +309,11 @@ function scanFile(file, text, rows, index) {
       }
       continue;
     }
-    const re = /(?:from\s+["']([^"']+)["'])|(?:require\(\s*["']([^"']+)["']\s*\))/g;
+    // static from-imports, side-effect imports (`import "./x"`), dynamic
+    // imports (`import("./x")`) and CommonJS require() (walkthrough SEC-2).
+    const re = /(?:from\s+["']([^"']+)["'])|(?:import\s+["']([^"']+)["'])|(?:import\s*\(\s*["']([^"']+)["']\s*\))|(?:require\(\s*["']([^"']+)["']\s*\))/g;
     while ((m = re.exec(line)) !== null) {
-      const spec = m[1] || m[2];
+      const spec = m[1] || m[2] || m[3] || m[4];
       const tgt = resolveSpec(file, spec);
       if (!tgt) continue;
       const dst = layerOf(tgt, rows);

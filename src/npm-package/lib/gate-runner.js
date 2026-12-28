@@ -758,21 +758,23 @@ function findTsGateEntry(gateModule) {
  * @returns {number|null}
  */
 function runLayerChecker(root) {
-  // S6: the layer checker is a JS module (gate-6-layers.js) — the shell
+  // S6: the layer checker is a JS module shipped beside this runner — the shell
   // gate-6-layers.sh was deleted with the other shell twins. It is run in a
   // child process so its env knobs (XP_GATE_LAYER_CONFIG etc.) and exit code
   // mapping are identical to the shell checker's contract.
-  const declared = fs.existsSync(path.join(root, 'architecture.yaml'))
-    || fs.existsSync(path.join(root, '.architecturerc'));
+  //
+  // The checker is trusted toolchain code: never resolve it from the project
+  // being checked (root/githooks/...), or a repo could ship a checker that
+  // overrides the shipped implementation (walkthrough SC-01/SEC-1/AR-02).
+  const layerCfg = process.env.XP_GATE_LAYER_CONFIG || 'architecture.yaml';
+  const declared = fs.existsSync(path.resolve(root, layerCfg));
   if (!declared) return null;
   const checker = firstExisting([
-    path.join(root, 'githooks', 'gate-6-layers.js'),
     path.join(__dirname, 'gate-6-layers.js'),
-    path.join(__dirname, '..', 'gate-6-layers.js'),
     path.resolve(__dirname, '..', '..', '..', 'src', 'npm-package', 'lib', 'gate-6-layers.js'),
   ]);
   if (!checker) {
-    console.error('[gate-6] BLOCK: layer config declared, but gate-6-layers.js was not found in any tier.');
+    console.error('[gate-6] BLOCK: layer config declared, but gate-6-layers.js was not found beside the runner.');
     return 1;
   }
   const r = spawnSync(process.execPath, [checker], { cwd: root, encoding: 'utf8' });
