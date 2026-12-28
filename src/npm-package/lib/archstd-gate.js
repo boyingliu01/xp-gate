@@ -24,10 +24,13 @@ const { spawnSync } = require('child_process');
 function resolveArchstdCli(targetPath) {
   // Only repo-local candidates: a developer-home absolute path would make the
   // shipped gate execute machine-local code (code-walkthrough TC-01/SEC-01).
-  const candidates = [
+  // An explicit ARCHSTD_CLI selects a trusted CLI; the executed path is logged.
+  const candidates = [];
+  if (process.env.ARCHSTD_CLI) candidates.push(process.env.ARCHSTD_CLI);
+  candidates.push(
     path.join(targetPath, 'tool', 'bin', 'archstd-check.js'),
     path.join(path.dirname(targetPath), 'arch-standard', 'tool', 'bin', 'archstd-check.js'),
-  ];
+  );
   for (const c of candidates) {
     if (fs.existsSync(c)) return c;
   }
@@ -60,6 +63,7 @@ function run(targetPath) {
     return 'NOT_RUN';
   }
   const env = process.env;
+  console.log('archstd CLI: ' + cli);
   const result = spawnSync(process.execPath, buildArgs(cli, target, env), {
     encoding: 'utf8',
     timeout: 120000,

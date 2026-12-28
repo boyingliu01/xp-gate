@@ -165,19 +165,17 @@ def install_one(src_parent_fd, src_name, dest_parent_fd, dest_name, overwrite, v
                     os.link('/proc/self/fd/' + str(tmp_fd), dest_name,
                             dst_dir_fd=dest_parent_fd, follow_symlinks=True)
                 except OSError as err:
-                    if err.errno == errno.EEXIST:
-                        again = lstat_rel(dest_parent_fd, dest_name)
-                        assert_dest(again, dest_name)
-                        return False
-                    raise
-                installed = lstat_rel(dest_parent_fd, dest_name)
-                if not same_identity(staged, installed):
-                    # A swapped entry landed on dest_name between link and this
-                    # check: unlink it so attacker content is not left published
-                    # (review TC-02).
-                    remove_swapped(dest_parent_fd, dest_name, installed)
-                    raise AdapterError('installed adapter file identity mismatch: ' + dest_name)
-                return True
+                    if err.errno != errno.EEXIST:
+                        raise
+                    # EEXIST during an explicit overwrite: fall through to the
+                    # publish/rename path below instead of turning --force into
+                    # a no-clobber skip (review TC-01).
+                else:
+                    installed = lstat_rel(dest_parent_fd, dest_name)
+                    if not same_identity(staged, installed):
+                        remove_swapped(dest_parent_fd, dest_name, installed)
+                        raise AdapterError('installed adapter file identity mismatch: ' + dest_name)
+                    return True
             if overwrite:
                 publish_name = '.xp-adapter-pub-' + secrets.token_hex(8)
                 os.link('/proc/self/fd/' + str(tmp_fd), publish_name,
