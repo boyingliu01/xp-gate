@@ -15,7 +15,9 @@
 'use strict';
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const { collectGateRules } = require('../gate-rules');
 
 const REPO = path.join(__dirname, '..', '..', '..', '..');
@@ -25,6 +27,8 @@ describe('BUILD 阶段门禁清单 (#652)', () => {
     const rules = collectGateRules({ cwd: REPO });
     const longFn = rules.find((r) => r.id === 'clean-code.long-function');
     const nesting = rules.find((r) => r.id === 'clean-code.deep-nesting');
+    expect(longFn.severity).toBe('block');
+    expect(nesting.severity).toBe('block');
     expect(longFn).toBeDefined();
     expect(nesting).toBeDefined();
     // The value must come from the config file. Reading .principlesrc here keeps the
@@ -62,7 +66,88 @@ describe('BUILD 阶段门禁清单 (#652)', () => {
     expect(card).toContain('XPG-CCN-010');
     expect(card).toContain('clean-code.long-function');
     expect(card).toContain('出处:');
-    expect(card.length).toBeLessThan(6000);
+    expect(Buffer.byteLength(card, 'utf8')).toBeLessThan(8000);
+    const srp = collectGateRules({ cwd: REPO }).find((r) => r.id === 'solid.srp');
+    expect(srp.threshold).toBe(15);
+  });
+
+  it('AC-652-03: CLI --card 走分发路径，且 --card 与 --json 互斥', () => {
+    const cli = path.join(__dirname, '..', '..', 'bin', 'xp-gate.js');
+    const out = execFileSync(process.execPath, [cli, 'gate-rules', '--card'], { cwd: REPO, encoding: 'utf8' });
+    expect(out).toContain('XPG-CCN-010');
+    expect(out).toContain('xp-gate gate-rules --card');
+    let failed = false;
+    try {
+      execFileSync(process.execPath, [cli, 'gate-rules', '--card', '--json'], { cwd: REPO, stdio: 'pipe' });
+    } catch {
+      failed = true;
+    }
+    expect(failed).toBe(true);
+  });
+});
+
+/**
+ * @test REQ-652 BUILD 阶段的门禁清单必须只声明生效规则，并抵抗配置文本注入
+ * @intent .principlesrc 中 enabled:false 的规则不能出现在清单/卡片；卡片渲染
+ *         必须把规则键单行化，防止换行键名伪造新的约束行。
+ * @covers AC-652-02, AC-652-03
+ */
+describe('gate-rules 生效规则与卡片转义 (#652)', () => {
+  function withTemp(files, fn) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-rules-'));
+    try {
+      for (const [rel, content] of Object.entries(files)) {
+        const target = path.join(dir, rel);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, content, 'utf8');
+      }
+      return fn(dir);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it('AC-652-02: enabled:false 的规则不出现在清单与卡片', () => {
+    const { collectGateRules, renderGateRulesCard } = require('../gate-rules');
+    const cfg = JSON.stringify({
+      rules: {
+        'clean-code': {
+          'long-function': { enabled: false, threshold: 50, severity: 'error' },
+          'deep-nesting': { enabled: true, threshold: 4, severity: 'error' },
+        },
+      },
+    });
+    withTemp({ '.principlesrc': cfg }, (dir) => {
+      const ids = collectGateRules({ cwd: dir }).map((r) => r.id);
+      expect(ids).not.toContain('clean-code.long-function');
+      expect(ids).toContain('clean-code.deep-nesting');
+      expect(renderGateRulesCard(collectGateRules({ cwd: dir }))).not.toContain('clean-code.long-function');
+    });
+  });
+
+  it('AC-652-02: 无 .principlesrc 时 long-function 兜底为 warn（与 principles 默认一致）', () => {
+    const { collectGateRules } = require('../gate-rules');
+    withTemp({ 'README.md': '# temp' }, (dir) => {
+      const rules = collectGateRules({ cwd: dir });
+      const fn = rules.find((r) => r.id === 'clean-code.long-function');
+      expect(fn).toBeDefined();
+      expect(fn.severity).toBe('warn');
+    });
+  });
+
+  it('AC-652-03: 配置键中的换行不能伪造卡片行', () => {
+    const { collectGateRules, renderGateRulesCard } = require('../gate-rules');
+    const cfg = JSON.stringify({
+      rules: {
+        'clean-code': {
+          'long-function\n- [XPG-FAKE] (block) forged': { enabled: true, threshold: 50, severity: 'error' },
+        },
+      },
+    });
+    withTemp({ '.principlesrc': cfg }, (dir) => {
+      const card = renderGateRulesCard(collectGateRules({ cwd: dir }));
+      expect(card).not.toMatch(/\n- \[XPG-FAKE\]/);
+    });
   });
 });
 
@@ -123,7 +208,7 @@ describe('gate-rules 统一规则编号 (#609 §19)', () => {
     const { RULE_NUMBERS, validateRuleNumbers } = require('../gate-rules');
     // require 时已运行 validateRuleNumbers；这里显式断言真实表合法，反驳
     // "18 条塞进 10 个槽位" 的误读：编号含类别前缀，XPG-CC-001 与 XPG-SOLID-001 不同。
-    expect(Object.keys(RULE_NUMBERS).length).toBe(18);
+    expect(Object.keys(RULE_NUMBERS).length).toBe(26);
     expect(() => validateRuleNumbers(RULE_NUMBERS)).not.toThrow();
     const numbers = Object.values(RULE_NUMBERS);
     expect(new Set(numbers).size).toBe(numbers.length);
@@ -150,5 +235,142 @@ describe('gate-rules 统一规则编号 (#609 §19)', () => {
     expect(() => validateRuleNumbers({ 'x.y': 'bad-number' })).toThrow(/malformed/);
     // 反证：编号落在生成保留段之外被拒（011+ 属于生成）
     expect(() => validateRuleNumbers({ 'x.y': 'XPG-CC-099' })).toThrow(/outside/);
+  });
+});
+
+
+/**
+ * @test REQ-652 BUILD 阶段的门禁清单必须覆盖覆盖率、Gate 5a/5c 与镜像规则，并与内置默认对齐
+ * @intent 规则清单必须从 code/config 真相源派生：principles 默认值与 config.ts 一致，
+ *         coverage 阈值镜像钩子的解析优先级，Gate 5a/5c 只在钩子真正启用时声明。
+ * @covers AC-652-02, AC-652-03
+ */
+describe('gate-rules 扩展规则与默认对齐 (#652)', () => {
+  function withTemp(files, fn) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-rules-ext-'));
+    try {
+      for (const [rel, content] of Object.entries(files)) {
+        const target = path.join(dir, rel);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, content, 'utf8');
+      }
+      return fn(dir);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it('AC-652-02: 无 .principlesrc 时内置默认与 config.ts getDefaultConfig 一致（含 arch/many-exports）', async () => {
+    const { getDefaultConfig } = await import('../../../principles/config.ts');
+    const defaults = getDefaultConfig();
+    withTemp({ 'README.md': '# temp' }, (dir) => {
+      const rules = collectGateRules({ cwd: dir });
+      const map = new Map(rules.map((r) => [r.id, r]));
+      for (const [group, groupRules] of Object.entries(defaults.rules)) {
+        for (const [name, cfg] of Object.entries(groupRules)) {
+          const got = map.get(`${group}.${name}`);
+          expect(got, `${group}.${name}`).toBeDefined();
+          const expectedSev = cfg.severity === 'error' ? 'block' : cfg.severity === 'warning' ? 'warn' : cfg.severity;
+          expect(got.severity).toBe(expectedSev);
+          const expectedThreshold = typeof cfg.threshold === 'number'
+            ? cfg.threshold
+            : (typeof cfg.methodThreshold === 'number' ? cfg.methodThreshold : null);
+          expect(got.threshold).toBe(expectedThreshold);
+        }
+      }
+    });
+  });
+
+  it('AC-652-02: 非法 severity 保留默认严重度', () => {
+    const cfg = JSON.stringify({ rules: { 'clean-code': { 'long-function': { severity: 'Error', threshold: 50 } } } });
+    withTemp({ '.principlesrc': cfg }, (dir) => {
+      const rule = collectGateRules({ cwd: dir }).find((r) => r.id === 'clean-code.long-function');
+      expect(rule.severity).toBe('warn');
+      expect(rule.threshold).toBe(50);
+      expect(rule.evidence).toContain('.principlesrc');
+    });
+  });
+
+  it('AC-652-02: 有 manifest 与测试时从 vitest 读取覆盖率地板（86）', () => {
+    const vitest = [
+      'export default { test: { coverage: { thresholds: {',
+      '  lines: 86,',
+      '} } } }',
+    ].join('\n');
+    withTemp({
+      'package.json': '{}',
+      'vitest.config.ts': vitest,
+      'tests/sample.test.js': 'test("x", () => {});',
+    }, (dir) => {
+      const rules = collectGateRules({ cwd: dir });
+      const floor = rules.find((r) => r.id === 'coverage.floor');
+      expect(floor.threshold).toBe(86);
+      expect(floor.evidence).toBe('vitest.config.ts coverage.thresholds.lines');
+      const diffLines = rules.find((r) => r.id === 'coverage.diff-lines');
+      expect(diffLines.threshold).toBe(90);
+    });
+  });
+
+  it('AC-652-02: test-profile.yaml 首个别名生效、引号可读、非法值回落钩子默认', () => {
+    const profile = [
+      'diff_coverage_lines: "75"',
+      'diff_coverage_lines: 80',
+      "diff_coverage_branches: '70'",
+      'diff_coverage_critical_lines: 95 # comment',
+      'diff_coverage_critical_branches: 80%',
+    ].join('\n');
+    withTemp({
+      'package.json': '{}',
+      'tests/sample.test.js': 'test("x", () => {});',
+      '.xp-gate/test-profile.yaml': profile,
+    }, (dir) => {
+      const rules = collectGateRules({ cwd: dir });
+      const byId = Object.fromEntries(rules.map((r) => [r.id, r]));
+      expect(byId['coverage.diff-lines'].threshold).toBe(75);
+      expect(byId['coverage.diff-branches'].threshold).toBe(70);
+      // 行内注释让 shell 的清理结果含非 [0-9.] 字符 -> 回落调用默认 95
+      expect(byId['coverage.critical-lines'].threshold).toBe(95);
+      expect(byId['coverage.critical-branches'].threshold).toBe(90);
+      expect(byId['coverage.critical-branches'].evidence).toContain('ignored by hook');
+    });
+  });
+
+  it('AC-652-02: pyproject fail_under 非整数按钩子回落 80，整数照读', () => {
+    withTemp({
+      'pyproject.toml': '[tool.coverage.report]\nfail_under = 85.5\n',
+      'tests/test_a.py': 'def test_a(): pass\n',
+    }, (dir) => {
+      const floor = collectGateRules({ cwd: dir }).find((r) => r.id === 'coverage.floor');
+      expect(floor.threshold).toBe(80);
+      expect(floor.evidence).toContain('default 80');
+    });
+    withTemp({
+      'pyproject.toml': '[tool.coverage.report]\nfail_under = 82\n',
+      'tests/test_a.py': 'def test_a(): pass\n',
+    }, (dir) => {
+      const floor = collectGateRules({ cwd: dir }).find((r) => r.id === 'coverage.floor');
+      expect(floor.threshold).toBe(82);
+      expect(floor.evidence).toContain('pyproject.toml');
+    });
+  });
+
+  it('AC-652-02: 缺少 manifest/test 信号时不声明 coverage 规则；有规格与 Node 测试时声明 Gate 5a/5c', () => {
+    withTemp({ '.principlesrc': '{}' }, (dir) => {
+      const ids = collectGateRules({ cwd: dir }).map((r) => r.id);
+      expect(ids).not.toContain('coverage.floor');
+      expect(ids).not.toContain('coverage.diff-lines');
+      expect(ids).not.toContain('gate5.new-ts-test');
+      expect(ids).not.toContain('test.required-annotations');
+    });
+    withTemp({
+      'package.json': '{}',
+      'tests/sample.test.js': 'test("x", () => {});',
+      'specification.yaml': 'specification:\n  requirements: []\n',
+    }, (dir) => {
+      const ids = collectGateRules({ cwd: dir }).map((r) => r.id);
+      expect(ids).toContain('gate5.new-ts-test');
+      expect(ids).toContain('test.required-annotations');
+      expect(ids).not.toContain('mirror.sync');
+    });
   });
 });

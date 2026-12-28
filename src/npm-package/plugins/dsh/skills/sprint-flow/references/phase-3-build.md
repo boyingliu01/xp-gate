@@ -41,13 +41,13 @@
 | 7 | **mirror/sync 纪律** | **（仅 xp-gate 自身仓库）** 改 `githooks/` 或 `skills/` 后必须 `node src/npm-package/scripts/sync-package-content.js --fix` 且 `bash scripts/check-hook-mirror.sh` 报 PASS | 忘了同步会在 pre-push 的 mirror 校验被打回；无镜像树的项目本条不适用 |
 
 **权威清单用 `xp-gate gate-rules` 现取，不要背上面这张表。** 上表是手抄的，阈值真正定义在
-`.principlesrc`、`jscpd.conf.json` 和 `githooks/pre-commit` 里。`xp-gate gate-rules` 从那些
+内置默认（`src/principles/config.ts`）、`.principlesrc`、`jscpd.conf.json`、`githooks/pre-commit`、`githooks/gate-entries/` 与 `vitest.config.ts` 等里。`xp-gate gate-rules` 从那些
 文件生成一份带**出处**的清单；`--card` 输出一段可直接放进提示词的短版（阈值 + 出处）：
 
 ```bash
 xp-gate gate-rules          # markdown 表:规则 / 严重度 / 阈值 / 出处
 xp-gate gate-rules --json   # 机器可读
-xp-gate gate-rules --card   # 短版阈值卡（约 1.5KB，测试守护 <6KB；粘贴进 prompt 或让 agent 现取）
+xp-gate gate-rules --card   # 短版阈值卡（约 5KB，测试守护 <8KB；粘贴进 prompt 或让 agent 现取）
 ```
 
 为什么必须生成而不是手写:这张表原本写"jscpd 相似度 >5% BLOCK",而 Gate 2 实际只是提示、

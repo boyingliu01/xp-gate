@@ -16,6 +16,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 
 /**
  * #609 §19 / 指南: stable, machine-readable rule numbers `XPG-<CAT>-<NNN>`.
@@ -46,6 +47,14 @@ const RULE_NUMBERS = {
   'solid.lsp': 'XPG-SOLID-003',
   'solid.ocp': 'XPG-SOLID-004',
   'solid.srp': 'XPG-SOLID-005',
+  'coverage.floor': 'XPG-COV-001',
+  'coverage.diff-lines': 'XPG-COV-002',
+  'coverage.diff-branches': 'XPG-COV-003',
+  'coverage.critical-lines': 'XPG-COV-004',
+  'coverage.critical-branches': 'XPG-COV-005',
+  'gate5.new-ts-test': 'XPG-TEST-001',
+  'mirror.sync': 'XPG-MIR-001',
+  'test.required-annotations': 'XPG-TST-001',
 };
 
 const RULE_CATEGORIES = {
@@ -54,6 +63,10 @@ const RULE_CATEGORIES = {
   'boy-scout': 'BS',
   ccn: 'CCN',
   duplication: 'DUP',
+  coverage: 'COV',
+  gate5: 'TEST',
+  mirror: 'MIR',
+  test: 'TST',
 };
 
 /** Width of a generated rule category code. */
@@ -65,6 +78,49 @@ const MAX_RULE_NUMBER = 999;
 const CCN_WARN_THRESHOLD = 5;
 const LONG_FUNCTION_THRESHOLD = 50;
 const DEEP_NESTING_THRESHOLD = 4;
+const PRINCIPLES_DEFAULTS = {
+  'clean-code': {
+    'long-function': { enabled: true, threshold: 50, severity: 'warning' },
+    'large-file': { enabled: true, threshold: 1150, severity: 'warning' },
+    'god-class': { enabled: true, threshold: 15, severity: 'warning' },
+    'deep-nesting': { enabled: true, threshold: 4, severity: 'warning' },
+    'too-many-params': { enabled: true, threshold: 7, severity: 'info' },
+    'magic-numbers': { enabled: true, severity: 'info' },
+    'missing-error-handling': { enabled: true, severity: 'warning' },
+    'unused-imports': { enabled: true, severity: 'info' },
+    'code-duplication': { enabled: true, threshold: 15, severity: 'warning' },
+    'many-exports': { enabled: true, threshold: 10, severity: 'warning' },
+  },
+  solid: {
+    srp: { enabled: true, methodThreshold: 15, severity: 'warning' },
+    ocp: { enabled: true, severity: 'info' },
+    lsp: { enabled: true, severity: 'info' },
+    isp: { enabled: true, methodThreshold: 10, severity: 'info' },
+    dip: { enabled: true, severity: 'warning' },
+  },
+  arch: {
+    controller: { enabled: true, severity: 'error' },
+    service: { enabled: true, severity: 'error' },
+    repository: { enabled: true, severity: 'error' },
+    'dto-layering': { enabled: true, severity: 'error' },
+    'domain-event': { enabled: true, severity: 'error' },
+    'util-service': { enabled: true, severity: 'warning' },
+    handler: { enabled: true, severity: 'warning' },
+    manager: { enabled: true, severity: 'warning' },
+    processor: { enabled: true, severity: 'warning' },
+    serviceMethodCount: { enabled: true, severity: 'warning' },
+    domainBusinessMethod: { enabled: true, severity: 'warning' },
+    valueObjectFinalFields: { enabled: true, severity: 'warning' },
+    enumNaming: { enabled: true, severity: 'warning' },
+    autowiredField: { enabled: true, severity: 'error' },
+    domainInjection: { enabled: true, severity: 'error' },
+    domainFieldVisibility: { enabled: true, severity: 'error' },
+    domainPublicSetter: { enabled: true, severity: 'error' },
+    domainIdentifier: { enabled: true, severity: 'error' },
+    csharpCastAudit: { enabled: true, severity: 'warning' },
+  },
+};
+const PRINCIPLES_SEVERITIES = ['error', 'warning', 'info'];
 /** Sort rank used when a severity is unknown. */
 const DEFAULT_SEVERITY_RANK = 3;
 
@@ -151,26 +207,51 @@ function readJson(file) {
  */
 function normaliseSeverity(value) {
   if (value === 'warning') return 'warn';
+  // Gate 4 blocks on severity=error; catalogue it as block rather than warn.
+  if (value === 'error') return 'block';
   if (value === 'block' || value === 'warn' || value === 'info') return value;
   return 'warn';
 }
 
-/** Flatten `.principlesrc` rules into entries with source + evidence. */
+/** Merge one user rule entry over its built-in default (validated fields only). */
+function mergePrincipleRule(base, user) {
+  const merged = { ...base };
+  if (!user || typeof user !== 'object') return merged;
+  if (typeof user.enabled === 'boolean') merged.enabled = user.enabled;
+  if (PRINCIPLES_SEVERITIES.includes(user.severity)) merged.severity = user.severity;
+  if (typeof user.threshold === 'number' && Number.isFinite(user.threshold)) merged.threshold = user.threshold;
+  if (typeof user.methodThreshold === 'number' && Number.isFinite(user.methodThreshold)) {
+    merged.methodThreshold = user.methodThreshold;
+  }
+  return merged;
+}
+
+/**
+ * Effective principles rules: built-in defaults merged with `.principlesrc`,
+ * matching src/principles/config.ts (unknown keys are ignored, invalid values
+ * keep the default, `enabled:false` skips the rule). Only built-in ids are
+ * emitted, so config key text can never become a rule id.
+ */
 function principlesRules(cwd) {
-  const file = path.join(cwd, '.principlesrc');
-  const cfg = readJson(file);
-  if (!cfg || !cfg.rules) return [];
+  const cfg = readJson(path.join(cwd, '.principlesrc'));
+  const userGroups = cfg && cfg.rules && typeof cfg.rules === 'object' ? cfg.rules : {};
   const out = [];
-  for (const group of Object.keys(cfg.rules)) {
-    for (const [name, rule] of Object.entries(cfg.rules[group] || {})) {
+  for (const [group, defaults] of Object.entries(PRINCIPLES_DEFAULTS)) {
+    const userGroup = userGroups[group] && typeof userGroups[group] === 'object' ? userGroups[group] : {};
+    for (const [name, base] of Object.entries(defaults)) {
+      const configured = Object.prototype.hasOwnProperty.call(userGroup, name)
+        && userGroup[name] && typeof userGroup[name] === 'object';
+      const merged = mergePrincipleRule(base, configured ? userGroup[name] : null);
+      if (merged.enabled === false) continue;
+      const threshold = typeof merged.threshold === 'number'
+        ? merged.threshold
+        : (typeof merged.methodThreshold === 'number' ? merged.methodThreshold : null);
       out.push({
         id: `${group}.${name}`,
         source: 'principles',
-        severity: normaliseSeverity(rule.severity),
-        // Not every rule is threshold-shaped (e.g. unused-imports); report the
-        // one that exists rather than inventing a 0.
-        threshold: typeof rule.threshold === 'number' ? rule.threshold : null,
-        evidence: '.principlesrc',
+        severity: normaliseSeverity(merged.severity),
+        threshold,
+        evidence: configured ? '.principlesrc (merged with built-in defaults)' : 'src/principles/config.ts (built-in default)',
       });
     }
   }
@@ -211,9 +292,10 @@ function ccnRules(cwd) {
   ];
 }
 
-/** Boy Scout's structural limits, read from wherever they are configured. */
+/** Boy Scout's structural rule. The line/nesting limits come from principlesRules. */
 function boyScoutRules(cwd) {
-  const out = [
+  void cwd;
+  return [
     {
       id: 'boy-scout.new-file',
       source: 'boy-scout',
@@ -222,17 +304,380 @@ function boyScoutRules(cwd) {
       evidence: 'src/principles/boy-scout.ts',
     },
   ];
-  // The per-function line and nesting limits are principles rules; when
-  // .principlesrc exists they are already listed by principlesRules, so only add
-  // here when it does not (so the BUILD list never silently loses them).
-  const cfg = readJson(path.join(cwd, '.principlesrc'));
-  if (!cfg || !cfg.rules || !cfg.rules['clean-code']) {
-    out.push(
-      { id: 'clean-code.long-function', source: 'boy-scout', severity: 'warn', threshold: LONG_FUNCTION_THRESHOLD, evidence: 'defaults' },
-      { id: 'clean-code.deep-nesting', source: 'boy-scout', severity: 'warn', threshold: DEEP_NESTING_THRESHOLD, evidence: 'defaults' },
-    );
+}
+
+/** Read the optional test-profile YAML as lines, or null when absent. */
+function readTestProfileLines(cwd) {
+  try {
+    return fs.readFileSync(path.join(cwd, '.xp-gate', 'test-profile.yaml'), 'utf8').split(/\r?\n/);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Mirror `diff_coverage_threshold` in githooks/lib/diff-coverage.sh: take the
+ * FIRST matching key line (`head -1`), strip everything through the first colon
+ * plus following whitespace, remove quotes/spaces/CR, and reject empty or any
+ * value containing a character outside [0-9.] (which the shell case falls back on).
+ */
+function profileOverride(lines, key) {
+  if (!lines) return { value: null, ignored: false };
+  const keyRe = new RegExp(`^[ \\t]*${key}[ \\t]*:`);
+  const line = lines.find((l) => keyRe.test(l));
+  if (line === undefined) return { value: null, ignored: false };
+  const rawAfter = line.replace(/^[^:]*:[ \t]*/, '');
+  const cleaned = rawAfter.replace(/["'\r ]/g, '');
+  if (cleaned === '' || /[^0-9.]/.test(cleaned)) return { value: null, ignored: true };
+  const value = Number(cleaned);
+  return Number.isFinite(value) ? { value, ignored: false } : { value: null, ignored: true };
+}
+
+/** Strip block and line comments before regex-reading a config file. */
+function stripComments(raw) {
+  return raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+}
+
+function numberFrom(text, re) {
+  const m = String(text || '').match(re);
+  return m ? Number(m[1]) : null;
+}
+
+/** Read a numeric field from a file, or null when unreadable/absent. */
+function fileNumber(cwd, rel, re) {
+  try {
+    return numberFrom(fs.readFileSync(path.join(cwd, rel), 'utf8'), re);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Collect .props/.csproj files up to `remaining` directory levels below cwd.
+ * Mirrors `find . -maxdepth 3`: files directly in cwd are depth 1.
+ */
+function dotnetPropFiles(dir, remaining, out) {
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return out;
+  }
+  for (const entry of entries) {
+    if (entry.name === '.git') continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (remaining > 1) dotnetPropFiles(full, remaining - 1, out);
+    }
+    else if (entry.name.endsWith('.props') || entry.name.endsWith('.csproj')) out.push(full);
   }
   return out;
+}
+
+/**
+ * Candidate .props/.csproj paths in the same order as the hook's
+ * `find . -maxdepth 3 ... | head -50`. On POSIX call find itself so the order
+ * cannot drift; elsewhere fall back to the filesystem walk.
+ */
+function dotnetPropCandidates(cwd) {
+  if (process.platform !== 'win32') {
+    try {
+      const out = execFileSync(
+        'find',
+        ['.', '-maxdepth', '3', '(', '-name', '*.props', '-o', '-name', '*.csproj', ')', '-not', '-path', './.git/*'],
+        { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+      );
+      return out.split('\n').filter(Boolean).slice(0, 50);
+    } catch {
+      // fall through to the JS walk
+    }
+  }
+  return dotnetPropFiles(cwd, 3, []).slice(0, 50).map((f) => `./${path.relative(cwd, f)}`);
+}
+
+function dotnetCoverageFloor(cwd) {
+  const re = /<(?:CoverageThreshold|Threshold)\s*>\s*(\d+)\s*</;
+  const rootProps = path.resolve(cwd, 'Directory.Build.props');
+  const fromRoot = fileNumber(cwd, 'Directory.Build.props', re);
+  if (fromRoot !== null) return { floor: fromRoot, evidence: 'Directory.Build.props CoverageThreshold' };
+  for (const rel of dotnetPropCandidates(cwd)) {
+    const file = path.resolve(cwd, rel);
+    if (file === rootProps) continue;
+    let value = null;
+    try {
+      value = numberFrom(fs.readFileSync(file, 'utf8'), re);
+    } catch {
+      value = null;
+    }
+    if (value !== null) return { floor: value, evidence: `${rel.replace(/^\.\//, '')} Threshold` };
+  }
+  return null;
+}
+
+const VITEST_CONFIG_FILES = ['vitest.config.ts', 'vitest.config.js', 'vitest.config.mts'];
+const COVERAGE_MANIFEST_FILES = [
+  'package.json',
+  'pyproject.toml',
+  '.coveragerc',
+  'go.mod',
+  'setup.cfg',
+  'pom.xml',
+  'build.gradle',
+  'build.gradle.kts',
+  'Cargo.toml',
+  'composer.json',
+  'Gemfile',
+  'Package.swift',
+  ...VITEST_CONFIG_FILES,
+];
+const TEST_DIR_NAMES = new Set(['tests', 'test', '__tests__', '__test__', 'spec']);
+const TEST_FILE_RE = /(?:^|[._-])(?:test|spec)(?:[._-]|$)|(?:Tests?)\.(?:cs|java|kt|ts|js)$/;
+
+/** Bounded search for a test directory/file that shows Gate 5 will actually run. */
+function hasTestSignal(dir, remaining) {
+  if (remaining < 0) return false;
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return false;
+  }
+  for (const entry of entries) {
+    if (entry.name === '.git' || entry.name === 'node_modules') continue;
+    if (entry.isDirectory()) {
+      if (TEST_DIR_NAMES.has(entry.name)) return true;
+      if (remaining > 0 && hasTestSignal(path.join(dir, entry.name), remaining - 1)) return true;
+    } else if (TEST_FILE_RE.test(entry.name)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Whether this project is a coverage-capable toolchain with tests (floor applies). */
+function hasCoverageTooling(cwd) {
+  const hasManifest = COVERAGE_MANIFEST_FILES.some((f) => fs.existsSync(path.join(cwd, f)))
+    || dotnetPropFiles(cwd, 3, []).length > 0;
+  return hasManifest && hasTestSignal(cwd, 3);
+}
+
+const PACKAGE_HOOKS_ROOT = path.resolve(__dirname, '..', 'hooks');
+
+/**
+ * Where to read hook bodies from: the developer checkout's githooks/ when this
+ * project has one, otherwise the hook copy shipped with the installed package.
+ */
+function hookSourceRoot(cwd) {
+  const local = path.join(cwd, 'githooks');
+  if (fs.existsSync(path.join(local, 'gate-entries', 'gate-5-entry.sh'))) return local;
+  return PACKAGE_HOOKS_ROOT;
+}
+
+/** Remove shell `#` comments so commented-out calls cannot be read as active. */
+function stripShellComments(raw) {
+  return String(raw)
+    .split(/\r?\n/)
+    .map((line) => line.replace(/(^|[ \t])#.*$/, '$1'))
+    .join('\n');
+}
+
+/**
+ * Mirror the hook's sed range: from the first line matching `thresholds: {`
+ * through the first line containing `}`, take the first `lines: N`. The hook
+ * reads the raw file (no comment stripping), so this does too.
+ */
+function vitestLinesThreshold(raw) {
+  const lines = String(raw).split(/\r?\n/);
+  const start = lines.findIndex((line) => /thresholds[ \t]*:[ \t]*\{/.test(line));
+  if (start === -1) return null;
+  for (let i = start; i < lines.length; i += 1) {
+    const m = lines[i].match(/lines[ \t]*:[ \t]*(\d+)/);
+    if (m) return Number(m[1]);
+    if (lines[i].includes('}')) break;
+  }
+  return null;
+}
+
+/** pyproject [tool.coverage.report] fail_under, mirroring the hook's tomllib path + fallback scan. */
+function pyprojectCoverageFloor(cwd) {
+  let raw;
+  try {
+    raw = fs.readFileSync(path.join(cwd, 'pyproject.toml'), 'utf8');
+  } catch {
+    return null;
+  }
+  let section = '';
+  let value = null;
+  for (const line of raw.split(/\r?\n/)) {
+    const header = line.trim().match(/^\[([^\]]+)\]$/);
+    if (header) {
+      section = header[1].trim();
+      continue;
+    }
+    if (section !== 'tool.coverage.report') continue;
+    const m = line.match(/^\s*fail_under\s*=\s*([^#]+?)\s*(?:#.*)?$/);
+    if (m) {
+      value = m[1].trim().replace(/^["']|["']$/g, '');
+      break;
+    }
+  }
+  if (value !== null) {
+    if (/^\d+$/.test(value)) {
+      return { floor: Number(value), evidence: 'pyproject.toml [tool.coverage.report] fail_under' };
+    }
+    return { floor: 80, evidence: 'githooks/pre-commit _resolve_coverage_threshold (invalid pyproject fail_under -> default 80)' };
+  }
+  const scan = raw.match(/^[ \t]*fail_under[ \t]*=[ \t]*([0-9]+)/m);
+  if (scan) return { floor: Number(scan[1]), evidence: 'pyproject.toml fail_under (text scan)' };
+  return null;
+}
+
+/** .coveragerc fail_under (grep prefix digits, as the hook does). */
+function coveragercFloor(cwd) {
+  try {
+    const raw = fs.readFileSync(path.join(cwd, '.coveragerc'), 'utf8');
+    const m = raw.match(/^[ \t]*fail_under[ \t]*=[ \t]*([0-9]+)/m);
+    return m ? { floor: Number(m[1]), evidence: '.coveragerc fail_under' } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Mirror the precedence in `_resolve_coverage_threshold` (githooks/pre-commit):
+ * pyproject fail_under -> .coveragerc -> vitest thresholds.lines ->
+ * Directory.Build.props / *.props / *.csproj, and its 80 default only for a
+ * project with a coverage-capable manifest and tests.
+ */
+function resolveCoverageFloor(cwd) {
+  const py = pyprojectCoverageFloor(cwd);
+  if (py) return py;
+  const coveragerc = coveragercFloor(cwd);
+  if (coveragerc) return coveragerc;
+  for (const name of VITEST_CONFIG_FILES) {
+    try {
+      const floor = vitestLinesThreshold(fs.readFileSync(path.join(cwd, name), 'utf8'));
+      if (floor !== null) return { floor, evidence: `${name} coverage.thresholds.lines` };
+    } catch {
+      // try the next candidate
+    }
+  }
+  const dotnet = dotnetCoverageFloor(cwd);
+  if (dotnet) return dotnet;
+  if (!hasCoverageTooling(cwd)) return null;
+  return { floor: 80, evidence: 'githooks/pre-commit _resolve_coverage_threshold (default 80)' };
+}
+
+const DIFF_COVERAGE_KEYS = [
+  'diff_coverage_lines',
+  'diff_coverage_branches',
+  'diff_coverage_critical_lines',
+  'diff_coverage_critical_branches',
+];
+
+/**
+ * The `diff_coverage_threshold <key> <fallback>` calls present in Gate 5's
+ * entry, or null when the project ships no such calls.
+ */
+function readDiffCoverageCalls(cwd) {
+  try {
+    const root = hookSourceRoot(cwd);
+    const sh = stripShellComments(fs.readFileSync(path.join(root, 'gate-entries', 'gate-5-entry.sh'), 'utf8'));
+    const calls = {};
+    for (const key of DIFF_COVERAGE_KEYS) {
+      const m = sh.match(new RegExp(String.raw`diff_coverage_threshold\s+${key}\s+(\d+)`));
+      if (m) calls[key] = Number(m[1]);
+    }
+    return Object.keys(calls).length > 0 ? calls : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Coverage floors enforced by Gate 5 and the changed-line gate. */
+const DIFF_COVERAGE_RULE_KEYS = [
+  ['coverage.diff-lines', 'diff_coverage_lines'],
+  ['coverage.diff-branches', 'diff_coverage_branches'],
+  ['coverage.critical-lines', 'diff_coverage_critical_lines'],
+  ['coverage.critical-branches', 'diff_coverage_critical_branches'],
+];
+
+function coverageRules(cwd) {
+  const out = [];
+  const floorInfo = resolveCoverageFloor(cwd);
+  if (floorInfo) {
+    out.push({ id: 'coverage.floor', source: 'coverage', severity: 'block', threshold: floorInfo.floor, evidence: floorInfo.evidence });
+  }
+  if (!hasCoverageTooling(cwd)) return out;
+  const calls = readDiffCoverageCalls(cwd);
+  if (!calls) return out;
+  const profile = readTestProfileLines(cwd);
+  for (const [id, key] of DIFF_COVERAGE_RULE_KEYS) {
+    if (!(key in calls)) continue;
+    const override = profileOverride(profile, key);
+    const threshold = override.value !== null ? override.value : calls[key];
+    let evidence = 'githooks/gate-entries/gate-5-entry.sh (diff_coverage_threshold)';
+    if (override.value !== null) evidence += ' / .xp-gate/test-profile.yaml';
+    else if (override.ignored) evidence += ' / .xp-gate/test-profile.yaml (declared value ignored by hook -> fallback)';
+    out.push({ id, source: 'coverage', severity: 'block', threshold, evidence });
+  }
+  return out;
+}
+
+/** Gate 5a's new-file pairing rule and Gate 5c's annotation rule. */
+function gate5Rules(cwd) {
+  const out = [];
+  const root = hookSourceRoot(cwd);
+  const hasNode = fs.existsSync(path.join(cwd, 'package.json')) || fs.existsSync(path.join(cwd, 'tsconfig.json'));
+  if (hasNode) {
+    try {
+      const sh = stripShellComments(fs.readFileSync(path.join(root, 'gate-entries', 'gate-5-entry.sh'), 'utf8'));
+      if (/NEW_TS_FILES=|BLOCKED_TS_FILES/.test(sh)) {
+        out.push({
+          id: 'gate5.new-ts-test',
+          source: 'gate5',
+          severity: 'block',
+          threshold: null,
+          evidence: 'githooks/gate-entries/gate-5-entry.sh (Gate 5a)',
+        });
+      }
+    } catch {
+      // hook body unreadable: no pairing rule claimed
+    }
+  }
+  if (fs.existsSync(path.join(cwd, 'specification.yaml'))) {
+    try {
+      const lib = stripShellComments(fs.readFileSync(path.join(root, 'lib', 'gate-5c-alignment.sh'), 'utf8'));
+      if (/gate_5c_alignment\s*\(\)\s*\{/.test(lib)) {
+        out.push({
+          id: 'test.required-annotations',
+          source: 'test',
+          severity: 'block',
+          threshold: null,
+          evidence: 'githooks/lib/gate-5c-alignment.sh (@test REQ-XXX)',
+        });
+      }
+    } catch {
+      // hook body unreadable: no annotation rule claimed
+    }
+  }
+  return out;
+}
+
+/** Repository-level mirror discipline (only when this repo has the mirror sync). */
+function mirrorRules(cwd) {
+  const sync = path.join(cwd, 'src', 'npm-package', 'scripts', 'sync-package-content.js');
+  const check = path.join(cwd, 'scripts', 'check-hook-mirror.sh');
+  if (!fs.existsSync(sync) || !fs.existsSync(check)) return [];
+  return [
+    {
+      id: 'mirror.sync',
+      source: 'mirror',
+      severity: 'block',
+      threshold: null,
+      evidence: 'src/npm-package/scripts/sync-package-content.js (/ synced by scripts/check-hook-mirror.sh)',
+    },
+  ];
 }
 
 /**
@@ -243,7 +688,15 @@ function boyScoutRules(cwd) {
  */
 function collectGateRules(opts = {}) {
   const cwd = opts.cwd || process.cwd();
-  const rules = [...principlesRules(cwd), ...jscpdRules(cwd), ...ccnRules(cwd), ...boyScoutRules(cwd)];
+  const rules = [
+    ...principlesRules(cwd),
+    ...jscpdRules(cwd),
+    ...ccnRules(cwd),
+    ...boyScoutRules(cwd),
+    ...coverageRules(cwd),
+    ...gate5Rules(cwd),
+    ...mirrorRules(cwd),
+  ];
   // #609 §19: attach stable, collision-free rule numbers from the same source
   // the report renders — so the number can never drift from the rule it names.
   assignRuleNumbers(rules);
@@ -265,19 +718,24 @@ function renderGateRules(rules) {
   return lines.join('\n');
 }
 
+
 /**
  * Render the compact generated card for BUILD agents (thresholds + evidence).
- * Generated from the same rules as the markdown table, never hand-copied.
+ * Generated from the same rules as the markdown table; config text is
+ * single-lined so a rule id cannot forge extra bullet lines.
  */
 function renderGateRulesCard(rules) {
+  const field = (value) => String(value === null || value === undefined ? '' : value)
+    .replace(/[\r\n\u2028\u2029]+/g, ' ')
+    .replace(/`/g, "'");
   const lines = [
-    '# xp-gate 生成的门禁规则清单（BLOCK 优先）',
+    '# xp-gate 生成的门禁规则清单（按严重度排序，BLOCK 优先）',
     '> 由 `xp-gate gate-rules --card` 从配置生成，勿手改；提交前运行 `xp-gate check . --changed --brief` 预检。',
+    '> 严重度为仓库级默认（内置默认 + .principlesrc 顶层值）；.principlesrc 的 overrides 可按路径降低严重度，禁用的规则不会出现。',
   ];
   for (const rule of rules) {
-    lines.push(
-      `- [${rule.ruleNumber}] (${rule.severity}) ${rule.id}: ${rule.threshold === null ? '—' : rule.threshold} | 出处: ${rule.evidence}`,
-    );
+    const limit = rule.threshold === null ? '—' : field(rule.threshold);
+    lines.push(`- [${field(rule.ruleNumber)}] (${field(rule.severity)}) ${field(rule.id)}: ${limit} | 出处: ${field(rule.evidence)}`);
   }
   return lines.join('\n') + '\n';
 }

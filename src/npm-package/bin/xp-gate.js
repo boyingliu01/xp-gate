@@ -577,6 +577,10 @@ const COMMANDS = {
     run: subargs => {
       const { collectGateRules, renderGateRules, renderGateRulesCard } = require('../lib/gate-rules.js');
       const rules = collectGateRules({ cwd: process.cwd() });
+      if (subargs.includes('--card') && subargs.includes('--json')) {
+        process.stderr.write('xp-gate gate-rules: --card and --json are mutually exclusive\n');
+        process.exit(1);
+      }
       if (subargs.includes('--card')) {
         process.stdout.write(renderGateRulesCard(rules));
         return;
