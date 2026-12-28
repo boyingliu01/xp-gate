@@ -48,6 +48,21 @@ const SOURCE_FILE_EXTENSIONS = [
 ];
 
 /**
+ * Extensions the scenario gate-2 handler hands to jscpd.
+ *
+ * jscpd only tokenizes these formats; handing it an unsupported extension would
+ * be analysed as nothing and read like a clean scan. The language-capability
+ * report reads THIS list as its per-language evidence for gate 2 instead of
+ * assuming every language is covered.
+ */
+const JSCPD_SCAN_EXTENSIONS = [
+  'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs',
+  'py', 'go', 'java', 'kt', 'kts', 'scala',
+  'c', 'cc', 'cpp', 'cxx', 'h', 'hpp',
+  'cs', 'rb', 'php', 'swift', 'dart',
+];
+
+/**
  * Every tracked file in the repository, one per line.
  *
  * This is what `--all` hands the gates that read CHANGED_FILES. It is NOT
@@ -766,9 +781,16 @@ function runLayerChecker(root) {
   // The checker is trusted toolchain code: never resolve it from the project
   // being checked (root/githooks/...), or a repo could ship a checker that
   // overrides the shipped implementation (walkthrough SC-01/SEC-1/AR-02).
-  const layerCfg = process.env.XP_GATE_LAYER_CONFIG || 'architecture.yaml';
-  const declared = fs.existsSync(path.resolve(root, layerCfg));
-  if (!declared) return null;
+  const envCfg = process.env.XP_GATE_LAYER_CONFIG;
+  let layerCfg = '';
+  if (envCfg) {
+    if (fs.existsSync(path.resolve(root, envCfg))) layerCfg = envCfg;
+  } else if (fs.existsSync(path.join(root, 'architecture.yaml'))) {
+    layerCfg = 'architecture.yaml';
+  } else if (fs.existsSync(path.join(root, '.architecturerc'))) {
+    layerCfg = '.architecturerc';
+  }
+  if (!layerCfg) return null;
   const checker = firstExisting([
     path.join(__dirname, 'gate-6-layers.js'),
     path.resolve(__dirname, '..', '..', '..', 'src', 'npm-package', 'lib', 'gate-6-layers.js'),
@@ -777,7 +799,11 @@ function runLayerChecker(root) {
     console.error('[gate-6] BLOCK: layer config declared, but gate-6-layers.js was not found beside the runner.');
     return 1;
   }
-  const r = spawnSync(process.execPath, [checker], { cwd: root, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [checker], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, XP_GATE_LAYER_CONFIG: layerCfg },
+  });
   if (r.stdout) process.stdout.write(r.stdout);
   if (r.stderr) process.stderr.write(r.stderr);
   if (r.status === null) return 1;
@@ -796,7 +822,11 @@ const GATE_REGISTRY = {
   '2': {
     run: (targetPath, opts = {}) => {
       const allScope = !opts || opts.scope !== 'diff';
-      const files = allScope ? null : resolveDiffChangedFiles(targetPath || process.cwd());
+      const jscpdExts = new Set(JSCPD_SCAN_EXTENSIONS);
+      const files = allScope
+        ? null
+        : resolveDiffChangedFiles(targetPath || process.cwd())
+          .filter((f) => jscpdExts.has(path.extname(f).slice(1).toLowerCase()));
       if (!allScope && files.length === 0) {
         setGateSkipDetail('2', 'no_changed_files');
         process.stderr.write(

@@ -195,7 +195,7 @@ describe('不得误报：已接线的面必须读成 checked', () => {
       'githooks/adapters/php.sh': ADAPTER,
       'src/gates/common.ts': "const LIZARD_EXTENSIONS = /\\.(ts|php)$/;\n",
       'githooks/lib/file-classifier.sh': "XP_GATE_PRINCIPLES_EXTS=\"ts|php\"\n",
-      'src/npm-package/lib/gate-runner.js': "const SOURCE_FILE_EXTENSIONS = [\n  'ts', 'php',\n];\n'2': { run() { return runJscpd(); } },\nfunction runJscpd() {}\n",
+      'src/npm-package/lib/gate-runner.js': "const SOURCE_FILE_EXTENSIONS = [\n  'ts', 'php',\n];\nconst JSCPD_SCAN_EXTENSIONS = [\n  'ts', 'php',\n];\n'2': { run() { return runJscpd(); } },\nfunction runJscpd() {}\n",
       'src/npm-package/lib/arch.js': "const ARCH_LANGS = ['php'];\n",
       'githooks/gate-entries/gate-0-entry.sh': '_detect_ext_lang "php" || true\n',
       'githooks/gate-entries/gate-1-entry.sh': 'any_changed_files_match "\\.(ts|php)$" || true\n',

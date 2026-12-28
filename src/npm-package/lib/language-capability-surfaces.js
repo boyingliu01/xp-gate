@@ -61,15 +61,20 @@ function inspectGate1(deps, lang, exts, ctx) {
 
 /** Gate 2: duplicate code (scenario handler in gate-runner.js). */
 function inspectGate2(deps, lang, exts, ctx) {
-  // S6: gate 2 has no shell entry. The scenario path runs the jscpd handler in
-  // gate-runner.js over the changed-file set; derive the row from that handler
-  // actually existing rather than asserting coverage for every language (AR-04/F2).
+  // Derive per-language coverage from the extension list the scenario gate-2
+  // handler actually filters by (JSCPD_SCAN_EXTENSIONS in gate-runner.js), not
+  // from a blanket CHECKED for every language (AR-03/TC-02/SC-02).
   const runner = ctx.read('src/npm-package/lib/gate-runner.js');
   if (runner === null) return deps.row('gate-2', lang, deps.STATE.UNKNOWN, 'src/npm-package/lib/gate-runner.js unreadable');
-  const handlerPresent = /['"]2['"]\s*:\s*\{/.test(runner) && /runJscpd\s*\(/.test(runner);
-  return handlerPresent
-    ? deps.row('gate-2', lang, deps.STATE.CHECKED, 'scenario gate-2 handler runs jscpd over the changed-file set')
-    : deps.row('gate-2', lang, deps.STATE.NOT_IMPLEMENTED, 'no scenario gate-2 handler (runJscpd) in gate-runner.js');
+  const block = runner.match(/const JSCPD_SCAN_EXTENSIONS = \[([\s\S]*?)\];/);
+  if (!block) {
+    return deps.row('gate-2', lang, deps.STATE.NOT_IMPLEMENTED, 'gate-2 handler has no JSCPD_SCAN_EXTENSIONS list');
+  }
+  const supported = new Set([...block[1].matchAll(/'([a-z0-9]+)'/g)].map((m) => m[1]));
+  const wired = exts.some((e) => supported.has(e));
+  return wired
+    ? deps.row('gate-2', lang, deps.STATE.CHECKED, `gate-2 jscpd handler scans ${lang} extensions`)
+    : deps.row('gate-2', lang, deps.STATE.NOT_IMPLEMENTED, `gate-2 jscpd handler does not scan ${lang} extensions`);
 }
 
 /**

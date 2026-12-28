@@ -28,10 +28,13 @@ const CONFIG = process.env.XP_GATE_LAYER_CONFIG || 'architecture.yaml';
 const BASELINE = process.env.XP_GATE_LAYER_BASELINE || '.layer-baseline.json';
 const SCAN_ROOT = process.env.XP_GATE_LAYER_SCAN_ROOT || '.';
 
-// Only the languages scanFile() actually parses. Advertising an extension the
-// scanner cannot read made those files count as "classified" while no import
-// was ever examined — a false PASS (walkthrough AR-01).
-const SOURCE_EXTS = ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'java', 'py'];
+// Languages scanFile() actually parses.
+const PARSED_EXTS = new Set(['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'java', 'py']);
+// Languages the scanner enumerates. Unparsed ones are still counted so a repo
+// whose layers are entirely in an unsupported language reports WARN (not a
+// silent PASS) — a false "verified" is worse than an honest "not checked"
+// (walkthrough AR-01/AR-02).
+const SOURCE_EXTS = ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'java', 'py', 'go', 'cs', 'kt', 'kts', 'rb', 'php', 'scala'];
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'coverage', '.stryker-tmp', 'build', 'target', 'vendor']);
 
 function say(text) {
@@ -347,17 +350,27 @@ if (!files.length) verdict(3, `⚠️  No source files under ${SCAN_ROOT} — la
 const index = buildIndex(files);
 let seen = 0;
 let classified = 0;
+const unparsedLangs = new Set();
+let unparsedCount = 0;
 const findings = [];
 for (const f of files) {
   let text;
   try { text = fs.readFileSync(path.join(SCAN_ROOT, f), 'utf8'); } catch { continue; }
   seen += 1;
-  if (layerOf(f, rows)) classified += 1;
+  const ext = path.extname(f).slice(1).toLowerCase();
+  if (layerOf(f, rows)) {
+    classified += 1;
+    if (!PARSED_EXTS.has(ext)) { unparsedCount += 1; unparsedLangs.add(ext); }
+  }
+  if (!PARSED_EXTS.has(ext)) continue;
   findings.push(...scanFile(f, text, rows, index));
 }
 if (findings.length === 0) {
   if (classified === 0) {
     verdict(3, `⚠️  0 of ${seen} scanned file(s) match any of the ${layerCount} declared layer(s) — nothing was actually checked.`, 'layer_config_matches_no_files');
+  }
+  if (unparsedCount > 0) {
+    verdict(3, `⚠️  ${unparsedCount} classified file(s) use language(s) this checker cannot parse (${[...unparsedLangs].sort().join(', ')}) — layer boundaries NOT fully checked.`, 'layer_languages_unparsed');
   }
   verdict(0, `✅ Layer boundaries verified (${layerCount} layers, ${classified} file(s) classified, 0 violations).`, 'layers_checked');
 }
