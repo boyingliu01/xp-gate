@@ -575,8 +575,12 @@ const COMMANDS = {
   'gate-rules': {
     description: 'Print the gate limits that can block a commit, generated from the files that define them (#652)',
     run: subargs => {
-      const { collectGateRules, renderGateRules } = require('../lib/gate-rules.js');
+      const { collectGateRules, renderGateRules, renderGateRulesCard } = require('../lib/gate-rules.js');
       const rules = collectGateRules({ cwd: process.cwd() });
+      if (subargs.includes('--card')) {
+        process.stdout.write(renderGateRulesCard(rules));
+        return;
+      }
       if (subargs.includes('--json')) {
         process.stdout.write(`${JSON.stringify(rules, null, 2)}\n`);
         return;
@@ -585,7 +589,7 @@ const COMMANDS = {
       // describes teaches the wrong rule and then contradicts it at commit time.
       process.stdout.write(`${renderGateRules(rules)}\n`);
     },
-    usage: 'xp-gate gate-rules [--json]'
+    usage: 'xp-gate gate-rules [--json | --card]'
   },
   'rework': {
     description: 'Report rework: first-pass rate, rounds before landing, top blocking reasons (#651)',

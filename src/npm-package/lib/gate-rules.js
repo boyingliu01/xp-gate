@@ -265,4 +265,21 @@ function renderGateRules(rules) {
   return lines.join('\n');
 }
 
-module.exports = { collectGateRules, renderGateRules, assignRuleNumbers, validateRuleNumbers, RULE_NUMBERS };
+/**
+ * Render the compact generated card for BUILD agents (thresholds + evidence).
+ * Generated from the same rules as the markdown table, never hand-copied.
+ */
+function renderGateRulesCard(rules) {
+  const lines = [
+    '# xp-gate 生成的门禁规则清单（BLOCK 优先）',
+    '> 由 `xp-gate gate-rules --card` 从配置生成，勿手改；提交前运行 `xp-gate check . --changed --brief` 预检。',
+  ];
+  for (const rule of rules) {
+    lines.push(
+      `- [${rule.ruleNumber}] (${rule.severity}) ${rule.id}: ${rule.threshold === null ? '—' : rule.threshold} | 出处: ${rule.evidence}`,
+    );
+  }
+  return lines.join('\n') + '\n';
+}
+
+module.exports = { collectGateRules, renderGateRules, renderGateRulesCard, assignRuleNumbers, validateRuleNumbers, RULE_NUMBERS };

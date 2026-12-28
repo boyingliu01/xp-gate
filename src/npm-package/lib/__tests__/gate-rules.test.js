@@ -55,6 +55,15 @@ describe('BUILD 阶段门禁清单 (#652)', () => {
       expect(['block', 'warn', 'info']).toContain(rule.severity);
     }
   });
+
+  it('AC-652-03: --card 等价物渲染为含阈值与出处的短版卡', () => {
+    const { renderGateRulesCard } = require('../gate-rules');
+    const card = renderGateRulesCard(collectGateRules({ cwd: REPO }));
+    expect(card).toContain('XPG-CCN-010');
+    expect(card).toContain('clean-code.long-function');
+    expect(card).toContain('出处:');
+    expect(card.length).toBeLessThan(6000);
+  });
 });
 
 /**
