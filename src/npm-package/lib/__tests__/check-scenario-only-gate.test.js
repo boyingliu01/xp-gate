@@ -50,6 +50,30 @@ describe('REQ-CHECK-SCENARIO-ONLY-GATE scenario selection', () => {
     expect(out.gates.g2).toBeUndefined();
   });
 
+  it('AC-CHECKONLYGATE-01: deselected migrated gates (3/4/6/7/8/10) are not executed', async () => {
+    const migrated = ['3', '4', '6', '7', '8', '10'];
+    const catalog = {};
+    const gates = {};
+    const scenario = [];
+    for (const id of migrated) {
+      catalog[`c${id}`] = { modes: CHECK_MODES };
+      gates[id] = { policy: { blocking: 'block' } };
+      scenario.push({ check: `c${id}`, mode: 'incremental', gate: id });
+    }
+    const config = { version: 1, gates, scenarios: { 'pre-commit': scenario, 'pre-push': scenario } };
+    const calls = [];
+    const out = await runCheckScenario({
+      scenario: 'pre-commit', catalog, config, repoRoot: process.cwd(), changedFiles: [], onlyGate: ['3'],
+      runner: async (a) => { calls.push(a.check); return clean(a.check, a.mode); },
+    });
+    expect(calls).toContain('c3');
+    for (const id of ['4', '6', '7', '8', '10']) {
+      expect(calls, `gate ${id} should be deselected`).not.toContain(`c${id}`);
+      expect(out.gates[id], `gate ${id} should be absent`).toBeUndefined();
+    }
+    expect(out.gates['3'].status).toBe('PASS');
+  });
+
   it('AC-CHECKONLYGATE-02: a G-* gate token selects via manifest alias mapping', () => {
     const tokens = parseOnlyGateSelector('G-CCN');
     expect(tokens).toEqual(['G-CCN']);

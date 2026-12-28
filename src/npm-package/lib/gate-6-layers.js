@@ -351,25 +351,28 @@ function buildIndex(files) {
  * `from ..infra import db` resolve to `src/infra/db.py` when no module file
  * exists for the package itself.
  */
-function resolvePyTargets(file, dots, module, names, index) {
+function resolvePyTargets(file, dots, module, nameList, index) {
   const dir = file.split('/').slice(0, -1);
   let base = [];
   if (dots) {
     const up = dots.length - 1;
     base = up > 0 ? dir.slice(0, Math.max(0, dir.length - up)) : dir;
   }
+  const wildcard = nameList.includes('*');
+  const names = nameList.filter((n) => n !== '*');
   const modParts = module ? module.split('.') : [];
   const candidates = [];
   // A module-only candidate must match an actual module file; with imported
   // names present its prefix fallback would pick an arbitrary first file under
-  // the package (e.g. from ..infra import db resolving infra/a.py) and invent
-  // false edges (walkthrough TC-01).
-  if (module) candidates.push({ parts: [...base, ...modParts], prefixOk: names.length === 0 });
+  // the package (walkthrough TC-01). `from ..pkg import *` resolves every file
+  // under the package (SEC-01).
+  if (module) candidates.push({ parts: [...base, ...modParts], prefixOk: names.length === 0 || wildcard });
   if (module && names.length > 0) {
     for (const n of names) candidates.push({ parts: [...base, ...modParts, n], prefixOk: true });
   } else if (!module) {
     for (const n of names) candidates.push({ parts: [...base, n], prefixOk: true });
   }
+  if (!module && wildcard) candidates.push({ parts: base, prefixOk: true });
   const out = [];
   const add = (tgt) => { if (tgt && !out.includes(tgt)) out.push(tgt); };
   for (const { parts, prefixOk } of candidates) {
@@ -378,7 +381,7 @@ function resolvePyTargets(file, dots, module, names, index) {
     if (index.py.has(key)) { add(index.py.get(key)); continue; }
     if (!prefixOk) continue;
     for (const [k, v] of index.py) {
-      if (k.startsWith(`${key}.`) || k.startsWith(`${key}/`)) { add(v); break; }
+      if (k.startsWith(`${key}.`) || k.startsWith(`${key}/`)) add(v);
     }
   }
   return out;
@@ -506,24 +509,33 @@ function preparePyLines(text) {
   let buf = null;
   let depth = 0;
   const state = { triple: null };
+  const addDepth = (line) => {
+    for (let k = 0; k < line.length; k += 1) {
+      if (line[k] === '(') depth += 1;
+      else if (line[k] === ')') depth -= 1;
+    }
+  };
   for (const raw of text.split(/\r?\n/)) {
-    const line = stripPyComments(raw, state);
+    let line = stripPyComments(raw, state);
     if (buf !== null) {
-      buf += ' ' + line;
-      for (let k = 0; k < line.length; k += 1) {
-        if (line[k] === '(') depth += 1;
-        else if (line[k] === ')') depth -= 1;
-      }
+      const ends = /\\\s*$/.test(line);
+      const content = ends ? line.replace(/\\\s*$/, '') : line;
+      buf += ' ' + content;
+      addDepth(content);
+      if (ends) continue;
       if (depth <= 0) { out.push(buf); buf = null; }
       continue;
     }
     if (/^\s*from\s+\S+\s+import\b/.test(line)) {
-      let d = 0;
-      for (let k = 0; k < line.length; k += 1) {
-        if (line[k] === '(') d += 1;
-        else if (line[k] === ')') d -= 1;
-      }
-      if (d > 0) { buf = line; depth = d; continue; }
+      const ends = /\\\s*$/.test(line);
+      if (ends) line = line.replace(/\\\s*$/, '');
+      const before = depth;
+      depth = 0;
+      addDepth(line);
+      const d = depth;
+      depth = before; // reset temp, use local below
+      if (d > 0 || ends) { buf = line; depth = d; continue; }
+      depth = 0;
     }
     out.push(line);
   }
@@ -555,7 +567,7 @@ function prepareJsLines(text) {
     if (pending !== null) {
       pending += ' ' + line;
       depth += netBraceDepth(line);
-      if (depth <= 0 && /\bfrom\s*["'`]/.test(pending)) { out.push(pending); pending = null; depth = 0; }
+      if (depth <= 0) { out.push(pending); pending = null; depth = 0; }
       continue;
     }
     if (/^\s*import\b/.test(line) || /^\s*export\s*[{*]/.test(line)) {
@@ -619,9 +631,42 @@ function extractJsSpecs(line) {
     }
     return null;
   };
+  const readTemplate = (start) => {
+    const inner = [];
+    let j = start + 1;
+    while (j < n) {
+      const tc = line[j];
+      if (tc === '\\') { j += 2; continue; }
+      if (tc === '`') return { specs: inner, end: j + 1 };
+      if (tc === '$' && line[j + 1] === '{') {
+        let depth = 1;
+        let q = j + 2;
+        const exprStart = q;
+        while (q < n && depth > 0) {
+          const cc = line[q];
+          if (cc === '"' || cc === "'" || cc === '`') { q = readString(q).end; continue; }
+          if (cc === '{') depth += 1;
+          else if (cc === '}') { depth -= 1; if (depth === 0) break; }
+          q += 1;
+        }
+        const expr = line.slice(exprStart, q);
+        if (expr) inner.push(...extractJsSpecs(expr));
+        j = q + 1;
+        continue;
+      }
+      j += 1;
+    }
+    return { specs: inner, end: n };
+  };
   while (i < n) {
     const c = line[i];
-    if (isQuote(c)) { i = readString(i).end; continue; }
+    if (c === '`') {
+      const tpl = readTemplate(i);
+      specs.push(...tpl.specs);
+      i = tpl.end;
+      continue;
+    }
+    if (c === '"' || c === "'") { i = readString(i).end; continue; }
     if (isId(c) && (i === 0 || !isId(line[i - 1]))) {
       let j = i;
       while (j < n && isId(line[j])) j += 1;

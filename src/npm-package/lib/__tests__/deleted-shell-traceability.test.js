@@ -3,8 +3,9 @@
  * @intent Behavioral anchors for S6: the JS layer checker blocks a cross-layer
  *         violation, the gate-runner exposes TS handlers for gates 2/3/4/6/7/8/10,
  *         and the replacement modules/tests exist. Acceptance-criteria ids from the
- *         deleted shell suites are carried by the surviving TS/vitest suites that
- *         now cover them.
+ *         deleted shell suites were dangling references absent from specification.yaml
+ *         (freeze debt) and were pruned; behavior coverage lives in the surviving
+ *         TS/vitest suites.
  */
 'use strict';
 

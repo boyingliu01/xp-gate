@@ -173,6 +173,35 @@ seed_clean_tree() {
   [ "$status" -eq 0 ]
 }
 
+@test "a Python wildcard relative import resolves package modules" {
+  write_config
+  seed_clean_tree
+  printf 'def db():\n    pass\n' > src/infrastructure/db.py
+  printf 'from ..infrastructure import *\n' > src/domain/service.py
+  run node "$GATE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"src/infrastructure/db.py"* ]]
+}
+
+@test "a Python backslash-continued relative import is classified" {
+  write_config
+  seed_clean_tree
+  printf 'def db():\n    pass\n' > src/infrastructure/db.py
+  printf 'from ..infrastructure import \\\n    db\n' > src/domain/service.py
+  run node "$GATE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"src/infrastructure/db.py"* ]]
+}
+
+@test "a dynamic import inside a template expression is an edge" {
+  write_config
+  seed_clean_tree
+  printf 'const x = `a${import("../infrastructure/db")}b`;\nexport const y = x;\n' > src/domain/tpl.ts
+  run node "$GATE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"src/infrastructure/db"* ]]
+}
+
 @test "the violation is named, not just counted -- a count alone is unactionable" {
   write_config
   seed_clean_tree

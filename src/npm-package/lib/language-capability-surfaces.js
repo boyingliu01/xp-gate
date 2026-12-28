@@ -168,10 +168,10 @@ function inspectGate3(deps, lang, exts, ctx) {
   if (common === null) {
     return deps.row('gate-3', lang, deps.STATE.UNKNOWN, 'src/gates/common.ts unreadable');
   }
-  // The TS gate-3 handler filters through common.ts's LIZARD_EXTENSIONS. Derive
-  // the answer SOLELY from that file: ORing the shell classifier would report
-  // CHECKED for an extension LIZARD_EXTENSIONS excludes (walkthrough TC-03).
-  const wired = deps.anyAlternationHas(tsRegexText(common), exts);
+  // Derived ONLY from the LIZARD_EXTENSIONS declaration (not another regex in
+  // common.ts and not the shell classifier) [AR-03/TC-03].
+  const decl = /LIZARD_EXTENSIONS\s*=\s*(\/(?:[^\/\n]|\\.)+\/[a-z]*|\[[\s\S]*?\])/.exec(common);
+  const wired = Boolean(decl) && deps.anyAlternationHas(tsRegexText(decl[1]), exts);
   if (!wired) {
     return deps.row(
       'gate-3',

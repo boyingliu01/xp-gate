@@ -165,6 +165,15 @@ _load_gate_chain() {
 # list of gate numbers: a gate added later without the guard would otherwise
 # reintroduce the same silent partial run.
 
+# S6: these gates live on the TS/scenario path and no longer ship shell entry
+# files. Any OTHER gate in XP_GATE_ORDER without an entry file is a real failure.
+_shellless_gate() {
+  case " 2 3 4 6 7 8 10 " in
+    *" $1 "*) return 0 ;;
+  esac
+  return 1
+}
+
 # Read the ids the driver actually runs, so the assertion cannot drift from it.
 _gate_order_ids() {
   sed -n 's/^XP_GATE_ORDER="\([^"]*\)".*/\1/p' "$BATS_TEST_DIRNAME/../gate-driver.sh" | tr ' ' '\n' | grep -v '^$'
@@ -184,9 +193,11 @@ _gate_order_ids() {
   missing=""
   for id in $ids; do
     local entry="$BATS_TEST_DIRNAME/../gate-entries/gate-${id}-entry.sh"
-    # S6: gates 2/3/4/6/7/8/10 are handled by the TS/scenario path and have no
-    # shell entry file; only surviving shell entries must consult gate_enabled.
-    [ -f "$entry" ] || continue
+    if [ ! -f "$entry" ]; then
+      if _shellless_gate "$id"; then continue; fi
+      missing="$missing ${id}(no-entry-file)"
+      continue
+    fi
     # The guard may be `gate_enabled N` or `! gate_enabled N` (the latter is the
     # shape every existing gate uses to take its SKIP branch).
     if ! grep -qE "(^|[^a-z_])gate_enabled +${id}([^0-9]|$)" "$entry"; then
@@ -210,7 +221,11 @@ _gate_order_ids() {
   bad=""
   for id in $ids; do
     local entry="$BATS_TEST_DIRNAME/../gate-entries/gate-${id}-entry.sh"
-    [ -f "$entry" ] || continue
+    if [ ! -f "$entry" ]; then
+      if _shellless_gate "$id"; then continue; fi
+      bad="$bad ${id}(no-entry-file)"
+      continue
+    fi
     grep -q "not_selected" "$entry" || bad="$bad $id"
   done
   if [ -n "$bad" ]; then
