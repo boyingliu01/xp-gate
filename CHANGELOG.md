@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.41.160.0] - 2026-12-29
+
+- 扩展 `xp-gate gate-rules`：合并 `src/principles/config.ts` 内置默认规则（含 `arch` 组与 `many-exports`），读取 `.principlesrc` 合法覆盖并跳过 `enabled:false` 规则；按钩子语义生成 coverage 阈值（pyproject/.coveragerc/vitest/Directory.Build.props/csproj 与默认 80，仅在存在覆盖工具链与测试时）、changed-line 阈值（`gate-5-entry.sh` + `.xp-gate/test-profile.yaml`）、Gate 5a 新 TS 文件配对、Gate 5c 注解与 xp-gate 镜像同步规则；`--card` 输出含出处的短版规则卡，并转义配置文本、注明 overrides 仅按路径降低严重度。
+- `xp-gate check . --changed --brief` 的未运行门禁列表始终包含 Gate 1/5/6（修复有源码变更时漏列 lint/tests/Boy Scout）。
+- `ralph-loop`/`sprint-flow` 指引对齐：构建时读取 `gate-rules --card`，每个 REQ 的 step 0 先运行 `check --changed --brief` 预检。
+- 新增 `gate-rules --card` A/B 试点记录：`docs/analysis/2026-12-29-gate-rules-card-ab-pilot.md`（3 任务×2 组，小样本，方向性结果）。
+
 ## [0.41.159.0] - 2026-12-29
 
 - 新增 `xp-gate gate-rules --card`：从既有生成式门禁规则清单渲染短版阈值卡（规则编号、严重度、阈值、出处），可直接放进构建提示词；与现有 markdown/--json 清单同源生成；`sprint-flow` 的 phase-3-build 与 `ralph-loop` 指引增加 `gate-rules --card` 与 `xp-gate check . --changed --brief` 预检说明并同步技能镜像。
@@ -9589,6 +9596,13 @@ Gate 5: Tests + Coverage    SKIP (coverage: N/A%)
 ```
 
 而**门禁 5a 自己的测试识别正则**是 `\.(test|spec)\.(ts|tsx|js|...)# Changelog
+
+## [0.41.160.0] - 2026-12-29
+
+- 扩展 `xp-gate gate-rules`：合并 `src/principles/config.ts` 内置默认规则（含 `arch` 组与 `many-exports`），读取 `.principlesrc` 合法覆盖并跳过 `enabled:false` 规则；按钩子语义生成 coverage 阈值（pyproject/.coveragerc/vitest/Directory.Build.props/csproj 与默认 80，仅在存在覆盖工具链与测试时）、changed-line 阈值（`gate-5-entry.sh` + `.xp-gate/test-profile.yaml`）、Gate 5a 新 TS 文件配对、Gate 5c 注解与 xp-gate 镜像同步规则；`--card` 输出含出处的短版规则卡，并转义配置文本、注明 overrides 仅按路径降低严重度。
+- `xp-gate check . --changed --brief` 的未运行门禁列表始终包含 Gate 1/5/6（修复有源码变更时漏列 lint/tests/Boy Scout）。
+- `ralph-loop`/`sprint-flow` 指引对齐：构建时读取 `gate-rules --card`，每个 REQ 的 step 0 先运行 `check --changed --brief` 预检。
+- 新增 `gate-rules --card` A/B 试点记录：`docs/analysis/2026-12-29-gate-rules-card-ab-pilot.md`（3 任务×2 组，小样本，方向性结果）。
 
 。
 
