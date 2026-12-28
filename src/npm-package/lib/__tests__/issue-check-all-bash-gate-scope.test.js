@@ -48,7 +48,9 @@ describe('REQ-CHECK-ALL-BASH-SCOPE runBashGate receives the scope', () => {
     // #1127: the --all call site wraps the bash gate in runBashGateWithVerdict
     // (so a SKIP body exiting 0 is not tallied as PASS) and still passes scope.
     expect(src).toMatch(/runBashGateWithVerdict\(gate\.id,\s*target,\s*mode === 'full'/);
-    expect(src).toMatch(/runGate\(gate\.id,\s*target,\s*\{\s*scope:/);
+    // #1188: the TS arm must read the gate's verdict status file too (a TS gate
+    // that reports SKIP exits 0); runGateWithVerdict carries the same scope.
+    expect(src).toMatch(/runGateWithVerdict\(gate\.id,\s*target,\s*\{\s*scope:/);
   });
 
   it('AC-CHECK-ALL-BASH-02: the bash path injects XP_STAGED_ACM under scope all', () => {

@@ -703,7 +703,7 @@ function makeAllGateRunner(allGates, checkIdForGate, target) {
       const inv = gateRunnerLib().describeGateInvocation(gate.id);
       code = inv && inv.needsHookContext
         ? await runBashGateWithVerdict(gate.id, target, mode === 'full' ? 'all' : 'diff')
-        : await runGate(gate.id, target, { scope: mode === 'full' ? 'all' : 'diff' });
+        : await runGateWithVerdict(gate.id, target, { scope: mode === 'full' ? 'all' : 'diff' });
     } finally { restoreGateEnv(savedEnv); }
     const duration = Date.now() - t0;
     // Result's check id MUST be the catalog key (`checkId`) — validateCheckResult
@@ -745,7 +745,7 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
  * from "skipped". We ask the gate to write its status to a temp file and use
  * that when present; otherwise the process exit code is authoritative.
  */
-async function runGateWithVerdict(gateId, target) {
+async function runGateWithVerdict(gateId, target, opts) {
   const fs = require('fs');
   const os = require('os');
   const path = require('path');
@@ -753,7 +753,7 @@ async function runGateWithVerdict(gateId, target) {
   const prev = process.env.XP_GATE_STATUS_FILE;
   process.env.XP_GATE_STATUS_FILE = statusFile;
   try {
-    const code = await runGate(gateId, target);
+    const code = await runGate(gateId, target, opts);
     let status;
     try { status = fs.readFileSync(statusFile, 'utf8').trim(); } catch { /* no status written */ }
     try { fs.unlinkSync(statusFile); } catch { /* already gone */ }

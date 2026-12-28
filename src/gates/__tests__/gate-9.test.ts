@@ -77,6 +77,25 @@ describe('gate-9.ts', () => {
     expect(result.exitCode).toBe(0);
   });
 
+  it('#1188: absolute changedFiles are scanned via repo-relative targets', () => {
+    mockSemgrepInstalled();
+    mockSemgrepRun('{"results":[]}');
+
+    const result = runGate9({
+      changedFiles: ['/home/bull/project/src/App.ts'],
+      projectLang: 'typescript',
+      cwd: '/home/bull/project',
+    });
+    expect(result.status).toBe('PASS');
+    const scanCall = mockSpawnSync.mock.calls.find(
+      (call) => Array.isArray(call[1]) && (call[1] as string[]).includes('scan'),
+    );
+    const args = scanCall?.[1] as string[];
+    expect(args).toContain('./src');
+    expect(args).toContain('--include=App.ts');
+    expect(args.join(' ')).not.toContain('.//home');
+  });
+
   it('FAILs when semgrep finds CRITICAL/HIGH vulnerabilities', () => {
     mockSemgrepInstalled();
     const semgrepJson = JSON.stringify({

@@ -117,6 +117,33 @@ describe('REQ-CHECK-ALL-RUNNER check --all is report-only', () => {
     expect(text).toMatch(/no result recorded for: complexity/);
     expect(text).toMatch(/failed|error/i);
   });
+
+  it('#1188: a TS gate reporting SKIP via the status file is tallied skipped in --all, not passed', async () => {
+    // Gate 10's SAST run writes status SKIP when semgrep cannot evaluate the
+    // tree. The full-scenario runner used to call runGate directly, so exit 0
+    // (the TS contract for SKIP) was tallied as a clean pass.
+    replaceRegistry({
+      '2': stubGate(0),
+      '10': {
+        name: 'sast stub',
+        description: 'test double',
+        aliases: [],
+        run: () => {
+          const statusFile = process.env.XP_GATE_STATUS_FILE;
+          if (statusFile) fs.writeFileSync(statusFile, 'SKIP');
+          return 0;
+        },
+      },
+    });
+    const lines = captureLogs();
+
+    await checkModule.checkAllGates('.', { allowExec: false });
+
+    const text = lines.join('\n');
+    expect(text).toMatch(/1 passed/);
+    expect(text).toMatch(/1 skipped/);
+    expect(text).not.toMatch(/2 passed/);
+  });
 });
 
 describe('REQ-CHECK-SCENARIO pre-push change set handoff', () => {

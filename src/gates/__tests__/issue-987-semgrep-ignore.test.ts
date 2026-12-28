@@ -39,4 +39,18 @@ describe('Gate 9 semgrep target shape (#987)', () => {
     expect(invocation.args).not.toContain('top.ts');
     expect(invocation.args).toContain('--include=top.ts');
   });
+
+  it('#1188: absolute --all paths become repo-relative targets, never .//home', () => {
+    const invocation = semgrepInvocation(
+      { path: '/usr/bin/semgrep' },
+      ['/home/bull/project/src/App.ts', '/home/bull/project/root.py'],
+      '/home/bull/project',
+    );
+    const args = invocation.args;
+    const targets = args.filter((a) => a.startsWith('./') || a === '.');
+    expect(targets).toEqual(['./src', '.']);
+    expect(args).toContain('--include=App.ts');
+    expect(args).toContain('--include=root.py');
+    expect(args.join(' ')).not.toContain('.//home');
+  });
 });

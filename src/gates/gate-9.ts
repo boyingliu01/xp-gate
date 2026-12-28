@@ -15,6 +15,7 @@ import {
   GateInput, GateOutput, isToolAvailable, runTool, recordAudit,
   filterSemgrepFiles, detectPowerShell, isPowerShellProject, runPowerShellTool,
 } from './common';
+import path from 'node:path';
 import { runGateCli } from './gate-scope';
 
 // The semgrep ruleset, in ONE place (#640). It appears in the scan invocation and in
@@ -64,6 +65,7 @@ function skipNoSupportedFiles(startMs: number, messages: string[]): GateOutput {
 export function semgrepInvocation(
   tool: { via?: string; path: string },
   files: string[],
+  cwd: string = process.cwd(),
 ): { command: string; args: string[] } {
   const viaNpx = tool.via === 'npx';
   // #987: semgrep 1.171 ignores .semgrepignore ENTIRELY when explicit FILE
@@ -75,10 +77,15 @@ export function semgrepInvocation(
   // safe side), matching gate-10.sh exactly.
   const targets: string[] = [];
   const includes = files.map((file) => {
-    const slash = file.lastIndexOf('/');
-    const dir = slash === -1 ? '.' : `./${file.slice(0, slash)}`;
+    // #1188: `check --all` feeds absolute paths. Prepending `./` to an absolute
+    // directory produced `.//home/...`, which semgrep rejects as a scanning root
+    // (exit 2 -> false SKIP). Express each path relative to the cwd semgrep runs in.
+    const relative = path.isAbsolute(file) ? path.relative(cwd, file) : file;
+    const normalised = relative.split(path.sep).join('/');
+    const slash = normalised.lastIndexOf('/');
+    const dir = slash === -1 ? '.' : `./${normalised.slice(0, slash)}`;
     if (!targets.includes(dir)) targets.push(dir);
-    return `--include=${file.slice(slash + 1)}`;
+    return `--include=${normalised.slice(slash + 1)}`;
   });
   return {
     command: viaNpx ? 'npx' : tool.path,
@@ -126,7 +133,7 @@ export function runGate9(input: GateInput): GateOutput {
   const tool = isToolAvailable('semgrep', input.cwd);
   if (!tool.available) return warnSemgrepMissing(startMs, messages);
 
-  const invocation = semgrepInvocation(tool, semgrepFiles);
+  const invocation = semgrepInvocation(tool, semgrepFiles, input.cwd);
   const result = runTool(invocation.command, invocation.args, { cwd: input.cwd });
 
   // #518 (same defect class as the bash gate-10.sh fix): the exit code does NOT
