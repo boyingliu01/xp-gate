@@ -15,6 +15,7 @@
 'use strict';
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { collectGateRules } = require('../gate-rules');
 
@@ -184,6 +185,86 @@ describe('gate-rules 覆盖阻断规则扩展 (#652)', () => {
     const card = renderGateRulesCard(collectGateRules({ cwd: REPO }));
     expect(card).toContain('XPG-CCN-010');
     expect(card).toContain('XPG-COV-001');
+    expect(card).toContain('出处:');
     expect(card.length).toBeLessThan(6000);
+  });
+});
+
+/**
+ * @test REQ-652 BUILD 阶段的门禁清单必须只声明当前仓库真正存在的规则
+ * @intent 规则卡会被复制到任意使用者项目；在缺少 vitest.config.ts /
+ *         githooks/gate-entries/ / 镜像脚本的项目里，不能凭空宣称覆盖率、
+ *         Gate 5a 或镜像纪律规则存在。
+ * @covers AC-652-02
+ */
+describe('gate-rules 覆盖率与条件规则 (#652)', () => {
+  function withTempRepo(files, fn) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-rules-'));
+    try {
+      for (const [rel, content] of Object.entries(files)) {
+        const target = path.join(dir, rel);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, content, 'utf8');
+      }
+      return fn(dir);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it('AC-652-02: 无 vitest 与 Gate 5 文件时不声明 coverage / gate5 / mirror 规则', () => {
+    const { collectGateRules, renderGateRulesCard } = require('../gate-rules');
+    withTempRepo({ '.principlesrc': '{"rules":{"clean-code":{"long-function":{"enabled":true,"threshold":50,"severity":"error"}}}}' }, (dir) => {
+      const rules = collectGateRules({ cwd: dir });
+      const ids = rules.map((r) => r.id);
+      expect(ids).not.toContain('coverage.floor');
+      expect(ids).not.toContain('coverage.diff-lines');
+      expect(ids).not.toContain('gate5.new-ts-test');
+      expect(ids).not.toContain('mirror.sync');
+      const card = renderGateRulesCard(rules);
+      expect(card).not.toContain('sync-package-content.js');
+      expect(card).not.toContain('Gate 5a');
+    });
+  });
+
+  it('AC-652-02: test-profile.yaml 覆盖 diff 阈值，首个别名生效且支持引号', () => {
+    const { collectGateRules } = require('../gate-rules');
+    const entry = [
+      'DIFF_COV_LINE_T=$(diff_coverage_threshold diff_coverage_lines 90)',
+      'DIFF_COV_BRANCH_T=$(diff_coverage_threshold diff_coverage_branches 85)',
+      'CRITICAL_LINE_T=$(diff_coverage_threshold diff_coverage_critical_lines 95)',
+      'CRITICAL_BRANCH_T=$(diff_coverage_threshold diff_coverage_critical_branches 90)',
+    ].join('\n');
+    const profile = [
+      'diff_coverage_lines: "75"',
+      'diff_coverage_lines: 80',
+      "diff_coverage_branches: '70'",
+      '# diff_coverage_critical_lines: 50',
+    ].join('\n');
+    withTempRepo({ 'githooks/gate-entries/gate-5-entry.sh': entry, '.xp-gate/test-profile.yaml': profile }, (dir) => {
+      const rules = collectGateRules({ cwd: dir });
+      const byId = Object.fromEntries(rules.map((r) => [r.id, r]));
+      expect(byId['coverage.diff-lines'].threshold).toBe(75);
+      expect(byId['coverage.diff-branches'].threshold).toBe(70);
+      expect(byId['coverage.critical-lines'].threshold).toBe(95);
+      expect(byId['coverage.floor']).toBeUndefined();
+    });
+  });
+
+  it('AC-652-02: 注释中的 thresholds 引用不会冒充真实 vitest 阈值', () => {
+    const { collectGateRules } = require('../gate-rules');
+    const vitest = [
+      '// thresholds: { lines: 10 }',
+      'export default { test: { coverage: { thresholds: {',
+      '  lines: 86,',
+      '} } } }',
+    ].join('\n');
+    withTempRepo({ 'vitest.config.ts': vitest }, (dir) => {
+      const rules = collectGateRules({ cwd: dir });
+      const floor = rules.find((r) => r.id === 'coverage.floor');
+      expect(floor).toBeDefined();
+      expect(floor.threshold).toBe(86);
+      expect(floor.evidence).toBe('vitest.config.ts (coverage.thresholds.lines)');
+    });
   });
 });

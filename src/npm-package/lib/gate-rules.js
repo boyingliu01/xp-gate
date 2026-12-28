@@ -248,14 +248,28 @@ function boyScoutRules(cwd) {
 }
 
 
-/** Read a key from the optional test-profile YAML without a runtime dependency. */
+/**
+ * Read numeric keys from the optional test-profile YAML without a runtime
+ * dependency.
+ *
+ * The shell consumer (`diff_coverage_threshold` in githooks) takes the FIRST
+ * matching key (`head -1`) and strips quotes/CR. Mirror that: first occurrence
+ * wins, quoted values are accepted, comments are ignored.
+ */
 function readTestProfile(cwd) {
   try {
     const file = path.join(cwd, '.xp-gate', 'test-profile.yaml');
     const raw = fs.readFileSync(file, 'utf8');
     const out = {};
-    for (const m of raw.matchAll(/^\s*([a-z_]+)\s*:\s*([0-9]+(?:\.[0-9]+)?)\s*$/gm)) out[m[1]] = Number(m[2]);
-    return out;
+    for (const line of raw.split(/\r?\n/)) {
+      const clean = line.replace(/^\s*#.*$/, '');
+      const m = clean.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([^#]+?)\s*$/);
+      if (!m) continue;
+      const value = m[2].replace(/^["']|["']$/g, '').trim();
+      if (!/^-?\d+(?:\.\d+)?$/.test(value)) continue;
+      if (!(m[1] in out)) out[m[1]] = Number(value);
+    }
+    return Object.keys(out).length > 0 ? out : null;
   } catch {
     return null;
   }
@@ -271,36 +285,28 @@ function stripComments(raw) {
   return raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 }
 
-/** Resolve the coverage floor from vitest config / coverage-threshold resolver. */
+/**
+ * Resolve the coverage floor from vitest config, or null when this project
+ * declares none. Returning null keeps a consumer repo without vitest from
+ * being told a floor it does not enforce.
+ */
 function resolveCoverageFloor(cwd) {
-  let floor = 80;
-  let evidence = 'githooks/gate-entries/gate-5-entry.sh (COVERAGE_THRESHOLD fallback)';
-  try {
-    const { resolveCoverageThreshold } = require('./coverage-threshold.js');
-    const resolved = resolveCoverageThreshold({});
-    if (resolved && typeof resolved.value === 'number') {
-      floor = resolved.value;
-      evidence = resolved.declared ? 'coverage-threshold.js' : 'coverage-threshold.js (implicit fallback)';
-    }
-  } catch {
-    // keep the documented fallback below
-  }
   try {
     const vitest = stripComments(fs.readFileSync(path.join(cwd, 'vitest.config.ts'), 'utf8'));
     const floorBlock = vitest.match(/floor\s*:\s*\{([\s\S]*?)\}/);
     const lines = floorBlock && floorBlock[1].match(/lines\s*:\s*(\d+)/);
     const declared = lines || vitest.match(/thresholds\s*:\s*\{[^{}]*?lines\s*:\s*(\d+)/);
-    if (declared) {
-      floor = Number(declared[1]);
-      evidence = 'vitest.config.ts (coverage.thresholds.lines)';
-    }
+    if (!declared) return null;
+    return { floor: Number(declared[1]), evidence: 'vitest.config.ts (coverage.thresholds.lines)' };
   } catch {
-    // no vitest config readable, keep the resolved/fallback value
+    return null;
   }
-  return { floor, evidence };
 }
 
-/** Read the changed-line thresholds from Gate 5's diff_coverage_threshold calls. */
+/**
+ * Read the changed-line thresholds from Gate 5's diff_coverage_threshold calls,
+ * or null when this project does not ship that hook body.
+ */
 function readDiffCoverageDefaults(cwd) {
   const defaults = { lines: 90, branches: 85, criticalLines: 95, criticalBranches: 90 };
   try {
@@ -314,24 +320,29 @@ function readDiffCoverageDefaults(cwd) {
     defaults.criticalLines = pick('diff_coverage_critical_lines', defaults.criticalLines);
     defaults.criticalBranches = pick('diff_coverage_critical_branches', defaults.criticalBranches);
   } catch {
-    // keep documented defaults
+    return null;
   }
   return defaults;
 }
 
 /** Coverage floors enforced by Gate 5 and the changed-line gate. */
 function coverageRules(cwd) {
-  const { floor, evidence } = resolveCoverageFloor(cwd);
+  const out = [];
+  const floorInfo = resolveCoverageFloor(cwd);
+  if (floorInfo) {
+    out.push({ id: 'coverage.floor', source: 'coverage', severity: 'block', threshold: floorInfo.floor, evidence: floorInfo.evidence });
+  }
   const defaults = readDiffCoverageDefaults(cwd);
+  if (!defaults) return out;
   const profile = readTestProfile(cwd);
   const source = profile ? 'githooks/gate-entries/gate-5-entry.sh / .xp-gate/test-profile.yaml' : 'githooks/gate-entries/gate-5-entry.sh (diff_coverage_threshold)';
-  return [
-    { id: 'coverage.floor', source: 'coverage', severity: 'block', threshold: floor, evidence },
+  out.push(
     { id: 'coverage.diff-lines', source: 'coverage', severity: 'block', threshold: profileNumber(profile, 'diff_coverage_lines', defaults.lines), evidence: source },
     { id: 'coverage.diff-branches', source: 'coverage', severity: 'block', threshold: profileNumber(profile, 'diff_coverage_branches', defaults.branches), evidence: source },
     { id: 'coverage.critical-lines', source: 'coverage', severity: 'block', threshold: profileNumber(profile, 'diff_coverage_critical_lines', defaults.criticalLines), evidence: source },
     { id: 'coverage.critical-branches', source: 'coverage', severity: 'block', threshold: profileNumber(profile, 'diff_coverage_critical_branches', defaults.criticalBranches), evidence: source },
-  ];
+  );
+  return out;
 }
 
 /** Gate 5a's new-file pairing rule and Gate 5c's annotation rule. */
@@ -437,23 +448,16 @@ function renderGateRulesCard(rules) {
     '# xp-gate BUILD 门禁硬约束（生成代码前必读，超限即 BLOCK）',
     '> 由 `xp-gate gate-rules --card` 从配置生成，勿手改；提交前运行 `xp-gate check . --changed --brief` 预检。',
   ];
-  const bySeverity = {
-    block: rules.filter((r) => r.severity === 'block'),
-    warn: rules.filter((r) => r.severity === 'warn'),
-    other: rules.filter((r) => r.severity !== 'block' && r.severity !== 'warn'),
-  };
-  for (const rule of bySeverity.block) {
-    lines.push(`- [${rule.ruleNumber}] ${rule.id}: ${rule.threshold === null ? '见 evidence' : rule.threshold}（绝不可超）`);
+  for (const rule of rules) {
+    const limit = rule.threshold === null ? '—' : rule.threshold;
+    lines.push(`- [${rule.ruleNumber}] (${rule.severity}) ${rule.id}: ${limit} | 出处: ${rule.evidence}`);
   }
-  lines.push('- 新增函数放文件末尾，避免推移 .ccn-baseline.json 的行号锚；新增 .ts/.tsx 文件须同目录有 .test./.spec. 测试（Gate 5a）');
-  lines.push('- 新文件 0 warning；修改文件 warning 数不得高于 .warnings-baseline.json（Boy Scout）');
-  lines.push('- 改 githooks/** 或 skills/** 后运行 `node src/npm-package/scripts/sync-package-content.js --fix`，并确认 `bash scripts/check-hook-mirror.sh` PASS（mirror.sync）');
-  lines.push('- 测试文件须带 @test REQ-XXX 注解，REQ 必须存在于 specification.yaml（Gate 5c）；建议同时写 @intent / @covers');
-  lines.push('');
-  lines.push('## 其余规则（WARN 及以下）');
-  for (const rule of [...bySeverity.warn, ...bySeverity.other]) {
-    lines.push(`- [${rule.ruleNumber}] ${rule.id}: ${rule.threshold === null ? '—' : rule.threshold}`);
-  }
+  const ids = new Set(rules.map((r) => r.id));
+  if (ids.has('gate5.new-ts-test')) lines.push('- 新增 .ts/.tsx 文件须同目录有 .test./.spec. 测试（Gate 5a）');
+  if (ids.has('boy-scout.new-file')) lines.push('- 新文件 0 warning；修改文件 warning 数不得高于 .warnings-baseline.json（Boy Scout）');
+  if (ids.has('mirror.sync')) lines.push('- 改 githooks/** 或 skills/** 后运行 sync-package-content.js --fix，并确认 check-hook-mirror.sh PASS（mirror.sync）');
+  if (ids.has('test.required-annotations')) lines.push('- 测试文件须带 @test REQ-XXX 注解，REQ 必须存在于 specification.yaml（Gate 5c）');
+  if (ids.has('ccn.block')) lines.push('- 新增函数放文件末尾，避免推移 .ccn-baseline.json 的行号锚');
   return lines.join('\n') + '\n';
 }
 
