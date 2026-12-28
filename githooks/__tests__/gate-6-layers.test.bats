@@ -98,6 +98,16 @@ seed_clean_tree() {
   [[ "$output" == *"src/infrastructure/db.py"* ]]
 }
 
+@test "a Python string containing /* does not hide a later cross-layer import" {
+  write_config
+  seed_clean_tree
+  printf 'def db():\n    pass\n' > src/infrastructure/db.py
+  printf 's = "/*"\nfrom ..infrastructure import db\n' > src/domain/service.py
+  run node "$GATE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"src/domain/service.py"* ]]
+}
+
 @test "the violation is named, not just counted -- a count alone is unactionable" {
   write_config
   seed_clean_tree

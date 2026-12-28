@@ -204,16 +204,21 @@ function globToRegex(glob) {
 function layerOf(file, rows, existingFiles) {
   let best = null;
   let bestLen = -1;
-  for (const row of rows) {
-    for (const pat of row.patterns) {
-      const re = globToRegex(pat);
-      if (pat.length > bestLen && re.test(file)) {
-        best = row.name;
-        bestLen = pat.length;
+  // An import target without an extension may match a broad layer glob such as
+  // `src/domain/**` even though no such file exists. Only accept a direct match
+  // when the file exists (callers pass the scanned-file set) (walkthrough TC-02).
+  if (!existingFiles || existingFiles.has(file)) {
+    for (const row of rows) {
+      for (const pat of row.patterns) {
+        const re = globToRegex(pat);
+        if (pat.length > bestLen && re.test(file)) {
+          best = row.name;
+          bestLen = pat.length;
+        }
       }
     }
+    if (best !== null) return best;
   }
-  if (best !== null) return best;
   // #862: a FILE-level pattern keeps its extension while the resolved import
   // target has it stripped (./router -> src/router); try the target WITH each
   // extension the scanner knows.
@@ -250,9 +255,14 @@ function collectFiles() {
     // -z: paths are emitted verbatim (no quoting of spaces/quotes/unicode), so a
     // file whose name git would otherwise C-quote cannot silently escape the
     // layer scan (walkthrough TC-02/SEC-01).
-    const out = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--',
-      ...SOURCE_EXTS.map((e) => `*.${e}`)], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-    return out.split('\0').filter(Boolean);
+    // Enumerate every path and filter by lowercased extension in JS: git
+    // pathspecs are case-sensitive, so a committed `X.TS` would otherwise be
+    // omitted on a case-sensitive filesystem and evade the layer scan
+    // (walkthrough TC-02/SEC-02).
+    const out = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+      { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const exts = new Set(SOURCE_EXTS);
+    return out.split('\0').filter(Boolean).filter((f) => exts.has(path.extname(f).slice(1).toLowerCase()));
   } catch {
     const out = [];
     const walk = (dir, rel) => {
@@ -340,21 +350,99 @@ function resolvePyTargets(file, dots, module, names, index) {
   }
   const modParts = module ? module.split('.') : [];
   const candidates = [];
-  if (module) candidates.push([...base, ...modParts]);
+  // A module-only candidate must match an actual module file; with imported
+  // names present its prefix fallback would pick an arbitrary first file under
+  // the package (e.g. from ..infra import db resolving infra/a.py) and invent
+  // false edges (walkthrough TC-01).
+  if (module) candidates.push({ parts: [...base, ...modParts], prefixOk: names.length === 0 });
   if (module && names.length > 0) {
-    for (const n of names) candidates.push([...base, ...modParts, n]);
+    for (const n of names) candidates.push({ parts: [...base, ...modParts, n], prefixOk: true });
   } else if (!module) {
-    for (const n of names) candidates.push([...base, n]);
+    for (const n of names) candidates.push({ parts: [...base, n], prefixOk: true });
   }
   const out = [];
   const add = (tgt) => { if (tgt && !out.includes(tgt)) out.push(tgt); };
-  for (const parts of candidates) {
+  for (const { parts, prefixOk } of candidates) {
     if (parts.length === 0) continue;
     const key = parts.join('.');
     if (index.py.has(key)) { add(index.py.get(key)); continue; }
+    if (!prefixOk) continue;
     for (const [k, v] of index.py) {
       if (k.startsWith(`${key}.`) || k.startsWith(`${key}/`)) { add(v); break; }
     }
+  }
+  return out;
+}
+
+/**
+ * Strip C-style comments (`//`, `/* *\/`) while respecting string literals.
+ * Used for JS/TS and Java files only — Python has no such comment syntax, and
+ * applying this to Python let a string containing `/*` hide later imports
+ * (walkthrough SEC-01/SC-01).
+ */
+function stripCLikeComments(rawLine, state) {
+  let out = '';
+  let quote = null;
+  let i = 0;
+  while (i < rawLine.length) {
+    const ch = rawLine[i];
+    if (state.inBlock) {
+      if (ch === '*' && rawLine[i + 1] === '/') {
+        state.inBlock = false;
+        i += 2;
+        continue;
+      }
+      i += 1;
+      continue;
+    }
+    if (quote) {
+      out += ch;
+      if (ch === '\\' && i + 1 < rawLine.length) { out += rawLine[i + 1]; i += 2; continue; }
+      if (ch === quote) quote = null;
+      i += 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') { quote = ch; out += ch; i += 1; continue; }
+    if (ch === '/' && rawLine[i + 1] === '/') break;
+    if (ch === '/' && rawLine[i + 1] === '*') { state.inBlock = true; i += 2; continue; }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+
+/**
+ * Strip Python `#` comments outside string literals and skip triple-quoted
+ * string bodies (docstrings must not contribute import edges) (SEC-01/SC-01).
+ */
+function stripPyComments(rawLine, state) {
+  let out = '';
+  let quote = null;
+  let i = 0;
+  while (i < rawLine.length) {
+    if (state.triple) {
+      if (rawLine.slice(i, i + 3) === state.triple) { state.triple = null; i += 3; continue; }
+      if (rawLine[i] === '\\') { i += 2; continue; }
+      i += 1;
+      continue;
+    }
+    const ch = rawLine[i];
+    if (quote) {
+      out += ch;
+      if (ch === '\\' && i + 1 < rawLine.length) { out += rawLine[i + 1]; i += 2; continue; }
+      if (ch === quote) quote = null;
+      i += 1;
+      continue;
+    }
+    if (rawLine.slice(i, i + 3) === '"""' || rawLine.slice(i, i + 3) === "'''") {
+      state.triple = rawLine.slice(i, i + 3);
+      i += 3;
+      continue;
+    }
+    if (ch === '"' || ch === "'") { quote = ch; out += ch; i += 1; continue; }
+    if (ch === '#') break;
+    out += ch;
+    i += 1;
   }
   return out;
 }
@@ -365,30 +453,13 @@ function scanFile(file, text, rows, index) {
   const findings = [];
   const ext = path.extname(file).slice(1).toLowerCase();
   const lines = text.split(/\r?\n/);
-  let inBlock = false;
+  const commentState = ext === 'py' ? { triple: null } : { inBlock: false };
   for (const rawLine of lines) {
-    // Remove block comments (including multi-line) and trailing line comments
-    // before parsing, so a commented-out import is never treated as an edge
-    // and a continuation line inside /* ... */ is not read as code (TC-03).
-    let line = rawLine;
-    if (inBlock) {
-      const endIdx = line.indexOf('*/');
-      if (endIdx === -1) continue;
-      line = line.slice(endIdx + 2);
-      inBlock = false;
-    }
-    for (;;) {
-      const openIdx = line.indexOf('/*');
-      if (openIdx === -1) break;
-      const closeIdx = line.indexOf('*/', openIdx + 2);
-      if (closeIdx === -1) {
-        line = line.slice(0, openIdx);
-        inBlock = true;
-        break;
-      }
-      line = line.slice(0, openIdx) + line.slice(closeIdx + 2);
-    }
-    line = line.replace(/[ \t]*\/\/.*$/, '').replace(/(^|[ \t])#.*$/, '$1');
+    // Language-aware comment stripping: Python only has # (plus docstrings);
+    // JS/TS/Java use // and /* */ (walkthrough SEC-01/SC-01, TC-03).
+    const line = ext === 'py'
+      ? stripPyComments(rawLine, commentState)
+      : stripCLikeComments(rawLine, commentState);
     if (!line.trim()) continue;
     let m;
     if (ext === 'py') {
@@ -493,7 +564,7 @@ for (const f of files) {
   try { text = fs.readFileSync(path.join(SCAN_ROOT, f), 'utf8'); } catch { continue; }
   seen += 1;
   const ext = path.extname(f).slice(1).toLowerCase();
-  if (layerOf(f, rows)) {
+  if (layerOf(f, rows, index.files)) {
     classified += 1;
     if (!PARSED_EXTS.has(ext)) { unparsedCount += 1; unparsedLangs.add(ext); }
   }
