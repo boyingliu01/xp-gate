@@ -72,9 +72,11 @@ function inspectGate2(deps, lang, exts, ctx) {
   }
   const supported = new Set([...block[1].matchAll(/'([a-z0-9]+)'|"([a-z0-9]+)"/g)].map((m) => m[1] || m[2]));
   const wired = exts.some((e) => supported.has(e));
+  // The gate-2 handler exists, so an unsupported extension is NOT_WIRED (like
+  // gates 3/4), never NOT_IMPLEMENTED (walkthrough TC-01).
   return wired
     ? deps.row('gate-2', lang, deps.STATE.CHECKED, `gate-2 jscpd handler scans ${lang} extensions`)
-    : deps.row('gate-2', lang, deps.STATE.NOT_IMPLEMENTED, `gate-2 jscpd handler does not scan ${lang} extensions`);
+    : deps.row('gate-2', lang, deps.STATE.NOT_WIRED, `gate-2 jscpd handler does not scan ${lang} extensions`);
 }
 
 /**

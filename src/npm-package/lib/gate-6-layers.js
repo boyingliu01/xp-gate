@@ -48,7 +48,7 @@ const SOURCE_EXTS = [
   'java', 'py', 'go', 'cs', 'csx', 'kt', 'kts', 'scala', 'rb',
   'php', 'phtml', 'swift', 'dart', 'm', 'mm', 'rs',
   'c', 'cc', 'cpp', 'cxx', 'h', 'hpp',
-  'sh', 'bash', 'ps1', 'psm1',
+  'sh', 'bash', 'ps1', 'psm1', 'vue', 'svelte', 'astro',
 ];
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'coverage', '.stryker-tmp', 'build', 'target', 'vendor']);
 
@@ -202,16 +202,26 @@ function globToRegex(glob) {
 }
 
 function layerOf(file, rows, existingFiles) {
+  // existingFiles is a Map<lowercased path, actual path> from buildIndex (or a
+  // plain Set for callers/tests); lookups are case-insensitive so a file with an
+  // uppercase extension (.TS/.PY) is still resolved (walkthrough TC-03).
+  const lookup = (candidate) => {
+    if (!existingFiles) return undefined;
+    if (existingFiles instanceof Map) {
+      const hit = existingFiles.get(candidate.toLowerCase());
+      return hit === undefined ? null : hit;
+    }
+    return existingFiles.has(candidate) ? candidate : null;
+  };
+  const direct = lookup(file);
   let best = null;
   let bestLen = -1;
-  // An import target without an extension may match a broad layer glob such as
-  // `src/domain/**` even though no such file exists. Only accept a direct match
-  // when the file exists (callers pass the scanned-file set) (walkthrough TC-02).
-  if (!existingFiles || existingFiles.has(file)) {
+  if (!existingFiles || (direct !== null && direct !== undefined)) {
+    const matchTarget = direct || file;
     for (const row of rows) {
       for (const pat of row.patterns) {
         const re = globToRegex(pat);
-        if (pat.length > bestLen && re.test(file)) {
+        if (pat.length > bestLen && (re.test(file) || re.test(matchTarget))) {
           best = row.name;
           bestLen = pat.length;
         }
@@ -219,25 +229,22 @@ function layerOf(file, rows, existingFiles) {
     }
     if (best !== null) return best;
   }
-  // #862: a FILE-level pattern keeps its extension while the resolved import
-  // target has it stripped (./router -> src/router); try the target WITH each
-  // extension the scanner knows.
-  if (/[.](ts|tsx|js|jsx|mjs|cjs|mts|cts)$/.test(file)) return null;
-  // Try `${file}.<ext>` and directory-index `${file}/index.<ext>` — a barrel
-  // import (import from '../domain' -> src/domain/index.ts) must be classified
-  // just like a direct file specifier (walkthrough AR-01).
+  // #862: a file-level pattern keeps its extension while the resolved import
+  // target has it stripped; retry with known extensions and directory indexes.
+  if (/[.](ts|tsx|js|jsx|mjs|cjs|mts|cts)$/i.test(file)) return null;
   for (const ext of ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts']) {
     for (const candidate of [`${file}.${ext}`, `${file}/index.${ext}`]) {
+      const actual = lookup(candidate);
       // Only classify candidates that actually exist, so an unresolved target
-      // cannot be matched against a stale pattern and invent a violation
-      // (walkthrough TC-02).
-      if (existingFiles && !existingFiles.has(candidate)) continue;
+      // cannot be matched against a stale pattern and invent a violation.
+      if (existingFiles && !actual) continue;
+      const matchTarget = actual || candidate;
       let found = null;
       let foundLen = -1;
       for (const row of rows) {
         for (const pat of row.patterns) {
           const re = globToRegex(pat);
-          if (pat.length > foundLen && re.test(candidate)) {
+          if (pat.length > foundLen && re.test(matchTarget)) {
             found = row.name;
             foundLen = pat.length;
           }
@@ -284,7 +291,7 @@ function collectFiles() {
 }
 
 function resolveSpec(fromFile, spec) {
-  spec = spec.replace(/\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/, '');
+  spec = spec.replace(/\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/i, '');
   if (!/^\.\.?\//.test(spec)) return '';
   const dirs = fromFile.split('/').slice(0, -1);
   let trail = spec;
@@ -314,21 +321,24 @@ function parseImports(line) {
 function buildIndex(files) {
   const java = new Map();
   const py = new Map();
+  const fileMap = new Map();
   for (const f of files) {
-    if (f.endsWith('.java')) {
+    fileMap.set(f.toLowerCase(), f);
+    const lower = f.toLowerCase();
+    if (lower.endsWith('.java')) {
       const stem = f.slice(0, -5);
       const rel = stem.includes('/java/') ? stem.slice(stem.indexOf('/java/') + 6) : stem;
       java.set(rel.split('/').join('.'), f);
       java.set(stem.split('/').join('.').replace(/^\./, ''), f);
-    } else if (f.endsWith('.py')) {
+    } else if (lower.endsWith('.py')) {
       const stem = f.slice(0, -3);
-      const noInit = stem.replace(/\/__init__$/, '');
+      const noInit = stem.replace(/\/__init__$/i, '');
       py.set(noInit.split('/').join('.'), f);
       py.set(noInit, f);
       if (noInit.startsWith('src/')) py.set(noInit.slice(4).split('/').join('.'), f);
     }
   }
-  return { java, py, files: new Set(files) };
+  return { java, py, files: fileMap };
 }
 
 /**
@@ -372,6 +382,27 @@ function resolvePyTargets(file, dots, module, names, index) {
     }
   }
   return out;
+}
+
+/** Does any entry (name or glob) match either the layer name or target path? */
+function matchesLayerEntry(list, dst, tgt) {
+  return list.some((p) => p === dst || p === tgt || globToRegex(p).test(tgt) || globToRegex(p).test(dst));
+}
+
+/**
+ * Record an edge finding. Forbidden entries get the same glob treatment as
+ * allowed entries and always win over a broad allow glob (walkthrough SEC-02).
+ */
+function recordEdge(findings, rows, file, src, dst, tgt) {
+  const row = rows.find((r) => r.name === src);
+  if (!row) return;
+  if (matchesLayerEntry(row.forbidden, dst, tgt)) {
+    findings.push([file, src, dst, tgt, 'forbidden']);
+    return;
+  }
+  if (!row.allowed.includes(dst) && !matchesLayerEntry(row.allowed, dst, tgt)) {
+    findings.push([file, src, dst, tgt]);
+  }
 }
 
 /**
@@ -467,11 +498,16 @@ function scanFile(file, text, rows, index) {
       // steal a TS/Java import whose identifier happens to match a module key
       // (walkthrough TC-01). Relative imports (`from .x`, `from ..infra` and
       // `from . import y`) are resolved against the current package path (AR-02).
-      const pyImport = /^[ \t]*import\s+([A-Za-z_][A-Za-z0-9_.]*)/.exec(line);
+      const pyImportLine = /^[ \t]*import\s+(.+)$/.exec(line);
       const pyFrom = /^[ \t]*from\s+(\.*)([A-Za-z_][A-Za-z0-9_.]*)?\s+import\s+(.+)$/.exec(line);
       let pyTargets = [];
-      if (pyImport) {
-        pyTargets = resolvePyTargets(file, '', pyImport[1], [], index);
+      if (pyImportLine) {
+        // `import a.b, c.d` — every comma-separated module is resolved (TC-02).
+        const mods = pyImportLine[1]
+          .split(',')
+          .map((x) => x.trim().split(/\s+as\s+/)[0].trim())
+          .filter(Boolean);
+        for (const mod of mods) pyTargets.push(...resolvePyTargets(file, '', mod, [], index));
       } else if (pyFrom) {
         const names = pyFrom[3]
           .replace(/[()]/g, '')
@@ -484,29 +520,34 @@ function scanFile(file, text, rows, index) {
         for (const tgt of pyTargets) {
           const dst = layerOf(tgt, rows, index.files);
           if (!dst || dst === src) continue;
-          const row = rows.find((r) => r.name === src);
-          const forb = row.forbidden.includes(dst) || row.forbidden.includes(tgt);
-          if (forb) findings.push([file, src, dst, tgt, 'forbidden']);
-          else if (!row.allowed.includes(dst) && !row.allowed.some((a) => globToRegex(a).test(tgt))) findings.push([file, src, dst, tgt]);
+          recordEdge(findings, rows, file, src, dst, tgt);
         }
         continue;
       }
-      if (pyImport || pyFrom) continue;
+      if (pyImportLine || pyFrom) continue;
     }
     if (ext === 'java') {
-      const javaImport = /^[ \t]*import\s+(?:static\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*;/.exec(line);
+      // Wildcard imports (`import pkg.*;`, `import static X.*;`) are resolved by
+      // matching every indexed class under the prefix (walkthrough AR-01).
+      const javaImport = /^[ \t]*import\s+(?:static\s+)?([A-Za-z_][A-Za-z0-9_.]*)(\.\*)?\s*;/.exec(line);
       if (javaImport) {
-        let probe = javaImport[1];
-        while (!index.java.has(probe) && probe.includes('.')) probe = probe.slice(0, probe.lastIndexOf('.'));
-        const tgt = index.java.get(probe);
-        if (tgt) {
-          const dst = layerOf(tgt, rows, index.files);
-          if (dst && dst !== src) {
-            const row = rows.find((r) => r.name === src);
-            const forb = row.forbidden.includes(dst) || row.forbidden.includes(tgt);
-            if (forb) findings.push([file, src, dst, tgt, 'forbidden']);
-            else if (!row.allowed.includes(dst) && !row.allowed.some((a) => globToRegex(a).test(tgt))) findings.push([file, src, dst, tgt]);
+        const wildcard = Boolean(javaImport[2]);
+        const targets = [];
+        if (wildcard) {
+          const prefix = javaImport[1];
+          for (const [k, v] of index.java) {
+            if (k === prefix || k.startsWith(`${prefix}.`)) targets.push(v);
           }
+        } else {
+          let probe = javaImport[1];
+          while (!index.java.has(probe) && probe.includes('.')) probe = probe.slice(0, probe.lastIndexOf('.'));
+          const tgt = index.java.get(probe);
+          if (tgt) targets.push(tgt);
+        }
+        for (const tgt of targets) {
+          const dst = layerOf(tgt, rows, index.files);
+          if (!dst || dst === src) continue;
+          recordEdge(findings, rows, file, src, dst, tgt);
         }
         continue;
       }
@@ -521,10 +562,7 @@ function scanFile(file, text, rows, index) {
       if (!tgt) continue;
       const dst = layerOf(tgt, rows, index.files);
       if (!dst || dst === src) continue;
-      const row = rows.find((r) => r.name === src);
-      const forb = row.forbidden.includes(dst) || row.forbidden.includes(tgt);
-      if (forb) findings.push([file, src, dst, tgt, 'forbidden']);
-      else if (!row.allowed.includes(dst) && !row.allowed.some((a) => globToRegex(a).test(tgt))) findings.push([file, src, dst, tgt]);
+      recordEdge(findings, rows, file, src, dst, tgt);
     }
   }
   return findings;

@@ -108,6 +108,17 @@ seed_clean_tree() {
   [[ "$output" == *"src/domain/service.py"* ]]
 }
 
+@test "a Java wildcard import resolves to indexed classes and is classified" {
+  write_config
+  seed_clean_tree
+  mkdir -p src/infrastructure/db
+  printf 'public class Db {}\n' > src/infrastructure/db/Db.java
+  printf 'import src.infrastructure.db.*;\npublic class A {}\n' > src/domain/A.java
+  run node "$GATE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"src/infrastructure/db/Db.java"* ]]
+}
+
 @test "the violation is named, not just counted -- a count alone is unactionable" {
   write_config
   seed_clean_tree

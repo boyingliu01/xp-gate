@@ -807,7 +807,8 @@ function runLayerChecker(root) {
   const checker = firstExisting([path.join(__dirname, 'gate-6-layers.js')]);
   if (!checker) {
     console.error('[gate-6] BLOCK: layer config declared, but gate-6-layers.js was not found beside the runner.');
-    return 1;
+    console.error('[gate-6] reason: layer_checker_missing');
+    return 2;
   }
   const r = spawnSync(process.execPath, [checker], {
     cwd: root,

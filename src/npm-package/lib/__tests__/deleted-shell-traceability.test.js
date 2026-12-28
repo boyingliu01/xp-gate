@@ -40,7 +40,7 @@ describe('S6 shell-twin deletion traceability', () => {
       path.resolve(__dirname, '../../../..', 'src/npm-package/lib/gate-runner.js'),
       'utf8',
     );
-    for (const id of ['2', '4', '6']) {
+    for (const id of ['2', '4', '6', '10']) {
       expect(new RegExp(`'${id}': \\{`).test(src), `gate ${id} handler`).toBe(true);
     }
     for (const mod of ['gate-3', 'gate-7', 'gate-8', 'gate-9']) {
