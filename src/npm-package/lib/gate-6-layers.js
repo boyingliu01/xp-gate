@@ -26,7 +26,13 @@ const { execFileSync } = require('node:child_process');
 
 const CONFIG = process.env.XP_GATE_LAYER_CONFIG || 'architecture.yaml';
 const BASELINE = process.env.XP_GATE_LAYER_BASELINE || '.layer-baseline.json';
-const SCAN_ROOT = process.env.XP_GATE_LAYER_SCAN_ROOT || '.';
+// XP_GATE_REPO_ROOT is honoured as the base for relative config/baseline/scan
+// paths (callers such as issue-972 and the hook set it instead of relying on cwd).
+const BASE_ROOT = path.resolve(process.env.XP_GATE_REPO_ROOT || process.cwd());
+const resolveFromBase = (p) => (path.isAbsolute(p) ? p : path.resolve(BASE_ROOT, p));
+const CONFIG_PATH = resolveFromBase(CONFIG);
+const BASELINE_PATH = resolveFromBase(BASELINE);
+const SCAN_ROOT = resolveFromBase(process.env.XP_GATE_LAYER_SCAN_ROOT || '.');
 
 // Languages scanFile() actually parses.
 const PARSED_EXTS = new Set(['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'java', 'py']);
@@ -121,7 +127,7 @@ function parseLayers(text) {
     }
     if (!current || !current.name) continue;
     if (/^name:/.test(body)) {
-      current.name = body.slice(5).trim().replace(/^["']|["']$/g, '');
+      current.name = body.slice(5).trim().replace(/[ \t]+#.*$/, '').trim().replace(/^["']|["']$/g, '');
     } else if (/^(patterns?|paths?):/.test(body)) {
       const rest = body.slice(body.indexOf(':') + 1);
       const list = cleanList(rest);
@@ -138,7 +144,9 @@ function parseLayers(text) {
       current.forbidden.push(...list);
       listKey = list.length ? null : 'forbidden';
     } else if (listKey && /^- /.test(body)) {
-      const item = body.slice(2).trim().replace(/^["']|["']$/g, '');
+      // strip a trailing inline comment before unquoting: `- src/domain # note`
+      // must not keep `# note` as part of the pattern/layer token (TC-02).
+      const item = body.slice(2).trim().replace(/[ \t]+#.*$/, '').trim().replace(/^["']|["']$/g, '');
       if (!item) continue;
       current[listKey].push(item);
     } else if (/^[A-Za-z0-9_-]+:/.test(body)) {
@@ -332,17 +340,17 @@ function scanFile(file, text, rows, index) {
 
 function loadBaseline() {
   try {
-    const parsed = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
+    const parsed = JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8'));
     return new Set((parsed.accepted || []).map((e) => (typeof e === 'string' ? e : [e.file, e.from, e.to, e.imports].join('\t'))));
   } catch {
     return null;
   }
 }
 
-if (!fs.existsSync(CONFIG)) {
+if (!fs.existsSync(CONFIG_PATH)) {
   verdict(3, `⚠️  No layer config (${CONFIG}) — layer boundaries NOT checked.`, 'no_layer_config');
 }
-const rows = parseConfig(CONFIG);
+const rows = parseConfig(CONFIG_PATH);
 if (!rows.length) verdict(2, `❌ BLOCKED - ${CONFIG} exists but declares no usable layers.`, 'layer_config_unparsable');
 const layerCount = rows.length;
 const files = collectFiles();
@@ -376,8 +384,8 @@ if (findings.length === 0) {
 }
 const total = findings.length;
 let newFindings = findings;
-const known = fs.existsSync(BASELINE) ? loadBaseline() : null;
-if (fs.existsSync(BASELINE) && !known) verdict(2, `❌ BLOCKED - ${BASELINE} exists but cannot be parsed (fail-closed).`, 'layer_baseline_unreadable');
+const known = fs.existsSync(BASELINE_PATH) ? loadBaseline() : null;
+if (fs.existsSync(BASELINE_PATH) && !known) verdict(2, `❌ BLOCKED - ${BASELINE} exists but cannot be parsed (fail-closed).`, 'layer_baseline_unreadable');
 if (known) newFindings = findings.filter((f) => !known.has([f[0], f[1], f[2], f[3]].join('\t')));
 if (newFindings.length === 0) verdict(3, `⚠️  ${total} layer violation(s), all in baseline — no new violations.`, 'layers_checked_baselined');
 const forbiddenSeen = newFindings.filter((f) => f[4] === 'forbidden').length;

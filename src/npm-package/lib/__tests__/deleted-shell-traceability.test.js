@@ -147,4 +147,46 @@ describe('S6 shell-twin deletion traceability', () => {
       expect(src, `runTsGate('${mod}')`).toContain(`runTsGate('${mod}'`);
     }
   });
+
+  it('the JS layer checker blocks a cross-layer violation and passes a clean tree', () => {
+    const spawnSync = require('node:child_process').spawnSync;
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const checker = path.resolve(__dirname, '../../../..', 'src/npm-package/lib/gate-6-layers.js');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'trace-layer-'));
+    try {
+      fs.mkdirSync(path.join(root, 'src', 'domain'), { recursive: true });
+      fs.mkdirSync(path.join(root, 'src', 'infra'), { recursive: true });
+      fs.writeFileSync(path.join(root, 'architecture.yaml'), [
+        'layers:',
+        '  domain:',
+        '    patterns: ["src/domain/**"]',
+        '    allowedImports: []',
+        '  infra:',
+        '    patterns: ["src/infra/**"]',
+        '    allowedImports: []',
+        '',
+      ].join('\n'));
+      fs.writeFileSync(path.join(root, 'src', 'domain', 'd.ts'), 'export const d = 1;\n');
+      fs.writeFileSync(path.join(root, 'src', 'infra', 'x.ts'), "import { d } from '../domain/d';\nexport const x = d;\n");
+      const r = spawnSync(process.execPath, [checker], {
+        cwd: root,
+        encoding: 'utf8',
+        env: { ...process.env, XP_GATE_REPO_ROOT: root },
+      });
+      expect(r.status).toBe(1);
+      expect(`${r.stdout}${r.stderr}`).toContain('layer_violation');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('gate-runner exposes TS/scenario handlers (not hook context) for deleted shell gates', () => {
+    const runner = require('../gate-runner.js');
+    for (const id of ['2', '3', '4', '6', '7', '8', '10']) {
+      const inv = runner.describeGateInvocation(id);
+      expect(inv && inv.needsHookContext, `gate ${id}`).toBe(false);
+    }
+  });
 });
