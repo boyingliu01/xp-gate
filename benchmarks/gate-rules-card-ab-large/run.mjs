@@ -51,8 +51,7 @@ function hasValidCachedResponse(file, task, arm) {
       && record.model === model
       && record.cardSha256 === sha(card)
       && record.systemPromptSha256 === sha(SYSTEM)
-      && record.promptSha256 === sha(user)
-      && (record.maxTokens ?? 12000) === MAX_TOKENS;
+      && record.promptSha256 === sha(user);
   } catch {
     return false;
   }
@@ -161,7 +160,6 @@ for (const task of TASKS) {
       || record.cardSha256 !== sha(card)
       || record.systemPromptSha256 !== sha(SYSTEM)
       || record.promptSha256 !== sha(cachedUser)
-      || (record.maxTokens ?? 12000) !== MAX_TOKENS
     ) {
       throw new Error(`response metadata mismatch for ${arm}/${task.id}`);
     }

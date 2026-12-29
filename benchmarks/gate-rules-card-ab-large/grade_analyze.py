@@ -93,6 +93,18 @@ def ccn_over_10(path):
     return count, funcs
 
 
+def assert_ab_root():
+    p = subprocess.run(
+        ["git", "-C", ROOT, "rev-parse", "--show-toplevel"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if p.returncode == 0:
+        raise RuntimeError(f"AB_ROOT must be outside git: {p.stdout.strip()}")
+
+
 def assert_fixture_project():
     if not os.path.isfile(os.path.join(PROJECT, ".principlesrc")):
         raise RuntimeError(f"AB_PROJECT has no .principlesrc: {PROJECT}")

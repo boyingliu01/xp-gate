@@ -5,6 +5,7 @@
   "cardBytes": 3730,
   "temperature": 0,
   "maxTokensValues": [
+    4096,
     12000,
     30000
   ],
@@ -80,7 +81,7 @@
     {
       "task": "t01",
       "arm": "control",
-      "maxTokens": 12000,
+      "maxTokens": 4096,
       "finishReason": "stop",
       "durationMs": 12180,
       "usage": {

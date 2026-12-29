@@ -51,13 +51,22 @@ def is_prod_source(rel):
     if rel.startswith("src/npm-package/"):
         return False
     build_dirs = {
-        "vendor",
+        "node_modules",
+        "dist",
+        "build",
         "target",
         "coverage",
         "out",
-        "dist",
-        "build",
-        "node_modules",
+        "vendor",
+        ".next",
+        ".nuxt",
+        "__pycache__",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        ".tox",
+        ".turbo",
+        ".cache",
     }
     if any(part in build_dirs for part in rel.split("/")[:-1]):
         return False

@@ -13,6 +13,7 @@ if not ROOT:
     raise RuntimeError(
         "AB_ROOT is required (use a directory outside the repo, e.g. /tmp/ab-large)"
     )
+ga.assert_ab_root()
 TASKS = gf.read_json(os.path.join(ROOT, "tasks.json"))
 
 ga.assert_fixture_project()

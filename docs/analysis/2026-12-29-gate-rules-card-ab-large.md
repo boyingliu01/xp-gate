@@ -69,10 +69,11 @@ tokens +56.6%、平均耗时 +52.2%。本实验没有等长中性安慰剂第三
   `xp-gate gate-rules --card` 生成；3,730 字节，sha256
   `34e2cbca5eb0770d7ec4bf39f5479a4f9ad0233ba4aa9a5d9e0a95b7ac3c4819`，存档于 `card.txt`。
 - **模型/端点**：`deepseek-v4.1-flash`（provider `tokensaver`，本地配置的
-  OpenAI-compatible v1 端点），`temperature: 0`。首次 40 次调用使用
-  `max_tokens=12000`；11 次（control 4、treatment 7）因 reasoning 占满预算返回空内容，
-  全部以 `max_tokens=30000` 重跑；最终 40/40 `finish_reason=stop`，0 个无效输出
-  （两臂使用同一重跑规则）。
+  OpenAI-compatible v1 端点），`temperature: 0`。首轮调用上限为 `max_tokens=12000`
+  （唯一例外：`control/t01` 来自最早的 `max_tokens=4096` 测试调用，正常
+  `finish_reason=stop`，manifest 如实记录 4096）；11 次（control 4、treatment 7）
+  因 reasoning 占满预算返回空内容，全部以 `max_tokens=30000` 重跑；最终 40/40
+  `finish_reason=stop`，0 个无效输出。
 - **顺序**：按 `sha256(task:arm)` 确定性地交错执行，避免单臂集中在时间尾部。
 - **调用清单与统计**：`manifest.json` 的 `finalResponses` 记录全部 40 个最终响应的
   usage/duration/contentSha256 与最终调用 `maxTokens`（`maxTokensValues` 列出实际出现
@@ -85,12 +86,16 @@ tokens +56.6%、平均耗时 +52.2%。本实验没有等长中性安慰剂第三
   sha256；`audit.py secrets` 对本地 `DELPHI_CONFIG` 中 provider 的 `api_key`/`base_url`
   做全工件匹配并断言 0 命中（本次结果为 `OK: 0 sensitive-string matches`）。
   首轮截断后以 30000 重跑的任务为 control `t06,t10,t11,t20`、treatment
-  `t03,t06,t10,t11,t13,t18,t20`。工件位于 `benchmarks/` 而非 `docs/`；
+  `t03,t06,t10,t11,t13,t18,t20`；重跑操作是删除这些 `out/<arm>/<task>/response.json`
+  后以 `--max-tokens 30000` 再运行 `run.mjs`（缓存按 model/card/prompt 身份哈希复用，
+  manifest 允许逐条不同的 maxTokens）。工件位于 `benchmarks/` 而非 `docs/`；
   `gitleaks detect --no-git --source benchmarks/gate-rules-card-ab-large --config
   .gitleaks.toml` 输出 no leaks found，但 `.gitleaks.toml` 的全局 allowlist 对含
   test/placeholder 等字样的行和 `docs/` 有豁免，gitleaks 不能作为强证据；实际凭据
   排查以 `audit.py secrets`（当前本地 `DELPHI_CONFIG` 的 `api_key`/`base_url`）与逐
-  工件检查为准，且不覆盖历史/轮换密钥。
+  工件检查为准，且不覆盖历史/轮换密钥。`audit.py unpack` 的哈希校验只证明提交工件
+  之间的内部一致性（防手滑/防陈旧），不是外部来源认证；防篡改仍需签名或第三方
+  时间戳，本仓库未提供。
 
 ### 判分（Gate 5a 镜像钩子分支；工具失败即中止）
 
@@ -116,7 +121,9 @@ csv.reader 与一段已知 CCN=2 的探针文件断言列映射（CCN 在第 2 �
    以及祖先 `__tests__` 下精确名或 `*-${filename}.test|spec.${ext}`（祖先遍历按钩子
    从源文件所在目录的父目录开始，排除源目录自身 `__tests__` 的 `*-` 形式）；同时排除
    `src/npm-package/` 镜像树与 `vendor/target/coverage/out/dist/build/node_modules`
-   构建目录（镜像 hook 的 `filter_project_paths`/`MIRROR_PATH_FILTER`）。
+   构建目录（镜像 hook 的 `filter_project_paths`/`MIRROR_PATH_FILTER`，即
+   node_modules/dist/build/target/coverage/out/vendor/.next/.nuxt/__pycache__/
+   .pytest_cache/.mypy_cache/.ruff_cache/.tox/.turbo/.cache）。
 3. principles：以仓库外 fixture 为 cwd 运行
    `node src/npm-package/bin/xp-gate.js principles <file>`，统计 `[ERROR]` / `[WARNING]`。
    fixture 的 `.principlesrc` 把 `clean-code.long-function` 与 `clean-code.deep-nesting`
@@ -140,7 +147,8 @@ PROJECT_SUBDIR/vendor 路径过滤等边缘分支未在本批合成任务中覆�
 - 均值差置信区间：10,000 次任务级 bootstrap（seed 20261229）的 2.5%/97.5% 分位。
 - 未做多重比较校正；主指标为复合“硬违规数”，分项 p 值用于解释来源。
 - `audit.py selftest` 对 `grade_stats.py` 的 McNemar/配对置换/符号检验/bootstrap 已知值，
-  以及 `grade_files.py` 的路径过滤与 Gate 5a 祖先配对规则做独立断言；本次运行通过。
+  以及 `grade_files.py` 的路径过滤与 Gate 5a 祖先配对规则做独立检查（失败以
+  `SystemExit` 非零退出，不依赖可被 `python -O` 跳过的 bare assert）；本次运行通过。
 
 ## 逐任务结果
 

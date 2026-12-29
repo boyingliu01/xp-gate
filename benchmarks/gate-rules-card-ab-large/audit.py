@@ -144,26 +144,51 @@ def check_secrets(roots, config_path):
 
 
 def selftest():
-    assert gs.mcnemar_exact([False, False, True, True], [True, True, True, True]) == (
-        2,
-        0,
-        0.5,
-    )
-    assert abs(gs.paired_permutation_p([-1] * 15 + [0] * 5) - 2 / 2**15) < 1e-12
-    assert abs(gs.paired_permutation_p([-1] * 12 + [0] * 8) - 2 / 2**12) < 1e-12
-    assert abs(gs.sign_test_p([-1] * 12 + [0] * 8) - 2 / 2**12) < 1e-12
-    assert gs.bootstrap_mean_ci([-1] * 20, seed=1, reps=200) == (-1.0, -1.0)
-    assert gf.is_prod_source("src/foo.ts")
-    assert not gf.is_prod_source("src/foo.test.ts")
-    assert not gf.is_prod_source("src/npm-package/lib/foo.ts")
-    assert not gf.is_prod_source("vendor/foo.ts")
-    assert not gf.test_pair_found(
-        "src/foo.ts", {"src/foo.ts", "src/__tests__/issue-1-foo.test.ts"}
-    )
-    assert gf.test_pair_found(
-        "src/sub/foo.ts", {"src/sub/foo.ts", "src/__tests__/issue-1-foo.test.ts"}
-    )
-    assert gf.test_pair_found("src/foo.ts", {"src/foo.ts", "src/foo.test.ts"})
+    checks = [
+        (
+            "mcnemar",
+            gs.mcnemar_exact([False, False, True, True], [True, True, True, True])
+            == (2, 0, 0.5),
+        ),
+        (
+            "paired_permutation",
+            abs(gs.paired_permutation_p([-1] * 15 + [0] * 5) - 2 / 2**15) < 1e-12,
+        ),
+        (
+            "paired_permutation_ccn",
+            abs(gs.paired_permutation_p([-1] * 12 + [0] * 8) - 2 / 2**12) < 1e-12,
+        ),
+        ("sign_test", abs(gs.sign_test_p([-1] * 12 + [0] * 8) - 2 / 2**12) < 1e-12),
+        (
+            "bootstrap",
+            gs.bootstrap_mean_ci([-1] * 20, seed=1, reps=200) == (-1.0, -1.0),
+        ),
+        ("prod_source", gf.is_prod_source("src/foo.ts")),
+        ("test_excluded", not gf.is_prod_source("src/foo.test.ts")),
+        ("mirror_excluded", not gf.is_prod_source("src/npm-package/lib/foo.ts")),
+        ("vendor_excluded", not gf.is_prod_source("vendor/foo.ts")),
+        ("next_excluded", not gf.is_prod_source(".next/foo.ts")),
+        (
+            "same_dir_prefix_not_ancestor",
+            not gf.test_pair_found(
+                "src/foo.ts", {"src/foo.ts", "src/__tests__/issue-1-foo.test.ts"}
+            ),
+        ),
+        (
+            "ancestor_pair",
+            gf.test_pair_found(
+                "src/sub/foo.ts",
+                {"src/sub/foo.ts", "src/__tests__/issue-1-foo.test.ts"},
+            ),
+        ),
+        (
+            "direct_pair",
+            gf.test_pair_found("src/foo.ts", {"src/foo.ts", "src/foo.test.ts"}),
+        ),
+    ]
+    failed = [name for name, ok in checks if not ok]
+    if failed:
+        raise SystemExit(f"audit selftest failed: {failed}")
     print("audit selftest OK")
 
 
