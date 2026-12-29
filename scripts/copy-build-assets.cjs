@@ -7,8 +7,9 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 const src = path.join(root, 'src', 'principles', 'default-rules.json');
-const destDir = path.join(root, 'dist', 'principles');
-const dest = path.join(destDir, 'default-rules.json');
-fs.mkdirSync(destDir, { recursive: true });
-fs.copyFileSync(src, dest);
-console.log(`[build] copied ${path.relative(root, dest)}`);
+for (const rel of [path.join('dist', 'principles'), path.join('dist', 'npm-package', 'principles')]) {
+  const dir = path.join(root, rel);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.copyFileSync(src, path.join(dir, 'default-rules.json'));
+  console.log(`[build] copied ${path.join(rel, 'default-rules.json')}`);
+}

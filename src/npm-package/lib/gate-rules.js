@@ -361,8 +361,8 @@ function profileOverride(lines, key) {
   const rawAfter = line.replace(/^[^:]*:[ \t]*/, '');
   const cleaned = rawAfter.replace(/["'\r ]/g, '');
   if (cleaned === '' || /[^0-9.]/.test(cleaned)) return { value: null, ignored: true };
-  const value = Number(cleaned);
-  return Number.isFinite(value) ? { value, ignored: false } : { value: null, ignored: true };
+  const numeric = Number(cleaned);
+  return { value: Number.isFinite(numeric) ? numeric : cleaned, ignored: false };
 }
 
 /** Strip block and line comments before regex-reading a config file. */
@@ -397,7 +397,7 @@ function dotnetPropFiles(dir, remaining, out, deadline = Date.now() + 5000) {
     return out;
   }
   for (const entry of entries) {
-    if (entry.name === '.git') continue;
+    if (entry.name === '.git' || entry.name === 'node_modules') continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       if (remaining > 1) dotnetPropFiles(full, remaining - 1, out, deadline);
@@ -430,7 +430,7 @@ function dotnetPropCandidates(cwd) {
       const out = execFileSync(
         'find',
         ['.', '-maxdepth', '3', '(', '-name', '*.props', '-o', '-name', '*.csproj', ')', '-type', 'f',
-          '-not', '-path', './.git/*', '-print0'],
+          '-not', '-path', './.git/*', '-not', '-path', './node_modules/*', '-print0'],
         { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 },
       );
       return out.split('\0').filter(Boolean).slice(0, 50);
@@ -465,9 +465,9 @@ const PACKAGE_HOOKS_ROOT = path.resolve(__dirname, '..', 'hooks');
 function hookEvidencePrefix(cwd, rel) {
   const local = path.join(cwd, 'githooks');
   if (fs.existsSync(path.join(local, 'gate-entries', 'gate-5-entry.sh'))) {
-    return `githooks/${rel}`;
+    return `githooks/${rel} (candidate source; verify active hooks with xp-gate doctor)`;
   }
-  return `xp-gate package hooks/${rel}`;
+  return `xp-gate package hooks/${rel} (candidate source; verify active hooks with xp-gate doctor)`;
 }
 
 const COVERAGE_MANIFEST_FILES = [
@@ -768,6 +768,7 @@ function renderGateRulesCard(rules) {
     '> 由 `xp-gate gate-rules --card` 从配置生成，勿手改；提交前运行 `xp-gate check . --changed --brief` 预检。',
     '> 严重度为仓库级默认（内置默认 + .principlesrc 顶层值）；.principlesrc 的 overrides 可按路径降低严重度，禁用的规则不会出现。',
     '> coverage.floor 未声明时取 hook 默认 80，在 Gate 5 对检测到的语言运行覆盖率时适用。',
+    '> hook 出处为候选源；实际生效钩子以 `xp-gate doctor` 为准。',
   ];
   for (const rule of rules) {
     const limit = rule.threshold === null ? '—' : safeCell(rule.threshold);
