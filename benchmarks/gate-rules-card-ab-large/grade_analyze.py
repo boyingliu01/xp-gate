@@ -174,8 +174,13 @@ def fill_task_row(task, arm, row, resp_path, task_root):
     row["parseOk"] = len(files) > 0
     row["missingExpected"] = task["file"] not in files
     expected_code = files.get(task["file"], "")
-    row["requiredSymbolPresent"] = (
-        bool(expected_code) and task.get("symbol", "") in expected_code
+    symbol = task.get("symbol", "")
+    export_pattern = (
+        rf"^\s*export\s+(?:default\s+)?(?:async\s+)?(?:function|class|const|let|var)\s+{re.escape(symbol)}\b"
+        rf"|^\s*export\s*\{{[^}}]*\b{re.escape(symbol)}\b"
+    )
+    row["requiredSymbolPresent"] = bool(symbol) and bool(
+        re.search(export_pattern, expected_code, re.MULTILINE)
     )
     prod_rels = sorted(rel for rel in files if gf.is_prod_source(rel))
     test_rels = sorted(

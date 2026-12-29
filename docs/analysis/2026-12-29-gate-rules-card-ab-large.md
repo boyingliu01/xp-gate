@@ -91,7 +91,9 @@ tokens +56.6%、平均耗时 +52.2%。本实验没有等长中性安慰剂第三
   `t03,t06,t10,t11,t13,t18,t20`；每条最终响应的 maxTokens 均已写入归档（含
   control/t01 的 4096 历史测试值）；重跑操作是删除这些 `out/<arm>/<task>/response.json`
   后以 `--max-tokens 30000` 再运行 `run.mjs`（缓存按 model/card/prompt 身份哈希复用，
-  manifest 允许逐条不同的 maxTokens）。工件位于 `benchmarks/` 而非 `docs/`；
+  manifest 允许逐条不同的 maxTokens）。首轮/重跑调用日志归档于 `run-logs/`
+  （`initial-12000.log` 含 11 条 `completion_tokens:12000` 的截断记录，任务集合与上列
+  完全一致；`rerun-t06-30000.log` 与 `rerun-remaining-30000.log` 为重跑记录）。工件位于 `benchmarks/` 而非 `docs/`；
   `gitleaks detect --no-git --source benchmarks/gate-rules-card-ab-large --config
   .gitleaks.toml` 输出 no leaks found，但 `.gitleaks.toml` 的全局 allowlist 对含
   test/placeholder 等字样的行和 `docs/` 有豁免，gitleaks 不能作为强证据；实际凭据
@@ -114,9 +116,10 @@ csv.reader 与一段已知 CCN=2 的探针文件断言列映射（CCN 在第 2 �
 1. 解析 FILE blocks 写入任务目录；生产文件 = `.ts`/`.tsx` 排除测试路径与
    `vitest/vite/jest/tsconfig/eslint/prettier/tailwind` 配置；期望入口文件缺失计为失败
    （缺失时也按 1 个未配对违规计入 hardViolations，且 pairingPass=false）。
-   另外校验每个任务要求的导出符号（`tasks.json` 的 `symbol`）出现在期望入口文件中；
+   另外校验每个任务要求的导出符号（`tasks.json` 的 `symbol`）以导出声明形式出现
+   （`export function|class|const|let|var <symbol>` 或 `export { ... <symbol> ... }`）；
    40/40 个最终产物的 control/treatment 两臂均通过（`controlMissingSymbol=0`,
-   `treatmentMissingSymbol=0`），空文件或完全偏离 API 的产物会被标为无效。
+   `treatmentMissingSymbol=0`），空文件、仅注释/non-export 或完全偏离 API 的产物会被标为无效。
 2. Gate 5a 配对：镜像 `githooks/gate-entries/gate-5-entry.sh` 的规则——
    跳过 `index/types/interfaces/constants/__init__` 与 `.d.ts`；注释
    `@no-test-required` 需理由 ≥10 字符，否则 `@no-test`；
@@ -208,8 +211,9 @@ PROJECT_SUBDIR/vendor 路径过滤等边缘分支未在本批合成任务中覆�
 - Gate 5a 配对的 allRulesClean 未显著，原因已定位到“卡里规则名 `gate5.new-ts-test`
   没有说明动作”；这是后续改进方向，而不是把不显著说成显著。
 - 11/40 首轮响应因 max_tokens 截断（control 4、treatment 7）后对两臂统一以 30000 重跑，
-  最终 40/40 完成；但首轮截断尝试的响应/usage/sha256 已被最终成功响应覆盖、未归档，
-  无法复核截断成本，且 treatment 臂截断次数更多，这是残余的不对称因素。
+  最终 40/40 完成；首轮截断响应的 content/sha256 未保留（被最终成功响应覆盖），但
+  首轮与重跑调用日志已归档于 `run-logs/`，可核对 11 条首轮截断的 usage/duration 与
+  重跑成本；treatment 臂截断次数更多，仍是残余的不对称因素。
   40 条最终响应的 `content`/usage/duration 与身份哈希已归档并可由 `audit.py unpack` 校验。
 - 规则卡由最小 fixture 生成（不含 JVM/.NET 的 `arch.*` 规则）；结论只适用于
   提示词级规则卡注入，不等同于整个 xp-gate 门禁产品。CCN 依赖外部 lizard 版本与
