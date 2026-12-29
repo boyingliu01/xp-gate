@@ -31,6 +31,10 @@
 | 全部规则同时干净（allRulesClean） | 0/20 | 4/20 | McNemar 精确 p = 0.125 |
 | 未配对生产文件数（unpaired） | 20 | 16 | 配对置换精确 p = 0.125 |
 
+**统计解释边界**：这里的“显著”仅指本批 20 个固定任务、单模型、每任务单次生成
+下的配对差异；任务不是同一条件的独立重复抽样（无服务端 seed、每任务仅 1 次/臂），
+因此 p 值不能外推为跨任务/跨模型的总体期望效应。
+
 **诚实解读**：规则卡对“代码质量阈值”（principles + CCN）的效果明确且显著；
 但对“仅靠规则卡就自动补测试”（Gate 5a 配对）在本协议下**未达显著**——只有
 4/20 个 treatment 任务生成了测试文件，control 为 0/20。因此“硬违规数显著下降”
@@ -56,8 +60,8 @@
   `/tmp/ab-project`，避免 `.principlesrc` 的 git-toplevel 解析读到仓库根配置）中运行
   `xp-gate gate-rules --card` 生成；3,730 字节，sha256
   `34e2cbca5eb0770d7ec4bf39f5479a4f9ad0233ba4aa9a5d9e0a95b7ac3c4819`，存档于 `card.txt`。
-- **模型/端点**：`deepseek-v4.1-flash`（provider `tokensaver`，
-  `https://gz3.nbotu.com/v1`），`temperature: 0`。首次 40 次调用使用
+- **模型/端点**：`deepseek-v4.1-flash`（provider `tokensaver`，本地配置的
+  OpenAI-compatible v1 端点），`temperature: 0`。首次 40 次调用使用
   `max_tokens=12000`；11 次（control 4、treatment 7）因 reasoning 占满预算返回空内容，
   全部以 `max_tokens=30000` 重跑；最终 40/40 `finish_reason=stop`，0 个无效输出
   （两臂使用同一重跑规则）。
@@ -65,8 +69,11 @@
 - **调用清单与统计**：`manifest.json` 的 `finalResponses` 记录全部 40 个最终响应的
   usage/duration/contentSha256；`rerunTasks` 列出 11 个首轮截断后以 30000 重跑的任务；
   `summary.json` 汇总统计，逐任务明细在 `results.json`；原始最终响应归档于
-  `responses.jsonl`（40 行，含 content/usage/duration；不含密钥）。已用本地配置的
-  API key 字符串扫描全部提交工件，未发现泄漏。
+  `responses.jsonl`（40 行，含 content/usage/duration；不含密钥）。`run.mjs` 在结束时
+  从 `out/**/response.json` 重建同 schema 的 `manifest.json`；`audit.py unpack` 可从
+  `responses.jsonl` 还原 `out/` 并交给 `grade.py` 重算；`audit.py secrets` 对本地
+  `DELPHI_CONFIG` 中 provider 的 `api_key`/`base_url` 做全工件匹配并断言 0 命中
+  （本次运行结果为 `OK: 0 sensitive-string matches`）。
 
 ### 判分（Gate 5a 镜像钩子分支；工具失败即中止）
 
@@ -77,7 +84,8 @@ csv.reader 与一段已知 CCN=2 的探针文件断言列映射（CCN 在第 2 �
 任一工具失败直接抛出异常，不会把失败静默计为 0。随后：
 
 1. 解析 FILE blocks 写入任务目录；生产文件 = `.ts`/`.tsx` 排除测试路径与
-   `vitest/vite/jest/tsconfig/eslint/prettier/tailwind` 配置；期望入口文件缺失计为失败。
+   `vitest/vite/jest/tsconfig/eslint/prettier/tailwind` 配置；期望入口文件缺失计为失败
+   （缺失时也按 1 个未配对违规计入 hardViolations，且 pairingPass=false）。
 2. Gate 5a 配对：镜像 `githooks/gate-entries/gate-5-entry.sh` 的规则——
    跳过 `index/types/interfaces/constants/__init__` 与 `.d.ts`；注释
    `@no-test-required` 需理由 ≥10 字符，否则 `@no-test`；
@@ -146,7 +154,8 @@ PROJECT_SUBDIR/vendor 路径过滤等边缘分支未在本批合成任务中覆�
 ## 局限
 
 - 单一模型、每任务每臂单次生成（`temperature=0` 但无服务端 seed）、合成任务；
-  不含真实仓库上下文、多轮工具调用与运行时测试执行。
+  不含真实仓库上下文、多轮工具调用与运行时测试执行。统计推断仅限本批固定任务
+  的配对差异，不构成对任务总体或其它模型的外推。
 - 判分是静态的：Gate 5a 只检查测试文件配对，不验证测试内容/洞察力；不检查
   `gate-rules` 之外的其它门禁（Gate 1 lint、Gate 3 运行期复杂度、Gate 5b 覆盖率达
   标等）。
@@ -171,7 +180,7 @@ mkdir -p /tmp/ab-large
 cd /tmp/ab-project && node <repo-root>/src/npm-package/bin/xp-gate.js gate-rules --card > /tmp/ab-large/card.txt
 
 # 3) 放置 harness 与任务
-cp <repo-root>/docs/analysis/gate-rules-card-ab-large/{tasks.mjs,run.mjs,grade.py,grade_files.py,grade_analyze.py,grade_stats.py,tasks.json} /tmp/ab-large/
+cp <repo-root>/docs/analysis/gate-rules-card-ab-large/{tasks.mjs,run.mjs,grade.py,grade_files.py,grade_analyze.py,grade_stats.py,tasks.json,responses.jsonl,audit.py,manifest.json} /tmp/ab-large/
 cd /tmp/ab-large
 
 # 4) 生成两臂响应（需要兼容的模型配置；不要提交密钥）
@@ -182,6 +191,15 @@ DELPHI_CONFIG=/path/to/v1-config.json AB_ROOT=/tmp/ab-large \
 AB_ROOT=/tmp/ab-large AB_PROJECT=/tmp/ab-project \
   XP_GATE_BIN=<repo-root>/src/npm-package/bin/xp-gate.js \
   python3 grade.py
+
+# 6) 离线审计：从提交的 responses.jsonl 还原 out/ 后直接重算，或扫描敏感串
+#    复制 audit.py 与 responses.jsonl 到 /tmp/ab-large 后：
+cd /tmp/ab-large && python3 audit.py unpack
+AB_ROOT=/tmp/ab-large AB_PROJECT=/tmp/ab-project \
+  XP_GATE_BIN=<repo-root>/src/npm-package/bin/xp-gate.js \
+  python3 grade.py
+DELPHI_CONFIG=/path/to/v1-config.json \
+  python3 <repo-root>/docs/analysis/gate-rules-card-ab-large/audit.py secrets
 ```
 
 `responses.jsonl` 是本次 40 个最终响应的审计归档（每行一个 `task/arm` 响应 JSON，共 40 行；

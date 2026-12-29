@@ -12,7 +12,7 @@ ROOT = os.environ.get("AB_ROOT", os.path.dirname(os.path.abspath(__file__)))
 XP_GATE_BIN = os.environ.get("XP_GATE_BIN") or os.path.join(
     ROOT, "..", "..", "..", "src", "npm-package", "bin", "xp-gate.js"
 )
-PROJECT = os.environ.get("AB_PROJECT", os.path.join(ROOT, "fixture"))
+PROJECT = os.environ.get("AB_PROJECT", "/tmp/ab-project")
 OUT = os.path.join(ROOT, "graded")
 
 
@@ -28,14 +28,17 @@ def principles_counts(path):
         check=False,
     )
     out = re.sub(r"\x1b\[[0-9;]*m", "", p.stdout + p.stderr)
-    if p.returncode not in (0, 1) or not re.search(
-        r"(Files checked:|\d+ files? checked)", out
+    checked = re.search(r"(?:Files checked:\s*[1-9]|[1-9]\d* files? checked)", out)
+    errors = len(re.findall(r"\[ERROR\]", out))
+    warnings = len(re.findall(r"\[WARNING\]", out))
+    if (
+        p.returncode not in (0, 1)
+        or not checked
+        or ((errors or warnings) and path not in out)
     ):
         raise RuntimeError(
             f"principles failed for {path}: rc={p.returncode} out={out[-300:]}"
         )
-    errors = len(re.findall(r"\[ERROR\]", out))
-    warnings = len(re.findall(r"\[WARNING\]", out))
     rules = re.findall(r"\[(?:ERROR|WARNING)\]\s+([a-z0-9.\-]+)", out)
     return errors, warnings, rules
 
