@@ -1,7 +1,7 @@
 import { execFileSync } from 'child_process';
 import { existsSync, readFileSync } from 'fs';
 import { join, resolve } from 'path';
-import { fileURLToPath } from 'url';
+import { createRequire } from 'module';
 
 export interface RuleConfig {
   enabled: boolean;
@@ -179,9 +179,12 @@ export function validateDefaultRules(value: unknown): PrinciplesConfig['rules'] 
   return value as PrinciplesConfig['rules'];
 }
 
-const DEFAULT_RULES = validateDefaultRules(
-  JSON.parse(readFileSync(fileURLToPath(new URL('./default-rules.json', import.meta.url)), 'utf-8'))
-);
+/**
+ * Built-in defaults (shared with gate-rules.js). util-service stays warning by
+ * design (AC-699-08, AC-699-10, AC-699-11).
+ */
+const requireJson = createRequire(import.meta.url);
+const DEFAULT_RULES = validateDefaultRules(requireJson('./default-rules.json'));
 const DEFAULT_CLEAN_CODE_RULES = DEFAULT_RULES['clean-code'];
 const DEFAULT_SOLID_RULES = DEFAULT_RULES['solid'];
 const DEFAULT_ARCH_RULES = DEFAULT_RULES['arch'];
