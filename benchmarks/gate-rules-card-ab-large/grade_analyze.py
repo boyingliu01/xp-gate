@@ -10,7 +10,7 @@ import grade_files as gf
 
 ROOT = os.environ.get("AB_ROOT", os.path.dirname(os.path.abspath(__file__)))
 XP_GATE_BIN = os.environ.get("XP_GATE_BIN") or os.path.join(
-    ROOT, "..", "..", "..", "src", "npm-package", "bin", "xp-gate.js"
+    ROOT, "..", "..", "src", "npm-package", "bin", "xp-gate.js"
 )
 PROJECT = os.environ.get("AB_PROJECT", "/tmp/ab-project")
 OUT = os.path.join(ROOT, "graded")
@@ -120,6 +120,7 @@ def new_row(task, arm, resp_path):
         "unpairedFiles": [],
         "ccnDetails": [],
         "violationRules": [],
+        "requiredSymbolPresent": False,
     }
 
 
@@ -152,6 +153,10 @@ def fill_task_row(task, arm, row, resp_path, task_root):
     gf.write_files(task_root, files)
     row["parseOk"] = len(files) > 0
     row["missingExpected"] = task["file"] not in files
+    expected_code = files.get(task["file"], "")
+    row["requiredSymbolPresent"] = (
+        bool(expected_code) and task.get("symbol", "") in expected_code
+    )
     prod_rels = sorted(rel for rel in files if gf.is_prod_source(rel))
     test_rels = sorted(
         rel for rel in files if gf.is_test_file(rel) and rel.endswith((".ts", ".tsx"))
@@ -188,6 +193,11 @@ def analyze_task(task, arm):
     resp_path = os.path.join(ROOT, "out", arm, task["id"], "response.json")
     row = new_row(task, arm, resp_path)
     if not row["responseExists"]:
+        row["pairingPass"] = False
+        row["principlesClean"] = False
+        row["ccnClean"] = False
+        row["allRulesClean"] = False
+        row["hardViolations"] = 1
         return row
     task_root = os.path.join(OUT, arm, task["id"])
     fill_task_row(task, arm, row, resp_path, task_root)

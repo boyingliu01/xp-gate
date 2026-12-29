@@ -25,34 +25,48 @@ def expected_hashes(root):
     return expected, manifest.get("cardSha256")
 
 
+def unpack_record(root, expected, valid_tasks, record, seen):
+    arm = record.pop("arm")
+    task = record.pop("task")
+    if (
+        arm not in ("control", "treatment")
+        or task not in valid_tasks
+        or "/" in task
+        or "\\" in task
+    ):
+        raise SystemExit(f"invalid arm/task in archive: {arm}/{task}")
+    key = (arm, task)
+    seen.add(key)
+    digest = hashlib.sha256(record.get("content", "").encode("utf-8")).hexdigest()
+    if expected.get(key) != digest:
+        raise SystemExit(f"responses.jsonl sha256 mismatch for {arm}/{task}")
+    out_dir = os.path.join(root, "out", arm, task)
+    os.makedirs(out_dir, exist_ok=True)
+    with open(os.path.join(out_dir, "response.json"), "w", encoding="utf-8") as out:
+        json.dump(record, out, indent=2)
+        out.write("\n")
+
+
 def unpack(root):
     expected, card_hash = expected_hashes(root)
+    with open(os.path.join(root, "tasks.json"), encoding="utf-8") as fh:
+        valid_tasks = {task["id"] for task in json.load(fh)}
+    seen = set()
     with open(os.path.join(root, "card.txt"), encoding="utf-8") as fh:
         card_text = fh.read()
     if card_hash and hashlib.sha256(card_text.encode("utf-8")).hexdigest() != card_hash:
         raise SystemExit("card.txt sha256 does not match manifest.cardSha256")
-    archive = os.path.join(root, "responses.jsonl")
     count = 0
-    with open(archive, encoding="utf-8") as fh:
+    with open(os.path.join(root, "responses.jsonl"), encoding="utf-8") as fh:
         for line in fh:
             if not line.strip():
                 continue
-            record = json.loads(line)
-            arm = record.pop("arm")
-            task = record.pop("task")
-            digest = hashlib.sha256(
-                record.get("content", "").encode("utf-8")
-            ).hexdigest()
-            if expected.get((arm, task)) != digest:
-                raise SystemExit(f"responses.jsonl sha256 mismatch for {arm}/{task}")
-            out_dir = os.path.join(root, "out", arm, task)
-            os.makedirs(out_dir, exist_ok=True)
-            with open(
-                os.path.join(out_dir, "response.json"), "w", encoding="utf-8"
-            ) as out:
-                json.dump(record, out, indent=2)
-                out.write("\n")
+            unpack_record(root, expected, valid_tasks, json.loads(line), seen)
             count += 1
+    if seen != set(expected.keys()) or count != len(expected):
+        raise SystemExit(
+            f"archive/manifest key mismatch: archive={len(seen)} manifest={len(expected)}"
+        )
     print(
         f"unpacked {count} responses into {os.path.join(root, 'out')} (hashes verified)"
     )
@@ -73,6 +87,8 @@ def provider_secrets(config_path):
 
 def check_secrets(roots, config_path):
     needles = provider_secrets(config_path)
+    if not needles:
+        raise SystemExit("no api_key/base_url found in provider config")
     hits = []
     scanned = 0
     for root in roots:

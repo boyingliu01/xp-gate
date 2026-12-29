@@ -134,6 +134,9 @@ for (const task of TASKS) {
     const outPath = path.join(ROOT, 'out', arm, task.id, 'response.json');
     if (!fs.existsSync(outPath)) continue;
     const record = JSON.parse(fs.readFileSync(outPath, 'utf8'));
+    if (record.finishReason !== 'stop' || !String(record.content ?? '').includes('<<<FILE:')) {
+      throw new Error(`incomplete response for ${arm}/${task.id}`);
+    }
     const maxTokens = record.maxTokens ?? 12000;
     finalResponses.push({
       task: task.id,
@@ -145,6 +148,9 @@ for (const task of TASKS) {
       contentSha256: sha(record.content ?? ''),
     });
   }
+}
+if (finalResponses.length !== TASKS.length * 2) {
+  throw new Error(`expected ${TASKS.length * 2} final responses, got ${finalResponses.length}`);
 }
 const maxTokensValues = Array.from(new Set(finalResponses.map((r) => r.maxTokens))).sort((a, b) => a - b);
 const manifest = {

@@ -35,6 +35,12 @@
 下的配对差异；任务不是同一条件的独立重复抽样（无服务端 seed、每任务仅 1 次/臂），
 因此 p 值不能外推为跨任务/跨模型的总体期望效应。
 
+**内部效度警告（归因上限）**：treatment 提示词比 control 多出约 1.3k prompt
+tokens/任务（合计 28,044 vs 3,244），实测 reasoning tokens +65.9%、completion
+tokens +56.6%、平均耗时 +52.2%。本实验没有等长中性安慰剂第三臂，因此不能把差异
+唯一归因于规则内容本身（额外提示体量/推理预算同样可能影响输出）；结论只适用于
+“附加规则卡的该提示协议”相对“无卡任务提示”，不是对规则文本因果效应的纯净估计。
+
 **诚实解读**：规则卡对“代码质量阈值”（principles + CCN）的效果明确且显著；
 但对“仅靠规则卡就自动补测试”（Gate 5a 配对）在本协议下**未达显著**——只有
 4/20 个 treatment 任务生成了测试文件，control 为 0/20。因此“硬违规数显著下降”
@@ -77,7 +83,9 @@
   首轮截断后以 30000 重跑的任务为 control `t06,t10,t11,t20`、treatment
   `t03,t06,t10,t11,t13,t18,t20`。工件位于 `benchmarks/` 而非 `docs/`，因此不受
   `.gitleaks.toml` 的 docs allowlist 跳过；`gitleaks detect --no-git --source
-  benchmarks/gate-rules-card-ab-large --config .gitleaks.toml` 扫描结果为 no leaks found。
+  benchmarks/gate-rules-card-ab-large --config .gitleaks.toml` 扫描结果为 no leaks found
+  （覆盖通用凭据模式）。`audit.py secrets` 只能匹配当前本地 `DELPHI_CONFIG` 的
+  `api_key`/`base_url`，不等于历史/轮换密钥检测；两者互补。
 
 ### 判分（Gate 5a 镜像钩子分支；工具失败即中止）
 
@@ -93,6 +101,9 @@ csv.reader 与一段已知 CCN=2 的探针文件断言列映射（CCN 在第 2 �
 1. 解析 FILE blocks 写入任务目录；生产文件 = `.ts`/`.tsx` 排除测试路径与
    `vitest/vite/jest/tsconfig/eslint/prettier/tailwind` 配置；期望入口文件缺失计为失败
    （缺失时也按 1 个未配对违规计入 hardViolations，且 pairingPass=false）。
+   另外校验每个任务要求的导出符号（`tasks.json` 的 `symbol`）出现在期望入口文件中；
+   40/40 个最终产物的 control/treatment 两臂均通过（`controlMissingSymbol=0`,
+   `treatmentMissingSymbol=0`），空文件或完全偏离 API 的产物会被标为无效。
 2. Gate 5a 配对：镜像 `githooks/gate-entries/gate-5-entry.sh` 的规则——
    跳过 `index/types/interfaces/constants/__init__` 与 `.d.ts`；注释
    `@no-test-required` 需理由 ≥10 字符，否则 `@no-test`；

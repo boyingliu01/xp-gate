@@ -114,7 +114,9 @@
   },
   "validity": {
     "controlInvalid": 0,
-    "treatmentInvalid": 0
+    "treatmentInvalid": 0,
+    "controlMissingSymbol": 0,
+    "treatmentMissingSymbol": 0
   },
   "meta": {
     "tasks": 20,

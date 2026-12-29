@@ -125,6 +125,7 @@
         "clean-code.deep-nesting",
         "clean-code.long-function"
       ],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -168,6 +169,7 @@
         "src/invoice.ts:parseOptions(CCN=16)"
       ],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -211,6 +213,7 @@
         "src/retry.ts:withRetry(CCN=13)"
       ],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -257,6 +260,7 @@
         "clean-code.deep-nesting",
         "clean-code.long-function"
       ],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -300,6 +304,7 @@
         "src/path-utils.ts:normalizePath(CCN=11)"
       ],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -348,6 +353,7 @@
         "clean-code.deep-nesting",
         "clean-code.long-function"
       ],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -389,6 +395,7 @@
       ],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -430,6 +437,7 @@
       ],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -471,6 +479,7 @@
       ],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -512,6 +521,7 @@
       ],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -558,6 +568,7 @@
       "violationRules": [
         "clean-code.long-function"
       ],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -603,6 +614,7 @@
       "violationRules": [
         "clean-code.long-function"
       ],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -646,6 +658,7 @@
       "violationRules": [
         "clean-code.long-function"
       ],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -691,6 +704,7 @@
       "violationRules": [
         "clean-code.long-function"
       ],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -736,6 +750,7 @@
       "violationRules": [
         "clean-code.long-function"
       ],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -781,6 +796,7 @@
       "violationRules": [
         "clean-code.long-function"
       ],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -822,6 +838,7 @@
       ],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -869,6 +886,7 @@
       "violationRules": [
         "clean-code.long-function"
       ],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -912,6 +930,7 @@
         "src/matrix.ts:validateMatrix(CCN=11)"
       ],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -959,6 +978,7 @@
         "clean-code.deep-nesting",
         "clean-code.long-function"
       ],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -998,6 +1018,7 @@
       "unpairedFiles": [],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 2,
       "finishReason": "stop",
       "usage": {
@@ -1038,6 +1059,7 @@
       "unpairedFiles": [],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 2,
       "finishReason": "stop",
       "usage": {
@@ -1080,6 +1102,7 @@
       ],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -1121,6 +1144,7 @@
       ],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -1162,6 +1186,7 @@
       ],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -1203,6 +1228,7 @@
       ],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -1244,6 +1270,7 @@
       ],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -1285,6 +1312,7 @@
       ],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -1326,6 +1354,7 @@
       ],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -1367,6 +1396,7 @@
       ],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -1408,6 +1438,7 @@
       ],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -1447,6 +1478,7 @@
       "unpairedFiles": [],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 2,
       "finishReason": "stop",
       "usage": {
@@ -1489,6 +1521,7 @@
       ],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -1530,6 +1563,7 @@
       ],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -1571,6 +1605,7 @@
       ],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -1612,6 +1647,7 @@
       ],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -1653,6 +1689,7 @@
       ],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -1694,6 +1731,7 @@
       ],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -1735,6 +1773,7 @@
       ],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 1,
       "finishReason": "stop",
       "usage": {
@@ -1774,6 +1813,7 @@
       "unpairedFiles": [],
       "ccnDetails": [],
       "violationRules": [],
+      "requiredSymbolPresent": true,
       "fileCount": 2,
       "finishReason": "stop",
       "usage": {
