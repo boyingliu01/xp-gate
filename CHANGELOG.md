@@ -2,7 +2,7 @@
 
 ## [0.41.160.0] - 2026-12-29
 
-- 扩展 `xp-gate gate-rules`：合并 `src/principles/config.ts` 内置默认规则（含 `arch` 组与 `many-exports`），读取 `.principlesrc` 合法覆盖并跳过 `enabled:false` 规则；按钩子语义生成 coverage 阈值（pyproject/.coveragerc/vitest/Directory.Build.props/csproj 与默认 80，仅在存在覆盖工具链与测试时）、changed-line 阈值（`gate-5-entry.sh` + `.xp-gate/test-profile.yaml`）、Gate 5a 新 TS 文件配对、Gate 5c 注解与 xp-gate 镜像同步规则；`--card` 输出含出处的短版规则卡，并转义配置文本、注明 overrides 仅按路径降低严重度。
+- 扩展 `xp-gate gate-rules`：合并 `src/principles/config.ts` 内置默认规则（含 `arch` 组与 `many-exports`），读取 `.principlesrc` 合法覆盖并跳过 `enabled:false` 规则；按钩子语义生成 coverage 阈值（pyproject/.coveragerc/vitest/Directory.Build.props/csproj 与默认 80，在存在语言清单时）、changed-line 阈值（`gate-5-entry.sh` + `.xp-gate/test-profile.yaml`）、Gate 5a 新 TS 文件配对、Gate 5c 注解与 xp-gate 镜像同步规则；`--card` 输出含出处的短版规则卡，并转义配置文本、注明 overrides 仅按路径降低严重度。
 - `xp-gate check . --changed --brief` 的未运行门禁列表始终包含 Gate 1/5/6（修复有源码变更时漏列 lint/tests/Boy Scout）。
 - `ralph-loop`/`sprint-flow` 指引对齐：构建时读取 `gate-rules --card`，每个 REQ 的 step 0 先运行 `check --changed --brief` 预检。
 - 新增 `gate-rules --card` A/B 试点记录：`docs/analysis/2026-12-29-gate-rules-card-ab-pilot.md`（3 任务×2 组，小样本，方向性结果）。
@@ -9599,7 +9599,7 @@ Gate 5: Tests + Coverage    SKIP (coverage: N/A%)
 
 ## [0.41.160.0] - 2026-12-29
 
-- 扩展 `xp-gate gate-rules`：合并 `src/principles/config.ts` 内置默认规则（含 `arch` 组与 `many-exports`），读取 `.principlesrc` 合法覆盖并跳过 `enabled:false` 规则；按钩子语义生成 coverage 阈值（pyproject/.coveragerc/vitest/Directory.Build.props/csproj 与默认 80，仅在存在覆盖工具链与测试时）、changed-line 阈值（`gate-5-entry.sh` + `.xp-gate/test-profile.yaml`）、Gate 5a 新 TS 文件配对、Gate 5c 注解与 xp-gate 镜像同步规则；`--card` 输出含出处的短版规则卡，并转义配置文本、注明 overrides 仅按路径降低严重度。
+- 扩展 `xp-gate gate-rules`：合并 `src/principles/config.ts` 内置默认规则（含 `arch` 组与 `many-exports`），读取 `.principlesrc` 合法覆盖并跳过 `enabled:false` 规则；按钩子语义生成 coverage 阈值（pyproject/.coveragerc/vitest/Directory.Build.props/csproj 与默认 80，在存在语言清单时）、changed-line 阈值（`gate-5-entry.sh` + `.xp-gate/test-profile.yaml`）、Gate 5a 新 TS 文件配对、Gate 5c 注解与 xp-gate 镜像同步规则；`--card` 输出含出处的短版规则卡，并转义配置文本、注明 overrides 仅按路径降低严重度。
 - `xp-gate check . --changed --brief` 的未运行门禁列表始终包含 Gate 1/5/6（修复有源码变更时漏列 lint/tests/Boy Scout）。
 - `ralph-loop`/`sprint-flow` 指引对齐：构建时读取 `gate-rules --card`，每个 REQ 的 step 0 先运行 `check --changed --brief` 预检。
 - 新增 `gate-rules --card` A/B 试点记录：`docs/analysis/2026-12-29-gate-rules-card-ab-pilot.md`（3 任务×2 组，小样本，方向性结果）。

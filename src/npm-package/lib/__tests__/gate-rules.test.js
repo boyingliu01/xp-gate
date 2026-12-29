@@ -266,10 +266,14 @@ describe('gate-rules 扩展规则与默认对齐 (#652)', () => {
     withTemp({ 'README.md': '# temp' }, (dir) => {
       const rules = collectGateRules({ cwd: dir });
       const map = new Map(rules.map((r) => [r.id, r]));
+      const expectedIds = new Set();
       for (const [group, groupRules] of Object.entries(defaults.rules)) {
         for (const [name, cfg] of Object.entries(groupRules)) {
-          const got = map.get(`${group}.${name}`);
-          expect(got, `${group}.${name}`).toBeDefined();
+          if (cfg.enabled === false) continue;
+          const id = `${group}.${name}`;
+          expectedIds.add(id);
+          const got = map.get(id);
+          expect(got, id).toBeDefined();
           const expectedSev = cfg.severity === 'error' ? 'block' : cfg.severity === 'warning' ? 'warn' : cfg.severity;
           expect(got.severity).toBe(expectedSev);
           const expectedThreshold = typeof cfg.threshold === 'number'
@@ -278,6 +282,9 @@ describe('gate-rules 扩展规则与默认对齐 (#652)', () => {
           expect(got.threshold).toBe(expectedThreshold);
         }
       }
+      // Bidirectional: no extra or stale principles ids beyond config.ts defaults.
+      const actualIds = rules.filter((r) => r.source === 'principles').map((r) => r.id);
+      expect(new Set(actualIds)).toEqual(expectedIds);
     });
   });
 
@@ -371,6 +378,45 @@ describe('gate-rules 扩展规则与默认对齐 (#652)', () => {
       expect(ids).toContain('gate5.new-ts-test');
       expect(ids).toContain('test.required-annotations');
       expect(ids).not.toContain('mirror.sync');
+    });
+  });
+});
+
+
+/**
+ * @test REQ-652 principles 配置解析与 config.ts 同源语义
+ * @intent .principlesrc 从 git toplevel 解析（与 config.ts 一致）；存在但不可解析时报错而非静默回落默认值。
+ * @covers AC-652-01, AC-652-02
+ */
+describe('gate-rules principles 配置解析 (#652)', () => {
+  function withTemp(files, fn) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-rules-cfg-'));
+    try {
+      for (const [rel, content] of Object.entries(files)) {
+        const target = path.join(dir, rel);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, content, 'utf8');
+      }
+      return fn(dir);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it('AC-652-01: 从子目录运行时读取 git toplevel 的 .principlesrc', () => {
+    const cfg = JSON.stringify({ rules: { 'clean-code': { 'long-function': { severity: 'error', threshold: 61 } } } });
+    withTemp({ '.principlesrc': cfg, 'sub/dir/.keep': '' }, (dir) => {
+      execFileSync('git', ['init', '-q'], { cwd: dir, stdio: 'ignore' });
+      const rule = collectGateRules({ cwd: path.join(dir, 'sub', 'dir') }).find((r) => r.id === 'clean-code.long-function');
+      expect(rule.severity).toBe('block');
+      expect(rule.threshold).toBe(61);
+      expect(rule.evidence).toContain('.principlesrc');
+    });
+  });
+
+  it('AC-652-01: 存在但不可解析的 .principlesrc 明确报错', () => {
+    withTemp({ '.principlesrc': '{broken' }, (dir) => {
+      expect(() => collectGateRules({ cwd: dir })).toThrow(/cannot use the config/);
     });
   });
 });

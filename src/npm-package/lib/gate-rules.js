@@ -226,14 +226,49 @@ function mergePrincipleRule(base, user) {
   return merged;
 }
 
+/** `git rev-parse --show-toplevel` with a bound, or null. */
+function gitToplevel(cwd) {
+  try {
+    const out = execFileSync('git', ['rev-parse', '--show-toplevel'], {
+      cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15000,
+    }).trim();
+    return out || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Locate `.principlesrc` the way src/principles/config.ts does: git toplevel, then cwd. */
+function principlesConfigFile(cwd) {
+  const top = gitToplevel(cwd);
+  if (top) {
+    const topFile = path.join(top, '.principlesrc');
+    if (fs.existsSync(topFile)) return topFile;
+  }
+  const cwdFile = path.join(cwd, '.principlesrc');
+  return fs.existsSync(cwdFile) ? cwdFile : null;
+}
+
 /**
  * Effective principles rules: built-in defaults merged with `.principlesrc`,
  * matching src/principles/config.ts (unknown keys are ignored, invalid values
  * keep the default, `enabled:false` skips the rule). Only built-in ids are
- * emitted, so config key text can never become a rule id.
+ * emitted, so config key text can never become a rule id. An existing config
+ * that cannot be read as a JSON object is an error (config.ts throws too).
  */
 function principlesRules(cwd) {
-  const cfg = readJson(path.join(cwd, '.principlesrc'));
+  const configFile = principlesConfigFile(cwd);
+  let cfg = null;
+  if (configFile !== null) {
+    try {
+      cfg = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+    } catch (error) {
+      throw new Error(`cannot use the config at ${configFile}: ${error.message}`);
+    }
+    if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) {
+      throw new Error(`cannot use the config at ${configFile}: must contain a JSON object`);
+    }
+  }
   const userGroups = cfg && cfg.rules && typeof cfg.rules === 'object' ? cfg.rules : {};
   const out = [];
   for (const [group, defaults] of Object.entries(PRINCIPLES_DEFAULTS)) {
@@ -364,28 +399,41 @@ function dotnetPropFiles(dir, remaining, out) {
     return out;
   }
   for (const entry of entries) {
-    if (entry.name === '.git') continue;
+    if (entry.name === '.git' || entry.name === 'node_modules') continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       if (remaining > 1) dotnetPropFiles(full, remaining - 1, out);
+    } else if (entry.isFile() && (entry.name.endsWith('.props') || entry.name.endsWith('.csproj'))) {
+      out.push(full);
     }
-    else if (entry.name.endsWith('.props') || entry.name.endsWith('.csproj')) out.push(full);
   }
   return out;
 }
 
+/** Read a numeric field from a regular file (no symlink/FIFO follow), else null. */
+function regularFileNumber(file, re) {
+  try {
+    if (!fs.lstatSync(file).isFile()) return null;
+    return numberFrom(fs.readFileSync(file, 'utf8'), re);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Candidate .props/.csproj paths in the same order as the hook's
- * `find . -maxdepth 3 ... | head -50`. On POSIX call find itself so the order
- * cannot drift; elsewhere fall back to the filesystem walk.
+ * `find . -maxdepth 3 ... | head -50`. On POSIX call find itself (bounded)
+ * so order cannot drift and a hung mount cannot block the CLI; regular files
+ * only, skipping .git/node_modules.
  */
 function dotnetPropCandidates(cwd) {
   if (process.platform !== 'win32') {
     try {
       const out = execFileSync(
         'find',
-        ['.', '-maxdepth', '3', '(', '-name', '*.props', '-o', '-name', '*.csproj', ')', '-not', '-path', './.git/*'],
-        { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+        ['.', '-maxdepth', '3', '(', '-name', '*.props', '-o', '-name', '*.csproj', ')', '-type', 'f',
+          '-not', '-path', './.git/*', '-not', '-path', './node_modules/*'],
+        { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 },
       );
       return out.split('\n').filter(Boolean).slice(0, 50);
     } catch {
@@ -398,17 +446,12 @@ function dotnetPropCandidates(cwd) {
 function dotnetCoverageFloor(cwd) {
   const re = /<(?:CoverageThreshold|Threshold)\s*>\s*(\d+)\s*</;
   const rootProps = path.resolve(cwd, 'Directory.Build.props');
-  const fromRoot = fileNumber(cwd, 'Directory.Build.props', re);
+  const fromRoot = regularFileNumber(rootProps, re);
   if (fromRoot !== null) return { floor: fromRoot, evidence: 'Directory.Build.props CoverageThreshold' };
   for (const rel of dotnetPropCandidates(cwd)) {
     const file = path.resolve(cwd, rel);
     if (file === rootProps) continue;
-    let value = null;
-    try {
-      value = numberFrom(fs.readFileSync(file, 'utf8'), re);
-    } catch {
-      value = null;
-    }
+    const value = regularFileNumber(file, re);
     if (value !== null) return { floor: value, evidence: `${rel.replace(/^\.\//, '')} Threshold` };
   }
   return null;
@@ -430,35 +473,10 @@ const COVERAGE_MANIFEST_FILES = [
   'Package.swift',
   ...VITEST_CONFIG_FILES,
 ];
-const TEST_DIR_NAMES = new Set(['tests', 'test', '__tests__', '__test__', 'spec']);
-const TEST_FILE_RE = /(?:^|[._-])(?:test|spec)(?:[._-]|$)|(?:Tests?)\.(?:cs|java|kt|ts|js)$/;
-
-/** Bounded search for a test directory/file that shows Gate 5 will actually run. */
-function hasTestSignal(dir, remaining) {
-  if (remaining < 0) return false;
-  let entries;
-  try {
-    entries = fs.readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return false;
-  }
-  for (const entry of entries) {
-    if (entry.name === '.git' || entry.name === 'node_modules') continue;
-    if (entry.isDirectory()) {
-      if (TEST_DIR_NAMES.has(entry.name)) return true;
-      if (remaining > 0 && hasTestSignal(path.join(dir, entry.name), remaining - 1)) return true;
-    } else if (TEST_FILE_RE.test(entry.name)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/** Whether this project is a coverage-capable toolchain with tests (floor applies). */
+/** Whether the project declares a language/toolchain whose Gate 5 can enforce a floor. */
 function hasCoverageTooling(cwd) {
-  const hasManifest = COVERAGE_MANIFEST_FILES.some((f) => fs.existsSync(path.join(cwd, f)))
-    || dotnetPropFiles(cwd, 3, []).length > 0;
-  return hasManifest && hasTestSignal(cwd, 3);
+  if (COVERAGE_MANIFEST_FILES.some((f) => fs.existsSync(path.join(cwd, f)))) return true;
+  return dotnetPropCandidates(cwd).length > 0;
 }
 
 const PACKAGE_HOOKS_ROOT = path.resolve(__dirname, '..', 'hooks');
