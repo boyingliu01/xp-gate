@@ -388,7 +388,8 @@ function fileNumber(cwd, rel, re) {
  * Collect .props/.csproj files up to `remaining` directory levels below cwd.
  * Mirrors `find . -maxdepth 3`: files directly in cwd are depth 1.
  */
-function dotnetPropFiles(dir, remaining, out) {
+function dotnetPropFiles(dir, remaining, out, deadline = Date.now() + 5000) {
+  if (Date.now() > deadline) return out;
   let entries;
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -399,7 +400,7 @@ function dotnetPropFiles(dir, remaining, out) {
     if (entry.name === '.git') continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (remaining > 1) dotnetPropFiles(full, remaining - 1, out);
+      if (remaining > 1) dotnetPropFiles(full, remaining - 1, out, deadline);
     } else if (entry.isFile() && (entry.name.endsWith('.props') || entry.name.endsWith('.csproj'))) {
       out.push(full);
     }
@@ -428,15 +429,16 @@ function dotnetPropCandidates(cwd) {
     try {
       const out = execFileSync(
         'find',
-        ['.', '-maxdepth', '3', '(', '-name', '*.props', '-o', '-name', '*.csproj', ')', '-not', '-path', './.git/*'],
+        ['.', '-maxdepth', '3', '(', '-name', '*.props', '-o', '-name', '*.csproj', ')', '-type', 'f',
+          '-not', '-path', './.git/*', '-print0'],
         { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 },
       );
-      return out.split(/\s+/).filter(Boolean).slice(0, 50);
+      return out.split('\0').filter(Boolean).slice(0, 50);
     } catch {
       // fall through to the JS walk
     }
   }
-  return dotnetPropFiles(cwd, 3, []).slice(0, 50).map((f) => `./${path.relative(cwd, f)}`);
+  return dotnetPropFiles(cwd, 3, [], Date.now() + 5000).slice(0, 50).map((f) => `./${path.relative(cwd, f)}`);
 }
 
 function dotnetCoverageFloor(cwd) {
@@ -516,23 +518,7 @@ function vitestLinesThreshold(raw) {
   return null;
 }
 
-/** Read [tool.coverage.report] fail_under through Python tomllib, like the hook. */
-function pyprojectFailUnderViaPython(cwd) {
-  const script = "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['tool']['coverage']['report']['fail_under'])";
-  for (const python of ['python3', 'python']) {
-    try {
-      const out = execFileSync(python, ['-c', script], {
-        cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000,
-      }).trim();
-      if (out) return out;
-    } catch {
-      // try next interpreter; a missing key/TOML error falls through to the text scan
-    }
-  }
-  return null;
-}
-
-/** pyproject [tool.coverage.report] fail_under, mirroring the hook's tomllib path + fallback scan. */
+/** Parse [tool.coverage.report] fail_under in JS (the hook tries Python tomllib first). */
 function pyprojectCoverageFloor(cwd) {
   let raw;
   try {
@@ -540,7 +526,21 @@ function pyprojectCoverageFloor(cwd) {
   } catch {
     return null;
   }
-  const value = pyprojectFailUnderViaPython(cwd);
+  let section = '';
+  let value = null;
+  for (const line of raw.split(/\r?\n/)) {
+    const header = line.trim().match(/^\[([^\]]+)\]\s*(?:#.*)?$/);
+    if (header) {
+      section = header[1].trim();
+      continue;
+    }
+    if (section !== 'tool.coverage.report') continue;
+    const m = line.match(/^\s*fail_under\s*=\s*([^#]+?)\s*(?:#.*)?$/);
+    if (m) {
+      value = m[1].trim().replace(/^["']|["']$/g, '');
+      break;
+    }
+  }
   if (value !== null) {
     if (/^\d+$/.test(value)) {
       return { floor: Number(value), evidence: 'pyproject.toml [tool.coverage.report] fail_under' };
