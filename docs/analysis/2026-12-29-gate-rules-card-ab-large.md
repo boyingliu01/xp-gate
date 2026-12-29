@@ -206,50 +206,44 @@ PROJECT_SUBDIR/vendor 路径过滤等边缘分支未在本批合成任务中覆�
 在工作副本（非 main）或临时目录执行：
 
 ```bash
-# 1) 把 fixture 复制到 git 仓库之外（否则 .principlesrc 会解析到仓库根）
+# 1) fixture 放仓库外（否则 .principlesrc 解析到仓库根），并生成同一张规则卡
 rm -rf /tmp/ab-project /tmp/ab-large
 cp -r benchmarks/gate-rules-card-ab-large/fixture /tmp/ab-project
 mkdir -p /tmp/ab-large
+(cd /tmp/ab-project && node <repo-root>/src/npm-package/bin/xp-gate.js gate-rules --card > /tmp/ab-large/card.txt)
 
-# 2) 生成同一张规则卡（cwd 为仓库外的 fixture）
-cd /tmp/ab-project && node <repo-root>/src/npm-package/bin/xp-gate.js gate-rules --card > /tmp/ab-large/card.txt
-
-# 3) 放置 harness 与任务
+# 2) 复制已提交的 harness 与归档到 /tmp/ab-large
 cp <repo-root>/benchmarks/gate-rules-card-ab-large/{tasks.mjs,run.mjs,grade.py,grade_files.py,grade_analyze.py,grade_stats.py,tasks.json,responses.jsonl,audit.py,manifest.json} /tmp/ab-large/
 cd /tmp/ab-large
 
-# 4) 生成两臂响应（需要兼容的模型配置；不要提交密钥；配置须 chmod 600）
+# 3) 先离线复核已提交归档（必须在步骤 4 之前；run.mjs 会覆盖 responses.jsonl 与 manifest.json）
+AB_ROOT=/tmp/ab-large python3 audit.py unpack
+AB_ROOT=/tmp/ab-large AB_PROJECT=/tmp/ab-project \
+  XP_GATE_BIN=<repo-root>/src/npm-package/bin/xp-gate.js \
+  python3 grade.py
+python3 <repo-root>/benchmarks/gate-rules-card-ab-large/audit.py selftest
+DELPHI_CONFIG=/path/to/v1-config.json \
+  python3 <repo-root>/benchmarks/gate-rules-card-ab-large/audit.py secrets
+diff -u <repo-root>/benchmarks/gate-rules-card-ab-large/summary.json /tmp/ab-large/summary.json
+diff -u <repo-root>/benchmarks/gate-rules-card-ab-large/results.json /tmp/ab-large/results.json
+
+# 4) 可选：用新模型调用生成一份新样本（需要本地模型配置，勿提交密钥，配置须 chmod 600）
+#    此步骤会覆盖 /tmp/ab-large/responses.jsonl 与 manifest.json；无服务端 seed，结果是新样本而非逐字节复现
 chmod 600 /path/to/v1-config.json
 DELPHI_CONFIG=/path/to/v1-config.json AB_ROOT=/tmp/ab-large \
   node run.mjs --max-tokens 30000 --concurrency 5
-
-# 5) 判分与统计（fixture 必须在 git 仓库之外）
 AB_ROOT=/tmp/ab-large AB_PROJECT=/tmp/ab-project \
   XP_GATE_BIN=<repo-root>/src/npm-package/bin/xp-gate.js \
   python3 grade.py
-
-# 6) 离线审计：从提交的 responses.jsonl 还原 out/ 后直接重算，或扫描敏感串
-#    复制 audit.py 与 responses.jsonl 到 /tmp/ab-large 后（不要在仓库工作树 unpack）：
-cd /tmp/ab-large && AB_ROOT=/tmp/ab-large python3 audit.py unpack
-AB_ROOT=/tmp/ab-large AB_PROJECT=/tmp/ab-project \
-  XP_GATE_BIN=<repo-root>/src/npm-package/bin/xp-gate.js \
-  python3 grade.py
-DELPHI_CONFIG=/path/to/v1-config.json \
-  python3 <repo-root>/benchmarks/gate-rules-card-ab-large/audit.py secrets
-python3 <repo-root>/benchmarks/gate-rules-card-ab-large/audit.py selftest
-
-# 7) 重算结果与仓库工件比对（不要用 /tmp 输出直接覆盖仓库文件）
-diff -u <repo-root>/benchmarks/gate-rules-card-ab-large/summary.json /tmp/ab-large/summary.json
-diff -u <repo-root>/benchmarks/gate-rules-card-ab-large/results.json /tmp/ab-large/results.json
-# manifest 的 completedAt 会变化；比对字段值与 finalResponses 的 contentSha256
 ```
+
 
 `responses.jsonl` 是本次 40 个最终响应的审计归档（每行一个 `task/arm` 响应 JSON，共 40 行；
 `audit.py unpack` 逐条校验 `manifest.json.finalResponses` 的 contentSha256、`card.txt`
 的 sha256 与归档/清单 key 集合一致性；`grade.py`/`audit.py unpack` 都要求显式
 `AB_ROOT`，且 `.gitignore` 忽略 `benchmarks/gate-rules-card-ab-large/out/` 与 `graded/`，
 避免未受信任产物进入仓库工作树）；
-原始响应文件未在仓库内展开为 40 个文件。重算得到的 `$AB_ROOT/{results,summary,manifest}.json`
-需与仓库工件比对（`manifest.completedAt` 会变化）；确认一致后再人工回写，避免用临时输出
-覆盖审计工件。实验期间首轮截断任务列表：
+原始响应文件未在仓库内展开为 40 个文件。步骤 3 的 `grade.py` 从归档重算的
+`results.json`/`summary.json` 应与仓库工件逐字节一致；`manifest.completedAt` 在重新
+生成时会变化，不应直接覆盖仓库审计工件。实验期间首轮截断任务列表：
 control `t06,t10,t11,t20`；treatment `t03,t06,t10,t11,t13,t18,t20`。

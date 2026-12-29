@@ -35,6 +35,7 @@ with open(os.path.join(ROOT, "results.json"), "w", encoding="utf-8") as fh:
         indent=2,
         ensure_ascii=False,
     )
+    fh.write("\n")
 
 summary = {}
 for metric in ["pairingPass", "principlesClean", "ccnClean", "allRulesClean"]:
@@ -169,6 +170,7 @@ summary["meta"] = {
 
 with open(os.path.join(ROOT, "summary.json"), "w", encoding="utf-8") as fh:
     json.dump(summary, fh, indent=2, ensure_ascii=False)
+    fh.write("\n")
 
 print(json.dumps(summary, indent=2, ensure_ascii=False))
 print("\nPer-task:")

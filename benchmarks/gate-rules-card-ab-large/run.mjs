@@ -51,7 +51,8 @@ function hasValidCachedResponse(file, task, arm) {
       && record.model === model
       && record.cardSha256 === sha(card)
       && record.systemPromptSha256 === sha(SYSTEM)
-      && record.promptSha256 === sha(user);
+      && record.promptSha256 === sha(user)
+      && (record.maxTokens ?? 12000) === MAX_TOKENS;
   } catch {
     return false;
   }
