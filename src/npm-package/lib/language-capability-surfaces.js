@@ -220,7 +220,7 @@ function inspectGate4(deps, lang, exts, ctx) {
       'gate-4',
       lang,
       deps.STATE.NOT_WIRED,
-      'FILTER ACCEPTS IT, analyzer.ts adapterMap has no entry -> file accepted then dropped (#717)',
+      'FILTER ACCEPTS IT, analyzer adapterMap has no entry -> file accepted then dropped (#717)',
     );
   }
   if (!inFilter && inMap) {
@@ -228,7 +228,7 @@ function inspectGate4(deps, lang, exts, ctx) {
       'gate-4',
       lang,
       deps.STATE.NOT_WIRED,
-      'analyzer extensions accept it but the filter rejects the extension: the adapter is unreachable',
+      'analyzer adapterMap has it but the filter rejects the extension: the adapter is unreachable',
     );
   }
   return deps.row('gate-4', lang, deps.STATE.NOT_WIRED, 'extension absent from language-extensions.json principles list');

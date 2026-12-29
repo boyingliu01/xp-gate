@@ -426,6 +426,29 @@ function recordEdge(findings, rows, file, src, dst, tgt, resolvedTarget = tgt) {
  * string emits only the code after its closing delimiter, so import-shaped text
  * inside a multi-line template literal or Java text block is not seen as code.
  */
+function extractBraceExpression(line, start) {
+  let depth = 1;
+  let j = start;
+  let quote = null;
+  while (j < line.length) {
+    const c = line[j];
+    if (quote) {
+      if (c === '\\') { j += 2; continue; }
+      if (c === quote) quote = null;
+      j += 1;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === '`') { quote = c; j += 1; continue; }
+    if (c === '{') depth += 1;
+    else if (c === '}') {
+      depth -= 1;
+      if (depth === 0) return { text: line.slice(start, j), end: j + 1 };
+    }
+    j += 1;
+  }
+  return null;
+}
+
 function stripCLikeComments(rawLine, state) {
   let out = '';
   let i = 0;
@@ -436,15 +459,37 @@ function stripCLikeComments(rawLine, state) {
     i = end + 3;
   } else if (state.quote) {
     const q = state.quote;
-    let j = 0;
-    while (j < rawLine.length) {
-      const c = rawLine[j];
-      if (c === '\\') { j += 2; continue; }
-      if (c === q) { state.quote = null; j += 1; break; }
-      j += 1;
+    if (q === '`') {
+      // Continuation of a multi-line template literal: skip literal text but
+      // emit any `${...}` expression found on this line so dynamic imports
+      // inside it are still scanned (walkthrough AR-02/TC-03).
+      let j = 0;
+      while (j < rawLine.length) {
+        const c = rawLine[j];
+        if (c === '\\') { j += 2; continue; }
+        if (c === '`') { state.quote = null; j += 1; break; }
+        if (c === '$' && rawLine[j + 1] === '{') {
+          const expr = extractBraceExpression(rawLine, j + 2);
+          if (expr === null) { j = rawLine.length; break; }
+          out += ` ${expr.text} `;
+          j = expr.end;
+          continue;
+        }
+        j += 1;
+      }
+      if (state.quote) return out;
+      i = j;
+    } else {
+      let j = 0;
+      while (j < rawLine.length) {
+        const c = rawLine[j];
+        if (c === '\\') { j += 2; continue; }
+        if (c === q) { state.quote = null; j += 1; break; }
+        j += 1;
+      }
+      if (state.quote) return '';
+      i = j;
     }
-    if (state.quote) return '';
-    i = j;
   }
   while (i < rawLine.length) {
     if (state.inBlock) {
@@ -461,7 +506,7 @@ function stripCLikeComments(rawLine, state) {
       continue;
     }
     // Java text blocks (""" ... """) span lines; JS/TS has no such literal, so
-    // stray triple quotes must not swallow later imports (walkthrough SEC-01).
+    // stray triple quotes must not swallow later imports.
     if (state.allowTriple && rawLine.slice(i, i + 3) === '"""') {
       state.triple = '"""';
       out += '"""';
@@ -474,9 +519,8 @@ function stripCLikeComments(rawLine, state) {
     out += ch;
     i += 1;
   }
-  // ''': only template literals legally span lines in JS/TS;
-  // an unterminated single/double quote is reset at EOL so a stray quote cannot
-  // hide the rest of the file.
+  // Only template literals legally span lines in JS/TS; an unterminated
+  // single/double quote is reset at EOL so a stray quote cannot hide the file.
   if (state.quote && state.quote !== '`') state.quote = null;
   return out;
 }
@@ -572,7 +616,7 @@ function netBraceDepth(line) {
 }
 
 /** Does this line start an import/export statement that continues below? */
-function statementNeedsContinuation(line) {
+function statementNeedsContinuation(line, nextLine) {
   const trimmed = line.trim();
   if (!/^(import|export)\b/.test(trimmed)) return false;
   if (/\bfrom\s*["'`]/.test(trimmed) || /^import\s*["'`]/.test(trimmed)) return false;
@@ -581,32 +625,28 @@ function statementNeedsContinuation(line) {
   if (/\bfrom\s*$/.test(trimmed)) return true;
   if (/^import\b/.test(trimmed) && !/;\s*$/.test(trimmed)) return true;
   if (/^export\s+(type\s+)?[{*]/.test(trimmed)) {
+    if (nextLine !== undefined && /^from\s*["'`]/.test(nextLine.trim())) return true;
     if (/[};]\s*$/.test(trimmed)) return false;
     return true;
   }
   return false;
 }
 
-/**
- * Prepare comment-stripped logical lines for JS/TS/Java. Multi-line imports and
- * re-exports (`import defaultExport\n from "..."`, `import { x } from\n "..."`,
- * `export type {\n X\n} from "..."`) are joined into one statement so the
- * specifier is seen (walkthrough AR-01/TC-01).
- */
 function prepareJsLines(text, ext) {
   const state = { inBlock: false, quote: null, triple: null, allowTriple: ext === 'java' };
+  const stripped = text.split(/\r?\n/).map((raw) => stripCLikeComments(raw, state));
   const out = [];
   let pending = null;
   let depth = 0;
-  for (const raw of text.split(/\r?\n/)) {
-    const line = stripCLikeComments(raw, state);
+  for (let idx = 0; idx < stripped.length; idx += 1) {
+    const line = stripped[idx];
     if (pending !== null) {
       pending += ' ' + line;
       depth += netBraceDepth(line);
       if (depth <= 0) { out.push(pending); pending = null; depth = 0; }
       continue;
     }
-    if (statementNeedsContinuation(line)) {
+    if (statementNeedsContinuation(line, stripped[idx + 1])) {
       pending = line;
       depth = netBraceDepth(line);
       continue;
@@ -616,18 +656,13 @@ function prepareJsLines(text, ext) {
   if (pending !== null) out.push(pending);
   return out;
 }
-/**
- * Extract JS/TS module specifiers from a comment-stripped logical line. Strings
- * are tokenized and skipped, so import-shaped text inside a string literal is
- * not treated as an edge (walkthrough TC-01). Handles static imports, side-effect
- * imports, dynamic imports, require(), and re-exports (`export ... from`).
- */
 function extractJsSpecs(line) {
   const specs = [];
   let unresolved = false;
   const n = line.length;
   let i = 0;
   const isId = (c) => /[A-Za-z0-9_$]/.test(c);
+  const skipWs = (idx) => { let p = idx; while (p < n && /\s/.test(line[p])) p += 1; return p; };
   const isQuote = (c) => c === '"' || c === "'" || c === '`';
   const readString = (start) => {
     const q = line[start];
@@ -719,7 +754,15 @@ function extractJsSpecs(line) {
         if (line[k] === '(') {
           k += 1;
           while (k < n && /\s/.test(line[k])) k += 1;
-          if (isQuote(line[k])) { const s = readString(k); specs.push(s.value); i = s.end; continue; }
+          if (isQuote(line[k])) {
+            const q = line[k];
+            const s = readString(k);
+            const after = skipWs(s.end);
+            if ((q === '`' && s.value.includes('${')) || line[after] === '+') unresolved = true;
+            else specs.push(s.value);
+            i = s.end;
+            continue;
+          }
           // computed require(...) — cannot resolve; surface as a coverage gap
           // rather than silently ignoring the edge (walkthrough SEC-02).
           unresolved = true;
@@ -731,7 +774,15 @@ function extractJsSpecs(line) {
         if (line[k] === '(') {
           let k2 = k + 1;
           while (k2 < n && /\s/.test(line[k2])) k2 += 1;
-          if (isQuote(line[k2])) { const s = readString(k2); specs.push(s.value); i = s.end; continue; }
+          if (isQuote(line[k2])) {
+            const q = line[k2];
+            const s = readString(k2);
+            const after = skipWs(s.end);
+            if ((q === '`' && s.value.includes('${')) || line[after] === '+') unresolved = true;
+            else specs.push(s.value);
+            i = s.end;
+            continue;
+          }
           unresolved = true;
         } else {
           const found = scanForFrom(k);

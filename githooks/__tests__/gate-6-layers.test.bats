@@ -339,6 +339,42 @@ YAML
   [ "$status" -eq 0 ]
 }
 
+@test "a computed template require is a coverage gap, not a silent pass" {
+  write_config
+  seed_clean_tree
+  printf 'const m = require(`../${part}/db`);\nexport const x = m;\n' > src/domain/comp.ts
+  run node "$GATE"
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"layer_dynamic_import_unresolved"* ]]
+}
+
+@test "a concatenated require specifier is a coverage gap" {
+  write_config
+  seed_clean_tree
+  printf 'const m = require("../" + part);\nexport const x = m;\n' > src/domain/concat.ts
+  run node "$GATE"
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"layer_dynamic_import_unresolved"* ]]
+}
+
+@test "a dynamic import inside a template expression on a continuation line is an edge" {
+  write_config
+  seed_clean_tree
+  printf 'const t = `line\n${import("../infrastructure/db")}\n`;\nexport const y = t;\n' > src/domain/tpl2.ts
+  run node "$GATE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"src/infrastructure/db"* ]]
+}
+
+@test "a split export-from clause is joined and classified" {
+  write_config
+  seed_clean_tree
+  printf 'export { x }\nfrom "../infrastructure/db";\n' > src/domain/reexp.ts
+  run node "$GATE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"src/domain/reexp.ts"* ]]
+}
+
 @test "the violation is named, not just counted -- a count alone is unactionable" {
   write_config
   seed_clean_tree
