@@ -14,7 +14,11 @@ if not ROOT:
         "AB_ROOT is required (use a directory outside the repo, e.g. /tmp/ab-large)"
     )
 XP_GATE_BIN = os.environ.get("XP_GATE_BIN") or os.path.join(
-    ROOT, "..", "..", "src", "npm-package", "bin", "xp-gate.js"
+    os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")),
+    "src",
+    "npm-package",
+    "bin",
+    "xp-gate.js",
 )
 PROJECT = os.environ.get("AB_PROJECT", "/tmp/ab-project")
 OUT = os.path.join(ROOT, "graded")

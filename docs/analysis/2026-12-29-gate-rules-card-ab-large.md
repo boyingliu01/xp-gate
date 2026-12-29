@@ -236,10 +236,12 @@ diff -u <repo-root>/benchmarks/gate-rules-card-ab-large/summary.json /tmp/ab-lar
 diff -u <repo-root>/benchmarks/gate-rules-card-ab-large/results.json /tmp/ab-large/results.json
 
 # 4) 可选：用新模型调用生成一份新样本（需要本地模型配置，勿提交密钥，配置须 chmod 600）
+#    因步骤 3 已把归档 unpack 到 out/，这里必须加 --force 才会真正发起新调用；
+#    否则 run.mjs 会复用缓存响应并只更新 manifest.completedAt。
 #    此步骤会覆盖 /tmp/ab-large/responses.jsonl 与 manifest.json；无服务端 seed，结果是新样本而非逐字节复现
 chmod 600 /path/to/v1-config.json
 DELPHI_CONFIG=/path/to/v1-config.json AB_ROOT=/tmp/ab-large \
-  node run.mjs --max-tokens 30000 --concurrency 5
+  node run.mjs --force --max-tokens 30000 --concurrency 5
 AB_ROOT=/tmp/ab-large AB_PROJECT=/tmp/ab-project \
   XP_GATE_BIN=<repo-root>/src/npm-package/bin/xp-gate.js \
   python3 grade.py
