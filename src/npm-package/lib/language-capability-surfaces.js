@@ -258,10 +258,10 @@ function inspectGate6(deps, lang, exts, ctx) {
   try { parsed = JSON.parse(contract); } catch {
     return deps.row('gate-6', lang, deps.STATE.UNKNOWN, 'language-extensions.json is not valid JSON');
   }
-  const arch = Array.isArray(parsed.arch) ? parsed.arch : [];
+  const arch = Array.isArray(parsed.archLanguages) ? parsed.archLanguages : [];
   return arch.includes(lang)
-    ? deps.row('gate-6', lang, deps.STATE.CHECKED, `contract arch list covers ${lang}`)
-    : deps.row('gate-6', lang, deps.STATE.NOT_IMPLEMENTED, `contract arch list has no ${lang}`);
+    ? deps.row('gate-6', lang, deps.STATE.CHECKED, `contract archLanguages list covers ${lang}`)
+    : deps.row('gate-6', lang, deps.STATE.NOT_IMPLEMENTED, `contract archLanguages list has no ${lang}`);
 }
 
 /**

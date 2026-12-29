@@ -31,6 +31,7 @@ describe('S6 obsolete deployed-file cleanup', () => {
 
       expect(removed.length).toBe(2);
       expect(fs.existsSync(path.join(hooks, 'gate-entries', 'gate-3-entry.sh'))).toBe(false);
+      expect(fs.existsSync(path.join(hooks, 'gate-entries', 'gate-3-entry.sh.bak'))).toBe(true);
       expect(fs.existsSync(path.join(hooks, 'gate-entries', 'gate-5-entry.sh'))).toBe(true);
       expect(fs.existsSync(path.join(adapters, 'gate-7.sh'))).toBe(false);
       expect(fs.existsSync(path.join(adapters, 'gate-12-file-hygiene.sh'))).toBe(true);

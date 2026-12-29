@@ -216,7 +216,8 @@
     "hpp",
     "h"
   ],
-  "arch": [
+  "gate2Handler": true,
+  "archLanguages": [
     "typescript",
     "javascript",
     "java",
@@ -232,6 +233,5 @@
     "scala",
     "c",
     "cpp"
-  ],
-  "gate2Handler": true
+  ]
 }

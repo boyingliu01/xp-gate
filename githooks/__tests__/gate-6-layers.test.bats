@@ -375,6 +375,24 @@ YAML
   [[ "$output" == *"src/domain/reexp.ts"* ]]
 }
 
+@test "a dynamic import in a multi-line template expression is an edge" {
+  write_config
+  seed_clean_tree
+  printf 'const t = `x${\nimport("../infrastructure/db")\n}`;\nexport const y = t;\n' > src/domain/tpl3.ts
+  run node "$GATE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"src/infrastructure/db"* ]]
+}
+
+@test "a static template literal specifier is resolved as a literal" {
+  write_config
+  seed_clean_tree
+  printf 'const m = require(`../infrastructure/db`);\nexport const x = m;\n' > src/domain/tpl4.ts
+  run node "$GATE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"src/domain/tpl4.ts"* ]]
+}
+
 @test "the violation is named, not just counted -- a count alone is unactionable" {
   write_config
   seed_clean_tree

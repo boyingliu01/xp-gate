@@ -56,8 +56,7 @@ describe('language extension contract parity', () => {
 
   it('source is a superset of every gate extension population', () => {
     const source = new Set(contract.source);
-    for (const field of ['jscpd', 'lizard', 'principles', 'semgrep', 'analyzer', 'layers', 'arch']) {
-      if (field === 'arch') continue;
+    for (const field of ['jscpd', 'lizard', 'principles', 'semgrep', 'analyzer', 'layers']) {
       for (const ext of contract[field]) expect(source.has(ext), `${field}: ${ext}`).toBe(true);
     }
   });
@@ -69,7 +68,7 @@ describe('language extension contract parity', () => {
     expect(start).toBeGreaterThanOrEqual(0);
     const block = text.slice(start, end);
     const langs = sorted([...block.matchAll(/\[\s*'\.([A-Za-z0-9]+)'\s*,\s*'([a-z]+)'\s*\]/g)].map((m) => m[2]));
-    expect(langs).toEqual(sorted(contract.arch));
+    expect(langs).toEqual(sorted(contract.archLanguages));
   });
 
   it('gate-runner declares the gate-2 handler the contract advertises', () => {

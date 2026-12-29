@@ -23,7 +23,18 @@ function pruneObsoleteDeployedFiles(opts = {}) {
     const target = path.join(dir, rel);
     if (!fs.existsSync(target)) return;
     if (!dryRun) {
-      try { fs.unlinkSync(target); } catch { return; }
+      // Never silently destroy a customized leftover: keep a .bak copy before
+      // removing it (walkthrough AR-1).
+      let backup = `${target}.bak`;
+      let n = 1;
+      while (fs.existsSync(backup)) { backup = `${target}.bak.${n}`; n += 1; }
+      try {
+        fs.copyFileSync(target, backup);
+        fs.unlinkSync(target);
+      } catch {
+        return;
+      }
+      if (log) log(`  backed up obsolete file ${target} -> ${backup}`);
     }
     removed.push(target);
     if (log) log(`  ${dryRun ? 'would remove obsolete' : 'removed obsolete'}: ${target}`);

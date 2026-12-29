@@ -426,29 +426,6 @@ function recordEdge(findings, rows, file, src, dst, tgt, resolvedTarget = tgt) {
  * string emits only the code after its closing delimiter, so import-shaped text
  * inside a multi-line template literal or Java text block is not seen as code.
  */
-function extractBraceExpression(line, start) {
-  let depth = 1;
-  let j = start;
-  let quote = null;
-  while (j < line.length) {
-    const c = line[j];
-    if (quote) {
-      if (c === '\\') { j += 2; continue; }
-      if (c === quote) quote = null;
-      j += 1;
-      continue;
-    }
-    if (c === '"' || c === "'" || c === '`') { quote = c; j += 1; continue; }
-    if (c === '{') depth += 1;
-    else if (c === '}') {
-      depth -= 1;
-      if (depth === 0) return { text: line.slice(start, j), end: j + 1 };
-    }
-    j += 1;
-  }
-  return null;
-}
-
 function stripCLikeComments(rawLine, state) {
   let out = '';
   let i = 0;
@@ -457,47 +434,78 @@ function stripCLikeComments(rawLine, state) {
     if (end === -1) return '';
     state.triple = null;
     i = end + 3;
-  } else if (state.quote) {
-    const q = state.quote;
-    if (q === '`') {
-      // Continuation of a multi-line template literal: skip literal text but
-      // emit any `${...}` expression found on this line so dynamic imports
-      // inside it are still scanned (walkthrough AR-02/TC-03).
-      let j = 0;
-      while (j < rawLine.length) {
-        const c = rawLine[j];
-        if (c === '\\') { j += 2; continue; }
-        if (c === '`') { state.quote = null; j += 1; break; }
-        if (c === '$' && rawLine[j + 1] === '{') {
-          const expr = extractBraceExpression(rawLine, j + 2);
-          if (expr === null) { j = rawLine.length; break; }
-          out += ` ${expr.text} `;
-          j = expr.end;
+  }
+  let mode = 'code';
+  if (state.quote === '`') mode = state.templateExprDepth > 0 ? 'expr' : 'tpl';
+  while (i < rawLine.length) {
+    const ch = rawLine[i];
+    if (mode === 'tpl') {
+      if (ch === '\\') {
+        state.templateBuffer += rawLine[i + 1] || '';
+        i += 2;
+        continue;
+      }
+      if (ch === '`') {
+        if (!state.templateHasExpr) out += JSON.stringify(state.templateBuffer || '');
+        state.quote = null;
+        state.templateExprDepth = 0;
+        state.templateBuffer = '';
+        state.templateHasExpr = false;
+        i += 1;
+        mode = 'code';
+        continue;
+      }
+      if (ch === '$' && rawLine[i + 1] === '{') {
+        state.templateHasExpr = true;
+        state.templateExprDepth = 1;
+        out += ' ';
+        i += 2;
+        mode = 'expr';
+        continue;
+      }
+      state.templateBuffer += ch;
+      i += 1;
+      continue;
+    }
+    if (mode === 'expr') {
+      if (state.inBlock) {
+        if (ch === '*' && rawLine[i + 1] === '/') { state.inBlock = false; i += 2; }
+        else i += 1;
+        continue;
+      }
+      if (state.innerQuote) {
+        out += ch;
+        if (ch === '\\' && i + 1 < rawLine.length) { out += rawLine[i + 1]; i += 2; continue; }
+        if (ch === state.innerQuote) state.innerQuote = null;
+        i += 1;
+        continue;
+      }
+      if (ch === '"' || ch === "'" || ch === '`') { state.innerQuote = ch; out += ch; i += 1; continue; }
+      if (ch === '/' && rawLine[i + 1] === '/') break;
+      if (ch === '/' && rawLine[i + 1] === '*') { state.inBlock = true; i += 2; continue; }
+      if (ch === '{') { state.templateExprDepth += 1; out += ch; i += 1; continue; }
+      if (ch === '}') {
+        state.templateExprDepth -= 1;
+        if (state.templateExprDepth <= 0) {
+          state.templateExprDepth = 0;
+          out += ' ';
+          i += 1;
+          mode = 'tpl';
           continue;
         }
-        j += 1;
+        out += ch;
+        i += 1;
+        continue;
       }
-      if (state.quote) return out;
-      i = j;
-    } else {
-      let j = 0;
-      while (j < rawLine.length) {
-        const c = rawLine[j];
-        if (c === '\\') { j += 2; continue; }
-        if (c === q) { state.quote = null; j += 1; break; }
-        j += 1;
-      }
-      if (state.quote) return '';
-      i = j;
+      out += ch;
+      i += 1;
+      continue;
     }
-  }
-  while (i < rawLine.length) {
     if (state.inBlock) {
-      if (rawLine[i] === '*' && rawLine[i + 1] === '/') { state.inBlock = false; i += 2; }
+      if (ch === '*' && rawLine[i + 1] === '/') { state.inBlock = false; i += 2; }
       else i += 1;
       continue;
     }
-    const ch = rawLine[i];
     if (state.quote) {
       out += ch;
       if (ch === '\\' && i + 1 < rawLine.length) { out += rawLine[i + 1]; i += 2; continue; }
@@ -513,15 +521,24 @@ function stripCLikeComments(rawLine, state) {
       i += 3;
       continue;
     }
-    if (ch === '"' || ch === "'" || ch === '`') { state.quote = ch; out += ch; i += 1; continue; }
+    if (ch === '"' || ch === "'") { state.quote = ch; out += ch; i += 1; continue; }
+    if (ch === '`') {
+      state.quote = '`';
+      state.templateExprDepth = 0;
+      state.templateBuffer = '';
+      state.templateHasExpr = false;
+      i += 1;
+      mode = 'tpl';
+      continue;
+    }
     if (ch === '/' && rawLine[i + 1] === '/') break;
     if (ch === '/' && rawLine[i + 1] === '*') { state.inBlock = true; i += 2; continue; }
     out += ch;
     i += 1;
   }
-  // Only template literals legally span lines in JS/TS; an unterminated
-  // single/double quote is reset at EOL so a stray quote cannot hide the file.
+  // Single/double quoted literals cannot span lines in JS/TS/Java.
   if (state.quote && state.quote !== '`') state.quote = null;
+  if (state.innerQuote) state.innerQuote = null;
   return out;
 }
 function stripPyComments(rawLine, state) {
@@ -633,7 +650,7 @@ function statementNeedsContinuation(line, nextLine) {
 }
 
 function prepareJsLines(text, ext) {
-  const state = { inBlock: false, quote: null, triple: null, allowTriple: ext === 'java' };
+  const state = { inBlock: false, quote: null, triple: null, allowTriple: ext === 'java', templateExprDepth: 0, innerQuote: null, templateBuffer: '', templateHasExpr: false };
   const stripped = text.split(/\r?\n/).map((raw) => stripCLikeComments(raw, state));
   const out = [];
   let pending = null;

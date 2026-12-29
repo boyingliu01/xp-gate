@@ -303,11 +303,17 @@ function lizardListFrom(data: { lizard?: unknown } | null): string[] | null {
  * missing contract cannot crash module import (walkthrough AR-04).
  */
 function resolveLizardList(): string[] | null {
+  // Anchor to the package/workspace root (the nearest package.json ancestor) so
+  // an unrelated language-extensions.json in an outer directory cannot shadow
+  // the shipped contract (walkthrough AR-03).
   let dir = path.dirname(fileURLToPath(import.meta.url));
-  for (let i = 0; i < 8; i += 1) {
-    for (const rel of ['lib/language-extensions.json', 'src/npm-package/lib/language-extensions.json', 'npm-package/lib/language-extensions.json']) {
-      const list = lizardListFrom(readLanguageContract(path.join(dir, rel)));
-      if (list) return list;
+  for (let i = 0; i < 12; i += 1) {
+    if (fs.existsSync(path.join(dir, 'package.json'))) {
+      for (const rel of ['lib/language-extensions.json', 'src/npm-package/lib/language-extensions.json', 'npm-package/lib/language-extensions.json']) {
+        const list = lizardListFrom(readLanguageContract(path.join(dir, rel)));
+        if (list) return list;
+      }
+      return null;
     }
     const parent = path.dirname(dir);
     if (parent === dir) break;
