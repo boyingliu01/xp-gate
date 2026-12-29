@@ -108,6 +108,13 @@ describe('printBriefSummary', () => {
     expect(text()).toContain('commit-time (not run here)');
   });
 
+  it('lists lint, tests and Boy Scout as not run even when source files changed', () => {
+    printBriefSummary(['a.ts'], ['a.ts'], [{ id: '3', code: 0 }], 1);
+    expect(text()).toContain('1 lint');
+    expect(text()).toContain('5 tests');
+    expect(text()).toContain('6 Boy Scout');
+  });
+
   it('includes the elapsed time so a suspiciously fast run is visible', () => {
     printBriefSummary(['a.ts'], ['a.ts'], [{ id: '3', code: 0 }], 42);
     expect(text()).toContain('42 ms');

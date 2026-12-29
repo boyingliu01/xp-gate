@@ -1,0 +1,178 @@
+{
+  "clean-code": {
+    "long-function": {
+      "enabled": true,
+      "threshold": 50,
+      "severity": "warning"
+    },
+    "large-file": {
+      "enabled": true,
+      "threshold": 1150,
+      "severity": "warning"
+    },
+    "god-class": {
+      "enabled": true,
+      "threshold": 15,
+      "severity": "warning"
+    },
+    "deep-nesting": {
+      "enabled": true,
+      "threshold": 4,
+      "severity": "warning"
+    },
+    "too-many-params": {
+      "enabled": true,
+      "threshold": 7,
+      "severity": "info"
+    },
+    "magic-numbers": {
+      "enabled": true,
+      "exclude": [
+        0,
+        1,
+        -1,
+        2,
+        10,
+        100,
+        1000,
+        60,
+        24,
+        7,
+        30,
+        365,
+        256,
+        1024
+      ],
+      "severity": "info"
+    },
+    "missing-error-handling": {
+      "enabled": true,
+      "severity": "warning"
+    },
+    "unused-imports": {
+      "enabled": true,
+      "severity": "info"
+    },
+    "code-duplication": {
+      "enabled": true,
+      "threshold": 15,
+      "severity": "warning"
+    },
+    "many-exports": {
+      "enabled": true,
+      "threshold": 10,
+      "severity": "warning"
+    }
+  },
+  "solid": {
+    "srp": {
+      "enabled": true,
+      "methodThreshold": 15,
+      "severity": "warning"
+    },
+    "ocp": {
+      "enabled": true,
+      "severity": "info"
+    },
+    "lsp": {
+      "enabled": true,
+      "severity": "info"
+    },
+    "isp": {
+      "enabled": true,
+      "methodThreshold": 10,
+      "severity": "info"
+    },
+    "dip": {
+      "enabled": true,
+      "exclude": [
+        "Date",
+        "Map",
+        "Set",
+        "Error",
+        "Array",
+        "Object",
+        "Promise"
+      ],
+      "severity": "warning"
+    }
+  },
+  "arch": {
+    "controller": {
+      "enabled": true,
+      "severity": "error"
+    },
+    "service": {
+      "enabled": true,
+      "severity": "error"
+    },
+    "repository": {
+      "enabled": true,
+      "severity": "error"
+    },
+    "dto-layering": {
+      "enabled": true,
+      "severity": "error"
+    },
+    "domain-event": {
+      "enabled": true,
+      "severity": "error"
+    },
+    "util-service": {
+      "enabled": true,
+      "severity": "warning"
+    },
+    "handler": {
+      "enabled": true,
+      "severity": "warning"
+    },
+    "manager": {
+      "enabled": true,
+      "severity": "warning"
+    },
+    "processor": {
+      "enabled": true,
+      "severity": "warning"
+    },
+    "serviceMethodCount": {
+      "enabled": true,
+      "severity": "warning"
+    },
+    "domainBusinessMethod": {
+      "enabled": true,
+      "severity": "warning"
+    },
+    "valueObjectFinalFields": {
+      "enabled": true,
+      "severity": "warning"
+    },
+    "enumNaming": {
+      "enabled": true,
+      "severity": "warning"
+    },
+    "autowiredField": {
+      "enabled": true,
+      "severity": "error"
+    },
+    "domainInjection": {
+      "enabled": true,
+      "severity": "error"
+    },
+    "domainFieldVisibility": {
+      "enabled": true,
+      "severity": "error"
+    },
+    "domainPublicSetter": {
+      "enabled": true,
+      "severity": "error"
+    },
+    "domainIdentifier": {
+      "enabled": true,
+      "severity": "error"
+    },
+    "csharpCastAudit": {
+      "enabled": true,
+      "severity": "warning"
+    }
+  }
+}

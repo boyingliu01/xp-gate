@@ -1,6 +1,7 @@
 import { execFileSync } from 'child_process';
 import { existsSync, readFileSync } from 'fs';
 import { join, resolve } from 'path';
+import { createRequire } from 'module';
 
 export interface RuleConfig {
   enabled: boolean;
@@ -132,92 +133,65 @@ const SEVERITIES = ['error', 'warning', 'info'] as const;
 const ENUM_KEYS = { severity: SEVERITIES } as const;
 
 /**
- * Built-in defaults, hoisted out of `getDefaultConfig()`.
- *
- * Kept as module constants so the factory stays a single return statement and
- * below the deep-nesting threshold (clean-code.deep-nesting), and so the two
- * rule groups are readable side by side.
+ * Built-in defaults live in default-rules.json so the principles engine and
+ * the gate-rule catalogue (gate-rules.js) read the SAME source, never a copy.
  */
-/** Default rule thresholds. */
-const DEFAULT_LONG_FUNCTION_THRESHOLD = 50;
-const DEFAULT_LARGE_FILE_THRESHOLD = 1150;
-const DEFAULT_GOD_CLASS_THRESHOLD = 15;
-const DEFAULT_DEEP_NESTING_THRESHOLD = 4;
-const DEFAULT_CODE_DUPLICATION_THRESHOLD = 15;
-const DEFAULT_SRP_METHOD_THRESHOLD = 15;
-const DEFAULT_ISP_METHOD_THRESHOLD = 10;
+function validateRuleBasics(rule: Record<string, unknown>, label: string): void {
+  if (typeof rule.enabled !== 'boolean') throw new Error(`default-rules.json ${label}.enabled must be boolean`);
+  if (typeof rule.severity !== 'string' || !(SEVERITIES as readonly string[]).includes(rule.severity)) {
+    throw new Error(`default-rules.json ${label}.severity must be one of ${SEVERITIES.join(', ')}`);
+  }
+}
+
+function validateNumericKey(rule: Record<string, unknown>, key: string, label: string): void {
+  const value = rule[key];
+  if (value === undefined) return;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    throw new Error(`default-rules.json ${label}.${key} must be a finite non-negative number`);
+  }
+}
+
+function validateArrayKey(rule: Record<string, unknown>, key: string, label: string): void {
+  const value = rule[key];
+  if (value !== undefined && !Array.isArray(value)) {
+    throw new Error(`default-rules.json ${label}.${key} must be an array`);
+  }
+}
+
+function validateDefaultRule(rule: unknown, label: string): void {
+  if (!isPlainObject(rule)) throw new Error(`default-rules.json ${label} must be an object`);
+  const rec = rule as Record<string, unknown>;
+  validateRuleBasics(rec, label);
+  validateNumericKey(rec, 'threshold', label);
+  validateNumericKey(rec, 'methodThreshold', label);
+  validateArrayKey(rec, 'exclude', label);
+  validateArrayKey(rec, 'excludePaths', label);
+}
+
+export function validateDefaultRules(value: unknown): PrinciplesConfig['rules'] {
+  if (!isPlainObject(value)) throw new Error('default-rules.json must be a JSON object');
+  const rec = value as Record<string, unknown>;
+  for (const group of ['clean-code', 'solid', 'arch'] as const) {
+    const rules = rec[group];
+    if (!isPlainObject(rules)) throw new Error(`default-rules.json missing group ${group}`);
+    for (const [id, rule] of Object.entries(rules)) validateDefaultRule(rule, `${group}.${id}`);
+  }
+  return value as PrinciplesConfig['rules'];
+}
+
+/**
+ * Built-in defaults (shared with gate-rules.js). util-service stays warning by
+ * design (AC-699-08, AC-699-10, AC-699-11).
+ */
+const requireJson = createRequire(import.meta.url);
+const DEFAULT_RULES = validateDefaultRules(requireJson('./default-rules.json'));
+const DEFAULT_CLEAN_CODE_RULES = DEFAULT_RULES['clean-code'];
+const DEFAULT_SOLID_RULES = DEFAULT_RULES['solid'];
+const DEFAULT_ARCH_RULES = DEFAULT_RULES['arch'];
 /** Severity ranks used to forbid upward path-scoped overrides. */
 const SEVERITY_RANK_ERROR = 3;
 const SEVERITY_RANK_WARNING = 2;
 const SEVERITY_RANK_INFO = 1;
-
-const DEFAULT_CLEAN_CODE_RULES = {
-  'long-function': { enabled: true, threshold: DEFAULT_LONG_FUNCTION_THRESHOLD, severity: 'warning' },
-  'large-file': { enabled: true, threshold: DEFAULT_LARGE_FILE_THRESHOLD, severity: 'warning' },
-  'god-class': { enabled: true, threshold: DEFAULT_GOD_CLASS_THRESHOLD, severity: 'warning' },
-  'deep-nesting': { enabled: true, threshold: DEFAULT_DEEP_NESTING_THRESHOLD, severity: 'warning' },
-  'too-many-params': { enabled: true, threshold: 7, severity: 'info' },
-  'magic-numbers': {
-    enabled: true,
-    exclude: [0, 1, -1, 2, 10, 100, 1000, 60, 24, 7, 30, 365, 256, 1024],
-    severity: 'info'
-  },
-  'missing-error-handling': { enabled: true, severity: 'warning' },
-  'unused-imports': { enabled: true, severity: 'info' },
-  'code-duplication': { enabled: true, threshold: DEFAULT_CODE_DUPLICATION_THRESHOLD, severity: 'warning' },
-  'many-exports': { enabled: true, threshold: 10, severity: 'warning' }
-} satisfies PrinciplesConfig['rules']['clean-code'];
-
-const DEFAULT_SOLID_RULES = {
-  srp: { enabled: true, methodThreshold: DEFAULT_SRP_METHOD_THRESHOLD, severity: 'warning' },
-  ocp: { enabled: true, severity: 'info' },
-  lsp: { enabled: true, severity: 'info' },
-  isp: { enabled: true, methodThreshold: DEFAULT_ISP_METHOD_THRESHOLD, severity: 'info' },
-  dip: {
-    enabled: true,
-    exclude: ['Date', 'Map', 'Set', 'Error', 'Array', 'Object', 'Promise'],
-    severity: 'warning'
-  }
-} satisfies PrinciplesConfig['rules']['solid'];
-
-/**
- * Architecture rule defaults (#694 / #699).
- *
- * All six are `error` except `util-service`, which is `warning` by design:
- * a helper depending on a service is a smell worth surfacing, but blocking a
- * commit on it would fail builds over code that works (AC-699-08, AC-699-10,
- * AC-699-11).
- */
-const DEFAULT_ARCH_RULES = {
-  controller: { enabled: true, severity: 'error' },
-  service: { enabled: true, severity: 'error' },
-  repository: { enabled: true, severity: 'error' },
-  'dto-layering': { enabled: true, severity: 'error' },
-  'domain-event': { enabled: true, severity: 'error' },
-  'util-service': { enabled: true, severity: 'warning' },
-  // ARCH-10 W03/W04/W05 (#697): WARNING — record, never block (AC-697-11).
-  handler: { enabled: true, severity: 'warning' },
-  manager: { enabled: true, severity: 'warning' },
-  processor: { enabled: true, severity: 'warning' },
-  // ARCH-10 W06 (#697): WARNING — record, never block (AC-697-11).
-  serviceMethodCount: { enabled: true, severity: 'warning' },
-  // ARCH-10 W07 (#697): WARNING — record, never block (AC-697-11).
-  domainBusinessMethod: { enabled: true, severity: 'warning' },
-  // ARCH-10 W08/W09 (#697): WARNING — record, never block (AC-697-11).
-  valueObjectFinalFields: { enabled: true, severity: 'warning' },
-  // ARCH-10 W02 (#697): WARNING — record, never block (AC-697-11).
-  enumNaming: { enabled: true, severity: 'warning' },
-  // ARCH-09 R09/R18 (#696): ERROR — field injection is a real defect.
-  autowiredField: { enabled: true, severity: 'error' },
-  domainInjection: { enabled: true, severity: 'error' },
-  // ARCH-08 R13/R22 (#695): ERROR — Domain encapsulation violations.
-  domainFieldVisibility: { enabled: true, severity: 'error' },
-  domainPublicSetter: { enabled: true, severity: 'error' },
-  // ARCH-11 R21 (#698): ERROR — Domain entity must declare an identifier.
-  domainIdentifier: { enabled: true, severity: 'error' },
-  // #802: C# explicit numeric cast audit — WARNING by design.
-  csharpCastAudit: { enabled: true, severity: 'warning' }
-} satisfies PrinciplesConfig['rules']['arch'];
 
 /**
  * Deep-clone a rule group so callers cannot mutate the module constants.

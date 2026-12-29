@@ -938,8 +938,10 @@ function printBriefSummary(changed, sourceFiles, results, ms) {
     if (verdict === 'BLOCK') failures += 1;
     console.log(`  Gate ${r.id} ${(BRIEF_GATE_NAMES[r.id] || r.id).padEnd(12)} ${verdict}`);
   }
-  const rest = sourceFiles.length > 0 ? COMMIT_TIME_GATES.filter((g) => !/^(1 |5 |6 )/.test(g)) : COMMIT_TIME_GATES;
-  console.log(`  commit-time (not run here): ${rest.join(', ')}`);
+  // Every commit-time gate belongs in this list: filtering 1/5/6 out when source
+  // files changed made 'clear' read as coverage of lint/tests/Boy Scout while the
+  // brief run only executes Gates 3 and 4.
+  console.log(`  commit-time (not run here): ${COMMIT_TIME_GATES.join(', ')}`);
   console.log(`  ${failures === 0 ? '✅ clear' : `❌ ${failures} blocking`} — ${ms} ms`);
   return failures;
 }

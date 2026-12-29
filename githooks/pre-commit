@@ -212,7 +212,7 @@ _resolve_coverage_threshold() {
     [ -n "$_rct_value" ] && _rct_src="Directory.Build.props CoverageThreshold"
   fi
   if [ -z "$_rct_value" ]; then
-    _rct_props=$(find . -maxdepth 3 \( -name '*.props' -o -name '*.csproj' \) -not -path './.git/*' 2>/dev/null | head -50 || true)
+    _rct_props=$(find . -maxdepth 3 \( -name '*.props' -o -name '*.csproj' \) -not -path './.git/*' -not -path './node_modules/*' 2>/dev/null | head -50 || true)
     for _rct_cfg in $_rct_props; do
       _rct_value=$(grep -oE '<(CoverageThreshold|Threshold)[[:space:]]*>[[:space:]]*[0-9]+' "$_rct_cfg" 2>/dev/null \
         | grep -oE '[0-9]+' | head -1 || true)
