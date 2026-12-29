@@ -96,7 +96,11 @@ tokens +56.6%、平均耗时 +52.2%。本实验没有等长中性安慰剂第三
   后以 `--max-tokens 30000` 再运行 `run.mjs`（缓存按 model/card/prompt 身份哈希复用，
   manifest 允许逐条不同的 maxTokens）。首轮/重跑调用日志归档于 `run-logs/`
   （`initial-12000.log` 含 11 条 `completion_tokens:12000` 的截断记录，任务集合与上列
-  完全一致；`rerun-t06-30000.log` 与 `rerun-remaining-30000.log` 为重跑记录）。工件位于 `benchmarks/` 而非 `docs/`；
+  完全一致；`rerun-t06-30000.log` 与 `rerun-remaining-30000.log` 为重跑记录）。这些
+  日志由早期版本 `run.mjs` 生成：当时收尾不校验 finishReason/content 完整性，因此即使
+  含截断项也会打印 `completed 40 jobs`；当前提交的 `run.mjs` 已收紧为拒绝截断/空内容
+  响应，不能再重现该日志的 `completed 40 jobs` 行为，该日志仅作为首轮截断与 usage 的
+  历史证据保留。工件位于 `benchmarks/` 而非 `docs/`；
   `gitleaks detect --no-git --source benchmarks/gate-rules-card-ab-large --config
   .gitleaks.toml` 输出 no leaks found，但 `.gitleaks.toml` 的全局 allowlist 对含
   test/placeholder 等字样的行和 `docs/` 有豁免，gitleaks 不能作为强证据；实际凭据
