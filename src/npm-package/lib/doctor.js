@@ -1705,6 +1705,13 @@ function syncModulesFromRepo(ctx = {}) {
     syncOneModule({ name, repoHooks, dirs, force: !!ctx.force, synced, skipped, refused, errors });
   }
 
+  // Drop obsolete shell gate scripts from every directory a previous version may
+  // have installed them into (walkthrough AR-01 / ARCH-1).
+  require('./obsolete-install.js').pruneObsoleteDeployedFiles({
+    adaptersDirs: [dirs.adapterDir, dirs.globalAdapterDir, dirs.projectGithooks, dirs.scriptDir].filter(Boolean),
+    log: (m) => console.log(m),
+  });
+
   return { synced, skipped, refused, errors, installedAdapters, dirs, sourceMissing: false };
 }
 
@@ -2325,6 +2332,13 @@ function syncGlobalHooksFromRepo(ctx = {}) {
   syncLibDirectory({
     repoHooks, installedHooks, version, backupsDir, deployLog,
     synced, skipped, refused, errors, backups, force: !!ctx.force,
+  });
+
+  // Remove shell twins of gates 2/3/4/6/7/8/10 left in an upgraded install
+  // (walkthrough AR-01 / ARCH-1).
+  require('./obsolete-install.js').pruneObsoleteDeployedFiles({
+    hooksDir: installedHooks,
+    log: (m) => console.log(m),
   });
 
   return { synced, skipped, refused, errors, installedHooks, backups };

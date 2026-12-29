@@ -59,21 +59,16 @@ function inspectGate1(deps, lang, exts, ctx) {
   );
 }
 
-/** Gate 2: duplicate code (scenario handler in gate-runner.js). */
+/** Gate 2: duplicate code (structured contract in language-extensions.json). */
 function inspectGate2(deps, lang, exts, ctx) {
-  // The extension list is a structured contract shared with the gate runner
-  // (language-extensions.json), so there is no regex scrape to drift (AR-02).
   const contract = ctx.read('src/npm-package/lib/language-extensions.json');
   if (contract === null) return deps.row('gate-2', lang, deps.STATE.UNKNOWN, 'language-extensions.json unreadable');
   let parsed;
   try { parsed = JSON.parse(contract); } catch { return deps.row('gate-2', lang, deps.STATE.UNKNOWN, 'language-extensions.json is not valid JSON'); }
-  const supported = new Set(Array.isArray(parsed.jscpd) ? parsed.jscpd : []);
-  const runner = ctx.read('src/npm-package/lib/gate-runner.js');
-  if (runner === null) return deps.row('gate-2', lang, deps.STATE.UNKNOWN, 'src/npm-package/lib/gate-runner.js unreadable');
-  const handlerPresent = /['"]2['"]\s*:\s*\{/.test(runner) && /runJscpd\s*\(/.test(runner);
-  if (!handlerPresent) {
-    return deps.row('gate-2', lang, deps.STATE.NOT_IMPLEMENTED, 'no scenario gate-2 handler (runJscpd) in gate-runner.js');
+  if (parsed.gate2Handler !== true) {
+    return deps.row('gate-2', lang, deps.STATE.NOT_IMPLEMENTED, 'language-extensions.json declares no scenario gate-2 handler');
   }
+  const supported = new Set(Array.isArray(parsed.jscpd) ? parsed.jscpd : []);
   const wired = exts.some((e) => supported.has(e));
   return wired
     ? deps.row('gate-2', lang, deps.STATE.CHECKED, `gate-2 jscpd handler scans ${lang} extensions`)
@@ -201,13 +196,10 @@ function inspectGate3(deps, lang, exts, ctx) {
 /**
  * Gate 4: BOTH the filter and the analyzer map. Accepting a file in the filter
  * and dropping it in the map is the #717 defect: the gate reports a clean run
- * over code it never opened.
+ * over code it never opened. Both lists come from language-extensions.json
+ * (structured contract, no source scraping) (walkthrough AR-03).
  */
 function inspectGate4(deps, lang, exts, ctx) {
-  const analyzer = ctx.read('src/principles/analyzer.ts');
-  if (analyzer === null) {
-    return deps.row('gate-4', lang, deps.STATE.UNKNOWN, 'src/principles/analyzer.ts unreadable');
-  }
   const contract = ctx.read('src/npm-package/lib/language-extensions.json');
   if (contract === null) {
     return deps.row('gate-4', lang, deps.STATE.UNKNOWN, 'language-extensions.json unreadable');
@@ -217,10 +209,11 @@ function inspectGate4(deps, lang, exts, ctx) {
     return deps.row('gate-4', lang, deps.STATE.UNKNOWN, 'language-extensions.json is not valid JSON');
   }
   const supported = new Set(Array.isArray(parsed.source) ? parsed.source : []);
+  const analyzer = new Set(Array.isArray(parsed.analyzer) ? parsed.analyzer : []);
   const inFilter = exts.some((e) => supported.has(e));
-  const inMap = exts.some((e) => analyzer.includes(`'.${e}':`));
+  const inMap = exts.some((e) => analyzer.has(e));
   if (inFilter && inMap) {
-    return deps.row('gate-4', lang, deps.STATE.CHECKED, 'filter + analyzer.ts adapterMap both present');
+    return deps.row('gate-4', lang, deps.STATE.CHECKED, 'filter + analyzer extensions both present in the contract');
   }
   if (inFilter && !inMap) {
     return deps.row(
@@ -235,7 +228,7 @@ function inspectGate4(deps, lang, exts, ctx) {
       'gate-4',
       lang,
       deps.STATE.NOT_WIRED,
-      'adapterMap has an entry but the filter rejects the extension: the adapter is unreachable',
+      'analyzer extensions accept it but the filter rejects the extension: the adapter is unreachable',
     );
   }
   return deps.row('gate-4', lang, deps.STATE.NOT_WIRED, 'extension absent from language-extensions.json source list');
@@ -257,17 +250,18 @@ function inspectGate5(deps, lang, exts, ctx) {
       );
 }
 
-/** Gate 6: architecture detector arm. */
+/** Gate 6: architecture detector arm (contract list, no arch.js scraping). */
 function inspectGate6(deps, lang, exts, ctx) {
-  // Gate 6 runs on the scenario path via src/npm-package/lib/arch.js. A language
-  // is covered when arch.js's extension map names one of its extensions (or the
-  // language name itself). Derive from that file, not a fabricated gate text (AR-04).
-  const arch = ctx.read('src/npm-package/lib/arch.js');
-  if (arch === null) return deps.row('gate-6', lang, deps.STATE.UNKNOWN, 'src/npm-package/lib/arch.js unreadable');
-  const wired = deps.hasLanguageKey(arch, lang) || exts.some((e) => arch.includes(`'.${e}'`));
-  return wired
-    ? deps.row('gate-6', lang, deps.STATE.CHECKED, `arch.js language map covers ${lang}`)
-    : deps.row('gate-6', lang, deps.STATE.NOT_IMPLEMENTED, `arch.js language map has no ${lang} extension`);
+  const contract = ctx.read('src/npm-package/lib/language-extensions.json');
+  if (contract === null) return deps.row('gate-6', lang, deps.STATE.UNKNOWN, 'language-extensions.json unreadable');
+  let parsed;
+  try { parsed = JSON.parse(contract); } catch {
+    return deps.row('gate-6', lang, deps.STATE.UNKNOWN, 'language-extensions.json is not valid JSON');
+  }
+  const arch = Array.isArray(parsed.arch) ? parsed.arch : [];
+  return arch.includes(lang)
+    ? deps.row('gate-6', lang, deps.STATE.CHECKED, `contract arch list covers ${lang}`)
+    : deps.row('gate-6', lang, deps.STATE.NOT_IMPLEMENTED, `contract arch list has no ${lang}`);
 }
 
 /**

@@ -279,34 +279,51 @@ export function getTempDir(): string {
  * "no source files to check" about a file that HAD changed. They lead the list
  * because they are what this entry exists to keep.
  *
- * Must stay equivalent to XP_GATE_CCN_EXTS in githooks/lib/file-classifier.sh,
- * which the commit-time hook uses. Pinned by gate-732-source-extensions.test.bats.
+ * The list lives in src/npm-package/lib/language-extensions.json (lizard);
+ * parity with githooks/lib/file-classifier.sh is pinned by language-extension-contract.test.js.
  */
-function readLizardList(p: string): string[] | null {
+function readLanguageContract(p: string): { lizard?: unknown } | null {
   try {
-    const data = JSON.parse(fs.readFileSync(p, 'utf8')) as { lizard?: unknown };
-    return Array.isArray(data.lizard) && data.lizard.length > 0 ? data.lizard.map(String) : null;
+    return JSON.parse(fs.readFileSync(p, 'utf8')) as { lizard?: unknown };
   } catch {
     return null;
   }
 }
 
-function loadLizardExtensions(): string[] {
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  const candidates = [
-    path.join(here, '..', 'npm-package', 'lib', 'language-extensions.json'),
-    path.join(here, '..', 'lib', 'language-extensions.json'),
-  ];
-  for (const p of candidates) {
-    const list = readLizardList(p);
-    if (list) return list;
-  }
-  throw new Error('language-extensions.json with a lizard list is required for Gate 3');
+function lizardListFrom(data: { lizard?: unknown } | null): string[] | null {
+  if (!data) return null;
+  const list = data.lizard;
+  return Array.isArray(list) && list.length > 0 ? list.map(String) : null;
 }
 
-// Single source: language-extensions.json (shared with the capability report).
-const LIZARD_EXTENSIONS = new RegExp(`\\.(${loadLizardExtensions().join('|')})$`);
+/**
+ * Resolve the language-extension contract from the package/workspace root by
+ * walking upward from this module instead of hard-coding two relative paths.
+ * Loading is deferred until a Gate 3 check actually needs the pattern so a
+ * missing contract cannot crash module import (walkthrough AR-04).
+ */
+function resolveLizardList(): string[] | null {
+  let dir = path.dirname(fileURLToPath(import.meta.url));
+  for (let i = 0; i < 8; i += 1) {
+    for (const rel of ['lib/language-extensions.json', 'src/npm-package/lib/language-extensions.json', 'npm-package/lib/language-extensions.json']) {
+      const list = lizardListFrom(readLanguageContract(path.join(dir, rel)));
+      if (list) return list;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return null;
+}
 
+let _lizardPattern: RegExp | null = null;
+function lizardExtensionPattern(): RegExp {
+  if (_lizardPattern) return _lizardPattern;
+  const list = resolveLizardList();
+  if (!list) throw new Error('language-extensions.json with a lizard list was not found upward from src/gates/common.ts');
+  _lizardPattern = new RegExp(`\\.(${list.join('|')})$`);
+  return _lizardPattern;
+}
 /**
  * File extensions that semgrep supports.
  *
@@ -345,7 +362,7 @@ const PS_DSC_PATTERN = /\.configuration\.ps1$|\.mof$/;
  * @returns true when the file belongs in lizard's population
  */
 function isGradableSource(filePath: string): boolean {
-  return LIZARD_EXTENSIONS.test(filePath) && isProjectFile(filePath);
+  return lizardExtensionPattern().test(filePath) && isProjectFile(filePath);
 }
 
 export function filterSourceFiles(files: string[]): string[] {

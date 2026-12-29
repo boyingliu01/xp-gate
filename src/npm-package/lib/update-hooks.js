@@ -381,6 +381,12 @@ function updateHooks(options = {}) {
   if (modCheck !== 0) return modCheck;
 
   copyByScope({ scope, srcDir, hooksDestDir, adaptersDestDir, modulesDestDir, dryRun, noBackup });
+  require('./obsolete-install.js').pruneObsoleteDeployedFiles({
+    hooksDir: hooksDestDir,
+    adaptersDir: adaptersDestDir,
+    dryRun,
+    log: (m) => console.log(m),
+  });
   warnMissingModuleDeps(global, dryRun);
 
   if (!dryRun) console.log('\nUpdate complete!');

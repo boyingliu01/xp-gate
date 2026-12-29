@@ -173,11 +173,37 @@ const MODULE_FILES = Object.freeze([
  */
 const NON_DEPLOYABLE = Object.freeze([]);
 
+/**
+ * S6 removed the shell twins of gates 2/3/4/6/7/8/10. These files still exist in
+ * consumer installs upgraded from an older version; a sync/install must DELETE
+ * them explicitly, otherwise a stale entry or gate script remains on disk and can
+ * be executed by an old chain (walkthrough AR-01 / ARCH-1).
+ */
+const OBSOLETE_MODULE_FILES = Object.freeze([
+  'gate-entries/gate-2-entry.sh',
+  'gate-entries/gate-3-entry.sh',
+  'gate-entries/gate-4-entry.sh',
+  'gate-entries/gate-6-entry.sh',
+  'gate-entries/gate-7-entry.sh',
+  'gate-entries/gate-8-entry.sh',
+  'gate-entries/gate-10-entry.sh',
+]);
+const OBSOLETE_GATE_FILES = Object.freeze([
+  'gate-3.sh',
+  'gate-4.sh',
+  'gate-6-layers.sh',
+  'gate-7.sh',
+  'gate-8.sh',
+  'gate-10.sh',
+]);
+
 module.exports = Object.freeze({
   HOOK_FILES,
   GATE_FILES,
   MODULE_FILES,
   NON_DEPLOYABLE,
+  OBSOLETE_MODULE_FILES,
+  OBSOLETE_GATE_FILES,
   ADAPTER_COMMON,
   HOOKS_LIB,
 });

@@ -112,6 +112,7 @@ function copyHooks(srcDir, destDir) {
       fs.chmodSync(dest, 0o755);
     } catch (err) { throw contextualError(`cannot copy module ${rel}`, err); }
   });
+  require('./obsolete-install.js').pruneObsoleteDeployedFiles({ hooksDir: destDir });
 }
 
 function copyAdapters(srcDir, destDir) {
@@ -161,6 +162,7 @@ function copyAdapters(srcDir, destDir) {
       }
     });
   }
+  require('./obsolete-install.js').pruneObsoleteDeployedFiles({ adaptersDir: destDir });
 }
 
 /**

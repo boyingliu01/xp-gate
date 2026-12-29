@@ -137,10 +137,10 @@ const ADAPTER_DIR_ORDER = Object.freeze([
 ]);
 
 /**
- * The probe file used to decide which tier supplies gate scripts. It is the
- * first gate, so it is present wherever the gate suite is installed.
+ * The probe file used to decide which tier supplies gate scripts. S6 removed
+ * gate-3.sh, so probe a gate script that still ships (gate-12-file-hygiene.sh).
  */
-const GATE_PROBE = 'gate-3.sh';
+const GATE_PROBE = 'gate-12-file-hygiene.sh';
 
 /**
  * Schema version of this module's contract (REQ-RESOLVE-003, P1-C).

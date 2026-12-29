@@ -61,13 +61,13 @@ function tree(overrides = {}) {
   // the ADAPTER_DIR -- this nested copy is what actually runs unless a test says
   // otherwise, which is why its content is overridable.
   write(join(repoHooks, 'adapters', 'iac.sh'), overrides.projectNestedIac || REPO_ADAPTER);
-  write(join(repoHooks, 'gate-4.sh'), '#!/bin/bash\ngate_a\ngate_b\n');
+  write(join(repoHooks, 'gate-13-compiler-strictness.sh'), '#!/bin/bash\ngate_a\ngate_b\n');
 
   // Installed global tier: the installer's nested copy is current...
   write(join(globalAdapters, 'adapter-common.sh'), '#!/bin/bash\nshared\n');
   write(join(globalAdapters, 'adapters', 'iac.sh'), REPO_ADAPTER);
   if (overrides.globalFlatIac) write(join(globalAdapters, 'iac.sh'), overrides.globalFlatIac);
-  if (overrides.globalGate4) write(join(globalAdapters, 'gate-4.sh'), overrides.globalGate4);
+  if (overrides.globalGate4) write(join(globalAdapters, 'gate-13-compiler-strictness.sh'), overrides.globalGate4);
 
   // Project-tier flat copy (gitignored installer residue): stale by default.
   if (overrides.projectFlatIac !== null) {
@@ -152,7 +152,7 @@ describe('doctor executed surface (#495 Round 3)', () => {
 
   it('AC-495-17: gate modules follow GATE_DIR down to the hook\'s last tier ($SCRIPT_DIR)', () => {
     // The installed hooks dir is the only tier carrying adapter-common.sh and
-    // gate-3.sh, so ADAPTER_DIR == GATE_DIR == $SCRIPT_DIR (pre-commit:39, 80-81)
+    // gate-12-file-hygiene.sh, so ADAPTER_DIR == GATE_DIR == $SCRIPT_DIR (pre-commit:39, 80-81)
     // and a stale gate module lives there -- invisible to the old two-tier walk.
     const root = tempRoot('scriptdir');
     const repoDir = join(root, 'repo');
@@ -160,14 +160,14 @@ describe('doctor executed surface (#495 Round 3)', () => {
     const scriptDir = join(root, 'installed', 'hooks');
     mkdirSync(join(repoHooks, 'adapters'), { recursive: true });
     write(join(repoHooks, 'pre-commit'), '#!/bin/bash\necho repo\n');
-    write(join(repoHooks, 'gate-4.sh'), '#!/bin/bash\ngate_a\ngate_b\n');
-    // A repo without adapter-common.sh/gate-3.sh installed alongside: the hook's
+    write(join(repoHooks, 'gate-13-compiler-strictness.sh'), '#!/bin/bash\ngate_a\ngate_b\n');
+    // A repo without adapter-common.sh/gate-12-file-hygiene.sh installed alongside: the hook's
     // fallback chain ends at SCRIPT_DIR.
     write(join(scriptDir, 'adapter-common.sh'), '#!/bin/bash\nshared\n');
-    write(join(scriptDir, 'gate-3.sh'), '#!/bin/bash\ngate3\n');
+    write(join(scriptDir, 'gate-12-file-hygiene.sh'), '#!/bin/bash\ngate3\n');
     // One-way stale, so this test judges reachability of the repair, not the
     // divergence guard (which AC-495-05 already pins).
-    write(join(scriptDir, 'gate-4.sh'), '#!/bin/bash\ngate_a\n');
+    write(join(scriptDir, 'gate-13-compiler-strictness.sh'), '#!/bin/bash\ngate_a\n');
 
     const { diagnoseModuleDrift, syncModulesFromRepo } = require('../doctor');
     const ctx = {
@@ -178,15 +178,15 @@ describe('doctor executed surface (#495 Round 3)', () => {
       scriptDir,
     };
     const result = diagnoseModuleDrift(ctx);
-    const check = result.checks.find((c) => /gate-4\.sh$/.test(c.name));
+    const check = result.checks.find((c) => /gate-13-compiler-strictness\.sh$/.test(c.name));
     expect(check, 'an executed copy under the installed hooks dir is invisible to doctor').toBeDefined();
     expect(check.status).toBe('FAIL');
     expect(result.issues).toBe(1);
 
     // And the repair reaches the same tier, so the FAIL is not permanent.
     const synced = syncModulesFromRepo(ctx);
-    expect(synced.synced).toContain('gate-4.sh');
-    expect(readFileSync(join(scriptDir, 'gate-4.sh'), 'utf8')).toContain('gate_b');
+    expect(synced.synced).toContain('gate-13-compiler-strictness.sh');
+    expect(readFileSync(join(scriptDir, 'gate-13-compiler-strictness.sh'), 'utf8')).toContain('gate_b');
     expect(diagnoseModuleDrift(ctx).issues).toBe(0);
   });
 

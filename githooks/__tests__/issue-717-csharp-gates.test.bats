@@ -33,8 +33,10 @@ setup() {
 }
 
 @test "#717 AC-717-05: the TS gate-3 lizard filter accepts .cs" {
-  run grep -E 'ts\|tsx\|js\|jsx\|py\|go\|java\|swift\|cpp\|c\|hpp\|h\|m\|mm\|kt\|cs' \
-    "$REPO_ROOT/src/gates/common.ts"
+  # The lizard population is the structured contract; common.ts builds its
+  # pattern from language-extensions.json (walkthrough AR-02/AR-03).
+  run node -e 'const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); process.exit(c.lizard && c.lizard.includes("cs") ? 0 : 1)' \
+    "$REPO_ROOT/src/npm-package/lib/language-extensions.json"
   [ "$status" -eq 0 ]
 }
 
