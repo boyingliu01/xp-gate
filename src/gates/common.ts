@@ -305,10 +305,18 @@ function lizardListFrom(data: { lizard?: unknown } | null): string[] | null {
 function resolveLizardList(): string[] | null {
   // Anchor to the package/workspace root (the nearest package.json ancestor) so
   // an unrelated language-extensions.json in an outer directory cannot shadow
-  // the shipped contract (walkthrough AR-03).
+  // the shipped contract (walkthrough AR-03). package.json detection uses
+  // readFileSync rather than existsSync so a caller's fs mock cannot hide it.
   let dir = path.dirname(fileURLToPath(import.meta.url));
   for (let i = 0; i < 12; i += 1) {
-    if (fs.existsSync(path.join(dir, 'package.json'))) {
+    let hasPackageJson = false;
+    try {
+      JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+      hasPackageJson = true;
+    } catch {
+      hasPackageJson = false;
+    }
+    if (hasPackageJson) {
       for (const rel of ['lib/language-extensions.json', 'src/npm-package/lib/language-extensions.json', 'npm-package/lib/language-extensions.json']) {
         const list = lizardListFrom(readLanguageContract(path.join(dir, rel)));
         if (list) return list;
