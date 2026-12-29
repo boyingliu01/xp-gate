@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Audit helpers: unpack the response archive and scan for gateway secrets."""
 
+import hashlib
 import json
 import os
 import sys
@@ -15,7 +16,21 @@ def iter_files(path):
             yield os.path.join(directory, name)
 
 
+def expected_hashes(root):
+    with open(os.path.join(root, "manifest.json"), encoding="utf-8") as fh:
+        manifest = json.load(fh)
+    expected = {}
+    for item in manifest.get("finalResponses", []):
+        expected[(item["arm"], item["task"])] = item["contentSha256"]
+    return expected, manifest.get("cardSha256")
+
+
 def unpack(root):
+    expected, card_hash = expected_hashes(root)
+    with open(os.path.join(root, "card.txt"), encoding="utf-8") as fh:
+        card_text = fh.read()
+    if card_hash and hashlib.sha256(card_text.encode("utf-8")).hexdigest() != card_hash:
+        raise SystemExit("card.txt sha256 does not match manifest.cardSha256")
     archive = os.path.join(root, "responses.jsonl")
     count = 0
     with open(archive, encoding="utf-8") as fh:
@@ -25,6 +40,11 @@ def unpack(root):
             record = json.loads(line)
             arm = record.pop("arm")
             task = record.pop("task")
+            digest = hashlib.sha256(
+                record.get("content", "").encode("utf-8")
+            ).hexdigest()
+            if expected.get((arm, task)) != digest:
+                raise SystemExit(f"responses.jsonl sha256 mismatch for {arm}/{task}")
             out_dir = os.path.join(root, "out", arm, task)
             os.makedirs(out_dir, exist_ok=True)
             with open(
@@ -33,7 +53,9 @@ def unpack(root):
                 json.dump(record, out, indent=2)
                 out.write("\n")
             count += 1
-    print(f"unpacked {count} responses into {os.path.join(root, 'out')}")
+    print(
+        f"unpacked {count} responses into {os.path.join(root, 'out')} (hashes verified)"
+    )
 
 
 def provider_secrets(config_path):
@@ -76,11 +98,12 @@ def main():
         unpack(root)
     elif command == "secrets":
         config_path = os.environ.get("DELPHI_CONFIG", "/tmp/delphi-v1.json")
-        parent = os.path.dirname(root)
+        repo_root = os.path.dirname(os.path.dirname(root))
+        docs_dir = os.path.join(repo_root, "docs", "analysis")
         roots = [
             root,
-            os.path.join(parent, "2026-12-29-gate-rules-card-ab-large.md"),
-            os.path.join(parent, "2026-12-29-gate-rules-card-ab-pilot.md"),
+            os.path.join(docs_dir, "2026-12-29-gate-rules-card-ab-large.md"),
+            os.path.join(docs_dir, "2026-12-29-gate-rules-card-ab-pilot.md"),
         ]
         check_secrets([item for item in roots if os.path.exists(item)], config_path)
     else:

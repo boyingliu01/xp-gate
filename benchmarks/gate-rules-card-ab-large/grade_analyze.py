@@ -89,6 +89,20 @@ def ccn_over_10(path):
     return count, funcs
 
 
+def assert_fixture_project():
+    if not os.path.isfile(os.path.join(PROJECT, ".principlesrc")):
+        raise RuntimeError(f"AB_PROJECT has no .principlesrc: {PROJECT}")
+    p = subprocess.run(
+        ["git", "-C", PROJECT, "rev-parse", "--show-toplevel"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if p.returncode == 0:
+        raise RuntimeError(f"AB_PROJECT must be outside git: {p.stdout.strip()}")
+
+
 def new_row(task, arm, resp_path):
     return {
         "task": task["id"],

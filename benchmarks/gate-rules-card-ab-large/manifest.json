@@ -5,10 +5,11 @@
   "cardSha256": "34e2cbca5eb0770d7ec4bf39f5479a4f9ad0233ba4aa9a5d9e0a95b7ac3c4819",
   "cardBytes": 3730,
   "temperature": 0,
-  "maxTokensFirstPass": 12000,
-  "maxTokensRerun": 30000,
-  "maxTokensRerunCount": 11,
-  "maxTokensNote": "First pass used max_tokens=12000; responses with finish_reason=length and empty content were rerun at max_tokens=30000. All 40 final responses have finish_reason=stop. maxTokens is the recorded final-call cap per response.",
+  "maxTokensValues": [
+    12000,
+    30000
+  ],
+  "maxTokensNote": "maxTokens is the recorded final-call cap per response.json; values differ when the protocol is rerun with a different --max-tokens.",
   "systemPrompt": "You are a senior TypeScript engineer.\nWhen asked to implement a module, create the requested file and return every file you create in this exact format and nothing else:\n<<<FILE: relative/path.ts>>>\n<file contents>\n<<<END>>>",
   "taskPrompts": {
     "t01": "Implement src/parse-config.ts exporting interface Config { host: string; port: number; debug: boolean } and function parseConfig(text: string): Config. Input can be JSON or lines of key=value; support # comments and blank lines; validate host is non-empty and port is an integer 1..65535, otherwise throw Error with a descriptive message.",
@@ -74,7 +75,7 @@
     "control/t17",
     "treatment/t11"
   ],
-  "completedAt": "2026-12-29T14:27:30.891Z",
+  "completedAt": "2026-12-29T14:41:04.512Z",
   "finalResponseCount": 40,
   "finalResponses": [
     {
@@ -837,18 +838,5 @@
       },
       "contentSha256": "64d07f54543f567a9212562e88aa2d30c72e304cbdc8cacf79f607c7d88e1f8a"
     }
-  ],
-  "rerunTasks": [
-    "treatment/t03",
-    "control/t06",
-    "treatment/t06",
-    "control/t10",
-    "treatment/t10",
-    "control/t11",
-    "treatment/t11",
-    "treatment/t13",
-    "treatment/t18",
-    "control/t20",
-    "treatment/t20"
   ]
 }

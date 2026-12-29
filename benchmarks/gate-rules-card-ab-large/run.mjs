@@ -129,7 +129,6 @@ async function worker() {
 
 await Promise.all(Array.from({ length: concurrency }, () => worker()));
 const finalResponses = [];
-const rerunTasks = [];
 for (const task of TASKS) {
   for (const arm of ['control', 'treatment']) {
     const outPath = path.join(ROOT, 'out', arm, task.id, 'response.json');
@@ -145,9 +144,9 @@ for (const task of TASKS) {
       usage: record.usage ?? null,
       contentSha256: sha(record.content ?? ''),
     });
-    if (maxTokens === 30000) rerunTasks.push(`${arm}/${task.id}`);
   }
 }
+const maxTokensValues = Array.from(new Set(finalResponses.map((r) => r.maxTokens))).sort((a, b) => a - b);
 const manifest = {
   createdBy: 'gate-rules-card large A/B',
   model,
@@ -155,17 +154,14 @@ const manifest = {
   cardSha256: sha(card),
   cardBytes: Buffer.byteLength(card, 'utf8'),
   temperature: 0,
-  maxTokensFirstPass: 12000,
-  maxTokensRerun: 30000,
-  maxTokensRerunCount: rerunTasks.length,
-  maxTokensNote: 'First pass used max_tokens=12000; responses with finish_reason=length and empty content were rerun at max_tokens=30000. All 40 final responses have finish_reason=stop. maxTokens is the recorded final-call cap per response.',
+  maxTokensValues,
+  maxTokensNote: 'maxTokens is the recorded final-call cap per response.json; values differ when the protocol is rerun with a different --max-tokens.',
   systemPrompt: SYSTEM,
   taskPrompts: Object.fromEntries(TASKS.map((t) => [t.id, t.prompt])),
   schedule: jobs.map((j) => `${j.arm}/${j.task.id}`),
   completedAt: new Date().toISOString(),
   finalResponseCount: finalResponses.length,
   finalResponses,
-  rerunTasks,
 };
 fs.writeFileSync(path.join(ROOT, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 console.log(`completed ${results.length} jobs`);

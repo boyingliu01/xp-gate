@@ -11,6 +11,7 @@ import grade_stats as gs
 ROOT = os.environ.get("AB_ROOT", os.path.dirname(os.path.abspath(__file__)))
 TASKS = gf.read_json(os.path.join(ROOT, "tasks.json"))
 
+ga.assert_fixture_project()
 ga.lizard_self_test()
 
 ROWS = {}

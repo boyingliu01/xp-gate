@@ -67,19 +67,26 @@
   （两臂使用同一重跑规则）。
 - **顺序**：按 `sha256(task:arm)` 确定性地交错执行，避免单臂集中在时间尾部。
 - **调用清单与统计**：`manifest.json` 的 `finalResponses` 记录全部 40 个最终响应的
-  usage/duration/contentSha256；`rerunTasks` 列出 11 个首轮截断后以 30000 重跑的任务；
-  `summary.json` 汇总统计，逐任务明细在 `results.json`；原始最终响应归档于
-  `responses.jsonl`（40 行，含 content/usage/duration；不含密钥）。`run.mjs` 在结束时
-  从 `out/**/response.json` 重建同 schema 的 `manifest.json`；`audit.py unpack` 可从
-  `responses.jsonl` 还原 `out/` 并交给 `grade.py` 重算；`audit.py secrets` 对本地
-  `DELPHI_CONFIG` 中 provider 的 `api_key`/`base_url` 做全工件匹配并断言 0 命中
-  （本次运行结果为 `OK: 0 sensitive-string matches`）。
+  usage/duration/contentSha256 与最终调用 `maxTokens`（`maxTokensValues` 列出实际出现
+  的 cap 集合）；`summary.json` 汇总统计，逐任务明细在 `results.json`；原始最终响应
+  归档于 `responses.jsonl`（40 行，含 content/usage/duration；不含密钥）。`run.mjs`
+  在结束时从 `out/**/response.json` 重建同 schema 的 `manifest.json`；`audit.py unpack`
+  可从 `responses.jsonl` 还原 `out/` 并校验 manifest 的 contentSha256 与 `card.txt` 的
+  sha256；`audit.py secrets` 对本地 `DELPHI_CONFIG` 中 provider 的 `api_key`/`base_url`
+  做全工件匹配并断言 0 命中（本次结果为 `OK: 0 sensitive-string matches`）。
+  首轮截断后以 30000 重跑的任务为 control `t06,t10,t11,t20`、treatment
+  `t03,t06,t10,t11,t13,t18,t20`。工件位于 `benchmarks/` 而非 `docs/`，因此不受
+  `.gitleaks.toml` 的 docs allowlist 跳过；`gitleaks detect --no-git --source
+  benchmarks/gate-rules-card-ab-large --config .gitleaks.toml` 扫描结果为 no leaks found。
 
 ### 判分（Gate 5a 镜像钩子分支；工具失败即中止）
 
 `grade.py`（辅以 `grade_files.py` / `grade_analyze.py` / `grade_stats.py`）对每臂每任务
-先执行工具自检：检查 `XP_GATE_BIN` 存在、principles 输出含 `Files checked`/`files checked`
-且退出码属于 (0,1)、去除 ANSI 转义后再正则计数；lizard 解析 CSV 前用
+先执行工具自检：检查 `XP_GATE_BIN` 存在、`AB_PROJECT/.principlesrc` 存在且
+`git -C AB_PROJECT rev-parse --show-toplevel` 失败（fixture 必须在 git 仓库外，
+防止 config.ts 按 git toplevel 换用仓库根配置）、principles 输出含 `Files checked`/
+`files checked`（至少 1 个文件）且退出码属于 (0,1)、去除 ANSI 转义后再正则计数；
+当有 error/warning 时要求目标文件路径出现在报告中，确认违规归属该文件；lizard 解析 CSV 前用
 csv.reader 与一段已知 CCN=2 的探针文件断言列映射（CCN 在第 2 列、函数名在第 8 列），
 任一工具失败直接抛出异常，不会把失败静默计为 0。随后：
 
@@ -173,14 +180,14 @@ PROJECT_SUBDIR/vendor 路径过滤等边缘分支未在本批合成任务中覆�
 ```bash
 # 1) 把 fixture 复制到 git 仓库之外（否则 .principlesrc 会解析到仓库根）
 rm -rf /tmp/ab-project /tmp/ab-large
-cp -r docs/analysis/gate-rules-card-ab-large/fixture /tmp/ab-project
+cp -r benchmarks/gate-rules-card-ab-large/fixture /tmp/ab-project
 mkdir -p /tmp/ab-large
 
 # 2) 生成同一张规则卡（cwd 为仓库外的 fixture）
 cd /tmp/ab-project && node <repo-root>/src/npm-package/bin/xp-gate.js gate-rules --card > /tmp/ab-large/card.txt
 
 # 3) 放置 harness 与任务
-cp <repo-root>/docs/analysis/gate-rules-card-ab-large/{tasks.mjs,run.mjs,grade.py,grade_files.py,grade_analyze.py,grade_stats.py,tasks.json,responses.jsonl,audit.py,manifest.json} /tmp/ab-large/
+cp <repo-root>/benchmarks/gate-rules-card-ab-large/{tasks.mjs,run.mjs,grade.py,grade_files.py,grade_analyze.py,grade_stats.py,tasks.json,responses.jsonl,audit.py,manifest.json} /tmp/ab-large/
 cd /tmp/ab-large
 
 # 4) 生成两臂响应（需要兼容的模型配置；不要提交密钥）
@@ -199,10 +206,11 @@ AB_ROOT=/tmp/ab-large AB_PROJECT=/tmp/ab-project \
   XP_GATE_BIN=<repo-root>/src/npm-package/bin/xp-gate.js \
   python3 grade.py
 DELPHI_CONFIG=/path/to/v1-config.json \
-  python3 <repo-root>/docs/analysis/gate-rules-card-ab-large/audit.py secrets
+  python3 <repo-root>/benchmarks/gate-rules-card-ab-large/audit.py secrets
 ```
 
 `responses.jsonl` 是本次 40 个最终响应的审计归档（每行一个 `task/arm` 响应 JSON，共 40 行；
-`manifest.json.finalResponses` 中的 contentSha256 可用于逐条核对）；
+`audit.py unpack` 逐条校验 `manifest.json.finalResponses` 的 contentSha256 与 `card.txt`
+的 sha256）；
 原始响应文件未在仓库内展开为 40 个文件。实验期间首轮截断任务列表：
 control `t06,t10,t11,t20`；treatment `t03,t06,t10,t11,t13,t18,t20`。

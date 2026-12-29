@@ -10,7 +10,7 @@ CONFIG_RE = re.compile(
     r"(^|/)(vitest|vite|jest)\.config\.|(^|/)tsconfig\.|(^|/)eslint\.|(^|/)prettier\.|(^|/)tailwind\."
 )
 TEST_PATH_RE = re.compile(
-    r"(^|/)(__tests__|__snapshots__|tests?|spec)/|\.(test|spec)\.[cm]?[jt]sx?$"
+    r"(^|/)(__tests__|__snapshots__)/|\.(test|spec)\.[cm]?[jt]sx?$"
 )
 EXEMPT_BASENAMES = {"index", "types", "interfaces", "constants", "__init__"}
 
@@ -22,11 +22,17 @@ def read_json(path):
 
 def parse_files(content):
     files = {}
-    for m in FILE_RE.finditer(content):
-        rel = m.group(1).strip().replace("\\", "/")
-        if rel.startswith(("/", "../")) or "/../" in rel:
+    for match in FILE_RE.finditer(content):
+        rel = match.group(1).strip().replace("\\", "/")
+        if not rel or rel.startswith("/") or rel.endswith("/"):
             continue
-        files[rel] = m.group(2)
+        parts = rel.split("/")
+        if any(part in ("", ".", "..") for part in parts):
+            continue
+        normalized = os.path.normpath(rel).replace(os.sep, "/")
+        if normalized.startswith("../") or normalized in (".", ""):
+            continue
+        files[normalized] = match.group(2)
     return files
 
 
@@ -49,8 +55,11 @@ def write_files(task_root, files):
     if os.path.isdir(task_root):
         shutil.rmtree(task_root)
     os.makedirs(task_root, exist_ok=True)
+    root = os.path.realpath(task_root)
     for rel, content in files.items():
-        target = os.path.join(task_root, rel)
+        target = os.path.realpath(os.path.join(task_root, rel))
+        if target != root and not target.startswith(root + os.sep):
+            continue
         os.makedirs(os.path.dirname(target), exist_ok=True)
         with open(target, "w", encoding="utf-8") as fh:
             fh.write(content)
