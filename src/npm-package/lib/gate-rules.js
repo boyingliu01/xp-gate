@@ -625,6 +625,16 @@ function vitestLinesThreshold(raw) {
   return null;
 }
 
+/** TOML integer literal (underscores, hex/octal/binary prefixes) to a JS number, else null. */
+function parseTomlIntegerValue(raw) {
+  const cleaned = String(raw).replace(/_/g, '').trim();
+  if (/^0x[0-9a-f]+$/i.test(cleaned)) return parseInt(cleaned.slice(2), 16);
+  if (/^0o[0-7]+$/i.test(cleaned)) return parseInt(cleaned.slice(2), 8);
+  if (/^0b[01]+$/i.test(cleaned)) return parseInt(cleaned.slice(2), 2);
+  if (/^\d+$/.test(cleaned)) return Number(cleaned);
+  return null;
+}
+
 /** Parse [tool.coverage.report] fail_under in JS (the hook tries Python tomllib first). */
 function pyprojectCoverageFloor(cwd) {
   let raw;
@@ -649,8 +659,9 @@ function pyprojectCoverageFloor(cwd) {
     }
   }
   if (value !== null) {
-    if (/^\d+$/.test(value)) {
-      return { floor: Number(value), evidence: 'pyproject.toml [tool.coverage.report] fail_under' };
+    const parsed = parseTomlIntegerValue(value);
+    if (parsed !== null) {
+      return { floor: parsed, evidence: 'pyproject.toml [tool.coverage.report] fail_under' };
     }
     return {
       floor: 80,

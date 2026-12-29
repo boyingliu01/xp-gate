@@ -12,7 +12,7 @@
 
 ## 内置默认规则的固定编号
 
-`RULE_NUMBERS` 现在覆盖全部 46 条规则（含此前按生成段分配的 20 条默认规则）：
+`RULE_NUMBERS` 现有 46 条 curated 规则（含此前按生成段分配的 20 条默认规则）：
 
 - `clean-code.many-exports` → `XPG-CC-011`
 - `arch.*` 19 条 → `XPG-ARCH-011` … `XPG-ARCH-029`（按 id 字母序，与 0.41.159
@@ -22,12 +22,11 @@
 
 ## 兼容性与迁移
 
-- 本仓库（`.xp-gate/`、`docs/`、`specification.yaml`）不包含对旧生成段
-  `XPG-*` 编号的审计/例外引用（唯一出现在 `docs/ai-unit-test-guide-comparison.md`
-  的 `XPG-COV-001` 属于 curated，未变）。
-- 自定义 `.principlesrc` 规则此前若落在 `011-099`，升级后可能移动到
-  `100-999`；由于旧映射依赖用户私有规则表，无法静态生成迁移表，请以新版
-  `xp-gate gate-rules` / `--json` 输出为准并更新引用。
-- 内置默认规则在 0.41.159 并没有进入规则清单（当时只输出用户 `.principlesrc`
-  规则），因此不存在旧内置编号到新内置编号的冲突；本表仅处理用户自定义规则
-  与新增内置默认规则共享编号段的情况。
+- 本仓库（`.xp-gate/`、`docs/`、`specification.yaml`）不包含对旧规则编号的
+  审计/例外引用；`docs/ai-unit-test-guide-comparison.md` 只把 `XPG-COV-001`
+  作为示例提及，该编号是 0.41.160 **新增的 curated 规则号**，不是旧编号复用。
+- `gate-rules` 只输出内置默认规则 id：未知 `.principlesrc` 规则键在
+  `principles/config.ts` 与 `gate-rules` 中都被忽略（不生成、不迁移编号）。
+  因此本次编号区间重划不会让任何已存在的自定义规则号消失或改指。
+- 未来新增的未 pin 内置默认规则会落在 `100-999` 生成段；若需要长期引用，
+  应同时把其 id 与编号加入 `RULE_NUMBERS`。
