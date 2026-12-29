@@ -259,20 +259,31 @@ function loadPrinciplesUserGroups(cwd) {
   return cfg.rules && typeof cfg.rules === 'object' ? cfg.rules : {};
 }
 
+function hasValidPrincipleOverride(user) {
+  if (!user || typeof user !== 'object') return false;
+  return typeof user.enabled === 'boolean'
+    || PRINCIPLES_SEVERITIES.includes(user.severity)
+    || (typeof user.threshold === 'number' && Number.isFinite(user.threshold))
+    || (typeof user.methodThreshold === 'number' && Number.isFinite(user.methodThreshold));
+}
+
 function principleRuleEntry(group, name, base, userGroup) {
   const configured = Object.prototype.hasOwnProperty.call(userGroup, name)
     && userGroup[name] && typeof userGroup[name] === 'object';
-  const merged = mergePrincipleRule(base, configured ? userGroup[name] : null);
+  const user = configured ? userGroup[name] : null;
+  const merged = mergePrincipleRule(base, user);
   if (merged.enabled === false) return null;
   const threshold = typeof merged.threshold === 'number'
     ? merged.threshold
     : (typeof merged.methodThreshold === 'number' ? merged.methodThreshold : null);
+  const applied = configured && hasValidPrincipleOverride(user);
   return {
     id: `${group}.${name}`,
     source: 'principles',
     severity: normaliseSeverity(merged.severity),
     threshold,
-    evidence: configured ? '.principlesrc (merged with built-in defaults)' : 'src/principles/default-rules.json (built-in default)',
+    evidence: applied ? '.principlesrc (merged with built-in defaults)' : 'src/principles/default-rules.json (built-in default)',
+    ruleNumberScheme: 'v2',
   };
 }
 
@@ -391,7 +402,7 @@ function fileNumber(cwd, rel, re) {
  * Collect .props/.csproj files up to `remaining` directory levels below cwd.
  * Mirrors `find . -maxdepth 3`: files directly in cwd are depth 1.
  */
-function dotnetPropFiles(dir, remaining, out, deadline = Date.now() + 5000) {
+function dotnetPropFiles(dir, remaining, out, deadline = Date.now() + 5000, root = dir) {
   if (Date.now() > deadline) return out;
   let entries;
   try {
@@ -400,10 +411,11 @@ function dotnetPropFiles(dir, remaining, out, deadline = Date.now() + 5000) {
     return out;
   }
   for (const entry of entries) {
-    if (entry.name === '.git' || entry.name === 'node_modules') continue;
+    if (entry.name === '.git') continue;
+    if (entry.name === 'node_modules' && dir === root) continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (remaining > 1) dotnetPropFiles(full, remaining - 1, out, deadline);
+      if (remaining > 1) dotnetPropFiles(full, remaining - 1, out, deadline, root);
     } else if (entry.isFile() && (entry.name.endsWith('.props') || entry.name.endsWith('.csproj'))) {
       out.push(full);
     }
@@ -441,7 +453,7 @@ function dotnetPropCandidates(cwd) {
       // fall through to the JS walk
     }
   }
-  return dotnetPropFiles(cwd, 3, [], Date.now() + 5000).slice(0, 50).map((f) => `./${path.relative(cwd, f)}`);
+  return dotnetPropFiles(cwd, 3, [], Date.now() + 5000, cwd).slice(0, 50).map((f) => `./${path.relative(cwd, f)}`);
 }
 
 function dotnetCoverageFloor(cwd) {
@@ -491,7 +503,7 @@ function gitListedFiles(cwd) {
   }
 }
 
-const TEST_PATH_PATTERN = /(^|\/)(__tests__|tests?|__test__|spec)\/|\.(test|spec)\.[cm]?[jt]sx?$|_test\.(go|py|rs)$|Tests?\.(java|cs|kt)$/;
+const TEST_PATH_PATTERN = /(^|\/)(__tests__|tests?|__test__|spec)\/|(^|\/)test_[^/]+\.py$|\.(test|spec)\.[cm]?[jt]sx?$|_test\.(go|py|rs)$|Tests?\.(java|cs|kt)$/;
 const TEST_DIR_NAMES = new Set(['tests', 'test', '__tests__', '__test__', 'spec']);
 const TEST_FILE_RE = /(?:^|[._-])(?:test|spec)(?:[._-]|$)|(?:Tests?)\.(?:cs|java|kt|ts|js)$/;
 
@@ -812,6 +824,7 @@ function collectGateRules(opts = {}) {
   // #609 §19: attach stable, collision-free rule numbers from the same source
   // the report renders — so the number can never drift from the rule it names.
   assignRuleNumbers(rules);
+  for (const r of rules) r.ruleNumberScheme = 'v2';
   // Stable order: blocking first, then warn/info, so a reader stops at what hurts.
   const rank = { block: 0, warn: 1, info: 2 };
   return rules.sort(
@@ -848,6 +861,7 @@ function renderGateRulesCard(rules) {
   const lines = [
     '# xp-gate 生成的门禁规则清单（按严重度排序，BLOCK 优先）',
     '> 由 `xp-gate gate-rules --card` 从配置生成，勿手改；提交前运行 `xp-gate check . --changed --brief` 预检。',
+    '> 编号方案 v2：curated 001-099 / 生成 100-999；迁移说明见 CHANGELOG 0.41.160。',
     '> 严重度为仓库级默认（内置默认 + .principlesrc 顶层值）；.principlesrc 的 overrides 可按路径降低严重度，禁用的规则不会出现。',
     '> coverage.floor 未声明时取 hook 默认 80，在 Gate 5 对检测到的语言运行覆盖率时适用。',
     '> hook 出处为候选源；实际生效钩子以 `xp-gate doctor` 为准。',

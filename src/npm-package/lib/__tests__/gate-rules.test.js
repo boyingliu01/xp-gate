@@ -519,3 +519,44 @@ describe('coverage.floor 与 pre-commit shell 解析交叉校验 (#652)', () => 
     }
   });
 });
+
+
+/**
+ * @test REQ-652 配置非法值与根目录 pytest 布局的回归守护
+ * @intent 非法 .principlesrc 值不得让标准出处声称配置已生效；git 仓库根目录
+ *         test_*.py 必须被识别为测试信号以声明 coverage.diff-* 规则。
+ * @covers AC-652-02
+ */
+describe('gate-rules 配置值与测试信号边界 (#652)', () => {
+  function withTemp(files, fn) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-rules-edge-'));
+    try {
+      for (const [rel, content] of Object.entries(files)) {
+        const target = path.join(dir, rel);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, content, 'utf8');
+      }
+      return fn(dir);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it('非法 severity-only 配置不被标为 .principlesrc 已合并', () => {
+    const cfg = JSON.stringify({ rules: { 'clean-code': { 'long-function': { severity: 'Error' } } } });
+    withTemp({ '.principlesrc': cfg }, (dir) => {
+      const rule = collectGateRules({ cwd: dir }).find((r) => r.id === 'clean-code.long-function');
+      expect(rule.severity).toBe('warn');
+      expect(rule.evidence).not.toContain('.principlesrc');
+      expect(rule.evidence).toContain('built-in default');
+    });
+  });
+
+  it('根目录 test_*.py 触发 coverage 规则声明', () => {
+    withTemp({ 'package.json': '{}', 'test_parse.py': 'def test_x():\n    pass\n' }, (dir) => {
+      const ids = collectGateRules({ cwd: dir }).map((r) => r.id);
+      expect(ids).toContain('coverage.diff-lines');
+      expect(ids).toContain('coverage.floor');
+    });
+  });
+});
