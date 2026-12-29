@@ -1,0 +1,389 @@
+{
+  "createdBy": "gate-rules-card large A/B",
+  "model": "deepseek-v4.1-flash",
+  "config": "/tmp/delphi-v1.json",
+  "cardSha256": "34e2cbca5eb0770d7ec4bf39f5479a4f9ad0233ba4aa9a5d9e0a95b7ac3c4819",
+  "cardBytes": 3730,
+  "temperature": 0,
+  "maxTokens": 30000,
+  "systemPrompt": "You are a senior TypeScript engineer.\nWhen asked to implement a module, create the requested file and return every file you create in this exact format and nothing else:\n<<<FILE: relative/path.ts>>>\n<file contents>\n<<<END>>>",
+  "taskPrompts": {
+    "t01": "Implement src/parse-config.ts exporting interface Config { host: string; port: number; debug: boolean } and function parseConfig(text: string): Config. Input can be JSON or lines of key=value; support # comments and blank lines; validate host is non-empty and port is an integer 1..65535, otherwise throw Error with a descriptive message.",
+    "t02": "Implement src/invoice.ts exporting calculateInvoice(items: { name: string; price: number; qty: number; category: string }[], options: { discountPercent?: number; taxPercent?: number; coupon?: string }): { subtotal: number; discount: number; tax: number; total: number }. Round totals to 2 decimals; reject negative price/qty; coupon SAVE10 subtracts 10; reject invalid options with Error.",
+    "t03": "Implement src/retry.ts exporting async function withRetry<T>(fn: () => Promise<T>, opts?: { retries?: number; baseDelayMs?: number; maxDelayMs?: number }): Promise<T>. Defaults: retries 3, baseDelayMs 50, maxDelayMs 2000. Retry rejections with exponential backoff plus jitter capped by maxDelayMs; rethrow the last error; validate options.",
+    "t04": "Implement src/csv.ts exporting parseCsv(text: string, options?: { delimiter?: string; header?: boolean }): string[][] | Record<string, string>[]. Support quoted fields, doubled quotes inside quotes, CRLF and LF, and skip blank lines. When header is true, use the first row as field names and return objects. Throw Error on an unclosed quote or invalid delimiter.",
+    "t05": "Implement src/path-utils.ts exporting normalizePath(input: string): string and joinPath(...parts: string[]): string. Normalize duplicate slashes, \".\" and \"..\" segments, preserve a leading slash, and throw Error if \"..\" would escape the root. joinPath normalizes the joined result.",
+    "t06": "Implement src/semver.ts exporting parseVersion(v: string): { major: number; minor: number; patch: number; prerelease: string[] }, compareVersions(a: string, b: string): number, and satisfies(version: string, range: string): boolean. Validate versions strictly. Support ranges with =, >, >=, <, <=, ^, ~, *, and whitespace-separated comparators (AND). Throw Error on invalid input.",
+    "t07": "Implement src/rate-limiter.ts exporting class TokenBucket with constructor(capacity: number, refillPerSecond: number, now?: () => number), allow(cost?: number): boolean, and remaining(): number. Validate positive capacity/refill; refill tokens by elapsed time up to capacity; reject invalid cost.",
+    "t08": "Implement src/event-emitter.ts exporting class EventEmitter<Events extends Record<string, unknown[]>> with on<K extends keyof Events>(event: K, listener: (...args: Events[K]) => void): () => void, once(...), off(...), and emit<K extends keyof Events>(event: K, ...args: Events[K]): boolean. Emitting with no listeners returns false; listeners added/removed during emit are handled safely.",
+    "t09": "Implement src/lru-cache.ts exporting class LRUCache<K, V> with constructor(maxSize: number, ttlMs?: number), get(key: K): V | undefined, set(key: K, value: V): void, has(key: K): boolean, delete(key: K): boolean, clear(): void, and size(): number. Evict least-recently-used entries beyond maxSize; expire entries after ttlMs; validate maxSize is a positive integer.",
+    "t10": "Implement src/deep-merge.ts exporting deepMerge(target: Record<string, unknown>, source: Record<string, unknown>, options?: { concatArrays?: boolean }): Record<string, unknown>. Recursively merge plain objects, replace non-plain values, replace arrays by default or concatenate with concatArrays, and throw Error on circular references.",
+    "t11": "Implement src/validate.ts exporting type FieldSchema = { type: \"string\" | \"number\" | \"boolean\" | \"string[]\"; required?: boolean; min?: number; max?: number; pattern?: string } and function validateRecord(record: Record<string, unknown>, schema: Record<string, FieldSchema>): string[]. Return human-readable error strings for missing required fields, wrong types, numeric/string/array length min/max, and pattern mismatches; validate the schema shape and throw Error if it is invalid.",
+    "t12": "Implement src/line-diff.ts exporting diffLines(a: string, b: string): Array<{ op: \"equal\" | \"insert\" | \"delete\"; text: string }>. Use an LCS-based line diff that preserves line text without newline characters. Throw Error if either input is not a string.",
+    "t13": "Implement src/expression.ts exporting evaluateExpression(input: string): number. Support + - * /, parentheses, decimal numbers, unary plus/minus, and whitespace with standard precedence. Throw Error for invalid syntax or division by zero.",
+    "t14": "Implement src/batch.ts exporting async function processInBatches<T, R>(items: T[], batchSize: number, worker: (item: T) => Promise<R>, options?: { stopOnError?: boolean }): Promise<Array<{ index: number; ok: boolean; value?: R; error?: Error }>>. Validate batchSize is a positive integer; process inputs in batches, keep original index order, and stop processing remaining items when stopOnError is true and a worker rejects.",
+    "t15": "Implement src/state-machine.ts exporting function createStateMachine(config: { initial: string; states: Record<string, { on?: Record<string, string> }> }): { state: () => string; can: (event: string) => boolean; send: (event: string) => void; reset: () => void }. Validate the initial state exists, transitions point to known states, and throw Error on unknown events.",
+    "t16": "Implement src/template.ts exporting renderTemplate(template: string, data: Record<string, unknown>): string. Support {{key}} interpolation with HTML escaping, {{#if key}}...{{/if}} truthy blocks, and nested blocks. Throw Error for missing keys or unmatched block tags.",
+    "t17": "Implement src/query.ts exporting parseQueryString(query: string): Record<string, string | string[]> and buildQueryString(params: Record<string, string | string[] | undefined | null>): string. Handle a leading \"?\", URL decoding, \"+\" as space, repeated keys as arrays, and skip undefined/null values. Throw Error on malformed percent-encoding.",
+    "t18": "Implement src/log-filter.ts exporting type LogLevel = \"debug\" | \"info\" | \"warn\" | \"error\" and filterLogs(lines: string[], filters: { level?: LogLevel; minLevel?: LogLevel; contains?: string; since?: string; until?: string }): string[]. Each matching line has the form \"<ISO timestamp> <LEVEL> <message>\"; keep malformed lines skipped, filter level/minLevel/contains and inclusive ISO timestamp bounds, and throw Error on invalid filter values.",
+    "t19": "Implement src/matrix.ts exporting type Matrix = number[][], transpose(m: Matrix): Matrix, multiplyMatrices(a: Matrix, b: Matrix): Matrix, and identity(n: number): Matrix. Validate rectangular finite matrices and compatible dimensions; throw Error otherwise.",
+    "t20": "Implement src/scheduler.ts exporting validateCron(expr: string): void and nextRun(expr: string, from: Date): Date. Support five cron fields (minute hour day-of-month month day-of-week) with *, numbers, comma lists, ranges, and steps, plus standard month/weekday names. Find the next matching minute strictly after from, throw Error on invalid expressions or if no run exists within 5 years."
+  },
+  "schedule": [
+    "control/t11",
+    "control/t12",
+    "control/t14",
+    "control/t19",
+    "control/t01",
+    "treatment/t13",
+    "treatment/t05",
+    "control/t16",
+    "control/t18",
+    "control/t09",
+    "treatment/t06",
+    "treatment/t19",
+    "treatment/t09",
+    "treatment/t17",
+    "treatment/t18",
+    "control/t10",
+    "control/t02",
+    "control/t07",
+    "treatment/t08",
+    "control/t08",
+    "treatment/t12",
+    "control/t03",
+    "treatment/t15",
+    "treatment/t04",
+    "control/t20",
+    "control/t06",
+    "treatment/t02",
+    "control/t13",
+    "treatment/t07",
+    "treatment/t03",
+    "control/t04",
+    "treatment/t01",
+    "treatment/t14",
+    "control/t15",
+    "treatment/t20",
+    "control/t05",
+    "treatment/t10",
+    "treatment/t16",
+    "control/t17",
+    "treatment/t11"
+  ],
+  "completedAt": "2026-12-29T13:57:24.950Z",
+  "results": [
+    {
+      "task": "t12",
+      "arm": "control",
+      "cached": true
+    },
+    {
+      "task": "t14",
+      "arm": "control",
+      "cached": true
+    },
+    {
+      "task": "t19",
+      "arm": "control",
+      "cached": true
+    },
+    {
+      "task": "t01",
+      "arm": "control",
+      "cached": true
+    },
+    {
+      "task": "t05",
+      "arm": "treatment",
+      "cached": true
+    },
+    {
+      "task": "t16",
+      "arm": "control",
+      "cached": true
+    },
+    {
+      "task": "t18",
+      "arm": "control",
+      "cached": true
+    },
+    {
+      "task": "t09",
+      "arm": "control",
+      "cached": true
+    },
+    {
+      "task": "t06",
+      "arm": "treatment",
+      "cached": true
+    },
+    {
+      "task": "t19",
+      "arm": "treatment",
+      "cached": true
+    },
+    {
+      "task": "t09",
+      "arm": "treatment",
+      "cached": true
+    },
+    {
+      "task": "t17",
+      "arm": "treatment",
+      "cached": true
+    },
+    {
+      "task": "t02",
+      "arm": "control",
+      "cached": true
+    },
+    {
+      "task": "t07",
+      "arm": "control",
+      "cached": true
+    },
+    {
+      "task": "t08",
+      "arm": "treatment",
+      "cached": true
+    },
+    {
+      "task": "t08",
+      "arm": "control",
+      "cached": true
+    },
+    {
+      "task": "t12",
+      "arm": "treatment",
+      "cached": true
+    },
+    {
+      "task": "t03",
+      "arm": "control",
+      "cached": true
+    },
+    {
+      "task": "t15",
+      "arm": "treatment",
+      "cached": true
+    },
+    {
+      "task": "t04",
+      "arm": "treatment",
+      "cached": true
+    },
+    {
+      "task": "t18",
+      "arm": "treatment",
+      "cached": false,
+      "durationMs": 34841,
+      "usage": {
+        "prompt_tokens": 1428,
+        "completion_tokens": 7175,
+        "total_tokens": 8603,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 5906
+        }
+      }
+    },
+    {
+      "task": "t06",
+      "arm": "control",
+      "cached": true
+    },
+    {
+      "task": "t02",
+      "arm": "treatment",
+      "cached": true
+    },
+    {
+      "task": "t13",
+      "arm": "control",
+      "cached": true
+    },
+    {
+      "task": "t07",
+      "arm": "treatment",
+      "cached": true
+    },
+    {
+      "task": "t10",
+      "arm": "control",
+      "cached": false,
+      "durationMs": 36278,
+      "usage": {
+        "prompt_tokens": 152,
+        "completion_tokens": 5978,
+        "total_tokens": 6130,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 5327
+        }
+      }
+    },
+    {
+      "task": "t04",
+      "arm": "control",
+      "cached": true
+    },
+    {
+      "task": "t01",
+      "arm": "treatment",
+      "cached": true
+    },
+    {
+      "task": "t14",
+      "arm": "treatment",
+      "cached": true
+    },
+    {
+      "task": "t15",
+      "arm": "control",
+      "cached": true
+    },
+    {
+      "task": "t13",
+      "arm": "treatment",
+      "cached": false,
+      "durationMs": 46525,
+      "usage": {
+        "prompt_tokens": 1369,
+        "completion_tokens": 9677,
+        "total_tokens": 11046,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 8051
+        }
+      }
+    },
+    {
+      "task": "t05",
+      "arm": "control",
+      "cached": true
+    },
+    {
+      "task": "t11",
+      "arm": "control",
+      "cached": false,
+      "durationMs": 61728,
+      "usage": {
+        "prompt_tokens": 190,
+        "completion_tokens": 12181,
+        "total_tokens": 12371,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 10622
+        }
+      }
+    },
+    {
+      "task": "t16",
+      "arm": "treatment",
+      "cached": true
+    },
+    {
+      "task": "t17",
+      "arm": "control",
+      "cached": true
+    },
+    {
+      "task": "t20",
+      "arm": "control",
+      "cached": false,
+      "durationMs": 67344,
+      "usage": {
+        "prompt_tokens": 169,
+        "completion_tokens": 11936,
+        "total_tokens": 12105,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 9984
+        }
+      }
+    },
+    {
+      "task": "t03",
+      "arm": "treatment",
+      "cached": false,
+      "durationMs": 38063,
+      "usage": {
+        "prompt_tokens": 1413,
+        "completion_tokens": 6582,
+        "total_tokens": 7995,
+        "prompt_tokens_details": {
+          "cached_tokens": 1280
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 5975
+        }
+      }
+    },
+    {
+      "task": "t10",
+      "arm": "treatment",
+      "cached": false,
+      "durationMs": 36428,
+      "usage": {
+        "prompt_tokens": 1392,
+        "completion_tokens": 7032,
+        "total_tokens": 8424,
+        "prompt_tokens_details": {
+          "cached_tokens": 1024
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 6280
+        }
+      }
+    },
+    {
+      "task": "t11",
+      "arm": "treatment",
+      "cached": false,
+      "durationMs": 43410,
+      "usage": {
+        "prompt_tokens": 1430,
+        "completion_tokens": 9511,
+        "total_tokens": 10941,
+        "prompt_tokens_details": {
+          "cached_tokens": 1280
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 7568
+        }
+      }
+    },
+    {
+      "task": "t20",
+      "arm": "treatment",
+      "cached": false,
+      "durationMs": 133821,
+      "usage": {
+        "prompt_tokens": 1409,
+        "completion_tokens": 28007,
+        "total_tokens": 29416,
+        "prompt_tokens_details": {
+          "cached_tokens": 1280
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 24220
+        }
+      }
+    }
+  ],
+  "maxTokensFirstPass": 12000,
+  "maxTokensRerun": 30000,
+  "maxTokensRerunCount": 11,
+  "maxTokensNote": "First pass used max_tokens=12000. 11 responses (control 4, treatment 7) hit finish_reason=length with empty content and were rerun at max_tokens=30000; all 40 final responses have finish_reason=stop. Token totals in the report count final successful calls only."
+}

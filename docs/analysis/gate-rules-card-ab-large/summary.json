@@ -1,0 +1,108 @@
+{
+  "pairingPass": {
+    "controlPass": 0,
+    "treatmentPass": 4,
+    "controlFailToPass": 4,
+    "controlPassToFail": 0,
+    "mcnemarExactP": 0.125
+  },
+  "principlesClean": {
+    "controlPass": 9,
+    "treatmentPass": 20,
+    "controlFailToPass": 11,
+    "controlPassToFail": 0,
+    "mcnemarExactP": 0.0009765625
+  },
+  "ccnClean": {
+    "controlPass": 6,
+    "treatmentPass": 20,
+    "controlFailToPass": 14,
+    "controlPassToFail": 0,
+    "mcnemarExactP": 0.0001220703125
+  },
+  "allRulesClean": {
+    "controlPass": 0,
+    "treatmentPass": 4,
+    "controlFailToPass": 4,
+    "controlPassToFail": 0,
+    "mcnemarExactP": 0.125
+  },
+  "hardViolations": {
+    "controlTotal": 59,
+    "treatmentTotal": 16,
+    "controlMean": 2.95,
+    "treatmentMean": 0.8,
+    "meanDiff": -2.15,
+    "treatmentBetterTasks": 15,
+    "treatmentWorseTasks": 0,
+    "ties": 5,
+    "pairedPermutationExactP": 6.103515625e-05,
+    "signTestExactP": 6.103515625e-05,
+    "meanDiffBootstrap95CI": [
+      -3.0,
+      -1.35
+    ]
+  },
+  "principlesErrors": {
+    "controlTotal": 19,
+    "treatmentTotal": 0,
+    "controlMean": 0.95,
+    "treatmentMean": 0.0,
+    "meanDiff": -0.95,
+    "pairedPermutationExactP": 0.0009765625,
+    "signTestExactP": 0.0009765625
+  },
+  "principlesWarnings": {
+    "controlTotal": 0,
+    "treatmentTotal": 0,
+    "controlMean": 0.0,
+    "treatmentMean": 0.0,
+    "meanDiff": 0.0,
+    "pairedPermutationExactP": 1.0,
+    "signTestExactP": 1.0
+  },
+  "ccnOver10": {
+    "controlTotal": 20,
+    "treatmentTotal": 0,
+    "controlMean": 1.0,
+    "treatmentMean": 0.0,
+    "meanDiff": -1.0,
+    "pairedPermutationExactP": 0.0001220703125,
+    "signTestExactP": 0.0001220703125
+  },
+  "unpaired": {
+    "controlTotal": 20,
+    "treatmentTotal": 16,
+    "controlMean": 1.0,
+    "treatmentMean": 0.8,
+    "meanDiff": -0.2,
+    "pairedPermutationExactP": 0.125,
+    "signTestExactP": 0.125
+  },
+  "prodFiles": {
+    "controlTotal": 20,
+    "treatmentTotal": 20,
+    "controlMean": 1.0,
+    "treatmentMean": 1.0,
+    "meanDiff": 0.0,
+    "pairedPermutationExactP": 1.0,
+    "signTestExactP": 1.0
+  },
+  "testFiles": {
+    "controlTotal": 0,
+    "treatmentTotal": 4,
+    "controlMean": 0.0,
+    "treatmentMean": 0.2,
+    "meanDiff": 0.2,
+    "pairedPermutationExactP": 0.125,
+    "signTestExactP": 0.125
+  },
+  "validity": {
+    "controlInvalid": 0,
+    "treatmentInvalid": 0
+  },
+  "meta": {
+    "tasks": 20,
+    "model": "deepseek-v4.1-flash"
+  }
+}
