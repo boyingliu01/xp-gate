@@ -469,3 +469,53 @@ describe('default-rules.json 独立校验 (#652)', () => {
     expect(() => validateDefaultRules(badThreshold)).toThrow(/threshold/);
   });
 });
+
+
+/**
+ * @test REQ-652 coverage 地板必须与 pre-commit 的 shell 解析器交叉一致
+ * @intent gate-rules 在 JS 侧复刻了 _resolve_coverage_threshold 的优先级链；用真实
+ *         githooks/pre-commit 函数在相同 fixture 上取值，与 collectGateRules 比较，
+ *         防止两边阈值漂移（仅 POSIX；Windows 无 bash 时跳过）。
+ * @covers AC-652-02
+ */
+describe('coverage.floor 与 pre-commit shell 解析交叉校验 (#652)', () => {
+  function withTemp(files, fn) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-rules-cov-'));
+    try {
+      for (const [rel, content] of Object.entries(files)) {
+        const target = path.join(dir, rel);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, content, 'utf8');
+      }
+      return fn(dir);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  function shellFloor(dir) {
+    const hook = fs.readFileSync(path.join(REPO, 'githooks', 'pre-commit'), 'utf8');
+    const match = hook.match(/_resolve_coverage_threshold\(\) \{[\s\S]*?\n\}/);
+    if (!match) throw new Error('_resolve_coverage_threshold not found in pre-commit');
+    return execFileSync('bash', ['-c', `${match[0]}\n_resolve_coverage_threshold`], {
+      cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+  }
+
+  it('pyproject / .coveragerc / vitest / default 四类 fixture 与 shell 解析一致', () => {
+    if (process.platform === 'win32') return;
+    const fixtures = [
+      { 'pyproject.toml': '[tool.coverage.report]\nfail_under = 82\n', 'tests/test_a.py': 'def test_a(): pass\n' },
+      { '.coveragerc': '[report]\nfail_under = 70\n', 'tests/test_a.py': 'def test_a(): pass\n' },
+      { 'package.json': '{}', 'vitest.config.ts': 'export default { test: { coverage: { thresholds: {\n  lines: 88,\n} } } }\n', 'tests/a.test.js': 'test("x", () => {});' },
+      { 'package.json': '{}', 'tests/a.test.js': 'test("x", () => {});' },
+    ];
+    for (const files of fixtures) {
+      withTemp(files, (dir) => {
+        const floor = collectGateRules({ cwd: dir }).find((r) => r.id === 'coverage.floor');
+        expect(floor).toBeDefined();
+        expect(floor.threshold).toBe(Number(shellFloor(dir)));
+      });
+    }
+  });
+});

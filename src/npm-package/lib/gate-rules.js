@@ -278,7 +278,8 @@ function principleRuleEntry(group, name, base, userGroup) {
 
 function principlesRules(cwd) {
   const userGroups = loadPrinciplesUserGroups(cwd);
-  const includeArch = hasJvmOrDotnetProject(cwd);
+  const projectRoot = gitToplevel(cwd) || cwd;
+  const includeArch = hasJvmOrDotnetProject(projectRoot);
   const out = [];
   for (const [group, defaults] of Object.entries(PRINCIPLES_DEFAULTS)) {
     if (group === 'arch' && !includeArch) continue;
@@ -482,7 +483,7 @@ const COVERAGE_MANIFEST_FILES = [
 /** List tracked files via git, or null outside a git checkout. */
 function gitListedFiles(cwd) {
   try {
-    return execFileSync('git', ['ls-files'], {
+    return execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '--full-name'], {
       cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000,
     }).split('\n').filter(Boolean);
   } catch {
@@ -530,16 +531,38 @@ function hasCoverageTooling(cwd) {
 }
 
 /** Whether JVM/.NET sources or manifests are present (arch rules only apply there). */
+const JVM_DOTNET_MANIFESTS = ['pom.xml', 'build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts'];
+const JVM_DOTNET_EXT = /\.(java|kt|kts|cs|fs|vb|sln)$/;
+
+/** Bounded non-git fallback: any JVM/.NET source, solution or manifest file. */
+function scanJvmDotnet(dir, remaining) {
+  if (remaining < 0) return false;
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return false;
+  }
+  for (const entry of entries) {
+    if (entry.name === '.git' || entry.name === 'node_modules') continue;
+    if (entry.isDirectory()) {
+      if (remaining > 0 && scanJvmDotnet(path.join(dir, entry.name), remaining - 1)) return true;
+    } else if (JVM_DOTNET_EXT.test(entry.name) || entry.name.endsWith('.csproj')) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function hasJvmOrDotnetProject(cwd) {
   const listed = gitListedFiles(cwd);
   if (listed) {
-    return listed.some((file) => /\.(java|kt|kts|cs|fs|vb)$/.test(file)
+    return listed.some((file) => /\.(java|kt|kts|cs|fs|vb|sln)$/.test(file)
       || /(^|\/)(pom\.xml|build\.gradle|build\.gradle\.kts|settings\.gradle|settings\.gradle\.kts)$/.test(file)
-      || file.endsWith('.csproj') || file.endsWith('.sln'));
+      || file.endsWith('.csproj'));
   }
-  if (['pom.xml', 'build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts']
-    .some((f) => fs.existsSync(path.join(cwd, f)))) return true;
-  return dotnetPropCandidates(cwd).some((f) => f.endsWith('.csproj') || f.endsWith('.sln'));
+  if (JVM_DOTNET_MANIFESTS.some((f) => fs.existsSync(path.join(cwd, f)))) return true;
+  return scanJvmDotnet(cwd, 3);
 }
 
 /**
@@ -828,7 +851,7 @@ function renderGateRulesCard(rules) {
     '> 严重度为仓库级默认（内置默认 + .principlesrc 顶层值）；.principlesrc 的 overrides 可按路径降低严重度，禁用的规则不会出现。',
     '> coverage.floor 未声明时取 hook 默认 80，在 Gate 5 对检测到的语言运行覆盖率时适用。',
     '> hook 出处为候选源；实际生效钩子以 `xp-gate doctor` 为准。',
-    '> coverage.* 阈值由 Gate 5 执行（本仓库在 pre-push）；提交阶段可能不测覆盖率。',
+    '> coverage.* 阈值由覆盖率检查执行（Gate 5 / 全量回归），具体阶段以实际钩子配置为准。',
   ];
   for (const rule of rules) {
     const limit = rule.threshold === null ? '—' : safeCell(rule.threshold);
