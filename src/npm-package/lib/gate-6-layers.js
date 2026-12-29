@@ -194,10 +194,10 @@ function globToRegex(glob) {
   return new RegExp(`^${out}$`, 'i');
 }
 
-function layerOf(file, rows, existingFiles) {
+function resolveLayer(file, rows, existingFiles) {
   // existingFiles is a Map<lowercased path, actual path> from buildIndex (or a
   // plain Set for callers/tests); lookups are case-insensitive so a file with an
-  // uppercase extension (.TS/.PY) is still resolved (walkthrough TC-03).
+  // uppercase extension (.TS/.PY) is still resolved.
   const lookup = (candidate) => {
     if (!existingFiles) return undefined;
     if (existingFiles instanceof Map) {
@@ -220,16 +220,14 @@ function layerOf(file, rows, existingFiles) {
         }
       }
     }
-    if (best !== null) return best;
+    if (best !== null) return { layer: best, resolved: direct || file };
   }
   // #862: a file-level pattern keeps its extension while the resolved import
   // target has it stripped; retry with known extensions and directory indexes.
-  if (/[.](ts|tsx|js|jsx|mjs|cjs|mts|cts)$/i.test(file)) return null;
+  if (/[.](ts|tsx|js|jsx|mjs|cjs|mts|cts)$/i.test(file)) return { layer: null, resolved: null };
   for (const ext of ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'mts', 'cts']) {
     for (const candidate of [`${file}.${ext}`, `${file}/index.${ext}`]) {
       const actual = lookup(candidate);
-      // Only classify candidates that actually exist, so an unresolved target
-      // cannot be matched against a stale pattern and invent a violation.
       if (existingFiles && !actual) continue;
       const matchTarget = actual || candidate;
       let found = null;
@@ -243,10 +241,15 @@ function layerOf(file, rows, existingFiles) {
           }
         }
       }
-      if (found !== null) return found;
+      if (found !== null) return { layer: found, resolved: matchTarget };
     }
   }
-  return null;
+  return { layer: null, resolved: null };
+}
+
+/** Layer name only (kept for callers that classify a concrete file). */
+function layerOf(file, rows, existingFiles) {
+  return resolveLayer(file, rows, existingFiles).layer;
 }
 
 function collectFiles() {
@@ -402,14 +405,17 @@ function matchesLayerEntry(list, dst, tgt) {
  * Record an edge finding. Forbidden entries get the same glob treatment as
  * allowed entries and always win over a broad allow glob (walkthrough SEC-02).
  */
-function recordEdge(findings, rows, file, src, dst, tgt) {
+function recordEdge(findings, rows, file, src, dst, tgt, resolvedTarget = tgt) {
   const row = rows.find((r) => r.name === src);
   if (!row) return;
-  if (matchesLayerEntry(row.forbidden, dst, tgt)) {
+  // Policy matching uses the resolved file path; the finding/baseline keeps the
+  // original import target so existing baselines stay compatible.
+  const matchPath = resolvedTarget || tgt;
+  if (matchesLayerEntry(row.forbidden, dst, matchPath)) {
     findings.push([file, src, dst, tgt, 'forbidden']);
     return;
   }
-  if (!row.allowed.includes(dst) && !matchesLayerEntry(row.allowed, dst, tgt)) {
+  if (!row.allowed.includes(dst) && !matchesLayerEntry(row.allowed, dst, matchPath)) {
     findings.push([file, src, dst, tgt]);
   }
 }
@@ -743,7 +749,8 @@ function extractJsSpecs(line) {
   return { specs, unresolved };
 }
 function scanFile(file, text, rows, index, coverage) {
-  const src = layerOf(file, rows, index.files);
+  const srcInfo = resolveLayer(file, rows, index.files);
+  const src = srcInfo.layer;
   if (!src) return [];
   const findings = [];
   const ext = path.extname(file).slice(1).toLowerCase();
@@ -787,9 +794,9 @@ function scanFile(file, text, rows, index, coverage) {
       if (pyInternalUnresolved && coverage) coverage.unresolvedImports += 1;
       if (pyTargets.length > 0) {
         for (const tgt of pyTargets) {
-          const dst = layerOf(tgt, rows, index.files);
-          if (!dst || dst === src) continue;
-          recordEdge(findings, rows, file, src, dst, tgt);
+          const tInfo = resolveLayer(tgt, rows, index.files);
+          if (!tInfo.layer || tInfo.layer === src) continue;
+          recordEdge(findings, rows, file, src, tInfo.layer, tgt, tInfo.resolved);
         }
         continue;
       }
@@ -816,9 +823,9 @@ function scanFile(file, text, rows, index, coverage) {
           if (index.javaTop.has(first)) coverage.unresolvedImports += 1;
         }
         for (const tgt of targets) {
-          const dst = layerOf(tgt, rows, index.files);
-          if (!dst || dst === src) continue;
-          recordEdge(findings, rows, file, src, dst, tgt);
+          const tInfo = resolveLayer(tgt, rows, index.files);
+          if (!tInfo.layer || tInfo.layer === src) continue;
+          recordEdge(findings, rows, file, src, tInfo.layer, tgt, tInfo.resolved);
         }
         continue;
       }
@@ -829,9 +836,9 @@ function scanFile(file, text, rows, index, coverage) {
     for (const spec of parsed.specs) {
       const tgt = resolveSpec(file, spec);
       if (!tgt) continue;
-      const dst = layerOf(tgt, rows, index.files);
-      if (!dst || dst === src) continue;
-      recordEdge(findings, rows, file, src, dst, tgt);
+      const tInfo = resolveLayer(tgt, rows, index.files);
+      if (!tInfo.layer || tInfo.layer === src) continue;
+      recordEdge(findings, rows, file, src, tInfo.layer, tgt, tInfo.resolved);
     }
   }
   return findings;

@@ -302,6 +302,43 @@ YAML
   [[ "$output" == *"layer_import_unresolved"* ]]
 }
 
+@test "a forbidden barrel import is enforced even under a broad allow rule" {
+  cat > "$XP_GATE_LAYER_CONFIG" <<'YAML'
+version: 1
+layers:
+  domain:
+    pattern: "src/domain/**"
+    allowedImports: ["src/**"]
+    forbiddenImports: ["src/infrastructure/**"]
+  infrastructure:
+    pattern: "src/infrastructure/**"
+    allowedImports: []
+YAML
+  seed_clean_tree
+  printf 'export const x = 1;\n' > src/infrastructure/index.ts
+  printf 'import { x } from "../infrastructure";\nexport const y = x;\n' > src/domain/barrel.ts
+  run node "$GATE"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"forbiddenImports"* ]]
+  [[ "$output" == *"layer_violation_forbidden_import"* ]]
+}
+
+@test "an extensionless import allowed by a file-level pattern is not a violation" {
+  cat > "$XP_GATE_LAYER_CONFIG" <<'YAML'
+version: 1
+layers:
+  domain:
+    pattern: "src/domain/**"
+    allowedImports: []
+  infrastructure:
+    pattern: "src/infrastructure/**"
+    allowedImports: ["src/domain/entity.ts"]
+YAML
+  seed_clean_tree
+  run node "$GATE"
+  [ "$status" -eq 0 ]
+}
+
 @test "the violation is named, not just counted -- a count alone is unactionable" {
   write_config
   seed_clean_tree
