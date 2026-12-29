@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.41.161.0] - 2026-12-30
+
+- 新增 `gate-rules --card` 大规模 A/B 验证报告与可审计工件（`docs/analysis/2026-12-29-gate-rules-card-ab-large.md`、`benchmarks/gate-rules-card-ab-large/`）：20 任务 × 2 臂配对实验中硬违规总数 59→16（均值差 -2.15，精确配对置换 p=6.10e-5），principles error 19→0、CCN>10 函数 20→0；Gate 5a 测试配对 0/20→4/20 未达显著（p=0.125）。工件包含任务、运行/判分/审计脚本、40 条最终响应与哈希链、首轮/重跑日志；不改变运行时门禁行为。
+
 ## [0.41.160.0] - 2026-12-29
 
 - 扩展 `xp-gate gate-rules`：与 `src/principles/config.ts` 共用 `src/principles/default-rules.json` 默认规则（含 `arch` 组与 `many-exports`），合并 `.principlesrc` 合法覆盖并跳过 `enabled:false`；按钩子语义生成 coverage 阈值、changed-line 阈值、Gate 5a/5c 与 xp-gate 镜像同步规则；`--card` 输出含出处的短版规则卡，并转义配置文本、注明 overrides 仅按路径降低严重度。
