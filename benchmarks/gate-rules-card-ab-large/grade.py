@@ -8,7 +8,11 @@ import grade_analyze as ga
 import grade_files as gf
 import grade_stats as gs
 
-ROOT = os.environ.get("AB_ROOT", os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.environ.get("AB_ROOT")
+if not ROOT:
+    raise RuntimeError(
+        "AB_ROOT is required (use a directory outside the repo, e.g. /tmp/ab-large)"
+    )
 TASKS = gf.read_json(os.path.join(ROOT, "tasks.json"))
 
 ga.assert_fixture_project()
@@ -84,6 +88,31 @@ summary["hardViolationsExcludingUnpaired"] = {
     "ties": sum(1 for d in base_diffs if d == 0),
     "signTestExactP": gs.sign_test_p(base_diffs),
     "meanDiffBootstrap95CI": gs.bootstrap_mean_ci(base_diffs),
+}
+
+ccn_cd = [
+    ROWS[(t["id"], "control")]["hardViolations"]
+    - ROWS[(t["id"], "control")]["ccnOver10"]
+    for t in TASKS
+]
+ccn_td = [
+    ROWS[(t["id"], "treatment")]["hardViolations"]
+    - ROWS[(t["id"], "treatment")]["ccnOver10"]
+    for t in TASKS
+]
+ccn_diffs = [t - c for c, t in zip(ccn_cd, ccn_td)]
+summary["hardViolationsExcludingCcn"] = {
+    "controlTotal": sum(ccn_cd),
+    "treatmentTotal": sum(ccn_td),
+    "controlMean": sum(ccn_cd) / len(ccn_cd),
+    "treatmentMean": sum(ccn_td) / len(ccn_td),
+    "meanDiff": sum(ccn_diffs) / len(ccn_diffs),
+    "treatmentBetterTasks": sum(1 for d in ccn_diffs if d < 0),
+    "treatmentWorseTasks": sum(1 for d in ccn_diffs if d > 0),
+    "ties": sum(1 for d in ccn_diffs if d == 0),
+    "pairedPermutationExactP": gs.paired_permutation_p(ccn_diffs),
+    "signTestExactP": gs.sign_test_p(ccn_diffs),
+    "meanDiffBootstrap95CI": gs.bootstrap_mean_ci(ccn_diffs),
 }
 
 for key in [

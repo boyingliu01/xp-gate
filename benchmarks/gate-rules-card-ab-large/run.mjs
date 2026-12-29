@@ -4,7 +4,11 @@ import crypto from 'node:crypto';
 import { TASKS } from './tasks.mjs';
 
 const ROOT = process.env.AB_ROOT || '/tmp/ab-large';
-const CONFIG_PATH = process.env.DELPHI_CONFIG || '/tmp/delphi-v1.json';
+const CONFIG_PATH = process.env.DELPHI_CONFIG;
+if (!CONFIG_PATH) throw new Error('DELPHI_CONFIG is required');
+if ((fs.statSync(CONFIG_PATH).mode & 0o077) !== 0) {
+  throw new Error('DELPHI_CONFIG must be chmod 600 (not group/world accessible)');
+}
 const config = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
 const profile = config.profiles[config.active_profile];
 const provider = profile.providers.tokensaver;
@@ -31,12 +35,23 @@ const MAX_TOKENS = Number(arg('--max-tokens', '30000'));
 
 const sha = (text) => crypto.createHash('sha256').update(text).digest('hex');
 
-function hasValidCachedResponse(file) {
+function userPrompt(task, arm) {
+  return arm === 'treatment'
+    ? `# Project gate rules (xp-gate gate-rules --card)\n\n${card}\n\n${task.prompt}`
+    : task.prompt;
+}
+
+function hasValidCachedResponse(file, task, arm) {
   try {
     const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const user = userPrompt(task, arm);
     return record.finishReason === 'stop'
       && typeof record.content === 'string'
-      && record.content.includes('<<<FILE:');
+      && record.content.includes('<<<FILE:')
+      && record.model === model
+      && record.cardSha256 === sha(card)
+      && record.systemPromptSha256 === sha(SYSTEM)
+      && record.promptSha256 === sha(user);
   } catch {
     return false;
   }
@@ -53,10 +68,20 @@ for (const id of (only ? [only] : TASKS.map((t) => t.id))) {
 // cluster one arm at the end of the schedule.
 jobs.sort((a, b) => sha(`${a.task.id}:${a.arm}`).localeCompare(sha(`${b.task.id}:${b.arm}`)));
 
+async function postChat(body) {
+  const res = await fetch(`${baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(180000),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 300)}`);
+  return JSON.parse(text);
+}
+
 async function callModel(task, arm) {
-  const user = arm === 'treatment'
-    ? `# Project gate rules (xp-gate gate-rules --card)\n\n${card}\n\n${task.prompt}`
-    : task.prompt;
+  const user = userPrompt(task, arm);
   const started = Date.now();
   const body = {
     model,
@@ -70,15 +95,7 @@ async function callModel(task, arm) {
   let lastError;
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     try {
-      const res = await fetch(`${baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(180000),
-      });
-      const text = await res.text();
-      if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 300)}`);
-      const json = JSON.parse(text);
+      const json = await postChat(body);
       const content = json.choices?.[0]?.message?.content ?? '';
       const outDir = path.join(ROOT, 'out', arm, task.id);
       fs.mkdirSync(outDir, { recursive: true });
@@ -86,6 +103,9 @@ async function callModel(task, arm) {
         task: task.id,
         arm,
         model,
+        cardSha256: sha(card),
+        systemPromptSha256: sha(SYSTEM),
+        promptSha256: sha(user),
         startedAt: new Date(started).toISOString(),
         durationMs: Date.now() - started,
         attempts: attempt,
@@ -111,7 +131,7 @@ async function worker() {
     const job = jobs[next];
     next += 1;
     const outPath = path.join(ROOT, 'out', job.arm, job.task.id, 'response.json');
-    if (!force && hasValidCachedResponse(outPath)) {
+    if (!force && hasValidCachedResponse(outPath, job.task, job.arm)) {
       results.push({ task: job.task.id, arm: job.arm, cached: true });
       continue;
     }
@@ -156,7 +176,6 @@ const maxTokensValues = Array.from(new Set(finalResponses.map((r) => r.maxTokens
 const manifest = {
   createdBy: 'gate-rules-card large A/B',
   model,
-  config: CONFIG_PATH,
   cardSha256: sha(card),
   cardBytes: Buffer.byteLength(card, 'utf8'),
   temperature: 0,

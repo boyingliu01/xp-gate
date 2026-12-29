@@ -1,7 +1,6 @@
 {
   "createdBy": "gate-rules-card large A/B",
   "model": "deepseek-v4.1-flash",
-  "config": "/tmp/delphi-v1.json",
   "cardSha256": "34e2cbca5eb0770d7ec4bf39f5479a4f9ad0233ba4aa9a5d9e0a95b7ac3c4819",
   "cardBytes": 3730,
   "temperature": 0,

@@ -58,6 +58,22 @@
       -1.2
     ]
   },
+  "hardViolationsExcludingCcn": {
+    "controlTotal": 39,
+    "treatmentTotal": 16,
+    "controlMean": 1.95,
+    "treatmentMean": 0.8,
+    "meanDiff": -1.15,
+    "treatmentBetterTasks": 12,
+    "treatmentWorseTasks": 0,
+    "ties": 8,
+    "pairedPermutationExactP": 0.00048828125,
+    "signTestExactP": 0.00048828125,
+    "meanDiffBootstrap95CI": [
+      -1.7,
+      -0.65
+    ]
+  },
   "principlesErrors": {
     "controlTotal": 19,
     "treatmentTotal": 0,

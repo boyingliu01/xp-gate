@@ -8,7 +8,11 @@ import tempfile
 
 import grade_files as gf
 
-ROOT = os.environ.get("AB_ROOT", os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.environ.get("AB_ROOT")
+if not ROOT:
+    raise RuntimeError(
+        "AB_ROOT is required (use a directory outside the repo, e.g. /tmp/ab-large)"
+    )
 XP_GATE_BIN = os.environ.get("XP_GATE_BIN") or os.path.join(
     ROOT, "..", "..", "src", "npm-package", "bin", "xp-gate.js"
 )

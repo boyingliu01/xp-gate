@@ -22,6 +22,7 @@
 |---|---:|---:|---|
 | 硬违规总数（主指标） | 59 | 16 | 配对置换精确 p = 6.10e-5 |
 | 硬违规（剔除 Gate 5a 未配对） | 39 | 0 | 符号检验精确 p = 6.10e-5；均值差 -1.95（CI -2.75 至 -1.20） |
+| 硬违规（剔除 CCN 分项） | 39 | 16 | 配对置换/符号精确 p = 4.88e-4；均值差 -1.15（CI -1.70 至 -0.65） |
 | principles error 总数 | 19 | 0 | 配对置换精确 p = 9.77e-4 |
 | principles warning 总数 | 0 | 0 | p = 1 |
 | CCN>10 函数总数 | 20 | 0 | 配对置换精确 p = 1.22e-4 |
@@ -42,6 +43,7 @@ tokens +56.6%、平均耗时 +52.2%。本实验没有等长中性安慰剂第三
 “附加规则卡的该提示协议”相对“无卡任务提示”，不是对规则文本因果效应的纯净估计。
 
 **诚实解读**：规则卡对“代码质量阈值”（principles + CCN）的效果明确且显著；
+即使剔除 CCN 分项（见 `hardViolationsExcludingCcn`），差异仍显著（p=4.88e-4）；
 但对“仅靠规则卡就自动补测试”（Gate 5a 配对）在本协议下**未达显著**——只有
 4/20 个 treatment 任务生成了测试文件，control 为 0/20。因此“硬违规数显著下降”
 成立，“整体一次通过所有规则（allRulesClean）显著提升”**不成立**。这指向一个
@@ -81,11 +83,12 @@ tokens +56.6%、平均耗时 +52.2%。本实验没有等长中性安慰剂第三
   sha256；`audit.py secrets` 对本地 `DELPHI_CONFIG` 中 provider 的 `api_key`/`base_url`
   做全工件匹配并断言 0 命中（本次结果为 `OK: 0 sensitive-string matches`）。
   首轮截断后以 30000 重跑的任务为 control `t06,t10,t11,t20`、treatment
-  `t03,t06,t10,t11,t13,t18,t20`。工件位于 `benchmarks/` 而非 `docs/`，因此不受
-  `.gitleaks.toml` 的 docs allowlist 跳过；`gitleaks detect --no-git --source
-  benchmarks/gate-rules-card-ab-large --config .gitleaks.toml` 扫描结果为 no leaks found
-  （覆盖通用凭据模式）。`audit.py secrets` 只能匹配当前本地 `DELPHI_CONFIG` 的
-  `api_key`/`base_url`，不等于历史/轮换密钥检测；两者互补。
+  `t03,t06,t10,t11,t13,t18,t20`。工件位于 `benchmarks/` 而非 `docs/`；
+  `gitleaks detect --no-git --source benchmarks/gate-rules-card-ab-large --config
+  .gitleaks.toml` 输出 no leaks found，但 `.gitleaks.toml` 的全局 allowlist 对含
+  test/placeholder 等字样的行和 `docs/` 有豁免，gitleaks 不能作为强证据；实际凭据
+  排查以 `audit.py secrets`（当前本地 `DELPHI_CONFIG` 的 `api_key`/`base_url`）与逐
+  工件检查为准，且不覆盖历史/轮换密钥。
 
 ### 判分（Gate 5a 镜像钩子分支；工具失败即中止）
 
@@ -112,8 +115,13 @@ csv.reader 与一段已知 CCN=2 的探针文件断言列映射（CCN 在第 2 �
    从源文件所在目录的父目录开始，排除源目录自身 `__tests__` 的 `*-` 形式）。
 3. principles：以仓库外 fixture 为 cwd 运行
    `node src/npm-package/bin/xp-gate.js principles <file>`，统计 `[ERROR]` / `[WARNING]`。
-4. 复杂度：`lizard --csv <file>` 中 CCN>10 的函数计数（原始 lizard CCN，是静态代理
-   指标，不等同于 Gate 3 的 verified-span 流水线）。
+   fixture 的 `.principlesrc` 把 `clean-code.long-function` 与 `clean-code.deep-nesting`
+   显式设为 error；控制臂触发的规则名正是这两条（见 `results.json` 的 `violationRules`），
+   warning 级规则没有触发，因此 `principlesWarnings=0` 是真实零而不是解析漏计。
+4. 复杂度：`lizard --csv <file>` 中 CCN>10 的函数计数。**该口径是原始 lizard CCN，是
+   次要静态代理**，不等同于 Gate 3 的 verified-span 流水线；为此另报告剔除 CCN 分项
+   的 `hardViolationsExcludingCcn`（control 39 vs treatment 16，均值差 -1.15，
+   配对置换/符号精确 p=4.88e-4，bootstrap CI -1.70 至 -0.65），结论不依赖 CCN 指标。
 
 判分只看静态门禁指标，不执行生成的测试，也不检查运行时行为；Gate 5a 的
 PROJECT_SUBDIR/vendor 路径过滤等边缘分支未在本批合成任务中覆盖。
@@ -121,9 +129,10 @@ PROJECT_SUBDIR/vendor 路径过滤等边缘分支未在本批合成任务中覆�
 ### 统计
 
 - 配对二分类：McNemar 精确二项双侧检验（discordant 改善 vs 恶化）。
-- 配对计数：精确配对置换检验（对 20 个任务差值的 2^20 符号翻转分布求
-  `P(|sum| >= observed)`；等价于 15 个非零、全为 -1 方向时 2/2^15 = 6.10e-5），
-  并报告精确符号检验。
+- 配对计数：精确配对置换检验（对 20 个任务差值的 2^20 个符号翻转求
+  `P(|sum| >= observed)`）。主指标差值含 5 个 0 与 15 个同向非零差值；零差值产生
+  2^5 种同和组合，且仅当 15 个非零差值全部同向时达到观测绝对值，故
+  p = (2×2^5)/2^20 = 2/2^15 = 6.10e-5；并报告精确符号检验。
 - 均值差置信区间：10,000 次任务级 bootstrap（seed 20261229）的 2.5%/97.5% 分位。
 - 未做多重比较校正；主指标为复合“硬违规数”，分项 p 值用于解释来源。
 
@@ -201,7 +210,8 @@ cd /tmp/ab-project && node <repo-root>/src/npm-package/bin/xp-gate.js gate-rules
 cp <repo-root>/benchmarks/gate-rules-card-ab-large/{tasks.mjs,run.mjs,grade.py,grade_files.py,grade_analyze.py,grade_stats.py,tasks.json,responses.jsonl,audit.py,manifest.json} /tmp/ab-large/
 cd /tmp/ab-large
 
-# 4) 生成两臂响应（需要兼容的模型配置；不要提交密钥）
+# 4) 生成两臂响应（需要兼容的模型配置；不要提交密钥；配置须 chmod 600）
+chmod 600 /path/to/v1-config.json
 DELPHI_CONFIG=/path/to/v1-config.json AB_ROOT=/tmp/ab-large \
   node run.mjs --max-tokens 30000 --concurrency 5
 
@@ -211,8 +221,8 @@ AB_ROOT=/tmp/ab-large AB_PROJECT=/tmp/ab-project \
   python3 grade.py
 
 # 6) 离线审计：从提交的 responses.jsonl 还原 out/ 后直接重算，或扫描敏感串
-#    复制 audit.py 与 responses.jsonl 到 /tmp/ab-large 后：
-cd /tmp/ab-large && python3 audit.py unpack
+#    复制 audit.py 与 responses.jsonl 到 /tmp/ab-large 后（不要在仓库工作树 unpack）：
+cd /tmp/ab-large && AB_ROOT=/tmp/ab-large python3 audit.py unpack
 AB_ROOT=/tmp/ab-large AB_PROJECT=/tmp/ab-project \
   XP_GATE_BIN=<repo-root>/src/npm-package/bin/xp-gate.js \
   python3 grade.py
@@ -221,7 +231,9 @@ DELPHI_CONFIG=/path/to/v1-config.json \
 ```
 
 `responses.jsonl` 是本次 40 个最终响应的审计归档（每行一个 `task/arm` 响应 JSON，共 40 行；
-`audit.py unpack` 逐条校验 `manifest.json.finalResponses` 的 contentSha256 与 `card.txt`
-的 sha256）；
+`audit.py unpack` 逐条校验 `manifest.json.finalResponses` 的 contentSha256、`card.txt`
+的 sha256 与归档/清单 key 集合一致性；`grade.py`/`audit.py unpack` 都要求显式
+`AB_ROOT`，且 `.gitignore` 忽略 `benchmarks/gate-rules-card-ab-large/out/` 与 `graded/`，
+避免未受信任产物进入仓库工作树）；
 原始响应文件未在仓库内展开为 40 个文件。实验期间首轮截断任务列表：
 control `t06,t10,t11,t20`；treatment `t03,t06,t10,t11,t13,t18,t20`。

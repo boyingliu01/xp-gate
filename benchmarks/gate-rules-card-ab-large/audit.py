@@ -26,8 +26,8 @@ def expected_hashes(root):
 
 
 def unpack_record(root, expected, valid_tasks, record, seen):
-    arm = record.pop("arm")
-    task = record.pop("task")
+    arm = record["arm"]
+    task = record["task"]
     if (
         arm not in ("control", "treatment")
         or task not in valid_tasks
@@ -111,9 +111,16 @@ def main():
     root = os.path.dirname(os.path.abspath(__file__))
     command = sys.argv[1] if len(sys.argv) > 1 else ""
     if command == "unpack":
-        unpack(root)
+        target = os.environ.get("AB_ROOT")
+        if not target:
+            raise SystemExit(
+                "AB_ROOT is required (copy artifacts outside the repo first)"
+            )
+        unpack(target)
     elif command == "secrets":
-        config_path = os.environ.get("DELPHI_CONFIG", "/tmp/delphi-v1.json")
+        config_path = os.environ.get("DELPHI_CONFIG")
+        if not config_path:
+            raise SystemExit("DELPHI_CONFIG is required")
         repo_root = os.path.dirname(os.path.dirname(root))
         docs_dir = os.path.join(repo_root, "docs", "analysis")
         roots = [
