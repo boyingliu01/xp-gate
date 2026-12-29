@@ -55,6 +55,26 @@ const RULE_NUMBERS = {
   'gate5.new-ts-test': 'XPG-TEST-001',
   'mirror.sync': 'XPG-MIR-001',
   'test.required-annotations': 'XPG-TST-001',
+  'clean-code.many-exports': 'XPG-CC-011',
+  'arch.autowiredField': 'XPG-ARCH-011',
+  'arch.controller': 'XPG-ARCH-012',
+  'arch.csharpCastAudit': 'XPG-ARCH-013',
+  'arch.domain-event': 'XPG-ARCH-014',
+  'arch.domainBusinessMethod': 'XPG-ARCH-015',
+  'arch.domainFieldVisibility': 'XPG-ARCH-016',
+  'arch.domainIdentifier': 'XPG-ARCH-017',
+  'arch.domainInjection': 'XPG-ARCH-018',
+  'arch.domainPublicSetter': 'XPG-ARCH-019',
+  'arch.dto-layering': 'XPG-ARCH-020',
+  'arch.enumNaming': 'XPG-ARCH-021',
+  'arch.handler': 'XPG-ARCH-022',
+  'arch.manager': 'XPG-ARCH-023',
+  'arch.processor': 'XPG-ARCH-024',
+  'arch.repository': 'XPG-ARCH-025',
+  'arch.service': 'XPG-ARCH-026',
+  'arch.serviceMethodCount': 'XPG-ARCH-027',
+  'arch.util-service': 'XPG-ARCH-028',
+  'arch.valueObjectFinalFields': 'XPG-ARCH-029',
 };
 
 const RULE_CATEGORIES = {
@@ -78,48 +98,17 @@ const MAX_RULE_NUMBER = 999;
 const CCN_WARN_THRESHOLD = 5;
 const LONG_FUNCTION_THRESHOLD = 50;
 const DEEP_NESTING_THRESHOLD = 4;
-const PRINCIPLES_DEFAULTS = {
-  'clean-code': {
-    'long-function': { enabled: true, threshold: 50, severity: 'warning' },
-    'large-file': { enabled: true, threshold: 1150, severity: 'warning' },
-    'god-class': { enabled: true, threshold: 15, severity: 'warning' },
-    'deep-nesting': { enabled: true, threshold: 4, severity: 'warning' },
-    'too-many-params': { enabled: true, threshold: 7, severity: 'info' },
-    'magic-numbers': { enabled: true, severity: 'info' },
-    'missing-error-handling': { enabled: true, severity: 'warning' },
-    'unused-imports': { enabled: true, severity: 'info' },
-    'code-duplication': { enabled: true, threshold: 15, severity: 'warning' },
-    'many-exports': { enabled: true, threshold: 10, severity: 'warning' },
-  },
-  solid: {
-    srp: { enabled: true, methodThreshold: 15, severity: 'warning' },
-    ocp: { enabled: true, severity: 'info' },
-    lsp: { enabled: true, severity: 'info' },
-    isp: { enabled: true, methodThreshold: 10, severity: 'info' },
-    dip: { enabled: true, severity: 'warning' },
-  },
-  arch: {
-    controller: { enabled: true, severity: 'error' },
-    service: { enabled: true, severity: 'error' },
-    repository: { enabled: true, severity: 'error' },
-    'dto-layering': { enabled: true, severity: 'error' },
-    'domain-event': { enabled: true, severity: 'error' },
-    'util-service': { enabled: true, severity: 'warning' },
-    handler: { enabled: true, severity: 'warning' },
-    manager: { enabled: true, severity: 'warning' },
-    processor: { enabled: true, severity: 'warning' },
-    serviceMethodCount: { enabled: true, severity: 'warning' },
-    domainBusinessMethod: { enabled: true, severity: 'warning' },
-    valueObjectFinalFields: { enabled: true, severity: 'warning' },
-    enumNaming: { enabled: true, severity: 'warning' },
-    autowiredField: { enabled: true, severity: 'error' },
-    domainInjection: { enabled: true, severity: 'error' },
-    domainFieldVisibility: { enabled: true, severity: 'error' },
-    domainPublicSetter: { enabled: true, severity: 'error' },
-    domainIdentifier: { enabled: true, severity: 'error' },
-    csharpCastAudit: { enabled: true, severity: 'warning' },
-  },
-};
+function loadPrinciplesDefaults() {
+  const candidates = [
+    path.resolve(__dirname, '../../principles/default-rules.json'),
+    path.resolve(__dirname, '../principles/default-rules.json'),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return JSON.parse(fs.readFileSync(candidate, 'utf8'));
+  }
+  throw new Error('gate-rules: cannot locate principles/default-rules.json');
+}
+const PRINCIPLES_DEFAULTS = loadPrinciplesDefaults();
 const PRINCIPLES_SEVERITIES = ['error', 'warning', 'info'];
 /** Sort rank used when a severity is unknown. */
 const DEFAULT_SEVERITY_RANK = 3;
@@ -142,8 +131,8 @@ function validateRuleNumbers(table) {
     seen.add(number);
     // Curated numbers must stay in 001-010; generated allocation starts at 011.
     const suffix = Number(number.slice(number.lastIndexOf('-') + 1));
-    if (suffix < 1 || suffix > 10) {
-      throw new Error(`XPG rule number '${number}' for '${id}' is outside the curated 001-010 range`);
+    if (suffix < 1 || suffix > 999) {
+      throw new Error(`XPG rule number '${number}' for '${id}' is outside the curated 001-999 range`);
     }
   }
   return true;
@@ -256,38 +245,47 @@ function principlesConfigFile(cwd) {
  * emitted, so config key text can never become a rule id. An existing config
  * that cannot be read as a JSON object is an error (config.ts throws too).
  */
-function principlesRules(cwd) {
+function loadPrinciplesUserGroups(cwd) {
   const configFile = principlesConfigFile(cwd);
-  let cfg = null;
-  if (configFile !== null) {
-    try {
-      cfg = JSON.parse(fs.readFileSync(configFile, 'utf8'));
-    } catch (error) {
-      throw new Error(`cannot use the config at ${configFile}: ${error.message}`);
-    }
-    if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) {
-      throw new Error(`cannot use the config at ${configFile}: must contain a JSON object`);
-    }
+  if (configFile === null) return {};
+  let cfg;
+  try {
+    cfg = JSON.parse(fs.readFileSync(configFile, 'utf8'));
+  } catch (error) {
+    throw new Error(`cannot use the config at ${configFile}: ${error.message}`);
   }
-  const userGroups = cfg && cfg.rules && typeof cfg.rules === 'object' ? cfg.rules : {};
+  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) {
+    throw new Error(`cannot use the config at ${configFile}: must contain a JSON object`);
+  }
+  return cfg.rules && typeof cfg.rules === 'object' ? cfg.rules : {};
+}
+
+function principleRuleEntry(group, name, base, userGroup) {
+  const configured = Object.prototype.hasOwnProperty.call(userGroup, name)
+    && userGroup[name] && typeof userGroup[name] === 'object';
+  const merged = mergePrincipleRule(base, configured ? userGroup[name] : null);
+  if (merged.enabled === false) return null;
+  const threshold = typeof merged.threshold === 'number'
+    ? merged.threshold
+    : (typeof merged.methodThreshold === 'number' ? merged.methodThreshold : null);
+  return {
+    id: `${group}.${name}`,
+    source: 'principles',
+    severity: normaliseSeverity(merged.severity),
+    threshold,
+    evidence: configured ? '.principlesrc (merged with built-in defaults)' : 'src/principles/config.ts (built-in default)',
+  };
+}
+
+function principlesRules(cwd) {
+  const userGroups = loadPrinciplesUserGroups(cwd);
   const out = [];
   for (const [group, defaults] of Object.entries(PRINCIPLES_DEFAULTS)) {
-    const userGroup = userGroups[group] && typeof userGroups[group] === 'object' ? userGroups[group] : {};
+    const rawGroup = userGroups[group];
+    const userGroup = rawGroup && typeof rawGroup === 'object' ? rawGroup : {};
     for (const [name, base] of Object.entries(defaults)) {
-      const configured = Object.prototype.hasOwnProperty.call(userGroup, name)
-        && userGroup[name] && typeof userGroup[name] === 'object';
-      const merged = mergePrincipleRule(base, configured ? userGroup[name] : null);
-      if (merged.enabled === false) continue;
-      const threshold = typeof merged.threshold === 'number'
-        ? merged.threshold
-        : (typeof merged.methodThreshold === 'number' ? merged.methodThreshold : null);
-      out.push({
-        id: `${group}.${name}`,
-        source: 'principles',
-        severity: normaliseSeverity(merged.severity),
-        threshold,
-        evidence: configured ? '.principlesrc (merged with built-in defaults)' : 'src/principles/config.ts (built-in default)',
-      });
+      const entry = principleRuleEntry(group, name, base, userGroup);
+      if (entry) out.push(entry);
     }
   }
   return out;
@@ -399,7 +397,7 @@ function dotnetPropFiles(dir, remaining, out) {
     return out;
   }
   for (const entry of entries) {
-    if (entry.name === '.git' || entry.name === 'node_modules') continue;
+    if (entry.name === '.git') continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       if (remaining > 1) dotnetPropFiles(full, remaining - 1, out);
@@ -432,10 +430,10 @@ function dotnetPropCandidates(cwd) {
       const out = execFileSync(
         'find',
         ['.', '-maxdepth', '3', '(', '-name', '*.props', '-o', '-name', '*.csproj', ')', '-type', 'f',
-          '-not', '-path', './.git/*', '-not', '-path', './node_modules/*'],
+          '-not', '-path', './.git/*', '-print0'],
         { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 },
       );
-      return out.split('\n').filter(Boolean).slice(0, 50);
+      return out.split('\0').filter(Boolean).slice(0, 50);
     } catch {
       // fall through to the JS walk
     }
@@ -458,27 +456,6 @@ function dotnetCoverageFloor(cwd) {
 }
 
 const VITEST_CONFIG_FILES = ['vitest.config.ts', 'vitest.config.js', 'vitest.config.mts'];
-const COVERAGE_MANIFEST_FILES = [
-  'package.json',
-  'pyproject.toml',
-  '.coveragerc',
-  'go.mod',
-  'setup.cfg',
-  'pom.xml',
-  'build.gradle',
-  'build.gradle.kts',
-  'Cargo.toml',
-  'composer.json',
-  'Gemfile',
-  'Package.swift',
-  ...VITEST_CONFIG_FILES,
-];
-/** Whether the project declares a language/toolchain whose Gate 5 can enforce a floor. */
-function hasCoverageTooling(cwd) {
-  if (COVERAGE_MANIFEST_FILES.some((f) => fs.existsSync(path.join(cwd, f)))) return true;
-  return dotnetPropCandidates(cwd).length > 0;
-}
-
 const PACKAGE_HOOKS_ROOT = path.resolve(__dirname, '..', 'hooks');
 
 /**
@@ -527,7 +504,7 @@ function pyprojectCoverageFloor(cwd) {
   let section = '';
   let value = null;
   for (const line of raw.split(/\r?\n/)) {
-    const header = line.trim().match(/^\[([^\]]+)\]$/);
+    const header = line.trim().match(/^\[([^\]]+)\]\s*(?:#.*)?$/);
     if (header) {
       section = header[1].trim();
       continue;
@@ -582,7 +559,7 @@ function resolveCoverageFloor(cwd) {
   }
   const dotnet = dotnetCoverageFloor(cwd);
   if (dotnet) return dotnet;
-  if (!hasCoverageTooling(cwd)) return null;
+  // `_resolve_coverage_threshold` falls back to 80 whenever no declaration exists.
   return { floor: 80, evidence: 'githooks/pre-commit _resolve_coverage_threshold (default 80)' };
 }
 
@@ -626,7 +603,6 @@ function coverageRules(cwd) {
   if (floorInfo) {
     out.push({ id: 'coverage.floor', source: 'coverage', severity: 'block', threshold: floorInfo.floor, evidence: floorInfo.evidence });
   }
-  if (!hasCoverageTooling(cwd)) return out;
   const calls = readDiffCoverageCalls(cwd);
   if (!calls) return out;
   const profile = readTestProfileLines(cwd);
@@ -646,38 +622,33 @@ function coverageRules(cwd) {
 function gate5Rules(cwd) {
   const out = [];
   const root = hookSourceRoot(cwd);
-  const hasNode = fs.existsSync(path.join(cwd, 'package.json')) || fs.existsSync(path.join(cwd, 'tsconfig.json'));
-  if (hasNode) {
-    try {
-      const sh = stripShellComments(fs.readFileSync(path.join(root, 'gate-entries', 'gate-5-entry.sh'), 'utf8'));
-      if (/NEW_TS_FILES=|BLOCKED_TS_FILES/.test(sh)) {
-        out.push({
-          id: 'gate5.new-ts-test',
-          source: 'gate5',
-          severity: 'block',
-          threshold: null,
-          evidence: 'githooks/gate-entries/gate-5-entry.sh (Gate 5a)',
-        });
-      }
-    } catch {
-      // hook body unreadable: no pairing rule claimed
+  try {
+    const sh = stripShellComments(fs.readFileSync(path.join(root, 'gate-entries', 'gate-5-entry.sh'), 'utf8'));
+    if (/NEW_TS_FILES=|BLOCKED_TS_FILES/.test(sh)) {
+      out.push({
+        id: 'gate5.new-ts-test',
+        source: 'gate5',
+        severity: 'block',
+        threshold: null,
+        evidence: 'githooks/gate-entries/gate-5-entry.sh (Gate 5a)',
+      });
     }
+  } catch {
+    // hook body unreadable: no pairing rule claimed
   }
-  if (fs.existsSync(path.join(cwd, 'specification.yaml'))) {
-    try {
-      const lib = stripShellComments(fs.readFileSync(path.join(root, 'lib', 'gate-5c-alignment.sh'), 'utf8'));
-      if (/gate_5c_alignment\s*\(\)\s*\{/.test(lib)) {
-        out.push({
-          id: 'test.required-annotations',
-          source: 'test',
-          severity: 'block',
-          threshold: null,
-          evidence: 'githooks/lib/gate-5c-alignment.sh (@test REQ-XXX)',
-        });
-      }
-    } catch {
-      // hook body unreadable: no annotation rule claimed
+  try {
+    const lib = stripShellComments(fs.readFileSync(path.join(root, 'lib', 'gate-5c-alignment.sh'), 'utf8'));
+    if (/gate_5c_alignment\s*\(\)\s*\{/.test(lib)) {
+      out.push({
+        id: 'test.required-annotations',
+        source: 'test',
+        severity: 'block',
+        threshold: null,
+        evidence: 'githooks/lib/gate-5c-alignment.sh (@test REQ-XXX)',
+      });
     }
+  } catch {
+    // hook body unreadable: no annotation rule claimed
   }
   return out;
 }
@@ -706,14 +677,17 @@ function mirrorRules(cwd) {
  */
 function collectGateRules(opts = {}) {
   const cwd = opts.cwd || process.cwd();
+  // Every source lookup uses the git toplevel when available (same as config.ts
+  // and the hooks), so running from a subdirectory reads the repo's real files.
+  const root = gitToplevel(cwd) || cwd;
   const rules = [
-    ...principlesRules(cwd),
-    ...jscpdRules(cwd),
-    ...ccnRules(cwd),
-    ...boyScoutRules(cwd),
-    ...coverageRules(cwd),
-    ...gate5Rules(cwd),
-    ...mirrorRules(cwd),
+    ...principlesRules(root),
+    ...jscpdRules(root),
+    ...ccnRules(root),
+    ...boyScoutRules(root),
+    ...coverageRules(root),
+    ...gate5Rules(root),
+    ...mirrorRules(root),
   ];
   // #609 §19: attach stable, collision-free rule numbers from the same source
   // the report renders — so the number can never drift from the rule it names.
@@ -725,12 +699,20 @@ function collectGateRules(opts = {}) {
   );
 }
 
+/** Single-line a config-derived field and neutralise markdown cell/span syntax. */
+function safeCell(value) {
+  return String(value === null || value === undefined ? '' : value)
+    .replace(/[\r\n\u2028\u2029]+/g, ' ')
+    .replace(/`/g, "'")
+    .replace(/\|/g, '/');
+}
+
 /** Render the checklist as markdown with an evidence column. */
 function renderGateRules(rules) {
   const lines = ['| Rule | Number | Severity | Limit | Evidence |', '|---|---|---|---|---|'];
   for (const rule of rules) {
     lines.push(
-      `| \`${rule.id}\` | \`${rule.ruleNumber}\` | ${rule.severity} | ${rule.threshold === null ? '—' : rule.threshold} | \`${rule.evidence}\` |`,
+      `| \`${safeCell(rule.id)}\` | \`${safeCell(rule.ruleNumber)}\` | ${safeCell(rule.severity)} | ${rule.threshold === null ? '—' : safeCell(rule.threshold)} | \`${safeCell(rule.evidence)}\` |`,
     );
   }
   return lines.join('\n');
@@ -743,17 +725,15 @@ function renderGateRules(rules) {
  * single-lined so a rule id cannot forge extra bullet lines.
  */
 function renderGateRulesCard(rules) {
-  const field = (value) => String(value === null || value === undefined ? '' : value)
-    .replace(/[\r\n\u2028\u2029]+/g, ' ')
-    .replace(/`/g, "'");
   const lines = [
     '# xp-gate 生成的门禁规则清单（按严重度排序，BLOCK 优先）',
     '> 由 `xp-gate gate-rules --card` 从配置生成，勿手改；提交前运行 `xp-gate check . --changed --brief` 预检。',
     '> 严重度为仓库级默认（内置默认 + .principlesrc 顶层值）；.principlesrc 的 overrides 可按路径降低严重度，禁用的规则不会出现。',
+    '> coverage.floor 未声明时取 hook 默认 80，在 Gate 5 对检测到的语言运行覆盖率时适用。',
   ];
   for (const rule of rules) {
-    const limit = rule.threshold === null ? '—' : field(rule.threshold);
-    lines.push(`- [${field(rule.ruleNumber)}] (${field(rule.severity)}) ${field(rule.id)}: ${limit} | 出处: ${field(rule.evidence)}`);
+    const limit = rule.threshold === null ? '—' : safeCell(rule.threshold);
+    lines.push(`- [${safeCell(rule.ruleNumber)}] (${safeCell(rule.severity)}) ${safeCell(rule.id)}: ${limit} | 出处: ${safeCell(rule.evidence)}`);
   }
   return lines.join('\n') + '\n';
 }

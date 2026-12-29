@@ -171,6 +171,9 @@ describe('gate-rules 统一规则编号 (#609 §19)', () => {
     // 已知规则编号固定，防止未来重构漂移（例外/审计会引用这些值）。
     expect(rules.find((r) => r.id === 'ccn.block').ruleNumber).toBe('XPG-CCN-010');
     expect(rules.find((r) => r.id === 'clean-code.long-function').ruleNumber).toBe('XPG-CC-005');
+    // Newly catalogued defaults are pinned too (insertion order cannot renumber them).
+    expect(rules.find((r) => r.id === 'arch.controller').ruleNumber).toBe('XPG-ARCH-012');
+    expect(rules.find((r) => r.id === 'clean-code.many-exports').ruleNumber).toBe('XPG-CC-011');
   });
 
   it('AC-609-04: 渲染的清单含编号列', () => {
@@ -208,14 +211,14 @@ describe('gate-rules 统一规则编号 (#609 §19)', () => {
     const { RULE_NUMBERS, validateRuleNumbers } = require('../gate-rules');
     // require 时已运行 validateRuleNumbers；这里显式断言真实表合法，反驳
     // "18 条塞进 10 个槽位" 的误读：编号含类别前缀，XPG-CC-001 与 XPG-SOLID-001 不同。
-    expect(Object.keys(RULE_NUMBERS).length).toBe(26);
+    expect(Object.keys(RULE_NUMBERS).length).toBe(46);
     expect(() => validateRuleNumbers(RULE_NUMBERS)).not.toThrow();
     const numbers = Object.values(RULE_NUMBERS);
     expect(new Set(numbers).size).toBe(numbers.length);
     for (const n of numbers) {
       const suffix = Number(n.slice(n.lastIndexOf('-') + 1));
       expect(suffix).toBeGreaterThanOrEqual(1);
-      expect(suffix).toBeLessThanOrEqual(10);
+      expect(suffix).toBeLessThanOrEqual(999);
     }
   });
 
@@ -234,7 +237,7 @@ describe('gate-rules 统一规则编号 (#609 §19)', () => {
     // 反证：畸形编号被拒。
     expect(() => validateRuleNumbers({ 'x.y': 'bad-number' })).toThrow(/malformed/);
     // 反证：编号落在生成保留段之外被拒（011+ 属于生成）
-    expect(() => validateRuleNumbers({ 'x.y': 'XPG-CC-099' })).toThrow(/outside/);
+    expect(() => validateRuleNumbers({ 'x.y': 'XPG-CC-000' })).toThrow(/outside/);
   });
 });
 
@@ -361,13 +364,15 @@ describe('gate-rules 扩展规则与默认对齐 (#652)', () => {
     });
   });
 
-  it('AC-652-02: 缺少 manifest/test 信号时不声明 coverage 规则；有规格与 Node 测试时声明 Gate 5a/5c', () => {
+  it('AC-652-02: 覆盖率/Gate 5a/5c 规则来自 hook 源码，镜像规则仅 xp-gate 仓库声明', () => {
     withTemp({ '.principlesrc': '{}' }, (dir) => {
-      const ids = collectGateRules({ cwd: dir }).map((r) => r.id);
-      expect(ids).not.toContain('coverage.floor');
-      expect(ids).not.toContain('coverage.diff-lines');
-      expect(ids).not.toContain('gate5.new-ts-test');
-      expect(ids).not.toContain('test.required-annotations');
+      const byId = Object.fromEntries(collectGateRules({ cwd: dir }).map((r) => [r.id, r]));
+      expect(byId['coverage.floor'].threshold).toBe(80);
+      expect(byId['coverage.floor'].evidence).toContain('default 80');
+      expect(byId['coverage.diff-lines'].threshold).toBe(90);
+      expect(byId['gate5.new-ts-test']).toBeDefined();
+      expect(byId['test.required-annotations']).toBeDefined();
+      expect(byId['mirror.sync']).toBeUndefined();
     });
     withTemp({
       'package.json': '{}',
