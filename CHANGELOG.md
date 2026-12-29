@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.41.161.0] - 2026-12-30
+
+- `xp-gate test-layers --gate --block [--cwd <dir>]` 最小阻断模式：仅对当前工作区 changed-files 归因既有 P1 findings（`unpaired_source` / `reflection_only` / `layer_threshold`），独立报告 `.xp-gate/test-layers-block-report.json`（schema 2.0），测量报告与 schema 1.0 保持不变。
+- 阻断模式支持 `.xp-gate/test-strategy.yml` 的 `waivers:`（id/kind/path|layer/reason/approver/expires；命中/过期/延后写入报告，非法 fail-closed exit 2）与 `mutation.shared_helpers` + `.xp-gate/mutation-evidence.json` 抽样联动（缺失/不足 -> `mutation_shared_helper` BLOCK，可按 path waiver 豁免）。
+- 新增 `src/gates/test-layers-policy.ts` 策略辅助模块（避免大文件与循环依赖），block/policy 测试共 21 个；README/CAPABILITIES 同步说明。
+
 ## [0.41.160.0] - 2026-12-29
 
 - 扩展 `xp-gate gate-rules`：与 `src/principles/config.ts` 共用 `src/principles/default-rules.json` 默认规则（含 `arch` 组与 `many-exports`），合并 `.principlesrc` 合法覆盖并跳过 `enabled:false`；按钩子语义生成 coverage 阈值、changed-line 阈值、Gate 5a/5c 与 xp-gate 镜像同步规则；`--card` 输出含出处的短版规则卡，并转义配置文本、注明 overrides 仅按路径降低严重度。
