@@ -59,13 +59,53 @@ describe('gate numbering matches the hook (#677)', () => {
     // hook sources -- the exact failure #677 was filed about.
     const hook = readGateChain();
     expect(hook).toMatch(/→ Gate 9: Build integrity/);
-    expect(hook).toMatch(/GATE 10: Semgrep SAST/);
+    // S6: gate 10's banner moved to the TS scenario module (shell twin deleted).
+    const sast = fs.readFileSync(path.join(REPO_ROOT, 'src/gates/gate-9.ts'), 'utf8');
+    expect(sast).toMatch(/→ Gate 10: Semgrep SAST/);
   });
 
   it('AC-686-03: aliases resolve to the gate the user meant', () => {
     expect(resolveAlias('sast')).toBe('10');
     expect(resolveAlias('semgrep')).toBe('10');
     expect(resolveAlias('build')).toBe('9');
+  });
+
+  it('AC-GATEMANIFEST-05: G-* ids resolve as compatibility aliases', () => {
+    expect(resolveAlias('G-VERSION')).toBe('0');
+    expect(resolveAlias('G-LINT')).toBe('1');
+    expect(resolveAlias('g-ccn')).toBe('3');
+    expect(resolveAlias('G-SECRET')).toBe('8');
+    expect(resolveAlias('G-BUILD')).toBe('9');
+    expect(resolveAlias('G-SAST')).toBe('10');
+    // G-TEST and G-COVERAGE share the legacy gate-5 row.
+    expect(resolveAlias('G-TEST')).toBe('5');
+    expect(resolveAlias('G-COVERAGE')).toBe('5');
+    expect(resolveAlias('G-MUTATION')).toBe('M');
+    expect(resolveAlias('G-WALKTHROUGH')).toBe('MW');
+    const { parseCheckArgs } = require('../check.js');
+    expect(parseCheckArgs(['G-CCN', '.'])).toMatchObject({ gateNumber: '3', pathArg: '.' });
+    const { getAliases } = require('../gate-runner');
+    expect(getAliases('1')).toContain('G-LINT');
+    expect(getAliases('5')).toEqual(expect.arrayContaining(['G-TEST', 'G-COVERAGE']));
+  });
+
+  it('AC-GATEMANIFEST-02: registry hook flags are derived from the manifest rows', () => {
+    const { GATE_MANIFEST } = require('../gate-manifest.js');
+    const rows = new Map(GATE_MANIFEST.legacy.registryRows.map((row) => [String(row.number), row]));
+    for (const [id, info] of Object.entries(GATE_REGISTRY)) {
+      const row = rows.get(String(id));
+      expect(row, `registry row for ${id}`).toBeDefined();
+      expect(info.prePushOnly, id).toBe(row.hook === 'pre-push');
+      expect(info.preCommitOnly, id).toBe(row.hook === 'pre-commit' && typeof info.run !== 'function');
+      const primary = (row.gates || []).map((gateId) => GATE_MANIFEST.gates[gateId]).find(Boolean);
+      if (primary) {
+        expect(info.name, id).toBe(primary.displayName);
+        if (primary.description) expect(info.description, id).toBe(primary.description);
+        if (primary.aliases) {
+          for (const alias of primary.aliases) expect(info.aliases, `${id}:${alias}`).toContain(alias);
+        }
+      }
+    }
   });
 
   it('AC-686-03: gates 12 and 13 are registered instead of "Unknown gate(s)"', () => {

@@ -24,10 +24,12 @@ describe('REQ-CHECK-SCENARIO-DEFAULTS default assignment', () => {
     expect(keys).toEqual(expect.arrayContaining([
       'version-consistency/incremental', 'sprint-flow/incremental', 'file-hygiene/incremental',
       'mirror-parity/incremental', 'probe-discipline/incremental', 'secret-scanning/incremental',
-      'eslint/incremental', 'tsc/incremental', 'tests/incremental',
-      'duplicate-code/incremental', 'complexity/incremental',
+      'eslint/incremental', 'tests/incremental', 'duplicate-code/incremental',
+      'complexity/incremental', 'principles/incremental', 'architecture/incremental',
+      'sast/incremental', 'iac-security/incremental',
     ]));
-    for (const excluded of ['mutation', 'coverage', 'principles', 'architecture', 'sast', 'iac-security', 'build-integrity', 'compiler-strictness']) {
+    for (const excluded of ['tsc', 'mutation', 'coverage', 'build-integrity', 'compiler-strictness',
+      'code-walkthrough', 'mock-layering', 'ui-sprint', 'prepush-sprint', 'mirror-parity-hook']) {
       expect(keys.some((k) => k.startsWith(`${excluded}/`)), `${excluded} must not be in pre-commit`).toBe(false);
     }
     expect(plan.nodes.every((n) => n.mode === 'incremental')).toBe(true);
@@ -38,16 +40,21 @@ describe('REQ-CHECK-SCENARIO-DEFAULTS default assignment', () => {
     const keys = checksOf(plan);
     expect(keys).toEqual(expect.arrayContaining([
       'tsc/full', 'tests/full', 'coverage/full', 'mutation/incremental',
-      'duplicate-code/full', 'complexity/full', 'principles/full', 'architecture/full',
-      'sast/full', 'iac-security/full', 'build-integrity/full', 'compiler-strictness/full',
+      'build-integrity/full', 'compiler-strictness/full',
       'code-walkthrough/full', 'mock-layering/full', 'ui-sprint/full', 'prepush-sprint/full',
       'mirror-parity-hook/full',
     ]));
+    for (const excluded of ['eslint', 'duplicate-code', 'complexity', 'principles', 'architecture',
+      'sast', 'iac-security']) {
+      expect(keys.some((k) => k.startsWith(`${excluded}/`)), `${excluded} must not be in pre-push`).toBe(false);
+    }
     expect(keys).not.toContain('mutation/full');
     expect(keys.some((k) => k.startsWith('eslint/'))).toBe(false);
     // coverage consumes tests(full): the plan has tests/full and the consumer depends on it
     const cov = plan.nodes.find((n) => n.key === 'coverage/full');
     expect(cov.dependsOn).toEqual(['tests/full']);
+    expect(plan.nodes.find((n) => n.key === 'tests/full').gate).toBeNull();
+    expect(plan.nodes.find((n) => n.key === 'tsc/full').gate).toBeNull();
     // build-integrity and compiler-strictness consume tsc(full)
     expect(plan.nodes.find((n) => n.key === 'build-integrity/full').dependsOn).toEqual(['tsc/full']);
     expect(plan.nodes.find((n) => n.key === 'compiler-strictness/full').dependsOn).toEqual(['tsc/full']);

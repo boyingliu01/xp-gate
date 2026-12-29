@@ -19,6 +19,7 @@
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { filesFromGitOrWalk } = require('../sandbox-aware-files.cjs');
 
 const REPO_ROOT = path.join(__dirname, '..', '..');
 
@@ -26,12 +27,12 @@ const REPO_ROOT = path.join(__dirname, '..', '..');
 function sourceFiles() {
   let listing;
   try {
-    listing = execFileSync('git', ['ls-files'], { cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    listing = filesFromGitOrWalk(REPO_ROOT, () =>
+      execFileSync('git', ['ls-files'], { cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
   } catch (err) {
     throw new Error(`cannot list tracked files: ${err instanceof Error ? err.message : String(err)}`);
   }
   return listing
-    .split('\n')
     .filter(Boolean)
     .filter((f) => /\.(ts|cjs|mjs|js)$/.test(f))
     // The mirror is excluded because it duplicates the canonical tree -- with one

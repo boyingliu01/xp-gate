@@ -33,8 +33,8 @@
  *   - 2/other -> error.
  */
 const fs = require('node:fs');
-const { GATE_NOT_RUN } = require('./gate-runner.js');
-const { GATE_WARN_EXIT } = require('./gate-exit-codes.js');
+const { GATE_NOT_RUN, GATE_WARN_EXIT } = require('./gate-exit-codes.js');
+const vocabulary = require('./gate-vocabulary.js');
 
 function synthesizeFindingFile(check) {
   return `.xp-gate/result/${check}`;
@@ -80,6 +80,34 @@ function mkResult(check, mode, status, duration, detail, extra = {}) {
   return { check, mode, status, errors: 0, warnings: 0, findings: [], duration_ms: duration, detail, ...extra };
 }
 
+/** Map a gate's exit code to a validated check-result object. */
+function mapExitCodeToResult(input, code, duration, decorate) {
+  const { check, mode } = input;
+  if (code === GATE_NOT_RUN) {
+    return mkResult(check, mode, 'not_applicable', duration, decorate('gate returned NOT_RUN (did not run)'));
+  }
+  if (code === 0) {
+    return mkResult(check, mode, 'clean', duration, decorate('gate passed'));
+  }
+  if (code === vocabulary.TABLE.NOT_CHECKED.exitCode) {
+    return mkResult(check, mode, vocabulary.TABLE.NOT_CHECKED.resultStatus, duration,
+      decorate(vocabulary.formatToolMissing(input.tool || check, 'gate reported NOT_CHECKED')));
+  }
+  if (code === GATE_WARN_EXIT || code === 1) {
+    const exported = readExportedFindings(input.findingsFile);
+    if (exported) {
+      const errors = exported.filter((f) => f.severity === 'error').length;
+      const warnings = exported.filter((f) => f.severity === 'warning').length;
+      return mkResult(check, mode, 'findings', duration, decorate(code === GATE_WARN_EXIT ? `gate reported warnings (exit ${GATE_WARN_EXIT})` : 'gate reported failure (exit 1)'), { errors, warnings, findings: exported });
+    }
+    if (code === GATE_WARN_EXIT) {
+      return mkResult(check, mode, 'findings', duration, decorate(`gate reported warnings (exit ${GATE_WARN_EXIT})`), { warnings: 1, findings: [{ file: synthesizeFindingFile(check), severity: 'warning', message: `gate reported WARN (exit ${GATE_WARN_EXIT})` }] });
+    }
+    return mkResult(check, mode, 'findings', duration, decorate('gate reported failure (exit 1)'), { errors: 1, findings: [{ file: synthesizeFindingFile(check), severity: 'error', message: 'gate reported failure (exit 1)' }] });
+  }
+  return mkResult(check, mode, vocabulary.resultStatusFromExitCode(code), duration, decorate(`gate exited with code ${code}`));
+}
+
 async function runGateAsCheck(input) {
   const { check, mode, target } = input;
   if (typeof input.run !== 'function') {
@@ -109,25 +137,7 @@ async function runGateAsCheck(input) {
     fallbackDetail = 'fallback=full: incremental mode unavailable (gate exit 2)';
   }
   const decorate = (detail) => (fallbackDetail ? `${fallbackDetail}; ${detail}` : detail);
-  if (code === GATE_NOT_RUN) {
-    return mkResult(check, mode, 'not_applicable', duration, decorate('gate returned NOT_RUN (did not run)'));
-  }
-  if (code === 0) {
-    return mkResult(check, mode, 'clean', duration, decorate('gate passed'));
-  }
-  if (code === GATE_WARN_EXIT || code === 1) {
-    const exported = readExportedFindings(input.findingsFile);
-    if (exported) {
-      const errors = exported.filter((f) => f.severity === 'error').length;
-      const warnings = exported.filter((f) => f.severity === 'warning').length;
-      return mkResult(check, mode, 'findings', duration, decorate(code === GATE_WARN_EXIT ? `gate reported warnings (exit ${GATE_WARN_EXIT})` : 'gate reported failure (exit 1)'), { errors, warnings, findings: exported });
-    }
-    if (code === GATE_WARN_EXIT) {
-      return mkResult(check, mode, 'findings', duration, decorate(`gate reported warnings (exit ${GATE_WARN_EXIT})`), { warnings: 1, findings: [{ file: synthesizeFindingFile(check), severity: 'warning', message: `gate reported WARN (exit ${GATE_WARN_EXIT})` }] });
-    }
-    return mkResult(check, mode, 'findings', duration, decorate('gate reported failure (exit 1)'), { errors: 1, findings: [{ file: synthesizeFindingFile(check), severity: 'error', message: 'gate reported failure (exit 1)' }] });
-  }
-  return mkResult(check, mode, 'error', duration, decorate(`gate exited with code ${code}`));
+  return mapExitCodeToResult(input, code, duration, decorate);
 }
 
 module.exports = { runGateAsCheck, synthesizeFindingFile, readExportedFindings };

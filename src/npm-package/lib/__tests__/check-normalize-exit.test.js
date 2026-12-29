@@ -1,13 +1,13 @@
 /**
  * @test check-normalize-exit
- * @intent Prove the CLI never hands a non-numeric verdict to process.exit (the #657 crash) and that ONLY the GATE_NOT_RUN sentinel is coerced to 0
+ * @intent Prove the CLI never hands a non-numeric verdict to process.exit (the #657 crash) and that the GATE_NOT_RUN sentinel maps to exit 2 (did-not-run never exits like ran-clean, matching gate-N)
  * @covers AC-DSH-019
  */
 const { normalizeGateExit } = require('../check.js');
 
 describe('normalizeGateExit (#657)', () => {
-  it('coerces the GATE_NOT_RUN string sentinel to 0 (honest skip, not a crash)', () => {
-    expect(normalizeGateExit('NOT_RUN')).toBe(0);
+  it('maps the GATE_NOT_RUN string sentinel to exit 2 (did not run != ran clean)', () => {
+    expect(normalizeGateExit('NOT_RUN')).toBe(2);
   });
 
   it('passes real numeric verdicts through unchanged', () => {

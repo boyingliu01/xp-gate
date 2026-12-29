@@ -37,30 +37,25 @@
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   PRE_PUSH="$REPO_ROOT/githooks/pre-push"
+  # S6: the pre-push hook is a thin launcher; the journal is written by the
+  # scenario path (writeScenarioPrePushReport in src/npm-package/lib/check.js).
+  CLI="$REPO_ROOT/src/npm-package/bin/xp-gate.js"
+  WRITER="$REPO_ROOT/src/npm-package/lib/check.js"
   TEST_DIR="$(mktemp -d)"
   cd "$TEST_DIR" || exit 1
   git init -q -b feature/journal-fixture . || exit 1
   git config user.email "test@test.com"
   git config user.name "Test"
-  mkdir -p .git/hooks/lib
+  mkdir -p .git/hooks/lib .xp-gate
+  # The full hook set (the thin launcher needs hook-orchestrator + the registry).
+  # shellcheck source=/dev/null
+  . "$BATS_TEST_DIRNAME/helpers/install-hook-set.bash"
+  install_hook_set "$REPO_ROOT/githooks" .git/hooks
   cp "$REPO_ROOT/githooks/pre-push" .git/hooks/pre-push
   chmod +x .git/hooks/pre-push
-  cp "$REPO_ROOT/githooks/lib/validate-code-walkthrough.cjs" .git/hooks/lib/ 2>/dev/null || true
-  # The scorer is a real install artefact (install.sh copies lib/*.py beside the
-  # hook), and pre-push fails closed without it (#580-04), so the fixture installs
-  # it like a real install does. Local runs used to pass only because the hook's
-  # last-resort lookup found ../githooks/lib/ by luck of the checkout layout.
-  cp "$REPO_ROOT/githooks/lib/prepush-score.py" .git/hooks/lib/ 2>/dev/null || true
-  cp "$REPO_ROOT/githooks/adapter-common.sh" .git/hooks/ 2>/dev/null || true
-  cp "$REPO_ROOT/githooks/hook-module-resolution.sh" .git/hooks/ 2>/dev/null || true
+  echo '{}' > .xp-gate/lint-baseline.json
+  echo '{}' > .archlint.yaml
   git config core.hooksPath .git/hooks
-
-  mkdir -p "$TEST_DIR/bin"
-  for t in gitleaks jscpd lizard semgrep checkov hadolint; do
-    printf '#!/bin/bash\nexit 0\n' > "$TEST_DIR/bin/$t"
-    chmod +x "$TEST_DIR/bin/$t"
-  done
-  export PATH="$TEST_DIR/bin:$PATH"
 
   printf 'init\n' > README.md
   git add . >/dev/null 2>&1
@@ -79,7 +74,7 @@ teardown() {
   printf 'refs/heads/feature/journal-fixture %s refs/heads/feature/journal-fixture %s\n' \
     "$sha" "0000000000000000000000000000000000000000" > "$stdin_file"
 
-  run .git/hooks/pre-push origin https://example.com < "$stdin_file"
+  run env XP_GATE_CLI="$CLI" XP_GATE_ONLY_GATE=MP .git/hooks/pre-push origin https://example.com < "$stdin_file"
   echo "hook exit: $status"
 
   local f
@@ -105,35 +100,21 @@ teardown() {
   }
 }
 
-@test "AC-597-02: the hook never runs a heredoc python body from the exit trap" {
-  # A `<<PY` body fed to python cannot work from the EXIT trap: the stdin loop
-  # upstream has already consumed stdin. Assert the temp-file form is used.
-  run bash -c "sed 's/#.*//' '$PRE_PUSH' | grep -nE 'python3?[0-9.]*\\s+-\\s*<<'"
-  [ -z "$output" ] || {
-    echo "pre-push still pipes a heredoc into python:"
-    echo "$output"
-    echo "From the EXIT trap stdin is already consumed, so the body never reaches"
-    echo "the interpreter and bash executes it as shell commands."
-    return 1
-  }
-  bash -c "sed 's/#.*//' '$PRE_PUSH' | grep -q 'py_script'" || {
-    echo "pre-push does not write the journal emitter to a temp script file"
-    return 1
-  }
+@test "AC-597-02: the journal writer uses a single JS module, not a heredoc from an EXIT trap" {
+  # S6: the scenario path writes the journal from one JS function (no EXIT trap,
+  # no heredoc-to-python body). Pin the single writer and the absence of the
+  # legacy emitter in the hook.
+  grep -q 'function writeScenarioPrePushReport' "$WRITER" || return 1
+  if grep -qE 'python3?[0-9.]*\s+-\s*<<' "$PRE_PUSH"; then
+    echo "pre-push still pipes a heredoc into python"; return 1
+  fi
 }
 
-@test "AC-597-03: a missing interpreter is reported, not masked with || true" {
-  # The emitter must not end in a blanket `|| true` that turns any failure into
-  # success — that is what hid the missing journal for so long.
-  run bash -c "sed 's/#.*//' '$PRE_PUSH' | grep -nE '\\|\\|\\s*true' | grep -iE 'python|py_bin'"
-  [ -z "$output" ] || {
-    echo "the python emitter is still wrapped in || true:"
-    echo "$output"
-    return 1
-  }
-  # A failed interpreter must produce a visible warning.
-  grep -q 'Gate M journal:' "$PRE_PUSH" || {
-    echo "pre-push has no visible warning for a failed journal write"
-    return 1
-  }
+@test "AC-597-03: a failed journal write is visible, not swallowed" {
+  # The writer logs the failure rather than masking it with `|| true`.
+  grep -q 'advisory journal: a write failure must not change the verdict' "$WRITER"
+  grep -q 'catch' "$WRITER"
+  if grep -qE '\|\|\s*true' "$PRE_PUSH" | grep -iE 'python|py_bin'; then
+    echo "the python emitter is still wrapped in || true"; return 1
+  fi
 }

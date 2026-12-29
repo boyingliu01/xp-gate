@@ -30,6 +30,12 @@
 #         second copy of the ~90-line setup, and duplicate fixture bodies are what
 #         the clone gates exist to prevent.
 
+
+# Default orchestrator scenario path (S6 migration); pin the checkout CLI.
+XP_GATE_CLI="${XP_GATE_CLI:-$BATS_TEST_DIRNAME/../../src/npm-package/bin/xp-gate.js}"
+export XP_GATE_CLI
+# Local fixture: suppress CI/agent enforcement context.
+unset CI XP_GATE_AGENT_SESSION
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   # #798: this suite COPIES the hook into .git/hooks and EXECUTES it, so it needs
@@ -66,7 +72,8 @@ setup() {
   echo "# Changelog" > CHANGELOG.md
   echo init > README.md
   echo "ignore: []" > .archlint.yaml
-  mkdir -p src
+  mkdir -p .xp-gate src
+  echo '{}' > .xp-gate/lint-baseline.json
   cat > tsconfig.json <<'EOF'
 { "compilerOptions": { "strict": true } }
 EOF
@@ -90,6 +97,18 @@ exit 0
 STUB
   chmod +x bin/npx
   export PATH="$TEST_DIR/bin:$PATH"
+  # Scenario pre-push: the tests/full check (with the coverage option) requires a
+  # locally resolvable runner (gate-5 probes node_modules/.bin, not npx).
+  mkdir -p node_modules/.bin
+  cat > node_modules/.bin/vitest <<'STUB'
+#!/usr/bin/env bash
+case "$*" in
+  *"--version"*) echo "1.6.1"; exit 0 ;;
+  *"run"*) echo "Test Files 1 passed"; exit 0 ;;
+esac
+exit 0
+STUB
+  chmod +x node_modules/.bin/vitest
   echo "export const a = 1;" > src/a.ts
   git add -A
   git commit -q --no-verify -m init
@@ -133,10 +152,12 @@ EOF
   }
 }
 
-# Run the hook. The fixture stages no test file, so the hook takes its full-suite
-# path and the coverage threshold is really evaluated.
+# Scenario path: coverage is a pre-push full check (design §4.4). Commit the
+# staged fixture change (--no-verify: the pre-commit chain is not the subject)
+# and run the scenario pre-push coverage check against it.
 run_full_suite_hook() {
-  run .git/hooks/pre-commit
+  git -c core.hooksPath=/dev/null commit -q --no-verify -m "fixture change" 2>/dev/null || true
+  run env XP_GATE_ONLY_GATE=check:coverage "$XP_GATE_CLI" check --scenario pre-push .
 }
 
 # #823: the state Gate 5 itself calls "nothing to measure" -- a shell file, which
@@ -320,15 +341,16 @@ EOF
   run_full_suite_hook
   local out="$output"
 
-  [[ "$out" != *"BLOCKED"* ]] || {
-    echo "a leftover, uncommitted coverage report blocked the commit:"
+  # Scenario pre-push: coverage is judged here, and a report that this commit did
+  # not produce is not evidence. The gate must not read 42% as a measurement; it
+  # blocks because the report on disk is out of date (a different tree).
+  [[ "$out" != *"TypeScript coverage: 42%"* ]] || {
+    echo "a leftover, uncommitted coverage report was used as this commit's measurement:"
     printf '%s\n' "$out" | grep -E 'coverage|BLOCKED' | head -6
     return 1
   }
-  # Not blocking is only half of it: the gate must take the SKIP branch and say
-  # so, rather than silently evaluating a number it did not commit to.
-  [[ "$out" == *"skipping coverage check"* ]] || {
-    echo "the coverage check neither blocked nor announced a skip:"
+  [[ "$out" == *"OUT OF DATE"* ]] || {
+    echo "the leftover coverage report neither blocked nor was named out of date:"
     printf '%s\n' "$out" | grep -E 'coverage|Coverage' | head -6
     return 1
   }

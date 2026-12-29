@@ -39,8 +39,9 @@ setup() {
     return 1
   }
 
-  # Gate MW is skipped wholesale on main/master, so a fixture on those branches
-  # never reaches the decision the suite is about.
+  # Historically Gate MW skipped main/master; the refactor removed every
+  # protected-branch skip. The fixture still uses a feature branch so it models
+  # the ordinary push shape, and the hook premise is asserted below.
   #
   # Only the `-b <name>` argument is inspected (comments stripped): the fixture
   # legitimately has a bare `git init -q --bare remote.git` too.
@@ -70,11 +71,15 @@ setup() {
     return 1
   }
 
-  # And the premise holds in the hook itself.
-  grep -q 'Gate MW skipped (pushing to' "$REPO_ROOT/githooks/pre-push" || {
-    echo "pre-push no longer skips Gate MW on main/master; re-read this test"
+  # The refactor's premise: the hook must NOT skip Gate MW on main/master.
+  # A main-branch fixture must still be gated (meta-gate asserts the defect is
+  # still blocked there); this pin fails if a protected-branch skip returns.
+  # S6: Gate MW's body also lives in gate-entries/gate-MW-entry.sh.
+  if grep -q 'main_branch_push' "$REPO_ROOT/githooks/pre-push" \
+    "$REPO_ROOT/githooks/gate-entries/gate-MW-entry.sh"; then
+    echo "pre-push skips Gate MW on main/master again; the design forbids it"
     return 1
-  }
+  fi
 }
 
 @test "AC-598-02: the tag-push fixture publishes a remote main baseline" {
@@ -88,8 +93,10 @@ setup() {
     return 1
   }
 
-  grep -q 'BASE_BRANCH="origin/main"' "$REPO_ROOT/githooks/pre-push" || {
-    echo "pre-push no longer keys 'published' on origin/main; re-read this test"
+  # S6: the pre-push hook is a thin launcher; the base-branch resolution (and
+  # the merge-base fallback) lives in the scenario change-set resolver.
+  grep -q "'origin/main'" "$REPO_ROOT/src/npm-package/lib/check.js" || {
+    echo "the scenario pre-push range no longer keys on origin/main; re-read this test"
     return 1
   }
 }

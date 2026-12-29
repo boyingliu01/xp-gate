@@ -1,4 +1,9 @@
 #!/usr/bin/env bats
+# Default orchestrator scenario path (S6 migration): the fixture copies the
+# shared hook-orchestrator library and pins the checkout CLI so the hook runs
+# through xp-gate check --scenario pre-push / pre-commit.
+XP_GATE_CLI="${XP_GATE_CLI:-$BATS_TEST_DIRNAME/../../src/npm-package/bin/xp-gate.js}"
+export XP_GATE_CLI
 
 # @test REQ-TDD-004
 # @intent Verify that CommonJS/ESM source files (.cjs/.mjs) are classified as source code by the pre-push walkthrough gate (Gate MW) and by the pre-commit Gate 5c annotation check, instead of falling through the documentation-only fast paths
@@ -58,7 +63,7 @@ setup_push_fixture() {
   #
   # Copied by name (not `cp -R`, not silenced): a file renamed upstream must
   # break this fixture loudly rather than silently shrink it.
-  for _lib in validate-code-walkthrough.cjs gate-status.sh stage-split.sh prepush-score.py; do
+  for _lib in validate-code-walkthrough.cjs hook-orchestrator.sh gate-status.sh stage-split.sh prepush-score.py; do
     cp "$SOURCE_GITHOOKS/lib/$_lib" ".git/hooks/lib/$_lib"
   done
   unset _lib
@@ -240,7 +245,8 @@ run_gate5c_alignment() {
   run_pre_push_with_files "scripts/tool.cjs"
 
   [[ ! "$output" =~ "Documentation-only push" ]]
-  [[ "$output" =~ "GATE MW: CODE WALKTHROUGH VERIFIED" ]]
+  # Scenario path: the MW verdict row replaces the legacy closing banner line.
+  [[ "$output" =~ "gate MW = PASS" ]]
 }
 
 @test "push containing only .mjs is NOT classified as documentation-only" {
@@ -248,7 +254,8 @@ run_gate5c_alignment() {
   run_pre_push_with_files "src/entry.mjs"
 
   [[ ! "$output" =~ "Documentation-only push" ]]
-  [[ "$output" =~ "GATE MW: CODE WALKTHROUGH VERIFIED" ]]
+  # Scenario path: the MW verdict row replaces the legacy closing banner line.
+  [[ "$output" =~ "gate MW = PASS" ]]
 }
 
 @test "push containing only .md is still classified as documentation-only" {

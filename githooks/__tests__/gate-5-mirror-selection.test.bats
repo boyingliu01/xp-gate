@@ -18,7 +18,9 @@ setup() {
 load_selector() {
   # #798: select_root_suite_targets() lives in Gate 0's body (gate-entries/
   # gate-0-entry.sh), not in pre-commit any more.
-  local src="${1:-$REPO_ROOT/githooks/gate-entries/gate-0-entry.sh}"
+  # S6: select_root_suite_targets moved to githooks/lib/gate-body-helpers.sh
+  # (preloaded by the gate-entry runner and sourced by the pre-commit epilogue).
+  local src="${1:-$REPO_ROOT/githooks/lib/gate-body-helpers.sh}"
   local body
   body=$(awk '/^select_root_suite_targets\(\)[[:space:]]*\{/{flag=1} flag{print} flag&&/^\}$/{exit}' "$src")
   if [ -z "$body" ]; then
@@ -112,9 +114,11 @@ load_selector() {
   # defines the selector and that the same copy applies it at both sites.
   copies=0
   for dir in githooks src/npm-package/hooks; do
-    def="$dir/gate-entries/gate-0-entry.sh"
+    # S6: the definition moved to the shared helpers (both trees ship it);
+    # the call sites stay in Gate 5's entry.
+    def="$dir/lib/gate-body-helpers.sh"
     use="$dir/gate-entries/gate-5-entry.sh"
-    [ -f "$def" ] || { echo "no Gate 0 entry under $dir" >&2; return 1; }
+    [ -f "$def" ] || { echo "no gate-body-helpers under $dir" >&2; return 1; }
     [ -f "$use" ] || { echo "no Gate 5 entry under $dir" >&2; return 1; }
     grep -q '^select_root_suite_targets()' "$def" || { echo "no selector in $def" >&2; return 1; }
     # Defining it is not enough: both selection sites must route through it.

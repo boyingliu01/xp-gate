@@ -16,34 +16,25 @@ setup() {
   PRE_PUSH="$REPO_ROOT/githooks/pre-push"
 }
 
-@test "anti-vacuity: pre-push still writes Gate M details" {
-  grep -q "'id': 'M'" "$PRE_PUSH"
-  grep -q '_m_details' "$PRE_PUSH"
+@test "anti-vacuity: the Gate M entry still collects the survivor detail" {
+  # S6: the survivor detail is collected in gate-entries/gate-M-entry.sh; the
+  # legacy pre-push report writer (which consumed it) is gone.
+  local entry="$REPO_ROOT/githooks/gate-entries/gate-M-entry.sh"
+  grep -q 'GATE_M_SURVIVORS_JSON' "$entry"
+  grep -q 'M_SURVIVORS_JSON' "$entry"
 }
 
 @test "the survivor JSON is collected from gate-m output" {
-  grep -q 'GATE_M_SURVIVORS_JSON' "$PRE_PUSH"
-  grep -q 'M_SURVIVORS_JSON' "$PRE_PUSH"
+  local entry="$REPO_ROOT/githooks/gate-entries/gate-M-entry.sh"
+  grep -q 'GATE_M_SURVIVORS_JSON' "$entry"
+  grep -q 'M_SURVIVORS_JSON' "$entry"
 }
 
-@test "the survivor JSON crosses into the report via the environment, not interpolation" {
-  # Interpolating a JSON document into the Python source would break on any
-  # quote in a file path. The writer must read it from the environment.
-  grep -q 'export XP_GATE_M_SURVIVORS_JSON' "$PRE_PUSH"
-  grep -q "os.environ.get('XP_GATE_M_SURVIVORS_JSON'" "$PRE_PUSH"
-}
-
-@test "the field is omitted when nothing was measured" {
-  # The conditional must gate on the parsed value, not on a string literal.
-  grep -q 'if survivors_detail is not None' "$PRE_PUSH"
-}
-
-@test "a malformed survivor payload does not break the journal" {
-  # json.loads failures are caught and degrade to "not measured".
-  local block
-  block=$(awk '/_survivors_raw = os.environ.get/,/survivors_detail = None$/' "$PRE_PUSH")
-  [ -n "$block" ]
-  printf '%s\n' "$block" | grep -q 'except (ValueError, TypeError)'
+@test "the survivor line is emitted by gate-m.ts and read from it (not fabricated)" {
+  local gateM="$REPO_ROOT/src/mutation/gate-m.ts"
+  grep -q 'GATE_M_SURVIVORS_JSON=' "$gateM"
+  local entry="$REPO_ROOT/githooks/gate-entries/gate-M-entry.sh"
+  grep -q "sed -n 's/^GATE_M_SURVIVORS_JSON=//p'" "$entry"
 }
 
 @test "gate-m.ts emits a machine-readable survivor line" {
@@ -65,11 +56,16 @@ setup() {
   # no matter what happened -- #557's exact bug, still live for that one gate.
   # Any future rename of an assigned variable must not silently orphan a journal
   # field again.
+  # S6: the gate bodies live in gate-entries/gate-*-entry.sh (their status
+  # assignments moved with them); scan the implementation chain, like the
+  # phantom registry test does.
+  local impl
+  impl="$(cat "$PRE_PUSH" "$REPO_ROOT"/githooks/gate-entries/gate-*-entry.sh 2>/dev/null)"
   local missing=""
   local var
-  for var in GATE_MP_STATUS GATE_10_STATUS GATE_M_STATUS GATE_M_PY_STATUS \
+  for var in GATE_MP_STATUS GATE_M_STATUS GATE_M_PY_STATUS \
              GATE_M_GO_STATUS GATE_M_JAVA_STATUS GATE_DELPHI_STATUS GATE_S_STATUS; do
-    if ! grep -qE "^[[:space:]]*${var}=" "$PRE_PUSH"; then
+    if ! grep -qE "^[[:space:]]*${var}=" <<< "$impl"; then
       missing="$missing $var"
     fi
   done

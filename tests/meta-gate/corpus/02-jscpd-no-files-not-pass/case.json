@@ -1,0 +1,10 @@
+{
+  "hook": "pre-commit",
+  "mode": "incremental",
+  "gate": "2",
+  "defect": "the duplicate-code gate reports PASS when jscpd analysed zero files instead of recording an explained SKIP",
+  "issue": "#960",
+  "mustBlock": false,
+  "regressionCommit": "0eee399d",
+  "regressionNote": "fix(gate-2): decide \"nothing to scan\" before jscpd, not after"
+}

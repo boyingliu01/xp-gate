@@ -88,7 +88,9 @@ report_gate_ids() {
       # a pre-push row. Presence is only evidence for LABELS THE PRE-PUSH FILE
       # ACTUALLY PRINTS: a pre-commit "Gate 11" must not stand in for a
       # pre-push banner.
-      if ! grep -qE "(^|[^A-Za-z0-9_])GATE[ _]+${num}([^A-Za-z0-9_]|$)" "$PRE_PUSH"; then
+      # S6: the gate bodies moved into gate-entries/gate-*-entry.sh (the pre-push
+      # hook is a thin launcher). Search the implementation chain for the label.
+      if ! grep -qE "(^|[^A-Za-z0-9_])GATE[ _]+${num}([^A-Za-z0-9_]|$)" <<< "$IMPLEMENTATION_TEXT"; then
         offenders="$offenders ${name}(${num}:label-absent-from-pre-push)"
         continue
       fi
@@ -221,26 +223,23 @@ inline_gate_implemented() {
 # the real pre-push, so a future refactor that moves the bodies will fail here
 # instead of quietly widening the fallback.
 @test "deleting the real UI block turns UI back into a phantom" {
-  local copy="$BATS_TEST_TMPDIR/pre-push-noui"
-  awk '
-    /^# GATE UI: UI SPRINT DETECTION/ { skip = 1 }
-    skip && /^# GATE MW: VALIDATE CODE WALKTHROUGH/ { skip = 0 }
-    !skip
-  ' "$PRE_PUSH" > "$copy"
-  [ "$(wc -l < "$copy")" -lt "$(wc -l < "$PRE_PUSH")" ]
-
-  run inline_gate_implemented "$(cat "$copy" "$REPO_ROOT"/githooks/gate-entries/*.sh)" UI
+  # S6: the UI body lives in gate-entries/gate-UI-entry.sh; the pre-push hook is a
+  # thin launcher. Remove that entry from the implementation chain the test scans.
+  local entries="$BATS_TEST_TMPDIR/entries-noui"
+  mkdir -p "$entries"
+  cp "$REPO_ROOT"/githooks/gate-entries/*.sh "$entries/"
+  rm -f "$entries/gate-UI-entry.sh"
+  run inline_gate_implemented "$(cat "$PRE_PUSH" "$entries"/*.sh)" UI
   [ "$status" -ne 0 ]
 }
 
 @test "deleting run_gate_m3 turns ML back into a phantom" {
-  local copy="$BATS_TEST_TMPDIR/pre-push-noml"
-  awk '
-    /^run_gate_m3\(\) \{/ { skip = 1 }
-    skip && /^}/ { skip = 0; next }
-    !skip
-  ' "$PRE_PUSH" > "$copy"
-
-  run inline_gate_implemented "$(cat "$copy" "$REPO_ROOT"/githooks/gate-entries/*.sh)" ML
+  # S6: the ML body lives in gate-entries/gate-ML-entry.sh; removing that entry
+  # turns ML back into a phantom.
+  local entries="$BATS_TEST_TMPDIR/entries-noml"
+  mkdir -p "$entries"
+  cp "$REPO_ROOT"/githooks/gate-entries/*.sh "$entries/"
+  rm -f "$entries/gate-ML-entry.sh"
+  run inline_gate_implemented "$(cat "$PRE_PUSH" "$entries"/*.sh)" ML
   [ "$status" -ne 0 ]
 }

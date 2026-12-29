@@ -18,6 +18,12 @@
 #   - root project (no subdir) -> unchanged behaviour (regression guard)
 
 # Resolve source repo — works whether BATS runs from the worktree or the main checkout
+
+# Default orchestrator scenario path (S6 migration); pin the checkout CLI.
+XP_GATE_CLI="${XP_GATE_CLI:-$BATS_TEST_DIRNAME/../../src/npm-package/bin/xp-gate.js}"
+export XP_GATE_CLI
+# Local fixture: suppress CI/agent enforcement context.
+unset CI XP_GATE_AGENT_SESSION
 SOURCE_GITHOOKS="${XP_GATE_GITHOOKS:-$(cd "$BATS_TEST_DIRNAME/.." && pwd)}"
 
 setup() {
@@ -178,6 +184,7 @@ def main() -> None:
 EOF
   echo "ignore: []" > .archlint.yaml
   echo "ignore: []" > web/.archlint.yaml
+  mkdir -p .xp-gate && echo '{}' > .xp-gate/lint-baseline.json
   # #570: the TypeScript coverage arm now BLOCKS when coverage-summary.json is
   # absent, because "delete the report" was a way to switch the gate off. This
   # fixture is about Gate 1 discovery, so it supplies a passing report instead of
@@ -219,10 +226,13 @@ describe('session', () => { it('runs', () => {}); });
   echo "output: $output"
   [ "$status" -eq 0 ]
   [[ "$output" != *"tsconfig.json not found"* ]]
-  [[ "$output" == *"Running TypeScript static analysis"* ]]
-  # #436 moved the type-check into lib/typecheck.sh (cwd-relative), and #470
-  # discovers the TS project directory and cds into it: tsc must be invoked
-  # from web/ (config auto-discovery), not with a --project path from the root.
+  # Scenario design (4.4): tsc/typecheck is a pre-push full check, not a commit
+  # check. Run the pre-push tsc check on the committed change and assert the
+  # subdir discovery: #470 discovers the TS project directory and cds into it,
+  # so tsc is invoked from web/ (config auto-discovery).
+  : > "$NPX_LOG"
+  run env XP_GATE_ONLY_GATE=check:tsc "$XP_GATE_CLI" check --scenario pre-push .
+  [[ "$output" == *"TypeScript project directory: ./web/"* ]]
   grep -qE 'pwd=[^]]*/web\] tsc' "$NPX_LOG"
 }
 
@@ -290,6 +300,7 @@ describe('session', () => { it('runs', () => {}); });
 EOF
   echo '{ "name": "root-fixture", "private": true }' > "$FRESH/package.json"
   echo "ignore: []" > "$FRESH/.archlint.yaml"
+  mkdir -p "$FRESH/.xp-gate" && echo '{}' > "$FRESH/.xp-gate/lint-baseline.json"
   mkdir -p "$FRESH/src"
   # The main fixture above already states its coverage (#570 makes a missing
   # coverage-summary.json a BLOCK, not a warning). This $FRESH repo had none, so
@@ -338,7 +349,8 @@ describe('bar', () => { it('runs', () => {}); });
   run git -C "$FRESH" commit -m "add root ts file"
   echo "output: $output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Running TypeScript static analysis"* ]]
+  : > "$NPX_LOG"
+  run env XP_GATE_ONLY_GATE=check:tsc "$XP_GATE_CLI" check --scenario pre-push "$FRESH"
   [[ "$output" != *"TypeScript project directory"* ]]
   # Root project (TS_PROJECT_DIR="."): tsc runs at the repo root, cwd-relative,
   # without any --project flag or directory notice.

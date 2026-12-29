@@ -42,8 +42,12 @@ is_code() {
 }
 
 @test "the hook itself carries the non-extension source rule" {
-  run grep -n 'NON_EXT_SOURCE_RE=' "$PRE_PUSH"
+  # S6: the classification rule moved to githooks/lib/docs-only.sh
+  # (detect_docs_only_commit): an extensionless path that is not a docs path
+  # is source (prints false), e.g. an extensionless hook.
+  run bash -c 'printf "githooks/pre-push\n" | bash -c ". \"$1\"; detect_docs_only_commit"' _ "$REPO_ROOT/githooks/lib/docs-only.sh"
   [ "$status" -eq 0 ]
+  [ "$output" = "false" ]
 }
 
 @test "pre-push parses after the classification change" {

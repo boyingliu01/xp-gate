@@ -14,6 +14,12 @@
 # path spelling decided the verdict. Both directory names are conventional, so
 # "did you mean tests/" is not actionable advice.
 
+
+# Default orchestrator scenario path (S6 migration); pin the checkout CLI.
+XP_GATE_CLI="${XP_GATE_CLI:-$BATS_TEST_DIRNAME/../../src/npm-package/bin/xp-gate.js}"
+export XP_GATE_CLI
+# Local fixture: suppress CI/agent enforcement context.
+unset CI XP_GATE_AGENT_SESSION
 SOURCE_GITHOOKS="${XP_GATE_GITHOOKS:-$(cd "$BATS_TEST_DIRNAME/.." && pwd)}"
 
 # shellcheck source=/dev/null
@@ -42,6 +48,9 @@ MOCK
   # That is correct behaviour for a real repo, but this fixture exists only to
   # exercise Gate 5a's pairing logic, so it declares a minimal one.
   echo "ignore: []" > .archlint.yaml
+  # Scenario path: Boy Scout policy needs the lint baseline snapshot.
+  mkdir -p .xp-gate
+  echo '{}' > .xp-gate/lint-baseline.json
 }
 
 teardown() {

@@ -1,0 +1,11 @@
+{
+  "hook": "pre-commit",
+  "mode": "incremental",
+  "gate": "0",
+  "defect": "committing production source to a protected branch without a VERSION/CHANGELOG update is allowed instead of blocked",
+  "issue": "#806",
+  "mustBlock": true,
+  "onlyGate": false,
+  "regressionCommit": "122ed398",
+  "regressionNote": "fix(gate-0,gate-1): stop the five places where 'not checked' was recorded as 'passed'"
+}

@@ -45,10 +45,9 @@ const IDENTITY = path.join(REPO_ROOT, 'src', 'npm-package', 'lib', 'gate-identit
 const REGISTRY_ROW_COUNT = 27;
 
 /** The closed set of scenario-scope values. A gate declares one per scenario. */
-// `all *` joined the set in S4: whole tree, but only when the caller asked with
-// --allow-exec. Five gates execute the project's own code, and "read every file" is
-// a smaller commitment than "run this repository's test suite".
-const SCOPES = ['diff', 'all', 'all *', 'n/a', 'none'];
+// `all *` (full tree but requires --allow-exec) was removed with the flag; its
+// gates now declare plain `all` scope.
+const SCOPES = ['diff', 'all', 'n/a', 'none'];
 
 /** Load the module fresh so a missing export surfaces here, not in a consumer. */
 function identity() {

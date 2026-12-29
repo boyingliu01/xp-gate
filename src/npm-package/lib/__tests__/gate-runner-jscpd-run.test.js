@@ -16,9 +16,10 @@
  * @covers AC-GATE-RUNNER-JSCPD-RUN-01
  * @covers AC-GATE-RUNNER-JSCPD-RUN-02
  */
+
 'use strict';
 
-const { runJscpd } = require('../gate-runner.js');
+const { runJscpd, runGate, buildJscpdArgs, GATE_NOT_RUN } = require('../gate-runner.js');
 
 function captureWrites(run) {
   const out = [];
@@ -33,6 +34,32 @@ function captureWrites(run) {
 }
 
 describe('runJscpd', () => {
+  it('replays jscpd output to stderr in check --all --json mode (pure JSON stdout)', () => {
+    const out = [];
+    const err = [];
+    const ow = process.stdout.write;
+    const ew = process.stderr.write;
+    const prev = process.env.XP_GATE_JSON_OUT;
+    process.stdout.write = (s) => { out.push(String(s)); return true; };
+    process.stderr.write = (s) => { err.push(String(s)); return true; };
+    process.env.XP_GATE_JSON_OUT = '1';
+    try {
+      const result = runJscpd(['.run'], undefined, {
+        findEntry: () => '/pkg/jscpd/bin/jscpd',
+        spawn: () => ({ status: 0, stdout: 'No duplicates found.\n', stderr: '' }),
+      });
+      expect(result).toBe('clean');
+    } finally {
+      process.stdout.write = ow;
+      process.stderr.write = ew;
+      if (prev === undefined) delete process.env.XP_GATE_JSON_OUT;
+      else process.env.XP_GATE_JSON_OUT = prev;
+    }
+    expect(out.join('')).toBe('');
+    expect(err.join('')).toContain('No duplicates found.');
+  });
+
+
   it('uses the resolved entry through node when one is found', () => {
     const calls = [];
     const { result } = captureWrites(() => runJscpd(['.run'], undefined, {
@@ -154,5 +181,46 @@ describe('resolveGateImplementation', () => {
     });
     // The script is named `13-compiler-strictness.sh`, not `gate-13-...`.
     expect(asked).toBe('13');
+  });
+});
+
+describe('gate-2 incremental scope', () => {
+  it('passes the change-set files to jscpd instead of scanning the whole tree', () => {
+    const args = buildJscpdArgs({ targetPath: undefined, files: ['src/a.ts', 'src/b.ts'] });
+    expect(args[0]).toBe('src/a.ts');
+    expect(args[1]).toBe('src/b.ts');
+    expect(args).not.toContain('.');
+  });
+
+  it('returns GATE_NOT_RUN when there are no changed files in diff scope', async () => {
+    const os = require('node:os');
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate2-diff-empty-'));
+    try {
+      const code = await runGate('2', dir, {});
+      expect(code).toBe(GATE_NOT_RUN);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('skips a docs-only diff with reason docs_only_change', async () => {
+    const { execFileSync } = require('node:child_process');
+    const os = require('node:os');
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const { runGate, getGateSkipDetail, GATE_NOT_RUN } = require('../gate-runner.js');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate2-docs-only-'));
+    try {
+      execFileSync('git', ['init', '-q'], { cwd: dir, stdio: 'ignore' });
+      fs.writeFileSync(path.join(dir, 'README.md'), '# docs\n');
+      execFileSync('git', ['add', 'README.md'], { cwd: dir, stdio: 'ignore' });
+      const code = await runGate('2', dir, { scope: 'diff' });
+      expect(code).toBe(GATE_NOT_RUN);
+      expect(getGateSkipDetail('2')).toBe('docs_only_change');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

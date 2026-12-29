@@ -262,6 +262,11 @@ interface GateBucket {
   verified: number;
 }
 
+/** Statuses that mean "nothing was evaluated" (unified vocabulary, design §4.2). */
+function isUnverifiedStatus(status: unknown): status is 'SKIP' | 'NOT_CHECKED' {
+  return status === 'SKIP' || status === 'NOT_CHECKED';
+}
+
 /** One row whose verdict contradicts itself, with the position that names it. */
 interface SkipPassedViolation {
   /** Zero-based position in the input, so a replay can name the journal line. */
@@ -291,7 +296,7 @@ interface SkipPassedViolation {
 export function findSkipPassedViolations(entries: GateAuditEntry[]): SkipPassedViolation[] {
   const out: SkipPassedViolation[] = [];
   entries.forEach((e, index) => {
-    if (e.gate_status !== 'SKIP') return;
+    if (!isUnverifiedStatus(e.gate_status)) return;
     if (e.passed !== true) return;
     out.push({
       index,
@@ -319,7 +324,7 @@ function accumulateGateBucket(buckets: Map<string, GateBucket>, e: GateAuditEntr
   if (e.passed) b.passed += 1;
   // `passed` cannot tell a pass from a skip; count the real verdict separately.
   // Absent status is UNKNOWN, not verified (legacy rows predate the field).
-  if (e.gate_status === 'SKIP') b.skipped += 1;
+  if (isUnverifiedStatus(e.gate_status)) b.skipped += 1;
   else if (e.gate_status === 'PASS' || e.gate_status === 'WARN') b.verified += 1;
   // #370/#REQ-B: exclude anomalous/null durations. Rows written before the
   // anomaly flag (397 measured) carry epoch timestamps in duration_ms, so use a
@@ -365,7 +370,7 @@ export function replaySkipPassedViolations(repoRoot: string = process.cwd()): {
  */
 export function computeStats(
   repoRoot: string = process.cwd(),
-): { gate_id: string; pass_pct: string; avg_ms: number; avg_issues: number; anomaly_count: number }[] {
+): { gate_id: string; pass_pct: string; avg_ms: number; avg_issues: number; anomaly_count: number; total: number; skipped: number; verified: number }[] {
   const logPath = join(repoRoot, AUDIT_DIR, AUDIT_FILE);
   const entries = parseAuditEntries(logPath);
   if (entries.length === 0) {
@@ -374,7 +379,7 @@ export function computeStats(
 
   const buckets = aggregateByGate(entries);
 
-  const results: { gate_id: string; pass_pct: string; avg_ms: number; avg_issues: number; anomaly_count: number }[] = [];
+  const results: { gate_id: string; pass_pct: string; avg_ms: number; avg_issues: number; anomaly_count: number; total: number; skipped: number; verified: number }[] = [];
 
   for (const [gate_id, b] of Array.from(buckets.entries())) {
     // Issue #370: avg_ms computed only over non-anomalous entries
@@ -385,6 +390,9 @@ export function computeStats(
       avg_ms: normalCount > 0 ? Math.round(b.ms / normalCount) : 0,
       avg_issues: b.total > 0 ? parseFloat((b.issues / b.total).toFixed(2)) : 0,
       anomaly_count: b.anomaly_count,
+      total: b.total,
+      skipped: b.skipped,
+      verified: b.verified,
     });
   }
 
@@ -445,7 +453,7 @@ export function computeSkipReasons(repoRoot: string = process.cwd()): SkipReason
   const byReason = new Map<string, { count: number; gates: Map<string, number> }>();
 
   for (const e of entries) {
-    if (e.gate_status !== 'SKIP') continue;
+    if (!isUnverifiedStatus(e.gate_status)) continue;
     const raw = typeof e.detail === 'string' ? e.detail.trim() : '';
     const reason = raw || '(no reason)';
     const bucket = byReason.get(reason) ?? { count: 0, gates: new Map<string, number>() };

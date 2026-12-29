@@ -142,7 +142,7 @@ describe('未接线必须被报成 NOT WIRED，且每个面独立判定', () => 
     // had no '.cs' entry, so the file was accepted and then dropped.
     const f = fixture({
       'githooks/adapters/php.sh': ADAPTER,
-      'githooks/adapters/gate-4.sh': "PRINCIPLES_FILES=$(echo \"$CHANGED_FILES\" | grep -E '\\.(ts|php)$')\n",
+      'src/npm-package/lib/language-extensions.json': JSON.stringify({ source: ['ts', 'php'], principles: ['ts', 'php'], analyzer: ['ts'], jscpd: ['ts', 'php'], lizard: ['ts', 'php'], archLanguages: ['php'], gate2Handler: true }),
       'src/principles/analyzer.ts': "const adapterMap = { '.ts': TypeScriptAdapter };\n",
     });
     try {
@@ -166,7 +166,7 @@ describe('未接线必须被报成 NOT WIRED，且每个面独立判定', () => 
 
   it('reports Gate 13 NOT WIRED when the function is defined but never invoked', () => {
     const f = fixture({
-      'githooks/adapters/gate-13-compiler-strictness.sh': 'gate13_run_php_analysis() { return 0; }\n',
+      'githooks/gate-13-compiler-strictness.sh': 'gate13_run_php_analysis() { return 0; }\n',
       'githooks/gate-entries/gate-13-entry.sh': 'gate13_run_cpp_analysis; _g13_rc=$?\n',
     });
     try {
@@ -193,16 +193,17 @@ describe('不得误报：已接线的面必须读成 checked', () => {
   it('reads a fully wired fixture as all-checked', () => {
     const f = fixture({
       'githooks/adapters/php.sh': ADAPTER,
-      'githooks/adapters/gate-3.sh': "CC_FILES=$(echo \"$CHANGED_FILES\" | grep -E '\\.(ts|php)$')\n",
-      'githooks/adapters/gate-4.sh': "PRINCIPLES_FILES=$(echo \"$CHANGED_FILES\" | grep -E '\\.(ts|php)$')\n",
+      'src/gates/common.ts': "const LIZARD_EXTENSIONS = /\\.(ts|php)$/;\n",
+      'githooks/lib/file-classifier.sh': "XP_GATE_PRINCIPLES_EXTS=\"ts|php\"\n",
+      'src/npm-package/lib/gate-runner.js': "'2': { run() { return runJscpd(); } },\nfunction runJscpd() {}\n",
+      'src/npm-package/lib/language-extensions.json': JSON.stringify({ source: ['ts', 'php'], principles: ['ts', 'php'], analyzer: ['ts', 'php'], jscpd: ['ts', 'php'], lizard: ['ts', 'php'], archLanguages: ['php'], gate2Handler: true }),
+      'src/npm-package/lib/arch.js': "const ARCH_LANGS = ['php'];\n",
       'githooks/gate-entries/gate-0-entry.sh': '_detect_ext_lang "php" || true\n',
       'githooks/gate-entries/gate-1-entry.sh': 'any_changed_files_match "\\.(ts|php)$" || true\n',
-      'githooks/gate-entries/gate-2-entry.sh': "SOURCE_FILES=$(echo \"$CHANGED_FILES\" | grep -E '\\.(ts|php)$')\n",
       'githooks/gate-entries/gate-5-entry.sh': "CODE_EXTENSIONS=\"\\.(ts|php)$\"\n",
-      'githooks/gate-entries/gate-6-entry.sh': '      php)\n        echo arch\n        ;;\n',
       'githooks/gate-entries/gate-9-entry.sh': '      php)\n        echo build\n        ;;\n',
-      'githooks/gate-10.sh': 'SEMGREP_RULES+=(--config="$(gate10_resolve_ruleset "p/php")")\n',
-      'githooks/adapters/gate-13-compiler-strictness.sh': 'gate13_run_php_analysis() { return 0; }\n',
+      'sast/rulesets/p/php': 'rules:\n',
+      'githooks/gate-13-compiler-strictness.sh': 'gate13_run_php_analysis() { return 0; }\n',
       'githooks/gate-entries/gate-13-entry.sh': 'gate13_run_php_analysis; _g13_rc=$?\n',
       'src/principles/analyzer.ts': "const adapterMap = { '.php': PhpAdapter };\n",
       'src/npm-package/lib/language-registry.js': '  php: {\n    name: "PHP",\n  },\n',
@@ -281,7 +282,7 @@ describe('real repository invariants', () => {
     for (const lang of ['shell', 'powershell', 'iac']) {
       const gate4 = rows.find((r) => r.language === lang && r.surface === 'gate-4');
       expect(gate4.state).toBe(STATE.NOT_WIRED);
-      expect(gate4.evidence).toMatch(/extension absent from gate-4\.sh/);
+      expect(gate4.evidence).toMatch(/extension absent from/);
     }
   });
 
@@ -318,5 +319,43 @@ describe('real repository invariants', () => {
     expect(sum.notWired).toBe(0);
     const gap = rows.find((r) => r.state === STATE.NOT_IMPLEMENTED);
     expect(gap.surface).toBe('gate-9');
+  });
+
+  /**
+   * @test REQ-LANG-CAPABILITY
+   * @intent `classifierExtensionAlternations` 曾把
+   *         `XP_GATE_CCN_EXTS="${XP_GATE_JS_TS_EXTS}|py|..."` 原样返回，未展开
+   *         `${XP_GATE_JS_TS_EXTS}`，于是 typescript 的 ts/tsx 被误报 Gate 3/4
+   *         NOT WIRED（实际 file-classifier.sh 已含 ts/tsx）。诊断工具不可信。
+   * @covers AC-LANG-CAP-06
+   */
+  it('expands nested classifier variables so typescript gate-3/gate-4 are wired', () => {
+    const rows = inspectAll({ root: REPO_ROOT }).filter((r) => r.language === 'typescript');
+    for (const surface of ['gate-3', 'gate-4']) {
+      const row = rows.find((r) => r.surface === surface);
+      expect(row.state, `${surface} should see ts/tsx via expanded classifier vars`).toBe(STATE.CHECKED);
+    }
+  });
+
+  it('expands nested classifier variables in a fixture without literal ts', () => {
+    const { root, cleanup } = fixture({
+      'githooks/lib/file-classifier.sh': [
+        "XP_GATE_JS_TS_EXTS='mjs|cjs|js|ts|tsx'",
+        'XP_GATE_CCN_EXTS="${XP_GATE_JS_TS_EXTS}|py|cs"',
+        'XP_GATE_PRINCIPLES_EXTS="${XP_GATE_JS_TS_EXTS}|py|cs"',
+      ].join('\n'),
+      'src/gates/common.ts': "const LIZARD_EXTENSIONS = /\\.(ts|tsx)$/;\n",
+      'src/npm-package/lib/language-extensions.json': JSON.stringify({ source: ['ts', 'tsx'], principles: ['ts', 'tsx'], analyzer: ['ts', 'tsx'], jscpd: ['ts', 'tsx'], lizard: ['ts', 'tsx'], archLanguages: [], gate2Handler: true }),
+      'src/principles/analyzer.ts': "adapterMap = { '.ts': a, '.tsx': b }\n",
+    });
+    try {
+      const rows = inspectAll({ root }).filter((r) => r.language === 'typescript');
+      for (const surface of ['gate-3', 'gate-4']) {
+        const row = rows.find((r) => r.surface === surface);
+        expect(row.state, surface).toBe(STATE.CHECKED);
+      }
+    } finally {
+      cleanup();
+    }
   });
 });

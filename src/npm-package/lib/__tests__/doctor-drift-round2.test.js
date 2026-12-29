@@ -65,7 +65,7 @@ function fixture(spec) {
   write(join(installedHooks, 'pre-commit'), '#!/bin/bash\necho repo\n');
 
   // Resolution anchors: the installed dir only becomes ADAPTER_DIR / GATE_DIR if
-  // adapter-common.sh (githooks/pre-commit:34) and gate-3.sh (:80) live in it.
+  // adapter-common.sh (githooks/pre-commit:34) and gate-12-file-hygiene.sh (:80) live in it.
   // Without them the fixture describes a tier the hook never resolves to, and the
   // comparison silently targets a directory outside the test (#495 Round 3).
   //
@@ -73,7 +73,7 @@ function fixture(spec) {
   // (AC-495-23), so anchoring both trees would make the repo tier execute and
   // these global-vs-repo comparisons would have no executed counterpart left.
   const ANCHOR = '#!/bin/bash\nanchor\n';
-  for (const anchor of ['adapter-common.sh', 'gate-3.sh']) {
+  for (const anchor of ['adapter-common.sh', 'gate-12-file-hygiene.sh']) {
     if (spec[anchor]) continue;
     write(join(installedAdapters, anchor), ANCHOR);
   }
@@ -100,11 +100,11 @@ describe('doctor drift Round 2 (#495)', () => {
     const { diagnoseModuleDrift } = require('../doctor');
     const repo = '#!/bin/bash\ngate_line_one\ngate_line_two\n';
     const f = fixture({
-      'gate-4.sh': { repo, installed: repo.replace(/\n/g, '\r\n') },
+      'gate-13-compiler-strictness.sh': { repo, installed: repo.replace(/\n/g, '\r\n') },
     });
 
     const result = diagnoseModuleDrift(ctxFor(f));
-    const check = result.checks.find((c) => c.name === 'Module drift: gate-4.sh');
+    const check = result.checks.find((c) => c.name === 'Module drift: gate-13-compiler-strictness.sh');
     expect(check).toBeDefined();
     expect(check.status).not.toBe('FAIL');
     expect(result.issues).toBe(0);
@@ -115,7 +115,7 @@ describe('doctor drift Round 2 (#495)', () => {
   it('AC-495-08: sync resolves the repo root the same way the diagnosis does', () => {
     const { syncModulesFromRepo, diagnoseModuleDrift } = require('../doctor');
     const f = fixture({
-      'gate-4.sh': { repo: '#!/bin/bash\nline_a\nline_b\n', installed: '#!/bin/bash\nline_a\n' },
+      'gate-13-compiler-strictness.sh': { repo: '#!/bin/bash\nline_a\nline_b\n', installed: '#!/bin/bash\nline_a\n' },
     });
 
     // Run from OUTSIDE the repository with the repo located by env only.
@@ -128,8 +128,8 @@ describe('doctor drift Round 2 (#495)', () => {
       // Only the install target is named: the repo must come from the same env
       // the diagnosis used, or the FAIL this produces can never be cleared.
       const synced = syncModulesFromRepo({ installedAdapters: f.installedAdapters, scriptDir: f.installedHooks });
-      expect(synced.synced).toContain('gate-4.sh');
-      expect(readFileSync(join(f.installedAdapters, 'gate-4.sh'), 'utf8')).toContain('line_b');
+      expect(synced.synced).toContain('gate-13-compiler-strictness.sh');
+      expect(readFileSync(join(f.installedAdapters, 'gate-13-compiler-strictness.sh'), 'utf8')).toContain('line_b');
       expect(diagnoseModuleDrift(ctxFor(f)).issues).toBe(0);
     } finally {
       if (previous === undefined) delete process.env.XP_GATE_REPO_ROOT;
@@ -142,7 +142,7 @@ describe('doctor drift Round 2 (#495)', () => {
     const root = mkdtempSync(join(tmpdir(), 'xp-gate-r2-nosource-'));
     const installedAdapters = join(root, 'adapters');
     mkdirSync(installedAdapters, { recursive: true });
-    writeFileSync(join(installedAdapters, 'gate-4.sh'), '#!/bin/bash\ninstalled\n');
+    writeFileSync(join(installedAdapters, 'gate-13-compiler-strictness.sh'), '#!/bin/bash\ninstalled\n');
 
     const previous = process.env.XP_GATE_REPO_ROOT;
     process.env.XP_GATE_REPO_ROOT = root; // no githooks/ under here at all
@@ -183,7 +183,7 @@ describe('doctor drift Round 2 (#495)', () => {
     mkdirSync(join(repoHooks, 'adapters'), { recursive: true });
     writeFileSync(join(repoHooks, 'pre-commit'), '#!/bin/bash\necho repo\n');
     writeFileSync(join(repoHooks, 'adapter-common.sh'), '#!/bin/bash\nshared\n');
-    writeFileSync(join(repoHooks, 'gate-3.sh'), '#!/bin/bash\ngate3\n');
+    writeFileSync(join(repoHooks, 'gate-12-file-hygiene.sh'), '#!/bin/bash\ngate3\n');
     writeFileSync(join(repoHooks, 'adapters', 'iac.sh'), '#!/bin/bash\nfixed_count_guard\n');
     writeFileSync(join(repoHooks, 'iac.sh'), '#!/bin/bash\nstale_echo_zero\n');
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.41.161.0] - 2026-12-30
+
+- Gate-system refactor (S6): removed the shell twins of gates 2/3/4/6/7/8/10 (scripts, gate entries and their npm mirrors) in favour of the TypeScript/scenario path; the gate registry, deploy manifest, mirror lists and package files were regenerated accordingly.
+- Ported the Gate 6 layer-boundary checker to `src/npm-package/lib/gate-6-layers.js` with language-aware comment stripping, JS/TS/Python/Java/Rust import extraction, case-insensitive glob classification, fail-closed coverage warnings for unreadable/unresolved inputs and policy glob matching against resolved paths.
+- Ported the Rust Gate 6 architecture arm to `src/npm-package/lib/gate-6-rust-arch.js`.
+- Added `language-extensions.json` as the shared extension contract with parity tests against `file-classifier.sh`, `analyzer.ts` and `arch.js`; capability rows for gates 2/3/4/6 consume the structured contract.
+- Added obsolete-install cleanup for upgrades (old shell gate/entry files are backed up and removed by install/update/doctor sync), and anchored the contract lookup to the package root.
+- Merged `feat/gate-system-refactor` into `main` after resolving version/registry/check-runner conflicts.
+
 ## [0.41.160.0] - 2026-12-29
 
 - 扩展 `xp-gate gate-rules`：与 `src/principles/config.ts` 共用 `src/principles/default-rules.json` 默认规则（含 `arch` 组与 `many-exports`），合并 `.principlesrc` 合法覆盖并跳过 `enabled:false`；按钩子语义生成 coverage 阈值、changed-line 阈值、Gate 5a/5c 与 xp-gate 镜像同步规则；`--card` 输出含出处的短版规则卡，并转义配置文本、注明 overrides 仅按路径降低严重度。

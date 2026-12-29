@@ -33,21 +33,11 @@ setup() {
 }
 
 @test "#717 AC-717-05: the TS gate-3 lizard filter accepts .cs" {
-  run grep -E 'ts\|tsx\|js\|jsx\|py\|go\|java\|swift\|cpp\|c\|hpp\|h\|m\|mm\|kt\|cs' \
-    "$REPO_ROOT/src/gates/common.ts"
+  # The lizard population is the structured contract; common.ts builds its
+  # pattern from language-extensions.json (walkthrough AR-02/AR-03).
+  run node -e 'const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); process.exit(c.lizard && c.lizard.includes("cs") ? 0 : 1)' \
+    "$REPO_ROOT/src/npm-package/lib/language-extensions.json"
   [ "$status" -eq 0 ]
-}
-
-@test "#717 AC-717-05: every shipped copy of gate-3.sh agrees with the canonical one" {
-  for copy in \
-    "$REPO_ROOT/githooks/gate-3.sh" \
-    "$REPO_ROOT/src/npm-package/adapters/gate-3.sh" \
-    "$REPO_ROOT/src/npm-package/gate-3.sh" \
-    "$REPO_ROOT/src/npm-package/hooks/gate-3.sh"; do
-    [ -f "$copy" ] || continue
-    run diff "$REPO_ROOT/githooks/adapters/gate-3.sh" "$copy"
-    [ "$status" -eq 0 ]
-  done
 }
 
 # ---------------------------------------------------------------------------

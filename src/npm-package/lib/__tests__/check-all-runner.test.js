@@ -4,7 +4,7 @@
  *         confirmed user requirement it runs every check type in full mode and
  *         exits 0 even when findings are found (it lists results completely and
  *         does not block). The legacy per-gate loop returned 1 on any failure
- *         and skipped execution-capable gates without --allow-exec.
+ *         and skipped execution-capable gates without an execution opt-in.
  * @covers AC-CHECKALL-01 AC-CHECKALL-02
  */
 'use strict';
@@ -76,7 +76,7 @@ describe('REQ-CHECK-ALL-RUNNER check --all is report-only', () => {
     replaceRegistry({ '2': stubGate(1), '3': stubGate(0) });
     const lines = captureLogs();
 
-    const code = await checkModule.checkAllGates('.', { allowExec: false });
+    const code = await checkModule.checkAllGates('.');
 
     expect(code).toBe(0);
     const text = lines.join('\n');
@@ -89,7 +89,7 @@ describe('REQ-CHECK-ALL-RUNNER check --all is report-only', () => {
     replaceRegistry({ '2': stubGate(0), '3': stubGate(0) });
     const lines = captureLogs();
 
-    const code = await checkModule.checkAllGates('.', { allowExec: false });
+    const code = await checkModule.checkAllGates('.');
 
     expect(code).toBe(0);
     expect(lines.join('\n')).toMatch(/2 passed/);
@@ -111,7 +111,7 @@ describe('REQ-CHECK-ALL-RUNNER check --all is report-only', () => {
     });
     replaceRegistry({ '2': stubGate(0), '3': stubGate(0) });
     const lines = captureLogs();
-    const code = await checkModule.checkAllGates('.', { allowExec: false });
+    const code = await checkModule.checkAllGates('.');
     expect(code).toBe(0);
     const text = lines.join('\n');
     expect(text).toMatch(/no result recorded for: complexity/);
@@ -182,6 +182,32 @@ describe('REQ-CHECK-SCENARIO pre-push change set handoff', () => {
     }
   });
 
+  it('AC-CHECKSCENARIO-CHANGESET-01: pushing the base branch itself does not empty the pre-push change set', async () => {
+    // A repo whose current branch IS main (git init default): merge-base HEAD main
+    // is HEAD, so the old range was HEAD...HEAD = empty and every pre-push gate
+    // saw "no changed code files". The range must fall through to HEAD~1.
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-scn-main-'));
+    const g = (...args) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd: tmp, encoding: 'utf8' }).trim();
+    try {
+      g('init', '-q');
+      g('config', 'user.email', 't@example.com');
+      g('config', 'user.name', 't');
+      fs.writeFileSync(path.join(tmp, 'a.ts'), 'export const a = 1;\n');
+      g('add', '.');
+      g('commit', '-q', '-m', 'base');
+      fs.writeFileSync(path.join(tmp, 'b.ts'), 'export const b = 2;\n');
+      g('add', '.');
+      g('commit', '-q', '-m', 'change');
+      expect(g('rev-parse', '--abbrev-ref', 'HEAD')).toBe('main');
+
+      const { seen } = await runScenarioSpied('pre-push', tmp, 'ambient');
+      expect(seen.length).toBe(1);
+      expect(seen[0]).toContain('b.ts');
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
   it('runScenario clears ambient XP_STAGED_ACM for non-pre-push scenarios and restores it (review CI-02)', async () => {
     const { seen, afterRun } = await runScenarioSpied('pre-commit', '.', 'stale-ambient');
     // Non-pre-push judges the staged index: the stale ambient value must not be
@@ -190,5 +216,39 @@ describe('REQ-CHECK-SCENARIO pre-push change set handoff', () => {
     expect(seen.length).toBe(1);
     expect(seen[0]).toBeUndefined();
     expect(afterRun).toBe('stale-ambient');
+  });
+});
+
+describe('REQ-CHECK-SCENARIO pre-push report (TC-01)', () => {
+  it('AC-CHECKSCENARIO-REPORT-01: the scenario path writes a pre-push report from its gate verdicts', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-scn-report-'));
+    const scenarioModule = require('../check-scenario.js');
+    const spy = vi.spyOn(scenarioModule, 'runCheckScenario').mockImplementation(async () => ({
+      results: {}, invocations: {}, policy: { gates: {}, failures: [] }, exitCode: 0, gating: true,
+      gates: {
+        'G-BUILD': { status: 'PASS', blocking: true, failures: [] },
+        'G-WALKTHROUGH': { status: 'SKIP', blocking: false, failures: [{ code: 'not_configured', detail: 'no evidence' }] },
+      },
+      failures: [],
+    }));
+    try {
+      await checkModule.runScenario('pre-push', tmp);
+      const dir = path.join(tmp, '.xp-gate', 'reports', 'pre-push');
+      const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
+      expect(files.length).toBe(1);
+      const report = JSON.parse(fs.readFileSync(path.join(dir, files[0]), 'utf8'));
+      expect(report.trigger).toBe('pre-push');
+      expect(report.overall.verdict).toBe('PASS');
+      const byId = Object.fromEntries(report.gates.map((g) => [g.id, g]));
+      // G-BUILD -> legacy id 9, G-WALKTHROUGH -> MW (rowNumberForGateId mapping).
+      expect(byId['9']).toBeDefined();
+      expect(byId['9'].status).toBe('PASS');
+      expect(byId['MW']).toBeDefined();
+      expect(byId['MW'].status).toBe('SKIP');
+      expect(byId['MW'].details.skip_reason).toBe('no evidence');
+    } finally {
+      spy.mockRestore();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

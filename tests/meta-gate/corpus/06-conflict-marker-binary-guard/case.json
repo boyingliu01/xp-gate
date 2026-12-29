@@ -1,0 +1,10 @@
+{
+  "hook": "pre-commit",
+  "mode": "incremental",
+  "gate": "12",
+  "defect": "a staged file with merge-conflict markers is treated as binary and skipped, so the BLOCK-level conflict check never runs",
+  "issue": "#676",
+  "mustBlock": true,
+  "regressionCommit": "61d6995d",
+  "regressionNote": "fix(gate-12): binary guard was always true, so all three checks including conflict markers never executed (#676)"
+}

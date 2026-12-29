@@ -55,16 +55,19 @@ beforeEach(() => {
 });
 
 describe('Gate 7 — IaC security verdicts', () => {
-  it('passes without running anything when no IaC file changed', async () => {
+  it('skips (never passes) without running anything when no IaC file changed', async () => {
     const cwd = await tmpCwd(true);
     const result = runGate7({ changedFiles: ['src/app.ts'], projectLang: 'typescript', cwd });
 
-    expect(result.status).toBe('PASS');
+    // #800: nothing-to-scan is a SKIP with a reason, not a PASS — the shell twin
+    // (githooks/gate-7.sh) already did this; the TS handler must agree.
+    expect(result.status).toBe('SKIP');
     expect(result.exitCode).toBe(0);
+    expect(result.messages.join('\n')).toContain('no_iac_files_changed');
     // The gate must not shell out at all when there is nothing to scan — that is what
     // keeps it free on ordinary commits.
     expect(runTool).not.toHaveBeenCalled();
-    expect(recordAudit).toHaveBeenCalledWith('gate-7', 'iac-security', 'PASS', 0, expect.any(Number));
+    expect(recordAudit).toHaveBeenCalledWith('gate-7', 'iac-security', 'SKIP', 0, expect.any(Number));
   });
 
   it('skips when an IaC file changed but neither checkov nor an adapter is available', async () => {

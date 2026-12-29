@@ -1,0 +1,10 @@
+{
+  "hook": "pre-commit",
+  "mode": "incremental",
+  "gate": "7",
+  "defect": "a blocked IaC scan prints BLOCK/FAIL but the hook still exits 0, so the commit is allowed",
+  "issue": "#852",
+  "mustBlock": true,
+  "regressionCommit": "4ca914ef",
+  "regressionNote": "fix(gate-7,gate-10): stop two gates from recording verdicts they never reached"
+}

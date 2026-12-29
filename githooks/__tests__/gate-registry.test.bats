@@ -15,10 +15,10 @@ setup() {
 
 # --- the lookup that would have caught #717 --------------------------------
 
-@test "gate_name_for_file maps gate-10.sh to sast" {
-  run gate_name_for_file gate-10.sh
+@test "gate_name_for_file maps gate-12-file-hygiene.sh to file-hygiene" {
+  run gate_name_for_file gate-12-file-hygiene.sh
   [ "$status" -eq 0 ]
-  [ "$output" = "sast" ]
+  [ "$output" = "file-hygiene" ]
 }
 
 @test "gate-9.sh belongs to NO gate, which is why patching it did nothing" {
@@ -33,10 +33,10 @@ setup() {
   [ "$output" != "gate-9.sh" ]
 }
 
-@test "the sast gate's implementation is gate-10.sh" {
+@test "the sast gate's implementation is inline (S6: shell twin deleted)" {
   run gate_impl sast
   [ "$status" -eq 0 ]
-  [ "$output" = "gate-10.sh" ]
+  [ "$output" = "inline" ]
 }
 
 @test "unknown gate names fail the lookup instead of matching nothing" {
@@ -290,8 +290,8 @@ setup() {
     . "$_GATE_REGISTRY"
     # If sourcing worked, the lookup answers. If it silently failed, this is a
     # command-not-found instead of the expected name.
-    out=$(gate_name_for_file gate-10.sh)
-    [ "$out" = "sast" ] || exit 10
+    out=$(gate_name_for_file gate-12-file-hygiene.sh)
+    [ "$out" = "file-hygiene" ] || exit 10
   ' _ "$REPO_ROOT"
   [ "$status" -eq 0 ]
 }

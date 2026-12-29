@@ -86,8 +86,8 @@ describe('updateHooks', () => {
     fs.writeFileSync(path.join(adaptersDir, 'typescript.sh'), overrides['adapters/typescript.sh'] || '#!/bin/bash\necho "ts-v2"');
     fs.writeFileSync(path.join(adaptersDir, 'python.sh'), overrides['adapters/python.sh'] || '#!/bin/bash\necho "py-v2"');
     fs.writeFileSync(path.join(adaptersDir, 'php-semantic-check.php'), overrides['adapters/php-semantic-check.php'] || '<?php // semantic-v2');
-    fs.writeFileSync(path.join(tmpPackage, 'gate-3.sh'), overrides['gate-3.sh'] || '#!/bin/bash\necho "gate3-v2"');
-    fs.writeFileSync(path.join(tmpPackage, 'gate-4.sh'), overrides['gate-4.sh'] || '#!/bin/bash\necho "gate4-v2"');
+    fs.writeFileSync(path.join(tmpPackage, 'gate-13-compiler-strictness.sh'), overrides['gate-13-compiler-strictness.sh'] || '#!/bin/bash\necho "gate3-v2"');
+    fs.writeFileSync(path.join(tmpPackage, 'gate-registry.sh'), overrides['gate-registry.sh'] || '#!/bin/bash\necho "gate4-v2"');
 
     // Quality gate modules (principles, mutation, mock-policy, build-integrity)
     ['principles', 'build-integrity'].forEach(module => {
@@ -244,8 +244,8 @@ describe('updateHooks', () => {
 
       mod.copyGateScripts(tmpPackage, dest, false, true);
 
-      expect(fs.readFileSync(path.join(dest, 'gate-3.sh'), 'utf8')).toContain('gate3-v2');
-      expect(fs.readFileSync(path.join(dest, 'gate-4.sh'), 'utf8')).toContain('gate4-v2');
+      expect(fs.readFileSync(path.join(dest, 'gate-13-compiler-strictness.sh'), 'utf8')).toContain('gate3-v2');
+      expect(fs.readFileSync(path.join(dest, 'gate-registry.sh'), 'utf8')).toContain('gate4-v2');
     });
 
     it('copies gate-12-file-hygiene.sh to the adapters directory', () => {
@@ -485,10 +485,10 @@ describe('updateHooks', () => {
       fs.mkdirSync(hooksDest, { recursive: true });
       fs.mkdirSync(path.join(adaptersDest, 'adapters'), { recursive: true });
 
-      fs.writeFileSync(path.join(adaptersDest, 'gate-3.sh'), '#!/bin/bash\necho "custom-gate3"');
+      fs.writeFileSync(path.join(adaptersDest, 'gate-13-compiler-strictness.sh'), '#!/bin/bash\necho "custom-gate3"');
 
       const modified = mod.detectLocalModifications(tmpPackage, hooksDest, adaptersDest);
-      expect(modified).toContain('gate-3.sh');
+      expect(modified).toContain('gate-13-compiler-strictness.sh');
     });
 
     it('returns empty array when files match source', () => {

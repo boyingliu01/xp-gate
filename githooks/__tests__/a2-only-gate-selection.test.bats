@@ -27,9 +27,11 @@
 setup() {
   # Load ONLY the two helpers under test. Sourcing pre-commit is not an option:
   # it executes 13 gates on import.
-  eval "$(sed -n '/^# ── A2: run a SUBSET of gates/,/^}/p' "$BATS_TEST_DIRNAME/../pre-commit")"
-  eval "$(sed -n '/^gate_selection_active()/,/^}/p' "$BATS_TEST_DIRNAME/../pre-commit")"
-  eval "$(sed -n '/^gate_enabled()/,/^}/p' "$BATS_TEST_DIRNAME/../pre-commit")"
+  # gate_enabled / gate_selection_active live in lib/gate-alias.sh (AR-03, one
+  # implementation). eval the whole file: it only defines functions.
+  eval "$(cat "$BATS_TEST_DIRNAME/../lib/gate-alias.sh")"
+  # shellcheck source=/dev/null
+  . "$BATS_TEST_DIRNAME/../gate-registry.sh"
   unset XP_GATE_ONLY_GATE
   XP_GATE_ONLY_GATE_STATE=""
 }
@@ -57,6 +59,18 @@ setup() {
   gate_enabled 5
   ! gate_enabled 4
   ! gate_enabled 1
+}
+
+@test "AC-GATESEL-06: G-* compatibility aliases select their legacy gates" {
+  export XP_GATE_ONLY_GATE=G-CCN
+  gate_enabled 3
+  ! gate_enabled 4
+  export XP_GATE_ONLY_GATE=G-TEST
+  gate_enabled 5
+  ! gate_enabled 6
+  export XP_GATE_ONLY_GATE=g-lint
+  gate_enabled 1
+  ! gate_enabled 2
 }
 
 @test "AC-GATESEL-02: a comma list enables each member and nothing else" {
@@ -107,25 +121,13 @@ _load_gate_chain() {
   # `source` site for the GATE_DIR reason documented there.
   grep -q 'GATE_0_DETAIL="not_selected"' <<< "$HOOK_TEXT"
   grep -q 'GATE_1_DETAIL="not_selected"' <<< "$HOOK_TEXT"
-  grep -q 'GATE_2_DETAIL="not_selected"' <<< "$HOOK_TEXT"
   # Gate 5 records its detail through the shared helper, which APPENDS with
   # de-duplication instead of assigning; the assignment form it used before is still
   # accepted so the assertion tests the BEHAVIOUR (a SKIP is recorded) rather than one
   # spelling of it.
   grep -qE 'GATE_5_DETAIL="not_selected"|xp_gate_detail_append GATE_5_DETAIL "not_selected"' <<< "$HOOK_TEXT"
-  grep -q 'GATE_3_REASON="not_selected"' <<< "$HOOK_TEXT"
-  grep -q 'GATE_4_REASON="not_selected"' <<< "$HOOK_TEXT"
-}
-
-@test "AC-GATESEL-03: Gate 3 and Gate 4 are gated at the source site, not inside gate-N.sh" {
-  # GATE_DIR resolves through three tiers and on an installed machine lands on
-  # ~/.config/xp-gate/adapters/ -- a COPY without this change. An edit inside
-  # gate-3.sh/gate-4.sh is inert there (verified against a real build: GATE_DIR
-  # was /c/Users/think/.config/xp-gate/adapters). The check must live in
-  # pre-commit so it works against either copy.
-  _load_gate_chain
-  grep -q 'if gate_enabled 3; then' <<< "$HOOK_TEXT"
-  grep -q 'if gate_enabled 4; then' <<< "$HOOK_TEXT"
+  # S6: gates 2/3/4/6/7/8/10 no longer have shell entries (the shell twins were
+  # deleted); their deselect handling lives in the TS/scenario path.
 }
 
 # ── AC-GATESEL-04: the selector is refused on a protected branch ─────────────
@@ -163,6 +165,15 @@ _load_gate_chain() {
 # list of gate numbers: a gate added later without the guard would otherwise
 # reintroduce the same silent partial run.
 
+# S6: these gates live on the TS/scenario path and no longer ship shell entry
+# files. Any OTHER gate in XP_GATE_ORDER without an entry file is a real failure.
+_shellless_gate() {
+  case " 2 3 4 6 7 8 10 " in
+    *" $1 "*) return 0 ;;
+  esac
+  return 1
+}
+
 # Read the ids the driver actually runs, so the assertion cannot drift from it.
 _gate_order_ids() {
   sed -n 's/^XP_GATE_ORDER="\([^"]*\)".*/\1/p' "$BATS_TEST_DIRNAME/../gate-driver.sh" | tr ' ' '\n' | grep -v '^$'
@@ -182,8 +193,8 @@ _gate_order_ids() {
   missing=""
   for id in $ids; do
     local entry="$BATS_TEST_DIRNAME/../gate-entries/gate-${id}-entry.sh"
-    # 12b/12c have their own entry files named exactly that way.
     if [ ! -f "$entry" ]; then
+      if _shellless_gate "$id"; then continue; fi
       missing="$missing ${id}(no-entry-file)"
       continue
     fi
@@ -210,7 +221,11 @@ _gate_order_ids() {
   bad=""
   for id in $ids; do
     local entry="$BATS_TEST_DIRNAME/../gate-entries/gate-${id}-entry.sh"
-    [ -f "$entry" ] || continue
+    if [ ! -f "$entry" ]; then
+      if _shellless_gate "$id"; then continue; fi
+      bad="$bad ${id}(no-entry-file)"
+      continue
+    fi
     grep -q "not_selected" "$entry" || bad="$bad $id"
   done
   if [ -n "$bad" ]; then

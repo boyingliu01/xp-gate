@@ -4,6 +4,8 @@
 const { execSync, execFileSync, spawnSync } = require('node:child_process');
 const { enumerateTracked } = require('./enumerate-tracked.cjs');
 const { contextualError } = require('./io-error');
+const { gateSpawnStdio, gateReplayStdout } = require('./gate-stdio.js');
+const { buildGateAliasMap, GATE_MANIFEST } = require('./gate-manifest.js');
 
 /**
  * jscpd can emit a large report: the previous inline limit was 64 MB, and it was
@@ -24,13 +26,31 @@ const path = require('node:path');
  * on what a "source file" is. Data and documentation formats are deliberately
  * absent: handing a markdown file to lizard is not a check, it is noise.
  */
-const SOURCE_FILE_EXTENSIONS = [
-  'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs',
-  'py', 'go', 'java', 'kt', 'kts', 'scala',
-  'c', 'cc', 'cpp', 'cxx', 'h', 'hpp',
-  'rs', 'php', 'dart', 'swift', 'm', 'mm',
-  'sh', 'bash', 'ps1', 'psm1', 'rb',
-];
+/** Gate id -> reason recorded by a JS gate handler as it declines to pass. */
+const gateSkipDetails = new Map();
+
+/** Record why a JS gate handler skipped, so the caller can print the reason. */
+function setGateSkipDetail(gateId, detail) {
+  gateSkipDetails.set(String(gateId), String(detail));
+}
+
+/** Reason a JS gate handler recorded for this gate, or the empty string. */
+function getGateSkipDetail(gateId) {
+  return gateSkipDetails.get(String(gateId)) || '';
+}
+
+const LANGUAGE_EXTENSIONS = require('./language-extensions.json');
+const SOURCE_FILE_EXTENSIONS = LANGUAGE_EXTENSIONS.source;
+
+/**
+ * Extensions the scenario gate-2 handler hands to jscpd.
+ *
+ * jscpd only tokenizes these formats; handing it an unsupported extension would
+ * be analysed as nothing and read like a clean scan. The language-capability
+ * report reads THIS list as its per-language evidence for gate 2 instead of
+ * assuming every language is covered.
+ */
+const JSCPD_SCAN_EXTENSIONS = LANGUAGE_EXTENSIONS.jscpd;
 
 /**
  * Every tracked file in the repository, one per line.
@@ -53,6 +73,22 @@ const SOURCE_FILE_EXTENSIONS = [
  * @param {string} [cwd] repository directory
  * @returns {string} newline-separated repo-relative paths, empty on any failure
  */
+/** Changed files for an incremental run: staged first, then diff vs HEAD. */
+function resolveDiffChangedFiles(cwd = process.cwd()) {
+  try {
+    const { spawnSync } = require('node:child_process');
+    const staged = spawnSync('git', ['diff', '--cached', '--name-only', '--diff-filter=ACM'], { cwd, encoding: 'utf8' });
+    let files = staged.status === 0 ? staged.stdout.split('\n').filter(Boolean) : [];
+    if (files.length === 0) {
+      const vsHead = spawnSync('git', ['diff', 'HEAD', '--name-only', '--diff-filter=ACM'], { cwd, encoding: 'utf8' });
+      files = vsHead.status === 0 ? vsHead.stdout.split('\n').filter(Boolean) : [];
+    }
+    return files;
+  } catch {
+    return [];
+  }
+}
+
 function resolveAllModeChangedFiles(cwd = process.cwd()) {
   // #937: the listing comes from `lib/enumerate-tracked.cjs`, the only place that
   // knows the buffer, the timeout and the NUL separator. This function used to run
@@ -282,7 +318,7 @@ function runGateAdapter(scriptPath, cwd = process.cwd(), opts = {}) {
       // (empty), fell back to <repo>/githooks/lib, and falsely BLOCKED on any
       // project without vendored gates. The fragment lives beside its lib/, so
       // point GATE_DIR at its own directory.
-      { stdio: 'inherit', cwd, env: { ...process.env, GATE_DIR: scriptDir } }
+      { stdio: gateSpawnStdio(), cwd, env: { ...process.env, GATE_DIR: scriptDir } }
     );
   } finally {
     removeFileList(listFile);
@@ -373,7 +409,7 @@ function resolveTsGateTimeoutMs() {
  * inside the passed count, which is the same defect class as a vacuous pass
  * elsewhere -- a dimension nobody measured, scored as if measured.
  */
-const GATE_NOT_RUN = 'NOT_RUN';
+const GATE_NOT_RUN = require('./gate-exit-codes.js').GATE_NOT_RUN;
 
 /**
  * Exit code meaning "ran, but reached no verdict" (#928).
@@ -663,7 +699,7 @@ function runTsGate(gateModule, targetPath, opts = {}) {
   const { command, args: commandArgs, viaNpx } = resolveTsxInvocation(args, { cwd: targetCwd });
   try {
     const result = spawnSync(command, commandArgs, {
-      stdio: 'inherit', cwd: targetCwd, timeout: TS_GATE_TIMEOUT_MS,
+      stdio: gateSpawnStdio(), cwd: targetCwd, timeout: TS_GATE_TIMEOUT_MS,
       // #820: without this the module cannot distinguish --all from a commit.
       env: buildTsGateEnv(opts, process.env),
     });
@@ -770,27 +806,110 @@ function findTsGateEntry(gateModule) {
   return null;
 }
 // allow: SIZE_OK - this module's bulk is the declarative gate registry below.
+/**
+ * Run the layer boundary checker (githooks/gate-6-layers.sh) against a project
+ * root, mirroring gate-6-entry.sh's verdict mapping.
+ *
+ * Returns null when no layer config is declared (nothing to check), otherwise
+ * the checker's exit code: 0 PASS, 1 FAIL, 2 BLOCK (config unusable), 3 WARN.
+ * A declared config without a reachable checker fails closed (1): "not checked"
+ * must never read as a pass.
+ *
+ * @param {string} root project directory
+ * @returns {number|null}
+ */
+function buildLayerChildEnv(root, layerCfg) {
+  const env = {};
+  for (const k of ['PATH', 'HOME', 'TMPDIR', 'TEMP', 'TMP', 'SYSTEMROOT', 'USERPROFILE', 'COMSPEC', 'PATHEXT', 'OS']) {
+    if (process.env[k] !== undefined) env[k] = process.env[k];
+  }
+  for (const k of Object.keys(process.env)) {
+    if (k.startsWith('XP_GATE_LAYER_')) env[k] = process.env[k];
+  }
+  env.XP_GATE_REPO_ROOT = root;
+  env.XP_GATE_LAYER_CONFIG = layerCfg;
+  return env;
+}
+
+function runLayerChecker(root) {
+  // S6: the layer checker is a JS module shipped beside this runner — the shell
+  // gate-6-layers.sh was deleted with the other shell twins. It is run in a
+  // child process so its env knobs (XP_GATE_LAYER_CONFIG etc.) and exit code
+  // mapping are identical to the shell checker's contract.
+  //
+  // The checker is trusted toolchain code: never resolve it from the project
+  // being checked (root/githooks/...), or a repo could ship a checker that
+  // overrides the shipped implementation (walkthrough SC-01/SEC-1/AR-02).
+  const envCfg = process.env.XP_GATE_LAYER_CONFIG;
+  let layerCfg = '';
+  if (envCfg) {
+    if (!fs.existsSync(path.resolve(root, envCfg))) {
+      // An explicit operator config that is missing must fail closed, never be
+      // downgraded to the no-config skip path (walkthrough AR-01/TC-01).
+      console.error(`[gate-6] BLOCK: XP_GATE_LAYER_CONFIG points to a missing config: ${envCfg}`);
+      console.error('[gate-6] reason: layer_config_missing');
+      return 2;
+    }
+    layerCfg = envCfg;
+  } else if (fs.existsSync(path.join(root, 'architecture.yaml'))) {
+    layerCfg = 'architecture.yaml';
+  } else if (fs.existsSync(path.join(root, '.architecturerc'))) {
+    layerCfg = '.architecturerc';
+  }
+  if (!layerCfg) return null;
+  const checker = firstExisting([path.join(__dirname, 'gate-6-layers.js')]);
+  if (!checker) {
+    console.error('[gate-6] BLOCK: layer config declared, but gate-6-layers.js was not found beside the runner.');
+    console.error('[gate-6] reason: layer_checker_missing');
+    return 2;
+  }
+  const r = spawnSync(process.execPath, [checker], {
+    cwd: root,
+    encoding: 'utf8',
+    // Minimal allowlisted child environment: never inherit NODE_OPTIONS or
+    // unrelated secrets, and pin the base root to the directory we validated
+    // the config against (walkthrough SEC-04).
+    env: buildLayerChildEnv(root, layerCfg),
+  });
+  if (r.stdout) process.stdout.write(r.stdout);
+  if (r.stderr) process.stderr.write(r.stderr);
+  if (r.status === null) return 1;
+  return r.status;
+}
+
 const GATE_REGISTRY = {
   '0': {
-    name: 'Version Consistency',
-    description: 'Check VERSION file matches all package.json versions',
-    aliases: ['version', '0'],
     preCommitOnly: true,
     reason: 'Requires git-staged context to compare VERSION with package.json files',
   },
   '1': {
-    name: 'Code Quality',
-    description: 'Language-specific static analysis and linting (ESLint, Ruff, govet, etc.)',
-    aliases: ['lint', '1'],
     preCommitOnly: true,
     reason: 'Requires language detection from changed files and adapter routing',
   },
   '2': {
-    name: 'Duplicate Code',
-    description: 'jscpd duplicate code detection',
-    aliases: ['duplicates', 'dup', '2'],
-    run: (targetPath) => {
-      const args = buildJscpdArgs({ targetPath });
+    run: (targetPath, opts = {}) => {
+      const allScope = !opts || opts.scope !== 'diff';
+      const changed = allScope ? null : resolveDiffChangedFiles(targetPath || process.cwd());
+      // Docs-only parity with the deleted shell gate-2 entry: a directory-only
+      // change has no code to compare (walkthrough AR-03).
+      if (changed && changed.length > 0
+        && changed.every((f) => /\.(md|mdx|markdown|txt|rst|adoc)$/i.test(f))) {
+        setGateSkipDetail('2', 'docs_only_change');
+        process.stderr.write('[gate-2] SKIP: docs-only change (no code to compare).\n');
+        return GATE_NOT_RUN;
+      }
+      const jscpdExts = new Set(JSCPD_SCAN_EXTENSIONS);
+      const files = allScope
+        ? null
+        : (changed || []).filter((f) => jscpdExts.has(path.extname(f).slice(1).toLowerCase()));
+      if (!allScope && files.length === 0) {
+        setGateSkipDetail('2', 'no_changed_files');
+        process.stderr.write(
+          '[gate-2] SKIP: no changed files in this run (scope: diff) -- nothing to compare.\n',
+        );
+        return GATE_NOT_RUN;
+      }
+      const args = buildJscpdArgs({ targetPath, files });
       const outcome = runJscpd(args, targetPath);
       // A run that examined nothing is NOT a pass. Say so with a reason, per the
       // SKIP contract both AGENTS.md files state: "not checked" must never be
@@ -798,6 +917,7 @@ const GATE_REGISTRY = {
       // reports the same condition, so the caller records a skip rather than a
       // verdict it never computed.
       if (outcome === 'no_files') {
+        setGateSkipDetail('2', 'jscpd_analysed_no_files');
         process.stderr.write(
           '[gate-2] SKIP: jscpd analysed no files, so "Found 0 clones" is not a verdict. '
           + 'Check --ignore / --format / --pattern, or whether the target holds any '
@@ -809,50 +929,95 @@ const GATE_REGISTRY = {
     },
   },
   '3': {
-    name: 'Cyclomatic Complexity',
-    description: 'lizard cyclomatic complexity analysis',
-    aliases: ['complexity', 'ccn', '3'],
     run: (targetPath, opts) => {
       return runTsGate('gate-3', targetPath, opts);
     },
   },
   '4': {
-    name: 'Clean Code + SOLID Principles',
-    description: '14 Clean Code/SOLID rules across 9 languages',
-    aliases: ['principles', 'principle', '4'],
-    run: (targetPath) => {
-      const { principles } = require('./principles.js');
-      return principles([targetPath || '.']);
+    run: async (targetPath, opts = {}) => {
+      const { principles, getLastPrinciplesSummary } = require('./principles.js');
+      const root = targetPath || process.cwd();
+      let targets;
+      if (opts && opts.scope === 'diff') {
+        // Only source files the principles engine can analyse: the staged list
+        // also carries package.json and .xp-gate/modules symlinks, and handing
+        // a directory symlink to principles expands it into the whole engine
+        // tree (measured: 61 files / 73 findings on a one-file fixture).
+        // Gate-4's real filter is the principles contract list (walkthrough AR-02).
+        const sourceExts = new Set(LANGUAGE_EXTENSIONS.principles);
+        const files = resolveDiffChangedFiles(root)
+          .filter((f) => fs.existsSync(path.join(root, f)))
+          .filter((f) => sourceExts.has(path.extname(f).slice(1).toLowerCase()));
+        if (files.length === 0) {
+          process.stderr.write('[gate-4] SKIP: no changed files in this run (scope: diff) -- nothing to compare.\n');
+          return GATE_NOT_RUN;
+        }
+        targets = files.map((f) => path.join(root, f));
+      } else {
+        targets = [root];
+      }
+      // JSON format so the warning count (which makes PASS-with-warnings
+      // distinguishable from PASS in the scenario verdict line) is readable,
+      // the same summary the legacy gate-4 counts warnings from.
+      const code = await principles([...targets, '--format', 'json']);
+      const summary = getLastPrinciplesSummary();
+      if (summary && typeof summary.warningCount === 'number' && summary.warningCount > 0) {
+        setGateSkipDetail('4', `warnings: ${summary.warningCount}`);
+      }
+      return code;
     },
   },
   '5': {
-    name: 'Tests + Coverage',
-    description: 'Unit test execution and code coverage enforcement (≥80%)',
-    aliases: ['tests', 'test', '5'],
     preCommitOnly: true,
     reason: 'Requires language detection and adapter-sourced test execution with coverage reports',
   },
   '6': {
-    name: 'Architecture + Boy Scout Rule',
-    description: 'Architecture layer boundary validation and warning baseline enforcement',
-    aliases: ['architecture', 'arch', '6'],
-    run: () => {
-      const { arch } = require('./arch.js');
-      return arch([]);
+    run: async (targetPath, opts = {}) => {
+      const { arch, __internals } = require('./arch.js');
+      const root = targetPath || process.cwd();
+      // #1189: Rust architecture arm (archunit tests or architecture.yaml
+      // rust.checker) ported from the deleted shell gate-6-entry.
+      const { runRustArchitectureCheck } = require('./gate-6-rust-arch.js');
+      const rustResult = runRustArchitectureCheck(root);
+      if (rustResult.messages.length > 0) {
+        for (const m of rustResult.messages) process.stderr.write(`${m}\n`);
+      }
+      if (rustResult.verdict === 'FAIL') {
+        setGateSkipDetail('6', `rust: ${rustResult.reason}`);
+        return 1;
+      }
+      if (rustResult.applicable && rustResult.verdict === 'SKIP') {
+        setGateSkipDetail('6', `rust: ${rustResult.reason}`);
+      }
+      let archCode;
+      if (opts && opts.scope === 'diff') {
+        const ref = __internals.stagedSnapshotRef(root);
+        if (!ref) {
+          console.error('[gate-6] SKIP: could not create a staged snapshot for incremental architecture check');
+          return GATE_NOT_RUN;
+        }
+        archCode = await arch(['--current-ref', ref], root);
+      } else {
+        archCode = await arch([], root);
+      }
+      // #686/#728: archlint's own layer_violation detector is a measured no-op,
+      // so a layer config is enforced by githooks/gate-6-layers.sh (the same
+      // checker gate-6-entry.sh runs in the hook). Without this the scenario
+      // path reported layer violations clean while the commit was blocked.
+      const layerCode = runLayerChecker(root);
+      if (layerCode === null) return archCode;
+      const layerBlocks = layerCode !== 0 && layerCode !== 3;
+      if (layerCode === 3) return archCode === 0 ? 3 : archCode;
+      if (layerBlocks) return 1;
+      return archCode;
     },
   },
   '7': {
-    name: 'IaC Security',
-    description: 'Infrastructure-as-Code security scanning (checkov, hadolint, kube-score, tflint)',
-    aliases: ['iac', 'infra', '7'],
     run: (targetPath, opts) => {
       return runTsGate('gate-7', targetPath, opts);
     },
   },
   '8': {
-    name: 'Secret Scanning',
-    description: 'gitleaks secret and credential detection',
-    aliases: ['secrets', 'secret', '8'],
     run: (targetPath, opts) => {
       return runTsGate('gate-8', targetPath, opts);
     },
@@ -865,24 +1030,15 @@ const GATE_REGISTRY = {
   // green. The hook is the majority implementation and the one the error message
   // names, so its numbering wins.
   '9': {
-    name: 'Build Integrity',
-    description: 'TypeScript compilation, npm pack, and import validation',
-    aliases: ['build', '9'],
     preCommitOnly: true,
     reason: 'Build integrity checks require language detection and build tool context',
   },
   '10': {
-    name: 'SAST Security',
-    description: 'semgrep static application security testing',
-    aliases: ['sast', 'semgrep', '10'],
     run: (targetPath, opts) => {
       return runTsGate('gate-9', targetPath, opts);
     },
   },
   '11': {
-    name: 'Sprint Flow Enforcement',
-    description: 'Sprint state and delphi-review validation',
-    aliases: ['sprint', '11'],
     preCommitOnly: true,
     reason: 'Requires sprint state (.sprint-state/) and git branch context',
   },
@@ -893,30 +1049,18 @@ const GATE_REGISTRY = {
   // build context the hook assembles, and a half-correct reimplementation that
   // answered PASS would be worse than saying so.
   '12': {
-    name: 'File Hygiene',
-    description: 'conflict markers (blocking) + YAML/JSON syntax (blocking) + whitespace warnings',
-    aliases: ['hygiene', 'file-hygiene', '12'],
     preCommitOnly: true,
     reason: 'File hygiene inspects the staged diff, which only exists inside the hook',
   },
   '12b': {
-    name: 'Mirror Parity',
-    description: 'canonical hook sources match their published src/npm-package mirrors (#654)',
-    aliases: ['mirror', 'mirror-parity', '12b'],
     preCommitOnly: true,
     reason: 'Mirror parity compares the staged pair of files against their canonical copies',
   },
   '12c': {
-    name: 'Probe Discipline',
-    description: 'no gate answers "is this tool installed?" by querying a registry',
-    aliases: ['probe', 'probe-discipline', '12c'],
     preCommitOnly: true,
     reason: 'Probe discipline scans hook sources in the staged change set',
   },
   '13': {
-    name: 'Compiler Strictness',
-    description: 'gcc/g++ -Wall -Wextra, javac -Xlint, Maven/Gradle warnings on changed files',
-    aliases: ['compiler', 'strictness', '13'],
     preCommitOnly: true,
     reason: 'Compiler strictness needs the changed-file set and a discovered toolchain',
   },
@@ -952,49 +1096,54 @@ const GATE_REGISTRY = {
   },
   // Pre-push gate descriptors (three-layer model / scenario runner).
   //
-  // They have no standalone CLI subcommand: their bodies live in githooks/pre-push.
+  // They have no standalone CLI subcommand: their bodies live in
+  // githooks/gate-entries/gate-<KEY>-entry.sh (S6: moved out of githooks/pre-push).
   // Registering them here means a scenario entry (e.g. `mutation`) resolves through
   // the normal runner path instead of becoming `no gate for check ...`. The
-  // scenario runner invokes the pre-push hook with XP_GATE_PREPUSH_GATE=<id> so the
-  // hook runs only that gate; `prePushOnly: true` marks them so the capability
-  // report keeps reporting them as push-only.
+  // scenario runner runs the gate entry through the gate-entry runner; only a
+  // push-only gate without an entry body still reports "did not run".
+  // `prePushOnly: true` marks them so the capability report keeps reporting them
+  // as push-only.
   'M': {
-    name: 'Mutation Testing',
-    description: 'Incremental mutation testing on pre-push',
-    aliases: ['mutation', 'mutate', 'M'],
     prePushOnly: true,
   },
   'ML': {
-    name: 'Mock Layering',
-    description: 'Mock layering strategy checks on pre-push',
-    aliases: ['mock-layering', 'ML'],
     prePushOnly: true,
   },
   'UI': {
-    name: 'UI Sprint',
-    description: 'UI sprint detection and result validation on pre-push',
-    aliases: ['ui-sprint', 'UI'],
     prePushOnly: true,
   },
   'MW': {
-    name: 'Code Walkthrough',
-    description: 'Code walkthrough result validation on pre-push',
-    aliases: ['code-walkthrough', 'MW'],
     prePushOnly: true,
   },
   'S': {
-    name: 'Prepush Sprint',
-    description: 'Sprint flow enforcement on pre-push',
-    aliases: ['prepush-sprint', 'S'],
     prePushOnly: true,
   },
   'MP': {
-    name: 'Gate-Script Mirror Parity',
-    description: 'Gate-script mirror parity check on pre-push',
-    aliases: ['mirror-parity-hook', 'MP'],
     prePushOnly: true,
   },
 };
+
+// Hook membership flags are derived from the Single Manifest row's `hook`
+// column and whether a direct handler exists; the literal flags above are
+// documentation and are normalized here so the manifest stays authoritative.
+const ROW_BY_NUMBER = new Map(
+  GATE_MANIFEST.legacy.registryRows.map((row) => [String(row.number), row]),
+);
+for (const [id, info] of Object.entries(GATE_REGISTRY)) {
+  const row = ROW_BY_NUMBER.get(String(id));
+  if (!row) continue;
+  info.prePushOnly = row.hook === 'pre-push';
+  info.preCommitOnly = row.hook === 'pre-commit' && typeof info.run !== 'function';
+  // Display name, description and aliases come from the manifest gate the row
+  // is bound to; the literal values above are documentation/fallbacks.
+  const primaryGate = (row.gates || []).map((gateId) => GATE_MANIFEST.gates[gateId]).find(Boolean);
+  if (primaryGate) {
+    info.name = primaryGate.displayName;
+    if (typeof primaryGate.description === 'string') info.description = primaryGate.description;
+    if (Array.isArray(primaryGate.aliases)) info.aliases = [...primaryGate.aliases];
+  }
+}
 
 // Reverse-lookup: alias → gate ID (built once at module load)
 const ALIAS_MAP = {};
@@ -1003,6 +1152,16 @@ const ALIAS_MAP = {};
     const aliases = Array.isArray(info.aliases) ? info.aliases : [];
     for (const alias of aliases) {
       ALIAS_MAP[String(alias).toLowerCase()] = id;
+    }
+  }
+  // G-* compatibility aliases (design §4.3): one version cycle of overlap.
+  for (const [gateId, legacyId] of Object.entries(buildGateAliasMap())) {
+    if (!GATE_REGISTRY[legacyId]) continue;
+    ALIAS_MAP[gateId] = legacyId;
+    const appended = gateId.toUpperCase();
+    if (Array.isArray(GATE_REGISTRY[legacyId].aliases)
+      && !GATE_REGISTRY[legacyId].aliases.includes(appended)) {
+      GATE_REGISTRY[legacyId].aliases.push(appended);
     }
   }
 })();
@@ -1201,19 +1360,20 @@ const JSCPD_THRESHOLD = 15;
  * @param {{targetPath?: string}} opts
  * @returns {string[]}
  */
+function resolveJscpdScanTargets(opts, targetPath) {
+  // Incremental runs pass the change-set files (design §4.4: pre-commit is
+  // diff-scoped). An empty list must never fall back to scanning the whole
+  // tree -- the handler turns that into an honest SKIP instead.
+  if (Array.isArray(opts.files) && opts.files.length > 0) return [...opts.files];
+  // jscpd 4.x does not apply its glob ignore rules to an ABSOLUTE scan path;
+  // '.' with cwd = target keeps both the ignore rules and discovery working.
+  return [!targetPath || path.resolve(targetPath) === path.resolve(process.cwd()) ? '.' : targetPath];
+}
+
 function buildJscpdArgs(opts = {}) {
   const targetPath = opts.targetPath;
   const jscpdConfig = findJscpdConfig(targetPath);
-  // The scan root is '.' whenever we are running inside the target.
-  //
-  // jscpd 4.x does not apply its glob ignore rules to an ABSOLUTE scan path:
-  // measured on a fixture with three byte-identical files, one of them under
-  // .xp-gate/, `jscpd <abs-path> --ignore "**/.xp-gate/**,..."` reported 0
-  // clones while `jscpd . --ignore <same>` reported 2 (the copy excluded, the
-  // real duplicate kept). Passing '.' and running with cwd = target keeps both
-  // the ignore rules and the discovery working.
-  const scanRoot = !targetPath || path.resolve(targetPath) === path.resolve(process.cwd()) ? '.' : targetPath;
-  const args = [scanRoot];
+  const args = resolveJscpdScanTargets(opts, targetPath);
   // A config is passed only when jscpd can actually parse it. Measured on
   // jscpd 5.4.3: `--config <corrupt>` exits 1 with "key must be a string at line 1
   // column 3", which the gate forwards as a verdict -- so a typo in the project's
@@ -1404,7 +1564,7 @@ function executeJscpdAttempts(spawn, attempts, targetPath) {
         encoding: 'utf8',
         maxBuffer: JSCPD_MAX_OUTPUT_BYTES,
       });
-      if (result.stdout) process.stdout.write(result.stdout);
+      if (result.stdout) gateReplayStdout(result.stdout);
       if (result.stderr) process.stderr.write(result.stderr);
       if (result.error) throw result.error;
       const outcome = classifyJscpdRun(result.status, `${result.stdout || ''}\n${result.stderr || ''}`);
@@ -1662,7 +1822,10 @@ function buildBashGateEnv(runner, allMode, allModeFiles) {
   // #984: gate-13 resolves its adapter via $GATE_DIR, so point it at the hooks root
   // that holds this runner (otherwise it PASSES on commit but SKIPs under --all).
   const hooksRoot = path.dirname(path.dirname(runner));
-  return { ...process.env, GATE_DIR: hooksRoot, ...scopeEnv, ...(contextReady ? { XP_GATE_CONTEXT_READY: '1' } : {}) };
+  // AUDIT_SCRIPT_DIR is what the gate bodies use to find sibling libs (gate-1's
+  // typecheck.sh, gate-3's Measure-PowerShellComplexity.ps1); the hook preamble
+  // sets it, the scenario path must too or those arms silently skip.
+  return { ...process.env, GATE_DIR: hooksRoot, AUDIT_SCRIPT_DIR: hooksRoot, ...scopeEnv, ...(contextReady ? { XP_GATE_CONTEXT_READY: '1' } : {}) };
 }
 
 function runBashGate(gateId, targetPath, opts = {}) {
@@ -1697,7 +1860,7 @@ function runBashGate(gateId, targetPath, opts = {}) {
       ['--noprofile', '--norc', '-c',
         '. "$1"; xp_gate_context_prepare "$3" >/dev/null 2>&1; xp_gate_run_gate_entry "$2" "$3"',
         'xp-gate', runner, String(gateId), cwd],
-      { stdio: 'inherit', cwd, env }
+      { stdio: gateSpawnStdio(), cwd, env }
     );
   } catch (err) { throw contextualError(`cannot run gate ${gateId}`, err); }
   // Remember that a context now exists, so the remaining gates reuse it.
@@ -1737,9 +1900,9 @@ async function runGate(gateId, targetPath, opts = {}) {
     return reportPreCommitOnly(gateId, gate);
   }
   if (inv && inv.prePushOnly) {
-    // Push-only gates run through the pre-push hook (scenario runner selects one
-    // with XP_GATE_PREPUSH_GATE); there is no standalone CLI body.
-    return reportPreCommitOnly(gateId, { ...gate, reason: gate.reason || 'runs on git push (pre-push hook); use XP_GATE_PREPUSH_GATE' });
+    // Push-only gates have no standalone CLI body: they run from the scenario's
+    // pre-push plan through their gate entry (gate-entries/gate-<KEY>-entry.sh).
+    return reportPreCommitOnly(gateId, { ...gate, reason: gate.reason || 'runs on git push (pre-push scenario); use: xp-gate check --scenario pre-push' });
   }
 
   if (gate.run) {
@@ -1787,8 +1950,8 @@ async function invokeGateHandler(gateId, gate, targetPath, opts) {
 }
 
 module.exports = {
-  describeGateInvocation, runBashGate, writeAllModeFileList, removeFileList, buildFileSourceLines, firstExisting, resolveBashForGates,
-  findConsumerGateVariant, GATE_REGISTRY, GATE_NOT_RUN, classifyJscpdRun, runJscpd, resolveGateImplementation, getGateInfo, getAllGates, runGate, runTestLayersBlockGate, resolveAlias, getAliases, runGateAdapter, findTsGateEntry, resolveGateScript, resolveTsxInvocation, findTsxCli, findJscpdEntry, buildJscpdArgs, JSCPD_THRESHOLD, buildGlobalPrefixes, SOURCE_FILE_EXTENSIONS, resolveAllModeChangedFiles, describeEmptyChangedFiles, describeChangedFilesScope,
+  describeGateInvocation, setGateSkipDetail, getGateSkipDetail, runBashGate, writeAllModeFileList, removeFileList, buildFileSourceLines, firstExisting, resolveBashForGates,
+  findConsumerGateVariant, GATE_REGISTRY, GATE_NOT_RUN, classifyJscpdRun, runJscpd, resolveGateImplementation, getGateInfo, getAllGates, runGate, runTestLayersBlockGate, resolveAlias, getAliases, runGateAdapter, findTsGateEntry, resolveGateScript, resolveTsxInvocation, findTsxCli, findJscpdEntry, buildJscpdArgs, JSCPD_THRESHOLD, buildGlobalPrefixes, SOURCE_FILE_EXTENSIONS, resolveAllModeChangedFiles, resolveDiffChangedFiles, describeEmptyChangedFiles, describeChangedFilesScope,
   // AC-670-03 asserts the --all preamble END-TO-END: that an all-mode run hands
   // the security gates a non-empty file population sourced from the list file and
   // sets GATE_SCOPE="all". With these unexported, the case could only take its

@@ -31,7 +31,7 @@
 
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  CHECKER="$REPO/githooks/gate-6-layers.sh"
+  CHECKER="$REPO/src/npm-package/lib/gate-6-layers.js"
   WORK="$BATS_TEST_TMPDIR/repo"
   mkdir -p "$WORK/src/domain" "$WORK/src/shared"
   cd "$WORK" || return 1
@@ -52,7 +52,7 @@ teardown() {
 run_checker() {
   run env XP_GATE_LAYER_CONFIG=architecture.yaml \
       XP_GATE_LAYER_BASELINE="$BATS_TEST_TMPDIR/.lb.json" \
-      bash "$CHECKER"
+      node "$CHECKER"
 }
 
 @test "AC-785-01: block-style allowedImports permits the listed layer" {

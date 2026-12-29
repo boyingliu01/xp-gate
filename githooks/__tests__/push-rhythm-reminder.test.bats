@@ -10,7 +10,7 @@
 # This is a REMINDER, and the assertions below are mostly about what it must NOT do:
 #
 #   - it must never change a commit's outcome (always exit 0);
-#   - it must stay silent on main/master, where Gate MW is skipped by design;
+#   - it must treat main/master like any branch (no protected-branch skip);
 #   - it must stay silent below the threshold, or it becomes noise nobody reads;
 #   - it must say WHY (the first push reviews the whole branch), not just print a count.
 
@@ -103,12 +103,11 @@ setup_file() {
   [ -z "$output" ]
 }
 
-@test "main is skipped: Gate MW does not run on it" {
-  git checkout -q -b main
-  commit_n 12
-  run run_note
-  [ "$status" -eq 0 ]
-  [ -z "$output" ]
+@test "main is not special-cased: the reminder has no main/master skip" {
+  run grep -n 'main|master' "$SOURCE_HOOK"
+  [ "$status" -ne 0 ]
+  run grep -n 'main/master skip' "$SOURCE_HOOK"
+  [ "$status" -ne 0 ]
 }
 
 @test "a synced branch stays silent" {

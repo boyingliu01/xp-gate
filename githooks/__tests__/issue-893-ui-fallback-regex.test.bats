@@ -45,13 +45,16 @@
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   export REPO_ROOT
-  PREPUSH="$REPO_ROOT/githooks/pre-push"
+  # S6: the UI block moved to gate-entries/gate-UI-entry.sh
+  PREPUSH="$REPO_ROOT/githooks/gate-entries/gate-UI-entry.sh"
 }
 
 # The fallback expression as shipped, extracted rather than copied: a copy keeps
 # passing after the hook changes, which is the failure this suite exists to catch.
 _fallback_expr() {
-  sed -n "s/.*UI_PATH_HITS=\$(echo \"\$PUSHED_FILES\" | grep -Ei '\(.*\)' || true)\$/\\1/p" "$PREPUSH" | head -1
+  # S6: the gate UI block runs on the scenario context's CHANGED_FILES (the hook
+  # used PUSHED_FILES). Accept either spelling.
+  sed -n "s/.*UI_PATH_HITS=\$(echo \"\$CHANGED_FILES\" | grep -Ei '\(.*\)' || true)\$/\\1/p" "$PREPUSH" | head -1
 }
 
 # Run the shipped fallback against a file list.

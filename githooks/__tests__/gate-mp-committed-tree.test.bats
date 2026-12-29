@@ -6,7 +6,7 @@
 #         old gate while the repo looks fixed.
 #
 #         This is not hypothetical. Two of this session's commits did exactly that:
-#         githooks/gate-driver.sh and githooks/gate-7.sh were edited, their mirrors
+#         githooks/gate-driver.sh and githooks/gate-12-file-hygiene.sh were edited, their mirrors
 #         were regenerated on disk, `scripts/check-hook-mirror.sh` passed, the push
 #         succeeded -- and the COMMITTED mirror was still the old file:
 #
@@ -40,7 +40,9 @@
 
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  PREPUSH="$REPO/githooks/pre-push"
+  # S6: the gate MP body lives in gate-entries/gate-MP-entry.sh (the pre-push
+  # hook is a thin launcher).
+  PREPUSH="$REPO/githooks/gate-entries/gate-MP-entry.sh"
   MIRROR="$REPO/scripts/check-hook-mirror.sh"
 }
 
@@ -128,24 +130,24 @@ setup() {
     git config user.email t@t
     git config user.name t
     mkdir -p githooks src/npm-package
-    printf 'old\n' > githooks/gate-7.sh
-    printf 'old\n' > src/npm-package/gate-7.sh
+    printf 'old\n' > githooks/gate-12-file-hygiene.sh
+    printf 'old\n' > src/npm-package/gate-12-file-hygiene.sh
     git add -A && git commit -qm base --no-verify
 
-    printf 'new-with-fix\n' > githooks/gate-7.sh
-    printf 'new-with-fix\n' > src/npm-package/gate-7.sh   # regenerated on disk
-    git add githooks/gate-7.sh                            # but only ONE half staged
+    printf 'new-with-fix\n' > githooks/gate-12-file-hygiene.sh
+    printf 'new-with-fix\n' > src/npm-package/gate-12-file-hygiene.sh   # regenerated on disk
+    git add githooks/gate-12-file-hygiene.sh                            # but only ONE half staged
 
     MP_ROOT="$fix"
     export MP_ROOT
-    . <(sed -n "/^_mp_staged_drift() {/,/^}/p" "$REPO/githooks/pre-push")
+    . <(sed -n "/^_mp_staged_drift() {/,/^}/p" "$REPO/githooks/gate-entries/gate-MP-entry.sh")
     if _mp_staged_drift >/dev/null; then
       echo "the predicate reported no drift on a half-staged canonical/mirror pair"
       exit 1
     fi
     # And it must name the offending pair, not just fail.
     local_out=$(_mp_staged_drift || true)
-    printf '%s' "$local_out" | grep -q "gate-7.sh" || {
+    printf '%s' "$local_out" | grep -q "gate-12-file-hygiene.sh" || {
       echo "drift detected but the pair was not named: $local_out"
       exit 1
     }
@@ -164,17 +166,17 @@ setup() {
     git config user.email t@t
     git config user.name t
     mkdir -p githooks src/npm-package
-    printf 'old\n' > githooks/gate-7.sh
-    printf 'old\n' > src/npm-package/gate-7.sh
+    printf 'old\n' > githooks/gate-12-file-hygiene.sh
+    printf 'old\n' > src/npm-package/gate-12-file-hygiene.sh
     git add -A && git commit -qm base --no-verify
 
-    printf 'new\n' > githooks/gate-7.sh
-    printf 'new\n' > src/npm-package/gate-7.sh
-    git add githooks/gate-7.sh src/npm-package/gate-7.sh
+    printf 'new\n' > githooks/gate-12-file-hygiene.sh
+    printf 'new\n' > src/npm-package/gate-12-file-hygiene.sh
+    git add githooks/gate-12-file-hygiene.sh src/npm-package/gate-12-file-hygiene.sh
 
     MP_ROOT="$fix"
     export MP_ROOT
-    . <(sed -n "/^_mp_staged_drift() {/,/^}/p" "$REPO/githooks/pre-push")
+    . <(sed -n "/^_mp_staged_drift() {/,/^}/p" "$REPO/githooks/gate-entries/gate-MP-entry.sh")
     _mp_staged_drift >/dev/null || {
       echo "the predicate fired on a correctly staged pair"
       exit 1

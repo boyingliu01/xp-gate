@@ -43,13 +43,13 @@ function baseResult(overrides = {}) {
 }
 
 describe('REQ-CHECK-CATALOG check catalogue and result contract', () => {
-  it('AC-CHECKCATALOG-01: default catalogue covers every default scenario check and each check declares both modes', () => {
+  it('AC-CHECKCATALOG-01: default catalogue covers every default scenario check and each check declares full', () => {
     expect(() => validateCheckCatalog(DEFAULT_CHECK_CATALOG)).not.toThrow();
 
     const ids = Object.keys(DEFAULT_CHECK_CATALOG);
     expect(ids.length).toBeGreaterThan(0);
     for (const [id, meta] of Object.entries(DEFAULT_CHECK_CATALOG)) {
-      expect(meta.modes, id).toContain('incremental');
+      expect(meta.modes.length, id).toBeGreaterThan(0);
       expect(meta.modes, id).toContain('full');
     }
 

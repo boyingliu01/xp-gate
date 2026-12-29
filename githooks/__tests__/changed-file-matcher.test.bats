@@ -1,5 +1,12 @@
 #!/usr/bin/env bats
 
+
+# Default orchestrator scenario path (S6 migration): pin the checkout CLI so
+# the hook routes through xp-gate check --scenario pre-commit.
+XP_GATE_CLI="${XP_GATE_CLI:-$BATS_TEST_DIRNAME/../../src/npm-package/bin/xp-gate.js}"
+export XP_GATE_CLI
+# Local fixture: suppress CI/agent enforcement context.
+unset CI XP_GATE_AGENT_SESSION
 setup() {
   TEST_DIR=$(mktemp -d)
 
@@ -17,6 +24,9 @@ setup() {
   . "$BATS_TEST_DIRNAME/helpers/install-hook-set.bash"
   install_hook_set "$BATS_TEST_DIRNAME/.." "$TEST_DIR/.git/hooks"
   HOOK_PATH="$TEST_DIR/.git/hooks/pre-commit"
+  # Scenario path needs the Boy Scout lint baseline (fail-closed policy).
+  mkdir -p "$TEST_DIR/.xp-gate"
+  echo '{}' > "$TEST_DIR/.xp-gate/lint-baseline.json"
 }
 
 teardown() {
@@ -41,29 +51,30 @@ assert_matcher_available() {
   run_hook_for "docs/policy notes.md"
 
   assert_matcher_available
-  # #798 reworded Gate 1's doc-only branch: it used to say "No code files
-  # changed, skipping lint" and report PASSED, which read as "linted and clean"
-  # for a commit where lint never ran. "Not applicable" and "passed" must not
-  # read the same, so the branch now says SKIPPED and names its scope.
-  [[ "$output" =~ "SKIPPED - Code quality: no changed code files in this run" ]]
-  [[ "$output" =~ "No IaC files changed, skipping Gate 7" ]]
-  [[ "$output" =~ "No code files changed, skipping SAST scan" ]]
+  # Scenario verdict rows replace the legacy gate-body prose: a docs-only commit
+  # leaves the code/SAST gates SKIPPED with a reason, never PASS.
+  [[ "$output" == *"gate 1 = SKIP (no_matching_files)"* ]]
+  [[ "$output" == *"gate 10 = SKIP (no supported language files changed)"* ]]
+  # #800 / SC-01: no IaC file in the change set is a SKIP with a reason, never
+  # a PASS (the TS handler now agrees with the shell twin).
+  [[ "$output" == *"gate 7 = SKIP (no_iac_files_changed)"* ]]
+  [[ "$output" == *"gate 5 = SKIP (docs_only_change)"* ]]
 }
 
 @test "JavaScript staged files activate code and SAST but skip IaC" {
   run_hook_for "src/-entry file.js"
 
   assert_matcher_available
-  [[ ! "$output" =~ "No code files changed, skipping lint" ]]
-  [[ "$output" =~ "No IaC files changed, skipping Gate 7" ]]
-  [[ ! "$output" =~ "No code files changed, skipping SAST scan" ]]
+  [[ "$output" != *"gate 1 = SKIP (no_matching_files)"* ]]
+  [[ "$output" != *"gate 10 = SKIP (no supported language files changed)"* ]]
+  # A .js file is not IaC: the IaC gate has nothing to scan -> SKIP with reason.
+  [[ "$output" == *"gate 7 = SKIP (no_iac_files_changed)"* ]]
 }
 
 @test "YAML staged files activate lint and IaC but skip SAST" {
   run_hook_for "infra/-deployment file.yaml"
 
   assert_matcher_available
-  [[ ! "$output" =~ "No code files changed, skipping lint" ]]
-  [[ ! "$output" =~ "No IaC files changed, skipping Gate 7" ]]
-  [[ "$output" =~ "No code files changed, skipping SAST scan" ]]
+  [[ "$output" == *"gate 10 = SKIP (no supported language files changed)"* ]]
+  [[ "$output" == *"gate 7 = PASS"* ]]
 }

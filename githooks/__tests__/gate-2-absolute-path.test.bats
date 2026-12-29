@@ -29,6 +29,12 @@
 #
 # ASCII only.
 
+
+# Default orchestrator scenario path (S6 migration); pin the checkout CLI.
+XP_GATE_CLI="${XP_GATE_CLI:-$BATS_TEST_DIRNAME/../../src/npm-package/bin/xp-gate.js}"
+export XP_GATE_CLI
+# Local fixture: suppress CI/agent enforcement context.
+unset CI XP_GATE_AGENT_SESSION
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   RUNNER="$REPO/src/npm-package/lib/gate-runner.js"

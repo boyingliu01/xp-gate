@@ -27,18 +27,23 @@ let root;
 let out;
 let err;
 
-/** A stand-in archlint whose exit code and stdout the test chooses. */
+/**
+ * A stand-in archlint whose exit code and stdout the test chooses. It records
+ * argv and cwd to a side file so the verdict contract (the exact `diff` args
+ * and the repository-root cwd) can be asserted, not just the exit-code mapping.
+ */
 function fakeArchlint(code, stdout = '') {
   const script = join(root, 'fake-archlint.js');
+  const record = join(root, 'fake-archlint.json');
   try {
     writeFileSync(
       script,
-      `process.stdout.write(${JSON.stringify(stdout)});\nprocess.exit(${code});\n`,
+      `require('fs').writeFileSync(${JSON.stringify(record)}, JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd() }));\nprocess.stdout.write(${JSON.stringify(stdout)});\nprocess.exit(${code});\n`,
     );
   } catch (e) {
     throw new Error(`cannot write fake archlint: ${e.message}`);
   }
-  return { kind: 'node-script', script, source: 'test double' };
+  return { kind: 'node-script', script, source: 'test double', record };
 }
 
 function stdout() { return out.join('\n'); }
@@ -89,5 +94,19 @@ describe('runBaselineRatchet', () => {
     // Baseline present vs absent are different policies; the output must say which.
     __internals.runBaselineRatchet(root, fakeArchlint(0), join(root, '.architecture-baseline.json'));
     expect(stdout()).toContain('Baseline ratchet mode');
+  });
+
+  it('invokes archlint with the diff args from the repository root (and passes the snapshot commit)', () => {
+    const fake = fakeArchlint(0);
+    const baseline = join(root, '.architecture-baseline.json');
+    __internals.runBaselineRatchet(root, fake, baseline);
+    const { readFileSync } = require('node:fs');
+    const seen = JSON.parse(readFileSync(fake.record, 'utf8'));
+    expect(seen.cwd).toBe(root);
+    expect(seen.argv).toEqual(['diff', baseline, '--fail-on', 'high']);
+    __internals.runBaselineRatchet(root, fake, baseline, 'deadbeef1234');
+    const seen2 = JSON.parse(readFileSync(fake.record, 'utf8'));
+    expect(seen2.cwd).toBe(root);
+    expect(seen2.argv).toEqual(['diff', baseline, 'deadbeef1234', '--fail-on', 'high']);
   });
 });

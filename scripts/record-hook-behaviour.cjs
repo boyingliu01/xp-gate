@@ -42,6 +42,7 @@ function normalise(s) {
     .replace(/completed in \d+s/g, 'completed in <N>s')
     .replace(/\b\d+(\.\d+)?\s?ms\b/g, '<MS>ms')
     .replace(/\bduration_ms['"]?\s*[:=]\s*\d+/g, 'duration_ms=<MS>')
+    .replace(/"executionTimeMs":\s*\d+/g, '"executionTimeMs": <MS>')
     .replace(/[A-Za-z]:\\[^\s'"]*Temp[^\s'"]*/gi, '<TMP>')
     .replace(/\/tmp\/[^\s'"]*/g, '<TMP>')
     .replace(/[A-Za-z]:\\[^\s'"]*\\Temp\\[^\s'"]*/gi, '<TMP>')
@@ -249,6 +250,9 @@ function writeProjectFixture(dir) {
       '// @no-test-required: test infrastructure placeholder\nexport const placeholder = true;\n'
     );
     fs.writeFileSync(path.join(dir, '.archlint.yaml'), 'ignore: []\n');
+    // Scenario path (default since S6): the Boy Scout lint policy needs a baseline.
+    fs.mkdirSync(path.join(dir, '.xp-gate'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.xp-gate', 'lint-baseline.json'), '{}\n');
     fs.mkdirSync(path.join(dir, 'coverage'), { recursive: true });
     fs.writeFileSync(
       path.join(dir, 'coverage', 'coverage-summary.json'),
@@ -379,6 +383,24 @@ const SCENARIOS = [
   },
 ];
 
+/** Restore a fixture between scenarios: committed state, hook copy, baseline. */
+function resetScenarioFixture(dir, origHook) {
+  try {
+    sh(dir, 'git', ['reset', '--hard', '-q']);
+    sh(dir, 'git', ['clean', '-fdq']);
+    // Each scenario re-materialises the hook so a scenario cannot inherit state.
+    fs.writeFileSync(path.join(dir, '.git', 'hooks', 'pre-commit'), origHook);
+    fs.chmodSync(path.join(dir, '.git', 'hooks', 'pre-commit'), 0o755);
+    rmrf(path.join(dir, '.quality-history.jsonl'));
+    rmrf(path.join(dir, '.xp-gate'));
+    // Scenario path needs the Boy Scout lint baseline in each scenario run.
+    fs.mkdirSync(path.join(dir, '.xp-gate'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.xp-gate', 'lint-baseline.json'), '{}\n');
+  } catch (err) {
+    throw new Error(`cannot reset the scenario fixture in ${dir}: ${err.message}`);
+  }
+}
+
 function record(hookPath) {
   const dir = path.join(os.tmpdir(), 'xp798-fp');
   makeFixture(hookPath, dir);
@@ -387,13 +409,7 @@ function record(hookPath) {
 
   for (const sc of SCENARIOS) {
     // Restore the fixture's committed state, then stage this scenario's change.
-    sh(dir, 'git', ['reset', '--hard', '-q']);
-    sh(dir, 'git', ['clean', '-fdq']);
-    // Each scenario re-materialises the hook so a scenario cannot inherit state.
-    fs.writeFileSync(path.join(dir, '.git', 'hooks', 'pre-commit'), origHook);
-    fs.chmodSync(path.join(dir, '.git', 'hooks', 'pre-commit'), 0o755);
-    rmrf(path.join(dir, '.quality-history.jsonl'));
-    rmrf(path.join(dir, '.xp-gate'));
+    resetScenarioFixture(dir, origHook);
     try {
       sc.stage(dir);
     } catch (e) {
@@ -414,6 +430,9 @@ function record(hookPath) {
     }
     const env = {
       SKIP_VERSION_CHECK: '1',
+      // Scenario path (default since S6): pin THIS checkout's CLI so the run
+      // does not pick up a stale global xp-gate from the machine's PATH.
+      XP_GATE_CLI: path.join(__dirname, '..', 'src', 'npm-package', 'bin', 'xp-gate.js'),
       PATH: path.join(dir, 'bin') + path.delimiter + process.env.PATH,
       ...(sc.env || {}),
     };

@@ -36,7 +36,7 @@
 
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  ADAPTER="$REPO/githooks/adapters/gate-13-compiler-strictness.sh"
+  ADAPTER="$REPO/githooks/gate-13-compiler-strictness.sh"
 }
 
 _has_cxx() {

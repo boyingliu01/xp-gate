@@ -587,15 +587,6 @@ fi
 # touched nothing but a byte-identical mirror cannot land. Map each mirror path
 # to the canonical twin it copies, drop what has no twin, collapse duplicates.
 # shellcheck disable=SC2329  # Called from gate-5-entry.sh; shellcheck analyses one file at a time.
-select_root_suite_targets() {
-  # Deliberately not `s|...|...|`: the alternation below contains `|`, which sed
-  # would read as the end of its pattern ("unknown option to `s'").
-  printf '%s\n' "$1" \
-    | sed -E 's#^src/npm-package/(principles|mutation|mock-policy|build-integrity)/#src/\1/#' \
-    | grep -vE '^(src/_wip/|plugins/|skills/|src/npm-package/(plugins|skills|principles|mutation|mock-policy|build-integrity)/)' \
-    | sed '/^$/d' \
-    | sort -u
-}
 
 # shellcheck disable=SC2329  # Called from gate-1-entry.sh and adapter-common.sh.
 any_changed_files_match() {

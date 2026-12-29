@@ -170,6 +170,8 @@ prepare_repo() {
 
 @test "AC-476-08: pre-push's sprint gate chain probes the same canonical directory" {
   # Same root cause on the push path: two gate-script tiers, no global hooks dir.
-  grep -q '"$HOME/.config/xp-gate/hooks"' "$REPO_ROOT/githooks/pre-push"
-  grep -q 'searched:' "$REPO_ROOT/githooks/pre-push"
+  # S6: the Sprint Flow (S) pre-push body moved to gate-entries/gate-S-entry.sh.
+  local s_entry="$REPO_ROOT/githooks/gate-entries/gate-S-entry.sh"
+  grep -q '"$HOME/.config/xp-gate/hooks"' "$s_entry"
+  grep -q 'searched:' "$s_entry"
 }

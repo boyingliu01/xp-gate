@@ -82,7 +82,7 @@ description: Delphi 多专家匿名共识评审方法论。三位专家（架构
 - 输入为主理人收集的 git diff（或用户指定改动范围）
 - 大 diff 不许跳过：完整评审，或经用户同意按模块拆分多轮评审
 - 走查结果须记录对应 commit hash，写入评审报告
-- main/master 分支的 push 默认跳过走查（与 xp-gate 行为一致）
+- 不再按分支名跳过走查：main/master 的 push 同样需要 walkthrough 证据（与 xp-gate 行为一致）
 
 ## 最终报告格式
 

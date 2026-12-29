@@ -55,6 +55,14 @@ the single theme most of this file's warnings come back to.
 
 ## ARCHITECTURE INTENT — THE PARTS THAT CANNOT BE RE-DERIVED
 
+### One manifest generates the gate surface
+
+`src/npm-package/lib/gate-manifest.json` is the single data source for gate ids (G-*), check modes, scenario bindings and policies. The shell registry, check catalogue, default check config, `gate-list`/`gate-coverage` metadata and the G-* alias maps are generated or derived from it; `node scripts/generate-gate-registry.cjs --check` fails on drift. Do not hand-maintain a second registry or a parallel gate map — add to the manifest and regenerate.
+
+Compatibility is a one-version window: old numbers/aliases still resolve (`xp-gate check`, `--exclude`, `XP_GATE_ONLY_GATE`, `XP_GATE_PREPUSH_GATE` accept G-* and legacy forms). Hooks' scenario entry verifies `GATE_MANIFEST_SHA256` pinned in `gate-registry.sh` and fails closed on a stale install.
+
+Every manifest gate must have a meta-gate fixture under `tests/meta-gate/corpus/`; the corpus-coverage guard fails when a gate loses one. A fail-open fix lands with its fixture in the same commit.
+
 ### Order is data, never layout (#798)
 
 Gate bodies live in `githooks/gate-entries/gate-<KEY>-entry.sh`, one file each,
@@ -192,8 +200,9 @@ mistaken for a defect.
 - **TDD mandatory**: RED → GREEN → REFACTOR. The failing test comes first.
 - **Verify in-session and record it.** An unverified change is invisible to the
   traceability chain.
-- **Three gates skip on main/master pushes by design** (pre-reviewed via PR).
-  That is intentional; do not "fix" it.
+- **No gate skips by branch name.** The gate-system refactor removed the old
+  main/master exception for the walkthrough and reminder paths: a branch name is
+  not evidence that a gate ran. Do not reintroduce a branch-name skip.
 
 ## DELPHI SEATS — pick three VENDORS, not three model IDs
 

@@ -24,10 +24,14 @@ const PRE_PUSH = path.join(REPO_ROOT, 'githooks', 'pre-push');
  * empty string, and assertions of the form "must not match" would pass.
  */
 function readPrePush() {
+  // S6: the Gate M body (which used hook-module-resolution.sh / _hook_tier_dir /
+  // ADAPTER_COMMON / GATE_M_SKIP_REASON·KIND) moved to gate-entries/gate-M-entry.sh.
+  // The subject is the pre-push implementation chain: the hook plus its M entry.
+  const M_ENTRY = path.join(REPO_ROOT, 'githooks', 'gate-entries', 'gate-M-entry.sh');
   try {
-    return fs.readFileSync(PRE_PUSH, 'utf8');
+    return `${fs.readFileSync(PRE_PUSH, 'utf8')}\n${fs.readFileSync(M_ENTRY, 'utf8')}`;
   } catch (err) {
-    throw new Error(`cannot read ${PRE_PUSH}: ${err instanceof Error ? err.message : String(err)}`);
+    throw new Error(`cannot read ${PRE_PUSH} or ${M_ENTRY}: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 
@@ -263,10 +267,15 @@ describe('REQ-RESOLVE-001 pre-push 接入生成解析表', () => {
       expect(kindCount).toBe(reasonCount + 1);
     });
 
-    it('_m_details 投影把 skip_kind 写入与 skip_reason 同层级', () => {
+    it('_m_details 投影已随 legacy 报告删除，skip_kind 仍由 Gate M 条目赋值', () => {
+      // S6: the legacy pre-push report writer (and its _m_details projection)
+      // is gone with the legacy body; the scenario path reports the detail via
+      // the gate-entry status/detail files. Pin that the Gate M entry still
+      // assigns GATE_M_SKIP_KIND (the machine-readable category) alongside
+      // GATE_M_SKIP_REASON, so no skip path loses its kind.
       const content = readPrePush();
-      expect(content).toMatch(/'skip_reason':\s*'\$\{GATE_M_SKIP_REASON:-\}'/);
-      expect(content).toMatch(/'skip_kind':\s*'\$\{GATE_M_SKIP_KIND:-\}'/);
+      expect(content).not.toMatch(/m_details/);
+      expect(content).toMatch(/^\s*GATE_M_SKIP_KIND="[a-z_]+"/m);
     });
   });
 });

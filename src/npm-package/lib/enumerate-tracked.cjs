@@ -56,6 +56,53 @@ const TIMEOUT_MS = 30_000;
  * @param {readonly string[]} [pathspecs] optional git pathspecs
  * @returns {string[]|null}
  */
+
+/** True when `cwd` is a Stryker mutation sandbox copy (no `.git` of its own). */
+const SANDBOX_PATH = /[\\/]\.stryker-tmp[\\/]sandbox-/;
+
+/**
+ * Whether the directory is still `cwd` inside a real git work tree, i.e. git
+ * DOES answer for it -- then an empty listing is a fact, not a sandbox.
+ */
+function isInsideParentRepo(cwd) {
+  try {
+    const top = execFileSync('git', ['rev-parse', '--show-toplevel'], {
+      cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: TIMEOUT_MS,
+    }).trim();
+    return path.resolve(top) === path.resolve(cwd);
+  } catch {
+    return false;
+  }
+}
+
+/** Walk the sandbox copy (git unavailable / listing belongs to the parent). */
+function sandboxWalk(cwd, pathspecs) {
+  if (!SANDBOX_PATH.test(path.resolve(cwd))) return null;
+  const fs = require('node:fs');
+  const SKIP = new Set(['.git', 'node_modules', '.stryker-tmp', 'coverage', 'dist']);
+  const out = [];
+  const walk = (dir) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (SKIP.has(e.name)) continue;
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) walk(full);
+      else if (e.isFile()) out.push(path.relative(cwd, full).split(path.sep).join('/'));
+    }
+  };
+  walk(cwd);
+  if (pathspecs.length === 0) return out;
+  // Pathspecs are simple git pathspecs (`*.ts`, `src/x`) -- match by prefix/glob.
+  return out.filter((rel) => pathspecs.some((spec) => {
+    if (spec.includes('*')) {
+      const re = new RegExp('^' + spec.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$');
+      return re.test(rel);
+    }
+    return rel === spec || rel.startsWith(spec.replace(/\/+$/, '') + '/');
+  }));
+}
+
 function enumerateTracked(cwd, form = 'relative', pathspecs = []) {
   let raw;
   try {
@@ -70,9 +117,21 @@ function enumerateTracked(cwd, form = 'relative', pathspecs = []) {
     // An overflow, a timeout and "not a git repository" are all "I cannot tell
     // you what is tracked". The caller decides whether that is a skip or a
     // failure; this module does not guess on its behalf.
+    const fallback = sandboxWalk(cwd, pathspecs);
+    if (fallback !== null) return form === 'absolute' ? fallback.map((rel) => path.resolve(cwd, rel)) : fallback;
     return null;
   }
-  const paths = raw.split('\0').filter(Boolean);
+  let paths = raw.split('\0').filter(Boolean);
+  // Stryker's mutation sandbox (`.stryker-tmp/sandbox-*`) copies the tree
+  // WITHOUT `.git`, so git walks up and answers the parent repository. Its
+  // tracked paths (e.g. `src/mutation/...`) do not exist in this copy and
+  // querying a prefix yields nothing. A sandbox with no shared path is not
+  // "an empty tree": walk the copy so test oracles and preflight stay
+  // substantive while the dry run runs.
+  if (paths.length === 0 && SANDBOX_PATH.test(path.resolve(cwd)) && !isInsideParentRepo(cwd)) {
+    const fallback = sandboxWalk(cwd, pathspecs);
+    if (fallback !== null) paths = fallback;
+  }
   if (form === 'absolute') return paths.map((rel) => path.resolve(cwd, rel));
   return paths;
 }

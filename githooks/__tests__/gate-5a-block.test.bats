@@ -109,6 +109,10 @@ MOCK
 export const placeholder = true;' > src/placeholder.ts
   # Minimal archlint config so Gate 6 doesn't block on missing config
   echo "ignore: []" > .archlint.yaml
+  # Scenario path loads the Boy Scout lint baseline at startup; this fixture is
+  # about Gate 5a, so seed the empty baseline xp-gate init normally creates.
+  mkdir -p .xp-gate
+  echo '{}' > .xp-gate/lint-baseline.json
   # Gate 5 BLOCKS when coverage/coverage-summary.json is absent ("not found" is
   # not "clean"). Whether that file exists in the fixture used to depend on
   # whether the HOST checkout happened to have run vitest: green locally with a
@@ -425,6 +429,9 @@ export const placeholder = true;' > "$FRESH/src/placeholder.ts"
   # Clean up hook artifacts from initial commit so tree is clean
   rm -f "$FRESH/.quality-history.jsonl"
   rm -rf "$FRESH/.xp-gate"
+  # Scenario path loads the Boy Scout lint baseline at startup.
+  mkdir -p "$FRESH/.xp-gate"
+  echo '{}' > "$FRESH/.xp-gate/lint-baseline.json"
 
   # Now test: new .ts file + SKIP_GATE_5A_BLOCK=1 on main → BLOCKED
   echo "export const x = 1;" > "$FRESH/src/foo.ts"
@@ -549,6 +556,9 @@ COVERAGE
   # Clean up hook artifacts from initial commit
   rm -f "$FRESH/.quality-history.jsonl"
   rm -rf "$FRESH/.xp-gate"
+  # Scenario path loads the Boy Scout lint baseline at startup.
+  mkdir -p "$FRESH/.xp-gate"
+  echo '{}' > "$FRESH/.xp-gate/lint-baseline.json"
 
   # Now test: .d.ts file is exempt from Gate 5a → commit should succeed
   echo "declare module 'foo' {}" > "$FRESH/src/foo.d.ts"

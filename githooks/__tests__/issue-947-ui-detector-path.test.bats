@@ -11,7 +11,8 @@
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  PRE_PUSH="$REPO_ROOT/githooks/pre-push"
+  # S6: the UI block moved to gate-entries/gate-UI-entry.sh
+  PRE_PUSH="$REPO_ROOT/githooks/gate-entries/gate-UI-entry.sh"
 }
 
 @test "AC-947-01: the detector is not invoked by a bare project-relative path" {

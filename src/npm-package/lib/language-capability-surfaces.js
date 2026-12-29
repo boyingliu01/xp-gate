@@ -59,27 +59,20 @@ function inspectGate1(deps, lang, exts, ctx) {
   );
 }
 
-/** Gate 2: duplicate code. A dedicated `<lang>)` arm wins over the generic list. */
+/** Gate 2: duplicate code (structured contract in language-extensions.json). */
 function inspectGate2(deps, lang, exts, ctx) {
-  const src = ctx.read('githooks/gate-entries/gate-2-entry.sh');
-  if (src === null) return deps.row('gate-2', lang, deps.STATE.UNKNOWN, 'gate-2-entry.sh unreadable');
-  if (deps.hasLanguageKey(src, lang)) {
-    return deps.row('gate-2', lang, deps.STATE.CHECKED, `dedicated "${lang})" arm`);
+  const contract = ctx.read('src/npm-package/lib/language-extensions.json');
+  if (contract === null) return deps.row('gate-2', lang, deps.STATE.UNKNOWN, 'language-extensions.json unreadable');
+  let parsed;
+  try { parsed = JSON.parse(contract); } catch { return deps.row('gate-2', lang, deps.STATE.UNKNOWN, 'language-extensions.json is not valid JSON'); }
+  if (parsed.gate2Handler !== true) {
+    return deps.row('gate-2', lang, deps.STATE.NOT_IMPLEMENTED, 'language-extensions.json declares no scenario gate-2 handler');
   }
-  const inList = deps.anyAlternationHas(src, exts);
-  return inList
-    ? deps.row(
-        'gate-2',
-        lang,
-        deps.STATE.CHECKED,
-        'generic jscpd arm lists the extension (see C3: empty list prints PASS)',
-      )
-    : deps.row(
-        'gate-2',
-        lang,
-        deps.STATE.NOT_WIRED,
-        `"${lang})" arm absent and extension not in the generic list`,
-      );
+  const supported = new Set(Array.isArray(parsed.jscpd) ? parsed.jscpd : []);
+  const wired = exts.some((e) => supported.has(e));
+  return wired
+    ? deps.row('gate-2', lang, deps.STATE.CHECKED, `gate-2 jscpd handler scans ${lang} extensions`)
+    : deps.row('gate-2', lang, deps.STATE.NOT_WIRED, `gate-2 jscpd handler does not scan ${lang} extensions`);
 }
 
 /**
@@ -92,9 +85,9 @@ function inspectGate2(deps, lang, exts, ctx) {
 /**
  * Read a gate family's extension set from the ONE place that defines it.
  *
- * `gate-3.sh` and `gate-4.sh` do not carry literal extension lists: they build
- * their filter from `xp_gate_source_exts ccn|principles`, whose values live in
- * `githooks/lib/file-classifier.sh` as `XP_GATE_*_EXTS`. Scanning only the gate
+ * The TS gate modules (src/gates/) do not carry literal extension lists: they
+ * read `LIZARD_EXTENSIONS` in `src/gates/common.ts` for gate 3 and the
+ * principles analyzer's extension handling for gate 4. Scanning only the gate
  * scripts therefore saw no `cs` anywhere and reported csharp's Gate 3 and Gate 4
  * as NOT WIRED -- permanently, for a language whose `.cs` the filter really does
  * accept (verified by feeding `A.cs` through the real regex).
@@ -106,18 +99,39 @@ function inspectGate2(deps, lang, exts, ctx) {
  * @param {'ccn'|'principles'} family
  * @returns {string[]} alternation bodies from the classifier, empty when absent
  */
+/** Collect `NAME=value` assignments from the classifier shell file. */
+function classifierVariables(src) {
+  const vars = new Map();
+  for (const line of src.split('\n')) {
+    const m = line.match(/^\s*(?:export\s+)?(XP_GATE_[A-Z0-9_]+)=(['"])(.*?)\2\s*$/);
+    if (m) vars.set(m[1], m[3]);
+  }
+  return vars;
+}
+
+/** Expand `${VAR}` / `$VAR` references against collected shell variables. */
+function expandClassifierValue(value, vars, depth = 0) {
+  if (depth > 10) return value;
+  return value.replace(
+    /\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g,
+    (match, braced, bare) => {
+      const name = braced || bare;
+      if (!vars.has(name)) return match;
+      return expandClassifierValue(vars.get(name), vars, depth + 1);
+    },
+  );
+}
+
 function classifierExtensionAlternations(ctx, family) {
   const src = ctx.read('githooks/lib/file-classifier.sh');
   if (src === null) return [];
   const varName = family === 'ccn' ? 'XP_GATE_CCN_EXTS' : 'XP_GATE_PRINCIPLES_EXTS';
+  const vars = classifierVariables(src);
   const out = [];
   for (const line of src.split('\n')) {
     if (!line.includes(`${varName}=`)) continue;
-    // The value is `"${XP_GATE_JS_TS_EXTS}|py|go|...|cs|php"`. The JS/TS part is
-    // another variable, so it stays unresolved; an extension that is spelled out
-    // here is what `hasExtensionToken` can recognise.
-    const m = line.match(/XP_GATE_[A-Z_]+_EXTS="([^"]*)"/);
-    if (m) out.push(m[1]);
+    const m = line.match(new RegExp(`${varName}=(['"])(.*?)\\1`));
+    if (m) out.push(expandClassifierValue(m[2], vars));
   }
   return out;
 }
@@ -129,14 +143,32 @@ function wiredInGate(deps, gateText, exts, ctx, family) {
     classifierExtensionAlternations(ctx, family).some((alt) => deps.hasExtensionToken(alt, ext)));
 }
 
+/**
+ * Turn a TS extension list/regex into the shell-style `\.( … )$` shape the
+ * shared alternation matcher understands: `LIZARD_EXTENSIONS = /\.(ts|php)$/`
+ * already matches, while `['ts', 'php']` becomes `\.(ts|php)$`.
+ */
+function tsRegexText(text) {
+  if (/\\\.\([^)]*\)/.test(text)) return text;
+  const m = text.match(/=\s*\[([\s\S]*?)\]/);
+  if (!m) return text;
+  const exts = [...m[1].matchAll(/'([A-Za-z0-9]+)'|"([A-Za-z0-9]+)"/g)]
+    .map((row) => row[1] || row[2])
+    .filter(Boolean);
+  return exts.length ? `\\.(${exts.join('|')})$` : text;
+}
+
 function inspectGate3(deps, lang, exts, ctx) {
-  const gate3 = ctx.read('githooks/adapters/gate-3.sh');
-  if (gate3 === null) {
-    return deps.row('gate-3', lang, deps.STATE.UNKNOWN, 'gate-3.sh unreadable');
+  const contract = ctx.read('src/npm-package/lib/language-extensions.json');
+  if (contract === null) {
+    return deps.row('gate-3', lang, deps.STATE.UNKNOWN, 'language-extensions.json unreadable');
   }
-  // Scan the WHOLE file: the extension has been listed in more than one
-  // alternation over time and a name-bound reader went silently blank once.
-  const wired = wiredInGate(deps, gate3, exts, ctx, 'ccn');
+  let parsed;
+  try { parsed = JSON.parse(contract); } catch {
+    return deps.row('gate-3', lang, deps.STATE.UNKNOWN, 'language-extensions.json is not valid JSON');
+  }
+  const supported = new Set(Array.isArray(parsed.lizard) ? parsed.lizard : []);
+  const wired = exts.some((e) => supported.has(e));
   if (!wired) {
     return deps.row(
       'gate-3',
@@ -145,9 +177,6 @@ function inspectGate3(deps, lang, exts, ctx) {
       'lizard population EXCLUDES the extension',
     );
   }
-  // Evidence only: does this repo's baseline score the language? A baseline
-  // written before the language existed legitimately omits it (#617 declares the
-  // population it was written from), and that is not a wiring defect.
   let note = '';
   const baseline = ctx.read('.ccn-baseline.json');
   if (baseline !== null) {
@@ -167,27 +196,31 @@ function inspectGate3(deps, lang, exts, ctx) {
 /**
  * Gate 4: BOTH the filter and the analyzer map. Accepting a file in the filter
  * and dropping it in the map is the #717 defect: the gate reports a clean run
- * over code it never opened.
+ * over code it never opened. Both lists come from language-extensions.json
+ * (structured contract, no source scraping) (walkthrough AR-03).
  */
 function inspectGate4(deps, lang, exts, ctx) {
-  const gate = ctx.read('githooks/adapters/gate-4.sh');
-  const analyzer = ctx.read('src/principles/analyzer.ts');
-  if (gate === null) return deps.row('gate-4', lang, deps.STATE.UNKNOWN, 'gate-4.sh unreadable');
-  if (analyzer === null) {
-    return deps.row('gate-4', lang, deps.STATE.UNKNOWN, 'src/principles/analyzer.ts unreadable');
+  const contract = ctx.read('src/npm-package/lib/language-extensions.json');
+  if (contract === null) {
+    return deps.row('gate-4', lang, deps.STATE.UNKNOWN, 'language-extensions.json unreadable');
   }
-  const filterLine = gate.split('\n').find((l) => l.includes('PRINCIPLES_FILES=')) || '';
-  const inFilter = wiredInGate(deps, filterLine, exts, ctx, 'principles');
-  const inMap = exts.some((e) => analyzer.includes(`'.${e}':`));
+  let parsed;
+  try { parsed = JSON.parse(contract); } catch {
+    return deps.row('gate-4', lang, deps.STATE.UNKNOWN, 'language-extensions.json is not valid JSON');
+  }
+  const supported = new Set(Array.isArray(parsed.principles) ? parsed.principles : []);
+  const analyzer = new Set(Array.isArray(parsed.analyzer) ? parsed.analyzer : []);
+  const inFilter = exts.some((e) => supported.has(e));
+  const inMap = exts.some((e) => analyzer.has(e));
   if (inFilter && inMap) {
-    return deps.row('gate-4', lang, deps.STATE.CHECKED, 'filter + analyzer.ts adapterMap both present');
+    return deps.row('gate-4', lang, deps.STATE.CHECKED, 'filter + analyzer extensions both present in the contract');
   }
   if (inFilter && !inMap) {
     return deps.row(
       'gate-4',
       lang,
       deps.STATE.NOT_WIRED,
-      'FILTER ACCEPTS IT, analyzer.ts adapterMap has no entry -> file accepted then dropped (#717)',
+      'FILTER ACCEPTS IT, analyzer adapterMap has no entry -> file accepted then dropped (#717)',
     );
   }
   if (!inFilter && inMap) {
@@ -195,10 +228,10 @@ function inspectGate4(deps, lang, exts, ctx) {
       'gate-4',
       lang,
       deps.STATE.NOT_WIRED,
-      'adapterMap has an entry but the filter rejects the extension: the adapter is unreachable',
+      'analyzer adapterMap has it but the filter rejects the extension: the adapter is unreachable',
     );
   }
-  return deps.row('gate-4', lang, deps.STATE.NOT_WIRED, 'extension absent from gate-4.sh PRINCIPLES_FILES');
+  return deps.row('gate-4', lang, deps.STATE.NOT_WIRED, 'extension absent from language-extensions.json principles list');
 }
 
 /** Gate 5: test/coverage entry. An absent extension takes the #763 skip. */
@@ -217,13 +250,18 @@ function inspectGate5(deps, lang, exts, ctx) {
       );
 }
 
-/** Gate 6: architecture detector arm. */
+/** Gate 6: architecture detector arm (contract list, no arch.js scraping). */
 function inspectGate6(deps, lang, exts, ctx) {
-  const src = ctx.read('githooks/gate-entries/gate-6-entry.sh');
-  if (src === null) return deps.row('gate-6', lang, deps.STATE.UNKNOWN, 'gate-6-entry.sh unreadable');
-  return deps.hasLanguageKey(src, lang)
-    ? deps.row('gate-6', lang, deps.STATE.CHECKED, `"${lang})" arm present`)
-    : deps.row('gate-6', lang, deps.STATE.NOT_IMPLEMENTED, `no "${lang})" arm: falls to the no-detector branch`);
+  const contract = ctx.read('src/npm-package/lib/language-extensions.json');
+  if (contract === null) return deps.row('gate-6', lang, deps.STATE.UNKNOWN, 'language-extensions.json unreadable');
+  let parsed;
+  try { parsed = JSON.parse(contract); } catch {
+    return deps.row('gate-6', lang, deps.STATE.UNKNOWN, 'language-extensions.json is not valid JSON');
+  }
+  const arch = Array.isArray(parsed.archLanguages) ? parsed.archLanguages : [];
+  return arch.includes(lang)
+    ? deps.row('gate-6', lang, deps.STATE.CHECKED, `contract archLanguages list covers ${lang}`)
+    : deps.row('gate-6', lang, deps.STATE.NOT_IMPLEMENTED, `contract archLanguages list has no ${lang}`);
 }
 
 /**
@@ -280,7 +318,7 @@ function inspectGate10(deps, lang, exts, ctx) {
 
 /** Gate 13: compiler strictness -- DEFINED (adapter) AND INVOKED (entry). */
 function inspectGate13(deps, lang, exts, ctx) {
-  const strictness = ctx.read('githooks/adapters/gate-13-compiler-strictness.sh');
+  const strictness = ctx.read('githooks/gate-13-compiler-strictness.sh');
   const entry13 = ctx.read('githooks/gate-entries/gate-13-entry.sh');
   if (strictness === null || entry13 === null) {
     return deps.row('gate-13', lang, deps.STATE.UNKNOWN, 'gate-13 files unreadable');

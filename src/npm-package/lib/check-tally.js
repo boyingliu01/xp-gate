@@ -2,7 +2,8 @@
  * Gate exit-code tallying and verdict rendering, split from check.js to keep
  * that CLI under the file-size ceiling. Pure functions over exit-code lists.
  */
-const { GATE_NOT_RUN } = require('./gate-runner.js');
+const vocabulary = require('./gate-vocabulary.js');
+const { GATE_NOT_RUN } = require('./gate-exit-codes.js');
 
 function formatGateTally(tally) {
   const parts = [`${tally.passed} passed`];
@@ -78,12 +79,10 @@ const { GATE_WARN_EXIT, GATE_NOT_CHECKED_EXIT } = require('./gate-exit-codes.js'
  * #830: a missing adapter fell through to `passed`). Naming every arm is what
  * makes a new verdict impossible to add without deciding where it goes.
  */
-const CODE_BUCKETS = [
-  [GATE_NOT_RUN, 'skipped'],
-  [GATE_WARN_EXIT, 'warned'],
-  [GATE_NOT_CHECKED_EXIT, 'notChecked'],
-  [0, 'passed'],
-];
+const CODE_BUCKETS = vocabulary.STATUSES.map((status) => [
+  vocabulary.exitCodeFromStatus(status),
+  vocabulary.bucketFromStatus(status),
+]);
 
 /** @returns {string} the tally field this exit code increments. */
 function bucketFor(code) {
@@ -126,10 +125,7 @@ function tallyWithNotApplicable(codes, preSkipped = 0, notApplicableCount = 0) {
  * @returns {number|string} an exit code or GATE_NOT_RUN sentinel.
  */
 function verdictFromStatusFile(status) {
-  if (status === 'SKIP' || status === 'NOT_CHECKED') return GATE_NOT_RUN;
-  if (status === 'WARN') return GATE_WARN_EXIT;
-  if (status === 'BLOCK') return 1;
-  return 0; // PASS or no status file → fall back to the process exit code
+  return vocabulary.verdictFromStatusFile(status);
 }
 
 module.exports = {

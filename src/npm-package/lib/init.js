@@ -369,7 +369,6 @@ function gitignoreEntriesForInit() {
     'githooks/shell.sh',
     'githooks/swift.sh',
     'githooks/typescript.sh',
-    'githooks/adapters/gate-*.sh',
   ];
 }
 

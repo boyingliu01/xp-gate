@@ -75,8 +75,9 @@ run_detect() { # file list on stdin -> "true"|"false"
   # tsc against nothing new. Count the consult sites instead of anchoring on
   # prose that sits far above the condition it guards.
   consults=$(grep -c 'DOCS_ONLY_COMMIT" = true' <<< "$HOOK_SRC")
-  # Gate 2, Gate 5, Gate 9 = three gates that must all read it.
-  [ "$consults" -ge 3 ] || { echo "only $consults gate(s) consult DOCS_ONLY_COMMIT, expected >= 3"; return 1; }
+  # S6: gate 2's shell entry was deleted (TS/scenario gate 2); Gate 5 and
+  # Gate 9 remain the shell gates that must read it.
+  [ "$consults" -ge 2 ] || { echo "only $consults gate(s) consult DOCS_ONLY_COMMIT, expected >= 2"; return 1; }
 }
 
 @test "the docs-only skip records SKIP, never PASS" {

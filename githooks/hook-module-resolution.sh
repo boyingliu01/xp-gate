@@ -17,7 +17,7 @@
 # Probe file used to pick the gate tier.
 # Consumed by the sourcing parent, not here.
 # shellcheck disable=SC2034
-HOOK_GATE_PROBE="gate-3.sh"
+HOOK_GATE_PROBE="gate-12-file-hygiene.sh"
 
 # ADAPTER_DIR cascade, highest priority first.
 # Each entry is "tier_id|base_var|probe_file".

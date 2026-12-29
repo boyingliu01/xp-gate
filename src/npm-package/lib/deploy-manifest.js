@@ -54,12 +54,6 @@ const HOOK_FILES = Object.freeze([
  * pre-push Gate S 搜 4 个 tier 兼容 hooks/ 与 adapters/ 两种落点）。
  */
 const GATE_FILES = Object.freeze([
-  'gate-3.sh',
-  'gate-4.sh',
-  'gate-6-layers.sh',
-  'gate-7.sh',
-  'gate-8.sh',
-  'gate-10.sh',
   'gate-12-file-hygiene.sh',
   'gate-13-compiler-strictness.sh',
   'gate-registry.sh',
@@ -109,20 +103,19 @@ const MODULE_FILES = Object.freeze([
   'gate-driver.sh',
   'gate-entries/gate-0-entry.sh',
   'gate-entries/gate-1-entry.sh',
-  'gate-entries/gate-2-entry.sh',
-  'gate-entries/gate-3-entry.sh',
-  'gate-entries/gate-4-entry.sh',
   'gate-entries/gate-5-entry.sh',
-  'gate-entries/gate-6-entry.sh',
-  'gate-entries/gate-7-entry.sh',
-  'gate-entries/gate-8-entry.sh',
   'gate-entries/gate-9-entry.sh',
-  'gate-entries/gate-10-entry.sh',
   'gate-entries/gate-11-entry.sh',
   'gate-entries/gate-12-entry.sh',
   'gate-entries/gate-12b-entry.sh',
   'gate-entries/gate-12c-entry.sh',
   'gate-entries/gate-13-entry.sh',
+  'gate-entries/gate-S-entry.sh',
+  'gate-entries/gate-MP-entry.sh',
+  'gate-entries/gate-UI-entry.sh',
+  'gate-entries/gate-ML-entry.sh',
+  'gate-entries/gate-MW-entry.sh',
+  'gate-entries/gate-M-entry.sh',
   'gate-entries/subdir-restore.sh',
   'lib/Measure-PowerShellComplexity.ps1',
   'lib/assertion-quality.sh',
@@ -134,6 +127,11 @@ const MODULE_FILES = Object.freeze([
   'lib/git-context.sh',
   'lib/gate-context.sh',
   'lib/gate-entry-runner.sh',
+  'lib/hook-orchestrator.sh',
+  'lib/gate-alias.sh',
+  'lib/adapter-capabilities.sh',
+  'lib/gate-body-helpers.sh',
+  'lib/run-tsx.sh',
   'lib/project-lang.sh',
   'lib/exception-validator.sh',
   'lib/file-classifier.sh',
@@ -177,11 +175,37 @@ const MODULE_FILES = Object.freeze([
  */
 const NON_DEPLOYABLE = Object.freeze([]);
 
+/**
+ * S6 removed the shell twins of gates 2/3/4/6/7/8/10. These files still exist in
+ * consumer installs upgraded from an older version; a sync/install must DELETE
+ * them explicitly, otherwise a stale entry or gate script remains on disk and can
+ * be executed by an old chain (walkthrough AR-01 / ARCH-1).
+ */
+const OBSOLETE_MODULE_FILES = Object.freeze([
+  'gate-entries/gate-2-entry.sh',
+  'gate-entries/gate-3-entry.sh',
+  'gate-entries/gate-4-entry.sh',
+  'gate-entries/gate-6-entry.sh',
+  'gate-entries/gate-7-entry.sh',
+  'gate-entries/gate-8-entry.sh',
+  'gate-entries/gate-10-entry.sh',
+]);
+const OBSOLETE_GATE_FILES = Object.freeze([
+  'gate-3.sh',
+  'gate-4.sh',
+  'gate-6-layers.sh',
+  'gate-7.sh',
+  'gate-8.sh',
+  'gate-10.sh',
+]);
+
 module.exports = Object.freeze({
   HOOK_FILES,
   GATE_FILES,
   MODULE_FILES,
   NON_DEPLOYABLE,
+  OBSOLETE_MODULE_FILES,
+  OBSOLETE_GATE_FILES,
   ADAPTER_COMMON,
   HOOKS_LIB,
 });

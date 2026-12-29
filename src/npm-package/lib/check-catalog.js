@@ -3,10 +3,11 @@
 /**
  * Check catalogue and check-result contract for the three-layer gate model.
  *
- * A check is a tool-level unit that declares and implements BOTH modes:
- * `incremental` (change-set driven, fast feedback) and `full` (whole tree,
- * complete). The catalogue is the single source for which checks exist, which
- * modes each implements and which other checks it consumes.
+ * A check is a tool-level unit that declares and implements its supported
+ * modes: `incremental` (change-set driven, fast feedback) when safe, and
+ * `full` (whole tree, complete, required for `check --all`). The catalogue is
+ * the single source for which checks exist, which modes each implements and
+ * which other checks it consumes.
  *
  * @test REQ-CHECK-CATALOG
  * @intent The gate model must not let "check mode missing" become "silently
@@ -15,14 +16,10 @@
  *         result contract keeps tool errors distinct from clean runs.
  */
 
+const { CHECK_RESULT_STATUSES } = require('./gate-vocabulary.js');
+
 const CHECK_MODES = Object.freeze(['incremental', 'full']);
-const RESULT_STATUSES = Object.freeze([
-  'clean',
-  'findings',
-  'tool_missing',
-  'error',
-  'not_applicable',
-]);
+const RESULT_STATUSES = CHECK_RESULT_STATUSES;
 const CONSUMES_MODES = Object.freeze(['same', ...CHECK_MODES]);
 const REQUIRED_RESULT_KEYS = Object.freeze([
   'check',
@@ -67,39 +64,10 @@ function failResult(message) {
   throw new CheckResultError(message);
 }
 
-/** The built-in check catalogue. Every check declares both modes. */
-const DEFAULT_CHECK_CATALOG = {
-  'version-consistency': { modes: CHECK_MODES },
-  'sprint-flow': { modes: CHECK_MODES },
-  'file-hygiene': { modes: CHECK_MODES },
-  'mirror-parity': { modes: CHECK_MODES },
-  'probe-discipline': { modes: CHECK_MODES },
-  'secret-scanning': { modes: CHECK_MODES },
-  eslint: { modes: CHECK_MODES },
-  tsc: { modes: CHECK_MODES },
-  tests: { modes: CHECK_MODES },
-  // Coverage derives from the test run, not from a second test invocation.
-  coverage: {
-    modes: CHECK_MODES,
-    consumes: [{ check: 'tests', mode: 'same', options: { coverage: true } }],
-  },
-  mutation: { modes: CHECK_MODES },
-  'duplicate-code': { modes: CHECK_MODES },
-  complexity: { modes: CHECK_MODES },
-  principles: { modes: CHECK_MODES },
-  architecture: { modes: CHECK_MODES },
-  sast: { modes: CHECK_MODES },
-  'iac-security': { modes: CHECK_MODES },
-  // Build integrity and compiler strictness consume the type-check result
-  // instead of each spawning their own tsc (the duplicated compile defect).
-  'build-integrity': { modes: CHECK_MODES, consumes: [{ check: 'tsc', mode: 'same' }] },
-  'compiler-strictness': { modes: CHECK_MODES, consumes: [{ check: 'tsc', mode: 'same' }] },
-  'code-walkthrough': { modes: CHECK_MODES },
-  'mock-layering': { modes: CHECK_MODES },
-  'ui-sprint': { modes: CHECK_MODES },
-  'prepush-sprint': { modes: CHECK_MODES },
-  'mirror-parity-hook': { modes: CHECK_MODES },
-};
+const { GATE_MANIFEST, buildCheckCatalog } = require('./gate-manifest.js');
+
+/** The built-in check catalogue, projected from the Single Manifest. */
+const DEFAULT_CHECK_CATALOG = buildCheckCatalog(GATE_MANIFEST);
 
 /** id -> implemented modes for any catalogue (default: the built-in one). */
 function getCheckModes(catalog = DEFAULT_CHECK_CATALOG) {
@@ -160,9 +128,7 @@ function validateCatalogEntry(id, meta, catalog) {
   }
   if (!Array.isArray(meta.modes)) fail(`check "${id}": modes must be an array`);
   for (const mode of meta.modes) if (!CHECK_MODES.includes(mode)) fail(`check "${id}": unknown mode "${mode}"`);
-  for (const required of CHECK_MODES) {
-    if (!meta.modes.includes(required)) fail(`check "${id}": must implement both incremental and full (missing "${required}")`);
-  }
+  if (!meta.modes.includes('full')) fail(`check "${id}": must implement full`);
   if ('description' in meta && typeof meta.description !== 'string') fail(`check "${id}": description must be a string`);
   if ('consumes' in meta) validateConsumes(meta.consumes, id, catalog);
 }

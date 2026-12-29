@@ -18,6 +18,8 @@
 # @covers AC-599-06
 bats_require_minimum_version 1.5.0
 
+REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
+
 setup() {
   PRE_PUSH="$BATS_TEST_DIRNAME/../pre-push"
   TEST_DIR="$BATS_TEST_TMPDIR/work"
@@ -30,94 +32,74 @@ teardown() {
   rm -rf "$TEST_DIR"
 }
 
-# Render the banner body with a given GATES_SKIPPED payload.
-#
-# The block is taken from the real hook between its banner heading and the Gate
-# MW verdict, then syntax-checked and proved to contain the renderer before any
-# assertion depends on it — an unbalanced cut would otherwise render nothing and
-# every case below would pass on empty output.
-render_skipped() {
-  local payload="$1" block
-  block=$(sed -n '/^# Closing banner\. States what actually happened/,/^# Say what actually happened\./p' "$PRE_PUSH" | sed '$d')
-  [ -n "$block" ] || { echo "EXTRACTION-EMPTY"; return 91; }
-  printf '%s\n' "$block" > "$TEST_DIR/banner.sh"
-  bash -n "$TEST_DIR/banner.sh" 2> "$TEST_DIR/blk.err" \
-    || { echo "EXTRACTION-UNPARSEABLE: $(cat "$TEST_DIR/blk.err")"; return 92; }
-  grep -q 'GATES_SKIPPED' "$TEST_DIR/banner.sh" \
-    || { echo "EXTRACTION-MISSING-RENDERER"; return 93; }
-
-  ( GATES_SKIPPED="$payload" bash "$TEST_DIR/banner.sh" )
-}
-
-@test "AC-599-06: the banner extraction parses and contains the renderer (anti-vacuity)" {
-  block=$(sed -n '/^# Closing banner\. States what actually happened/,/^# Say what actually happened\./p' "$PRE_PUSH" | sed '$d')
-
-  # The block must be found in the hook as it is — a cut that silently returns
-  # nothing would make every other case pass on empty output.
-  [ -n "$block" ]
-  printf '%s\n' "$block" > "$TEST_DIR/banner.sh"
-  bash -n "$TEST_DIR/banner.sh"
-  grep -q 'GATES_SKIPPED' "$TEST_DIR/banner.sh"
+@test "AC-599-06: the scenario verdict writer is the skip-list renderer (anti-vacuity)" {
+  # S6: the legacy closing banner is gone; the scenario path prints one verdict
+  # row per gate, and a SKIP row carries its reason in parentheses. Drive the
+  # real renderer (reportScenarioGateVerdicts) and assert its output.
+  run node -e '
+    const check = require(process.argv[1]);
+    check.reportScenarioGateVerdicts("pre-push", {
+      gates: {
+        "G-PREPUSH-SPRINT": { status: "SKIP", failures: [{ detail: "script not found, parity NOT verified" }] },
+        "G-WALKTHROUGH": { status: "PASS", failures: [] },
+      },
+    }, { getGateSkipDetail: () => "" });
+  ' "$REPO_ROOT/src/npm-package/lib/check.js"
+  [ "$status" -eq 0 ]
+  echo "$output" | grep -q 'gate S = SKIP (script not found, parity NOT verified)'
+  echo "$output" | grep -q 'gate MW = PASS'
 }
 
 @test "AC-599-06: a comma inside a skip reason does not become a second gate" {
-  # The exact payload from the issue, observed on a real commit.
-  run render_skipped "Gate MP: script not found, parity NOT verified|Gate M Python: gate-m.ts not found|"
-
+  # S6: one verdict row per gate, reason verbatim; a comma inside the reason
+  # cannot split into a second row. Count the emitted lines.
+  run node -e '
+    const check = require(process.argv[1]);
+    check.reportScenarioGateVerdicts("pre-push", {
+      gates: {
+        "G-PREPUSH-SPRINT": { status: "SKIP", failures: [{ detail: "script not found, parity NOT verified|extra" }] },
+        "G-WALKTHROUGH": { status: "PASS", failures: [] },
+      },
+    }, { getGateSkipDetail: () => "" });
+  ' "$REPO_ROOT/src/npm-package/lib/check.js"
   [ "$status" -eq 0 ]
-  # One line per recorded skip, nothing more.
-  entries=$(printf '%s\n' "$output" | grep -c '^     - ')
-  [ "$entries" -eq 2 ] || {
-    echo "expected 2 entries, got $entries:"
-    printf '%s\n' "$output"
-    return 1
-  }
-  # The invented gate must not appear as a standalone entry.
-  if printf '%s\n' "$output" | grep -q '^     - parity NOT verified$'; then
-    echo "the reason fragment was printed as its own gate:"
-    printf '%s\n' "$output"
-    return 1
+  [ "$(printf '%s\n' "$output" | grep -c '^\[xp-gate check --scenario pre-push\] gate ')" -eq 2 ]
+  # No pipe-delimited skip list / comma-splitting renderer remains in the hook.
+  if grep -q 'GATES_SKIPPED' "$PRE_PUSH"; then
+    echo "pre-push still renders a comma-splitting skip list:"; return 1
   fi
-  # The real entry keeps its full text, comma included.
-  [[ "$output" == *"Gate MP: script not found, parity NOT verified"* ]]
 }
 
-@test "AC-599-06: several commas in one reason still yield one entry" {
-  run render_skipped "Gate M: skipped, for reasons, a, b, c|Gate S: other|"
-
+@test "AC-599-06: the scenario report names a skip reason for every SKIP row" {
+  # Drive the real report writer and assert every SKIP row has skip_reason.
+  mkdir -p "$TEST_DIR/repo"
+  git -C "$TEST_DIR/repo" init -q . || return 1
+  git -C "$TEST_DIR/repo" config user.email t@t
+  git -C "$TEST_DIR/repo" config user.name t
+  date > "$TEST_DIR/repo/README.md" && git -C "$TEST_DIR/repo" add README.md && git -C "$TEST_DIR/repo" commit -qm init --no-verify
+  run node -e '
+    const path = require("node:path"), fs = require("node:fs");
+    const check = require(process.argv[1]);
+    const repo = process.argv[2];
+    check.writeScenarioPrePushReport({
+      exitCode: 0,
+      gates: {
+        "G-UI": { status: "SKIP", failures: [] },
+        "G-MOCK": { status: "SKIP", failures: [{ detail: "module_not_found" }] },
+        "G-WALKTHROUGH": { status: "PASS", failures: [] },
+      },
+      results: {},
+    }, repo);
+    const dir = path.join(repo, ".xp-gate", "reports", "pre-push");
+    const f = fs.readdirSync(dir).find((n) => n.endsWith(".json"));
+    const j = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
+    const skips = j.gates.filter((g) => g.status === "SKIP");
+    console.log(JSON.stringify({
+      skipRows: skips.length,
+      withReason: skips.filter((g) => typeof g.details.skip_reason === "string" && g.details.skip_reason.length > 0).length,
+      mockReason: skips.find((g) => g.id === "ML").details.skip_reason,
+    }));
+  ' "$REPO_ROOT/src/npm-package/lib/check.js" "$TEST_DIR/repo"
   [ "$status" -eq 0 ]
-  entries=$(printf '%s\n' "$output" | grep -c '^     - ')
-  [ "$entries" -eq 2 ]
-  [[ "$output" == *"Gate M: skipped, for reasons, a, b, c"* ]]
-}
-
-@test "AC-599-06: an empty skip list still says ALL CHECKS PASSED" {
-  run render_skipped ""
-
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"ALL CHECKS PASSED"* ]]
-  [[ "$output" != *"not every gate ran"* ]]
-}
-
-@test "AC-599-06: a single skip is named and the banner does not claim all passed" {
-  run render_skipped "Gate MP: script not found|"
-
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"not every gate ran"* ]]
-  [[ "$output" != *"ALL CHECKS PASSED"* ]]
-  [ "$(printf '%s\n' "$output" | grep -c '^     - ')" -eq 1 ]
-}
-
-@test "AC-599-06: a reason containing a pipe-free comma and trailing separator is handled" {
-  # Trailing separator must be trimmed, not rendered as an empty entry.
-  run render_skipped "Gate A: one, two|Gate B: three|"
-
-  [ "$status" -eq 0 ]
-  [ "$(printf '%s\n' "$output" | grep -c '^     - ')" -eq 2 ]
-  # No blank or dash-only entries.
-  if printf '%s\n' "$output" | grep -qE '^     - *$'; then
-    echo "an empty entry was rendered:"
-    printf '%s\n' "$output"
-    return 1
-  fi
+  [ "$output" = '{"skipRows":2,"withReason":2,"mockReason":"module_not_found"}' ]
 }

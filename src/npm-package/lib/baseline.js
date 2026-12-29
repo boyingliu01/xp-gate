@@ -304,17 +304,41 @@ function matchResultToFile(reportedPath, candidates) {
  * Collect all source files for a given language.
  */
 function findFilesByExt(extensions) {
+  const cwd = process.cwd();
   try {
     const patterns = extensions.map(e => `"**/*${e}"`).join(' ');
     const result = execSync(`git ls-files ${patterns}`, {
       encoding: 'utf8',
       maxBuffer: LINT_MAX_OUTPUT_BYTES,
-      cwd: process.cwd(),
+      cwd,
     }).trim();
-    return result ? result.split('\n') : [];
+    const listed = result ? result.split('\n') : [];
+    if (listed.length > 0) return listed;
+    // Stryker's mutation sandbox copies the tree without `.git`, so the git
+    // listing above is empty for this copy even though the files exist. Walk
+    // the sandbox copy so the baseline denominator still describes the tree.
+    return sandboxWalkExtensions(cwd, extensions);
   } catch {
     return [];
   }
+}
+
+/** Walk `cwd` for files with the given extensions only inside a Stryker sandbox. */
+function sandboxWalkExtensions(cwd, extensions) {
+  if (!/[\\/]\.stryker-tmp[\\/]sandbox-/.test(path.resolve(cwd))) return [];
+  const exts = new Set(extensions.map(e => e.startsWith('.') ? e : `.${e}`));
+  const out = [];
+  const walk = (dir) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) { walk(full); continue; }
+      if (exts.has(path.extname(e.name))) out.push(path.relative(cwd, full).split(path.sep).join('/'));
+    }
+  };
+  walk(cwd);
+  return out;
 }
 
 // Git hooks carry no .sh extension, so an extension glob cannot see them -- and
@@ -356,6 +380,19 @@ function findShellScripts() {
     hooks = result ? result.split('\n') : [];
   } catch {
     hooks = [];
+  }
+  if (hooks.length === 0 && /[\\/]\.stryker-tmp[\\/]sandbox-/.test(path.resolve(cwd))) {
+    const names = new Set(SHELL_HOOK_NAMES);
+    const walk = (dir) => {
+      let entries;
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      for (const e of entries) {
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) { walk(full); continue; }
+        if (names.has(e.name)) hooks.push(path.relative(cwd, full).split(path.sep).join('/'));
+      }
+    };
+    walk(cwd);
   }
 
   const seen = new Set();

@@ -111,8 +111,11 @@ render_row() {
 }
 
 @test "AC-404-04: every Gate M skip site assigns a reason" {
-  skips=$(grep -c 'SKIP — Gate M' "$PRE_PUSH" || true)
-  reasons=$(grep -c 'GATE_M_SKIP_REASON=' "$PRE_PUSH" || true)
+  # S6: the Gate M body moved to githooks/gate-entries/gate-M-entry.sh.
+  local impl
+  impl="$(cat "$PRE_PUSH" "$BATS_TEST_DIRNAME/../gate-entries/gate-M-entry.sh" 2>/dev/null)"
+  skips=$(printf '%s\n' "$impl" | grep -c 'SKIP — Gate M' || true)
+  reasons=$(printf '%s\n' "$impl" | grep -c 'GATE_M_SKIP_REASON=' || true)
 
   [ "$skips" -ge 5 ]
   # One reason per skip site, plus the TIMEOUT and unexpected-exit branches.

@@ -39,6 +39,29 @@ describe('doctor --brief (#653)', () => {
     expect(report.summary.split('\n').length).toBeLessThanOrEqual(3);
   });
 
+  it('gateState counts the nested gates map of the quality-status artifact', () => {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brief-gate-state-'));
+    try {
+      fs.mkdirSync(path.join(dir, '.xp-gate', 'quality-status'), { recursive: true });
+      fs.writeFileSync(path.join(dir, '.xp-gate', 'quality-status', 'main.json'), JSON.stringify({
+        commit: 'abc123',
+        gates: {
+          gate1_static_analysis: { status: 'PASS' },
+          gate9_build_integrity: { status: 'PASS' },
+          G_SAST: { status: 'PASS' },
+        },
+      }));
+      const state = buildBriefReport({ cwd: dir }).facts.gateState;
+      expect(state.commit).toBe('abc123');
+      expect(state.gates).toBe(3);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('AC-653-03: --brief 纯读取，不修改任何状态', () => {
     const { execFileSync } = require('node:child_process');
     const fs = require('node:fs');

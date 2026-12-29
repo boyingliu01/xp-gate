@@ -48,10 +48,11 @@ describe('normalizeGateExit', () => {
     expect(normalizeGateExit(1)).toBe(1);
   });
 
-  it('maps the NOT_RUN sentinel to 0 instead of letting process.exit crash', () => {
-    // #657: GATE_NOT_RUN is a string. process.exit('NOT_RUN') throws, and a gate
-    // that honestly reported "nothing to analyse" is not a failure.
-    expect(normalizeGateExit('NOT_RUN')).toBe(0);
+  it('maps the NOT_RUN sentinel to 2 instead of letting process.exit crash', () => {
+    // #657: GATE_NOT_RUN is a string. process.exit('NOT_RUN') throws; #618 and
+    // design §3.4/§4.2 map "did not run" to a non-zero exit consistently with
+    // gate-N so it never exits the way a clean run does.
+    expect(normalizeGateExit('NOT_RUN')).toBe(2);
   });
 });
 

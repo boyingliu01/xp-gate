@@ -1,4 +1,6 @@
 {
+  "hook": "pre-commit",
+  "mode": "incremental",
   "gate": "6",
   "defect": "a layer violation is printed as BLOCKED but the commit is allowed (gate returns 0 while its status says FAIL)",
   "issue": "#852",

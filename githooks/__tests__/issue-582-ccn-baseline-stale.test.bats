@@ -28,6 +28,12 @@
 #         reports, so a stale record cannot masquerade as a regression.
 # @covers AC-582-01, AC-582-02
 
+
+# Default orchestrator scenario path (S6 migration); pin the checkout CLI.
+XP_GATE_CLI="${XP_GATE_CLI:-$BATS_TEST_DIRNAME/../../src/npm-package/bin/xp-gate.js}"
+export XP_GATE_CLI
+# Local fixture: suppress CI/agent enforcement context.
+unset CI XP_GATE_AGENT_SESSION
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   BASELINE="$REPO_ROOT/.ccn-baseline.json"

@@ -83,7 +83,7 @@ make_repo() {
   cp -r "$REPO/githooks/lib" "$dir/.git/hooks/" 2>/dev/null
   cp -r "$REPO/githooks/adapters" "$dir/.git/hooks/" 2>/dev/null
   for f in gate-driver.sh adapter-common.sh gate-registry.sh \
-           hook-module-resolution.sh gate-7.sh gate-12-file-hygiene.sh; do
+           hook-module-resolution.sh gate-12-file-hygiene.sh; do
     [ -f "$REPO/githooks/$f" ] && cp "$REPO/githooks/$f" "$dir/.git/hooks/" 2>/dev/null
   done
   chmod +x "$dir/.git/hooks/pre-commit" 2>/dev/null

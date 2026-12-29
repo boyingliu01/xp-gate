@@ -16,6 +16,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { GATE_MANIFEST } = require('./gate-manifest.js');
 
 /** The four states. `SKIP` and `DEBT` both mean "not clean", differently. */
 const STATUS = Object.freeze({
@@ -80,7 +81,7 @@ const PRINCIPLES_ANALYSIS_TIMEOUT_MS = 180000;
  * now come from the registry at runtime rather than appearing as literals in
  * this file, so the scanner has nothing to match.
  */
-const { loadRegistry, parseRegistry, parseReportKeyOverrides, deriveGateTable, reportKey } = require('./gate-identity');
+const { loadRegistry, parseRegistry, parseReportKeyOverrides, deriveGateTable, reportKey, readReportEntry } = require('./gate-identity');
 
 /**
  * The derived gate table, computed ON FIRST USE rather than at require() time.
@@ -117,53 +118,12 @@ function gateByNumber() {
   return new Map(gateTable().map((row) => [row.gate, row]));
 }
 
-/**
- * Evidence pointer per gate. This is the ONE thing this file still owns: the
- * human-readable description of where a verdict comes from. It is keyed by
- * registry NAME (not number), so renumbering a gate cannot orphan an entry.
- */
-const EVIDENCE_BY_NAME = {
-  'version-consistency': 'VERSION and package.json',
-  'code-quality': 'adapter lint output',
-  'duplicate-code': 'jscpd configuration',
-  complexity: 'ccn baseline',
-  principles: 'principles rc',
-  'tests-coverage': 'coverage summary',
-  architecture: 'warnings baseline (see .warnings-baseline.json)',
-  'iac-security': 'iac scanner configuration',
-  'secret-scanning': 'secret scanner configuration',
-  'build-integrity': 'typecheck and pack',
-  sast: 'sast ruleset',
-  'sprint-flow': 'specification',
-  'file-hygiene': 'file hygiene script',
-  'compiler-strictness': 'compiler strictness script',
-};
-
-/**
- * Display names, keyed by registry SLUG.
- *
- * The slug is the identity and every comparison uses it. This map only makes
- * the report readable ("build-integrity" -> "Build Integrity"); a missing entry
- * degrades to the slug rather than to nothing, so adding a gate to the registry
- * never produces a blank row. Keying by slug (not number) means renumbering
- * cannot orphan an entry — which is the failure this whole sprint removes.
- */
-const GATE_DISPLAY_NAME = {
-  'version-consistency': 'Version Consistency',
-  'code-quality': 'Code Quality',
-  'duplicate-code': 'Duplicate Code',
-  complexity: 'Cyclomatic Complexity',
-  principles: 'Principles',
-  'tests-coverage': 'Tests + Coverage',
-  architecture: 'Architecture + Boy Scout',
-  'iac-security': 'IaC Security',
-  'secret-scanning': 'Secret Scanning',
-  'build-integrity': 'Build Integrity',
-  sast: 'SAST Security',
-  'sprint-flow': 'Sprint Flow',
-  'file-hygiene': 'File Hygiene',
-  'compiler-strictness': 'Compiler Strictness',
-};
+/** Resolve a legacy registry row name to its manifest gate. */
+function manifestGateForRowName(name) {
+  const row = GATE_MANIFEST.legacy.registryRows.find((candidate) => candidate.name === name);
+  const gateId = row && row.gates.length > 0 ? row.gates[0] : undefined;
+  return gateId ? GATE_MANIFEST.gates[gateId] : undefined;
+}
 
 const BOY_SCOUT_GATE = 6;
 
@@ -250,17 +210,35 @@ function parseArtifact(file) {
  */
 /** Build one coverage row for a gate spec from its quality-status entry. */
 function rowForSpec(spec, gates) {
-  // Look the gate up by its OWN report key, derived from the registry (#738).
-  const entry = gates[reportKey({ name: spec.slug, number: spec.gate })];
+  // Look the gate up by its OWN report key (spec.reportKey already carries the
+  // registry override), then fall back to G-* alias dual-read (#738, design §4.3).
+  const entry = (spec.reportKey ? gates[spec.reportKey] : undefined)
+    ?? readReportEntry(gates, { name: spec.slug, number: spec.gate })
+    ?? gates[reportKey({ name: spec.slug, number: spec.gate })];
   const row = {
     gate: spec.gate,
-    name: GATE_DISPLAY_NAME[spec.slug] || spec.slug,
-    evidence: EVIDENCE_BY_NAME[spec.slug] || spec.impl,
+    name: manifestGateForRowName(spec.slug)?.displayName || spec.slug,
+    evidence: manifestGateForRowName(spec.slug)?.evidence || spec.impl,
   };
   if (!entry) { row.status = STATUS.SKIP; row.reason = missingGateReason(spec); return row; }
   const raw = String(entry.status || '').toUpperCase();
   if (raw === 'FAIL') { row.status = STATUS.FAIL; row.debt = entry.message || 'gate reported failure'; return row; }
-  if (raw === 'SKIP') { row.status = STATUS.SKIP; row.reason = entry.reason || 'not-applicable'; return row; }
+  if (raw === 'SKIP') {
+    row.status = STATUS.SKIP;
+    const recorded = typeof entry.reason === 'string' ? entry.reason.trim() : '';
+    // Design §4.5 layer 4: a SKIP with no recorded reason is a warning, never
+    // quietly relabelled as "not-applicable".
+    row.reason = recorded || 'UNRECORDED: gate skipped without a reason';
+    return row;
+  }
+  if (raw === 'NOT_CHECKED' || raw === 'TOOL_MISSING' || raw === 'ERROR') {
+    // NOT_CHECKED / ERROR are not PASS. The coverage view has four states, so
+    // they appear as SKIP with their own status and reason preserved.
+    row.status = STATUS.SKIP;
+    const why = entry.reason || entry.message || '';
+    row.reason = why ? `${raw}: ${why}` : `${raw}: no reason recorded`;
+    return row;
+  }
   row.status = STATUS.PASS;
   return row;
 }
@@ -472,46 +450,47 @@ function describeBoyScoutDebt(boyScout) {
   return `${breakdown.actionable} actionable / ${breakdown.informational} informational (${boyScout.files} file(s))`;
 }
 
-/** Render rows as the human-readable overview. */
-function renderGateCoverage(rows, opts) {
-  const options = opts || {};
-  const lines = [];
-  const counts = { PASS: 0, DEBT: 0, SKIP: 0, FAIL: 0 };
-  for (const row of rows) counts[row.status] = (counts[row.status] || 0) + 1;
+/** Warning lines for gates skipped without a recorded reason (design §4.5). */
+function unexplainedSkipLines(rows) {
+  const unexplained = rows.filter((row) => row.status === STATUS.SKIP
+    && /UNRECORDED|no reason recorded/i.test(String(row.reason || '')));
+  return unexplained.length > 0
+    ? [`  ⚠️  ${unexplained.length} gate(s) skipped with no recorded reason — an unexplained SKIP is a gate defect.`]
+    : [];
+}
 
-  lines.push('');
-  lines.push('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-  lines.push('   GATE COVERAGE');
-  lines.push('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-
+/** Header, notices, counts and warnings for the coverage overview. */
+function coverageNoticeLines(rows, options, counts) {
+  const lines = ['', '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━', '   GATE COVERAGE', '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'];
   if (options.stale) {
-    // Never present a different commit's results as current. This artifact has
-    // sat at an old commit for days before; silence would have been a lie.
-    lines.push('');
-    lines.push(`  ⚠️  STALE — artifact was generated for ${options.artifactCommit || 'a different commit'}, `
-      + `HEAD is ${options.headCommit || 'unknown'}`);
-    lines.push('     Numbers below describe that commit, NOT the working tree.');
+    // Never present a different commit's results as current.
+    lines.push('', `  ⚠️  STALE — artifact was generated for ${options.artifactCommit || 'a different commit'}, `
+      + `HEAD is ${options.headCommit || 'unknown'}`,
+      '     Numbers below describe that commit, NOT the working tree.');
   }
-
   if (options.coverageThreshold && options.coverageThreshold.conflict) {
-    // #605: two live gates enforcing different numbers for the same thing. Reported
-    // here rather than resolved silently -- picking one side is how a repo ends up
-    // documented at 80% and enforced at 60%.
-    lines.push('');
-    lines.push(`  ⚠️  COVERAGE THRESHOLD CONFLICT — ${options.coverageThreshold.conflict.detail}`);
-    lines.push('     Both gates read the same number and disagree. Fix the declarations,');
-    lines.push('     not the reporting.');
+    // #605: two live gates enforcing different numbers for the same thing.
+    lines.push('', `  ⚠️  COVERAGE THRESHOLD CONFLICT — ${options.coverageThreshold.conflict.detail}`,
+      '     Both gates read the same number and disagree. Fix the declarations,',
+      '     not the reporting.');
   }
-
-  lines.push('');
-  lines.push(`  ${counts.PASS} PASS / ${counts.DEBT} DEBT / ${counts.SKIP} SKIP / ${counts.FAIL} FAIL`);
+  lines.push('', `  ${counts.PASS} PASS / ${counts.DEBT} DEBT / ${counts.SKIP} SKIP / ${counts.FAIL} FAIL`);
   if (counts.SKIP > 0) {
     // The one line that must never be quiet: SKIP is not green.
     lines.push(`  ${counts.SKIP} gate(s) did NOT run — see the Reason column before reading this as healthy.`);
   }
-  lines.push('');
-  lines.push('  Gate  Name                       Status  Debt / Reason                Evidence');
-  lines.push('  ────  ─────────────────────────  ──────  ───────────────────────────  ────────────────────────');
+  lines.push(...unexplainedSkipLines(rows));
+  return lines;
+}
+
+/** Render rows as the human-readable overview. */
+function renderGateCoverage(rows, opts) {
+  const options = opts || {};
+  const counts = { PASS: 0, DEBT: 0, SKIP: 0, FAIL: 0 };
+  for (const row of rows) counts[row.status] = (counts[row.status] || 0) + 1;
+  const lines = coverageNoticeLines(rows, options, counts);
+  lines.push('', '  Gate  Name                       Status  Debt / Reason                Evidence',
+    '  ────  ─────────────────────────  ──────  ───────────────────────────  ────────────────────────');
   for (const row of rows) {
     const id = String(row.gate).padStart(GATE_ID_WIDTH);
     const name = row.name.padEnd(GATE_NAME_WIDTH).slice(0, GATE_NAME_WIDTH);

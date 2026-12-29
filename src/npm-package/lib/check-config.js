@@ -23,9 +23,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { CHECK_MODES, getDefaultCheckModes } = require('./check-catalog.js');
+const { GATE_MANIFEST, buildDefaultCheckConfig } = require('./gate-manifest.js');
 
 const CONFIG_VERSION = 1;
-const DEFAULT_COVERAGE_MIN_PERCENT = 80;
 const SCENARIO_NAMES = Object.freeze(['pre-commit', 'pre-push']);
 const BOOLEAN_POLICY_KEYS = Object.freeze(['boyScout']);
 const POLICY_KEYS = Object.freeze(['blocking', 'boyScout', 'baseline', 'thresholds']);
@@ -42,80 +42,8 @@ class CheckConfigError extends Error {
 
 const DEFAULT_CHECK_MODES = getDefaultCheckModes();
 
-/**
- * Default scenario assignment (measured-cost driven, fully overridable).
- *
- * pre-commit: fast incremental checks (eslint only here; tsc incremental;
- * tests incremental with no coverage; mutation is not triggered).
- * pre-push: tsc full, tests full + coverage full, mutation incremental, and the
- * remaining heavier checks per the design's default table.
- */
-const DEFAULT_CHECK_CONFIG = {
-  version: CONFIG_VERSION,
-  gates: {
-    'version-consistency': { policy: { blocking: 'block' } },
-    'sprint-flow': { policy: { blocking: 'block' } },
-    'file-hygiene': { policy: { blocking: 'block' } },
-    'mirror-parity': { policy: { blocking: 'block' } },
-    'probe-discipline': { policy: { blocking: 'block' } },
-    'secret-scanning': { policy: { blocking: 'block' } },
-    'code-quality': {
-      policy: { blocking: 'block', boyScout: true, baseline: '.xp-gate/lint-baseline.json' },
-    },
-    tests: { policy: { blocking: 'block' } },
-    'tests-coverage': {
-      policy: { blocking: 'block', thresholds: { coverage: { min: DEFAULT_COVERAGE_MIN_PERCENT } } },
-    },
-    mutation: { policy: { blocking: 'block' } },
-    'duplicate-code': { policy: { blocking: 'block' } },
-    complexity: { policy: { blocking: 'block' } },
-    principles: { policy: { blocking: 'block' } },
-    architecture: { policy: { blocking: 'block' } },
-    sast: { policy: { blocking: 'block' } },
-    'iac-security': { policy: { blocking: 'block' } },
-    'build-integrity': { policy: { blocking: 'block' } },
-    'compiler-strictness': { policy: { blocking: 'block' } },
-    'code-walkthrough': { policy: { blocking: 'block' } },
-    'mock-layering': { policy: { blocking: 'block' } },
-    'ui-sprint': { policy: { blocking: 'block' } },
-    'prepush-sprint': { policy: { blocking: 'block' } },
-    'mirror-parity-hook': { policy: { blocking: 'block' } },
-  },
-  scenarios: {
-    'pre-commit': [
-      { check: 'version-consistency', mode: 'incremental', gate: 'version-consistency' },
-      { check: 'sprint-flow', mode: 'incremental', gate: 'sprint-flow' },
-      { check: 'file-hygiene', mode: 'incremental', gate: 'file-hygiene' },
-      { check: 'mirror-parity', mode: 'incremental', gate: 'mirror-parity' },
-      { check: 'probe-discipline', mode: 'incremental', gate: 'probe-discipline' },
-      { check: 'secret-scanning', mode: 'incremental', gate: 'secret-scanning' },
-      { check: 'eslint', mode: 'incremental', gate: 'code-quality' },
-      { check: 'tsc', mode: 'incremental', gate: 'code-quality' },
-      { check: 'tests', mode: 'incremental', gate: 'tests' },
-      { check: 'duplicate-code', mode: 'incremental', gate: 'duplicate-code' },
-      { check: 'complexity', mode: 'incremental', gate: 'complexity' },
-    ],
-    'pre-push': [
-      { check: 'tsc', mode: 'full', gate: 'code-quality' },
-      { check: 'tests', mode: 'full', gate: 'tests-coverage' },
-      { check: 'coverage', mode: 'full', gate: 'tests-coverage' },
-      { check: 'mutation', mode: 'incremental', gate: 'mutation' },
-      { check: 'duplicate-code', mode: 'full', gate: 'duplicate-code' },
-      { check: 'complexity', mode: 'full', gate: 'complexity' },
-      { check: 'principles', mode: 'full', gate: 'principles' },
-      { check: 'architecture', mode: 'full', gate: 'architecture' },
-      { check: 'sast', mode: 'full', gate: 'sast' },
-      { check: 'iac-security', mode: 'full', gate: 'iac-security' },
-      { check: 'build-integrity', mode: 'full', gate: 'build-integrity' },
-      { check: 'compiler-strictness', mode: 'full', gate: 'compiler-strictness' },
-      { check: 'code-walkthrough', mode: 'full', gate: 'code-walkthrough' },
-      { check: 'mock-layering', mode: 'full', gate: 'mock-layering' },
-      { check: 'ui-sprint', mode: 'full', gate: 'ui-sprint' },
-      { check: 'prepush-sprint', mode: 'full', gate: 'prepush-sprint' },
-      { check: 'mirror-parity-hook', mode: 'full', gate: 'mirror-parity-hook' },
-    ],
-  },
-};
+/** Default gates/scenarios are projected from the Single Manifest. */
+const DEFAULT_CHECK_CONFIG = buildDefaultCheckConfig(GATE_MANIFEST);
 
 function isPlainObject(value) {
   return Object.prototype.toString.call(value) === '[object Object]';

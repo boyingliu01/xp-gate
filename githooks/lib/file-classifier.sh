@@ -37,7 +37,7 @@ XP_GATE_JS_TS_EXTS='mjs|cjs|mts|cts|js|jsx|ts|tsx'
 # Journals, source and script languages that Gate 4 (principles) can grade.
 # Gate 4 runs a language-detecting walker rather than a per-language tool, so it
 # legitimately covers more than Gate 3 (which needs a CCN-capable parser).
-XP_GATE_PRINCIPLES_EXTS="${XP_GATE_JS_TS_EXTS}|py|go|java|kt|dart|swift|cpp|c|hpp|h|m|mm|cs|php|rs"
+XP_GATE_PRINCIPLES_EXTS="${XP_GATE_JS_TS_EXTS}|py|go|java|kt|kts|dart|swift|cpp|cxx|cc|c|hpp|h|m|mm|cs|csx|php|phtml|rs"
 
 # Languages Gate 3 can measure complexity for. A parser is required, so this is
 # narrower than the principle set; keep it that way rather than implying a tool

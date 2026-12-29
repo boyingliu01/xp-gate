@@ -122,10 +122,13 @@ function readGateState(cwd) {
   const artifact = path.join(cwd, '.xp-gate', 'quality-status', 'main.json');
   try {
     const parsed = JSON.parse(fs.readFileSync(artifact, 'utf8'));
+    // The artifact carries a nested `gates` map; count its entries (the old
+    // top-level `gate*` filter always returned 0).
+    const gateMap = parsed && typeof parsed.gates === 'object' && parsed.gates ? parsed.gates : {};
     return {
       artifact,
       commit: parsed.commit || null,
-      gates: Object.keys(parsed).filter((k) => k.startsWith('gate')).length,
+      gates: Object.keys(gateMap).length,
     };
   } catch {
     // No artifact is a fact worth stating, not an error: "never run" and

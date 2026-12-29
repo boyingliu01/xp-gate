@@ -28,6 +28,60 @@
 #   Prints the body's own output. Returns the body's exit code.
 # ============================================================================
 
+# Minimal fallback for `source_gate_lib` (gate-1-entry.sh calls it to load
+# lib/typecheck.sh). In the commit hook pre-commit defines it (fail-closed
+# wrapper around `source`); the standalone runner must offer the same function
+# or the body prints "source_gate_lib: command not found" and skips its check.
+if ! declare -F source_gate_lib >/dev/null 2>&1; then
+  source_gate_lib() {
+    local _lib_file="$1"
+    [ -f "$_lib_file" ] || return 1
+    # shellcheck disable=SC1090  # the lib path is resolved by the caller
+    source "$_lib_file"
+  }
+fi
+
+
+# Adapter resolution helpers, copied from the pre-commit preamble (#S6
+# scenario parity). Guarded so a hook that already defined them wins.
+if ! declare -F _hook_tier_base >/dev/null 2>&1; then
+  _hook_tier_base() {
+    case "$1" in
+      ADAPTER_DIR)        printf '%s' "$ADAPTER_DIR" ;;
+      SCRIPT_DIR)         printf '%s' "$SCRIPT_DIR" ;;
+      GLOBAL_ADAPTER_DIR) _hook_tier_dir global GLOBAL_ADAPTER_DIR ;;
+      PROJECT_GITHOOKS)   _hook_tier_dir project PROJECT_GITHOOKS ;;
+      *)                  printf '%s' "" ;;
+    esac
+  }
+fi
+if ! declare -F _hook_resolve >/dev/null 2>&1; then
+  _hook_resolve() {
+    local module_name="$1"
+    local tiers_var="$2"
+    local entry base suffix base_dir candidate
+    eval "set -- \"\${${tiers_var}[@]}\""
+    for entry in "$@"; do
+      entry="${entry#*|}"
+      base="${entry%%|*}"
+      suffix="${entry#*|}"
+      base_dir="$(_hook_tier_base "$base")"
+      [ -n "$base_dir" ] || continue
+      candidate="$base_dir/${suffix/\{name\}/$module_name}"
+      if [ -f "$candidate" ]; then
+        printf '%s' "$candidate"
+        return 0
+      fi
+    done
+    return 1
+  }
+fi
+if ! declare -F resolve_adapter_path >/dev/null 2>&1; then
+  resolve_adapter_path() {
+    _hook_resolve "${1}" HOOK_ADAPTER_TIERS
+  }
+fi
+
 # The gate bodies call these. Kept in one place so the CLI path and the hook path
 # agree on what a gate body is allowed to assume exists.
 #
@@ -35,6 +89,17 @@
 # this run, and a gate that ran must be visible in it.
 gate_start_ms() { now_ms; }
 
+# Gate selection / G-* alias resolution come from lib/gate-alias.sh (AR-03):
+# one implementation shared with pre-commit. The inline copies below are a
+# fallback for a partial install where the library is missing.
+_GATE_ALIAS_LIB="${BASH_SOURCE[0]%/*}/gate-alias.sh"
+[ -f "$_GATE_ALIAS_LIB" ] || _GATE_ALIAS_LIB="${BASH_SOURCE[0]%/*}/lib/gate-alias.sh"
+if [ -f "$_GATE_ALIAS_LIB" ]; then
+  # shellcheck source=/dev/null
+  . "$_GATE_ALIAS_LIB"
+fi
+
+if ! declare -F gate_selection_active >/dev/null 2>&1; then
 # True unless a subset was explicitly requested. The hook's version reads
 # XP_GATE_ONLY_GATE; so does this one, which is what makes an entry body behave
 # identically under both callers.
@@ -48,14 +113,27 @@ gate_selection_active() {
   fi
   [ "$XP_GATE_ONLY_GATE_STATE" = "active" ]
 }
+fi
 
+if ! declare -F gate_enabled >/dev/null 2>&1; then
 gate_enabled() {
   gate_selection_active || return 0
-  case ",${XP_GATE_ONLY_GATE//[[:space:]]/}," in
+  local _selected=",${XP_GATE_ONLY_GATE//[[:space:]]/},"
+  case "$_selected" in
     *",$1,"*) return 0 ;;
-    *) return 1 ;;
   esac
+  if declare -p GATE_G_ALIASES >/dev/null 2>&1; then
+    local _pair _gid _legacy
+    for _pair in "${GATE_G_ALIASES[@]}"; do
+      _gid="${_pair%%|*}"; _legacy="${_pair##*|}"
+      case "$_selected" in
+        *",$_gid,"*) [ "$_legacy" = "$1" ] && return 0 ;;
+      esac
+    done
+  fi
+  return 1
 }
+fi
 
 # JSON string-content contract: escape quote (U+0022), reverse solidus (U+005C),
 # and every ASCII control byte U+0000–U+001F as JSON `\\u00XX`. Bytes outside
@@ -157,11 +235,39 @@ xp_gate_load_entry() {
               gate-status project-lang toolchain-path native-path gate-context \
               file-classifier stage-split require-lib sprint-gate-report \
               gate-5c-alignment assertion-quality diff-coverage coverage-total \
-              python-incremental-typecheck python-test-selection; do
+              python-incremental-typecheck python-test-selection hook-orchestrator gate-alias adapter-capabilities gate-body-helpers run-tsx; do
     [ -f "$_dir/lib/$_lib.sh" ] && source "$_dir/lib/$_lib.sh" 2>/dev/null
   done
   # adapter-common.sh defines helpers the bodies call (any_changed_files_match).
   [ -f "$_dir/adapter-common.sh" ] && source "$_dir/adapter-common.sh" 2>/dev/null
+  # Adapter resolution (resolve_adapter_path / _hook_resolve / _hook_tier_base)
+  # lives in the pre-commit preamble, not in the gate bodies. The standalone
+  # scenario runner sources the same generated tier table and defines the same
+  # helpers, or gate-1/5's adapter arms report "adapter not found" under the
+  # scenario path (measured: Java adapter missing in the scenario pre-commit).
+  # The tier table and base dirs are needed even if the helper functions were
+  # already defined at source time (the top-level guards define them).
+  # shellcheck source=/dev/null
+  [ -f "$_dir/hook-module-resolution.sh" ] && source "$_dir/hook-module-resolution.sh" 2>/dev/null
+  SCRIPT_DIR="$_dir"
+  GLOBAL_ADAPTER_DIR="${GLOBAL_ADAPTER_DIR:-$HOME/.config/xp-gate/adapters}"
+  # shellcheck disable=SC2034  # read by _hook_tier_dir via indirect expansion
+  PROJECT_GITHOOKS="$(git rev-parse --show-toplevel 2>/dev/null)/githooks"
+  if declare -F _hook_tier_dir >/dev/null 2>&1 && declare -F _hook_resolve >/dev/null 2>&1; then
+    ADAPTER_DIR="$(_hook_resolve 'adapter-common' HOOK_ADAPTER_DIR_TIERS 2>/dev/null)" || ADAPTER_DIR="$SCRIPT_DIR"
+    ADAPTER_DIR="${ADAPTER_DIR%/adapter-common.sh}"
+  else
+    ADAPTER_DIR="$SCRIPT_DIR"
+  fi
+  # Project-root fallback: the pre-commit hook installs adapters next to itself
+  # (project/githooks or a flat project root used by fixtures), which is not a
+  # tier in HOOK_ADAPTER_DIR_TIERS when the runner lives in the package mirror.
+  if [ ! -d "$ADAPTER_DIR/adapters" ] && [ -z "$(find "$ADAPTER_DIR" -maxdepth 1 -name 'java.sh' 2>/dev/null)" ]; then
+    for _cand in "$_root/adapters" "$_root/githooks/adapters" "$_root/.git/hooks/adapters"; do
+      if [ -d "$_cand" ]; then ADAPTER_DIR="$_cand/.."; break; fi
+    done
+    unset _cand
+  fi
 
   local _entry="$_dir/gate-entries/gate-${_id}-entry.sh"
   [ -f "$_entry" ] || return 1
@@ -194,7 +300,8 @@ xp_gate_context_prepare() {
   # this run (scope: diff)". Require the payload, not just the flag, before
   # short-circuiting.
   if [ "${XP_GATE_CONTEXT_READY:-}" = "1" ] \
-    && [ -n "${CHANGED_FILES+x}" ] && [ -n "${RAW_CHANGED_FILES+x}" ]; then
+    && [ -n "${CHANGED_FILES+x}" ] && [ -n "${RAW_CHANGED_FILES+x}" ] \
+    && [ -n "${PROJECT_LANGS+x}" ]; then
     return 0
   fi
   cd "$_root" || return 1
@@ -246,9 +353,43 @@ xp_gate_run_gate_entry() {
   # reads exit 0 as PASS and reports "not checked" as "clean". The status file is
   # the same contract TS gates use (gate-scope.ts), so one reader serves both.
   if [ -n "${XP_GATE_STATUS_FILE:-}" ]; then
+    # The gate bodies name their status variable GATE_<ID>_STATUS with the
+    # legacy key uppercased for alphanumeric suffixes (GATE_12B_STATUS,
+    # GATE_12C_STATUS). Try both spellings so the verdict of gates 12b/12c
+    # reaches the CLI instead of silently reading as "no status".
     local _status_var="GATE_${_id}_STATUS"
+    local _status_var_upper="GATE_${_id^^}_STATUS"
     local _status="${!_status_var:-}"
+    [ -n "$_status" ] || _status="${!_status_var_upper:-}"
     [ -n "$_status" ] && printf '%s' "$_status" > "$XP_GATE_STATUS_FILE"
+  fi
+  # The gate body's human reason (GATE_<id>_DETAIL / GATE_<id>_REASON) is what
+  # the quality report prints next to the status. Expose it to the CLI path the
+  # same way the status is exposed, so a scenario SKIP carries WHY it skipped.
+  if [ -n "${XP_GATE_DETAIL_FILE:-}" ]; then
+    local _detail_var="GATE_${_id}_DETAIL"
+    local _detail_var_upper="GATE_${_id^^}_DETAIL"
+    local _reason_var="GATE_${_id}_REASON"
+    local _reason_var_upper="GATE_${_id^^}_REASON"
+    local _unverified_var="GATE_${_id}_UNVERIFIED"
+    local _unverified_var_upper="GATE_${_id^^}_UNVERIFIED"
+    local _detail="${!_detail_var:-}"
+    [ -n "$_detail" ] || _detail="${!_detail_var_upper:-}"
+    [ -n "$_detail" ] || _detail="${!_reason_var:-}"
+    [ -n "$_detail" ] || _detail="${!_reason_var_upper:-}"
+    [ -n "$_detail" ] || _detail="${!_unverified_var:-}"
+    [ -n "$_detail" ] || _detail="${!_unverified_var_upper:-}"
+    [ -n "$_detail" ] && printf '%s' "$_detail" > "$XP_GATE_DETAIL_FILE"
+  fi
+  # Optional numeric metrics the body exported for the scenario policy
+  # (gate-5 sets GATE_5_METRICS="value=<coverage percent>" in coverage mode).
+  # Written the same way as the status/detail files: one "name=value" per line.
+  if [ -n "${XP_GATE_METRICS_FILE:-}" ]; then
+    local _metrics_var="GATE_${_id}_METRICS"
+    local _metrics_var_upper="GATE_${_id^^}_METRICS"
+    local _metrics="${!_metrics_var:-}"
+    [ -n "$_metrics" ] || _metrics="${!_metrics_var_upper:-}"
+    [ -n "$_metrics" ] && printf '%s\n' "$_metrics" > "$XP_GATE_METRICS_FILE"
   fi
   return $_rc
 }

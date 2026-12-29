@@ -873,6 +873,7 @@ function handleAuditStats(auditPath) {
     printStatsTable(stats);
     printAnomalies(evalGateAuditModule('m.computeAnomalies()'));
     printSkipReasons(evalGateAuditModule('m.computeSkipReasons()'));
+    printSkipOnlyGates(stats);
     printSkipPassedViolations(evalGateAuditModule('m.replaySkipPassedViolations()'));
   } catch (err) {
     console.error('Error computing stats:', err.message);
@@ -925,6 +926,31 @@ function printSkipReasons(buckets) {
     const gates = b.gates.map((g) => `${g.gate_id}×${g.count}`).join(', ');
     console.log(`  ${String(b.count).padStart(4)}  ${b.reason}`);
     if (gates) console.log(`        ${gates}`);
+  }
+  const unexplained = buckets.filter((b) => b.unexplained);
+  if (unexplained.length > 0) {
+    const rows = unexplained.reduce((n, b) => n + b.count, 0);
+    console.log(`  ⚠️  ${rows} SKIP row(s) recorded no reason — an unexplained SKIP is a gate defect, not a pass.`);
+  }
+}
+
+/**
+ * Print gates whose rows are ALL unverified (SKIP/NOT_CHECKED) over the journal
+ * (design §4.5 layer 4). A gate with many rows and zero verified rows is either
+ * not applicable here or silently disabled; both deserve a look.
+ */
+function printSkipOnlyGates(stats) {
+  console.log('');
+  console.log('Gates that only ever skipped (no verified row):');
+  // AC-AUDIT-SKIP-04: every gate with rows and zero verified verdicts is listed.
+  // A minimum-row threshold hid short-lived gates whose every row was a SKIP.
+  const rows = (stats || []).filter((s) => s.total > 0 && s.verified === 0);
+  if (rows.length === 0) {
+    console.log('  none — every gate with rows has at least one verified verdict.');
+    return;
+  }
+  for (const r of rows) {
+    console.log(`  ${String(r.total).padStart(6)}  ${r.gate_id}`);
   }
 }
 

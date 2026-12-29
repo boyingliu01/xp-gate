@@ -296,6 +296,11 @@ if [ "$_G5_SELECT" = "coverage" ]; then
   # coverage-only: reuse the test run the orchestrator already executed for the
   # `tests` check in this run (its report is on disk); do not run the suite again.
   echo "   ℹ️  Gate 5 selector=coverage — tests arm already executed in this run; measuring coverage only."
+  # Enter the coverage branch below but skip its test-run arm (the `if
+  # COVERAGE_ONLY_ARM` inside the else branch). Without this the elif below
+  # short-circuited the whole else branch and the "coverage" check measured
+  # nothing — the gate exited 0 with no coverage number at all.
+  COVERAGE_ONLY_ARM=1
 fi
 
 if ! gate_enabled 5; then
@@ -303,11 +308,6 @@ if ! gate_enabled 5; then
   GATE_5_STATUS="SKIP"
   xp_gate_detail_append GATE_5_DETAIL "not_selected"
 
-elif [ "$_G5_SELECT" = "coverage" ]; then
-  # Coverage-only arm: the test run was a separate check executed earlier in
-  # this scenario, so measure coverage from the report it left on disk without
-  # re-running the suite.
-  COVERAGE_ONLY_ARM=1
 elif [ "$PROJECT_LANG" = "documentation-only" ] || [ "$DOCS_ONLY_COMMIT" = true ]; then
   echo "⏭️  SKIPPED - Tests & coverage (documentation-only commit — no code changed to test)."
   GATE_5_STATUS="SKIP"
@@ -2584,7 +2584,17 @@ fi
 # and escalates to SKIP. Applied AFTER the epilogue above so it also catches the
 # plain full-run PASS -- marking only the subset branch was the #903 fix, and it
 # left the full run claiming a coverage verdict it had not produced either.
-if [ "${GATE_5_STATUS:-}" = "PASS" ]; then
+# The coverage-only arm IS the push-stage judgment (three-layer scenario model:
+# the `coverage` check runs only from the pre-push plan); escalating its PASS
+# back to SKIP would leave the coverage floor judged nowhere and turn the
+# tests -> coverage dependency into a not_applicable chain.
+# Same for the tests check that runs with the coverage option (the pre-push
+# plan's tests/full carries options.coverage=true): it IS the push-stage run,
+# and escalating it to SKIP makes the coverage node's dependency not_applicable
+# so the coverage floor is judged nowhere.
+if [ "${GATE_5_STATUS:-}" = "PASS" ] \
+   && [ "${_G5_SELECT:-}" != "coverage" ] \
+   && [ "${XP_GATE_GATE5_COVERAGE:-}" != "1" ]; then
   xp_gate_stage_mark_commit_coverage_gap GATE_5_STATUS GATE_5_DETAIL
 fi
 
@@ -2663,6 +2673,16 @@ fi
     xp_gate_detail_append GATE_5_DETAIL " seg=pre:${_g5t_focus}ms,5a:${_g5t_a}ms,5b:${_g5t_b}ms,5c:${_g5t_c}ms,total:${_g5_elapsed}ms"
   fi
 
+# Numeric coverage metric for the scenario gate policy (G-COVERAGE threshold
+# coverage.min=80): the policy reads result.metrics.value. The percentage is
+# computed in the coverage selector arm; keep it only when it is a number.
+# shellcheck disable=SC2034
+# (GATE_5_METRICS is read by gate-entry-runner.sh via XP_GATE_METRICS_FILE)
+GATE_5_METRICS=""
+if [ "${_G5_SELECT:-}" = "coverage" ] && [[ "${COVERAGE_PERCENT:-}" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+  # shellcheck disable=SC2034
+  GATE_5_METRICS="value=${COVERAGE_PERCENT}"
+fi
 record_gate_audit "gate-5" "tests-coverage" "$GATE_5_STATUS" "0" "$GATE_5_START" "${GATE_5_DETAIL:-}"
   return 0
 }

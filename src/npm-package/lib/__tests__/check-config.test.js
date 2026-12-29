@@ -249,12 +249,12 @@ describe('REQ-CHECK-GATE-MODEL configuration layer', () => {
     expect(() => validateCheckConfig(reuse, { knownChecks: KNOWN })).not.toThrow();
   });
 
-  it('AC-CHECKMODEL-CONFIG-04: built-in defaults validate and every check declares both modes', () => {
+  it('AC-CHECKMODEL-CONFIG-04: built-in defaults validate and every check declares a mode set with full', () => {
     expect(() => validateCheckConfig(DEFAULT_CHECK_CONFIG, { knownChecks: DEFAULT_CHECK_MODES })).not.toThrow();
 
     for (const [id, modes] of Object.entries(DEFAULT_CHECK_MODES)) {
       expect(Array.isArray(modes), id).toBe(true);
-      expect(modes).toContain('incremental');
+      expect(modes.length, id).toBeGreaterThan(0);
       expect(modes).toContain('full');
     }
 
@@ -272,20 +272,28 @@ describe('REQ-CHECK-GATE-MODEL configuration layer', () => {
     expect(pushChecks.has('mutation')).toBe(true);
     expect(scenarioEntries('pre-push').find((e) => e.check === 'mutation').mode).toBe('incremental');
 
-    // Tests: incremental without coverage at commit; full tests + full coverage at push.
+    // Tests: incremental without coverage at commit; coverage(full) consumes full tests at push.
     expect(scenarioEntries('pre-commit').find((e) => e.check === 'tests').mode).toBe('incremental');
     expect(commitChecks.has('coverage')).toBe(false);
-    expect(scenarioEntries('pre-push').find((e) => e.check === 'tests').mode).toBe('full');
     expect(scenarioEntries('pre-push').find((e) => e.check === 'coverage').mode).toBe('full');
+    expect(scenarioEntries('pre-push').some((e) => e.check === 'tests')).toBe(false);
 
-    // tsc incremental in commit, full in push.
-    expect(scenarioEntries('pre-commit').find((e) => e.check === 'tsc').mode).toBe('incremental');
-    expect(scenarioEntries('pre-push').find((e) => e.check === 'tsc').mode).toBe('full');
+    for (const check of ['principles', 'architecture', 'sast', 'iac-security']) {
+      expect(commitChecks.has(check), check).toBe(true);
+      expect(pushChecks.has(check), check).toBe(false);
+    }
+    for (const check of ['build-integrity', 'compiler-strictness', 'code-walkthrough',
+      'mock-layering', 'ui-sprint', 'prepush-sprint', 'mirror-parity-hook']) {
+      expect(commitChecks.has(check), check).toBe(false);
+      expect(pushChecks.has(check), check).toBe(true);
+      expect(scenarioEntries('pre-push').find((e) => e.check === check).mode, check).toBe('full');
+    }
+    expect(scenarioEntries('pre-push').some((e) => e.check === 'tsc')).toBe(false);
 
-    // Every scenario entry names a real gate, and code-quality opts into Boy Scout.
+    // Every scenario entry names a real gate, and G-LINT opts into Boy Scout.
     for (const entry of [...scenarioEntries('pre-commit'), ...scenarioEntries('pre-push')]) {
       expect(DEFAULT_CHECK_CONFIG.gates[entry.gate]).toBeDefined();
     }
-    expect(DEFAULT_CHECK_CONFIG.gates['code-quality'].policy.boyScout).toBe(true);
+    expect(DEFAULT_CHECK_CONFIG.gates['G-LINT'].policy.boyScout).toBe(true);
   });
 });

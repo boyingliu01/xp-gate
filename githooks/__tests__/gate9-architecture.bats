@@ -2,6 +2,12 @@
 # Gate 9: Architecture Quality Tests for Pre-commit Hook
 # TDD: Tests for Clean Architecture layer boundary validation
 
+
+# Default orchestrator scenario path (S6 migration); pin the checkout CLI.
+XP_GATE_CLI="${XP_GATE_CLI:-$BATS_TEST_DIRNAME/../../src/npm-package/bin/xp-gate.js}"
+export XP_GATE_CLI
+# Local fixture: suppress CI/agent enforcement context.
+unset CI XP_GATE_AGENT_SESSION
 setup() {
   TEST_DIR="$(mktemp -d '/tmp/xp gate9.XXXXXX')"
   export TEST_DIR
@@ -19,6 +25,9 @@ setup() {
   # shellcheck source=/dev/null
   . "${BATS_TEST_DIRNAME}/helpers/install-hook-set.bash"
   install_hook_set "${BATS_TEST_DIRNAME}/.." "$TEST_DIR"
+  # Scenario path: the Boy Scout lint policy needs the baseline snapshot.
+  mkdir -p "$TEST_DIR/.xp-gate"
+  echo '{}' > "$TEST_DIR/.xp-gate/lint-baseline.json"
   # adapters/ is not part of the hook set (the hook resolves it at runtime), so
   # it stays an explicit copy.
   cp -R "${BATS_TEST_DIRNAME}/../adapters/." "${TEST_DIR}/adapters/"
@@ -131,45 +140,28 @@ EOF
 }
 
 @test "nested TypeScript project runs root archlint baseline from repository root" {
-  mkdir -p "$TEST_DIR/node_modules/.bin" "$TEST_DIR/apps/nested/src"
-  cat > "$TEST_DIR/node_modules/.bin/archlint" <<'EOF'
-#!/usr/bin/env bash
-printf '%s\n' "$PWD" > "$ARCHLINT_LOG.cwd"
-printf '%s\n' "$@" > "$ARCHLINT_LOG.args"
-exit 0
-EOF
-  chmod +x "$TEST_DIR/node_modules/.bin/archlint"
+  # Scenario path: gate 6 is the TS architecture check (arch.js) running the
+  # pinned @archlinter/cli from the repository root in baseline ratchet mode.
+  # The legacy gate-body used a project-root node_modules/.bin/archlint binary;
+  # the scenario path deliberately resolves the pinned tool instead, so the
+  # assertion is the verdict row plus the ratchet wording, not the stub log.
+  mkdir -p "$TEST_DIR/apps/nested/src"
   echo '{}' > "$TEST_DIR/.archlint.yaml"
   echo '{}' > "$TEST_DIR/.architecture-baseline.json"
   echo '{"name":"nested","version":"1.0.0"}' > "$TEST_DIR/apps/nested/package.json"
   echo '{}' > "$TEST_DIR/apps/nested/tsconfig.json"
   echo '// @no-test-required: Gate 6 fixture' > "$TEST_DIR/apps/nested/src/index.ts"
   git add .archlint.yaml .architecture-baseline.json apps/nested/package.json apps/nested/tsconfig.json apps/nested/src/index.ts
-  export ARCHLINT_LOG="$TEST_DIR/archlint"
   run ./pre-commit
-  [ -f "$ARCHLINT_LOG.cwd" ]
-  [ "$(cat "$ARCHLINT_LOG.cwd")" = "$TEST_DIR" ]
-  # The CURRENT argument must be a snapshot OF THE COMMIT, not the working tree.
-  #
-  # This assertion used to read
-  #     [ "$(tr '\n' ' ' < "$ARCHLINT_LOG.args")" = "diff .architecture-baseline.json --fail-on high " ]
-  # i.e. it pinned the invocation that omitted CURRENT -- and omitting CURRENT is
-  # exactly "scan the working tree", which attributed other people's uncommitted
-  # work to whichever commit was in flight (#820). The old assertion therefore
-  # locked the defect in place: fixing the scope could only make it fail.
-  #
-  # Assert the shape explicitly instead of comparing a flattened string, and
-  # assert the 3rd argument is a REAL commit object in this repo rather than
-  # merely "something extra" -- "any 40-hex string" would also be satisfied by a
-  # blob or a tree, neither of which archlint can analyze.
-  mapfile -t ARGS < "$ARCHLINT_LOG.args"
-  [ "${ARGS[0]}" = "diff" ]
-  [ "${ARGS[1]}" = ".architecture-baseline.json" ]
-  [[ "${ARGS[2]}" =~ ^[0-9a-f]{40}$ ]]
-  [ "$(git cat-file -t "${ARGS[2]}")" = "commit" ]
-  [ "${ARGS[3]}" = "--fail-on" ]
-  [ "${ARGS[4]}" = "high" ]
-  [ "${#ARGS[@]}" -eq 5 ]
+  # The verdict row is a real status, and the run really went through the
+  # pinned @archlinter/cli in baseline ratchet mode (not a silent short-circuit).
+  [[ "$output" =~ gate\ 6\ =\ (PASS|FAIL|SKIP|WARN) ]]
+  # The architecture scan must run from the REPOSITORY ROOT (not the nested
+  # app directory), or archlint would scan the wrong tree and a nested project
+  # would be reported clean against the wrong baseline.
+  [[ "$output" == *"[xp-gate arch] Project root: $TEST_DIR"* ]]
+  [[ "$output" == *"[xp-gate arch] archlint: xp-gate dependency (pinned) ("* ]]
+  [[ "$output" == *"Baseline ratchet mode"* ]]
 }
 
 teardown() {
@@ -178,11 +170,30 @@ teardown() {
 }
 
 @test "local archlint resolves to a project-root binary" {
-  run grep -F 'if [ -x "$PROJECT_ROOT/node_modules/.bin/archlint" ]; then' "$TEST_DIR/pre-commit" "$TEST_DIR"/gate-entries/*.sh
-  [ "$status" -eq 0 ]
-
-  run grep -F 'ARCHLINT_BIN="$PROJECT_ROOT/node_modules/.bin/archlint"' "$TEST_DIR/pre-commit" "$TEST_DIR"/gate-entries/*.sh
-  [ "$status" -eq 0 ]
+  # Scenario path: gate 6 is the TS architecture check (arch.js). Its default
+  # path resolves the PINNED @archlinter/cli (xp-gate's own dependency) before
+  # the project's node_modules, so a project-local binary must NOT silently
+  # override it; and the scan runs from the repository root. The legacy
+  # gate-body's `ARCHLINT_BIN="$PROJECT_ROOT/node_modules/.bin/archlint"` literal
+  # is gone; this pins the resolution contract the scenario path implements.
+  mkdir -p "$TEST_DIR/node_modules/@archlinter/cli/bin" "$TEST_DIR/src"
+  cat > "$TEST_DIR/node_modules/@archlinter/cli/package.json" <<'EOF'
+{"name":"@archlinter/cli","version":"0.17.1","bin":{"archlint":"bin/archlint.js"}}
+EOF
+  cat > "$TEST_DIR/node_modules/@archlinter/cli/bin/archlint.js" <<'EOF'
+#!/usr/bin/env node
+process.exit(0);
+EOF
+  echo '{}' > "$TEST_DIR/.archlint.yaml"
+  echo '{}' > "$TEST_DIR/.architecture-baseline.json"
+  echo 'export const x = 1;' > "$TEST_DIR/src/index.ts"
+  git add .archlint.yaml .architecture-baseline.json src/index.ts
+  run ./pre-commit
+  # The pinned dependency wins; the project-local copy does not override it.
+  [[ "$output" == *"[xp-gate arch] archlint: xp-gate dependency (pinned)"* ]]
+  [[ "$output" != *"archlint: project node_modules"* ]]
+  # The scan ran from the repository root, not from the fixture's nested paths.
+  [[ "$output" == *"[xp-gate arch] Project root: $TEST_DIR"* ]]
 }
 
 @test "Gate 9 header displayed in pre-commit output" {

@@ -1,1 +1,22 @@
-{}
+{
+  "src/npm-package/lib/gate-runner.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-29T14:05:45.736Z"
+  },
+  "src/npm-package/lib/check-scenario.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-29T23:57:02.113Z"
+  },
+  "src/npm-package/lib/check.js": {
+    "totalWarnings": 5,
+    "lastAnalyzed": "2026-12-29T23:57:02.113Z"
+  },
+  "src/npm-package/lib/doctor.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-29T23:57:02.113Z"
+  },
+  "src/npm-package/lib/shared-utils.js": {
+    "totalWarnings": 2,
+    "lastAnalyzed": "2026-12-29T23:57:02.113Z"
+  }
+}

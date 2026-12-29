@@ -19,6 +19,12 @@
 # surface REQ-450 cares about is now: "does the hint describe what the code does,
 # and does the code still do it?" Both halves are pinned below.
 
+
+# Default orchestrator scenario path (S6 migration); pin the checkout CLI.
+XP_GATE_CLI="${XP_GATE_CLI:-$BATS_TEST_DIRNAME/../../src/npm-package/bin/xp-gate.js}"
+export XP_GATE_CLI
+# Local fixture: suppress CI/agent enforcement context.
+unset CI XP_GATE_AGENT_SESSION
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   PRE_COMMIT_COPY="$REPO_ROOT/githooks/pre-commit"
@@ -59,6 +65,7 @@ setup() {
       tr -d '\r' < "$h" > "$h.lf" && mv "$h.lf" "$h" && chmod +x "$h"
     done
     chmod +x .git/hooks/pre-commit
+    mkdir -p .xp-gate && echo '{}' > .xp-gate/lint-baseline.json
     printf 'x = 1\n' > a.py
     echo '1.0.0' > VERSION
     echo '# changelog' > CHANGELOG.md

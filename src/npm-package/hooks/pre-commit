@@ -475,6 +475,17 @@ if [ -f "$_GATE_REGISTRY" ]; then
   # shellcheck source=/dev/null
   . "$_GATE_REGISTRY"
 fi
+# Shared gate-selection / G-* alias library (AR-03): the single implementation
+# of gate_enabled/gate_selection_active/xp_gate_resolve_alias. Fixtures that
+# copy this hook without lib/ fall back to the inline copies below.
+_GATE_ALIAS_LIB="$GATE_DIR/lib/gate-alias.sh"
+if [ ! -f "$_GATE_ALIAS_LIB" ]; then
+  _GATE_ALIAS_LIB="$(git rev-parse --show-toplevel 2>/dev/null)/githooks/lib/gate-alias.sh"
+fi
+if [ -f "$_GATE_ALIAS_LIB" ]; then
+  # shellcheck source=/dev/null
+  . "$_GATE_ALIAS_LIB"
+fi
 
 # Trap: ensure quality report generated on ANY exit (pass or fail).
 # Using a guard prevents recursion when 'exit' is called from inside the trap.
@@ -621,27 +632,6 @@ fi
 # project's own node_modules and returns 127 when absent, which is the honest
 # answer. Every detection site uses it; real runs keep the npx fallback, so a
 # project relying on a global toolchain behaves as before.
-if ! declare -F run_node_bin >/dev/null 2>&1; then
-  # shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
-  run_node_bin() {
-    local _probe=0
-    if [ "$1" = "--probe" ]; then
-      _probe=1
-      shift
-    fi
-    local _tool="$1" _entry="$2"
-    shift 2
-    local _root="${PROJECT_ROOT:-$(pwd)}"
-    local _local="$_root/node_modules/$_entry"
-    if [ -f "$_local" ] && command -v node >/dev/null 2>&1; then
-      node "$_local" "$@"
-    elif [ "$_probe" -eq 1 ]; then
-      return 127
-    else
-      npx "$_tool" "$@"
-    fi
-  }
-fi
 
 # Gate 5's vitest exit-code judgement (is_runner_infrastructure_error,
 # is_partial_threshold_only_exit, handle_test_failure) is sourced from
@@ -651,47 +641,6 @@ fi
 # Usage: parse_lcov_coverage <lcov_file>
 # Returns: coverage percentage (e.g., "85.5")
 # shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
-parse_lcov_coverage() {
-  local lcov_file="$1"
-  local total_lines=0
-  local covered_lines=0
-  
-  if [ ! -f "$lcov_file" ]; then
-    echo "0"
-    return
-  fi
-  
-  # Extract LF (Lines Found) and LH (Lines Hit) from lcov.info
-  while IFS= read -r line; do
-    case "$line" in
-      LF:*)
-        total_lines="${line//LF:/}"
-        ;;
-      LH:*)
-        covered_lines="${line//LH:/}"
-        ;;
-    esac
-  done < "$lcov_file"
-  
-  if [ "$total_lines" -gt 0 ]; then
-    # #831: emit an INTEGER. This function's only consumers compare with test(1)'s
-    # -ge / -lt, which are integer comparisons; `printf "%.1f"` produced "100.0"
-    # and "85.5", and both fail those tests. Because the calls suppress stderr
-    # (`2>/dev/null`), the failure was NOT reported -- it landed in the same
-    # branch as "no number at all", so a project with 100% coverage was told its
-    # coverage could not be determined and blocked.
-    #
-    # Formatting here rather than at every call site: there are four consumers
-    # and they must not be able to disagree about the unit. Truncation (not
-    # rounding) is deliberate -- it can only ever understate coverage, so this
-    # change cannot push a repo above the floor that the old code would have
-    # kept below it.
-    awk "BEGIN {printf \"%d\", int(($covered_lines / $total_lines) * 100)}" 2>/dev/null \
-      || echo "0"
-  else
-    echo "0"
-  fi
-}
 
 # Run command in subdirectory if PROJECT_SUBDIR is set
 # Usage: run_in_subdir <command>
@@ -787,6 +736,7 @@ source_gate_lib() {
 
 # Issue #370: source cross-platform now_ms() helper (node-preferred, regex-validated)
 source_gate_lib "${AUDIT_SCRIPT_DIR}/lib/now-ms.sh"
+source_gate_lib "${AUDIT_SCRIPT_DIR}/lib/gate-body-helpers.sh"
 # REQ-B: duration bookkeeping sanitizer used by record_gate_audit below.
 source_gate_lib "${AUDIT_SCRIPT_DIR}/lib/audit-sanitize.sh"
 # REQ-F2 (sprint-20261018-quality): commit-level docs-only detection used to
@@ -889,6 +839,9 @@ gate_start_ms() {
 # this file is that narrowing what a commit is checked against is a local
 # iteration tool, not something that reaches main.
 XP_GATE_ONLY_GATE_STATE=""
+# Fallback copy for fixtures without lib/gate-alias.sh; the library version
+# (loaded above) is the single implementation (AR-03).
+if ! declare -F gate_selection_active >/dev/null 2>&1; then
 # shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
 gate_selection_active() {
   if [ -z "$XP_GATE_ONLY_GATE_STATE" ]; then
@@ -900,17 +853,30 @@ gate_selection_active() {
   fi
   [ "$XP_GATE_ONLY_GATE_STATE" = "active" ]
 }
+fi
 
 # True when gate $1 should run in this invocation. Empty XP_GATE_ONLY_GATE means
 # "run everything", which is the only state a real commit should be in.
+if ! declare -F gate_enabled >/dev/null 2>&1; then
 # shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
 gate_enabled() {
   gate_selection_active || return 0
-  case ",${XP_GATE_ONLY_GATE//[[:space:]]/}," in
+  local _selected=",${XP_GATE_ONLY_GATE//[[:space:]]/},"
+  case "$_selected" in
     *",$1,"*) return 0 ;;
-    *) return 1 ;;
   esac
+  if declare -p GATE_G_ALIASES >/dev/null 2>&1; then
+    local _pair _gid _legacy
+    for _pair in "${GATE_G_ALIASES[@]}"; do
+      _gid="${_pair%%|*}"; _legacy="${_pair##*|}"
+      case "$_selected" in
+        *",$_gid,"*) [ "$_legacy" = "$1" ] && return 0 ;;
+      esac
+    done
+  fi
+  return 1
 }
+fi
 
 # ---------------------------------------------------------------------------
 # #537: per-language coverage classification.
@@ -928,38 +894,6 @@ gate_enabled() {
 # PASS_WITH_WARNINGS) with no skip reason attached.
 # ---------------------------------------------------------------------------
 # shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
-classify_coverage_reason() {
-  local reason="${1:-}"
-  local gate_status="${2:-}"
-
-  case "$reason" in
-    documentation_project)        echo "not_applicable" ;;
-    architecture_skip_exemption)  echo "not_applicable" ;;
-    no_source_files_changed)      echo "no_changes" ;;
-    # Gate 4 names the same concept "no_matching_files_changed"; Gate 3/6 use
-    # the shorter form. Both mean "the tool exists, nothing to look at".
-    no_matching_files_changed)    echo "no_changes" ;;
-    tool_missing|tool_not_installed|no_powershell_tool|no_archlint_detector|checker_not_found)
-                                  echo "tool_missing" ;;
-    # archlint / import-linter / arch-go / Java arch tests exist as concepts but
-    # this repo carries no config for the language, so nothing was measured.
-    architecture_not_configured)  echo "tool_missing" ;;
-    # ARCH-06 (#693): uncovered ERROR rules were measured and failed (unknown
-    # to the coverage classifier), while an exemption is an explicit waiver.
-    architecture_rules_uncovered) echo "unknown" ;;
-    architecture_coverage_unavailable) echo "unknown" ;;
-    # Gate 4's checker ran but crashed. Not covered, not "tool missing" — the
-    # measurement was attempted and failed, so the honest answer is unknown.
-    checker_execution_error)      echo "unknown" ;;
-    "")
-      case "$gate_status" in
-        PASS|WARN|PASS_WITH_WARNINGS|PASSED) echo "covered" ;;
-        *) echo "unknown" ;;
-      esac
-      ;;
-    *) echo "unknown" ;;
-  esac
-}
 
 # #537: record where the language key set came from. PROJECT_LANGS is derived
 # from the CURRENTLY CHANGED files, not from a static inventory of the repo, so
@@ -999,23 +933,6 @@ resolve_languages_source() {
 # The scalar only speaks for every language when there is no detail at all
 # (config-missing / bash<4 paths).
 # shellcheck disable=SC2329  # dispatched by name from gate-driver.sh / read by a sourced helper
-coverage_g6_reason_for() {
-  local lang="${1:-}"
-  local detail="${GATE_6_LANG_REASONS:-}"
-  local scalar="${GATE_6_REASON:-}"
-  local pairs=",${detail},"
-  local reason=""
-  case "$pairs" in
-    *",${lang}="*)
-      reason="${pairs#*",${lang}="}"
-      reason="${reason%%,*}"
-      ;;
-  esac
-  if [ -z "$reason" ] && [ -z "$detail" ] && [ -n "$scalar" ]; then
-    reason="$scalar"
-  fi
-  echo "$reason"
-}
 
 # #798: emit the per-gate duration table as one JSON object fragment.
 #
@@ -1367,40 +1284,32 @@ echo ""
 # directory adapters are looked up in, not the one the gate bodies live in.
 XP_GATE_CHAIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# shellcheck source=/dev/null
-. "$XP_GATE_CHAIN_DIR/gate-driver.sh" || {
-  echo "❌ FATAL: could not load gate-driver.sh from $XP_GATE_CHAIN_DIR" >&2
-  echo "   Reinstall the hooks: xp-gate doctor --sync-hooks" >&2
-  exit 1
-}
-
-_xp_gate_load_entries "$XP_GATE_CHAIN_DIR/gate-entries" || exit 1
+# Shared scenario startup (CLI resolution + manifest-hash/version contract).
+_XP_HOOK_ORCH_LIB="$XP_GATE_CHAIN_DIR/lib/hook-orchestrator.sh"
+if [ -f "$_XP_HOOK_ORCH_LIB" ]; then
+  # shellcheck source=/dev/null
+  . "$_XP_HOOK_ORCH_LIB"
+fi
 
 # ── Scenario mode (three-layer model) ───────────────────────────────────────
 # `XP_GATE_SCENARIO_HOOK=1` routes the commit through the configured scenario
-# (`.xp-gate/checks.json`, default pre-commit plan) via the shared orchestrator
-# (`xp-gate check --scenario pre-commit`). Default is OFF (legacy chain) until
-# the scenario path is verified against the full hook regression suite; the
-# switch is the same command a caller can run by hand.
-_wp_run_scenario=0
-if [ "${XP_GATE_SCENARIO_HOOK:-0}" = "1" ]; then
-  _wp_cli="${PROJECT_ROOT:-$(pwd)}/src/npm-package/bin/xp-gate.js"
-  if [ -f "$_wp_cli" ] && command -v node >/dev/null 2>&1; then
-    _wp_run_scenario=1
-  else
-    echo "❌ BLOCKED - XP_GATE_SCENARIO_HOOK=1 but the orchestrator CLI is unavailable ($_wp_cli)." >&2
-    exit 1
-  fi
+# via the shared orchestrator (`xp-gate check --scenario pre-commit`). Startup
+# resolution and the manifest-hash check live in githooks/lib/hook-orchestrator.sh
+# so pre-commit and pre-push share one implementation.
+if ! declare -F xp_gate_scenario_enabled >/dev/null 2>&1; then
+  # The orchestrator library is the only execution path's startup contract.
+  # A missing library is a stale/partial install: fail closed, never a silent
+  # legacy downgrade (and never skip the manifest-hash check).
+  echo "❌ BLOCKED - hook-orchestrator.sh is missing (stale install); reinstall: xp-gate doctor --sync-hooks" >&2
+  exit 1
 fi
-
-if [ "$_wp_run_scenario" = "1" ]; then
-  if ! node "$_wp_cli" check --scenario pre-commit "$PROJECT_ROOT"; then
-    exit 1
-  fi
-else
-  _xp_gate_run_chain
+if ! declare -F xp_gate_run_scenario_hook >/dev/null 2>&1; then
+  echo "❌ BLOCKED - hook-orchestrator.sh is missing (stale install); reinstall: xp-gate doctor --sync-hooks" >&2
+  exit 1
 fi
-
+if ! xp_gate_run_scenario_hook pre-commit "$PROJECT_ROOT"; then
+  exit 1
+fi
 
 # Post-commit bypass marker: write a sentinel file in .git/ directory
 # that the post-commit hook checks to detect --no-verify bypasses
@@ -1427,8 +1336,9 @@ _xp_gate_push_rhythm_note() {
   local branch unpushed base
   branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null) || return 0
 
-  # main/master skip Gate MW by design, so there is nothing to warn about there.
-  case "$branch" in main|master|HEAD) return 0 ;; esac
+  # Detached HEAD has no branch to push; every branch, main/master included,
+  # gets the reminder (the design forbids main/master gate skips).
+  case "$branch" in HEAD) return 0 ;; esac
 
   if git rev-parse --verify --quiet '@{upstream}' >/dev/null 2>&1; then
     unpushed=$(git rev-list --count '@{upstream}..HEAD' 2>/dev/null) || return 0

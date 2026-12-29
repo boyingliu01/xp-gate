@@ -22,9 +22,13 @@ export function runGate7(input: GateInput): GateOutput {
   const iacFiles = filterIaCFiles(input.changedFiles);
 
   if (iacFiles.length === 0) {
-    messages.push('✅ PASSED - No IaC files detected in changes.');
-    recordAudit('gate-7', 'iac-security', 'PASS', 0, startMs);
-    return { status: 'PASS', messages, exitCode: 0 };
+    // #800: "nothing to scan" is never "scanned and clean". The shell twin
+    // (githooks/gate-7.sh) already SKIPs with this reason; this TS handler used
+    // to PASS, so the scenario path (which runs the TS handler) reported a
+    // security gate as passed while scanning nothing.
+    messages.push('⏭️  SKIPPED - IaC security (no_iac_files_changed)');
+    recordAudit('gate-7', 'iac-security', 'SKIP', 0, startMs);
+    return { status: 'SKIP', messages, exitCode: 0 };
   }
 
   // checkov is the PREFERRED engine (see the module header and the fallback

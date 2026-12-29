@@ -82,7 +82,9 @@ describe('vitest-worktree-guard — pollution detection', () => {
 });
 
 describe('vitest-worktree-guard — checkout detection', () => {
-  it('recognises this repository as the top level of its work tree', () => {
+  const IN_MUTATION_SANDBOX = /[\\/]\.stryker-tmp[\\/]sandbox-/.test(__dirname) ||
+    /[\\/]\.stryker-tmp[\\/]sandbox-/.test(process.cwd());
+  it.skipIf(IN_MUTATION_SANDBOX)('recognises this repository as the top level of its work tree', () => {
     // cwd during the suite is the repo root (or the project directory), so this
     // is the branch that enables the guard at all. If it ever returns false the
     // guard silently does nothing and every run looks clean.

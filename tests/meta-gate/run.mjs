@@ -66,7 +66,7 @@
 //   without adding a fixture. See `isFailOpenFix` for how a commit is classified.
 // ============================================================================
 
-import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -131,6 +131,17 @@ function materialise(setup, fixtureDir, name) {
     const r = spawnSync('bash', [setup, fixtureDir, REPO_ROOT], { encoding: 'utf8', timeout: 60_000 });
     if (r.error) return { ok: false, why: `setup errored: ${String(r.error)}` };
     if (r.status !== 0) return { ok: false, why: `setup exited ${r.status}: ${String(r.stderr ?? '').trim().slice(0, 200)}` };
+    // The scenario path's gate-policy layer treats a missing Boy Scout lint
+    // baseline as a fail-closed policy error (the legacy chain treated it as
+    // "no baseline, plain verdict"). Fixtures carry no baseline of their own,
+    // so give them the empty (legacy-shape) baseline: the verdict then comes
+    // from the gate itself, which is what the case is about. A fixture that
+    // ships its own baseline keeps it.
+    const baseline = join(fixtureDir, '.xp-gate', 'lint-baseline.json');
+    if (!existsSync(baseline)) {
+      mkdirSync(join(fixtureDir, '.xp-gate'), { recursive: true });
+      writeFileSync(baseline, '{}\n');
+    }
     return { ok: true };
   } catch (error) {
     return { ok: false, why: `setup threw: ${String(error)}` };
@@ -156,6 +167,8 @@ function loadCases() {
       return {
         name,
         dir,
+        hook: parsed.hook === 'pre-push' ? 'pre-push' : 'pre-commit',
+        mode: parsed.mode === 'full' ? 'full' : 'incremental',
         gate: String(parsed.gate),
         defect: parsed.defect,
         issue: parsed.issue ?? '',
@@ -171,6 +184,9 @@ function loadCases() {
         // its own bypass flag -- the corpus would then certify a gate it had
         // switched off.
         env: parsed.env && typeof parsed.env.PATH === 'string' ? { PATH: parsed.env.PATH } : {},
+        // Gate-0 fixtures need the full hook on a protected branch: the
+        // XP_GATE_ONLY_GATE guard intentionally refuses narrowing there.
+        onlyGate: parsed.onlyGate !== false,
       };
     })
     .filter(Boolean)
@@ -187,7 +203,10 @@ function loadCases() {
  * @param {Record<string,string>} [extraEnv] case-declared environment
  * @returns {{status:string, detail:string, raw:string}|null}
  */
-function runGate(fixtureDir, gate, extraEnv = {}) {
+/** CI/agent enforcement vars deleted from isolated local fixture runs. */
+const ISOLATED_FIXTURE_ENV_VARS = ['CI', 'XP_GATE_AGENT_SESSION'];
+
+function runGate(fixtureDir, gate, extraEnv = {}, hookName = 'pre-commit', onlyGate = true) {
   // Run the REAL hook, not `xp-gate check`: the CLI and the hook are different
   // execution surfaces (that divergence is #715/#778), and the surface that
   // decides whether a commit lands is the hook. Measured 2026-11-29:
@@ -197,25 +216,44 @@ function runGate(fixtureDir, gate, extraEnv = {}) {
   // CLI would have certified the wrong surface.
   let result;
   try {
-    const hook = join(REPO_ROOT, 'githooks', 'pre-commit');
+    const hook = join(REPO_ROOT, 'githooks', hookName);
     if (!existsSync(hook)) throw new Error(`meta-gate: the hook is missing at ${hook}`);
-    result = spawnSync('bash', [hook], {
-      cwd: fixtureDir,
-      encoding: 'utf8',
-      timeout: 300_000,
-      env: {
-        ...process.env,
-        // Only the gate under test is selected for every fixture, so one gate's
-        // unrelated failure cannot decide another fixture's outcome.
-        XP_GATE_ONLY_GATE: gate,
-        // Never let a gate reach the network for a tool it is checking for.
-        XP_GATE_NPX_PROBE: '0',
-        // Last, so a case can shadow a tool (PATH) for its own gate run. Some
-        // defect classes ARE "the tool could not do the job" (#838), and those
-        // cannot be planted without controlling what the gate finds on PATH.
-        ...extraEnv,
-      },
+    // True removal of CI/agent enforcement context (not empty strings) so
+    // presence-based consumers see an unambiguous local fixture run.
+    // Shared constant keeps the scrub list in one place for assertions.
+    const env = { ...process.env };
+    for (const key of ISOLATED_FIXTURE_ENV_VARS) delete env[key];
+    Object.assign(env, {
+      // Never let a gate reach the network for a tool it is checking for.
+      XP_GATE_NPX_PROBE: '0',
+      // The scenario path is the one real commits run (default, no opt-out),
+      // so the corpus judges THOSE gate bodies, not the removed legacy chain.
+      XP_GATE_SCENARIO_HOOK: '1',
+      // The fixture lives outside this checkout; its hook-orchestrator would
+      // otherwise fall back to a global `xp-gate` that may predate
+      // --manifest-hash. Pin the CLI under test to THIS checkout.
+      XP_GATE_CLI: join(REPO_ROOT, 'src', 'npm-package', 'bin', 'xp-gate.js'),
+      // Last, so a case can shadow a tool (PATH is the only case-declared env
+      // var accepted by loadCases/resolveCaseEnv). Some defect classes ARE
+      // "the tool could not do the job" (#838), so cases must control PATH.
+      ...extraEnv,
     });
+    const spawnOpts = { cwd: fixtureDir, encoding: 'utf8', timeout: 300_000, env };
+    if (hookName === 'pre-push') {
+      // The scenario path narrows the plan through XP_GATE_ONLY_GATE (the
+      // pre-push hook enters the orchestrator when XP_GATE_PREPUSH_GATE is
+      // unset), and reads the pushed refs from stdin (an empty stdin stands
+      // gates down as a false clean).
+      if (onlyGate) env.XP_GATE_ONLY_GATE = gate;
+      const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: fixtureDir, encoding: 'utf8' }).trim();
+      const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: fixtureDir, encoding: 'utf8' }).trim() || 'main';
+      spawnOpts.input = `refs/heads/${branch} ${head} refs/heads/${branch} ${'0'.repeat(40)}\n`;
+    } else if (onlyGate) {
+      // Only the gate under test is selected for every fixture, so one gate's
+      // unrelated failure cannot decide another fixture's outcome.
+      env.XP_GATE_ONLY_GATE = gate;
+    }
+    result = spawnSync('bash', [hook], spawnOpts);
     if (result.error) {
       // A hook that could not be executed at all is not a verdict. Surfacing it as
       // a thrown error keeps the fixture from being counted as "caught" by
@@ -227,7 +265,7 @@ function runGate(fixtureDir, gate, extraEnv = {}) {
   }
   const stdout = result.stdout ?? '';
   const stderr = result.stderr ?? '';
-  const row = parseGateRow(stdout, stderr, gate);
+  const row = parseGateRow(stdout, stderr, gate, hookName);
   if (!row) return null;
   // The exit code is part of the verdict, not a summary of it. #852 was exactly
   // this: the report said FAIL and the hook exited 0, so the commit landed. A
@@ -235,6 +273,27 @@ function runGate(fixtureDir, gate, extraEnv = {}) {
   // measured 2026-11-29 by reverting the fix and watching this case stay green.
   row.exitCode = result.status;
   return row;
+}
+
+/**
+ * Scenario-path verdict line: `[xp-gate check --scenario <s>] gate <id> = <STATUS> (<reason>)`.
+ *
+ * The legacy chain prints its own report rows; the scenario path prints this
+ * line per gate. A gate the scenario did not evaluate (not in the plan, or
+ * deselected by XP_GATE_ONLY_GATE) has no line — returning null lets the caller
+ * fall through to the legacy shapes, which is a MISS rather than a fabricated
+ * pass.
+ *
+ * @param {string} all combined stdout+stderr
+ * @param {string} gate gate id (legacy id or G-* token in the case)
+ * @returns {{status:string, detail:string, raw:string}|null}
+ */
+function parseScenarioGateVerdict(all, gate) {
+  const esc = String(gate).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`\\[xp-gate check --scenario [^\\]]+\\] gate ${esc} = (PASS|FAIL|BLOCK|WARN|SKIP|NOT_CHECKED|ERROR)(?: \\(([^\\n]*)\\))?\\s*$`, 'm');
+  const m = re.exec(all);
+  if (!m) return null;
+  return { status: m[1].toUpperCase(), detail: (m[2] ?? '').trim(), raw: all };
 }
 
 /**
@@ -250,8 +309,52 @@ function runGate(fixtureDir, gate, extraEnv = {}) {
  * @param {string} stderr
  * @param {string} gate
  */
-function parseGateRow(stdout, stderr, gate) {
+function parseGateRow(stdout, stderr, gate, hookName = 'pre-commit') {
   const all = `${stdout}\n${stderr}`;
+  // Scenario path (the default execution path since S2): the orchestrator prints
+  // one verdict line per gate it evaluated, "gate <id> = <STATUS> (<reason>)".
+  // Read it FIRST: the scenario hook exits before the quality report is written,
+  // so the legacy report rows below read all-SKIP.
+  const scenarioVerdict = parseScenarioGateVerdict(all, gate);
+  if (scenarioVerdict) return scenarioVerdict;
+  if (hookName === 'pre-push') {
+    // Pre-push gates print banners/status lines instead of the pre-commit
+    // quality report: "❌ GATE MW: CODE WALKTHROUGH REQUIRED - PUSH BLOCKED",
+    // "SKIP — Gate M.", "SKIP — module not found" under the GATE ML banner, etc.
+    const lines = all.split('\n');
+    const esc = String(gate).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const blockRe = new RegExp(`GATE ${esc}\\b[^\\n]*(?:BLOCKED|REQUIRED|STALE|FAILED|FAIL\\b)|Gate ${esc}\\b[^\\n]*(?:BLOCKED|REQUIRED)`, 'i');
+    const skipGateRe = new RegExp(`SKIP(?:PED)?\\s*[—-]?\\s*Gate ${esc}\\b|Gate ${esc}\\b[^\\n]*(?:SKIP|skipping|not verified|not_run)`, 'i');
+    const blockLine = lines.find((l) => blockRe.test(l));
+    if (blockLine) return { status: 'BLOCK', detail: blockLine.trim(), raw: all };
+    const skipLine = lines.find((l) => skipGateRe.test(l));
+    if (skipLine) return { status: 'SKIP', detail: skipLine.trim(), raw: all };
+    // Gate S (sprint-gate.sh) reports a JSON decision/reason line.
+    if (String(gate) === 'S') {
+      const decision = all.match(/"decision"\s*:\s*"(skip|pass|block|fail)"(?:[^}]*"reason"\s*:\s*"([^"]*)")?/i);
+      if (decision) {
+        const status = decision[1].toLowerCase() === 'skip' ? 'SKIP' : 'BLOCK';
+        return { status, detail: decision[2] || decision[0], raw: all };
+      }
+    }
+    // Section-based: from the GATE <gate> banner to the next banner.
+    const start = lines.findIndex((l) => new RegExp(`^\\s*GATE ${esc}\\b`).test(l));
+    if (start >= 0) {
+      let end = lines.length;
+      for (let i = start + 1; i < lines.length; i += 1) {
+        if (/^\s*GATE [A-Z0-9]+\b/.test(lines[i]) || /ALL CHECKS PASSED|NO BLOCKING FAILURES|Proceeding with push/.test(lines[i])) {
+          end = i;
+          break;
+        }
+      }
+      const section = lines.slice(start + 1, end);
+      const skipSect = section.find((l) => /SKIP|skipping|not verified|not_run/i.test(l));
+      if (skipSect) return { status: 'SKIP', detail: skipSect.trim(), raw: all };
+      const passSect = section.find((l) => /ALL CHECKS PASSED|\bPASS\b/.test(l));
+      if (passSect) return { status: 'PASS', detail: passSect.trim(), raw: all };
+    }
+    return null;
+  }
   // The report prints one row per gate:
   //   "  Gate 6: Architecture + Boy Scout              FAIL"
   // A status may carry a parenthesised detail, e.g. "SKIP (warnings: 0)".
@@ -261,13 +364,56 @@ function parseGateRow(stdout, stderr, gate) {
     // The gate body also prints an explicit reason line for skips; prefer it
     // over the parenthesised summary because it names WHY.
     const reasonLine = all.match(new RegExp(`reason:\\s*([^\\n]+)`, 'i'));
-    return {
-      status: m[1].toUpperCase(),
-      detail: (m[2] ?? '').trim() || (reasonLine ? reasonLine[1].trim() : ''),
-      raw: all,
-    };
+    const skipProse = all.match(new RegExp(`SKIPPED\\s*-\\s*Gate ${gate}:[^\\n]*\\(([^)]*)\\)`, 'i'));
+    const wanted = (m[2] ?? '').trim() || (reasonLine ? reasonLine[1].trim() : (skipProse ? skipProse[1].trim() : ''));
+    if (wanted) return { status: m[1].toUpperCase(), detail: wanted, raw: all };
+    // Some gates print the reason only inside their own output block, without
+    // a "Gate N:" prefix (gate 2 "SKIPPED - Duplicate code (jscpd analysed no
+    // files)", gate 10 "SKIPPED - SAST (semgrep runtime error)", gate 13
+    // "XP_G13_REASON: ..."). The summary row is "SKIP" with no parens.
+    const lines = all.split('\n');
+    const escPc = String(gate).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const startIdx = lines.findIndex((l) => new RegExp(`(?:→|Gate)\\s*Gate ${escPc}:|Gate ${escPc}:`).test(l));
+    let detail = '';
+    if (startIdx >= 0) {
+      const block = [];
+      for (let i = startIdx; i < lines.length; i += 1) {
+        if (i > startIdx && /→ Gate \d|Quality Report|📊/.test(lines[i])) break;
+        block.push(lines[i]);
+      }
+      const section = block.join('\n');
+      const xpReason = section.match(/XP_G\d+_REASON:\s*([^\n]+)/);
+      if (xpReason) detail = xpReason[1].trim();
+      if (!detail) {
+        const sk = section.match(/(?:⏭️|⚠️|❌)?\s*SKIPPED\s*[-—]\s*([^\n]+)/);
+        if (sk) detail = sk[1].trim();
+      }
+    }
+    return { status: m[1].toUpperCase(), detail, raw: all };
   }
-  // No row: the gate did not take part in the report at all.
+  // Gate 0 has no summary row: its verdict is the banner/text block. On a
+  // protected branch the hook stops at Gate 0 with the ERROR text.
+  if (String(gate) === '0') {
+    if (/VERSION CONSISTENCY CHECK \(Gate 0\)/.test(all) && /\bERROR:/.test(all)) {
+      return { status: 'BLOCK', detail: 'production source on protected branch without VERSION/CHANGELOG', raw: all };
+    }
+    const g0pass = all.match(/PASSED - Gate 0:[^\n]*/);
+    if (g0pass) return { status: 'PASS', detail: g0pass[0].trim(), raw: all };
+  }
+  // No numeric report row: some prelude gates (12b/12c) only print a prose
+  // status line, e.g. "❌ BLOCKED - Gate 12b: ... has no mirror". Read that
+  // line rather than reporting the fixture as a MISS on a formatting detail.
+  const escapedGate = String(gate).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const prosePatterns = [
+    { status: 'BLOCK', re: new RegExp(`BLOCKED\\s*-\\s*Gate ${escapedGate}:[^\\n]*`, 'i') },
+    { status: 'SKIP', re: new RegExp(`SKIPPED\\s*-\\s*Gate ${escapedGate}:[^\\n]*`, 'i') },
+    { status: 'PASS', re: new RegExp(`PASSED\\s*-\\s*Gate ${escapedGate}:[^\\n]*`, 'i') },
+  ];
+  for (const { status, re } of prosePatterns) {
+    const hit = all.match(re);
+    if (hit) return { status, detail: hit[0].trim(), raw: all };
+  }
+  // No row and no prose: the gate did not take part in the report at all.
   return null;
 }
 
@@ -435,6 +581,15 @@ function verifyFixtures(ctx) {
       problems.push(`${name}: case.json is unreadable (${err.message})`);
       continue;
     }
+    if (c.hook !== 'pre-commit' && c.hook !== 'pre-push') {
+      problems.push(`${name}: hook must be pre-commit or pre-push (got ${JSON.stringify(c.hook)})`);
+    }
+    if (c.mode !== 'incremental' && c.mode !== 'full') {
+      problems.push(`${name}: mode must be incremental or full (got ${JSON.stringify(c.mode)})`);
+    }
+    if ('onlyGate' in c && typeof c.onlyGate !== 'boolean') {
+      problems.push(`${name}: onlyGate must be a boolean (got ${JSON.stringify(c.onlyGate)})`);
+    }
     const sha = c.regressionCommit;
     if (typeof sha !== 'string' || !/^[0-9a-f]{7,40}$/.test(sha)) {
       problems.push(`${name}: no regressionCommit -- nobody has shown this fixture can fail`);
@@ -504,10 +659,10 @@ function runCase(c) {
       caught: false, why: 'the fixture could not be materialised, so nothing was verified',
     };
   }
-  const row = runGate(fixtureDir, c.gate, resolveCaseEnv(c, fixtureDir));
+  const row = runGate(fixtureDir, c.gate, resolveCaseEnv(c, fixtureDir), c.hook, c.onlyGate);
   const { caught, why } = judge(row, c.mustBlock);
   return {
-    name: c.name, gate: c.gate, defect: c.defect, issue: c.issue,
+    name: c.name, hook: c.hook, mode: c.mode, gate: c.gate, defect: c.defect, issue: c.issue,
     status: row?.status ?? '(none)', detail: row?.detail ?? '', caught, why,
   };
 }

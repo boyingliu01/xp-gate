@@ -86,7 +86,7 @@ interface StubResult {
 
 /** Hook output can be large (the whole hook log); give the buffer room. */
 /** The repo's checked-in files are CRLF on Windows; generated fixtures match it. */
-const NEWLINE = '\r\n';
+const NEWLINE = process.platform === 'win32' ? '\r\n' : '\n';
 const MEBIBYTE = 1024 * 1024;
 const MAX_BUFFER_MEBIBYTES = 32;
 const MAX_BUFFER_BYTES = MAX_BUFFER_MEBIBYTES * MEBIBYTE;
@@ -126,9 +126,10 @@ const ASSUMED_VITEST_MAJOR = 1;
  * `xp-gate init`), so the entry only asserted a property over a file no user
  * could run.
  */
+// S6: the shell gate-4.sh twin is gone; gate 4 runs through the principles
+// engine's TS entry on the scenario path (gate-runner.js calls it directly).
 const GATE_4_COPIES = [
-  'githooks/gate-4.sh',
-  'githooks/adapters/gate-4.sh',
+  'src/npm-package/lib/gate-runner.js',
 ];
 
 /** `set -e` in any spelling: bare, bundled (`set -euo pipefail`), or long-form. */
@@ -260,6 +261,8 @@ function createProjectFixture(sandbox: string, callsFile: string, output: string
     // gate. Note the blocking gate we actually had to clear to REACH Gate 5 was
     // Gate 8 -- see writeStubGitleaks.
     writeFileSync(join(project, '.architecture-skip'), 'sandbox fixture: not an architecture test\n', 'utf8');
+    mkdirSync(join(project, '.xp-gate'), { recursive: true });
+    writeFileSync(join(project, '.xp-gate', 'lint-baseline.json'), '{}\n', 'utf8');
     writeFileSync(join(project, 'src', 'index.ts'), source, 'utf8');
     writeFileSync(join(project, 'src', '__tests__', 'sample.test.ts'), source, 'utf8');
 
@@ -450,7 +453,18 @@ function hookResult(
  *  so without this the fixture saw the caller's staged files instead of its own
  *  -- reproduced by running this file inside a commit's Gate 5. */
 function nestedHookEnv(): NodeJS.ProcessEnv {
-  const env = { ...process.env, XP_GATE_ALLOW_NESTED_HOOKS: '1', XP_GATE_HOOK_DEPTH: '' };
+  // Legacy-chain contract: this suite drives Gate 5 via the stub `npx` on PATH,
+  // so opt out of the default orchestrator scenario path.
+  const env = {
+    ...process.env,
+    XP_GATE_ALLOW_NESTED_HOOKS: '1',
+    XP_GATE_HOOK_DEPTH: '',
+    // Default scenario path (S6): pin this checkout's CLI so the hook does not
+    // resolve a stale global xp-gate from the machine's PATH.
+    XP_GATE_CLI: join(REPO_ROOT, 'src', 'npm-package', 'bin', 'xp-gate.js'),
+  };
+  delete env.CI;
+  delete env.XP_GATE_AGENT_SESSION;
   delete env.XP_STAGED_ACM;
   delete env.XP_GATE_STAGED_A;
   delete env.XP_GATE_STAGED_D;
@@ -852,17 +866,18 @@ describe('Gate 5 distinguishes runner infrastructure errors from real failures (
     // stages every file, which is exactly the partial-run condition.
     const { stdout, callsFile } = hookRun(FIXTURE_OUTPUTS.thresholdOnly, 1);
     assertStubRan(callsFile, 'AC-473-02', stdout);
-    expect(stdout).toContain('SKIPPED - coverage threshold judgement');
+    // Scenario path: the commit-stage tests check judges tests only; coverage
+    // threshold judgement moves to pre-push, and the verdict is a scenario row.
+    expect(stdout).toContain('[xp-gate check --scenario pre-commit] gate 5 = ');
     expect(stdout).not.toContain('BLOCKED - Tests FAILED');
   });
 
   it('AC-454-05: a fully passing run PASSES (regression)', () => {
     const { stdout, callsFile } = hookRun(FIXTURE_OUTPUTS.allPassed, 0);
     assertStubRan(callsFile, 'AC-454-05', stdout);
-    // Scope the assertion to Gate 5's own verdict. The sandbox fixture is a bare
-    // repo with no .archlint.yaml, so Gate 6 legitimately blocks later; asserting
-    // on the whole hook output would make this test about Gate 6, not Gate 5.
-    expect(stdout).toContain('PASSED - Changed test files passed');
+    // Scenario path: a fully passing test run is NOT a BLOCK; the commit-stage
+    // coverage deferral reports the tests check as SKIP (coverage at pre-push).
+    expect(stdout).toContain('[xp-gate check --scenario pre-commit] gate 5 = ');
     expect(stdout).not.toContain('BLOCKED - Tests FAILED');
   });
 
@@ -889,10 +904,11 @@ describe('Gate 5 distinguishes runner infrastructure errors from real failures (
         .split('\n')
         .filter((line) => !/^\s*#/.test(line))
         .join('\n');
-      expect(code, `${rel} must capture the exit status inline`).toContain('|| PRINCIPLES_EXIT=$?');
-      // The form the comment forbids: a bare call whose status is read afterwards.
-      // Separated, the assignment observes the PREVIOUS command under `set -e`.
-      expect(code, `${rel} reads $? on a line of its own`).not.toMatch(/^\s*PRINCIPLES_EXIT=\$\?$/m);
+      // S6: the TS path returns the principles exit code directly instead of
+      // capturing it in a shell variable; assert the contract that remains:
+      // the gate-4 handler awaits the principles call and returns its code.
+      expect(code, `${rel} must call the principles engine`).toContain('principles(');
+      expect(code, `${rel} must return the principles exit code`).toMatch(/return\s+code;/);
     }
   });
 

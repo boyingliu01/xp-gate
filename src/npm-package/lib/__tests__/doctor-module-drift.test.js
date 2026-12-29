@@ -2,7 +2,7 @@
  * @test REQ-495 xp-gate doctor sees the gate modules that actually execute
  * @intent doctor 对全局目录只做存在性检查（checkAdapters），drift 检查只看
  *         pre-commit/pre-push/post-merge + lib/；而 pre-commit 把 GATE_DIR 解析到
- *         ~/.config/xp-gate/adapters（`if [ -f "$ADAPTER_DIR/gate-3.sh" ]`），
+ *         ~/.config/xp-gate/adapters（`if [ -f "$ADAPTER_DIR/gate-12-file-hygiene.sh" ]`），
  *         门禁模块全部在那里执行。于是本仓库里 gate-4/gate-8/typescript.sh 与机器
  *         副本三份互异，doctor 却报全绿，#493 那类仓库侧修复在本地根本不会被执行
  *         （#495）。更糟的是任何单向同步都会销毁另一侧的机器独有加固，所以判定
@@ -75,7 +75,7 @@ function fixture(spec, options = {}) {
   // { projectTakesOver: true }.
   const ANCHOR = '#!/bin/bash\nanchor\n';
   const projectOwnsAnchor = options.projectTakesOver === true;
-  for (const anchor of ['adapter-common.sh', 'gate-3.sh']) {
+  for (const anchor of ['adapter-common.sh', 'gate-12-file-hygiene.sh']) {
     if (spec[anchor]) continue;
     if (projectOwnsAnchor) write(join(repoHooks, anchor), ANCHOR);
     write(join(installedAdapters, anchor), ANCHOR);
@@ -113,11 +113,11 @@ function checkOf(result, needle) {
 describe('doctor module drift (#495)', () => {
   it('AC-495-01: a stale executed gate module is reported, not waved through on presence', () => {
     const f = fixture({
-      'gate-8.sh': { repo: '#!/bin/bash\n# repo version\n', installed: '#!/bin/bash\n# installed version\n' },
+      'gate-registry.sh': { repo: '#!/bin/bash\n# repo version\n', installed: '#!/bin/bash\n# installed version\n' },
     });
     const result = drift(ctxFor(f));
     expect(result.issues).toBeGreaterThanOrEqual(1);
-    expect(checkOf(result, 'gate-8.sh').status).toBe('FAIL');
+    expect(checkOf(result, 'gate-registry.sh').status).toBe('FAIL');
   });
 
   it('AC-495-02: language adapters are compared through the hook\'s own lookup order', () => {
@@ -141,7 +141,7 @@ describe('doctor module drift (#495)', () => {
     const same = 'run_tests() { echo same; }\n';
     const f = fixture({
       'python.sh': { repo: same, installed: same },
-      'gate-3.sh': { repo: '#!/bin/bash\nv1\n', installed: '#!/bin/bash\nv1\n' },
+      'gate-12-file-hygiene.sh': { repo: '#!/bin/bash\nv1\n', installed: '#!/bin/bash\nv1\n' },
       // Repo-only and install-only modules have no counterpart to compare with.
       'go.sh': { repo: 'echo repo only\n', installed: null },
       'swift.sh': { repo: null, installed: 'echo installed only\n' },
@@ -163,21 +163,21 @@ describe('doctor module drift (#495)', () => {
     // Installed carries lines the repo lacks (the machine-only detect-secrets
     // hardening) AND the repo carries lines the install lacks (#449 verdict).
     const f = fixture({
-      'gate-8.sh': {
+      'gate-registry.sh': {
         repo: '#!/bin/bash\nrepo_has_report_artifact_verdict\n',
         installed: '#!/bin/bash\ninstalled_has_detect_secrets_fallback\n',
       },
-      'gate-4.sh': { repo: '#!/bin/bash\nline_a\nline_b\n', installed: '#!/bin/bash\nline_a\n' },
+      'gate-13-compiler-strictness.sh': { repo: '#!/bin/bash\nline_a\nline_b\n', installed: '#!/bin/bash\nline_a\n' },
     });
     const result = drift(ctxFor(f));
 
-    const diverged = checkOf(result, 'gate-8.sh');
+    const diverged = checkOf(result, 'gate-registry.sh');
     expect(diverged.status).toBe('FAIL');
     expect(diverged.detail).toMatch(/both sides|diverged/i);
 
     // One-way staleness must NOT be described as divergence, or the guard fires
     // on every routine upgrade and the real case stops standing out.
-    const stale = checkOf(result, 'gate-4.sh');
+    const stale = checkOf(result, 'gate-13-compiler-strictness.sh');
     expect(stale.status).toBe('FAIL');
     expect(stale.detail).not.toMatch(/both sides|diverged/i);
   });
@@ -187,26 +187,26 @@ describe('doctor module drift (#495)', () => {
     expect(typeof syncModulesFromRepo).toBe('function');
 
     const f = fixture({
-      'gate-8.sh': {
+      'gate-registry.sh': {
         repo: '#!/bin/bash\nrepo_has_report_artifact_verdict\n',
         installed: '#!/bin/bash\ninstalled_has_detect_secrets_fallback\n',
       },
-      'gate-4.sh': { repo: '#!/bin/bash\nline_a\nline_b\n', installed: '#!/bin/bash\nline_a\n' },
+      'gate-13-compiler-strictness.sh': { repo: '#!/bin/bash\nline_a\nline_b\n', installed: '#!/bin/bash\nline_a\n' },
     });
 
     const first = syncModulesFromRepo(ctxFor(f));
-    expect(first.synced).toContain('gate-4.sh');
-    expect(readFileSync(join(f.installedAdapters, 'gate-4.sh'), 'utf8')).toContain('line_b');
+    expect(first.synced).toContain('gate-13-compiler-strictness.sh');
+    expect(readFileSync(join(f.installedAdapters, 'gate-13-compiler-strictness.sh'), 'utf8')).toContain('line_b');
     // The guard is the point: the machine-only hardening survives untouched.
-    expect(first.refused.map((r) => r.name)).toContain('gate-8.sh');
-    expect(readFileSync(join(f.installedAdapters, 'gate-8.sh'), 'utf8')).toContain('detect_secrets');
+    expect(first.refused.map((r) => r.name)).toContain('gate-registry.sh');
+    expect(readFileSync(join(f.installedAdapters, 'gate-registry.sh'), 'utf8')).toContain('detect_secrets');
 
     // An explicit decision still wins, because the developer may have judged the
     // repo copy to be the correct one.
     const forced = syncModulesFromRepo(ctxFor(f, { force: true }));
-    expect(forced.synced).toContain('gate-8.sh');
-    expect(readFileSync(join(f.installedAdapters, 'gate-8.sh'), 'utf8')).toContain('report_artifact_verdict');
-    expect(existsSync(join(f.installedAdapters, 'gate-8.sh'))).toBe(true);
+    expect(forced.synced).toContain('gate-registry.sh');
+    expect(readFileSync(join(f.installedAdapters, 'gate-registry.sh'), 'utf8')).toContain('report_artifact_verdict');
+    expect(existsSync(join(f.installedAdapters, 'gate-registry.sh'))).toBe(true);
   });
 
   it('AC-495-06: anti-vacuity -- the surface is wired into the report and the repair', () => {

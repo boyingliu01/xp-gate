@@ -32,7 +32,7 @@
 
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  GATE="$REPO/githooks/adapters/gate-13-compiler-strictness.sh"
+  GATE="$REPO/githooks/gate-13-compiler-strictness.sh"
   WORK="$BATS_TEST_TMPDIR/w"
   mkdir -p "$WORK"
   cd "$WORK" || return 1

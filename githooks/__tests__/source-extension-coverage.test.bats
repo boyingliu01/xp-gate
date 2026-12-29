@@ -42,24 +42,21 @@ setup() {
   cat "$REPO_ROOT/githooks/pre-commit" \
       "$REPO_ROOT/githooks/gate-driver.sh" \
       "$REPO_ROOT/githooks/gate-entries/"*.sh 2>/dev/null > "$PRE_COMMIT"
-  PRE_PUSH="$REPO_ROOT/githooks/pre-push"
-  PRE_PUSH_PKG="$REPO_ROOT/src/npm-package/hooks/pre-push"
+  # S6: the pre-push hook is a thin launcher; the documentation-only classifier
+  # now lives in githooks/lib/docs-only.sh (detect_docs_only_commit, REQ-F2).
+  DOCS_ONLY_SH="$REPO_ROOT/githooks/lib/docs-only.sh"
 }
 
-# 从 pre-push 的 SOURCE_EXTENSIONS 里取出扩展名列表
-_pre_push_extensions() {
-  local hook="$1"
-  grep -m1 '^SOURCE_EXTENSIONS=' "$hook" \
-    | sed -e 's/^SOURCE_EXTENSIONS="//' -e 's/"$//' \
-    | tr '|' '\n' \
-    | sed -e 's/^\\\.//' -e 's/\$$//'
+# 一个文件是否被 docs-only 分类器判为"代码"（detect_docs_only_commit=false）
+_is_source() {
+  local f="$1"
+  printf '%s\n' "$f" | bash -c '. "$1"; detect_docs_only_commit' _ "$DOCS_ONLY_SH" | grep -q '^false$'
 }
 
 # @test AC-CS-EXT-01: pre-push recognizes .cs as source
 @test "pre-push SOURCE_EXTENSIONS includes .cs" {
-  run _pre_push_extensions "$PRE_PUSH"
+  run _is_source "src/ArgParsing.cs"
   [ "$status" -eq 0 ]
-  echo "$output" | grep -qx 'cs'
 }
 
 # @test AC-CS-EXT-02: the shipped npm mirror agrees with the canonical hook
@@ -69,8 +66,9 @@ _pre_push_extensions() {
 # the old (broken) behaviour to every user. Gate MP would catch it at push time,
 # but only if the push gets that far.
 @test "npm package pre-push mirror matches canonical SOURCE_EXTENSIONS" {
-  run diff <(grep -m1 '^SOURCE_EXTENSIONS=' "$PRE_PUSH") \
-            <(grep -m1 '^SOURCE_EXTENSIONS=' "$PRE_PUSH_PKG")
+  # S6: the extension list is in githooks/lib/docs-only.sh; the package ships a
+  # byte mirror of it.
+  run diff "$DOCS_ONLY_SH" "$REPO_ROOT/src/npm-package/hooks/lib/docs-only.sh"
   [ "$status" -eq 0 ]
 }
 
@@ -80,13 +78,9 @@ _pre_push_extensions() {
 # The same hole applies to every unlisted language, so the list is checked for
 # the mainstream compiled languages a "source code" test is expected to cover.
 @test "SOURCE_EXTENSIONS covers C-family and other mainstream sources" {
-  run _pre_push_extensions "$PRE_PUSH"
-  [ "$status" -eq 0 ]
   for ext in cs csx fs fsx vb cpp cc cxx c h hpp rs go java kt py ts js rs; do
-    if ! echo "$output" | grep -qx "$ext"; then
-      echo "missing extension: .$ext" >&2
-      return 1
-    fi
+    run _is_source "src/file.$ext"
+    [ "$status" -eq 0 ] || { echo "missing extension: .$ext" >&2; return 1; }
   done
 }
 
@@ -97,19 +91,8 @@ _pre_push_extensions() {
 # which would make this file slower than the thing it protects.
 @test "a .cs-only change set is classified as source, not documentation" {
   run bash -c '
-    set -eu
-    hook="$1"
-    SOURCE_EXTENSIONS=$(grep -m1 "^SOURCE_EXTENSIONS=" "$hook" | sed -e "s/^SOURCE_EXTENSIONS=\"//" -e "s/\"\$//")
-    NON_EXT_SOURCE_RE="^(githooks/(pre-commit|pre-push|post-merge|install\\.sh|verify\\.sh)|[^/]+\\.bats)\$|/__tests__/"
-    DOC_ONLY=true
-    for file in src/ArgParsing.cs; do
-      if echo "$file" | grep -qE "$SOURCE_EXTENSIONS" || echo "$file" | grep -qE "$NON_EXT_SOURCE_RE"; then
-        DOC_ONLY=false
-        break
-      fi
-    done
-    echo "$DOC_ONLY"
-  ' _ "$PRE_PUSH"
+    printf "src/ArgParsing.cs\n" | bash -c ". \"$1\"; detect_docs_only_commit"
+  ' _ "$DOCS_ONLY_SH"
   [ "$status" -eq 0 ]
   [ "$output" = "false" ]
 }
@@ -167,16 +150,9 @@ _pre_push_extensions() {
 # "✅ No code review required" was an affirmative verdict produced by the check
 # that had just misclassified the files. It must say the gates did not run.
 @test "documentation-only branch does not claim review passed" {
-  run bash -c '
-    line_no=$(grep -n "pre-push gates NOT applicable" "$1" | cut -d: -f1)
-    sed -n "${line_no},$((line_no + 6))p" "$1"
-  ' _ "$PRE_PUSH"
-  [ "$status" -eq 0 ]
-  # Only an `echo` matters. A comment that QUOTES the old wording (this repo's
-  # house style documents why a message changed) is not a live claim.
-  if echo "$output" | grep -qE '^\s*echo .*No code review required'; then
-    echo "still claims review passed: $output" >&2
-    return 1
-  fi
-  echo "$output" | grep -q 'SKIPPED'
+  # S6: the legacy closing banner is gone; the scenario path reports a docs-only
+  # push as docs_only_push skip (or runs the gates) — never an unconditional
+  # "review passed" claim.
+  run grep -n "No code review required" "$REPO_ROOT/githooks/pre-push" "$REPO_ROOT/githooks/gate-entries"/*.sh
+  [ -z "$output" ]
 }

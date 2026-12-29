@@ -2,6 +2,12 @@
 # Java Quality Gate Tests for Pre-commit Hook
 # TDD: Write tests FIRST, then implement
 
+
+# Default orchestrator scenario path (S6 migration); pin the checkout CLI.
+XP_GATE_CLI="${XP_GATE_CLI:-$BATS_TEST_DIRNAME/../../src/npm-package/bin/xp-gate.js}"
+export XP_GATE_CLI
+# Local fixture: suppress CI/agent enforcement context.
+unset CI XP_GATE_AGENT_SESSION
 setup() {
   # Create temporary directory for test projects
   TEST_DIR="$(mktemp -d)"
@@ -53,6 +59,7 @@ setup() {
   #     ⏭️  SKIPPED - Architecture validation (.architecture-skip exemption)
   # Adding it scopes each case to the gate it is actually about.
   : > .architecture-skip
+  mkdir -p .xp-gate && echo '{}' > .xp-gate/lint-baseline.json
   # The engine cases assert on the hook's own verdict vocabulary, so each decides
   # for itself what is reachable: the "no engine" case strips the analysis tools
   # from PATH, the "engine configured" case puts replacement stubs on it, and the

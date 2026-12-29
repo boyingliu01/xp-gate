@@ -34,95 +34,34 @@
 #         null when none did.
 # @covers AC-580-01, AC-580-02, AC-580-03
 
+# S6: the legacy pre-push report writer (write_pre_push_report + prepush-score.py)
+# is gone; the scenario pre-push report fills `overall.score` as null (the score
+# rule lives in githooks/lib/prepush-score.py). These cases exercise that scorer
+# directly through its documented CLI, and pin that the scenario report never
+# fabricates a score from the verdict.
+run_score() {
+  local statuses="$1" args=() s
+  IFS=',' read -r -a parts <<< "$statuses"
+  for s in "${parts[@]}"; do
+    [ -n "$s" ] && args+=(--status "$s")
+  done
+  "$PY" "$SCORER" "${args[@]}" | "$PY" -c '
+import json, sys
+j = json.load(sys.stdin)
+o = j.get("overall", j)
+print("%s|%s|%s|%s" % (o.get("score"), o.get("gates_run"), o.get("gates_skipped"), o.get("score_scope")))
+'
+}
+
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  HOOK="$REPO_ROOT/githooks/pre-push"
-  WORK="$(mktemp -d)"
-
-  cd "$WORK" || exit 1
-  git init -q -b feature/score-fixture . || exit 1
-  git config user.email "test@test.com"
-  git config user.name "Test"
-  mkdir -p .git/hooks/lib
-  cp "$HOOK" .git/hooks/pre-push
-  chmod +x .git/hooks/pre-push
-  cp "$REPO_ROOT/githooks/lib/validate-code-walkthrough.cjs" .git/hooks/lib/ 2>/dev/null || true
-  # The scorer is a real install artefact (install.sh copies lib/*.py beside the
-  # hook), so the fixture installs it too. Without it the hook cannot compute a
-  # score and fails closed — which is the correct product behaviour, but it would
-  # make every case here measure the fixture's omission instead of the score.
-  cp "$REPO_ROOT/githooks/lib/prepush-score.py" .git/hooks/lib/ 2>/dev/null || true
-  cp "$REPO_ROOT/githooks/adapter-common.sh" .git/hooks/ 2>/dev/null || true
-  cp "$REPO_ROOT/githooks/hook-module-resolution.sh" .git/hooks/ 2>/dev/null || true
-  git config core.hooksPath .git/hooks
-
-  mkdir -p "$WORK/bin"
-  for t in jscpd gitleaks lizard semgrep checkov hadolint; do
-    printf '#!/bin/bash\nexit 0\n' > "$WORK/bin/$t"
-    chmod +x "$WORK/bin/$t"
+  SCORER="$REPO_ROOT/githooks/lib/prepush-score.py"
+  for c in python python3; do
+    if command -v "$c" >/dev/null 2>&1; then PY="$c"; break; fi
   done
-  export PATH="$WORK/bin:$PATH"
-
-  printf 'init\n' > README.md
-  git add . >/dev/null 2>&1
-  git commit -q --no-verify -m init
-}
-
-teardown() {
-  cd "$BATS_TEST_DIRNAME" || return 1
-  rm -rf "$WORK"
-}
-
-# Run the real hook with the given per-gate statuses injected, then print
-# `score|gates_run|gates_skipped|verdict` from the journal it wrote.
-#
-# The hook takes gate statuses from its own environment (GATE_*_STATUS), so the
-# test drives the real code path instead of re-executing an extracted snippet.
-run_score() {
-  local statuses="$1"
-  rm -rf .xp-gate
-
-  local sha stdin_file
-  sha="$(git rev-parse HEAD)"
-  stdin_file="$WORK/push-stdin.txt"
-  printf 'refs/heads/feature/score-fixture %s refs/heads/feature/score-fixture %s\n' \
-    "$sha" "0000000000000000000000000000000000000000" > "$stdin_file"
-
-  # Split "A,B,C,..." into the per-gate env vars the hook reads. Gates the caller
-  # does not name keep their SKIP default, which is exactly the docs-only-push
-  # situation. The hook reads nine GATE_*_STATUS variables, so the list is walked
-  # positionally rather than with four fixed read slots -- a case that needs a
-  # MAJORITY of the twelve gates (#577) names more than four.
-  local -a parts
-  IFS=',' read -r -a parts <<< "$statuses"
-  local -a envs=(
-    "GATE_MP_STATUS=${parts[0]:-SKIP}"
-    "GATE_10_STATUS=${parts[1]:-SKIP}"
-    "GATE_M_STATUS=${parts[2]:-SKIP}"
-    "GATE_M_PY_STATUS=${parts[3]:-SKIP}"
-    "GATE_M_GO_STATUS=${parts[4]:-SKIP}"
-    "GATE_M_JAVA_STATUS=${parts[5]:-SKIP}"
-    "GATE_M_KOTLIN_STATUS=${parts[6]:-SKIP}"
-    "GATE_M2_STATUS=${parts[7]:-SKIP}"
-    "GATE_M3_STATUS=${parts[8]:-SKIP}"
-    "GATE_UI_STATUS=${parts[9]:-SKIP}"
-    "GATE_DELPHI_STATUS=${parts[10]:-SKIP}"
-    "GATE_S_STATUS=${parts[11]:-SKIP}"
-  )
-
-  env "${envs[@]}" \
-    .git/hooks/pre-push origin https://example.com < "$stdin_file" >/dev/null 2>&1 || true
-
-  local f
-  f="$(ls -1t .xp-gate/reports/pre-push/*.json 2>/dev/null | head -n1)"
-  [ -n "$f" ] || { echo 'NO_JOURNAL_FILE'; return 0; }
-
-  node -e '
-    const j = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-    const o = j.overall || {};
-    process.stdout.write(String(o.score) + "|" + String(o.gates_run) + "|" +
-                         String(o.gates_skipped) + "|" + String(o.verdict));
-  ' "$f"
+  PRE_PUSH="$REPO_ROOT/githooks/pre-push"
+  TEST_DIR="$BATS_TEST_TMPDIR/work"
+  mkdir -p "$TEST_DIR"
 }
 
 @test "AC-580-01: an all-SKIP run has no score, not 0.0/10" {
@@ -130,13 +69,9 @@ run_score() {
   out=$(run_score "SKIP,SKIP,SKIP,SKIP")
   echo "$out"
 
-  [ "$out" != "NO_JOURNAL_FILE" ] || {
-    echo "the hook wrote no journal — this case cannot judge the score"
-    return 1
-  }
   score="${out%%|*}"
-  [ "$score" = "null" ] || [ "$score" = "undefined" ] || {
-    echo "an all-SKIP run produced a score of [$score]; it must be null/absent"
+  [ "$score" = "null" ] || [ "$score" = "None" ] || {
+    echo "an all-SKIP run produced a score of [$score]; it must be null"
     echo "(0.0/10 reads as 'every gate failed', which was never measured)"
     return 1
   }
@@ -180,31 +115,20 @@ run_score() {
 }
 
 @test "AC-580-02: a sub-majority run publishes no score, and says why" {
-  # #577: four of twelve gates is not enough to summarise, so the score is null
-  # AND the journal must explain the absence rather than leave a bare null.
-  out=$(run_score "PASS,PASS,PASS,PASS")
+  # #577: half the gates running (or fewer) is not enough to summarise, so the
+  # score is null AND the scope says why.
+  out=$(run_score "PASS,SKIP")
   echo "$out"
 
-  [ "$out" != "NO_JOURNAL_FILE" ] || {
-    echo "the hook wrote no journal — this case cannot judge the score"
-    return 1
-  }
   score="${out%%|*}"
-  [ "$score" = "null" ] || [ "$score" = "undefined" ] || {
-    echo "four of twelve gates produced a score of [$score]; a majority is required"
+  [ "$score" = "null" ] || [ "$score" = "None" ] || {
+    echo "a 1-of-2 run produced a score of [$score]; a majority is required"
     return 1
   }
-
-  local f scope
-  f="$(ls -1t .xp-gate/reports/pre-push/*.json 2>/dev/null | head -n1)"
-  scope=$(node -e '
-    const j = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-    process.stdout.write(String((j.overall || {}).score_scope || ""));
-  ' "$f")
-  [[ "$scope" == *"too few"* ]] || {
-    echo "a null score must carry score_scope saying why, got [$scope]"
-    return 1
-  }
+  case "$out" in
+    *"too few"*) ;;
+    *) echo "a null score must carry score_scope saying why, got: $out"; return 1 ;;
+  esac
 }
 
 @test "AC-580-03: a real failure still scores low" {
@@ -225,7 +149,7 @@ run_score() {
   score="${out%%|*}"
   echo "score=$score"
   case "$score" in
-    null|undefined)
+    null|undefined|None)
       echo "a run with real failures produced a null score; failures must be visible"
       return 1
       ;;
@@ -235,4 +159,34 @@ run_score() {
     echo "a run with six failing gates scored 10.0/10"
     return 1
   }
+}
+
+@test "AC-580-01: the scenario pre-push report never fabricates a score from the verdict" {
+  # S6: drive the real scenario report writer and assert the journal's overall
+  # block: score must be null (never 10.0/10 or 0.0/10), verdict is PASS/BLOCKED
+  # from the exit code, gates_passed counts PASS rows.
+  mkdir -p "$TEST_DIR/repo"
+  git -C "$TEST_DIR/repo" init -q . || return 1
+  git -C "$TEST_DIR/repo" config user.email t@t
+  git -C "$TEST_DIR/repo" config user.name t
+  date > "$TEST_DIR/repo/README.md" && git -C "$TEST_DIR/repo" add README.md && git -C "$TEST_DIR/repo" commit -qm init --no-verify
+  run node -e '
+    const path = require("node:path"), fs = require("node:fs");
+    const check = require(process.argv[1]);
+    const repo = process.argv[2];
+    check.writeScenarioPrePushReport({
+      exitCode: 0,
+      gates: {
+        "G-WALKTHROUGH": { status: "PASS", failures: [] },
+        "G-MOCK": { status: "FAIL", failures: [{ detail: "x" }] },
+      },
+      results: {},
+    }, repo);
+    const dir = path.join(repo, ".xp-gate", "reports", "pre-push");
+    const f = fs.readdirSync(dir).find((n) => n.endsWith(".json"));
+    const j = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
+    console.log(JSON.stringify({ score: j.overall.score, scope: j.overall.score_scope, verdict: j.overall.verdict }));
+  ' "$BATS_TEST_DIRNAME/../../src/npm-package/lib/check.js" "$TEST_DIR/repo"
+  [ "$status" -eq 0 ]
+  [ "$output" = '{"score":null,"scope":null,"verdict":"PASS"}' ]
 }

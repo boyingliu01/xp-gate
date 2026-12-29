@@ -470,6 +470,12 @@ function updateHooks(options = {}) {
   // plain Node copy. Windows/macOS keep working: only the adapter step skips
   // (the same contract the shell installers follow, code-walkthrough TC-01).
   copyByScope({ scope, srcDir, hooksDestDir, adaptersDestDir, modulesDestDir, dryRun, noBackup });
+  require('./obsolete-install.js').pruneObsoleteDeployedFiles({
+    hooksDir: hooksDestDir,
+    adaptersDir: adaptersDestDir,
+    dryRun,
+    log: (m) => console.log(m),
+  });
   warnMissingModuleDeps(global, dryRun);
 
   if (!dryRun) console.log('\nUpdate complete!');

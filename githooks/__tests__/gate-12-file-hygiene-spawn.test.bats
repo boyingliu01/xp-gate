@@ -45,7 +45,7 @@
 
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  GATE="$REPO/githooks/adapters/gate-12-file-hygiene.sh"
+  GATE="$REPO/githooks/gate-12-file-hygiene.sh"
   WORK="$BATS_TEST_TMPDIR/proj"
   mkdir -p "$WORK"
   cd "$WORK" || return 1

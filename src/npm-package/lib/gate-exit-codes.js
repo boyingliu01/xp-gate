@@ -1,9 +1,23 @@
 // @no-test-required: shared numeric gate exit codes; their behavior is covered by check-tally and arch tests.
 'use strict';
 
-/** Exit code meaning a gate reported WARN. */
-const GATE_WARN_EXIT = 3;
-/** Exit code meaning a gate was not checked (distinct from pass/fail). */
-const GATE_NOT_CHECKED_EXIT = 4;
+const vocabulary = require('./gate-vocabulary.js');
 
-module.exports = { GATE_WARN_EXIT, GATE_NOT_CHECKED_EXIT };
+/**
+ * Numeric gate exit codes, derived from the unified status vocabulary.
+ * Kept as named exports for existing consumers (check, tally, arch, runner).
+ */
+const GATE_WARN_EXIT = vocabulary.exitCodeFromStatus(vocabulary.STATUS.WARN);
+const GATE_NOT_CHECKED_EXIT = vocabulary.exitCodeFromStatus(vocabulary.STATUS.NOT_CHECKED);
+const GATE_ERROR_EXIT = vocabulary.exitCodeFromStatus(vocabulary.STATUS.ERROR);
+const GATE_BLOCK_EXIT = vocabulary.exitCodeFromStatus(vocabulary.STATUS.BLOCK);
+/** The string sentinel a gate runner returns for a SKIP verdict. */
+const GATE_NOT_RUN = vocabulary.SKIP_SENTINEL;
+
+module.exports = {
+  GATE_WARN_EXIT,
+  GATE_NOT_CHECKED_EXIT,
+  GATE_ERROR_EXIT,
+  GATE_BLOCK_EXIT,
+  GATE_NOT_RUN,
+};
