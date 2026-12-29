@@ -6,6 +6,8 @@
 - `xp-gate check . --changed --brief` 的未运行门禁列表始终包含 Gate 1/5/6（修复有源码变更时漏列 lint/tests/Boy Scout）。
 - `ralph-loop`/`sprint-flow` 指引对齐：构建时读取 `gate-rules --card`，每个 REQ 的 step 0 先运行 `check --changed --brief` 预检。
 - 新增 `gate-rules --card` A/B 试点记录：`docs/analysis/2026-12-29-gate-rules-card-ab-pilot.md`（3 任务×2 组，小样本，方向性结果）。
+- `gate-rules` 编号重划：curated 区间为 001-099，生成区间为 100-999；新增内置默认规则固定编号（`arch.*` 011-029、`clean-code.many-exports` 为 XPG-CC-011），先前自定义 `.principlesrc` 规则的生成编号建议以新版 `gate-rules` 输出为准。
+- `arch.*` 规则仅在检测到 JVM/.NET 项目（源码或 pom/build.gradle/csproj/sln）时列出；coverage 阈值由 Gate 5 执行（本仓库在 pre-push）。
 
 ## [0.41.159.0] - 2026-12-29
 

@@ -127,7 +127,7 @@ describe('gate-rules 生效规则与卡片转义 (#652)', () => {
 
   it('AC-652-02: 无 .principlesrc 时 long-function 兜底为 warn（与 principles 默认一致）', () => {
     const { collectGateRules } = require('../gate-rules');
-    withTemp({ 'README.md': '# temp' }, (dir) => {
+    withTemp({ 'README.md': '# temp', 'pom.xml': '<project/>' }, (dir) => {
       const rules = collectGateRules({ cwd: dir });
       const fn = rules.find((r) => r.id === 'clean-code.long-function');
       expect(fn).toBeDefined();
@@ -172,8 +172,9 @@ describe('gate-rules 统一规则编号 (#609 §19)', () => {
     expect(rules.find((r) => r.id === 'ccn.block').ruleNumber).toBe('XPG-CCN-010');
     expect(rules.find((r) => r.id === 'clean-code.long-function').ruleNumber).toBe('XPG-CC-005');
     // Newly catalogued defaults are pinned too (insertion order cannot renumber them).
-    expect(rules.find((r) => r.id === 'arch.controller').ruleNumber).toBe('XPG-ARCH-012');
-    expect(rules.find((r) => r.id === 'clean-code.many-exports').ruleNumber).toBe('XPG-CC-011');
+    const { RULE_NUMBERS } = require('../gate-rules');
+    expect(RULE_NUMBERS['arch.controller']).toBe('XPG-ARCH-012');
+    expect(RULE_NUMBERS['clean-code.many-exports']).toBe('XPG-CC-011');
   });
 
   it('AC-609-04: 渲染的清单含编号列', () => {
@@ -267,7 +268,7 @@ describe('gate-rules 扩展规则与默认对齐 (#652)', () => {
   it('AC-652-02: 无 .principlesrc 时内置默认与 config.ts getDefaultConfig 一致（含 arch/many-exports）', async () => {
     const { getDefaultConfig } = await import('../../../principles/config.ts');
     const defaults = getDefaultConfig();
-    withTemp({ 'README.md': '# temp' }, (dir) => {
+    withTemp({ 'README.md': '# temp', 'pom.xml': '<project/>' }, (dir) => {
       const rules = collectGateRules({ cwd: dir });
       const map = new Map(rules.map((r) => [r.id, r]));
       const expectedIds = new Set();

@@ -278,8 +278,10 @@ function principleRuleEntry(group, name, base, userGroup) {
 
 function principlesRules(cwd) {
   const userGroups = loadPrinciplesUserGroups(cwd);
+  const includeArch = hasJvmOrDotnetProject(cwd);
   const out = [];
   for (const [group, defaults] of Object.entries(PRINCIPLES_DEFAULTS)) {
+    if (group === 'arch' && !includeArch) continue;
     const rawGroup = userGroups[group];
     const userGroup = rawGroup && typeof rawGroup === 'object' ? rawGroup : {};
     for (const [name, base] of Object.entries(defaults)) {
@@ -358,7 +360,7 @@ function profileOverride(lines, key) {
   const keyRe = new RegExp(`^[ \\t]*${key}[ \\t]*:`);
   const line = lines.find((l) => keyRe.test(l));
   if (line === undefined) return { value: null, ignored: false };
-  const rawAfter = line.replace(/^[^:]*:[ \t]*/, '');
+  const rawAfter = line.replace(/^[^:]*:[ \t\v\f]*/, '');
   const cleaned = rawAfter.replace(/["'\r ]/g, '');
   if (cleaned === '' || /[^0-9.]/.test(cleaned)) return { value: null, ignored: true };
   const numeric = Number(cleaned);
@@ -477,10 +479,67 @@ const COVERAGE_MANIFEST_FILES = [
   'Gemfile', 'Package.swift', 'mix.exs', 'pubspec.yaml', ...VITEST_CONFIG_FILES,
 ];
 
-/** Project has a coverage-capable toolchain declaration (so a floor/default applies). */
+/** List tracked files via git, or null outside a git checkout. */
+function gitListedFiles(cwd) {
+  try {
+    return execFileSync('git', ['ls-files'], {
+      cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000,
+    }).split('\n').filter(Boolean);
+  } catch {
+    return null;
+  }
+}
+
+const TEST_PATH_PATTERN = /(^|\/)(__tests__|tests?|__test__|spec)\/|\.(test|spec)\.[cm]?[jt]sx?$|_test\.(go|py|rs)$|Tests?\.(java|cs|kt)$/;
+const TEST_DIR_NAMES = new Set(['tests', 'test', '__tests__', '__test__', 'spec']);
+const TEST_FILE_RE = /(?:^|[._-])(?:test|spec)(?:[._-]|$)|(?:Tests?)\.(?:cs|java|kt|ts|js)$/;
+
+/** Bounded fallback for non-git fixture dirs: any test dir or test file. */
+function scanForTestSignal(dir, remaining) {
+  if (remaining < 0) return false;
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return false;
+  }
+  for (const entry of entries) {
+    if (entry.name === '.git' || entry.name === 'node_modules') continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (TEST_DIR_NAMES.has(entry.name)) return true;
+      if (remaining > 0 && scanForTestSignal(full, remaining - 1)) return true;
+    } else if (TEST_FILE_RE.test(entry.name)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasTestFiles(cwd) {
+  const listed = gitListedFiles(cwd);
+  if (listed) return listed.some((file) => TEST_PATH_PATTERN.test(file));
+  return scanForTestSignal(cwd, 3);
+}
+
+/** Project has a coverage-capable toolchain declaration AND tests to run. */
 function hasCoverageTooling(cwd) {
-  if (COVERAGE_MANIFEST_FILES.some((f) => fs.existsSync(path.join(cwd, f)))) return true;
-  return dotnetPropCandidates(cwd).length > 0;
+  const manifest = COVERAGE_MANIFEST_FILES.some((f) => fs.existsSync(path.join(cwd, f)))
+    || dotnetPropCandidates(cwd).length > 0;
+  return manifest && hasTestFiles(cwd);
+}
+
+/** Whether JVM/.NET sources or manifests are present (arch rules only apply there). */
+function hasJvmOrDotnetProject(cwd) {
+  const listed = gitListedFiles(cwd);
+  if (listed) {
+    return listed.some((file) => /\.(java|kt|kts|cs|fs|vb)$/.test(file)
+      || /(^|\/)(pom\.xml|build\.gradle|build\.gradle\.kts|settings\.gradle|settings\.gradle\.kts)$/.test(file)
+      || file.endsWith('.csproj') || file.endsWith('.sln'));
+  }
+  if (['pom.xml', 'build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts']
+    .some((f) => fs.existsSync(path.join(cwd, f)))) return true;
+  return dotnetPropCandidates(cwd).some((f) => f.endsWith('.csproj') || f.endsWith('.sln'));
 }
 
 /**
@@ -769,6 +828,7 @@ function renderGateRulesCard(rules) {
     '> 严重度为仓库级默认（内置默认 + .principlesrc 顶层值）；.principlesrc 的 overrides 可按路径降低严重度，禁用的规则不会出现。',
     '> coverage.floor 未声明时取 hook 默认 80，在 Gate 5 对检测到的语言运行覆盖率时适用。',
     '> hook 出处为候选源；实际生效钩子以 `xp-gate doctor` 为准。',
+    '> coverage.* 阈值由 Gate 5 执行（本仓库在 pre-push）；提交阶段可能不测覆盖率。',
   ];
   for (const rule of rules) {
     const limit = rule.threshold === null ? '—' : safeCell(rule.threshold);

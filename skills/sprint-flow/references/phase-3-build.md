@@ -47,7 +47,7 @@
 ```bash
 xp-gate gate-rules          # markdown 表:规则 / 严重度 / 阈值 / 出处
 xp-gate gate-rules --json   # 机器可读
-xp-gate gate-rules --card   # 短版阈值卡（约 5KB，测试守护 <8KB；粘贴进 prompt 或让 agent 现取）
+xp-gate gate-rules --card   # 短版阈值卡（约 4KB，含 arch 组约 6KB，测试守护 <8KB；粘贴进 prompt 或让 agent 现取）
 ```
 
 为什么必须生成而不是手写:这张表原本写"jscpd 相似度 >5% BLOCK",而 Gate 2 实际只是提示、
