@@ -78,15 +78,18 @@ tokens +56.6%、平均耗时 +52.2%。本实验没有等长中性安慰剂第三
 - **调用清单与统计**：`manifest.json` 的 `finalResponses` 记录全部 40 个最终响应的
   usage/duration/contentSha256 与最终调用 `maxTokens`（`maxTokensValues` 列出实际出现
   的 cap 集合）；`summary.json` 汇总统计，逐任务明细在 `results.json`；原始最终响应
-  归档于 `responses.jsonl`（40 行，含 content/usage/duration 以及 model/cardSha256/
-  systemPromptSha256/promptSha256；不含密钥）。`audit.py unpack` 会校验这些身份哈希
-  与 `card.txt`/`tasks.json`/`manifest.systemPrompt` 一致。`run.mjs`
+  归档于 `responses.jsonl`（40 行，含 content/usage/duration/maxTokens 以及 model/
+  cardSha256/systemPromptSha256/promptSha256；不含密钥）。`audit.py unpack` 会逐条校验
+  manifest.finalResponses 的 contentSha256/maxTokens/finishReason/durationMs/usage 与
+  记录一致、finalResponseCount/taskPrompts/schedule/cardSha256 与任务清单一致，并
+  校验 model/card/system/prompt 身份哈希。`run.mjs`
   在结束时从 `out/**/response.json` 重建同 schema 的 `manifest.json`；`audit.py unpack`
   可从 `responses.jsonl` 还原 `out/` 并校验 manifest 的 contentSha256 与 `card.txt` 的
   sha256；`audit.py secrets` 对本地 `DELPHI_CONFIG` 中 provider 的 `api_key`/`base_url`
   做全工件匹配并断言 0 命中（本次结果为 `OK: 0 sensitive-string matches`）。
   首轮截断后以 30000 重跑的任务为 control `t06,t10,t11,t20`、treatment
-  `t03,t06,t10,t11,t13,t18,t20`；重跑操作是删除这些 `out/<arm>/<task>/response.json`
+  `t03,t06,t10,t11,t13,t18,t20`；每条最终响应的 maxTokens 均已写入归档（含
+  control/t01 的 4096 历史测试值）；重跑操作是删除这些 `out/<arm>/<task>/response.json`
   后以 `--max-tokens 30000` 再运行 `run.mjs`（缓存按 model/card/prompt 身份哈希复用，
   manifest 允许逐条不同的 maxTokens）。工件位于 `benchmarks/` 而非 `docs/`；
   `gitleaks detect --no-git --source benchmarks/gate-rules-card-ab-large --config
@@ -130,7 +133,9 @@ csv.reader 与一段已知 CCN=2 的探针文件断言列映射（CCN 在第 2 �
    显式设为 error；控制臂触发的规则名正是这两条（见 `results.json` 的 `violationRules`），
    warning 级规则没有触发，因此 `principlesWarnings=0` 是真实零而不是解析漏计。
 4. 复杂度：`lizard --csv <file>` 中 CCN>10 的函数计数。**该口径是原始 lizard CCN，是
-   次要静态代理**，不等同于 Gate 3 的 verified-span 流水线；为此另报告剔除 CCN 分项
+   次要静态代理**，不等同于 Gate 3 的 verified-span 流水线；本机所用 lizard 版本为
+  `1.26.2`（记录在 manifest.lizardVersion；CSV 列映射由 `audit.py selftest` 守护）。
+  为此另报告剔除 CCN 分项
    的 `hardViolationsExcludingCcn`（control 39 vs treatment 16，均值差 -1.15，
    配对置换/符号精确 p=4.88e-4，bootstrap CI -1.70 至 -0.65），结论不依赖 CCN 指标。
 
@@ -207,7 +212,8 @@ PROJECT_SUBDIR/vendor 路径过滤等边缘分支未在本批合成任务中覆�
   无法复核截断成本，且 treatment 臂截断次数更多，这是残余的不对称因素。
   40 条最终响应的 `content`/usage/duration 与身份哈希已归档并可由 `audit.py unpack` 校验。
 - 规则卡由最小 fixture 生成（不含 JVM/.NET 的 `arch.*` 规则）；结论只适用于
-  提示词级规则卡注入，不等同于整个 xp-gate 门禁产品。
+  提示词级规则卡注入，不等同于整个 xp-gate 门禁产品。CCN 依赖外部 lizard 版本与
+  CSV 列布局（已在 manifest 记录版本并由 selftest 校验列映射），跨版本数值可能漂移。
 
 ## 复现
 

@@ -838,5 +838,6 @@
       },
       "contentSha256": "64d07f54543f567a9212562e88aa2d30c72e304cbdc8cacf79f607c7d88e1f8a"
     }
-  ]
+  ],
+  "lizardVersion": "1.26.2"
 }

@@ -10,10 +10,6 @@ import grade_files as gf
 import grade_stats as gs
 
 
-def sha256_text(text):
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
 def iter_files(path):
     if os.path.isfile(path):
         yield path
@@ -23,13 +19,23 @@ def iter_files(path):
             yield os.path.join(directory, name)
 
 
+def credential_needles(profile):
+    needles = set()
+    for provider in profile.get("providers", {}).values():
+        for key in ("api_key", "base_url"):
+            value = provider.get(key)
+            if isinstance(value, str) and value:
+                needles.add(value)
+    return needles
+
+
 def expected_hashes(root):
     with open(os.path.join(root, "manifest.json"), encoding="utf-8") as fh:
         manifest = json.load(fh)
-    expected = {}
+    items = {}
     for item in manifest.get("finalResponses", []):
-        expected[(item["arm"], item["task"])] = item["contentSha256"]
-    return expected, manifest
+        items[(item["arm"], item["task"])] = item
+    return items, manifest
 
 
 def identity_matches(record, arm, prompt, ctx):
@@ -44,7 +50,9 @@ def identity_matches(record, arm, prompt, ctx):
         if arm == "treatment"
         else prompt
     )
-    return record.get("promptSha256") == sha256_text(user)
+    return (
+        record.get("promptSha256") == hashlib.sha256(user.encode("utf-8")).hexdigest()
+    )
 
 
 def unpack_record(root, expected, valid_tasks, record, seen, ctx):
@@ -59,16 +67,53 @@ def unpack_record(root, expected, valid_tasks, record, seen, ctx):
         raise SystemExit(f"invalid arm/task in archive: {arm}/{task}")
     key = (arm, task)
     seen.add(key)
+    item = expected.get(key)
+    if item is None:
+        raise SystemExit(f"unexpected archive key: {arm}/{task}")
     prompt = ctx["prompts"][task]
     if not identity_matches(record, arm, prompt, ctx):
         raise SystemExit(f"prompt identity metadata mismatch for {arm}/{task}")
-    if expected.get(key) != sha256_text(record.get("content", "")):
-        raise SystemExit(f"responses.jsonl sha256 mismatch for {arm}/{task}")
+    observed = (
+        record.get("maxTokens"),
+        record.get("finishReason"),
+        record.get("durationMs"),
+        record.get("usage"),
+        hashlib.sha256(record.get("content", "").encode("utf-8")).hexdigest(),
+    )
+    wanted = (
+        item.get("maxTokens"),
+        item.get("finishReason"),
+        item.get("durationMs"),
+        item.get("usage"),
+        item.get("contentSha256"),
+    )
+    if observed != wanted:
+        raise SystemExit(f"archive/manifest record mismatch for {arm}/{task}")
     out_dir = os.path.join(root, "out", arm, task)
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "response.json"), "w", encoding="utf-8") as out:
         json.dump(record, out, indent=2)
         out.write("\n")
+
+
+def validate_manifest(manifest, tasks, prompts, card_text):
+    expected_keys = {
+        (arm, task["id"]) for arm in ("control", "treatment") for task in tasks
+    }
+    final_responses = manifest.get("finalResponses", [])
+    schedule = manifest.get("schedule", [])
+    checks = [
+        manifest.get("finalResponseCount") == len(final_responses),
+        len(final_responses) == len(expected_keys),
+        manifest.get("taskPrompts") == prompts,
+        len(schedule) == len(expected_keys),
+        {tuple(entry.split("/", 1)) for entry in schedule} == expected_keys,
+        not manifest.get("cardSha256")
+        or hashlib.sha256(card_text.encode("utf-8")).hexdigest()
+        == manifest["cardSha256"],
+    ]
+    if not all(checks):
+        raise SystemExit("manifest validation failed")
 
 
 def unpack(root):
@@ -79,15 +124,14 @@ def unpack(root):
     prompts = {task["id"]: task["prompt"] for task in tasks}
     with open(os.path.join(root, "card.txt"), encoding="utf-8") as fh:
         card_text = fh.read()
-    if manifest.get("cardSha256") and sha256_text(card_text) != manifest["cardSha256"]:
-        raise SystemExit("card.txt sha256 does not match manifest.cardSha256")
+    validate_manifest(manifest, tasks, prompts, card_text)
     system_prompt = manifest.get("systemPrompt")
     if not system_prompt:
         raise SystemExit("manifest.systemPrompt is missing")
     ctx = {
         "card": card_text,
         "cardHash": manifest.get("cardSha256"),
-        "systemPromptSha256": sha256_text(system_prompt),
+        "systemPromptSha256": hashlib.sha256(system_prompt.encode("utf-8")).hexdigest(),
         "model": manifest.get("model"),
         "prompts": prompts,
     }
@@ -108,21 +152,11 @@ def unpack(root):
     )
 
 
-def provider_secrets(config_path):
+def check_secrets(roots, config_path):
     with open(config_path, encoding="utf-8") as fh:
         config = json.load(fh)
     profile = config["profiles"][config["active_profile"]]
-    needles = set()
-    for provider in profile.get("providers", {}).values():
-        for key in ("api_key", "base_url"):
-            value = provider.get(key)
-            if isinstance(value, str) and value:
-                needles.add(value)
-    return needles
-
-
-def check_secrets(roots, config_path):
-    needles = provider_secrets(config_path)
+    needles = credential_needles(profile)
     if not needles:
         raise SystemExit("no api_key/base_url found in provider config")
     hits = []
