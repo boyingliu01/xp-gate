@@ -91,8 +91,8 @@ const RULE_CATEGORIES = {
 
 /** Width of a generated rule category code. */
 const CATEGORY_CODE_WIDTH = 8;
-/** Generated rule numbers start at 011; 001-010 are curated. */
-const FIRST_GENERATED_RULE_NUMBER = 11;
+/** Generated rule numbers start at 100; 001-099 are curated. */
+const FIRST_GENERATED_RULE_NUMBER = 100;
 const MAX_RULE_NUMBER = 999;
 /** Thresholds surfaced in the rule catalogue. */
 const CCN_WARN_THRESHOLD = 5;
@@ -100,8 +100,8 @@ const LONG_FUNCTION_THRESHOLD = 50;
 const DEEP_NESTING_THRESHOLD = 4;
 function loadPrinciplesDefaults() {
   const candidates = [
-    path.resolve(__dirname, '../../principles/default-rules.json'),
     path.resolve(__dirname, '../principles/default-rules.json'),
+    path.resolve(__dirname, '../../principles/default-rules.json'),
   ];
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) return JSON.parse(fs.readFileSync(candidate, 'utf8'));
@@ -129,10 +129,10 @@ function validateRuleNumbers(table) {
       throw new Error(`XPG rule number '${number}' is duplicated in the curated table`);
     }
     seen.add(number);
-    // Curated numbers must stay in 001-010; generated allocation starts at 011.
+    // Curated numbers must stay in 001-099; generated allocation starts at 100.
     const suffix = Number(number.slice(number.lastIndexOf('-') + 1));
-    if (suffix < 1 || suffix > 999) {
-      throw new Error(`XPG rule number '${number}' for '${id}' is outside the curated 001-999 range`);
+    if (suffix < 1 || suffix > 99) {
+      throw new Error(`XPG rule number '${number}' for '${id}' is outside the curated 001-099 range`);
     }
   }
   return true;
@@ -142,10 +142,9 @@ validateRuleNumbers(RULE_NUMBERS);
 /**
  * Assign a number to every rule, collision-free and stable.
  *
- * Pinned rules keep their curated number. Unpinned rules (e.g. a new
- * .principlesrc rule) are grouped by category, sorted by id, and assigned
- * `XPG-<CAT>-<NNN>` from a reserved range (011+). Sorting makes it stable and
- * unique; the 001-010 range stays reserved for curated numbers. Tests assert
+ * Pinned rules keep their curated number. Unpinned rules are grouped by category, sorted by id, and assigned
+ * `XPG-<CAT>-<NNN>` from the reserved 100-999 range. Curated entries occupy
+ * 001-099, so curated and generated ranges stay disjoint. Tests assert
  * global uniqueness, stability, and explicit exhaustion failure.
  */
 function assignRuleNumbers(rules) {
@@ -160,7 +159,7 @@ function assignRuleNumbers(rules) {
   }
   for (const [category, group] of byCategory) {
     group.sort((a, b) => a.id.localeCompare(b.id));
-    let n = FIRST_GENERATED_RULE_NUMBER; // 001-010 reserved for curated numbers; generated starts at 011
+    let n = FIRST_GENERATED_RULE_NUMBER; // 001-099 reserved for curated numbers; generated starts at 100
     for (const r of group) {
       let number;
       do {
@@ -273,7 +272,7 @@ function principleRuleEntry(group, name, base, userGroup) {
     source: 'principles',
     severity: normaliseSeverity(merged.severity),
     threshold,
-    evidence: configured ? '.principlesrc (merged with built-in defaults)' : 'src/principles/config.ts (built-in default)',
+    evidence: configured ? '.principlesrc (merged with built-in defaults)' : 'src/principles/default-rules.json (built-in default)',
   };
 }
 
@@ -463,7 +462,7 @@ const PACKAGE_HOOKS_ROOT = path.resolve(__dirname, '..', 'hooks');
 /** Evidence prefix: project checkout's githooks/ when present, else installed package hooks. */
 function hookEvidencePrefix(cwd, rel) {
   const local = path.join(cwd, 'githooks');
-  if (fs.existsSync(path.join(local, 'gate-entries', 'gate-5-entry.sh')) || fs.existsSync(path.join(local, 'pre-commit'))) {
+  if (fs.existsSync(path.join(local, 'gate-entries', 'gate-5-entry.sh'))) {
     return `githooks/${rel}`;
   }
   return `xp-gate package hooks/${rel}`;
@@ -517,6 +516,22 @@ function vitestLinesThreshold(raw) {
   return null;
 }
 
+/** Read [tool.coverage.report] fail_under through Python tomllib, like the hook. */
+function pyprojectFailUnderViaPython(cwd) {
+  const script = "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['tool']['coverage']['report']['fail_under'])";
+  for (const python of ['python3', 'python']) {
+    try {
+      const out = execFileSync(python, ['-c', script], {
+        cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000,
+      }).trim();
+      if (out) return out;
+    } catch {
+      // try next interpreter; a missing key/TOML error falls through to the text scan
+    }
+  }
+  return null;
+}
+
 /** pyproject [tool.coverage.report] fail_under, mirroring the hook's tomllib path + fallback scan. */
 function pyprojectCoverageFloor(cwd) {
   let raw;
@@ -525,26 +540,15 @@ function pyprojectCoverageFloor(cwd) {
   } catch {
     return null;
   }
-  let section = '';
-  let value = null;
-  for (const line of raw.split(/\r?\n/)) {
-    const header = line.trim().match(/^\[([^\]]+)\]\s*(?:#.*)?$/);
-    if (header) {
-      section = header[1].trim();
-      continue;
-    }
-    if (section !== 'tool.coverage.report') continue;
-    const m = line.match(/^\s*fail_under\s*=\s*([^#]+?)\s*(?:#.*)?$/);
-    if (m) {
-      value = m[1].trim().replace(/^["']|["']$/g, '');
-      break;
-    }
-  }
+  const value = pyprojectFailUnderViaPython(cwd);
   if (value !== null) {
     if (/^\d+$/.test(value)) {
       return { floor: Number(value), evidence: 'pyproject.toml [tool.coverage.report] fail_under' };
     }
-    return { floor: 80, evidence: 'githooks/pre-commit _resolve_coverage_threshold (invalid pyproject fail_under -> default 80)' };
+    return {
+      floor: 80,
+      evidence: `${hookEvidencePrefix(cwd, 'pre-commit')} _resolve_coverage_threshold (invalid pyproject fail_under -> default 80)`,
+    };
   }
   const scan = raw.match(/^[ \t]*fail_under[ \t]*=[ \t]*([0-9]+)/m);
   if (scan) return { floor: Number(scan[1]), evidence: 'pyproject.toml fail_under (text scan)' };

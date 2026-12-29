@@ -218,7 +218,7 @@ describe('gate-rules 统一规则编号 (#609 §19)', () => {
     for (const n of numbers) {
       const suffix = Number(n.slice(n.lastIndexOf('-') + 1));
       expect(suffix).toBeGreaterThanOrEqual(1);
-      expect(suffix).toBeLessThanOrEqual(999);
+      expect(suffix).toBeLessThanOrEqual(99);
     }
   });
 
@@ -238,6 +238,7 @@ describe('gate-rules 统一规则编号 (#609 §19)', () => {
     expect(() => validateRuleNumbers({ 'x.y': 'bad-number' })).toThrow(/malformed/);
     // 反证：编号落在生成保留段之外被拒（011+ 属于生成）
     expect(() => validateRuleNumbers({ 'x.y': 'XPG-CC-000' })).toThrow(/outside/);
+    expect(() => validateRuleNumbers({ 'x.y': 'XPG-CC-100' })).toThrow(/outside/);
   });
 });
 
@@ -433,5 +434,37 @@ describe('gate-rules principles 配置解析 (#652)', () => {
     withTemp({ '.principlesrc': '{broken' }, (dir) => {
       expect(() => collectGateRules({ cwd: dir })).toThrow(/cannot use the config/);
     });
+  });
+});
+
+
+/**
+ * @test REQ-652 默认规则表必须由独立校验守护
+ * @intent default-rules.json 是 principles 引擎与 gate-rules 的共同真相源；校验器
+ *         必须拒绝非法 severity/阈值/键形状，而不是静默接受（否则默认值可被拼错）。
+ * @covers AC-652-01, AC-652-02
+ */
+describe('default-rules.json 独立校验 (#652)', () => {
+  it('severity 词表、阈值类型与组形状受独立断言守护', async () => {
+    const { validateDefaultRules } = await import('../../../principles/config.ts');
+    const raw = JSON.parse(fs.readFileSync(path.join(REPO, 'src', 'principles', 'default-rules.json'), 'utf8'));
+    expect(() => validateDefaultRules(raw)).not.toThrow();
+    for (const group of ['clean-code', 'solid', 'arch']) {
+      expect(Object.keys(raw[group]).length).toBeGreaterThan(0);
+      for (const rule of Object.values(raw[group])) {
+        expect(['error', 'warning', 'info']).toContain(rule.severity);
+        expect(typeof rule.enabled).toBe('boolean');
+        for (const key of ['threshold', 'methodThreshold']) {
+          if (rule[key] !== undefined) expect(typeof rule[key]).toBe('number');
+        }
+      }
+    }
+    const badSeverity = { ...raw, arch: { ...raw.arch, controller: { ...raw.arch.controller, severity: 'Error' } } };
+    expect(() => validateDefaultRules(badSeverity)).toThrow(/severity/);
+    const badThreshold = {
+      ...raw,
+      'clean-code': { ...raw['clean-code'], 'long-function': { ...raw['clean-code']['long-function'], threshold: '50' } },
+    };
+    expect(() => validateDefaultRules(badThreshold)).toThrow(/threshold/);
   });
 });

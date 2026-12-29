@@ -136,9 +136,52 @@ const ENUM_KEYS = { severity: SEVERITIES } as const;
  * Built-in defaults live in default-rules.json so the principles engine and
  * the gate-rule catalogue (gate-rules.js) read the SAME source, never a copy.
  */
-const DEFAULT_RULES = JSON.parse(
-  readFileSync(fileURLToPath(new URL('./default-rules.json', import.meta.url)), 'utf-8')
-) as PrinciplesConfig['rules'];
+function validateRuleBasics(rule: Record<string, unknown>, label: string): void {
+  if (typeof rule.enabled !== 'boolean') throw new Error(`default-rules.json ${label}.enabled must be boolean`);
+  if (typeof rule.severity !== 'string' || !(SEVERITIES as readonly string[]).includes(rule.severity)) {
+    throw new Error(`default-rules.json ${label}.severity must be one of ${SEVERITIES.join(', ')}`);
+  }
+}
+
+function validateNumericKey(rule: Record<string, unknown>, key: string, label: string): void {
+  const value = rule[key];
+  if (value === undefined) return;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    throw new Error(`default-rules.json ${label}.${key} must be a finite non-negative number`);
+  }
+}
+
+function validateArrayKey(rule: Record<string, unknown>, key: string, label: string): void {
+  const value = rule[key];
+  if (value !== undefined && !Array.isArray(value)) {
+    throw new Error(`default-rules.json ${label}.${key} must be an array`);
+  }
+}
+
+function validateDefaultRule(rule: unknown, label: string): void {
+  if (!isPlainObject(rule)) throw new Error(`default-rules.json ${label} must be an object`);
+  const rec = rule as Record<string, unknown>;
+  validateRuleBasics(rec, label);
+  validateNumericKey(rec, 'threshold', label);
+  validateNumericKey(rec, 'methodThreshold', label);
+  validateArrayKey(rec, 'exclude', label);
+  validateArrayKey(rec, 'excludePaths', label);
+}
+
+export function validateDefaultRules(value: unknown): PrinciplesConfig['rules'] {
+  if (!isPlainObject(value)) throw new Error('default-rules.json must be a JSON object');
+  const rec = value as Record<string, unknown>;
+  for (const group of ['clean-code', 'solid', 'arch'] as const) {
+    const rules = rec[group];
+    if (!isPlainObject(rules)) throw new Error(`default-rules.json missing group ${group}`);
+    for (const [id, rule] of Object.entries(rules)) validateDefaultRule(rule, `${group}.${id}`);
+  }
+  return value as PrinciplesConfig['rules'];
+}
+
+const DEFAULT_RULES = validateDefaultRules(
+  JSON.parse(readFileSync(fileURLToPath(new URL('./default-rules.json', import.meta.url)), 'utf-8'))
+);
 const DEFAULT_CLEAN_CODE_RULES = DEFAULT_RULES['clean-code'];
 const DEFAULT_SOLID_RULES = DEFAULT_RULES['solid'];
 const DEFAULT_ARCH_RULES = DEFAULT_RULES['arch'];

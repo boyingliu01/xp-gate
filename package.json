@@ -17,7 +17,7 @@
     "mutation:baseline:init": "npx tsx src/mutation/init-baseline.ts",
     "mutation:baseline:download": "npx tsx src/mutation/update-baseline.ts --download",
     "mutation:incremental": "npx tsx src/mutation/gate-m.ts",
-    "build": "tsc",
+    "build": "tsc && node scripts/copy-build-assets.cjs",
     "build:claude-plugin": "node scripts/build-plugin.mjs --platform claude-code",
     "build:opencode-plugin": "node scripts/build-plugin.mjs --platform opencode",
     "build:dsh-plugin": "node scripts/build-plugin.mjs --platform dsh",
