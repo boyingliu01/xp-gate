@@ -538,3 +538,15 @@ xp-gate test-layers --gate --block [--cwd <dir>]
   base-revision 策略/实现权威、外置 artifact 信任链、CODEOWNERS/分支保护、CI/hook 调用点。
   阻断模式只对未提交的工作区变更生效（已 commit 的变更不可见，`evaluated_scope` 会显示
   `no changed files`）；它在显式调用时运行，不是自动门禁，也不提供防篡改保证。
+- **Waiver（`.xp-gate/test-strategy.yml`）**：`waivers:` 条目
+  `{id, kind, path|layer, reason, approver?, expires?}`。`unpaired_source` /
+  `reflection_only` / `mutation_shared_helper` 用 `path`，`layer_threshold` 用 `layer`。
+  命中且未过期的 waiver 抑制对应 finding，并在报告 `waiver_count`、`waivers_hit`
+  记录 id/kind/target/reason/approver/expires；过期条目进入 `waivers_not_applied`
+  （`not_applied_reason: "expired"`）且不抑制；策略文件自身在 change set 中时，
+  waivers 记入 `waivers_deferred` 且本次不生效；waiver 结构非法 -> exit 2。
+- **Mutation 抽样联动**：策略 `mutation: { shared_helpers: [glob...], min_killed: N }`
+  （默认 1）；变更文件匹配 `shared_helpers` 时读取 `.xp-gate/mutation-evidence.json`
+  （`{ "files": { "<repo-relative path>": { "killed": N } } }`）。缺失/非法证据或
+  `killed < min_killed` -> `mutation_shared_helper` BLOCK（可按 path waiver 豁免）；
+  未配置 mutation 或没有匹配的变更文件时不检查，不强制所有仓库运行 mutation。

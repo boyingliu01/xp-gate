@@ -188,6 +188,184 @@ describe('test-layers --gate --block (minimal)', () => {
     expect(fs.existsSync(path.join(outside, 'test-layers-block-report.json'))).toBe(false);
   });
 
+  it('suppresses a matched finding with a valid waiver and archives the reason', () => {
+    const repo = makeRepo({
+      'src/foo.php': '<?php class Foo { public function hi() {} }\n',
+      'src/foo_test.php': '<?php $r = new ReflectionMethod("Foo", "hi"); $r->invokeMethod($a);\n',
+      '.xp-gate/test-strategy.yml': [
+        'layers:',
+        '  unit:',
+        '    paths: [src]',
+        '    min_percent: 80',
+        'coverage:',
+        '  include: [src]',
+        'waivers:',
+        '  - id: w1',
+        '    kind: reflection_only',
+        '    path: src/foo_test.php',
+        '    reason: legacy reflection helper',
+        '    approver: alice',
+        '    expires: "2099-01-01"',
+      ].join('\n') + '\n',
+      'coverage/lcov.info': 'SF:src/foo_test.php\nDA:1,1\n',
+    });
+    fs.appendFileSync(path.join(repo, 'src/foo_test.php'), "\n// changed\n");
+    const report = analyzeTestLayersBlockReport(repo);
+    expect(report.verdict).toBe('PASS');
+    expect(report.findings).toEqual([]);
+    expect(report.waiver_count).toBe(1);
+    expect(report.waivers_hit).toContainEqual(expect.objectContaining({
+      id: 'w1',
+      kind: 'reflection_only',
+      path: 'src/foo_test.php',
+      reason: 'legacy reflection helper',
+      approver: 'alice',
+    }));
+  });
+
+  it('does not apply an expired waiver and records why', () => {
+    const repo = makeRepo({
+      'src/foo.php': '<?php class Foo { public function hi() {} }\n',
+      'src/foo_test.php': '<?php $r = new ReflectionMethod("Foo", "hi"); $r->invokeMethod($a);\n',
+      '.xp-gate/test-strategy.yml': [
+        'layers:',
+        '  unit:',
+        '    paths: [src]',
+        '    min_percent: 80',
+        'coverage:',
+        '  include: [src]',
+        'waivers:',
+        '  - id: w1',
+        '    kind: reflection_only',
+        '    path: src/foo_test.php',
+        '    reason: expired waiver',
+        '    expires: "2000-01-01"',
+      ].join('\n') + '\n',
+      'coverage/lcov.info': 'SF:src/foo_test.php\nDA:1,1\n',
+    });
+    fs.appendFileSync(path.join(repo, 'src/foo_test.php'), "\n// changed\n");
+    const report = analyzeTestLayersBlockReport(repo);
+    expect(report.verdict).toBe('BLOCK');
+    expect(report.findings).toContainEqual(expect.objectContaining({
+      kind: 'reflection_only',
+      path: 'src/foo_test.php',
+    }));
+    expect(report.waivers_hit).toEqual([]);
+    expect(report.waivers_not_applied).toContainEqual(expect.objectContaining({
+      id: 'w1',
+      not_applied_reason: 'expired',
+    }));
+  });
+
+  it('fails closed when a waiver entry is structurally invalid', () => {
+    const repo = makeRepo({
+      'src/foo.php': '<?php class Foo {}\n',
+      '.xp-gate/test-strategy.yml': 'waivers:\n  - kind: reflection_only\n    path: src/foo_test.php\n',
+    });
+    fs.writeFileSync(path.join(repo, 'NOTES.md'), 'changed\n');
+    expect(() => analyzeTestLayersBlockReport(repo)).toThrow(/invalid waiver/);
+  });
+
+  it('defers waivers when the strategy file itself is in the change set', () => {
+    const repo = makeRepo({
+      'src/foo.php': '<?php class Foo {}\n',
+      'src/foo_test.php': '<?php $r = new ReflectionMethod("Foo", "hi"); $r->invokeMethod($a);\n',
+      '.xp-gate/test-strategy.yml': [
+        'layers:',
+        '  unit:',
+        '    paths: [src]',
+        '    min_percent: 80',
+        'coverage:',
+        '  include: [src]',
+        'waivers:',
+        '  - id: w1',
+        '    kind: reflection_only',
+        '    path: src/foo_test.php',
+        '    reason: legacy',
+      ].join('\n') + '\n',
+      'coverage/lcov.info': 'SF:src/foo_test.php\nDA:1,1\n',
+    });
+    fs.appendFileSync(path.join(repo, '.xp-gate/test-strategy.yml'), '\n# changed\n');
+    fs.appendFileSync(path.join(repo, 'src/foo_test.php'), "\n// changed\n");
+    const report = analyzeTestLayersBlockReport(repo);
+    expect(report.verdict).toBe('BLOCK');
+    expect(report.waivers_hit).toEqual([]);
+    expect(report.waivers_deferred).toContainEqual(expect.objectContaining({ id: 'w1' }));
+    expect(report.findings).toContainEqual(expect.objectContaining({ kind: 'reflection_only' }));
+  });
+
+  it('enforces mutation evidence for changed shared helpers', () => {
+    const policy = [
+      'layers:',
+      '  unit:',
+      '    paths: [src]',
+      '    min_percent: 80',
+      'coverage:',
+      '  include: [src]',
+      'mutation:',
+      '  shared_helpers: ["src/helper.ts"]',
+      '  min_killed: 2',
+    ].join('\n') + '\n';
+    const repo = makeRepo({
+      'src/helper.ts': 'export function helper(x: number) { return x + 1; }\n',
+      'src/helper.test.ts': 'import { helper } from "./helper";\nit("helper", () => { helper(1); });\n',
+      '.xp-gate/test-strategy.yml': policy,
+      'coverage/lcov.info': 'SF:src/helper.test.ts\nDA:1,1\n',
+    });
+    fs.appendFileSync(path.join(repo, 'src/helper.ts'), '\n// changed\n');
+    const missing = analyzeTestLayersBlockReport(repo);
+    expect(missing.verdict).toBe('BLOCK');
+    expect(missing.findings).toContainEqual(expect.objectContaining({
+      kind: 'mutation_shared_helper',
+      path: 'src/helper.ts',
+      detail: 'mutation evidence missing',
+    }));
+    fs.writeFileSync(path.join(repo, '.xp-gate', 'mutation-evidence.json'), JSON.stringify({
+      files: { 'src/helper.ts': { killed: 1, survived: 1, mutants: 2 } },
+    }));
+    const weak = analyzeTestLayersBlockReport(repo);
+    expect(weak.verdict).toBe('BLOCK');
+    expect(weak.findings).toContainEqual(expect.objectContaining({
+      kind: 'mutation_shared_helper',
+      path: 'src/helper.ts',
+      detail: 'mutants killed 1 < 2',
+    }));
+    fs.writeFileSync(path.join(repo, '.xp-gate', 'mutation-evidence.json'), JSON.stringify({
+      files: { 'src/helper.ts': { killed: 2, survived: 0, mutants: 2 } },
+    }));
+    const killed = analyzeTestLayersBlockReport(repo);
+    expect(killed.verdict).toBe('PASS');
+    expect(killed.findings).toEqual([]);
+  });
+
+  it('allows a waiver for a mutation shared-helper finding', () => {
+    const repo = makeRepo({
+      'src/helper.ts': 'export function helper(x: number) { return x + 1; }\n',
+      'src/helper.test.ts': 'import { helper } from "./helper";\nit("helper", () => { helper(1); });\n',
+      '.xp-gate/test-strategy.yml': [
+        'layers:',
+        '  unit:',
+        '    paths: [src]',
+        '    min_percent: 80',
+        'coverage:',
+        '  include: [src]',
+        'mutation:',
+        '  shared_helpers: ["src/helper.ts"]',
+        '  min_killed: 2',
+        'waivers:',
+        '  - id: wm1',
+        '    kind: mutation_shared_helper',
+        '    path: src/helper.ts',
+        '    reason: mutation runner unavailable offline',
+      ].join('\n') + '\n',
+      'coverage/lcov.info': 'SF:src/helper.test.ts\nDA:1,1\n',
+    });
+    fs.appendFileSync(path.join(repo, 'src/helper.ts'), '\n// changed\n');
+    const report = analyzeTestLayersBlockReport(repo);
+    expect(report.verdict).toBe('PASS');
+    expect(report.waivers_hit).toContainEqual(expect.objectContaining({ id: 'wm1', kind: 'mutation_shared_helper' }));
+  });
+
   it('documents the opt-in blocking mode and its limitations', () => {
     const repoRoot = path.resolve(__dirname, '..', '..', '..');
     const readme = fs.readFileSync(path.join(repoRoot, 'README.md'), 'utf8');
@@ -197,5 +375,7 @@ describe('test-layers --gate --block (minimal)', () => {
     expect(packageReadme).toContain('test-layers --gate --block');
     expect(capabilities).toContain('test-layers --gate --block');
     expect(capabilities).toContain('no changed files');
+    expect(capabilities).toContain('mutation-evidence.json');
+    expect(capabilities).toContain('waivers_hit');
   });
 });

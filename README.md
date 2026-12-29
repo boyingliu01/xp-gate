@@ -46,7 +46,9 @@ npx @boyingliu01/xp-gate check . --all
 
 本仓库共 **15 道数字门禁（Gate 0–13，含 12b / 12c）** 挂在 `git commit` / `git push` 上，另有 4 道按需门禁（`python-health` / `test-layers` / `pbt` 等）由 `xp-gate check` 单独调用。
 
-`xp-gate test-layers --gate` 默认只输出 INFO 测量报告（exit 0）。运行 `xp-gate test-layers --gate --block [--cwd <dir>]` 进入阻断模式：仅按当前工作区变更文件归因（exit 0 PASS / 1 BLOCK / 2 ERROR），写独立报告 `.xp-gate/test-layers-block-report.json`，不写/不覆盖测量报告；无 waiver/mutation/策略变更（见 `docs/CAPABILITIES.md` 的限制说明）。
+`xp-gate test-layers --gate` 默认只输出 INFO 测量报告（exit 0）。运行 `xp-gate test-layers --gate --block [--cwd <dir>]` 进入阻断模式：仅按当前工作区变更文件归因（exit 0 PASS / 1 BLOCK / 2 ERROR），写独立报告 `.xp-gate/test-layers-block-report.json`，不写/不覆盖测量报告；策略/waiver/mutation 规则与限制见 `docs/CAPABILITIES.md`。
+
+阻断模式支持 `.xp-gate/test-strategy.yml` 的 waiver（`waivers:`，报告中记录 `waiver_count`/`waivers_hit`/`waivers_not_applied`/`waivers_deferred`）以及 `mutation.shared_helpers` + `.xp-gate/mutation-evidence.json` 抽样校验；详见 `docs/CAPABILITIES.md`。
 
 下面每一条都来自本仓库自己的审计记录（`docs/gate-quality-matrix-2026-11-19.md` §10.4），
 不是设想出来的场景：

@@ -15,6 +15,17 @@ import { load as loadYaml } from 'js-yaml';
 import * as testLayers from './test-layers';
 import { isTestFile } from './test-layers';
 import { buildPairingIndex, conventionFor, findExpectedTest } from './test-layers-pairing';
+import {
+  normalizeBlockPath,
+  readBlockStrategy,
+  parseBlockWaivers,
+  applyBlockWaivers,
+  buildMutationFindings,
+  type BlockFinding,
+  type BlockWaiver,
+  type BlockWaiverNotApplied,
+} from './test-layers-policy';
+export type { BlockFinding, BlockFindingKind, BlockWaiver, BlockWaiverNotApplied } from './test-layers-policy';
 
 /** Access a test-layers helper lazily: the two modules import each other. */
 function internals() {
@@ -460,23 +471,12 @@ const GIT_BLOCK_TIMEOUT_MS = 10_000;
 const BLOCK_MAX_CHANGED_FILES = 10_000;
 const BLOCK_MAX_FINDINGS = 1_000;
 const BLOCK_MAX_ATTRIBUTED = 200;
-const BLOCK_MAX_PATH_LENGTH = 4_096;
 const BLOCK_DETAIL_LIMIT = 200;
 const BLOCK_REPORT_FILE = 'test-layers-block-report.json';
 const BLOCK_REPORT_IGNORES = new Set([
   `.xp-gate/${BLOCK_REPORT_FILE}`,
   '.xp-gate/test-layers-report.json',
 ]);
-
-export type BlockFindingKind = 'unpaired_source' | 'reflection_only' | 'layer_threshold';
-
-export interface BlockFinding {
-  kind: BlockFindingKind;
-  path: string;
-  layer?: string;
-  attributed_changed_files: string[];
-  detail: string;
-}
 
 export interface BlockReport {
   schema_version: '2.0';
@@ -489,6 +489,10 @@ export interface BlockReport {
   evaluated_scope: 'changed-files' | 'no changed files';
   timestamp: string;
   findings: BlockFinding[];
+  waiver_count: number;
+  waivers_hit: BlockWaiver[];
+  waivers_not_applied: BlockWaiverNotApplied[];
+  waivers_deferred: BlockWaiver[];
 }
 
 function gitBlockText(root: string, args: string[]): string {
@@ -516,18 +520,6 @@ function resolveBlockRoot(cwd: string): string {
     throw new Error('cwd is outside the git work tree');
   }
   return rootReal;
-}
-
-function normalizeBlockPath(raw: string, label: string): string {
-  const normalized = raw.replace(/\\/g, '/').replace(/^\.\//, '');
-  const invalid = normalized.length === 0
-    || normalized.length > BLOCK_MAX_PATH_LENGTH
-    || /[\x00-\x1f\x7f]/.test(normalized)
-    || normalized.startsWith('/')
-    || /^[A-Za-z]:/.test(normalized)
-    || normalized.split('/').includes('..');
-  if (invalid) throw new Error(`${label}: invalid path`);
-  return normalized;
 }
 
 function readBlockChangedFiles(root: string): string[] {
@@ -713,6 +705,22 @@ function buildBlockFindings(
   return findings;
 }
 
+function collectBlockFindings(
+  root: string,
+  changedFiles: string[],
+  strategy: Record<string, unknown> | null,
+): BlockFinding[] {
+  const measurement = analyzeTestLayersGateReport(root);
+  const initialScan = buildBlockScan(root, []);
+  const deletedTests = changedFiles.filter((p) => isTestLike(p) && !initialScan.testFiles.has(p));
+  const scan = buildBlockScan(root, deletedTests);
+  const pairedDeleted = pairedSourcesOfDeleted(scan, deletedTests);
+  return [
+    ...buildBlockFindings(measurement, changedFiles, scan, pairedDeleted),
+    ...buildMutationFindings(root, strategy, changedFiles),
+  ].sort((a, b) => (a.kind === b.kind ? a.path.localeCompare(b.path) : a.kind.localeCompare(b.kind)));
+}
+
 function assertBlockBounds(changedFiles: string[], findings: BlockFinding[]): void {
   if (changedFiles.length > BLOCK_MAX_CHANGED_FILES) throw new Error('report limit exceeded: changed_files');
   if (findings.length > BLOCK_MAX_FINDINGS) throw new Error('report limit exceeded: findings');
@@ -739,24 +747,36 @@ export function analyzeTestLayersBlockReport(cwd: string = process.cwd()): Block
     changed_files_basis: 'working-tree' as const,
     changed_files: changedFiles,
     timestamp: new Date().toISOString(),
+    waiver_count: 0,
+    waivers_hit: [] as BlockWaiver[],
+    waivers_not_applied: [] as BlockWaiverNotApplied[],
+    waivers_deferred: [] as BlockWaiver[],
   };
   if (changedFiles.length === 0) {
     return { ...base, verdict: 'PASS', exit_code: 0, evaluated_scope: 'no changed files', findings: [] };
   }
   if (changedFiles.length > BLOCK_MAX_CHANGED_FILES) throw new Error('report limit exceeded: changed_files');
-  const measurement = analyzeTestLayersGateReport(root);
-  const initialScan = buildBlockScan(root, []);
-  const deletedTests = changedFiles.filter((p) => isTestLike(p) && !initialScan.testFiles.has(p));
-  const scan = buildBlockScan(root, deletedTests);
-  const pairedDeleted = pairedSourcesOfDeleted(scan, deletedTests);
-  const findings = buildBlockFindings(measurement, changedFiles, scan, pairedDeleted);
-  assertBlockBounds(changedFiles, findings);
+  const strategy = readBlockStrategy(root);
+  const waivers = parseBlockWaivers(strategy);
+  const findingsBeforeWaivers = collectBlockFindings(root, changedFiles, strategy);
+  const today = new Date().toISOString().slice(0, 10);
+  const waiverResult = applyBlockWaivers(
+    findingsBeforeWaivers,
+    waivers,
+    changedFiles.includes('.xp-gate/test-strategy.yml'),
+    today,
+  );
+  assertBlockBounds(changedFiles, waiverResult.findings);
   return {
     ...base,
-    verdict: findings.length > 0 ? 'BLOCK' : 'PASS',
-    exit_code: findings.length > 0 ? 1 : 0,
+    verdict: waiverResult.findings.length > 0 ? 'BLOCK' : 'PASS',
+    exit_code: waiverResult.findings.length > 0 ? 1 : 0,
     evaluated_scope: 'changed-files',
-    findings,
+    findings: waiverResult.findings,
+    waiver_count: waivers.length,
+    waivers_hit: waiverResult.waivers_hit,
+    waivers_not_applied: waiverResult.waivers_not_applied,
+    waivers_deferred: waiverResult.waivers_deferred,
   };
 }
 
