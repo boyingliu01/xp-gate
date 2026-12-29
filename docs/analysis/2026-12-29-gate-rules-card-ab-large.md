@@ -82,11 +82,14 @@ tokens +56.6%、平均耗时 +52.2%。本实验没有等长中性安慰剂第三
   cardSha256/systemPromptSha256/promptSha256；不含密钥）。`audit.py unpack` 会逐条校验
   manifest.finalResponses 的 contentSha256/maxTokens/finishReason/durationMs/usage 与
   记录一致、finalResponseCount/taskPrompts/schedule/cardSha256 与任务清单一致，并
-  校验 model/card/system/prompt 身份哈希。`run.mjs`
+  校验 model/card/system/prompt 身份哈希；manifest.cardSha256/model/cardBytes 为必填，
+  `unpack` 要求 AB_ROOT 位于 git 仓库之外，`run.mjs` 的 provider HTTP 错误信息不回显
+  响应体。`run.mjs`
   在结束时从 `out/**/response.json` 重建同 schema 的 `manifest.json`；`audit.py unpack`
   可从 `responses.jsonl` 还原 `out/` 并校验 manifest 的 contentSha256 与 `card.txt` 的
-  sha256；`audit.py secrets` 对本地 `DELPHI_CONFIG` 中 provider 的 `api_key`/`base_url`
-  做全工件匹配并断言 0 命中（本次结果为 `OK: 0 sensitive-string matches`）。
+  sha256；`audit.py secrets` 汇总本地 `DELPHI_CONFIG` 所有 profile 中 provider 的
+  `api_key`/`base_url`，扫描 `benchmarks/` 工件、`docs/analysis/` 与（若设置）`AB_ROOT`
+  并断言 0 命中（本次扫描 31 个文件，结果 `OK: 0 sensitive-string matches`）。
   首轮截断后以 30000 重跑的任务为 control `t06,t10,t11,t20`、treatment
   `t03,t06,t10,t11,t13,t18,t20`；每条最终响应的 maxTokens 均已写入归档（含
   control/t01 的 4096 历史测试值）；重跑操作是删除这些 `out/<arm>/<task>/response.json`

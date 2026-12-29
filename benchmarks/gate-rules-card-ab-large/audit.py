@@ -4,6 +4,7 @@
 import hashlib
 import json
 import os
+import subprocess
 import sys
 
 import grade_files as gf
@@ -19,13 +20,14 @@ def iter_files(path):
             yield os.path.join(directory, name)
 
 
-def credential_needles(profile):
+def credential_needles(config):
     needles = set()
-    for provider in profile.get("providers", {}).values():
-        for key in ("api_key", "base_url"):
-            value = provider.get(key)
-            if isinstance(value, str) and value:
-                needles.add(value)
+    for profile in config.get("profiles", {}).values():
+        for provider in profile.get("providers", {}).values():
+            for key in ("api_key", "base_url"):
+                value = provider.get(key)
+                if isinstance(value, str) and value:
+                    needles.add(value)
     return needles
 
 
@@ -102,21 +104,33 @@ def validate_manifest(manifest, tasks, prompts, card_text):
     }
     final_responses = manifest.get("finalResponses", [])
     schedule = manifest.get("schedule", [])
+    if not manifest.get("cardSha256") or not manifest.get("model"):
+        raise SystemExit("manifest.cardSha256/model is required")
+    if manifest.get("cardBytes") != len(card_text.encode("utf-8")):
+        raise SystemExit("manifest.cardBytes mismatch")
+    if hashlib.sha256(card_text.encode("utf-8")).hexdigest() != manifest["cardSha256"]:
+        raise SystemExit("card.txt sha256 mismatch")
     checks = [
         manifest.get("finalResponseCount") == len(final_responses),
         len(final_responses) == len(expected_keys),
         manifest.get("taskPrompts") == prompts,
         len(schedule) == len(expected_keys),
         {tuple(entry.split("/", 1)) for entry in schedule} == expected_keys,
-        not manifest.get("cardSha256")
-        or hashlib.sha256(card_text.encode("utf-8")).hexdigest()
-        == manifest["cardSha256"],
     ]
     if not all(checks):
         raise SystemExit("manifest validation failed")
 
 
 def unpack(root):
+    probe = subprocess.run(
+        ["git", "-C", root, "rev-parse", "--show-toplevel"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    if probe.returncode == 0:
+        raise SystemExit(f"AB_ROOT must be outside git: {probe.stdout.strip()}")
     expected, manifest = expected_hashes(root)
     with open(os.path.join(root, "tasks.json"), encoding="utf-8") as fh:
         tasks = json.load(fh)
@@ -155,8 +169,7 @@ def unpack(root):
 def check_secrets(roots, config_path):
     with open(config_path, encoding="utf-8") as fh:
         config = json.load(fh)
-    profile = config["profiles"][config["active_profile"]]
-    needles = credential_needles(profile)
+    needles = credential_needles(config)
     if not needles:
         raise SystemExit("no api_key/base_url found in provider config")
     hits = []
@@ -242,11 +255,10 @@ def main():
             raise SystemExit("DELPHI_CONFIG is required")
         repo_root = os.path.dirname(os.path.dirname(root))
         docs_dir = os.path.join(repo_root, "docs", "analysis")
-        roots = [
-            root,
-            os.path.join(docs_dir, "2026-12-29-gate-rules-card-ab-large.md"),
-            os.path.join(docs_dir, "2026-12-29-gate-rules-card-ab-pilot.md"),
-        ]
+        roots = [root, docs_dir]
+        ab_root = os.environ.get("AB_ROOT")
+        if ab_root:
+            roots.append(ab_root)
         check_secrets([item for item in roots if os.path.exists(item)], config_path)
     elif command == "selftest":
         selftest()

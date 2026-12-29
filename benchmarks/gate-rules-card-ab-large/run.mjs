@@ -1,7 +1,15 @@
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { TASKS } from './tasks.mjs';
+
+let lizardVersion = 'unknown';
+try {
+  lizardVersion = execFileSync('lizard', ['--version'], { encoding: 'utf8' }).trim().split('\n').pop();
+} catch {
+  // lizard absent: grading will fail loudly, manifest records unknown
+}
 
 const ROOT = process.env.AB_ROOT || '/tmp/ab-large';
 const CONFIG_PATH = process.env.DELPHI_CONFIG;
@@ -76,7 +84,7 @@ async function postChat(body) {
     signal: AbortSignal.timeout(180000),
   });
   const text = await res.text();
-  if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 300)}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status} (response body redacted)`);
   return JSON.parse(text);
 }
 
@@ -198,6 +206,7 @@ const manifest = {
   cardSha256: sha(card),
   cardBytes: Buffer.byteLength(card, 'utf8'),
   temperature: 0,
+  lizardVersion,
   maxTokensValues,
   maxTokensNote: 'maxTokens is the recorded final-call cap per response.json; values differ when the protocol is rerun with a different --max-tokens.',
   systemPrompt: SYSTEM,
