@@ -142,12 +142,14 @@ summary["validity"] = {
         for t in TASKS
         if ROWS[(t["id"], "control")].get("missingExpected")
         or not ROWS[(t["id"], "control")].get("parseOk")
+        or not ROWS[(t["id"], "control")].get("requiredSymbolPresent")
     ),
     "treatmentInvalid": sum(
         1
         for t in TASKS
         if ROWS[(t["id"], "treatment")].get("missingExpected")
         or not ROWS[(t["id"], "treatment")].get("parseOk")
+        or not ROWS[(t["id"], "treatment")].get("requiredSymbolPresent")
     ),
     "controlMissingSymbol": sum(
         1 for t in TASKS if not ROWS[(t["id"], "control")].get("requiredSymbolPresent")

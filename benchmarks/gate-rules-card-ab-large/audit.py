@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
-"""Audit helpers: unpack the response archive and scan for gateway secrets."""
+"""Audit helpers: unpack/verify archive, scan secrets, and self-test the grader."""
 
 import hashlib
 import json
 import os
 import sys
+
+import grade_files as gf
+import grade_stats as gs
+
+
+def sha256_text(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def iter_files(path):
@@ -22,10 +29,25 @@ def expected_hashes(root):
     expected = {}
     for item in manifest.get("finalResponses", []):
         expected[(item["arm"], item["task"])] = item["contentSha256"]
-    return expected, manifest.get("cardSha256")
+    return expected, manifest
 
 
-def unpack_record(root, expected, valid_tasks, record, seen):
+def identity_matches(record, arm, prompt, ctx):
+    if record.get("model") != ctx["model"]:
+        return False
+    if record.get("cardSha256") != ctx["cardHash"]:
+        return False
+    if record.get("systemPromptSha256") != ctx["systemPromptSha256"]:
+        return False
+    user = (
+        f"# Project gate rules (xp-gate gate-rules --card)\n\n{ctx['card']}\n\n{prompt}"
+        if arm == "treatment"
+        else prompt
+    )
+    return record.get("promptSha256") == sha256_text(user)
+
+
+def unpack_record(root, expected, valid_tasks, record, seen, ctx):
     arm = record["arm"]
     task = record["task"]
     if (
@@ -37,8 +59,10 @@ def unpack_record(root, expected, valid_tasks, record, seen):
         raise SystemExit(f"invalid arm/task in archive: {arm}/{task}")
     key = (arm, task)
     seen.add(key)
-    digest = hashlib.sha256(record.get("content", "").encode("utf-8")).hexdigest()
-    if expected.get(key) != digest:
+    prompt = ctx["prompts"][task]
+    if not identity_matches(record, arm, prompt, ctx):
+        raise SystemExit(f"prompt identity metadata mismatch for {arm}/{task}")
+    if expected.get(key) != sha256_text(record.get("content", "")):
         raise SystemExit(f"responses.jsonl sha256 mismatch for {arm}/{task}")
     out_dir = os.path.join(root, "out", arm, task)
     os.makedirs(out_dir, exist_ok=True)
@@ -48,20 +72,32 @@ def unpack_record(root, expected, valid_tasks, record, seen):
 
 
 def unpack(root):
-    expected, card_hash = expected_hashes(root)
+    expected, manifest = expected_hashes(root)
     with open(os.path.join(root, "tasks.json"), encoding="utf-8") as fh:
-        valid_tasks = {task["id"] for task in json.load(fh)}
-    seen = set()
+        tasks = json.load(fh)
+    valid_tasks = {task["id"] for task in tasks}
+    prompts = {task["id"]: task["prompt"] for task in tasks}
     with open(os.path.join(root, "card.txt"), encoding="utf-8") as fh:
         card_text = fh.read()
-    if card_hash and hashlib.sha256(card_text.encode("utf-8")).hexdigest() != card_hash:
+    if manifest.get("cardSha256") and sha256_text(card_text) != manifest["cardSha256"]:
         raise SystemExit("card.txt sha256 does not match manifest.cardSha256")
+    system_prompt = manifest.get("systemPrompt")
+    if not system_prompt:
+        raise SystemExit("manifest.systemPrompt is missing")
+    ctx = {
+        "card": card_text,
+        "cardHash": manifest.get("cardSha256"),
+        "systemPromptSha256": sha256_text(system_prompt),
+        "model": manifest.get("model"),
+        "prompts": prompts,
+    }
+    seen = set()
     count = 0
     with open(os.path.join(root, "responses.jsonl"), encoding="utf-8") as fh:
         for line in fh:
             if not line.strip():
                 continue
-            unpack_record(root, expected, valid_tasks, json.loads(line), seen)
+            unpack_record(root, expected, valid_tasks, json.loads(line), seen, ctx)
             count += 1
     if seen != set(expected.keys()) or count != len(expected):
         raise SystemExit(
@@ -107,6 +143,30 @@ def check_secrets(roots, config_path):
     print(f"OK: 0 sensitive-string matches across {scanned} files")
 
 
+def selftest():
+    assert gs.mcnemar_exact([False, False, True, True], [True, True, True, True]) == (
+        2,
+        0,
+        0.5,
+    )
+    assert abs(gs.paired_permutation_p([-1] * 15 + [0] * 5) - 2 / 2**15) < 1e-12
+    assert abs(gs.paired_permutation_p([-1] * 12 + [0] * 8) - 2 / 2**12) < 1e-12
+    assert abs(gs.sign_test_p([-1] * 12 + [0] * 8) - 2 / 2**12) < 1e-12
+    assert gs.bootstrap_mean_ci([-1] * 20, seed=1, reps=200) == (-1.0, -1.0)
+    assert gf.is_prod_source("src/foo.ts")
+    assert not gf.is_prod_source("src/foo.test.ts")
+    assert not gf.is_prod_source("src/npm-package/lib/foo.ts")
+    assert not gf.is_prod_source("vendor/foo.ts")
+    assert not gf.test_pair_found(
+        "src/foo.ts", {"src/foo.ts", "src/__tests__/issue-1-foo.test.ts"}
+    )
+    assert gf.test_pair_found(
+        "src/sub/foo.ts", {"src/sub/foo.ts", "src/__tests__/issue-1-foo.test.ts"}
+    )
+    assert gf.test_pair_found("src/foo.ts", {"src/foo.ts", "src/foo.test.ts"})
+    print("audit selftest OK")
+
+
 def main():
     root = os.path.dirname(os.path.abspath(__file__))
     command = sys.argv[1] if len(sys.argv) > 1 else ""
@@ -129,8 +189,10 @@ def main():
             os.path.join(docs_dir, "2026-12-29-gate-rules-card-ab-pilot.md"),
         ]
         check_secrets([item for item in roots if os.path.exists(item)], config_path)
+    elif command == "selftest":
+        selftest()
     else:
-        print("usage: audit.py unpack | secrets")
+        print("usage: audit.py unpack | secrets | selftest")
         raise SystemExit(2)
 
 

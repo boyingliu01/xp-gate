@@ -154,6 +154,16 @@ for (const task of TASKS) {
     const outPath = path.join(ROOT, 'out', arm, task.id, 'response.json');
     if (!fs.existsSync(outPath)) continue;
     const record = JSON.parse(fs.readFileSync(outPath, 'utf8'));
+    const cachedUser = userPrompt(task, arm);
+    if (
+      record.model !== model
+      || record.cardSha256 !== sha(card)
+      || record.systemPromptSha256 !== sha(SYSTEM)
+      || record.promptSha256 !== sha(cachedUser)
+      || (record.maxTokens ?? 12000) !== MAX_TOKENS
+    ) {
+      throw new Error(`response metadata mismatch for ${arm}/${task.id}`);
+    }
     if (record.finishReason !== 'stop' || !String(record.content ?? '').includes('<<<FILE:')) {
       throw new Error(`incomplete response for ${arm}/${task.id}`);
     }
@@ -172,6 +182,16 @@ for (const task of TASKS) {
 if (finalResponses.length !== TASKS.length * 2) {
   throw new Error(`expected ${TASKS.length * 2} final responses, got ${finalResponses.length}`);
 }
+const archiveLines = [];
+for (const task of TASKS) {
+  for (const arm of ['control', 'treatment']) {
+    const outPath = path.join(ROOT, 'out', arm, task.id, 'response.json');
+    if (!fs.existsSync(outPath)) continue;
+    const record = JSON.parse(fs.readFileSync(outPath, 'utf8'));
+    archiveLines.push(JSON.stringify({ arm, task: task.id, ...record }));
+  }
+}
+fs.writeFileSync(path.join(ROOT, 'responses.jsonl'), archiveLines.join('\n') + '\n');
 const maxTokensValues = Array.from(new Set(finalResponses.map((r) => r.maxTokens))).sort((a, b) => a - b);
 const manifest = {
   createdBy: 'gate-rules-card large A/B',

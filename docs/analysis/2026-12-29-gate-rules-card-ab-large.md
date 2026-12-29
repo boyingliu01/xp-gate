@@ -77,7 +77,9 @@ tokens +56.6%、平均耗时 +52.2%。本实验没有等长中性安慰剂第三
 - **调用清单与统计**：`manifest.json` 的 `finalResponses` 记录全部 40 个最终响应的
   usage/duration/contentSha256 与最终调用 `maxTokens`（`maxTokensValues` 列出实际出现
   的 cap 集合）；`summary.json` 汇总统计，逐任务明细在 `results.json`；原始最终响应
-  归档于 `responses.jsonl`（40 行，含 content/usage/duration；不含密钥）。`run.mjs`
+  归档于 `responses.jsonl`（40 行，含 content/usage/duration 以及 model/cardSha256/
+  systemPromptSha256/promptSha256；不含密钥）。`audit.py unpack` 会校验这些身份哈希
+  与 `card.txt`/`tasks.json`/`manifest.systemPrompt` 一致。`run.mjs`
   在结束时从 `out/**/response.json` 重建同 schema 的 `manifest.json`；`audit.py unpack`
   可从 `responses.jsonl` 还原 `out/` 并校验 manifest 的 contentSha256 与 `card.txt` 的
   sha256；`audit.py secrets` 对本地 `DELPHI_CONFIG` 中 provider 的 `api_key`/`base_url`
@@ -112,7 +114,9 @@ csv.reader 与一段已知 CCN=2 的探针文件断言列映射（CCN 在第 2 �
    `@no-test-required` 需理由 ≥10 字符，否则 `@no-test`；
    测试路径支持 `${base}.test|spec.${ext}`、同目录 `__tests__` 精确名、`tests/`、`test/`，
    以及祖先 `__tests__` 下精确名或 `*-${filename}.test|spec.${ext}`（祖先遍历按钩子
-   从源文件所在目录的父目录开始，排除源目录自身 `__tests__` 的 `*-` 形式）。
+   从源文件所在目录的父目录开始，排除源目录自身 `__tests__` 的 `*-` 形式）；同时排除
+   `src/npm-package/` 镜像树与 `vendor/target/coverage/out/dist/build/node_modules`
+   构建目录（镜像 hook 的 `filter_project_paths`/`MIRROR_PATH_FILTER`）。
 3. principles：以仓库外 fixture 为 cwd 运行
    `node src/npm-package/bin/xp-gate.js principles <file>`，统计 `[ERROR]` / `[WARNING]`。
    fixture 的 `.principlesrc` 把 `clean-code.long-function` 与 `clean-code.deep-nesting`
@@ -135,6 +139,8 @@ PROJECT_SUBDIR/vendor 路径过滤等边缘分支未在本批合成任务中覆�
   p = (2×2^5)/2^20 = 2/2^15 = 6.10e-5；并报告精确符号检验。
 - 均值差置信区间：10,000 次任务级 bootstrap（seed 20261229）的 2.5%/97.5% 分位。
 - 未做多重比较校正；主指标为复合“硬违规数”，分项 p 值用于解释来源。
+- `audit.py selftest` 对 `grade_stats.py` 的 McNemar/配对置换/符号检验/bootstrap 已知值，
+  以及 `grade_files.py` 的路径过滤与 Gate 5a 祖先配对规则做独立断言；本次运行通过。
 
 ## 逐任务结果
 
@@ -188,8 +194,10 @@ PROJECT_SUBDIR/vendor 路径过滤等边缘分支未在本批合成任务中覆�
   标等）。
 - Gate 5a 配对的 allRulesClean 未显著，原因已定位到“卡里规则名 `gate5.new-ts-test`
   没有说明动作”；这是后续改进方向，而不是把不显著说成显著。
-- 11/40 首轮响应因 max_tokens 截断；已用相同规则对两臂重跑，最终 40/40 完成，
-  但截断重跑本身是协议的一部分。
+- 11/40 首轮响应因 max_tokens 截断（control 4、treatment 7）后对两臂统一以 30000 重跑，
+  最终 40/40 完成；但首轮截断尝试的响应/usage/sha256 已被最终成功响应覆盖、未归档，
+  无法复核截断成本，且 treatment 臂截断次数更多，这是残余的不对称因素。
+  40 条最终响应的 `content`/usage/duration 与身份哈希已归档并可由 `audit.py unpack` 校验。
 - 规则卡由最小 fixture 生成（不含 JVM/.NET 的 `arch.*` 规则）；结论只适用于
   提示词级规则卡注入，不等同于整个 xp-gate 门禁产品。
 
@@ -228,6 +236,12 @@ AB_ROOT=/tmp/ab-large AB_PROJECT=/tmp/ab-project \
   python3 grade.py
 DELPHI_CONFIG=/path/to/v1-config.json \
   python3 <repo-root>/benchmarks/gate-rules-card-ab-large/audit.py secrets
+python3 <repo-root>/benchmarks/gate-rules-card-ab-large/audit.py selftest
+
+# 7) 重算结果与仓库工件比对（不要用 /tmp 输出直接覆盖仓库文件）
+diff -u <repo-root>/benchmarks/gate-rules-card-ab-large/summary.json /tmp/ab-large/summary.json
+diff -u <repo-root>/benchmarks/gate-rules-card-ab-large/results.json /tmp/ab-large/results.json
+# manifest 的 completedAt 会变化；比对字段值与 finalResponses 的 contentSha256
 ```
 
 `responses.jsonl` 是本次 40 个最终响应的审计归档（每行一个 `task/arm` 响应 JSON，共 40 行；
@@ -235,5 +249,7 @@ DELPHI_CONFIG=/path/to/v1-config.json \
 的 sha256 与归档/清单 key 集合一致性；`grade.py`/`audit.py unpack` 都要求显式
 `AB_ROOT`，且 `.gitignore` 忽略 `benchmarks/gate-rules-card-ab-large/out/` 与 `graded/`，
 避免未受信任产物进入仓库工作树）；
-原始响应文件未在仓库内展开为 40 个文件。实验期间首轮截断任务列表：
+原始响应文件未在仓库内展开为 40 个文件。重算得到的 `$AB_ROOT/{results,summary,manifest}.json`
+需与仓库工件比对（`manifest.completedAt` 会变化）；确认一致后再人工回写，避免用临时输出
+覆盖审计工件。实验期间首轮截断任务列表：
 control `t06,t10,t11,t20`；treatment `t03,t06,t10,t11,t13,t18,t20`。

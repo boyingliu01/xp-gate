@@ -48,6 +48,19 @@ def is_prod_source(rel):
     base = os.path.basename(rel)
     if base.endswith(".d.ts"):
         return False
+    if rel.startswith("src/npm-package/"):
+        return False
+    build_dirs = {
+        "vendor",
+        "target",
+        "coverage",
+        "out",
+        "dist",
+        "build",
+        "node_modules",
+    }
+    if any(part in build_dirs for part in rel.split("/")[:-1]):
+        return False
     return not CONFIG_RE.search(rel)
 
 
