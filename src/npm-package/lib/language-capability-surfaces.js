@@ -208,7 +208,7 @@ function inspectGate4(deps, lang, exts, ctx) {
   try { parsed = JSON.parse(contract); } catch {
     return deps.row('gate-4', lang, deps.STATE.UNKNOWN, 'language-extensions.json is not valid JSON');
   }
-  const supported = new Set(Array.isArray(parsed.source) ? parsed.source : []);
+  const supported = new Set(Array.isArray(parsed.principles) ? parsed.principles : []);
   const analyzer = new Set(Array.isArray(parsed.analyzer) ? parsed.analyzer : []);
   const inFilter = exts.some((e) => supported.has(e));
   const inMap = exts.some((e) => analyzer.has(e));
@@ -231,7 +231,7 @@ function inspectGate4(deps, lang, exts, ctx) {
       'analyzer extensions accept it but the filter rejects the extension: the adapter is unreachable',
     );
   }
-  return deps.row('gate-4', lang, deps.STATE.NOT_WIRED, 'extension absent from language-extensions.json source list');
+  return deps.row('gate-4', lang, deps.STATE.NOT_WIRED, 'extension absent from language-extensions.json principles list');
 }
 
 /** Gate 5: test/coverage entry. An absent extension takes the #763 skip. */

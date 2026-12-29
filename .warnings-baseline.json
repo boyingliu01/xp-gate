@@ -1,1 +1,6 @@
-{}
+{
+  "src/npm-package/lib/gate-runner.js": {
+    "totalWarnings": 1,
+    "lastAnalyzed": "2026-12-29T14:05:45.736Z"
+  }
+}

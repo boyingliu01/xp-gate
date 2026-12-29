@@ -887,7 +887,8 @@ const GATE_REGISTRY = {
         // also carries package.json and .xp-gate/modules symlinks, and handing
         // a directory symlink to principles expands it into the whole engine
         // tree (measured: 61 files / 73 findings on a one-file fixture).
-        const sourceExts = new Set(SOURCE_FILE_EXTENSIONS);
+        // Gate-4's real filter is the principles contract list (walkthrough AR-02).
+        const sourceExts = new Set(LANGUAGE_EXTENSIONS.principles);
         const files = resolveDiffChangedFiles(root)
           .filter((f) => fs.existsSync(path.join(root, f)))
           .filter((f) => sourceExts.has(path.extname(f).slice(1).toLowerCase()));

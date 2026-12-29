@@ -44,7 +44,7 @@ describe('language extension contract parity', () => {
     expect(splitSet(expand(vars.XP_GATE_SEMGREP_EXTS || '', vars))).toEqual(sorted(contract.semgrep));
   });
 
-  it('analyzer.ts adapterMap keys equal the contract source/analyzer lists', () => {
+  it('analyzer.ts adapterMap keys equal the contract analyzer list', () => {
     const text = read('src/principles/analyzer.ts');
     const start = text.indexOf('const adapterMap');
     const end = text.indexOf('\n  };', start);
@@ -52,7 +52,14 @@ describe('language extension contract parity', () => {
     const block = text.slice(start, end);
     const keys = sorted([...block.matchAll(/'\.([A-Za-z0-9]+)'\s*:/g)].map((m) => m[1]));
     expect(keys).toEqual(sorted(contract.analyzer));
-    expect(keys).toEqual(sorted(contract.source));
+  });
+
+  it('source is a superset of every gate extension population', () => {
+    const source = new Set(contract.source);
+    for (const field of ['jscpd', 'lizard', 'principles', 'semgrep', 'analyzer', 'layers', 'arch']) {
+      if (field === 'arch') continue;
+      for (const ext of contract[field]) expect(source.has(ext), `${field}: ${ext}`).toBe(true);
+    }
   });
 
   it('arch.js LANGUAGE_BY_EXTENSION values equal the contract arch list', () => {
