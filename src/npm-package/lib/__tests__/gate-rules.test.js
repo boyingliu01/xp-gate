@@ -364,26 +364,36 @@ describe('gate-rules 扩展规则与默认对齐 (#652)', () => {
     });
   });
 
-  it('AC-652-02: 覆盖率/Gate 5a/5c 规则来自 hook 源码，镜像规则仅 xp-gate 仓库声明', () => {
+  it('AC-652-02: 无覆盖率/Node/规格信号时不声明 coverage/gate5，有信号时来自 hook 源码', () => {
     withTemp({ '.principlesrc': '{}' }, (dir) => {
-      const byId = Object.fromEntries(collectGateRules({ cwd: dir }).map((r) => [r.id, r]));
-      expect(byId['coverage.floor'].threshold).toBe(80);
-      expect(byId['coverage.floor'].evidence).toContain('default 80');
-      expect(byId['coverage.diff-lines'].threshold).toBe(90);
-      expect(byId['gate5.new-ts-test']).toBeDefined();
-      expect(byId['test.required-annotations']).toBeDefined();
-      expect(byId['mirror.sync']).toBeUndefined();
+      const ids = collectGateRules({ cwd: dir }).map((r) => r.id);
+      expect(ids).not.toContain('coverage.floor');
+      expect(ids).not.toContain('coverage.diff-lines');
+      expect(ids).not.toContain('gate5.new-ts-test');
+      expect(ids).not.toContain('test.required-annotations');
+      expect(ids).not.toContain('mirror.sync');
     });
     withTemp({
       'package.json': '{}',
       'tests/sample.test.js': 'test("x", () => {});',
       'specification.yaml': 'specification:\n  requirements: []\n',
     }, (dir) => {
-      const ids = collectGateRules({ cwd: dir }).map((r) => r.id);
-      expect(ids).toContain('gate5.new-ts-test');
-      expect(ids).toContain('test.required-annotations');
-      expect(ids).not.toContain('mirror.sync');
+      const byId = Object.fromEntries(collectGateRules({ cwd: dir }).map((r) => [r.id, r]));
+      expect(byId['coverage.floor'].threshold).toBe(80);
+      expect(byId['coverage.floor'].evidence).toContain('default 80');
+      expect(byId['coverage.floor'].evidence).toContain('xp-gate package hooks');
+      expect(byId['coverage.diff-lines'].threshold).toBe(90);
+      expect(byId['gate5.new-ts-test']).toBeDefined();
+      expect(byId['test.required-annotations']).toBeDefined();
+      expect(byId['mirror.sync']).toBeUndefined();
     });
+  });
+
+  it('AC-652-02: 本仓库声明 mirror.sync，且 hook 规则出处指向项目 githooks/', () => {
+    const rules = collectGateRules({ cwd: REPO });
+    const mirror = rules.find((r) => r.id === 'mirror.sync');
+    expect(mirror).toBeDefined();
+    expect(rules.find((r) => r.id === 'coverage.diff-lines').evidence).toContain('githooks/gate-entries/gate-5-entry.sh');
   });
 });
 

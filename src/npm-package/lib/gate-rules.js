@@ -429,11 +429,10 @@ function dotnetPropCandidates(cwd) {
     try {
       const out = execFileSync(
         'find',
-        ['.', '-maxdepth', '3', '(', '-name', '*.props', '-o', '-name', '*.csproj', ')', '-type', 'f',
-          '-not', '-path', './.git/*', '-print0'],
+        ['.', '-maxdepth', '3', '(', '-name', '*.props', '-o', '-name', '*.csproj', ')', '-not', '-path', './.git/*'],
         { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 },
       );
-      return out.split('\0').filter(Boolean).slice(0, 50);
+      return out.split(/\s+/).filter(Boolean).slice(0, 50);
     } catch {
       // fall through to the JS walk
     }
@@ -442,7 +441,7 @@ function dotnetPropCandidates(cwd) {
 }
 
 function dotnetCoverageFloor(cwd) {
-  const re = /<(?:CoverageThreshold|Threshold)\s*>\s*(\d+)\s*</;
+  const re = /<(?:CoverageThreshold|Threshold)\s*>\s*([0-9]+)/;
   const rootProps = path.resolve(cwd, 'Directory.Build.props');
   const fromRoot = regularFileNumber(rootProps, re);
   if (fromRoot !== null) return { floor: fromRoot, evidence: 'Directory.Build.props CoverageThreshold' };
@@ -450,13 +449,38 @@ function dotnetCoverageFloor(cwd) {
     const file = path.resolve(cwd, rel);
     if (file === rootProps) continue;
     const value = regularFileNumber(file, re);
-    if (value !== null) return { floor: value, evidence: `${rel.replace(/^\.\//, '')} Threshold` };
+    if (value !== null) {
+      const safeRel = rel.replace(/^\.\//, '').replace(/[^A-Za-z0-9._/-]/g, '_');
+      return { floor: value, evidence: `${safeRel} Threshold` };
+    }
   }
   return null;
 }
 
 const VITEST_CONFIG_FILES = ['vitest.config.ts', 'vitest.config.js', 'vitest.config.mts'];
 const PACKAGE_HOOKS_ROOT = path.resolve(__dirname, '..', 'hooks');
+
+/** Evidence prefix: project checkout's githooks/ when present, else installed package hooks. */
+function hookEvidencePrefix(cwd, rel) {
+  const local = path.join(cwd, 'githooks');
+  if (fs.existsSync(path.join(local, 'gate-entries', 'gate-5-entry.sh')) || fs.existsSync(path.join(local, 'pre-commit'))) {
+    return `githooks/${rel}`;
+  }
+  return `xp-gate package hooks/${rel}`;
+}
+
+const COVERAGE_MANIFEST_FILES = [
+  'package.json', 'pyproject.toml', '.coveragerc', 'go.mod', 'setup.cfg', 'setup.py',
+  'pytest.ini', 'tox.ini', 'Makefile', 'deno.json', 'deno.jsonc', 'requirements.txt',
+  'pom.xml', 'build.gradle', 'build.gradle.kts', 'Cargo.toml', 'composer.json',
+  'Gemfile', 'Package.swift', 'mix.exs', 'pubspec.yaml', ...VITEST_CONFIG_FILES,
+];
+
+/** Project has a coverage-capable toolchain declaration (so a floor/default applies). */
+function hasCoverageTooling(cwd) {
+  if (COVERAGE_MANIFEST_FILES.some((f) => fs.existsSync(path.join(cwd, f)))) return true;
+  return dotnetPropCandidates(cwd).length > 0;
+}
 
 /**
  * Where to read hook bodies from: the developer checkout's githooks/ when this
@@ -541,8 +565,8 @@ function coveragercFloor(cwd) {
 /**
  * Mirror the precedence in `_resolve_coverage_threshold` (githooks/pre-commit):
  * pyproject fail_under -> .coveragerc -> vitest thresholds.lines ->
- * Directory.Build.props / *.props / *.csproj, and its 80 default only for a
- * project with a coverage-capable manifest and tests.
+ * Directory.Build.props / *.props / *.csproj, and its 80 default for a project
+ * whose manifest declares a coverage-capable toolchain.
  */
 function resolveCoverageFloor(cwd) {
   const py = pyprojectCoverageFloor(cwd);
@@ -559,8 +583,11 @@ function resolveCoverageFloor(cwd) {
   }
   const dotnet = dotnetCoverageFloor(cwd);
   if (dotnet) return dotnet;
-  // `_resolve_coverage_threshold` falls back to 80 whenever no declaration exists.
-  return { floor: 80, evidence: 'githooks/pre-commit _resolve_coverage_threshold (default 80)' };
+  if (!hasCoverageTooling(cwd)) return null;
+  return {
+    floor: 80,
+    evidence: `${hookEvidencePrefix(cwd, 'pre-commit')} _resolve_coverage_threshold (default 80)`,
+  };
 }
 
 const DIFF_COVERAGE_KEYS = [
@@ -603,14 +630,16 @@ function coverageRules(cwd) {
   if (floorInfo) {
     out.push({ id: 'coverage.floor', source: 'coverage', severity: 'block', threshold: floorInfo.floor, evidence: floorInfo.evidence });
   }
+  if (!hasCoverageTooling(cwd)) return out;
   const calls = readDiffCoverageCalls(cwd);
   if (!calls) return out;
   const profile = readTestProfileLines(cwd);
+  const baseEvidence = `${hookEvidencePrefix(cwd, 'gate-entries/gate-5-entry.sh')} (diff_coverage_threshold)`;
   for (const [id, key] of DIFF_COVERAGE_RULE_KEYS) {
     if (!(key in calls)) continue;
     const override = profileOverride(profile, key);
     const threshold = override.value !== null ? override.value : calls[key];
-    let evidence = 'githooks/gate-entries/gate-5-entry.sh (diff_coverage_threshold)';
+    let evidence = baseEvidence;
     if (override.value !== null) evidence += ' / .xp-gate/test-profile.yaml';
     else if (override.ignored) evidence += ' / .xp-gate/test-profile.yaml (declared value ignored by hook -> fallback)';
     out.push({ id, source: 'coverage', severity: 'block', threshold, evidence });
@@ -622,33 +651,38 @@ function coverageRules(cwd) {
 function gate5Rules(cwd) {
   const out = [];
   const root = hookSourceRoot(cwd);
-  try {
-    const sh = stripShellComments(fs.readFileSync(path.join(root, 'gate-entries', 'gate-5-entry.sh'), 'utf8'));
-    if (/NEW_TS_FILES=|BLOCKED_TS_FILES/.test(sh)) {
-      out.push({
-        id: 'gate5.new-ts-test',
-        source: 'gate5',
-        severity: 'block',
-        threshold: null,
-        evidence: 'githooks/gate-entries/gate-5-entry.sh (Gate 5a)',
-      });
+  const hasNode = fs.existsSync(path.join(cwd, 'package.json')) || fs.existsSync(path.join(cwd, 'tsconfig.json'));
+  if (hasNode) {
+    try {
+      const sh = stripShellComments(fs.readFileSync(path.join(root, 'gate-entries', 'gate-5-entry.sh'), 'utf8'));
+      if (/NEW_TS_FILES=|BLOCKED_TS_FILES/.test(sh)) {
+        out.push({
+          id: 'gate5.new-ts-test',
+          source: 'gate5',
+          severity: 'block',
+          threshold: null,
+          evidence: `${hookEvidencePrefix(cwd, 'gate-entries/gate-5-entry.sh')} (Gate 5a)`,
+        });
+      }
+    } catch {
+      // hook body unreadable: no pairing rule claimed
     }
-  } catch {
-    // hook body unreadable: no pairing rule claimed
   }
-  try {
-    const lib = stripShellComments(fs.readFileSync(path.join(root, 'lib', 'gate-5c-alignment.sh'), 'utf8'));
-    if (/gate_5c_alignment\s*\(\)\s*\{/.test(lib)) {
-      out.push({
-        id: 'test.required-annotations',
-        source: 'test',
-        severity: 'block',
-        threshold: null,
-        evidence: 'githooks/lib/gate-5c-alignment.sh (@test REQ-XXX)',
-      });
+  if (fs.existsSync(path.join(cwd, 'specification.yaml'))) {
+    try {
+      const lib = stripShellComments(fs.readFileSync(path.join(root, 'lib', 'gate-5c-alignment.sh'), 'utf8'));
+      if (/gate_5c_alignment\s*\(\)\s*\{/.test(lib)) {
+        out.push({
+          id: 'test.required-annotations',
+          source: 'test',
+          severity: 'block',
+          threshold: null,
+          evidence: `${hookEvidencePrefix(cwd, 'lib/gate-5c-alignment.sh')} (@test REQ-XXX)`,
+        });
+      }
+    } catch {
+      // hook body unreadable: no annotation rule claimed
     }
-  } catch {
-    // hook body unreadable: no annotation rule claimed
   }
   return out;
 }
@@ -681,7 +715,7 @@ function collectGateRules(opts = {}) {
   // and the hooks), so running from a subdirectory reads the repo's real files.
   const root = gitToplevel(cwd) || cwd;
   const rules = [
-    ...principlesRules(root),
+    ...principlesRules(cwd),
     ...jscpdRules(root),
     ...ccnRules(root),
     ...boyScoutRules(root),
@@ -702,7 +736,7 @@ function collectGateRules(opts = {}) {
 /** Single-line a config-derived field and neutralise markdown cell/span syntax. */
 function safeCell(value) {
   return String(value === null || value === undefined ? '' : value)
-    .replace(/[\r\n\u2028\u2029]+/g, ' ')
+    .replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ')
     .replace(/`/g, "'")
     .replace(/\|/g, '/');
 }
