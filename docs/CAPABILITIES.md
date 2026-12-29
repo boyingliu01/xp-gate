@@ -518,3 +518,23 @@ OpenCode 右侧面板在 Sprint Flow 运行时显示迭代阶段的进度条、�
 ### 升级通知
 
 `@boyingliu01/opencode-plugin` 在用户发送第一条消息时自动检查版本更新。如果发现新版本，自动执行 `npm install -g`，并在 TUI 面板顶部展示升级通知横幅。
+
+## 12. test-layers 阻断模式（`--gate --block`，最小 opt-in 切片）
+
+`xp-gate test-layers --gate` 默认仍是 P1 测量报告（schema 1.0，verdict INFO，exit 0）。
+显式追加 `--block` 才启用阻断模式：
+
+```bash
+xp-gate test-layers --gate --block [--cwd <dir>]
+```
+
+- 仅评估当前工作区变更文件（`git diff --name-only --no-renames HEAD` + 未跟踪文件），
+  只对与变更文件相交的既有 P1 finding 做阻断：`unpaired_source`、`reflection_only`、
+  `layer_threshold`（被触达层无覆盖率数据时 fail-closed 为 BLOCK `coverage not measured`）。
+- 退出码：0 PASS、1 BLOCK、2 ERROR（git/变更集/报告写入/参数/config 错误）。
+- 报告写入独立文件 `.xp-gate/test-layers-block-report.json`（schema 2.0），不写/不覆盖
+  `.xp-gate/test-layers-report.json`。`scope_mismatch` 等未纳入最小切片的字段保持 informational。
+- **已知限制（本切片刻意推迟）**：不含 waiver、mutation 抽样联动、策略 schema/coverage 语义变更、
+  base-revision 策略/实现权威、外置 artifact 信任链、CODEOWNERS/分支保护、CI/hook 调用点。
+  阻断模式只对未提交的工作区变更生效（已 commit 的变更不可见，`evaluated_scope` 会显示
+  `no changed files`）；它在显式调用时运行，不是自动门禁，也不提供防篡改保证。

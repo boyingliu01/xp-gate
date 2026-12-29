@@ -16,6 +16,9 @@ import {
   analyzeTestLayersGateReport as gateReportOf,
   removeStaleReport,
   resolveSafeOutDir,
+  analyzeTestLayersBlockReport,
+  removeStaleBlockReport,
+  writeBlockReport,
 } from './test-layers-gate';
 
 // ── Types ──
@@ -640,9 +643,34 @@ export type { GateReport, GateLayerCount, GateReflectionFile } from './test-laye
 
 // ── CLI Entry Point ──
 
-if (process.argv.includes('--run')) {
-  const cwdIdx = process.argv.indexOf('--cwd');
-  const cwdArg = cwdIdx >= 0 ? process.argv[cwdIdx + 1] : undefined;
+function validateBlockCliArgs(args: string[]): string | null {
+  const allowed = new Set(['--run', '--gate', '--block', '--cwd']);
+  const seen = new Set<string>();
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (!allowed.has(arg)) return `unknown or positional argument: ${arg}`;
+    if (seen.has(arg)) return `duplicate ${arg}`;
+    seen.add(arg);
+    if (arg === '--cwd') {
+      const value = args[i + 1];
+      if (value === undefined || value.startsWith('--')) return '--cwd requires a directory argument';
+      i += 1;
+    }
+  }
+  if (!seen.has('--gate')) return '--block requires --gate';
+  if (!seen.has('--run')) return '--gate/--block requires --run';
+  return null;
+}
+
+const cliArgs = process.argv.slice(2);
+if (!cliArgs.includes('--run') && (cliArgs.includes('--gate') || cliArgs.includes('--block'))) {
+  console.error('test-layers: --gate/--block requires --run');
+  process.exit(2);
+}
+
+if (cliArgs.includes('--run')) {
+  const cwdIdx = cliArgs.indexOf('--cwd');
+  const cwdArg = cwdIdx >= 0 ? cliArgs[cwdIdx + 1] : undefined;
   const cwd = cwdArg !== undefined ? cwdArg : process.cwd();
   if (cwdIdx >= 0 && (cwdArg === undefined || cwdArg.startsWith('--'))) {
     console.error('test-layers --gate: --cwd requires a directory argument');
@@ -652,7 +680,26 @@ if (process.argv.includes('--run')) {
     console.error(`test-layers --gate: --cwd directory not found: ${cwd}`);
     process.exit(2);
   }
-  if (process.argv.includes('--gate')) {
+  if (cliArgs.includes('--block')) {
+    const blockError = validateBlockCliArgs(cliArgs);
+    if (blockError) {
+      console.error(`test-layers --gate --block: ${blockError}`);
+      process.exit(2);
+    }
+    removeStaleBlockReport(cwd);
+    try {
+      const report = analyzeTestLayersBlockReport(cwd);
+      if (!writeBlockReport(cwd, report)) throw new Error('block report could not be written');
+      console.log(`test-layers blocking gate: ${report.verdict} (${report.findings.length} finding(s))`);
+      process.exit(report.exit_code);
+    } catch (err) {
+      removeStaleBlockReport(cwd);
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`test-layers --gate --block: ${message.slice(0, 200)}`);
+      process.exit(2);
+    }
+  }
+  if (cliArgs.includes('--gate')) {
     const gateReport = gateReportOf(cwd);
     try {
       // Refuse to write through a symlinked .xp-gate directory or report file: a

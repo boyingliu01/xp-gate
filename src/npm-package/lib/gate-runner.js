@@ -689,6 +689,62 @@ function interpretTsGateResult(result, gateModule, viaNpx) {
   return result.status === null ? 1 : result.status;
 }
 
+/** Remove a stale blocking report without following a symlinked .xp-gate dir/file. */
+function removeStaleTestLayersBlockReport(cwd) {
+  try {
+    const dir = path.join(cwd, '.xp-gate');
+    if (!fs.existsSync(dir)) return;
+    const dirStat = fs.lstatSync(dir);
+    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) return;
+    const file = path.join(dir, 'test-layers-block-report.json');
+    if (!fs.existsSync(file)) return;
+    const fileStat = fs.lstatSync(file);
+    if (fileStat.isSymbolicLink() || fileStat.isFile()) fs.unlinkSync(file);
+  } catch {
+    // Best-effort cleanup; the caller still returns the failure code.
+  }
+}
+
+/**
+ * Run the minimal opt-in blocking mode (`test-layers --gate --block`) only.
+ *
+ * Other TS gates keep using runTsGate unchanged. Child exit 0/1/2 is propagated
+ * verbatim; spawn failure/timeout/null status/missing module/other code -> 2.
+ */
+function runTestLayersBlockGate(targetPath, opts = {}) {
+  const targetCwd = resolveGateCwd(targetPath);
+  const impl = resolveGateImplementation('test-layers', targetCwd);
+  if (impl.kind === 'variant' || impl.kind === 'fallback') {
+    return runGateAdapter(impl.script, targetCwd, opts);
+  }
+  if (impl.kind === 'none') {
+    removeStaleTestLayersBlockReport(targetCwd);
+    console.error('test-layers --gate --block: TypeScript module not found and no fallback available');
+    return 2;
+  }
+  const args = [impl.entry, '--run', '--cwd', targetCwd, '--gate', '--block'];
+  const { command, args: commandArgs } = resolveTsxInvocation(args, { cwd: targetCwd });
+  try {
+    const result = spawnSync(command, commandArgs, {
+      stdio: 'inherit', cwd: targetCwd, timeout: TS_GATE_TIMEOUT_MS,
+      env: buildTsGateEnv(opts, process.env),
+    });
+    if (result.error || result.status === null || ![0, 1, 2].includes(result.status)) {
+      removeStaleTestLayersBlockReport(targetCwd);
+      const reason = result.error
+        ? (result.error.code === 'ETIMEDOUT' ? 'timeout' : String(result.error.message).slice(0, 160))
+        : `status ${String(result.status)}`;
+      console.error(`test-layers --gate --block: forwarding failure (${reason})`);
+      return 2;
+    }
+    return result.status;
+  } catch (err) {
+    removeStaleTestLayersBlockReport(targetCwd);
+    console.error(`test-layers --gate --block: could not spawn tsx (${String(err.message).slice(0, 120)})`);
+    return 2;
+  }
+}
+
 function findTsGateEntry(gateModule) {
   const candidates = [
     // Development layout
@@ -1732,7 +1788,7 @@ async function invokeGateHandler(gateId, gate, targetPath, opts) {
 
 module.exports = {
   describeGateInvocation, runBashGate, writeAllModeFileList, removeFileList, buildFileSourceLines, firstExisting, resolveBashForGates,
-  findConsumerGateVariant, GATE_REGISTRY, GATE_NOT_RUN, classifyJscpdRun, runJscpd, resolveGateImplementation, getGateInfo, getAllGates, runGate, resolveAlias, getAliases, runGateAdapter, findTsGateEntry, resolveGateScript, resolveTsxInvocation, findTsxCli, findJscpdEntry, buildJscpdArgs, JSCPD_THRESHOLD, buildGlobalPrefixes, SOURCE_FILE_EXTENSIONS, resolveAllModeChangedFiles, describeEmptyChangedFiles, describeChangedFilesScope,
+  findConsumerGateVariant, GATE_REGISTRY, GATE_NOT_RUN, classifyJscpdRun, runJscpd, resolveGateImplementation, getGateInfo, getAllGates, runGate, runTestLayersBlockGate, resolveAlias, getAliases, runGateAdapter, findTsGateEntry, resolveGateScript, resolveTsxInvocation, findTsxCli, findJscpdEntry, buildJscpdArgs, JSCPD_THRESHOLD, buildGlobalPrefixes, SOURCE_FILE_EXTENSIONS, resolveAllModeChangedFiles, describeEmptyChangedFiles, describeChangedFilesScope,
   // AC-670-03 asserts the --all preamble END-TO-END: that an all-mode run hands
   // the security gates a non-empty file population sourced from the list file and
   // sets GATE_SCOPE="all". With these unexported, the case could only take its

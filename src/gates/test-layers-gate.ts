@@ -10,9 +10,11 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { execFileSync } from 'node:child_process';
 import { load as loadYaml } from 'js-yaml';
 import * as testLayers from './test-layers';
 import { isTestFile } from './test-layers';
+import { buildPairingIndex, conventionFor, findExpectedTest } from './test-layers-pairing';
 
 /** Access a test-layers helper lazily: the two modules import each other. */
 function internals() {
@@ -454,3 +456,345 @@ export function analyzeTestLayersGateReport(cwd?: string): GateReport {
   };
 }
 
+const GIT_BLOCK_TIMEOUT_MS = 10_000;
+const BLOCK_MAX_CHANGED_FILES = 10_000;
+const BLOCK_MAX_FINDINGS = 1_000;
+const BLOCK_MAX_ATTRIBUTED = 200;
+const BLOCK_MAX_PATH_LENGTH = 4_096;
+const BLOCK_DETAIL_LIMIT = 200;
+const BLOCK_REPORT_FILE = 'test-layers-block-report.json';
+const BLOCK_REPORT_IGNORES = new Set([
+  `.xp-gate/${BLOCK_REPORT_FILE}`,
+  '.xp-gate/test-layers-report.json',
+]);
+
+export type BlockFindingKind = 'unpaired_source' | 'reflection_only' | 'layer_threshold';
+
+export interface BlockFinding {
+  kind: BlockFindingKind;
+  path: string;
+  layer?: string;
+  attributed_changed_files: string[];
+  detail: string;
+}
+
+export interface BlockReport {
+  schema_version: '2.0';
+  mode: 'blocking';
+  verdict: 'PASS' | 'BLOCK';
+  exit_code: 0 | 1;
+  head_commit: string;
+  changed_files_basis: 'working-tree';
+  changed_files: string[];
+  evaluated_scope: 'changed-files' | 'no changed files';
+  timestamp: string;
+  findings: BlockFinding[];
+}
+
+function gitBlockText(root: string, args: string[]): string {
+  try {
+    return execFileSync('git', ['-C', root, ...args], {
+      encoding: 'utf8',
+      timeout: GIT_BLOCK_TIMEOUT_MS,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      maxBuffer: 16 * 1024 * 1024,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new Error(`git ${args[0] ?? ''} failed: ${message.slice(0, 160)}`);
+  }
+}
+
+function resolveBlockRoot(cwd: string): string {
+  if (!fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) {
+    throw new Error(`cwd directory not found: ${cwd}`);
+  }
+  const rootRaw = gitBlockText(cwd, ['rev-parse', '--show-toplevel']).trim();
+  const cwdReal = fs.realpathSync(cwd);
+  const rootReal = fs.realpathSync(rootRaw);
+  if (cwdReal !== rootReal && !cwdReal.startsWith(`${rootReal}${path.sep}`)) {
+    throw new Error('cwd is outside the git work tree');
+  }
+  return rootReal;
+}
+
+function normalizeBlockPath(raw: string, label: string): string {
+  const normalized = raw.replace(/\\/g, '/').replace(/^\.\//, '');
+  const invalid = normalized.length === 0
+    || normalized.length > BLOCK_MAX_PATH_LENGTH
+    || /[\x00-\x1f\x7f]/.test(normalized)
+    || normalized.startsWith('/')
+    || /^[A-Za-z]:/.test(normalized)
+    || normalized.split('/').includes('..');
+  if (invalid) throw new Error(`${label}: invalid path`);
+  return normalized;
+}
+
+function readBlockChangedFiles(root: string): string[] {
+  const diff = gitBlockText(root, ['diff', '--name-only', '-z', '--no-renames', 'HEAD']);
+  const status = gitBlockText(root, ['status', '--porcelain', '-z', '--untracked-files=all']);
+  const changed = new Set<string>();
+  for (const raw of diff.split('\0')) {
+    if (!raw) continue;
+    const normalized = normalizeBlockPath(raw, 'changed file');
+    if (!BLOCK_REPORT_IGNORES.has(normalized)) changed.add(normalized);
+  }
+  for (const entry of status.split('\0')) {
+    if (!entry.startsWith('?? ')) continue;
+    const raw = entry.slice(3);
+    if (!raw) continue;
+    const normalized = normalizeBlockPath(raw, 'untracked file');
+    if (!BLOCK_REPORT_IGNORES.has(normalized)) changed.add(normalized);
+  }
+  return [...changed].sort();
+}
+
+function readBlockHead(root: string): string {
+  const head = gitBlockText(root, ['rev-parse', 'HEAD']).trim();
+  if (!/^[0-9a-fA-F]{40,64}$/.test(head)) throw new Error('unable to resolve HEAD commit');
+  return head;
+}
+
+interface BlockScan {
+  allFiles: string[];
+  sourceFiles: string[];
+  testFiles: Set<string>;
+  index: ReturnType<typeof buildPairingIndex>;
+}
+
+function buildBlockScan(root: string, deletedTests: string[]): BlockScan {
+  const allFiles = gateScanRoots(root);
+  const testFiles = new Set(allFiles.filter((f) => isTestLike(f)));
+  const sourceFiles = allFiles.filter((f) => !internals().isExcluded(f) && !isTestLike(f) && internals().isScannableSource(f));
+  const index = buildPairingIndex([...new Set([...allFiles, ...deletedTests])], true);
+  return { allFiles, sourceFiles, testFiles, index };
+}
+
+function pairedSourcesOfDeleted(scan: BlockScan, deletedTests: string[]): Map<string, string[]> {
+  const deletedSet = new Set(deletedTests);
+  const paired = new Map<string, string[]>();
+  for (const source of scan.sourceFiles) {
+    const convention = conventionFor(source);
+    if (!convention) continue;
+    const expected = findExpectedTest(source, convention, scan.index);
+    if (!expected || !deletedSet.has(expected)) continue;
+    const list = paired.get(source) ?? [];
+    list.push(expected);
+    paired.set(source, list);
+  }
+  return paired;
+}
+
+type BlockLayer = 'unit' | 'integration' | 'e2e';
+const BLOCK_LAYERS: readonly BlockLayer[] = ['unit', 'integration', 'e2e'];
+
+function layerForChangedPath(
+  changedPath: string,
+  scan: BlockScan,
+): BlockLayer | null {
+  if (isTestLike(changedPath)) return gateLayerOf(changedPath);
+  if (!scan.sourceFiles.includes(changedPath)) return null;
+  const convention = conventionFor(changedPath);
+  if (!convention) return null;
+  const expected = findExpectedTest(changedPath, convention, scan.index);
+  return expected ? gateLayerOf(expected) : null;
+}
+
+function touchedLayers(changedFiles: string[], scan: BlockScan): Map<BlockLayer, string[]> {
+  const touched = new Map<BlockLayer, Set<string>>();
+  for (const changed of changedFiles) {
+    const layer = layerForChangedPath(changed, scan);
+    if (!layer) continue;
+    const set = touched.get(layer) ?? new Set<string>();
+    set.add(changed);
+    touched.set(layer, set);
+  }
+  const out = new Map<BlockLayer, string[]>();
+  for (const layer of BLOCK_LAYERS) {
+    const set = touched.get(layer);
+    if (set) out.set(layer, [...set].sort());
+  }
+  return out;
+}
+
+function unpairedFinding(
+  sourcePath: string,
+  changedSet: Set<string>,
+  pairedDeleted: Map<string, string[]>,
+): BlockFinding | null {
+  if (changedSet.has(sourcePath)) {
+    return {
+      kind: 'unpaired_source',
+      path: sourcePath,
+      attributed_changed_files: [sourcePath],
+      detail: 'unpaired source changed',
+    };
+  }
+  const deleted = pairedDeleted.get(sourcePath);
+  if (!deleted || deleted.length === 0) return null;
+  return {
+    kind: 'unpaired_source',
+    path: sourcePath,
+    attributed_changed_files: [...deleted].sort(),
+    detail: 'paired source lost its test',
+  };
+}
+
+function unpairedBlockFindings(
+  measurement: GateReport,
+  changedSet: Set<string>,
+  pairedDeleted: Map<string, string[]>,
+): BlockFinding[] {
+  const findings: BlockFinding[] = [];
+  for (const raw of measurement.pairing.unpaired) {
+    const pathValue = normalizeBlockPath(normRel(raw), 'unpaired source');
+    const finding = unpairedFinding(pathValue, changedSet, pairedDeleted);
+    if (finding) findings.push(finding);
+  }
+  return findings;
+}
+
+function reflectionBlockFindings(
+  measurement: GateReport,
+  changedSet: Set<string>,
+): BlockFinding[] {
+  const findings: BlockFinding[] = [];
+  for (const reflection of measurement.legacy.reflection_only) {
+    const pathValue = normalizeBlockPath(normRel(reflection.path), 'reflection-only test');
+    if (!reflection.in_baseline && changedSet.has(pathValue)) {
+      findings.push({
+        kind: 'reflection_only',
+        path: pathValue,
+        attributed_changed_files: [pathValue],
+        detail: 'reflection-only test changed (not in baseline)',
+      });
+    }
+  }
+  return findings;
+}
+
+function layerBlockFindings(
+  measurement: GateReport,
+  touched: Map<BlockLayer, string[]>,
+): BlockFinding[] {
+  const findings: BlockFinding[] = [];
+  for (const layer of BLOCK_LAYERS) {
+    const attributed = touched.get(layer);
+    if (!attributed || attributed.length === 0) continue;
+    const counts = measurement.layers[layer];
+    const detail = counts.percent === null
+      ? 'coverage not measured'
+      : (counts.below_threshold ? `${layer} coverage ${counts.percent}% below ${counts.min_percent}%` : '');
+    if (!detail) continue;
+    findings.push({
+      kind: 'layer_threshold',
+      path: attributed[0],
+      layer,
+      attributed_changed_files: attributed,
+      detail: detail.slice(0, BLOCK_DETAIL_LIMIT),
+    });
+  }
+  return findings;
+}
+
+function buildBlockFindings(
+  measurement: GateReport,
+  changedFiles: string[],
+  scan: BlockScan,
+  pairedDeleted: Map<string, string[]>,
+): BlockFinding[] {
+  const changedSet = new Set(changedFiles);
+  const findings = [
+    ...unpairedBlockFindings(measurement, changedSet, pairedDeleted),
+    ...reflectionBlockFindings(measurement, changedSet),
+    ...layerBlockFindings(measurement, touchedLayers(changedFiles, scan)),
+  ];
+  findings.sort((a, b) => (a.kind === b.kind ? a.path.localeCompare(b.path) : a.kind.localeCompare(b.kind)));
+  return findings;
+}
+
+function assertBlockBounds(changedFiles: string[], findings: BlockFinding[]): void {
+  if (changedFiles.length > BLOCK_MAX_CHANGED_FILES) throw new Error('report limit exceeded: changed_files');
+  if (findings.length > BLOCK_MAX_FINDINGS) throw new Error('report limit exceeded: findings');
+  for (const finding of findings) {
+    if (finding.attributed_changed_files.length > BLOCK_MAX_ATTRIBUTED) {
+      throw new Error('report limit exceeded: attributed_changed_files');
+    }
+  }
+}
+
+/**
+ * The minimal opt-in blocking report (`--block`): PASS/BLOCK over the current
+ * working-tree change set, attributed only to changed files. It recomputes the
+ * measurement in-process (never reads a stale on-disk P1 report).
+ */
+export function analyzeTestLayersBlockReport(cwd: string = process.cwd()): BlockReport {
+  const root = resolveBlockRoot(cwd);
+  const head = readBlockHead(root);
+  const changedFiles = readBlockChangedFiles(root);
+  const base = {
+    schema_version: '2.0' as const,
+    mode: 'blocking' as const,
+    head_commit: head,
+    changed_files_basis: 'working-tree' as const,
+    changed_files: changedFiles,
+    timestamp: new Date().toISOString(),
+  };
+  if (changedFiles.length === 0) {
+    return { ...base, verdict: 'PASS', exit_code: 0, evaluated_scope: 'no changed files', findings: [] };
+  }
+  if (changedFiles.length > BLOCK_MAX_CHANGED_FILES) throw new Error('report limit exceeded: changed_files');
+  const measurement = analyzeTestLayersGateReport(root);
+  const initialScan = buildBlockScan(root, []);
+  const deletedTests = changedFiles.filter((p) => isTestLike(p) && !initialScan.testFiles.has(p));
+  const scan = buildBlockScan(root, deletedTests);
+  const pairedDeleted = pairedSourcesOfDeleted(scan, deletedTests);
+  const findings = buildBlockFindings(measurement, changedFiles, scan, pairedDeleted);
+  assertBlockBounds(changedFiles, findings);
+  return {
+    ...base,
+    verdict: findings.length > 0 ? 'BLOCK' : 'PASS',
+    exit_code: findings.length > 0 ? 1 : 0,
+    evaluated_scope: 'changed-files',
+    findings,
+  };
+}
+
+/** Remove a previous blocking report (symlink/dir-safe, best-effort). */
+export function removeStaleBlockReport(cwd: string): void {
+  try {
+    const dir = path.join(cwd, '.xp-gate');
+    if (!fs.existsSync(dir)) return;
+    const dirStat = fs.lstatSync(dir);
+    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) return;
+    const file = path.join(dir, BLOCK_REPORT_FILE);
+    if (!fs.existsSync(file) && !isSymlink(file)) return;
+    const st = fs.lstatSync(file);
+    if (st.isSymbolicLink() || st.isFile()) fs.unlinkSync(file);
+  } catch { /* best-effort cleanup */ }
+}
+
+/** Write the block report atomically; refuses a symlinked .xp-gate/report. */
+export function writeBlockReport(cwd: string, report: BlockReport): boolean {
+  try {
+    const dir = path.join(cwd, '.xp-gate');
+    if (fs.existsSync(dir)) {
+      const dirStat = fs.lstatSync(dir);
+      if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) return false;
+    } else {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    const file = path.join(dir, BLOCK_REPORT_FILE);
+    if (fs.existsSync(file) || isSymlink(file)) {
+      const st = fs.lstatSync(file);
+      if (st.isSymbolicLink() || st.isFile()) fs.unlinkSync(file);
+      else return false;
+    }
+    const tmp = path.join(dir, `.${BLOCK_REPORT_FILE}.${process.pid}.${Date.now()}.tmp`);
+    fs.writeFileSync(tmp, JSON.stringify(report, null, 2), { encoding: 'utf8', flag: 'wx' });
+    fs.renameSync(tmp, file);
+    return true;
+  } catch {
+    return false;
+  }
+}

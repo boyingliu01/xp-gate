@@ -740,15 +740,55 @@ for (const { id: gateId } of gateRunner.getAllGates().filter((gate) => /^\d+$/.t
 }
 
 // Named utility gates (analytics/report tools)
+function parseTestLayersBlockArgs(args) {
+  const allowed = new Set(['--gate', '--block', '--cwd']);
+  const seen = new Set();
+  let cwd;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (!allowed.has(arg)) return { error: `unknown or positional argument: ${arg}` };
+    if (seen.has(arg)) return { error: `duplicate ${arg}` };
+    seen.add(arg);
+    if (arg === '--cwd') {
+      const value = args[i + 1];
+      if (value === undefined || value.startsWith('--')) return { error: '--cwd requires a directory argument' };
+      cwd = value;
+      i += 1;
+    }
+  }
+  if (!seen.has('--gate')) return { error: '--block requires --gate' };
+  return { cwd };
+}
+
+function runTestLayersBlockCommand(args) {
+  const parsed = parseTestLayersBlockArgs(args);
+  if (parsed.error) {
+    console.error(`test-layers --gate --block: ${parsed.error}`);
+    process.exit(2);
+    return;
+  }
+  const code = gateRunner.runTestLayersBlockGate(parsed.cwd);
+  process.exit(code === gateRunner.GATE_NOT_RUN ? 2 : code);
+}
+
 for (const gateId of ['python-health', 'test-layers', 'pbt', 'archstd']) {
   const gateInfo = gateRunner.GATE_REGISTRY[gateId];
   if (gateInfo) {
+    const isTestLayers = gateId === 'test-layers';
     COMMANDS[gateId] = {
       description: gateInfo.description,
       // #618: same coercion guard as the numbered gates above.
-      run: subargs => gateRunner.runGate(gateId, subargs[0])
-        .then(code => process.exit(code === gateRunner.GATE_NOT_RUN ? 2 : code)),
-      usage: `xp-gate ${gateId} [<path>]`
+      run: subargs => {
+        if (isTestLayers && subargs.includes('--block')) {
+          runTestLayersBlockCommand(subargs);
+          return;
+        }
+        return gateRunner.runGate(gateId, subargs[0])
+          .then(code => process.exit(code === gateRunner.GATE_NOT_RUN ? 2 : code));
+      },
+      usage: isTestLayers
+        ? 'xp-gate test-layers [<path>] | xp-gate test-layers --gate --block [--cwd <dir>]'
+        : `xp-gate ${gateId} [<path>]`
     };
   }
 }
