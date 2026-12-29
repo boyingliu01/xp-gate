@@ -119,7 +119,7 @@
         "src/parse-config.ts"
       ],
       "ccnDetails": [
-        "src/parse-config.ts:\"parseConfig\"(CCN=36)"
+        "src/parse-config.ts:parseConfig(CCN=36)"
       ],
       "violationRules": [
         "clean-code.deep-nesting",
@@ -165,7 +165,7 @@
         "src/invoice.ts"
       ],
       "ccnDetails": [
-        "src/invoice.ts:\"parseOptions\"(CCN=16)"
+        "src/invoice.ts:parseOptions(CCN=16)"
       ],
       "violationRules": [],
       "fileCount": 1,
@@ -208,7 +208,7 @@
         "src/retry.ts"
       ],
       "ccnDetails": [
-        "src/retry.ts:\"withRetry\"(CCN=13)"
+        "src/retry.ts:withRetry(CCN=13)"
       ],
       "violationRules": [],
       "fileCount": 1,
@@ -251,7 +251,7 @@
         "src/csv.ts"
       ],
       "ccnDetails": [
-        "src/csv.ts:\"parseCsv\"(CCN=25)"
+        "src/csv.ts:parseCsv(CCN=25)"
       ],
       "violationRules": [
         "clean-code.deep-nesting",
@@ -297,7 +297,7 @@
         "src/path-utils.ts"
       ],
       "ccnDetails": [
-        "src/path-utils.ts:\"normalizePath\"(CCN=11)"
+        "src/path-utils.ts:normalizePath(CCN=11)"
       ],
       "violationRules": [],
       "fileCount": 1,
@@ -340,9 +340,9 @@
         "src/semver.ts"
       ],
       "ccnDetails": [
-        "src/semver.ts:\"compareParsed\"(CCN=15)",
-        "src/semver.ts:\"parsePartialVersion\"(CCN=13)",
-        "src/semver.ts:\"expandComparator\"(CCN=17)"
+        "src/semver.ts:compareParsed(CCN=15)",
+        "src/semver.ts:parsePartialVersion(CCN=13)",
+        "src/semver.ts:expandComparator(CCN=17)"
       ],
       "violationRules": [
         "clean-code.deep-nesting",
@@ -552,8 +552,8 @@
         "src/validate.ts"
       ],
       "ccnDetails": [
-        "src/validate.ts:\"validateSchema\"(CCN=35)",
-        "src/validate.ts:\"validateRecord\"(CCN=32)"
+        "src/validate.ts:validateSchema(CCN=35)",
+        "src/validate.ts:validateRecord(CCN=32)"
       ],
       "violationRules": [
         "clean-code.long-function"
@@ -598,7 +598,7 @@
         "src/line-diff.ts"
       ],
       "ccnDetails": [
-        "src/line-diff.ts:\"diffLines\"(CCN=14)"
+        "src/line-diff.ts:diffLines(CCN=14)"
       ],
       "violationRules": [
         "clean-code.long-function"
@@ -686,7 +686,7 @@
         "src/batch.ts"
       ],
       "ccnDetails": [
-        "src/batch.ts:\"processInBatches\"(CCN=12)"
+        "src/batch.ts:processInBatches(CCN=12)"
       ],
       "violationRules": [
         "clean-code.long-function"
@@ -731,7 +731,7 @@
         "src/state-machine.ts"
       ],
       "ccnDetails": [
-        "src/state-machine.ts:\"createStateMachine\"(CCN=17)"
+        "src/state-machine.ts:createStateMachine(CCN=17)"
       ],
       "violationRules": [
         "clean-code.long-function"
@@ -776,7 +776,7 @@
         "src/template.ts"
       ],
       "ccnDetails": [
-        "src/template.ts:\"parseTemplate\"(CCN=14)"
+        "src/template.ts:parseTemplate(CCN=14)"
       ],
       "violationRules": [
         "clean-code.long-function"
@@ -862,9 +862,9 @@
         "src/log-filter.ts"
       ],
       "ccnDetails": [
-        "src/log-filter.ts:\"parseIsoTimestamp\"(CCN=19)",
-        "src/log-filter.ts:\"validateFilters\"(CCN=14)",
-        "src/log-filter.ts:\"filterLogs\"(CCN=15)"
+        "src/log-filter.ts:parseIsoTimestamp(CCN=19)",
+        "src/log-filter.ts:validateFilters(CCN=14)",
+        "src/log-filter.ts:filterLogs(CCN=15)"
       ],
       "violationRules": [
         "clean-code.long-function"
@@ -909,7 +909,7 @@
         "src/matrix.ts"
       ],
       "ccnDetails": [
-        "src/matrix.ts:\"validateMatrix\"(CCN=11)"
+        "src/matrix.ts:validateMatrix(CCN=11)"
       ],
       "violationRules": [],
       "fileCount": 1,
@@ -952,8 +952,8 @@
         "src/scheduler.ts"
       ],
       "ccnDetails": [
-        "src/scheduler.ts:\"parseField\"(CCN=19)",
-        "src/scheduler.ts:\"nextRun\"(CCN=20)"
+        "src/scheduler.ts:parseField(CCN=19)",
+        "src/scheduler.ts:nextRun(CCN=20)"
       ],
       "violationRules": [
         "clean-code.deep-nesting",

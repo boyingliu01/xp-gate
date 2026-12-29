@@ -30,6 +30,17 @@ const concurrency = Number(arg('--concurrency', '5'));
 const MAX_TOKENS = Number(arg('--max-tokens', '30000'));
 
 const sha = (text) => crypto.createHash('sha256').update(text).digest('hex');
+
+function hasValidCachedResponse(file) {
+  try {
+    const record = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return record.finishReason === 'stop'
+      && typeof record.content === 'string'
+      && record.content.includes('<<<FILE:');
+  } catch {
+    return false;
+  }
+}
 const jobs = [];
 for (const id of (only ? [only] : TASKS.map((t) => t.id))) {
   const task = TASKS.find((t) => t.id === id);
@@ -100,7 +111,7 @@ async function worker() {
     const job = jobs[next];
     next += 1;
     const outPath = path.join(ROOT, 'out', job.arm, job.task.id, 'response.json');
-    if (!force && fs.existsSync(outPath)) {
+    if (!force && hasValidCachedResponse(outPath)) {
       results.push({ task: job.task.id, arm: job.arm, cached: true });
       continue;
     }

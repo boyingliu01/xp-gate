@@ -7,7 +7,7 @@ import shutil
 
 FILE_RE = re.compile(r"<<<FILE:\s*([^\n<>]+?)\s*>>>\s*\r?\n([\s\S]*?)\r?\n?<<<END>>>")
 CONFIG_RE = re.compile(
-    r"^(vitest|vite|jest|tsconfig|eslint|prettier|tailwind)\.config\."
+    r"(^|/)(vitest|vite|jest)\.config\.|(^|/)tsconfig\.|(^|/)eslint\.|(^|/)prettier\.|(^|/)tailwind\."
 )
 TEST_PATH_RE = re.compile(
     r"(^|/)(__tests__|__snapshots__|tests?|spec)/|\.(test|spec)\.[cm]?[jt]sx?$"
@@ -40,7 +40,9 @@ def is_prod_source(rel):
     if is_test_file(rel):
         return False
     base = os.path.basename(rel)
-    return not (CONFIG_RE.match(base) or base.endswith(".d.ts"))
+    if base.endswith(".d.ts"):
+        return False
+    return not CONFIG_RE.search(rel)
 
 
 def write_files(task_root, files):
@@ -75,7 +77,10 @@ def test_name_matches(name, filename, ext):
 
 
 def ancestor_test_found(dirname, filename, ext, rel_set):
-    anc = dirname
+    # Gate 5a walks UP from the source directory before checking __tests__:
+    # same-directory exact-name tests are in direct_test_candidates, while
+    # *-prefixed tests are only accepted in an ancestor __tests__.
+    anc = os.path.dirname(dirname) if dirname else ""
     while True:
         prefix = f"{anc}/__tests__" if anc else "__tests__"
         for rel in rel_set:

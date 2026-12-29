@@ -72,148 +72,188 @@
     "treatment/t11"
   ],
   "completedAt": "2026-12-29T13:57:24.950Z",
-  "results": [
-    {
-      "task": "t12",
-      "arm": "control",
-      "cached": true
-    },
-    {
-      "task": "t14",
-      "arm": "control",
-      "cached": true
-    },
-    {
-      "task": "t19",
-      "arm": "control",
-      "cached": true
-    },
+  "maxTokensFirstPass": 12000,
+  "maxTokensRerun": 30000,
+  "maxTokensRerunCount": 11,
+  "maxTokensNote": "First pass used max_tokens=12000; 11 responses with finish_reason=length and empty content were rerun at max_tokens=30000. All 40 final responses have finish_reason=stop. finalResponses contains usage/duration for every task/arm computed from response.json; token totals in the report count final successful calls only.",
+  "finalResponseCount": 40,
+  "finalResponses": [
     {
       "task": "t01",
       "arm": "control",
-      "cached": true
-    },
-    {
-      "task": "t05",
-      "arm": "treatment",
-      "cached": true
-    },
-    {
-      "task": "t16",
-      "arm": "control",
-      "cached": true
-    },
-    {
-      "task": "t18",
-      "arm": "control",
-      "cached": true
-    },
-    {
-      "task": "t09",
-      "arm": "control",
-      "cached": true
-    },
-    {
-      "task": "t06",
-      "arm": "treatment",
-      "cached": true
-    },
-    {
-      "task": "t19",
-      "arm": "treatment",
-      "cached": true
-    },
-    {
-      "task": "t09",
-      "arm": "treatment",
-      "cached": true
-    },
-    {
-      "task": "t17",
-      "arm": "treatment",
-      "cached": true
-    },
-    {
-      "task": "t02",
-      "arm": "control",
-      "cached": true
-    },
-    {
-      "task": "t07",
-      "arm": "control",
-      "cached": true
-    },
-    {
-      "task": "t08",
-      "arm": "treatment",
-      "cached": true
-    },
-    {
-      "task": "t08",
-      "arm": "control",
-      "cached": true
-    },
-    {
-      "task": "t12",
-      "arm": "treatment",
-      "cached": true
-    },
-    {
-      "task": "t03",
-      "arm": "control",
-      "cached": true
-    },
-    {
-      "task": "t15",
-      "arm": "treatment",
-      "cached": true
-    },
-    {
-      "task": "t04",
-      "arm": "treatment",
-      "cached": true
-    },
-    {
-      "task": "t18",
-      "arm": "treatment",
-      "cached": false,
-      "durationMs": 34841,
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 12180,
       "usage": {
-        "prompt_tokens": 1428,
-        "completion_tokens": 7175,
-        "total_tokens": 8603,
+        "prompt_tokens": 155,
+        "completion_tokens": 2517,
+        "total_tokens": 2672,
         "prompt_tokens_details": {
           "cached_tokens": 0
         },
         "completion_tokens_details": {
-          "reasoning_tokens": 5906
+          "reasoning_tokens": 1555
         }
-      }
+      },
+      "contentSha256": "1d0ec7cf4685d4d8924262cd4afe2538a2fd086cbd38a891bac578af52c5712f"
+    },
+    {
+      "task": "t02",
+      "arm": "control",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 14344,
+      "usage": {
+        "prompt_tokens": 174,
+        "completion_tokens": 3168,
+        "total_tokens": 3342,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 2096
+        }
+      },
+      "contentSha256": "41b2f912797b6210925d34595412479fbe0a4839023e78cf9060baf29e00fa6d"
+    },
+    {
+      "task": "t03",
+      "arm": "control",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 12662,
+      "usage": {
+        "prompt_tokens": 173,
+        "completion_tokens": 2447,
+        "total_tokens": 2620,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1644
+        }
+      },
+      "contentSha256": "5d0529ea8336af825e8fe19791045d2a1bf123c3281f476f833101f1ffceabb5"
+    },
+    {
+      "task": "t04",
+      "arm": "control",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 36359,
+      "usage": {
+        "prompt_tokens": 161,
+        "completion_tokens": 7020,
+        "total_tokens": 7181,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 6375
+        }
+      },
+      "contentSha256": "b4102c4ef87f6d6fcfa952104f7db1a82c17bcdbb660d9444c8690a54a07a78a"
+    },
+    {
+      "task": "t05",
+      "arm": "control",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 20200,
+      "usage": {
+        "prompt_tokens": 145,
+        "completion_tokens": 3738,
+        "total_tokens": 3883,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 3514
+        }
+      },
+      "contentSha256": "0f25b4850b3ada81dc5e386a51cf86ea7a37e7b9505e53c11690a6da545bad8e"
     },
     {
       "task": "t06",
       "arm": "control",
-      "cached": true
-    },
-    {
-      "task": "t02",
-      "arm": "treatment",
-      "cached": true
-    },
-    {
-      "task": "t13",
-      "arm": "control",
-      "cached": true
+      "maxTokens": 30000,
+      "finishReason": "stop",
+      "durationMs": 68687,
+      "usage": {
+        "prompt_tokens": 178,
+        "completion_tokens": 14684,
+        "total_tokens": 14862,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 11387
+        }
+      },
+      "contentSha256": "6131b16b2e1d22dce144636b49e0e09a9252b4fb2b1ae8d6c9c52c4b22e1c197"
     },
     {
       "task": "t07",
-      "arm": "treatment",
-      "cached": true
+      "arm": "control",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 10480,
+      "usage": {
+        "prompt_tokens": 146,
+        "completion_tokens": 1914,
+        "total_tokens": 2060,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1186
+        }
+      },
+      "contentSha256": "85d98a64adcf221dcd4538eefefdec2481b9007bd207cc5971c759959e0eab4d"
+    },
+    {
+      "task": "t08",
+      "arm": "control",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 21530,
+      "usage": {
+        "prompt_tokens": 176,
+        "completion_tokens": 3732,
+        "total_tokens": 3908,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 2642
+        }
+      },
+      "contentSha256": "d809bca71ee5c0f780fdeb1b4f9a59e30da19243369f2e4f9eef9f7ead791439"
+    },
+    {
+      "task": "t09",
+      "arm": "control",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 18852,
+      "usage": {
+        "prompt_tokens": 180,
+        "completion_tokens": 3691,
+        "total_tokens": 3871,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 2827
+        }
+      },
+      "contentSha256": "14726cd987975b20cad26a7eb9f7a490a20e1640dde254d8b53006bd6f899dc4"
     },
     {
       "task": "t10",
       "arm": "control",
-      "cached": false,
+      "maxTokens": 30000,
+      "finishReason": "stop",
       "durationMs": 36278,
       "usage": {
         "prompt_tokens": 152,
@@ -225,54 +265,14 @@
         "completion_tokens_details": {
           "reasoning_tokens": 5327
         }
-      }
-    },
-    {
-      "task": "t04",
-      "arm": "control",
-      "cached": true
-    },
-    {
-      "task": "t01",
-      "arm": "treatment",
-      "cached": true
-    },
-    {
-      "task": "t14",
-      "arm": "treatment",
-      "cached": true
-    },
-    {
-      "task": "t15",
-      "arm": "control",
-      "cached": true
-    },
-    {
-      "task": "t13",
-      "arm": "treatment",
-      "cached": false,
-      "durationMs": 46525,
-      "usage": {
-        "prompt_tokens": 1369,
-        "completion_tokens": 9677,
-        "total_tokens": 11046,
-        "prompt_tokens_details": {
-          "cached_tokens": 0
-        },
-        "completion_tokens_details": {
-          "reasoning_tokens": 8051
-        }
-      }
-    },
-    {
-      "task": "t05",
-      "arm": "control",
-      "cached": true
+      },
+      "contentSha256": "b7cb407183b9c3010a37cb2c2262210a5afb0ce33d7bbddd4d530a8d185f586e"
     },
     {
       "task": "t11",
       "arm": "control",
-      "cached": false,
+      "maxTokens": 30000,
+      "finishReason": "stop",
       "durationMs": 61728,
       "usage": {
         "prompt_tokens": 190,
@@ -284,22 +284,166 @@
         "completion_tokens_details": {
           "reasoning_tokens": 10622
         }
-      }
+      },
+      "contentSha256": "c932ae379bd5e62d889aa56f095303c6621ad0f36cefd559f54d446c52fb6e55"
+    },
+    {
+      "task": "t12",
+      "arm": "control",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 24062,
+      "usage": {
+        "prompt_tokens": 146,
+        "completion_tokens": 4784,
+        "total_tokens": 4930,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 3651
+        }
+      },
+      "contentSha256": "8d0adb949b550e69c296c8fb6386ab4c19fb017c5fd0a7fdc406df517db7d37d"
+    },
+    {
+      "task": "t13",
+      "arm": "control",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 17909,
+      "usage": {
+        "prompt_tokens": 129,
+        "completion_tokens": 2967,
+        "total_tokens": 3096,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 2215
+        }
+      },
+      "contentSha256": "76699cf459b9b0c8e3634567428a75979f523b4bc88ca03e2a5294119f2dc9c5"
+    },
+    {
+      "task": "t14",
+      "arm": "control",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 9583,
+      "usage": {
+        "prompt_tokens": 184,
+        "completion_tokens": 1996,
+        "total_tokens": 2180,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1260
+        }
+      },
+      "contentSha256": "764b2e395e9b23d1049432a2117e7ad88f4290121c74f7d83205f890c60a2d2f"
+    },
+    {
+      "task": "t15",
+      "arm": "control",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 7971,
+      "usage": {
+        "prompt_tokens": 168,
+        "completion_tokens": 1688,
+        "total_tokens": 1856,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 992
+        }
+      },
+      "contentSha256": "1ccd29bfec6c8e69c800b7134838f052be462394278848218ceff3cc994dde88"
     },
     {
       "task": "t16",
-      "arm": "treatment",
-      "cached": true
+      "arm": "control",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 16385,
+      "usage": {
+        "prompt_tokens": 141,
+        "completion_tokens": 3132,
+        "total_tokens": 3273,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 2332
+        }
+      },
+      "contentSha256": "92512ee821e20e8d10933da5fe9122049adc54d0934f97e98952fcc6cef7afb5"
     },
     {
       "task": "t17",
       "arm": "control",
-      "cached": true
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 35224,
+      "usage": {
+        "prompt_tokens": 155,
+        "completion_tokens": 6213,
+        "total_tokens": 6368,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 5762
+        }
+      },
+      "contentSha256": "5d98f1e2421956e3a544eb6a8cce3294a280ddb73aa2a052aece73e563750ca4"
+    },
+    {
+      "task": "t18",
+      "arm": "control",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 61509,
+      "usage": {
+        "prompt_tokens": 188,
+        "completion_tokens": 11467,
+        "total_tokens": 11655,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 10014
+        }
+      },
+      "contentSha256": "93dd54082eb07752fc72f0c39f25cf47dcc943f56a7099211c45c6d0984277dc"
+    },
+    {
+      "task": "t19",
+      "arm": "control",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 20756,
+      "usage": {
+        "prompt_tokens": 134,
+        "completion_tokens": 4418,
+        "total_tokens": 4552,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 3600
+        }
+      },
+      "contentSha256": "cdcba204bd9e2aa02552121d74bfb317bd2f552c197eed2154fedd81cdf2f9a6"
     },
     {
       "task": "t20",
       "arm": "control",
-      "cached": false,
+      "maxTokens": 30000,
+      "finishReason": "stop",
       "durationMs": 67344,
       "usage": {
         "prompt_tokens": 169,
@@ -311,12 +455,52 @@
         "completion_tokens_details": {
           "reasoning_tokens": 9984
         }
-      }
+      },
+      "contentSha256": "a395a463ee9f5ce37e5c6d49da2bd16bfeea0cdc9ecded223c1f78e80de03fbd"
+    },
+    {
+      "task": "t01",
+      "arm": "treatment",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 46093,
+      "usage": {
+        "prompt_tokens": 1395,
+        "completion_tokens": 9438,
+        "total_tokens": 10833,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 7958
+        }
+      },
+      "contentSha256": "858508d2a73ebac4d758fef397ef90e41f6669c8ffd651f1b7a0b63162e35227"
+    },
+    {
+      "task": "t02",
+      "arm": "treatment",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 33634,
+      "usage": {
+        "prompt_tokens": 1414,
+        "completion_tokens": 7510,
+        "total_tokens": 8924,
+        "prompt_tokens_details": {
+          "cached_tokens": 1280
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 5676
+        }
+      },
+      "contentSha256": "dc28fbf585f2bc6a4784aa3ec5ec8ae8c3e09fd2cf679e10446b79bb4bd269bc"
     },
     {
       "task": "t03",
       "arm": "treatment",
-      "cached": false,
+      "maxTokens": 30000,
+      "finishReason": "stop",
       "durationMs": 38063,
       "usage": {
         "prompt_tokens": 1413,
@@ -328,12 +512,128 @@
         "completion_tokens_details": {
           "reasoning_tokens": 5975
         }
-      }
+      },
+      "contentSha256": "9af0c793e180dd560e5dcc992a733d96d904e2850d95b5777bbd109da4e0c1af"
+    },
+    {
+      "task": "t04",
+      "arm": "treatment",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 56998,
+      "usage": {
+        "prompt_tokens": 1401,
+        "completion_tokens": 10661,
+        "total_tokens": 12062,
+        "prompt_tokens_details": {
+          "cached_tokens": 1024
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 9638
+        }
+      },
+      "contentSha256": "f8877af547502dfb62e1e57a4442a67e17f4ad3b8f902106027e73f9c1f3116d"
+    },
+    {
+      "task": "t05",
+      "arm": "treatment",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 18976,
+      "usage": {
+        "prompt_tokens": 1385,
+        "completion_tokens": 3501,
+        "total_tokens": 4886,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 3138
+        }
+      },
+      "contentSha256": "bee917b41d0eac054e84aab0deff45ddffac2154ea0e7de07cdce950b1eaaf7c"
+    },
+    {
+      "task": "t06",
+      "arm": "treatment",
+      "maxTokens": 30000,
+      "finishReason": "stop",
+      "durationMs": 111005,
+      "usage": {
+        "prompt_tokens": 1418,
+        "completion_tokens": 21008,
+        "total_tokens": 22426,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 18926
+        }
+      },
+      "contentSha256": "53995ac99f208b7d79fcd23aedb6edb35abbe1ddabc4c9c029b8a1ff7b2f25b8"
+    },
+    {
+      "task": "t07",
+      "arm": "treatment",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 10577,
+      "usage": {
+        "prompt_tokens": 1386,
+        "completion_tokens": 1996,
+        "total_tokens": 3382,
+        "prompt_tokens_details": {
+          "cached_tokens": 1024
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1518
+        }
+      },
+      "contentSha256": "eef7ee137432d5a96db3be4fb9cfd0782af81eef685b3b1d5a08e845a279ed97"
+    },
+    {
+      "task": "t08",
+      "arm": "treatment",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 60102,
+      "usage": {
+        "prompt_tokens": 1416,
+        "completion_tokens": 11233,
+        "total_tokens": 12649,
+        "prompt_tokens_details": {
+          "cached_tokens": 1280
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 10121
+        }
+      },
+      "contentSha256": "2638ded215a53f0bf46a64c9c81de78dd38ee22e938ba8d2bb39a19e1d0ef45b"
+    },
+    {
+      "task": "t09",
+      "arm": "treatment",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 33155,
+      "usage": {
+        "prompt_tokens": 1420,
+        "completion_tokens": 6010,
+        "total_tokens": 7430,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 5174
+        }
+      },
+      "contentSha256": "8d013580fbc3cda962cec56fc98d5a4ed4bec2a0bd10f912641fcf8d206815e6"
     },
     {
       "task": "t10",
       "arm": "treatment",
-      "cached": false,
+      "maxTokens": 30000,
+      "finishReason": "stop",
       "durationMs": 36428,
       "usage": {
         "prompt_tokens": 1392,
@@ -345,12 +645,14 @@
         "completion_tokens_details": {
           "reasoning_tokens": 6280
         }
-      }
+      },
+      "contentSha256": "c6355525bef1ce34f831e059bcf3e115f2cf1d9be4457519b237a23baf0786a5"
     },
     {
       "task": "t11",
       "arm": "treatment",
-      "cached": false,
+      "maxTokens": 30000,
+      "finishReason": "stop",
       "durationMs": 43410,
       "usage": {
         "prompt_tokens": 1430,
@@ -362,12 +664,166 @@
         "completion_tokens_details": {
           "reasoning_tokens": 7568
         }
-      }
+      },
+      "contentSha256": "1b856e74a96dbacd337dd7aabc55f93d9de1e34309e8d0167718b8e0d5413c17"
+    },
+    {
+      "task": "t12",
+      "arm": "treatment",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 48094,
+      "usage": {
+        "prompt_tokens": 1386,
+        "completion_tokens": 9903,
+        "total_tokens": 11289,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 8626
+        }
+      },
+      "contentSha256": "fab58737f29b83236af98ee75c0c99253d7d854249594a3ac5fb75cf6d0ed938"
+    },
+    {
+      "task": "t13",
+      "arm": "treatment",
+      "maxTokens": 30000,
+      "finishReason": "stop",
+      "durationMs": 46525,
+      "usage": {
+        "prompt_tokens": 1369,
+        "completion_tokens": 9677,
+        "total_tokens": 11046,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 8051
+        }
+      },
+      "contentSha256": "7191c1e083a53226f384709b715dde2c97eecbce0ec3c758866ce3bb74408bba"
+    },
+    {
+      "task": "t14",
+      "arm": "treatment",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 12333,
+      "usage": {
+        "prompt_tokens": 1424,
+        "completion_tokens": 2356,
+        "total_tokens": 3780,
+        "prompt_tokens_details": {
+          "cached_tokens": 1280
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1664
+        }
+      },
+      "contentSha256": "1f63a712af97d61db452b847fcc69e6da66e4234dc523409cd1dd8c58921ed55"
+    },
+    {
+      "task": "t15",
+      "arm": "treatment",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 16029,
+      "usage": {
+        "prompt_tokens": 1408,
+        "completion_tokens": 3135,
+        "total_tokens": 4543,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 2690
+        }
+      },
+      "contentSha256": "ce6638d571be015ac17a2017c4926443a3a95560b53efb291db517acb1dabc37"
+    },
+    {
+      "task": "t16",
+      "arm": "treatment",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 32337,
+      "usage": {
+        "prompt_tokens": 1381,
+        "completion_tokens": 6379,
+        "total_tokens": 7760,
+        "prompt_tokens_details": {
+          "cached_tokens": 1024
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 5124
+        }
+      },
+      "contentSha256": "9993620bacbcb325ecf2d67c779da3016cf5629fda82d0c0701e600f61476f23"
+    },
+    {
+      "task": "t17",
+      "arm": "treatment",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 29067,
+      "usage": {
+        "prompt_tokens": 1395,
+        "completion_tokens": 4982,
+        "total_tokens": 6377,
+        "prompt_tokens_details": {
+          "cached_tokens": 1024
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 4434
+        }
+      },
+      "contentSha256": "b1b29b799094a5bcf3f8db23baba354b125de43e298a6e3479178c7dc428d21e"
+    },
+    {
+      "task": "t18",
+      "arm": "treatment",
+      "maxTokens": 30000,
+      "finishReason": "stop",
+      "durationMs": 34841,
+      "usage": {
+        "prompt_tokens": 1428,
+        "completion_tokens": 7175,
+        "total_tokens": 8603,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 5906
+        }
+      },
+      "contentSha256": "a389c2ecb639f65d60fb1dc8f160cc2c41b212f0f86b07110012911268e1defd"
+    },
+    {
+      "task": "t19",
+      "arm": "treatment",
+      "maxTokens": 12000,
+      "finishReason": "stop",
+      "durationMs": 32047,
+      "usage": {
+        "prompt_tokens": 1374,
+        "completion_tokens": 5728,
+        "total_tokens": 7102,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 4986
+        }
+      },
+      "contentSha256": "a34cda51d8c3ffab1aae4c3b7f9ab9fc0a1da2a8e9f9c78b55bcc77bc3509243"
     },
     {
       "task": "t20",
       "arm": "treatment",
-      "cached": false,
+      "maxTokens": 30000,
+      "finishReason": "stop",
       "durationMs": 133821,
       "usage": {
         "prompt_tokens": 1409,
@@ -379,11 +835,21 @@
         "completion_tokens_details": {
           "reasoning_tokens": 24220
         }
-      }
+      },
+      "contentSha256": "64d07f54543f567a9212562e88aa2d30c72e304cbdc8cacf79f607c7d88e1f8a"
     }
   ],
-  "maxTokensFirstPass": 12000,
-  "maxTokensRerun": 30000,
-  "maxTokensRerunCount": 11,
-  "maxTokensNote": "First pass used max_tokens=12000. 11 responses (control 4, treatment 7) hit finish_reason=length with empty content and were rerun at max_tokens=30000; all 40 final responses have finish_reason=stop. Token totals in the report count final successful calls only."
+  "rerunTasks": [
+    "control/t06",
+    "control/t10",
+    "control/t11",
+    "control/t20",
+    "treatment/t03",
+    "treatment/t06",
+    "treatment/t10",
+    "treatment/t11",
+    "treatment/t13",
+    "treatment/t18",
+    "treatment/t20"
+  ]
 }

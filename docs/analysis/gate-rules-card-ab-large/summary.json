@@ -43,6 +43,21 @@
       -1.35
     ]
   },
+  "hardViolationsExcludingUnpaired": {
+    "controlTotal": 39,
+    "treatmentTotal": 0,
+    "controlMean": 1.95,
+    "treatmentMean": 0.0,
+    "meanDiff": -1.95,
+    "treatmentBetterTasks": 15,
+    "treatmentWorseTasks": 0,
+    "ties": 5,
+    "signTestExactP": 6.103515625e-05,
+    "meanDiffBootstrap95CI": [
+      -2.75,
+      -1.2
+    ]
+  },
   "principlesErrors": {
     "controlTotal": 19,
     "treatmentTotal": 0,

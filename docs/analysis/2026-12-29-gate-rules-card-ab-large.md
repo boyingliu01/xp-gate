@@ -11,12 +11,17 @@
 - 均值差 **-2.15**（配对 bootstrap 95% CI **-3.0 至 -1.35**）
 - 15 个任务 treatment 更好、**0 个任务更差**、5 个持平
 - 精确配对置换检验 **p = 6.10e-5**（符号检验同为 6.10e-5）
+- 剥离 Gate 5a 未配对项后的纯静态硬违规（principles+CCN）：control 39（均值 1.95）
+  → treatment **0**；均值差 **-1.95**（bootstrap 95% CI **-2.75 至 -1.20**），
+  15 个任务改善、0 个恶化、5 个持平，符号检验 **p = 6.10e-5**。主指标差异并非由
+  “未配对基线”造成。
 
 分项结果：
 
 | 指标 | control | treatment | 检验 |
 |---|---:|---:|---|
 | 硬违规总数（主指标） | 59 | 16 | 配对置换精确 p = 6.10e-5 |
+| 硬违规（剔除 Gate 5a 未配对） | 39 | 0 | 符号检验精确 p = 6.10e-5；均值差 -1.95（CI -2.75 至 -1.20） |
 | principles error 总数 | 19 | 0 | 配对置换精确 p = 9.77e-4 |
 | principles warning 总数 | 0 | 0 | p = 1 |
 | CCN>10 函数总数 | 20 | 0 | 配对置换精确 p = 1.22e-4 |
@@ -47,7 +52,8 @@
   - 两臂使用相同 system prompt（要求以 `<<<FILE: path>>>...<<<END>>>` 块输出文件）
     和相同生成参数（`temperature: 0`、同一模型）。
 - **规则卡**：在最小 TS 项目 fixture（`fixture/`：`.principlesrc`、`package.json`、
-  `vitest.config.ts`、`tests/placeholder.test.ts`）中运行
+  `vitest.config.ts`、`tests/placeholder.test.ts`；实际运行时复制在仓库外的
+  `/tmp/ab-project`，避免 `.principlesrc` 的 git-toplevel 解析读到仓库根配置）中运行
   `xp-gate gate-rules --card` 生成；3,730 字节，sha256
   `34e2cbca5eb0770d7ec4bf39f5479a4f9ad0233ba4aa9a5d9e0a95b7ac3c4819`，存档于 `card.txt`。
 - **模型/端点**：`deepseek-v4.1-flash`（provider `tokensaver`，
@@ -56,25 +62,35 @@
   全部以 `max_tokens=30000` 重跑；最终 40/40 `finish_reason=stop`，0 个无效输出
   （两臂使用同一重跑规则）。
 - **顺序**：按 `sha256(task:arm)` 确定性地交错执行，避免单臂集中在时间尾部。
-- **调用清单与统计**：`manifest.json`、`summary.json`、逐任务明细 `results.json`；
-  原始最终响应归档于 `responses.jsonl`（40 行，含 content/usage/duration；不含密钥）。
+- **调用清单与统计**：`manifest.json` 的 `finalResponses` 记录全部 40 个最终响应的
+  usage/duration/contentSha256；`rerunTasks` 列出 11 个首轮截断后以 30000 重跑的任务；
+  `summary.json` 汇总统计，逐任务明细在 `results.json`；原始最终响应归档于
+  `responses.jsonl`（40 行，含 content/usage/duration；不含密钥）。已用本地配置的
+  API key 字符串扫描全部提交工件，未发现泄漏。
 
-### 判分（与真实钩子对齐）
+### 判分（Gate 5a 镜像钩子分支；工具失败即中止）
 
-`grade.py`（辅以 `grade_files.py` / `grade_analyze.py` / `grade_stats.py`）对每臂每任务：
+`grade.py`（辅以 `grade_files.py` / `grade_analyze.py` / `grade_stats.py`）对每臂每任务
+先执行工具自检：检查 `XP_GATE_BIN` 存在、principles 输出含 `Files checked`/`files checked`
+且退出码属于 (0,1)、去除 ANSI 转义后再正则计数；lizard 解析 CSV 前用
+csv.reader 与一段已知 CCN=2 的探针文件断言列映射（CCN 在第 2 列、函数名在第 8 列），
+任一工具失败直接抛出异常，不会把失败静默计为 0。随后：
 
 1. 解析 FILE blocks 写入任务目录；生产文件 = `.ts`/`.tsx` 排除测试路径与
    `vitest/vite/jest/tsconfig/eslint/prettier/tailwind` 配置；期望入口文件缺失计为失败。
 2. Gate 5a 配对：镜像 `githooks/gate-entries/gate-5-entry.sh` 的规则——
    跳过 `index/types/interfaces/constants/__init__` 与 `.d.ts`；注释
    `@no-test-required` 需理由 ≥10 字符，否则 `@no-test`；
-   测试路径支持 `${base}.test|spec.${ext}`、同目录 `__tests__`、`tests/`、`test/`，
-   以及祖先 `__tests__` 下精确名或 `*-${filename}.test|spec.${ext}`。
-3. principles：以项目 fixture 为 cwd 运行
+   测试路径支持 `${base}.test|spec.${ext}`、同目录 `__tests__` 精确名、`tests/`、`test/`，
+   以及祖先 `__tests__` 下精确名或 `*-${filename}.test|spec.${ext}`（祖先遍历按钩子
+   从源文件所在目录的父目录开始，排除源目录自身 `__tests__` 的 `*-` 形式）。
+3. principles：以仓库外 fixture 为 cwd 运行
    `node src/npm-package/bin/xp-gate.js principles <file>`，统计 `[ERROR]` / `[WARNING]`。
-4. 复杂度：`lizard --csv <file>` 中 CCN>10 的函数计数。
+4. 复杂度：`lizard --csv <file>` 中 CCN>10 的函数计数（原始 lizard CCN，是静态代理
+   指标，不等同于 Gate 3 的 verified-span 流水线）。
 
-判分只看静态门禁指标，不执行生成的测试，也不检查运行时行为。
+判分只看静态门禁指标，不执行生成的测试，也不检查运行时行为；Gate 5a 的
+PROJECT_SUBDIR/vendor 路径过滤等边缘分支未在本批合成任务中覆盖。
 
 ### 统计
 
@@ -146,24 +162,29 @@
 在工作副本（非 main）或临时目录执行：
 
 ```bash
-# 1) 生成同一张规则卡（cwd 为 fixture）
-cd docs/analysis/gate-rules-card-ab-large/fixture
-node <repo-root>/src/npm-package/bin/xp-gate.js gate-rules --card > ../card.txt
+# 1) 把 fixture 复制到 git 仓库之外（否则 .principlesrc 会解析到仓库根）
+rm -rf /tmp/ab-project /tmp/ab-large
+cp -r docs/analysis/gate-rules-card-ab-large/fixture /tmp/ab-project
+mkdir -p /tmp/ab-large
 
-# 2) 放置 harness 与任务
-mkdir -p /tmp/ab-large && cp ../{tasks.mjs,run.mjs,grade.py,grade_files.py,grade_analyze.py,grade_stats.py,tasks.json,card.txt} /tmp/ab-large/
+# 2) 生成同一张规则卡（cwd 为仓库外的 fixture）
+cd /tmp/ab-project && node <repo-root>/src/npm-package/bin/xp-gate.js gate-rules --card > /tmp/ab-large/card.txt
+
+# 3) 放置 harness 与任务
+cp <repo-root>/docs/analysis/gate-rules-card-ab-large/{tasks.mjs,run.mjs,grade.py,grade_files.py,grade_analyze.py,grade_stats.py,tasks.json} /tmp/ab-large/
 cd /tmp/ab-large
 
-# 3) 生成两臂响应（需要兼容的模型配置；不要提交密钥）
+# 4) 生成两臂响应（需要兼容的模型配置；不要提交密钥）
 DELPHI_CONFIG=/path/to/v1-config.json AB_ROOT=/tmp/ab-large \
   node run.mjs --max-tokens 30000 --concurrency 5
 
-# 4) 判分与统计
-AB_ROOT=/tmp/ab-large AB_PROJECT=<repo-root>/docs/analysis/gate-rules-card-ab-large/fixture \
+# 5) 判分与统计（fixture 必须在 git 仓库之外）
+AB_ROOT=/tmp/ab-large AB_PROJECT=/tmp/ab-project \
   XP_GATE_BIN=<repo-root>/src/npm-package/bin/xp-gate.js \
   python3 grade.py
 ```
 
-`responses.jsonl` 是本次 40 个最终响应的审计归档（每行一个 `task/arm` 响应 JSON，共 40 行）；
+`responses.jsonl` 是本次 40 个最终响应的审计归档（每行一个 `task/arm` 响应 JSON，共 40 行；
+`manifest.json.finalResponses` 中的 contentSha256 可用于逐条核对）；
 原始响应文件未在仓库内展开为 40 个文件。实验期间首轮截断任务列表：
 control `t06,t10,t11,t20`；treatment `t03,t06,t10,t11,t13,t18,t20`。

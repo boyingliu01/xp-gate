@@ -1,8 +1,10 @@
 """Static gate measurements and per-task grading for the A/B experiment."""
 
+import csv
 import os
 import re
 import subprocess
+import tempfile
 
 import grade_files as gf
 
@@ -15,6 +17,8 @@ OUT = os.path.join(ROOT, "graded")
 
 
 def principles_counts(path):
+    if not os.path.isfile(XP_GATE_BIN):
+        raise RuntimeError(f"xp-gate binary missing: {XP_GATE_BIN}")
     p = subprocess.run(
         ["node", XP_GATE_BIN, "principles", path],
         cwd=PROJECT,
@@ -23,11 +27,40 @@ def principles_counts(path):
         timeout=120,
         check=False,
     )
-    out = p.stdout + p.stderr
+    out = re.sub(r"\x1b\[[0-9;]*m", "", p.stdout + p.stderr)
+    if p.returncode not in (0, 1) or not re.search(
+        r"(Files checked:|\d+ files? checked)", out
+    ):
+        raise RuntimeError(
+            f"principles failed for {path}: rc={p.returncode} out={out[-300:]}"
+        )
     errors = len(re.findall(r"\[ERROR\]", out))
     warnings = len(re.findall(r"\[WARNING\]", out))
     rules = re.findall(r"\[(?:ERROR|WARNING)\]\s+([a-z0-9.\-]+)", out)
     return errors, warnings, rules
+
+
+def lizard_self_test():
+    """Assert lizard --csv column 1 is CCN and column 7 is the function name."""
+    with tempfile.TemporaryDirectory() as tmp:
+        probe = os.path.join(tmp, "probe.ts")
+        with open(probe, "w", encoding="utf-8") as fh:
+            fh.write(
+                "export function probe(x: number): number {\n"
+                "  if (x > 0) {\n    return 1;\n  }\n  return 0;\n}\n"
+            )
+        p = subprocess.run(
+            ["lizard", "--csv", probe],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        if p.returncode != 0:
+            raise RuntimeError(f"lizard self-test failed: rc={p.returncode}")
+        rows = list(csv.reader(p.stdout.splitlines()))
+        if not rows or rows[0][1] != "2" or rows[0][7] != "probe":
+            raise RuntimeError(f"lizard CSV column mapping changed: {p.stdout[:300]}")
 
 
 def ccn_over_10(path):
@@ -38,19 +71,18 @@ def ccn_over_10(path):
         timeout=120,
         check=False,
     )
+    if p.returncode != 0:
+        raise RuntimeError(
+            f"lizard failed for {path}: rc={p.returncode} err={p.stderr[-300:]}"
+        )
     count = 0
     funcs = []
-    for line in p.stdout.splitlines():
-        parts = line.split(",")
-        if len(parts) > 2 and parts[1].isdigit():
-            try:
-                ccn = int(parts[1])
-            except ValueError:
-                continue
+    for parts in csv.reader(p.stdout.splitlines()):
+        if len(parts) > 7 and parts[0].isdigit() and parts[1].isdigit():
+            ccn = int(parts[1])
             if ccn > 10:
                 count += 1
-                name = parts[7] if len(parts) > 7 else "?"
-                funcs.append(f"{name}(CCN={ccn})")
+                funcs.append(f"{parts[7]}(CCN={ccn})")
     return count, funcs
 
 

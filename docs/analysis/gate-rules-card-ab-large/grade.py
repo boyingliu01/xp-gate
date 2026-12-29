@@ -11,6 +11,8 @@ import grade_stats as gs
 ROOT = os.environ.get("AB_ROOT", os.path.dirname(os.path.abspath(__file__)))
 TASKS = gf.read_json(os.path.join(ROOT, "tasks.json"))
 
+ga.lizard_self_test()
+
 ROWS = {}
 for arm in ["control", "treatment"]:
     for task in TASKS:
@@ -57,6 +59,30 @@ summary["hardViolations"] = {
     "pairedPermutationExactP": gs.paired_permutation_p(diffs),
     "signTestExactP": gs.sign_test_p(diffs),
     "meanDiffBootstrap95CI": gs.bootstrap_mean_ci(diffs),
+}
+
+base_cd = [
+    ROWS[(t["id"], "control")]["hardViolations"]
+    - ROWS[(t["id"], "control")]["unpaired"]
+    for t in TASKS
+]
+base_td = [
+    ROWS[(t["id"], "treatment")]["hardViolations"]
+    - ROWS[(t["id"], "treatment")]["unpaired"]
+    for t in TASKS
+]
+base_diffs = [t - c for c, t in zip(base_cd, base_td)]
+summary["hardViolationsExcludingUnpaired"] = {
+    "controlTotal": sum(base_cd),
+    "treatmentTotal": sum(base_td),
+    "controlMean": sum(base_cd) / len(base_cd),
+    "treatmentMean": sum(base_td) / len(base_td),
+    "meanDiff": sum(base_diffs) / len(base_diffs),
+    "treatmentBetterTasks": sum(1 for d in base_diffs if d < 0),
+    "treatmentWorseTasks": sum(1 for d in base_diffs if d > 0),
+    "ties": sum(1 for d in base_diffs if d == 0),
+    "signTestExactP": gs.sign_test_p(base_diffs),
+    "meanDiffBootstrap95CI": gs.bootstrap_mean_ci(base_diffs),
 }
 
 for key in [
