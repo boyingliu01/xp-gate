@@ -112,6 +112,13 @@ const PRINCIPLES_DEFAULTS = loadPrinciplesDefaults();
 const PRINCIPLES_SEVERITIES = ['error', 'warning', 'info'];
 /** Sort rank used when a severity is unknown. */
 const DEFAULT_SEVERITY_RANK = 3;
+/** Per collectGateRules call memo for git/find subprocess lookups. */
+let lookupCache = null;
+function cachedLookup(key, compute) {
+  if (lookupCache === null) return compute();
+  if (!lookupCache.has(key)) lookupCache.set(key, compute());
+  return lookupCache.get(key);
+}
 
 /**
  * Validate the curated table at load time (AR-02): duplicate numbers, malformed
@@ -216,14 +223,16 @@ function mergePrincipleRule(base, user) {
 
 /** `git rev-parse --show-toplevel` with a bound, or null. */
 function gitToplevel(cwd) {
-  try {
-    const out = execFileSync('git', ['rev-parse', '--show-toplevel'], {
-      cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15000,
-    }).trim();
-    return out || null;
-  } catch {
-    return null;
-  }
+  return cachedLookup(`toplevel:${cwd}`, () => {
+    try {
+      const out = execFileSync('git', ['rev-parse', '--show-toplevel'], {
+        cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15000,
+      }).trim();
+      return out || null;
+    } catch {
+      return null;
+    }
+  });
 }
 
 /** Locate `.principlesrc` the way src/principles/config.ts does: git toplevel, then cwd. */
@@ -440,20 +449,22 @@ function regularFileNumber(file, re) {
  * only, skipping .git/node_modules.
  */
 function dotnetPropCandidates(cwd) {
-  if (process.platform !== 'win32') {
-    try {
-      const out = execFileSync(
-        'find',
-        ['.', '-maxdepth', '3', '(', '-name', '*.props', '-o', '-name', '*.csproj', ')', '-type', 'f',
-          '-not', '-path', './.git/*', '-not', '-path', './node_modules/*', '-print0'],
-        { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 },
-      );
-      return out.split('\0').filter(Boolean).slice(0, 50);
-    } catch {
-      // fall through to the JS walk
+  return cachedLookup(`dotnet:${cwd}`, () => {
+    if (process.platform !== 'win32') {
+      try {
+        const out = execFileSync(
+          'find',
+          ['.', '-maxdepth', '3', '(', '-name', '*.props', '-o', '-name', '*.csproj', ')', '-type', 'f',
+            '-not', '-path', './.git/*', '-not', '-path', './node_modules/*', '-print0'],
+          { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 },
+        );
+        return out.split('\0').filter(Boolean).slice(0, 50);
+      } catch {
+        // fall through to the JS walk
+      }
     }
-  }
-  return dotnetPropFiles(cwd, 3, [], Date.now() + 5000, cwd).slice(0, 50).map((f) => `./${path.relative(cwd, f)}`);
+    return dotnetPropFiles(cwd, 3, [], Date.now() + 5000, cwd).slice(0, 50).map((f) => `./${path.relative(cwd, f)}`);
+  });
 }
 
 function dotnetCoverageFloor(cwd) {
@@ -494,13 +505,15 @@ const COVERAGE_MANIFEST_FILES = [
 
 /** List tracked files via git, or null outside a git checkout. */
 function gitListedFiles(cwd) {
-  try {
-    return execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '--full-name'], {
-      cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000,
-    }).split('\n').filter(Boolean);
-  } catch {
-    return null;
-  }
+  return cachedLookup(`listed:${cwd}`, () => {
+    try {
+      return execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '--full-name'], {
+        cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000,
+      }).split('\n').filter(Boolean);
+    } catch {
+      return null;
+    }
+  });
 }
 
 const TEST_PATH_PATTERN = /(^|\/)(__tests__|tests?|__test__|spec)\/|(^|\/)test_[^/]+\.py$|\.(test|spec)\.[cm]?[jt]sx?$|_test\.(go|py|rs)$|Tests?\.(java|cs|kt)$/;
@@ -809,6 +822,7 @@ function mirrorRules(cwd) {
  */
 function collectGateRules(opts = {}) {
   const cwd = opts.cwd || process.cwd();
+  lookupCache = new Map();
   // Every source lookup uses the git toplevel when available (same as config.ts
   // and the hooks), so running from a subdirectory reads the repo's real files.
   const root = gitToplevel(cwd) || cwd;

@@ -848,6 +848,13 @@ function main() {
   const adapters = syncAdapters();
   const hooks = syncHooks();
   const principles = syncModules('principles');
+  // Runtime JSON asset used by principles/config.ts and gate-rules.js. The
+  // principles mirror is generated (untracked) but must always carry it; fail
+  // the sync loudly instead of publishing a package missing the defaults.
+  if (!fs.existsSync(path.join(PKG_ROOT, 'principles', 'default-rules.json'))) {
+    console.error('[sync] ERROR: principles/default-rules.json missing from package mirror');
+    process.exit(1);
+  }
   const mutation = syncModules('mutation');
   const mockPolicy = syncModules('mock-policy');
   const buildIntegrity = syncModules('build-integrity');
