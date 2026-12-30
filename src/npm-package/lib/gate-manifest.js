@@ -73,15 +73,24 @@ function validatePolicy(policy, label) {
       assertKeys(rule, ['metric', 'min', 'max'], ruleLabel);
       if ('metric' in rule) assertNonEmptyString(rule.metric, `${ruleLabel}.metric`);
       let hasBound = false;
+      let hasMin = false;
+      let hasMax = false;
+      let minVal = 0;
+      let maxVal = 0;
       for (const bound of ['min', 'max']) {
         if (!(bound in rule)) continue;
         const value = rule[bound];
         if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
           fail(`${ruleLabel}.${bound} must be a finite non-negative number`);
         }
+        if (bound === 'min') { hasMin = true; minVal = value; }
+        else { hasMax = true; maxVal = value; }
         hasBound = true;
       }
       if (!hasBound) fail(`${ruleLabel} must declare min and/or max`);
+      if (hasMin && hasMax && minVal > maxVal) {
+        fail(`${ruleLabel}: min must be <= max`);
+      }
     }
   }
 }

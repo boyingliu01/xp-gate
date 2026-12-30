@@ -123,6 +123,39 @@ describe('REQ-CHECK-ALL-REPORT check --all inventory', () => {
     expect(reasons.complexity).toBe('excluded by --exclude');
   });
 
+  it('AC-CHECKALL-06: --exclude accepts legacy numeric and alias gate tokens', async () => {
+    replaceRegistry({ 2: stubGate(0), 3: stubGate(0), 5: stubGate(0) });
+    for (const token of ['3', 'ccn']) {
+      const { code, report } = await runJson('.', { exclude: [token] });
+      expect(code).toBe(0);
+      const checks = report.checks.map((c) => c.check);
+      expect(checks).not.toContain('complexity');
+      expect(checks).toContain('duplicate-code');
+    }
+    const { report: five } = await runJson('.', { exclude: ['5'] });
+    const checks = five.checks.map((c) => c.check);
+    expect(checks).not.toContain('tests');
+    expect(checks).not.toContain('coverage');
+    expect(checks).toContain('duplicate-code');
+  });
+
+  it('AC-CHECKALL-06: excluding a canonical gate id does not expand to sibling gates in the same row', async () => {
+    replaceRegistry({ 5: stubGate(0) });
+    for (const token of ['G-COVERAGE', 'g-coverage']) {
+      const { report } = await runJson('.', { exclude: [token] });
+      expect(report.checks.map((c) => c.check)).toEqual(['tests']);
+      expect(report.excluded).toContainEqual({
+        check: 'coverage', gate: 'G-COVERAGE', reason: 'excluded by --exclude',
+      });
+    }
+    for (const token of ['G-TEST', 'g-test']) {
+      const { report } = await runJson('.', { exclude: [token] });
+      expect(report.checks).toEqual([]);
+      const coverage = report.excluded.find((e) => e.check === 'coverage');
+      expect(coverage.reason).toBe('requires excluded check tests');
+    }
+  });
+
   it('AC-CHECKALL-06: an unknown --exclude entry fails loudly with exit 1', async () => {
     replaceRegistry({ 2: stubGate(0) });
     vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
@@ -150,5 +183,25 @@ describe('REQ-CHECK-ALL-REPORT check --all inventory', () => {
     expect(process.env.XP_GATE_POLICY_MODE).toBe('on');
     if (previous === undefined) delete process.env.XP_GATE_POLICY_MODE;
     else process.env.XP_GATE_POLICY_MODE = previous;
+  });
+
+  it('a stale findings file cannot mask a non-warning/failure gate exit', async () => {
+    replaceRegistry({
+      2: stubGate(99, {
+        run: () => {
+          const file = process.env.XP_GATE_FINDINGS_FILE;
+          if (file) require('node:fs').writeFileSync(file, JSON.stringify([
+            { file: 'stale.js', severity: 'warning', message: 'stale finding' },
+          ]));
+          return 99;
+        },
+      }),
+    });
+    const { report } = await runJson('.');
+    const entry = report.checks.find((c) => c.check === 'duplicate-code');
+    expect(entry.status).toBe('error');
+    expect(entry.detail).toContain('99');
+    expect(report.complete).toBe(false);
+    expect(report.incompleteChecks).toContainEqual({ check: 'duplicate-code', status: 'error' });
   });
 });

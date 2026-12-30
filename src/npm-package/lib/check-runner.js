@@ -96,7 +96,7 @@ function mapExitCodeToResult(input, code, duration, decorate) {
   }
   if (code === GATE_WARN_EXIT || code === 1) {
     const exported = readExportedFindings(input.findingsFile);
-    if (exported) {
+    if (exported && exported.length > 0) {
       let errors = exported.filter((f) => f.severity === 'error').length;
       const warnings = exported.filter((f) => f.severity === 'warning').length;
       let findings = exported;

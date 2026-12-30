@@ -14,7 +14,7 @@ const {
 } = require('./gate-manifest.js');
 const vocabulary = require('./gate-vocabulary.js');
 const { gateSpawnStdio } = require('./gate-stdio.js');
-const { withPolicyMode } = require('./gate-policy-mode.js');
+const { withPolicyMode, isPolicyOff } = require('./gate-policy-mode.js');
 const { readExportedFindings } = require('./check-runner.js');
 // Resolve the function at call time through the module object so tests can
 // spy on runCheckScenario (review arch CI-01).
@@ -96,6 +96,9 @@ function selectScenarioGateEnv(checkId, mode, options, sharedResultEnv) {
   else delete process.env.XP_GATE_GATE5_CHECK;
   saved.findings = process.env.XP_GATE_FINDINGS_FILE;
   saved.findingsFile = path.join(os.tmpdir(), `xp-gate-findings-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
+  // A fresh random path should not exist, but remove any stale file before the
+  // gate runs so a failed gate cannot inherit an earlier run's findings.
+  try { fs.unlinkSync(saved.findingsFile); } catch { /* absent is expected */ }
   process.env.XP_GATE_FINDINGS_FILE = saved.findingsFile;
   return saved;
 }
@@ -125,7 +128,7 @@ function restoreScenarioGateEnv(saved, findingsFile) {
 async function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
   // check --all asks for the whole tracked tree; gated scenarios keep the
   // pushed/staged change set supplied by the hook environment.
-  const bashOpts = opts && opts.allMode ? { scope: 'all' } : {};
+  const bashOpts = opts && opts.allMode ? { scope: opts.scope || 'all' } : {};
   if (gate.prePushOnly) {
     // Every push-only gate (M/ML/UI/MW/S/MP) has a bash entry body
     // (gate-entries/gate-<id>-entry.sh) and runs through the same gate-entry-runner
@@ -960,17 +963,40 @@ function gateCodeToResult(checkId, mode, gateId, code, duration, extras = {}) {
   const metrics = extras.metrics && Object.keys(extras.metrics).length > 0 ? extras.metrics : undefined;
   const withMetrics = (result) => (metrics ? { ...result, metrics } : result);
   if (code === GATE_NOT_RUN) return withMetrics({ ...base, status: vocabulary.resultStatusFromExitCode(code), errors: 0, warnings: 0, findings: [], detail: 'gate did not run (not applicable)' });
-  const exported = Array.isArray(extras.findings) && extras.findings.length > 0 ? extras.findings : null;
+  // Only a normal/WARN/BLOCK exit may be described from an exported findings
+  // file. An error/tool-missing/stale exit code with a leftover findings file
+  // must stay an error/incomplete result rather than being masked as findings.
+  const exportedAllowed = code === 0 || code === GATE_WARN_EXIT_CODE || code === GATE_FAIL_EXIT_CODE;
+  const exported = exportedAllowed && Array.isArray(extras.findings) && extras.findings.length > 0 ? extras.findings : null;
   if (exported) {
-    const errors = exported.filter((finding) => finding.severity === 'error').length;
+    let findings = exported;
+    let errors = exported.filter((finding) => finding.severity === 'error').length;
     const warnings = exported.filter((finding) => finding.severity === 'warning').length;
+    // Match check-runner.mapExitCodeToResult: a BLOCK exit whose exported
+    // findings are only warnings must still carry a blocking error when gate
+    // policy is on. Raw (policy-off) keeps the unmodified findings.
+    if (code === GATE_FAIL_EXIT_CODE && errors === 0 && !isPolicyOff()) {
+      findings = [...exported, {
+        file: `.xp-gate/result/${gateId}`,
+        line: 1,
+        column: 1,
+        severity: 'error',
+        rule: 'gate-failure',
+        message: 'gate reported failure (exit 1)',
+      }];
+      errors = 1;
+    }
     return withMetrics({
       ...base,
       status: 'findings',
       errors,
       warnings,
-      findings: exported,
-      detail: code === GATE_WARN_EXIT_CODE ? `gate reported warnings (exit ${GATE_WARN_EXIT_CODE})` : 'gate reported findings',
+      findings,
+      detail: code === GATE_WARN_EXIT_CODE
+        ? `gate reported warnings (exit ${GATE_WARN_EXIT_CODE})`
+        : code === GATE_FAIL_EXIT_CODE
+          ? `gate reported failure (exit ${GATE_FAIL_EXIT_CODE})`
+          : 'gate reported findings',
     });
   }
   if (code === 0) return withMetrics({ ...base, status: vocabulary.resultStatusFromExitCode(code), errors: 0, warnings: 0, findings: [], detail: 'gate passed' });
@@ -1392,11 +1418,15 @@ function listGates() {
   }
   for (const gate of allGates) {
     if (mappedLegacyIds.has(String(gate.id)) || manifestGateIds.has(String(gate.id))) continue;
+    const inv = describeGateInvocation(String(gate.id));
+    let cli = 'check';
+    if (gate.prePushOnly) cli = 'push';
+    else if (inv && inv.needsHookContext) cli = 'commit';
     rows.push({
       id: gate.id,
       name: gate.name,
       aliases: (gate.aliases || []).filter((alias) => !/^G-/i.test(alias)).join(', ') || '-',
-      cli: 'check',
+      cli,
       desc: gate.description || '',
     });
   }

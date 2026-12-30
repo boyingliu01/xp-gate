@@ -95,8 +95,8 @@ setup() {
 
   # The report's user-visible identity is G-*; the legacy gate keys remain as
   # compatibility aliases while the canonical keys are present.
-  node -e "const j=require(process.argv[1]);if(j.reportVersion!=='3.0'){console.error('reportVersion:',j.reportVersion);process.exit(1)};if(!j.gates||!j.gates.G_VERSION){console.error('gates keys:',Object.keys(j.gates||{}).join(','));process.exit(1)}" "$PWD/$rep" || {
-    echo "the persisted report lacks the G-* identity keys"
+  node -e "const j=require(process.argv[1]);if(j.reportVersion!=='3.0'){console.error('reportVersion:',j.reportVersion);process.exit(1)};if(!j.gates||!j.gates.G_VERSION||!j.gates.G_COVERAGE||!j.gates.G_TEST){console.error('gates keys:',Object.keys(j.gates||{}).join(','));process.exit(1)}" "$PWD/$rep" || {
+    echo "the persisted report lacks the generated G-* identity keys"
     false
   }
 }
@@ -111,6 +111,56 @@ setup() {
   }
   grep -q 'Number.isFinite(d)&&d>0' "$G13" || {
     echo "duration_ms is no longer validated before being written"
+    false
+  }
+}
+
+@test "G_* identity keys are rebuilt from current legacy keys and stale canonical keys are discarded" {
+  . "$REPO/githooks/gate-registry.sh"
+  . "$REPO/githooks/lib/gate-body-helpers.sh"
+  local dir="$BATS_TEST_TMPDIR/gid-success"
+  mkdir -p "$dir"
+  local file="$dir/report.json"
+  cat > "$file" <<'JSON'
+{
+  "reportVersion": "2.0",
+  "gates": {
+    "gate0_version_consistency": { "status": "FAIL" },
+    "gate5_tests": { "status": "FAIL" },
+    "G_VERSION": { "status": "PASS" },
+    "G_TEST": { "status": "PASS" },
+    "G_GHOST": { "status": "PASS" }
+  }
+}
+JSON
+  gate_report_add_g_identity "$file"
+  node -e "const j=require(process.argv[1]),g=j.gates; if(j.reportVersion!=='3.0'||g.G_VERSION.status!=='FAIL'||g.G_TEST.status!=='FAIL'||g.G_COVERAGE.status!=='FAIL'||g.G_GHOST)process.exit(1)" "$file" || {
+    echo "G_* identity was not rebuilt from the current legacy keys"
+    cat "$file"
+    false
+  }
+}
+
+@test "G_* identity fail-safe removes existing canonical keys and never stamps reportVersion 3.0" {
+  . "$REPO/githooks/gate-registry.sh"
+  . "$REPO/githooks/lib/gate-body-helpers.sh"
+  local dir="$BATS_TEST_TMPDIR/gid-fail-safe"
+  mkdir -p "$dir"
+  local file="$dir/report.json"
+  cat > "$file" <<'JSON'
+{
+  "reportVersion": "2.0",
+  "gates": {
+    "gate99_unknown": { "status": "FAIL" },
+    "G_VERSION": { "status": "PASS" },
+    "G_GHOST": { "status": "PASS" }
+  }
+}
+JSON
+  gate_report_add_g_identity "$file" 2>/dev/null
+  node -e "const j=require(process.argv[1]),g=j.gates; if(j.reportVersion!=='2.0')process.exit(1); if(Object.keys(g).some((k)=>k.startsWith('G_')))process.exit(1); if(!g.gate99_unknown)process.exit(1)" "$file" || {
+    echo "G_* identity fail-safe left stale canonical keys or stamped 3.0"
+    cat "$file"
     false
   }
 }

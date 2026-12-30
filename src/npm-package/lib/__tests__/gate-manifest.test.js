@@ -207,5 +207,8 @@ describe('REQ-GATE-MANIFEST single manifest and derived surfaces', () => {
     expectInvalid((manifest) => {
       manifest.gates['G-COVERAGE'].policy.thresholds = { coverage: { min: 80, surprise: 1 } };
     });
+    expectInvalid((manifest) => {
+      manifest.gates['G-COVERAGE'].policy.thresholds = { coverage: { min: 90, max: 80 } };
+    });
   });
 });

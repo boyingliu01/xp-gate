@@ -1,12 +1,13 @@
 # Changelog
 
-## [0.41.164.0] - 2026-12-30
+## [0.41.165.0] - 2026-12-30
 
 - 门禁重构收尾：`xp-gate check --all` 以 raw/policy-off 运行全部检查，关闭检查内 baseline/阈值过滤，报告保留 metrics 与 `complete`/`incompleteChecks`；check-all JSON `schemaVersion` 升为 2。
 - manifest 去除 G-LINT lint baseline 与 G-COVERAGE thresholds 的重复 policy 声明；lint/coverage/CCN/arch/layer/compiler 分析策略由 check-local 单一实现拥有，gate-policy 只做 blocking；manifest alias/threshold 校验 fail-closed；tsc 在 scenario 内保持单次执行。
 - 用户可见身份迁到 G-*：`gate-list`、scenario verdict、pre-push report、`check --all` JSON、`quality-status`（`reportVersion: 3.0` 的 G_* gates 键）、`gate-capability`/`gate-coverage`；旧数字/字母 alias 与旧报告键继续兼容读取；hook-orchestrator 将 G-* 裁决映射回 legacy GATE_* 变量。
 - 修复 docs-only pre-push Gate M/MW 的 SKIP 记录与 Gate M 默认 SKIP 状态；补充报告 G_* 键、raw/policy-mode、manifest 校验与 meta-gate fixture 测试；meta-gate 23/23。
 - 合并 origin/main：`test-layers` 增加 base-revision authority 与 out-of-repo artifacts（#1182）。
+- 评审收尾修复：`check --all` 仅在 0/WARN/BLOCK 退出码消费导出的 findings，并在每次 gate 运行前清理临时文件，失败退出码不再被遗留 findings 伪装成 findings/PASS；报告的 G_* 键改由生成的 `GATE_G_ALIASES` 按行号推导（不再硬编码 16 项），缺映射时保持 reportVersion 2.0 并告警；hook-orchestrator 对无法映射的 G-* 裁决 fail-closed 告警；修正 `--all` 的 bash 作用域透传与非 manifest gate 的 CLI 分类。 修复 legacy `--exclude` 数字/别名到 canonical G-* 的解析；`bin` 入口强制 policy on，避免用户导出的 `XP_GATE_POLICY_MODE=off` 关闭门禁；报告映射对同一行多个 legacy key 或重复 canonical 做歧义 fail-safe；raw per-new-file coverage 文案改为中性；canonical G-* token 不再扩展到同一 legacy 行的 sibling gate；报告降级时清理已有 G_* 键；成功路径也移除既有 G_* 键并按当前 legacy 键重建（防止陈旧/伪造 canonical 条目被优先读取）；补充对应 BATS 回归测试；threshold 校验拒绝 min > max。
 
 ## [0.41.163.0] - 2026-12-30
 

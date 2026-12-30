@@ -19,6 +19,18 @@ const SCENARIO_CHECKS = [
   ...GATE_MANIFEST.scenarios['pre-push'],
 ];
 
+/** Resolve a non-numeric gate id/alias to its canonical G-* gate id. */
+function canonicalGateIdForToken(token) {
+  const lower = String(token).toLowerCase();
+  for (const [gateId, gate] of Object.entries(GATE_MANIFEST.gates || {})) {
+    if (gateId.toLowerCase() === lower) return gateId;
+    if (Array.isArray(gate.aliases) && gate.aliases.some((alias) => String(alias).toLowerCase() === lower)) {
+      return gateId;
+    }
+  }
+  return null;
+}
+
 /**
  * Resolve --exclude tokens to check ids / legacy gate ids and unknown tokens.
  * @param {string[]|null|undefined} tokens
@@ -37,15 +49,41 @@ function resolveExcludeTokens(tokens) {
       checkIds.add(token);
       continue;
     }
+    // A canonical G-* token (or a declared alias of one gate) names exactly
+    // that gate. Do this before the legacy row fallback: a row can contain
+    // sibling gates (row 5 = G-COVERAGE + G-TEST), and expanding a canonical
+    // token would exclude both. Pure numeric legacy row tokens still expand.
+    if (!/^[0-9]+$/.test(token)) {
+      const canonical = canonicalGateIdForToken(token);
+      if (canonical) { gateIds.add(canonical); continue; }
+    }
     const manifestChecks = SCENARIO_CHECKS.filter((entry) => entry.gate === token).map((entry) => entry.check);
     if (manifestChecks.length > 0) {
       for (const check of manifestChecks) checkIds.add(check);
       continue;
     }
     const gate = resolveAlias(token);
-    if (gate) { gateIds.add(String(gate)); continue; }
+    if (gate) {
+      const resolved = String(gate);
+      const row = GATE_MANIFEST.legacy.registryRows.find(
+        (r) => String(r.number) === resolved || (r.gates || []).includes(resolved),
+      );
+      if (row) {
+        // Legacy row tokens expand to every canonical gate in that row because
+        // they historically named the whole row (e.g. 5 = tests + coverage).
+        for (const id of row.gates || []) if (String(id).startsWith('G-')) gateIds.add(String(id));
+        gateIds.add(String(row.number));
+      } else {
+        gateIds.add(resolved);
+      }
+      continue;
+    }
     const row = GATE_MANIFEST.legacy.registryRows.find((r) => (r.gates || []).includes(token));
-    if (row) { gateIds.add(String(row.number)); continue; }
+    if (row) {
+      for (const id of row.gates || []) if (String(id).startsWith('G-')) gateIds.add(String(id));
+      gateIds.add(String(row.number));
+      continue;
+    }
     unknown.push(token);
   }
   return { checkIds, gateIds, unknown };

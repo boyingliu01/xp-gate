@@ -99,14 +99,23 @@ function validatePolicy(policy, label) {
         fail(`${label}.thresholds.${key}.metric must be a non-empty string`);
       }
       let hasBound = false;
+      let hasMin = false;
+      let hasMax = false;
+      let minVal = 0;
+      let maxVal = 0;
       for (const bound of ['min', 'max']) {
         if (!(bound in value)) continue;
         if (typeof value[bound] !== 'number' || !Number.isFinite(value[bound]) || value[bound] < 0) {
           fail(`${label}.thresholds.${key}.${bound} must be a finite non-negative number`);
         }
+        if (bound === 'min') { hasMin = true; minVal = value[bound]; }
+        else { hasMax = true; maxVal = value[bound]; }
         hasBound = true;
       }
       if (!hasBound) fail(`${label}.thresholds.${key} must declare min and/or max`);
+      if (hasMin && hasMax && minVal > maxVal) {
+        fail(`${label}.thresholds.${key}: min must be <= max`);
+      }
     }
   }
 }

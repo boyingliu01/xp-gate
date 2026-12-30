@@ -819,6 +819,11 @@ function printHelp() {
 function main() {
   const args = process.argv.slice(2);
 
+  // XP_GATE_POLICY_MODE is an INTERNAL orchestration signal, not an operator
+  // opt-out. A user-exported `off` must not silently disable gated checks;
+  // `check --all` sets `off` inside checkAllGates and restores this value.
+  process.env.XP_GATE_POLICY_MODE = 'on';
+
   if (args.includes('--version')) {
     const pkg = require('../package.json');
     console.log(`xp-gate v${pkg.version}`);

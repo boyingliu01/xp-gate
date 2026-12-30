@@ -30,7 +30,7 @@
   alias/threshold、report G_* 等测试；全量 vitest 与相关 BATS 结果记录在
   `.sprint-state/phase-outputs/` 与本次续作日志中。
 
-- 发布：本次续作以 `VERSION 0.41.164.0` 发版（npm 包与 tag 由 npm-publish
+- 发布：本次续作以 `VERSION 0.41.165.0` 发版（npm 包与 tag 由 npm-publish
   workflow 生成）；最终验证与发布结果记录在 sprint 产出中。
 
 ---

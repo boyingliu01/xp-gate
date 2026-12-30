@@ -116,6 +116,92 @@ run_node_bin() {
 }
 
 
+# Add canonical G_* report identity keys from the generated GATE_G_ALIASES table.
+# Existing G_* keys are always rebuilt from the current legacy keys (stale or
+# pre-populated canonical keys cannot survive). Unmapped/ambiguous reports or
+# reports with G_* keys but no legacy keys fail safe: all G_* keys are removed,
+# reportVersion is 2.0, and a warning is printed to stderr.
+gate_report_add_g_identity() {
+  local _report_file="${1:-}"
+  [ -n "$_report_file" ] && [ -f "$_report_file" ] && command -v node >/dev/null 2>&1 || return 0
+  local _aliases=""
+  local _item
+  if declare -p GATE_G_ALIASES >/dev/null 2>&1; then
+    for _item in "${GATE_G_ALIASES[@]}"; do
+      _aliases+="${_item}"$'\n'
+    done
+  fi
+  _XP_RF_G="$_report_file" _XP_RF_ALIASES="$_aliases" node -e '
+    const fs=require("fs"),p=process.env._XP_RF_G;
+    const lines=String(process.env._XP_RF_ALIASES||"").split(/\r?\n/).filter(Boolean);
+    const byRow=new Map();
+    for(const line of lines){
+      const i=line.indexOf("|");if(i<=0)continue;
+      const id=line.slice(0,i),row=line.slice(i+1);
+      if(!/^G-/.test(id))continue;
+      if(!byRow.has(row))byRow.set(row,[]);
+      byRow.get(row).push(id);
+    }
+    try{
+      const j=JSON.parse(fs.readFileSync(p,"utf8"));
+      j.gates=j.gates||{};
+      const allKeys=Object.keys(j.gates);
+      const legacyKeys=allKeys.filter((k)=>!k.startsWith("G_"));
+      const hadG=allKeys.some((k)=>k.startsWith("G_"));
+      const unmapped=[];
+      const keysByRow=new Map();
+      for(const key of legacyKeys){
+        const m=/^gate([0-9A-Za-z]+)_/.exec(key);
+        const row=m?m[1]:null;
+        const ids=row?byRow.get(row):null;
+        if(!ids||ids.length===0){unmapped.push(key);continue;}
+        if(!keysByRow.has(row))keysByRow.set(row,[]);
+        keysByRow.get(row).push({key,ids});
+      }
+      const ambiguous=[];
+      const canonicalOwner=new Map();
+      for(const entries of keysByRow.values()){
+        if(entries.length!==1){for(const e of entries)ambiguous.push(e.key);continue;}
+        for(const id of entries[0].ids){
+          const canonical=id.replace(/-/g,"_");
+          const owner=canonicalOwner.get(canonical);
+          if(owner&&owner!==entries[0].key){ambiguous.push(entries[0].key);}
+          else canonicalOwner.set(canonical,entries[0].key);
+        }
+      }
+      const noLegacyButG=legacyKeys.length===0&&hadG;
+      if(unmapped.length>0||ambiguous.length>0||noLegacyButG){
+        if(noLegacyButG)console.error("xp-gate report: G_* keys exist without legacy keys; refusing to stamp reportVersion 3.0");
+        if(unmapped.length>0)console.error("xp-gate report: no G_* alias generated for: "+unmapped.join(","));
+        if(ambiguous.length>0)console.error("xp-gate report: ambiguous G_* report-key mapping for: "+ambiguous.join(","));
+        for(const key of Object.keys(j.gates)){
+          if(key.startsWith("G_"))delete j.gates[key];
+        }
+        j.reportVersion="2.0";
+      }else{
+        // Rebuild from current legacy values, removing every pre-existing G_*
+        // key first so no stale/tampered canonical entry survives.
+        for(const key of Object.keys(j.gates)){
+          if(key.startsWith("G_"))delete j.gates[key];
+        }
+        for(const entries of keysByRow.values()){
+          for(const {key,ids} of entries){
+            for(const id of ids){
+              const canonical=id.replace(/-/g,"_");
+              if(!j.gates[canonical])j.gates[canonical]=j.gates[key];
+            }
+          }
+        }
+        j.reportVersion="3.0";
+      }
+      fs.writeFileSync(p,JSON.stringify(j,null,2)+"\n");
+    }catch(e){
+      console.error("xp-gate report: G_* identity rebuild failed: "+(e&&e.message?e.message:String(e)));
+      process.exit(1);
+    }
+  ' || echo "⚠️  xp-gate report: G-* identity rebuild failed; report left without reportVersion 3.0" >&2
+}
+
 # Cross-entry top-level helper (was top-level in gate-13-entry.sh): the quality
 # report writer called by the pre-commit epilogue.
 generate_quality_report() {
@@ -685,41 +771,8 @@ ENDJSON
   fi
 
   # ── G-* report identity (reportVersion 3.0) ─────────────────────────────────
-  # Add canonical G_* gate keys alongside the legacy keys for one compatibility
-  # window. Readers prefer G_* and fall back to the legacy keys; the legacy
-  # objects remain identical copies so old reports and tests stay readable.
-  if [ -f "$REPORT_FILE" ] && command -v node >/dev/null 2>&1; then
-    _XP_RF_G="$REPORT_FILE" node -e '
-      const fs=require("fs"),p=process.env._XP_RF_G;
-      const MAP={
-        gate0_version_consistency:"G_VERSION",
-        gate1_static_analysis:"G_LINT",
-        gate2_dup_code:"G_DUPLICATE",
-        gate3_complexity:"G_CCN",
-        gate4_principles:"G_PRINCIPLES",
-        gate5_tests:"G_TEST",
-        gate6_arch_boyscout:"G_ARCH",
-        gate7_iac_security:"G_IAC",
-        gate8_secret_scanning:"G_SECRET",
-        gate9_build_integrity:"G_BUILD",
-        gate10_sast:"G_SAST",
-        gate11_sprint_flow:"G_SPRINT",
-        gate12_file_hygiene:"G_HYGIENE",
-        gate12b_mirror_parity:"G_MIRROR",
-        gate12c_probe_discipline:"G_PROBE",
-        gate13_compiler_strictness:"G_COMPILER"
-      };
-      try{
-        const j=JSON.parse(fs.readFileSync(p,"utf8"));
-        j.reportVersion="3.0";
-        j.gates=j.gates||{};
-        for(const [legacy,canonical] of Object.entries(MAP)){
-          if(j.gates[legacy] && !j.gates[canonical]) j.gates[canonical]=j.gates[legacy];
-        }
-        fs.writeFileSync(p,JSON.stringify(j,null,2)+"\n");
-      }catch(e){}
-    ' 2>/dev/null || true
-  fi
+  # Rebuild canonical G_* gate keys from the current legacy keys; see helper.
+  gate_report_add_g_identity "$REPORT_FILE"
 
   # ── Persistent per-run report (Issue #101) ────────────────────────────────────────
   #

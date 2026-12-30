@@ -80,7 +80,10 @@ xp_gate_run_scenario_hook() {
   # rows (`[xp-gate check --scenario X] gate N = STATUS (detail)`) so the
   # epilogue's report carries the scenario verdicts.
   if [ "$scenario" = "pre-commit" ]; then
-    xp_orch_export_scenario_statuses <<< "$_out"
+    if ! xp_orch_export_scenario_statuses <<< "$_out"; then
+      echo "❌ BLOCKED - scenario verdict rows could not be mapped to the pre-commit report (unmapped G-* token or stale gate registry); reinstall matching hooks and CLI: xp-gate doctor --sync-hooks" >&2
+      return 1
+    fi
   fi
   return "$_rc"
 }
@@ -117,15 +120,20 @@ _xp_orch_row_for_token() {
     done
   fi
   case "$_token" in
-    G-*|g-*) return 1 ;;
+    G-*|g-*)
+      echo "⚠️  hook-orchestrator: no generated legacy row for gate token '$_token'" >&2
+      return 1
+      ;;
     ''|*[!0-9A-Za-z]*) return 1 ;;
     *) printf '%s' "$_token"; return 0 ;;
   esac
 }
 
 xp_orch_export_scenario_statuses() {
-  local _line _row _status _detail _var
-  _xp_orch_load_registry_aliases || true
+  local _line _row _status _detail _var _mapped _failed=0
+  if ! _xp_orch_load_registry_aliases; then
+    echo "⚠️  hook-orchestrator: GATE_G_ALIASES unavailable; G-* scenario verdicts cannot be mapped" >&2
+  fi
   while IFS= read -r _line; do
     case "$_line" in
       *'] gate '[0-9A-Za-z-]*' = '*) ;;
@@ -138,7 +146,12 @@ xp_orch_export_scenario_statuses() {
     case "$_status" in
       *' ('*')') _detail="${_status##* (}"; _detail="${_detail%)}"; _status="${_status%% (*}" ;;
     esac
-    _row=$(_xp_orch_row_for_token "$_row") || continue
+    if _mapped=$(_xp_orch_row_for_token "$_row"); then
+      _row="$_mapped"
+    else
+      _failed=1
+      continue
+    fi
     _var="GATE_${_row^^}_STATUS"
     case "$_status" in
       PASS|FAIL|SKIP|WARN|ERROR) export "$_var=$_status" ;;
@@ -151,6 +164,7 @@ xp_orch_export_scenario_statuses() {
       export "GATE_${_row^^}_REASON=$_detail"
     fi
   done
+  return "$_failed"
 }
 
 # Default (design §4.1): the orchestrator scenario path is the single execution

@@ -2504,6 +2504,8 @@ else
         elif [ "${XP_GATE_POLICY_MODE:-on}" != "off" ] && [ "$FILE_COV" -lt 80 ]; then
           echo "     ❌ $new_file — ${FILE_COV}% coverage (below 80% per-new-file threshold)"
           NEW_FILE_COV_FAIL=true
+        elif [ "${XP_GATE_POLICY_MODE:-on}" = "off" ] && [ "$FILE_COV" -lt 80 ]; then
+          echo "     ℹ️  $new_file — ${FILE_COV}% coverage (raw inventory; 80% per-new-file floor not applied)"
         else
           echo "     ✅ $new_file — ${FILE_COV}% coverage"
         fi

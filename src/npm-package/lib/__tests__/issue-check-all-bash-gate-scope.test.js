@@ -46,7 +46,7 @@ describe('REQ-CHECK-ALL-BASH-SCOPE runBashGate receives the scope', () => {
     // derives the same scope for the bash arm and the TS arm. A bash call that
     // omits bashOpts is exactly what produced the scope: diff SKIP.
     expect(src).toMatch(/runScenarioGate\(gate,\s*gateRunnerLib\(\),\s*target,\s*target,\s*\{\s*scope:\s*mode === 'full' \? 'all' : 'diff',\s*allMode:\s*true\s*\}\)/);
-    expect(src).toMatch(/const bashOpts = opts && opts\.allMode \? \{ scope: 'all' \} : \{\};/);
+    expect(src).toMatch(/const bashOpts = opts && opts\.allMode \? \{ scope: opts\.scope \|\| 'all' \} : \{\};/);
     expect(src).toMatch(/runBashGate\(gate\.id,\s*t,\s*bashOpts\)/);
     expect(src).toMatch(/runGate\(gate\.id,\s*t,\s*opts \|\| \{\}\)/);
   });

@@ -226,6 +226,10 @@ describe('REQ-CHECK-GATE-MODEL configuration layer', () => {
     ];
     expect(() => validateCheckConfig(valid, { knownChecks: KNOWN })).not.toThrow();
 
+    const impossible = JSON.parse(JSON.stringify(valid));
+    impossible.gates.cov.policy.thresholds.coverage = { min: 90, max: 80 };
+    expectConfigError(() => validateCheckConfig(impossible, { knownChecks: KNOWN }));
+
     // Same gate referenced by pre-commit with only tests: the coverage threshold
     // would be evaluated against a check that did not run -> load error.
     const outOfScope = JSON.parse(JSON.stringify(valid));
