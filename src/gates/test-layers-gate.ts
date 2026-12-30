@@ -17,7 +17,7 @@ import { isTestFile } from './test-layers';
 import { buildPairingIndex, conventionFor, findExpectedTest } from './test-layers-pairing';
 import {
   normalizeBlockPath,
-  readBlockStrategy,
+  parseBlockStrategyText,
   parseBlockWaivers,
   applyBlockWaivers,
   buildMutationFindings,
@@ -134,7 +134,7 @@ const REFLECTION_MARKERS = /ReflectionMethod|ReflectionProperty|invokeMethod|set
  * report (lcov/cobertura/coverage.json); null when there is no report.
  * `min_percent` comes from .xp-gate/test-strategy.yml (default 80).
  */
-function gateLayerCounts(files: string[], dir: string, layer: 'unit' | 'integration' | 'e2e', strategy: Record<string, unknown> | null): GateLayerCount {
+function gateLayerCounts(files: string[], dir: string, layer: 'unit' | 'integration' | 'e2e', strategy: Record<string, unknown> | null, lcovPath?: string): GateLayerCount {
   const layerFiles = files.filter(f => gateLayerOf(f) === layer);
   // Count only readable regular files (symlinks / oversized files are not measured):
   // test_files and test_cases must describe the same set (MC-05).
@@ -147,7 +147,7 @@ function gateLayerCounts(files: string[], dir: string, layer: 'unit' | 'integrat
     cases += countCases(content);
   }
   const minPercent = layerMinPercent(strategy, layer);
-  const percent = coveragePercentForLayer(dir, strategy, layer);
+  const percent = coveragePercentForLayer(dir, strategy, layer, lcovPath);
   return { test_files: counted, test_cases: cases, min_percent: minPercent, percent, below_threshold: percent !== null && percent < minPercent };
 }
 
@@ -191,10 +191,10 @@ function lcovBlockStats(lines: string[], start: number): { covered: number; foun
   return { covered, found, next: i };
 }
 
-function coveragePercentForLayer(dir: string, strategy: Record<string, unknown> | null, layer: 'unit' | 'integration' | 'e2e'): number | null {
+function coveragePercentForLayer(dir: string, strategy: Record<string, unknown> | null, layer: 'unit' | 'integration' | 'e2e', lcovPath?: string): number | null {
   const paths = declaredLayerPaths(strategy)[layer];
   if (!paths || paths.length === 0) return null;
-  const raw = readBounded(path.join(dir, 'coverage', 'lcov.info'));
+  const raw = readBounded(lcovPath ?? path.join(dir, 'coverage', 'lcov.info'));
   if (raw === null) return null;
   const lines = raw.split('\n');
   const normPaths = paths.map(normRel);
@@ -274,8 +274,8 @@ function scopeMismatchOf(strategy: Record<string, unknown> | null): string[] {
  * `reflection_only` list ({path, sha256} entries): a file is baselined only
  * when the same path AND the same content hash are recorded there.
  */
-function reflectionOnlyFiles(files: string[], dir: string): GateReflectionFile[] {
-  const baseline = readLegacyBaseline(dir);
+function reflectionOnlyFiles(files: string[], dir: string, baselineSet?: Set<string>): GateReflectionFile[] {
+  const baseline = baselineSet ?? readLegacyBaseline(dir);
   const out: GateReflectionFile[] = [];
   for (const f of files) {
     const content = readBounded(path.join(dir, f));
@@ -333,9 +333,8 @@ function reflectionSharedHelpers(files: string[], dir: string): Array<GateReflec
 }
 
 /** The (path + sha256) pairs recorded in `.xp-gate/test-layers-baseline.json`. */
-function readLegacyBaseline(dir: string): Set<string> {
+function parseLegacyBaselineText(raw: string | null): Set<string> {
   const keys = new Set<string>();
-  const raw = readBounded(path.join(dir, '.xp-gate', 'test-layers-baseline.json'));
   if (raw === null) return keys;
   try {
     const parsed = JSON.parse(raw) as { reflection_only?: Array<{ path?: unknown; sha256?: unknown }> };
@@ -344,6 +343,10 @@ function readLegacyBaseline(dir: string): Set<string> {
     }
   } catch { /* malformed baseline: nothing is baselined */ }
   return keys;
+}
+
+function readLegacyBaseline(dir: string): Set<string> {
+  return parseLegacyBaselineText(readBounded(path.join(dir, '.xp-gate', 'test-layers-baseline.json')));
 }
 
 /** Drop a previous run's report so a failed write never leaves stale evidence. */
@@ -421,20 +424,28 @@ function gatePairing(sourceFiles: string[], allFiles: string[], dir: string): Ga
 
 export type { GateLayerCount, GateReflectionFile };
 
+export interface MeasurementOptions {
+  baselineRaw?: string | null;
+  lcovPath?: string;
+}
+
 /** The P1 measurement report for `xp-gate test-layers --gate`. */
-export function analyzeTestLayersGateReport(cwd?: string): GateReport {
+export function analyzeTestLayersGateReport(cwd?: string, options: MeasurementOptions = {}): GateReport {
   const dir = cwd || process.cwd();
   const allFiles = gateScanRoots(dir);
   const testFiles = allFiles.filter(isTestLike);
   const sourceFiles = allFiles.filter(f => !internals().isExcluded(f) && !isTestLike(f) && internals().isScannableSource(f));
   const strategy = readTestStrategy(dir);
   const declaredLayers = declaredLayerKeys(strategy);
-  const reflectionOnly = reflectionOnlyFiles(testFiles, dir);
+  const baseline = options.baselineRaw !== undefined
+    ? parseLegacyBaselineText(options.baselineRaw)
+    : readLegacyBaseline(dir);
+  const reflectionOnly = reflectionOnlyFiles(testFiles, dir, baseline);
 
   const layers = {
-    unit: gateLayerCounts(testFiles, dir, 'unit', strategy),
-    integration: gateLayerCounts(testFiles, dir, 'integration', strategy),
-    e2e: gateLayerCounts(testFiles, dir, 'e2e', strategy),
+    unit: gateLayerCounts(testFiles, dir, 'unit', strategy, options.lcovPath),
+    integration: gateLayerCounts(testFiles, dir, 'integration', strategy, options.lcovPath),
+    e2e: gateLayerCounts(testFiles, dir, 'e2e', strategy, options.lcovPath),
   };
   const pairing = gatePairing(sourceFiles, allFiles, dir);
   const e2e = e2eDeclaration(strategy);
@@ -484,10 +495,15 @@ export interface BlockReport {
   verdict: 'PASS' | 'BLOCK';
   exit_code: 0 | 1;
   head_commit: string;
-  changed_files_basis: 'working-tree';
+  changed_files_basis: string;
   changed_files: string[];
   evaluated_scope: 'changed-files' | 'no changed files';
   timestamp: string;
+  policy_source: string;
+  baseline_source: string;
+  base_commit: string | null;
+  artifacts_dir: string | null;
+  artifacts_manifest_sha256: string | null;
   findings: BlockFinding[];
   waiver_count: number;
   waivers_hit: BlockWaiver[];
@@ -545,6 +561,110 @@ function readBlockHead(root: string): string {
   const head = gitBlockText(root, ['rev-parse', 'HEAD']).trim();
   if (!/^[0-9a-fA-F]{40,64}$/.test(head)) throw new Error('unable to resolve HEAD commit');
   return head;
+}
+
+function readGitFile(root: string, commit: string, file: string): string | null {
+  try {
+    return gitBlockText(root, ['show', `${commit}:${file}`]);
+  } catch {
+    return null;
+  }
+}
+
+function resolveBaseCommit(root: string, ref: string, head: string): string {
+  if (!/^[A-Za-z0-9._/-]+$/.test(ref) || ref.startsWith('-') || ref.includes('..') || ref.includes('//')) {
+    throw new Error('invalid --base ref');
+  }
+  const commit = gitBlockText(root, ['rev-parse', '--verify', `${ref}^{commit}`]).trim();
+  const base = gitBlockText(root, ['merge-base', commit, head]).trim();
+  if (!/^[0-9a-fA-F]{40,64}$/.test(base)) throw new Error('unable to resolve merge-base for --base');
+  return base;
+}
+
+function readBaseChangedFiles(root: string, baseCommit: string, head: string): string[] {
+  const diff = gitBlockText(root, ['diff', '--name-only', '-z', '--no-renames', `${baseCommit}..${head}`]);
+  const changed = new Set<string>();
+  for (const raw of diff.split('\0')) {
+    if (!raw) continue;
+    const normalized = normalizeBlockPath(raw, 'changed file');
+    if (!BLOCK_REPORT_IGNORES.has(normalized)) changed.add(normalized);
+  }
+  return [...changed].sort();
+}
+
+interface BlockPolicy {
+  strategy: Record<string, unknown> | null;
+  baselineRaw: string | null;
+  policySource: string;
+  baselineSource: string;
+}
+
+function loadBlockPolicy(root: string, commit: string): BlockPolicy {
+  let policyText = readGitFile(root, commit, '.xp-gate/test-strategy.yml');
+  let policySource = `git:${commit}`;
+  if (policyText === null) {
+    policyText = readBounded(path.join(root, '.xp-gate', 'test-strategy.yml'));
+    policySource = 'working-tree:initial';
+  }
+  const strategy = parseBlockStrategyText(policyText);
+  const baselineText = readGitFile(root, commit, '.xp-gate/test-layers-baseline.json');
+  return {
+    strategy,
+    baselineRaw: baselineText,
+    policySource,
+    baselineSource: baselineText === null ? 'empty' : `git:${commit}`,
+  };
+}
+
+function validateArtifactsRoot(root: string, artifactsDir: string): string {
+  if (!path.isAbsolute(artifactsDir)) throw new Error('--artifacts must be an absolute directory');
+  if (!fs.existsSync(artifactsDir) || !fs.statSync(artifactsDir).isDirectory()) {
+    throw new Error('--artifacts directory not found');
+  }
+  const real = fs.realpathSync(artifactsDir);
+  if (real === root || real.startsWith(`${root}${path.sep}`)) {
+    throw new Error('--artifacts must be outside the repository');
+  }
+  return real;
+}
+
+function validateArtifactsManifest(dir: string, head: string): string {
+  const raw = readBounded(path.join(dir, 'artifacts.json'));
+  if (raw === null) throw new Error('invalid artifacts manifest');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error('invalid artifacts manifest');
+  }
+  const manifest = parsed as { version?: unknown; head_commit?: unknown; generated_at?: unknown };
+  const generatedMs = typeof manifest.generated_at === 'string' ? Date.parse(manifest.generated_at) : NaN;
+  const now = Date.now();
+  const valid = manifest.version === 1
+    && manifest.head_commit === head
+    && Number.isFinite(generatedMs)
+    && generatedMs <= now + 60_000
+    && now - generatedMs <= 24 * 60 * 60 * 1000;
+  if (!valid) throw new Error('invalid artifacts manifest');
+  return crypto.createHash('sha256').update(raw).digest('hex');
+}
+
+interface BlockArtifacts {
+  dir: string;
+  lcovPath: string;
+  mutationPath: string;
+  manifestSha: string;
+}
+
+function validateArtifacts(root: string, artifactsDir: string, head: string): BlockArtifacts {
+  const dir = validateArtifactsRoot(root, artifactsDir);
+  const manifestSha = validateArtifactsManifest(dir, head);
+  return {
+    dir,
+    lcovPath: path.join(dir, 'coverage', 'lcov.info'),
+    mutationPath: path.join(dir, 'mutation-evidence.json'),
+    manifestSha,
+  };
 }
 
 interface BlockScan {
@@ -709,15 +829,17 @@ function collectBlockFindings(
   root: string,
   changedFiles: string[],
   strategy: Record<string, unknown> | null,
+  measurementOptions: MeasurementOptions,
+  mutationPath?: string,
 ): BlockFinding[] {
-  const measurement = analyzeTestLayersGateReport(root);
+  const measurement = analyzeTestLayersGateReport(root, measurementOptions);
   const initialScan = buildBlockScan(root, []);
   const deletedTests = changedFiles.filter((p) => isTestLike(p) && !initialScan.testFiles.has(p));
   const scan = buildBlockScan(root, deletedTests);
   const pairedDeleted = pairedSourcesOfDeleted(scan, deletedTests);
   return [
     ...buildBlockFindings(measurement, changedFiles, scan, pairedDeleted),
-    ...buildMutationFindings(root, strategy, changedFiles),
+    ...buildMutationFindings(root, strategy, changedFiles, mutationPath),
   ].sort((a, b) => (a.kind === b.kind ? a.path.localeCompare(b.path) : a.kind.localeCompare(b.kind)));
 }
 
@@ -731,34 +853,78 @@ function assertBlockBounds(changedFiles: string[], findings: BlockFinding[]): vo
   }
 }
 
-/**
- * The minimal opt-in blocking report (`--block`): PASS/BLOCK over the current
- * working-tree change set, attributed only to changed files. It recomputes the
- * measurement in-process (never reads a stale on-disk P1 report).
- */
-export function analyzeTestLayersBlockReport(cwd: string = process.cwd()): BlockReport {
-  const root = resolveBlockRoot(cwd);
-  const head = readBlockHead(root);
-  const changedFiles = readBlockChangedFiles(root);
-  const base = {
+export interface BlockOptions {
+  base?: string;
+  artifactsDir?: string;
+}
+
+interface BlockInputs {
+  baseCommit: string | null;
+  artifacts: BlockArtifacts | null;
+  changedFiles: string[];
+  policy: BlockPolicy;
+  waivers: BlockWaiver[];
+}
+
+function buildBlockBase(head: string, inputs: BlockInputs) {
+  const { baseCommit, artifacts, changedFiles, policy, waivers } = inputs;
+  return {
     schema_version: '2.0' as const,
     mode: 'blocking' as const,
     head_commit: head,
-    changed_files_basis: 'working-tree' as const,
+    changed_files_basis: baseCommit ? `base:${baseCommit}` : 'working-tree',
     changed_files: changedFiles,
     timestamp: new Date().toISOString(),
-    waiver_count: 0,
+    policy_source: policy.policySource,
+    baseline_source: policy.baselineSource,
+    base_commit: baseCommit,
+    artifacts_dir: artifacts?.dir ?? null,
+    artifacts_manifest_sha256: artifacts?.manifestSha ?? null,
+    waiver_count: waivers.length,
     waivers_hit: [] as BlockWaiver[],
     waivers_not_applied: [] as BlockWaiverNotApplied[],
     waivers_deferred: [] as BlockWaiver[],
   };
+}
+
+function resolveBlockInputs(root: string, head: string, options: BlockOptions): BlockInputs {
+  if (options.artifactsDir && !options.base) throw new Error('--artifacts requires --base');
+  let baseCommit: string | null = null;
+  let artifacts: BlockArtifacts | null = null;
+  if (options.base) {
+    if (!options.artifactsDir) throw new Error('--base requires --artifacts');
+    baseCommit = resolveBaseCommit(root, options.base, head);
+    artifacts = validateArtifacts(root, options.artifactsDir, head);
+  }
+  const changedFiles = baseCommit
+    ? readBaseChangedFiles(root, baseCommit, head)
+    : readBlockChangedFiles(root);
+  const policy = loadBlockPolicy(root, baseCommit ?? head);
+  return { baseCommit, artifacts, changedFiles, policy, waivers: parseBlockWaivers(policy.strategy) };
+}
+
+/**
+ * The minimal opt-in blocking report (`--block`): PASS/BLOCK over the current
+ * working-tree change set (or base..HEAD when `--base` is given). It recomputes
+ * the measurement in-process and reads policy/baseline from the source commit.
+ */
+export function analyzeTestLayersBlockReport(cwd: string = process.cwd(), options: BlockOptions = {}): BlockReport {
+  const root = resolveBlockRoot(cwd);
+  const head = readBlockHead(root);
+  const inputs = resolveBlockInputs(root, head, options);
+  const { artifacts, changedFiles, policy, waivers } = inputs;
+  const base = buildBlockBase(head, inputs);
   if (changedFiles.length === 0) {
     return { ...base, verdict: 'PASS', exit_code: 0, evaluated_scope: 'no changed files', findings: [] };
   }
   if (changedFiles.length > BLOCK_MAX_CHANGED_FILES) throw new Error('report limit exceeded: changed_files');
-  const strategy = readBlockStrategy(root);
-  const waivers = parseBlockWaivers(strategy);
-  const findingsBeforeWaivers = collectBlockFindings(root, changedFiles, strategy);
+  const findingsBeforeWaivers = collectBlockFindings(
+    root,
+    changedFiles,
+    policy.strategy,
+    { baselineRaw: policy.baselineRaw, lcovPath: artifacts?.lcovPath },
+    artifacts?.mutationPath,
+  );
   const today = new Date().toISOString().slice(0, 10);
   const waiverResult = applyBlockWaivers(
     findingsBeforeWaivers,
@@ -773,7 +939,6 @@ export function analyzeTestLayersBlockReport(cwd: string = process.cwd()): Block
     exit_code: waiverResult.findings.length > 0 ? 1 : 0,
     evaluated_scope: 'changed-files',
     findings: waiverResult.findings,
-    waiver_count: waivers.length,
     waivers_hit: waiverResult.waivers_hit,
     waivers_not_applied: waiverResult.waivers_not_applied,
     waivers_deferred: waiverResult.waivers_deferred,

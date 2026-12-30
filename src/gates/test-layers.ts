@@ -644,16 +644,16 @@ export type { GateReport, GateLayerCount, GateReflectionFile } from './test-laye
 // ── CLI Entry Point ──
 
 function validateBlockCliArgs(args: string[]): string | null {
-  const allowed = new Set(['--run', '--gate', '--block', '--cwd']);
+  const allowed = new Set(['--run', '--gate', '--block', '--cwd', '--base', '--artifacts']);
   const seen = new Set<string>();
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     if (!allowed.has(arg)) return `unknown or positional argument: ${arg}`;
     if (seen.has(arg)) return `duplicate ${arg}`;
     seen.add(arg);
-    if (arg === '--cwd') {
+    if (arg === '--cwd' || arg === '--base' || arg === '--artifacts') {
       const value = args[i + 1];
-      if (value === undefined || value.startsWith('--')) return '--cwd requires a directory argument';
+      if (value === undefined || value.startsWith('--')) return `${arg} requires a value`;
       i += 1;
     }
   }
@@ -688,7 +688,14 @@ if (cliArgs.includes('--run')) {
     }
     removeStaleBlockReport(cwd);
     try {
-      const report = analyzeTestLayersBlockReport(cwd);
+      const flagValue = (flag: string): string | undefined => {
+        const idx = cliArgs.indexOf(flag);
+        return idx >= 0 ? cliArgs[idx + 1] : undefined;
+      };
+      const report = analyzeTestLayersBlockReport(cwd, {
+        base: flagValue('--base'),
+        artifactsDir: flagValue('--artifacts'),
+      });
       if (!writeBlockReport(cwd, report)) throw new Error('block report could not be written');
       console.log(`test-layers blocking gate: ${report.verdict} (${report.findings.length} finding(s))`);
       process.exit(report.exit_code);

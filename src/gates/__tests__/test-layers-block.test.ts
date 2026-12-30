@@ -46,6 +46,22 @@ function cliStatus(repo: string, extra: string[]): number {
   }
 }
 
+function makeArtifacts(headCommit: string, files: Record<string, string> = {}): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tl-artifacts-'));
+  dirs.push(dir);
+  fs.writeFileSync(path.join(dir, 'artifacts.json'), JSON.stringify({
+    version: 1,
+    generated_at: new Date().toISOString(),
+    head_commit: headCommit,
+  }));
+  for (const [rel, content] of Object.entries(files)) {
+    const full = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  }
+  return dir;
+}
+
 afterEach(() => {
   for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -364,6 +380,100 @@ describe('test-layers --gate --block (minimal)', () => {
     const report = analyzeTestLayersBlockReport(repo);
     expect(report.verdict).toBe('PASS');
     expect(report.waivers_hit).toContainEqual(expect.objectContaining({ id: 'wm1', kind: 'mutation_shared_helper' }));
+  });
+
+  it('evaluates committed base..HEAD changes and reads policy from the base commit', () => {
+    const repo = makeRepo({
+      'src/foo.ts': 'export const foo = 1;\n',
+      'src/foo.test.ts': 'import { foo } from "./foo";\nit("foo", () => { foo; });\n',
+      '.xp-gate/test-strategy.yml': 'layers:\n  unit:\n    paths: [src]\n    min_percent: 80\ncoverage:\n  include: [src]\n',
+      'coverage/lcov.info': 'SF:src/foo.test.ts\nDA:1,1\n',
+    });
+    const base = git(repo, ['rev-parse', 'HEAD']).trim();
+    fs.writeFileSync(path.join(repo, 'src/foo.ts'), 'export const foo = 2;\n');
+    fs.writeFileSync(path.join(repo, 'src/unpaired.ts'), 'export const u = 1;\n');
+    git(repo, ['add', '-A']);
+    git(repo, ['commit', '-q', '-m', 'branch change']);
+    const head = git(repo, ['rev-parse', 'HEAD']).trim();
+    const artifacts = makeArtifacts(head, { 'coverage/lcov.info': 'SF:src/foo.test.ts\nDA:1,1\n' });
+    const report = analyzeTestLayersBlockReport(repo, { base, artifactsDir: artifacts });
+    expect(report.verdict).toBe('BLOCK');
+    expect(report.changed_files_basis).toBe(`base:${base}`);
+    expect(report.policy_source).toBe(`git:${base}`);
+    expect(report.changed_files).toContain('src/unpaired.ts');
+    expect(report.findings).toContainEqual(expect.objectContaining({
+      kind: 'unpaired_source',
+      path: 'src/unpaired.ts',
+    }));
+  });
+
+  it('base authority prevents same-branch policy/waiver weakening from suppressing a finding', () => {
+    const repo = makeRepo({
+      'src/foo.ts': 'export const foo = 1;\n',
+      '.xp-gate/test-strategy.yml': 'layers:\n  unit:\n    paths: [src]\n    min_percent: 80\ncoverage:\n  include: [src]\n',
+      'coverage/lcov.info': 'SF:src/foo.ts\nDA:1,1\n',
+    });
+    const base = git(repo, ['rev-parse', 'HEAD']).trim();
+    fs.writeFileSync(path.join(repo, 'src/foo.ts'), 'export const foo = 2;\n');
+    fs.writeFileSync(path.join(repo, '.xp-gate/test-strategy.yml'), [
+      'layers:',
+      '  unit:',
+      '    paths: [src]',
+      '    min_percent: 0',
+      'coverage:',
+      '  include: [src]',
+      'waivers:',
+      '  - id: weaken',
+      '    kind: unpaired_source',
+      '    path: src/foo.ts',
+      '    reason: branch-local weakening',
+    ].join('\n') + '\n');
+    git(repo, ['add', '-A']);
+    git(repo, ['commit', '-q', '-m', 'weaken policy']);
+    const head = git(repo, ['rev-parse', 'HEAD']).trim();
+    const artifacts = makeArtifacts(head, { 'coverage/lcov.info': 'SF:src/foo.ts\nDA:1,1\n' });
+    const report = analyzeTestLayersBlockReport(repo, { base, artifactsDir: artifacts });
+    expect(report.verdict).toBe('BLOCK');
+    expect(report.policy_source).toBe(`git:${base}`);
+    expect(report.waivers_hit).toEqual([]);
+    expect(report.findings).toContainEqual(expect.objectContaining({
+      kind: 'unpaired_source',
+      path: 'src/foo.ts',
+    }));
+  });
+
+  it('requires valid out-of-repo artifacts when --base is used', () => {
+    const repo = makeRepo({ 'src/foo.ts': 'export const foo = 1;\n' });
+    const base = git(repo, ['rev-parse', 'HEAD']).trim();
+    fs.writeFileSync(path.join(repo, 'src/foo.ts'), 'export const foo = 2;\n');
+    git(repo, ['add', '-A']);
+    git(repo, ['commit', '-q', '-m', 'branch change']);
+    const head = git(repo, ['rev-parse', 'HEAD']).trim();
+    expect(() => analyzeTestLayersBlockReport(repo, { base })).toThrow(/requires --artifacts/);
+    const wrongHead = makeArtifacts(base, { 'coverage/lcov.info': 'SF:src/foo.ts\nDA:1,1\n' });
+    expect(() => analyzeTestLayersBlockReport(repo, { base, artifactsDir: wrongHead })).toThrow(/invalid artifacts manifest/);
+    const inside = makeArtifacts(head, { 'coverage/lcov.info': 'SF:src/foo.ts\nDA:1,1\n' });
+    const movedInside = path.join(repo, '.artifacts');
+    fs.cpSync(inside, movedInside, { recursive: true });
+    expect(() => analyzeTestLayersBlockReport(repo, { base, artifactsDir: movedInside })).toThrow(/outside the repository/);
+  });
+
+  it('reads layer coverage from the artifacts in --base mode', () => {
+    const repo = makeRepo({
+      'src/foo.ts': 'export const foo = 1;\n',
+      'src/foo.test.ts': 'import { foo } from "./foo";\nit("foo", () => { foo; });\n',
+      '.xp-gate/test-strategy.yml': 'layers:\n  unit:\n    paths: [src]\n    min_percent: 80\ncoverage:\n  include: [src]\n',
+    });
+    const base = git(repo, ['rev-parse', 'HEAD']).trim();
+    fs.appendFileSync(path.join(repo, 'src/foo.test.ts'), '\n// changed\n');
+    git(repo, ['add', '-A']);
+    git(repo, ['commit', '-q', '-m', 'test change']);
+    const head = git(repo, ['rev-parse', 'HEAD']).trim();
+    const artifacts = makeArtifacts(head, { 'coverage/lcov.info': 'SF:src/foo.test.ts\nDA:1,1\n' });
+    const report = analyzeTestLayersBlockReport(repo, { base, artifactsDir: artifacts });
+    expect(report.verdict).toBe('PASS');
+    expect(report.findings).toEqual([]);
+    expect(report.changed_files).toContain('src/foo.test.ts');
   });
 
   it('documents the opt-in blocking mode and its limitations', () => {
