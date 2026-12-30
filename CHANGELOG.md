@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.41.171.0] - 2026-12-30
+
+- `check.js` 重构后把 `.warnings-baseline.json` 的告警预算从 5 收紧到当前 1，保持预算与真实告警一致。
+
 ## [0.41.170.0] - 2026-12-30
 
 - 场景结果不再让状态文件里的 SKIP 覆盖真实的非零退出码：测试失败却因残留 `GATE_5_STATUS=SKIP` 被报成 `not_applicable` 的问题已修复；`check --all` 的 `tests` 失败现在如实显示为 findings。
