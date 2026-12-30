@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.41.162.0] - 2026-12-30
+
+- 新增大规模 `gate-rules --card` A/B 验证报告与可审计工件（`docs/analysis/2026-12-29-gate-rules-card-ab-large.md`、`benchmarks/gate-rules-card-ab-large/`）：20 任务 × 2 臂配对实验中硬违规总数 59→16（均值差 -2.15，精确配对置换 p=6.10e-5），principles error 19→0、CCN>10 函数 20→0；Gate 5a 测试配对 0/20→4/20 未达显著（p=0.125）。工件包含任务、运行/判分/审计脚本、40 条最终响应与哈希链、首轮/重跑日志；不改变运行时门禁行为。
+
 ## [0.41.161.0] - 2026-12-30
 
 - `xp-gate test-layers --gate --block [--cwd <dir>]` 最小阻断模式：仅对当前工作区 changed-files 归因既有 P1 findings（`unpaired_source` / `reflection_only` / `layer_threshold`），独立报告 `.xp-gate/test-layers-block-report.json`（schema 2.0），测量报告与 schema 1.0 保持不变。
