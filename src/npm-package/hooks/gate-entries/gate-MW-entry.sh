@@ -15,6 +15,16 @@ CURRENT_BRANCH=$(printf '%s' "$CURRENT_BRANCH" | tr -d '\r\n'); [ -n "$CURRENT_B
 if ! gate_enabled MW; then
   return 0
 fi
+if [ "${DOCS_ONLY_COMMIT:-false}" = "true" ]; then
+  echo "📚 Documentation-only push — skipping code walkthrough."
+  GATE_DELPHI_STATUS="SKIP"
+  GATE_DELPHI_SKIP_REASON="docs_only_change"
+  # shellcheck disable=SC2034  # read by gate-entry-runner via indirect expansion
+  GATE_MW_STATUS="SKIP"
+  # shellcheck disable=SC2034  # read by gate-entry-runner via indirect expansion
+  GATE_MW_DETAIL="docs_only_change"
+  return 0
+fi
 if [ ! -f "$RESULT_FILE" ]; then
   echo ""
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"

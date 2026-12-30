@@ -39,13 +39,13 @@ teardown() {
   # non-zero — assert the status explicitly rather than discarding it.
   [ "$status" -ne 0 ]
   local out="$output"
-  [[ "$out" == *"gate MP = "* ]]
-  [[ "$out" == *"gate ML = "* ]]
-  [[ "$out" == *"gate UI = "* ]]
-  [[ "$out" == *"gate S = "* ]]
-  [[ "$out" == *"gate MW = "* ]]
+  [[ "$out" == *"gate G-MIRROR-HOOK = "* ]]
+  [[ "$out" == *"gate G-MOCK = "* ]]
+  [[ "$out" == *"gate G-UI = "* ]]
+  [[ "$out" == *"gate G-PREPUSH-SPRINT = "* ]]
+  [[ "$out" == *"gate G-WALKTHROUGH = "* ]]
   # The push-only gates must carry a real reason (the legacy body did not get
   # pushed files on a root commit before the --root fix).
   [[ "$out" != *"reason_not_recorded"* ]]
-  [[ "$out" == *"gate ML = SKIP (module_not_found)"* || "$out" == *"gate ML = PASS"* ]]
+  [[ "$out" == *"gate G-MOCK = SKIP (module_not_found)"* || "$out" == *"gate G-MOCK = PASS"* ]]
 }

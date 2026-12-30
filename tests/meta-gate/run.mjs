@@ -74,6 +74,19 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CORPUS = join(HERE, 'corpus');
 const REPO_ROOT = join(HERE, '..', '..');
+const GATE_MANIFEST = JSON.parse(readFileSync(join(REPO_ROOT, 'src', 'npm-package', 'lib', 'gate-manifest.json'), 'utf8'));
+
+/** Resolve a fixture's legacy gate token to the canonical G-* id at output time. */
+function canonicalGateToken(gate) {
+  const token = String(gate);
+  if (Object.prototype.hasOwnProperty.call(GATE_MANIFEST.gates, token)) return token;
+  for (const [id, meta] of Object.entries(GATE_MANIFEST.gates)) {
+    if ((meta.aliases || []).includes(token)) return id;
+  }
+  const row = GATE_MANIFEST.legacy.registryRows.find((candidate) => String(candidate.number) === token);
+  if (row && row.gates && row.gates.length > 0) return row.gates[0];
+  return token;
+}
 /**
  * Default history window for `--audit-corpus` (#897).
  *
@@ -289,11 +302,14 @@ function runGate(fixtureDir, gate, extraEnv = {}, hookName = 'pre-commit', onlyG
  * @returns {{status:string, detail:string, raw:string}|null}
  */
 function parseScenarioGateVerdict(all, gate) {
-  const esc = String(gate).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(`\\[xp-gate check --scenario [^\\]]+\\] gate ${esc} = (PASS|FAIL|BLOCK|WARN|SKIP|NOT_CHECKED|ERROR)(?: \\(([^\\n]*)\\))?\\s*$`, 'm');
-  const m = re.exec(all);
-  if (!m) return null;
-  return { status: m[1].toUpperCase(), detail: (m[2] ?? '').trim(), raw: all };
+  const tokens = [String(gate), canonicalGateToken(gate)];
+  for (const token of new Set(tokens)) {
+    const esc = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`\\[xp-gate check --scenario [^\\]]+\\] gate ${esc} = (PASS|FAIL|BLOCK|WARN|SKIP|NOT_CHECKED|ERROR)(?: \\(([^\\n]*)\\))?\\s*$`, 'm');
+    const m = re.exec(all);
+    if (m) return { status: m[1].toUpperCase(), detail: (m[2] ?? '').trim(), raw: all };
+  }
+  return null;
 }
 
 /**

@@ -18,9 +18,7 @@
       "displayName": "Code Quality",
       "evidence": "adapter lint output",
       "policy": {
-        "blocking": "block",
-        "boyScout": true,
-        "baseline": ".xp-gate/lint-baseline.json"
+        "blocking": "block"
       },
       "description": "Language-specific static analysis and linting (ESLint, Ruff, govet, etc.)",
       "aliases": [
@@ -78,12 +76,7 @@
       "displayName": "Tests + Coverage",
       "evidence": "coverage summary",
       "policy": {
-        "blocking": "block",
-        "thresholds": {
-          "coverage": {
-            "min": 80
-          }
-        }
+        "blocking": "block"
       },
       "description": "Unit test execution and code coverage enforcement (\u226580%)",
       "aliases": [

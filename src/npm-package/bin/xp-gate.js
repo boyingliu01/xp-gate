@@ -545,7 +545,8 @@ const COMMANDS = {
       // Rendered as a table with the reason spelled out. The point of this
       // command is that "cannot run here" stops being a footnote: a reader sees
       // WHY each gate is unavailable instead of inferring it from silence.
-      const width = Math.max(...matrix.gates.map(gate => String(gate.gate).length));
+      const displayId = (gate) => gate.gateId || String(gate.gate);
+      const width = Math.max(...matrix.gates.map(gate => displayId(gate).length));
 
       // Drift first. If the two sources disagree the labels below are not
       // trustworthy, so saying that comes before showing them.
@@ -563,7 +564,7 @@ const COMMANDS = {
       process.stdout.write('  commit-only = needs the git-staged set, which exists only during git commit\n');
       process.stdout.write('  push-only   = runs on git push; no xp-gate subcommand is registered\n\n');
       for (const gate of matrix.gates) {
-        const id = String(gate.gate).padStart(width);
+        const id = displayId(gate).padStart(width);
         process.stdout.write(`  ${id}  ${gate.capability.padEnd(12)}  ${gate.slug}\n`);
         if (gate.reason) process.stdout.write(`  ${' '.repeat(width)}  ${' '.repeat(12)}  └─ ${gate.reason}\n`);
       }

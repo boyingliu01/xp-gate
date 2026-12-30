@@ -1039,8 +1039,11 @@ if (findings.length === 0) {
 }
 const total = findings.length;
 let newFindings = findings;
-const known = fs.existsSync(BASELINE_PATH) ? loadBaseline() : null;
-if (fs.existsSync(BASELINE_PATH) && !known) verdict(2, `❌ BLOCKED - ${BASELINE} exists but cannot be parsed (fail-closed).`, 'layer_baseline_unreadable');
+// Raw/policy-off inventory reports every violation; a baseline must not hide
+// existing debt (and a malformed baseline is irrelevant when it is not read).
+const policyOff = process.env.XP_GATE_POLICY_MODE === 'off';
+const known = !policyOff && fs.existsSync(BASELINE_PATH) ? loadBaseline() : null;
+if (!policyOff && fs.existsSync(BASELINE_PATH) && !known) verdict(2, `❌ BLOCKED - ${BASELINE} exists but cannot be parsed (fail-closed).`, 'layer_baseline_unreadable');
 if (known) newFindings = findings.filter((f) => !known.has([f[0], f[1], f[2], f[3]].join('\t')));
 if (newFindings.length === 0) {
   const gap = coverageGapText();

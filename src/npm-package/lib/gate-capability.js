@@ -34,6 +34,7 @@
 'use strict';
 
 const { loadRegistry, parseRegistry, deriveGateTable } = require('./gate-identity');
+const { GATE_MANIFEST } = require('./gate-manifest');
 
 /** The only capability values the code can honour. */
 const CAPABILITY = Object.freeze({
@@ -72,7 +73,13 @@ const ALL_CAPABILITIES = Object.freeze(Object.values(CAPABILITY));
  */
 /** Build a capability result row from a registry descriptor. */
 function capabilityResult(row, capability, reason) {
-  return { gate: row.number, slug: row.name, hook: row.hook, impl: row.impl, capability, reason };
+  const manifestRow = GATE_MANIFEST.legacy.registryRows.find(
+    (candidate) => String(candidate.number) === String(row.number) && candidate.name === row.name,
+  );
+  const gateId = manifestRow && manifestRow.gates && manifestRow.gates.length > 0
+    ? manifestRow.gates[0]
+    : row.number;
+  return { gate: row.number, gateId, slug: row.name, hook: row.hook, impl: row.impl, capability, reason };
 }
 
 function deriveCapability(rows, runnerRegistry) {

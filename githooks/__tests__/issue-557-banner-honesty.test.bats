@@ -59,8 +59,8 @@ IMPL_TEXT="$(cat "$PREPUSH" "$GATE_ENTRIES"/gate-*-entry.sh 2>/dev/null)"
     }, { getGateSkipDetail: () => "" });
   ' "$REPO_ROOT/src/npm-package/lib/check.js"
   [ "$status" -eq 0 ]
-  echo "$output" | grep -q 'gate UI = SKIP (no_ui_changes)'
-  echo "$output" | grep -q 'gate MW = PASS'
+  echo "$output" | grep -q 'gate G-UI = SKIP (no_ui_changes)'
+  echo "$output" | grep -q 'gate G-WALKTHROUGH = PASS'
   if echo "$output" | grep -q 'ALL CHECKS PASSED'; then
     echo "a bare all-passed claim was emitted"; return 1
   fi

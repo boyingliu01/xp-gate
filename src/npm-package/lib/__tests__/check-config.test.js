@@ -290,10 +290,12 @@ describe('REQ-CHECK-GATE-MODEL configuration layer', () => {
     }
     expect(scenarioEntries('pre-push').some((e) => e.check === 'tsc')).toBe(false);
 
-    // Every scenario entry names a real gate, and G-LINT opts into Boy Scout.
+    // Every scenario entry names a real gate; check-local analysis rules
+    // (lint baseline, coverage floor) are not duplicated in gate policy.
     for (const entry of [...scenarioEntries('pre-commit'), ...scenarioEntries('pre-push')]) {
       expect(DEFAULT_CHECK_CONFIG.gates[entry.gate]).toBeDefined();
     }
-    expect(DEFAULT_CHECK_CONFIG.gates['G-LINT'].policy.boyScout).toBe(true);
+    expect(DEFAULT_CHECK_CONFIG.gates['G-LINT'].policy).toEqual({ blocking: 'block' });
+    expect(DEFAULT_CHECK_CONFIG.gates['G-COVERAGE'].policy).toEqual({ blocking: 'block' });
   });
 });

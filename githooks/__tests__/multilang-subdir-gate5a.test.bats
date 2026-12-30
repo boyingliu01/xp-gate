@@ -212,7 +212,7 @@ teardown() {
   [ "$status" -eq 0 ]
   # Scenario verdict: gate 5 ran under the scenario plan (tests deferred to the
   # pre-push coverage run) and no BLOCK for the paired files.
-  [[ "$output" == *"gate 5 = SKIP (typescript: tests deferred to the coverage run"* ]]
+  [[ "$output" == *"gate G-TEST = SKIP (typescript: tests deferred to the coverage run"* ]]
   [[ "$output" != *"BLOCKED: web/src/modules/training/session.ts"* ]]
   [[ "$output" != *"BLOCKED: web/src/modules/training/stores/training.ts"* ]]
 }
@@ -297,6 +297,6 @@ EOF
   [ "$status" -eq 0 ]
   # Scenario verdict: gate 5 evaluated the single-language subdir project
   # (tests deferred to the pre-push run), no BLOCK.
-  [[ "$output" == *"gate 5 = SKIP (typescript: tests deferred to the coverage run"* ]]
+  [[ "$output" == *"gate G-TEST = SKIP (typescript: tests deferred to the coverage run"* ]]
   [[ "$output" != *"BLOCKED"* ]]
 }

@@ -39,10 +39,9 @@ describe('check() routing', () => {
     // Returning 0 here would make a usage error look like a clean run.
     expect(await check([])).toBe(1);
     expect(stderr()).toContain('Usage: xp-gate check');
-    // The gate list is derived from the manifest: 9 is build-integrity and 10 is
-    // sast (the old hand-written list had them swapped).
-    expect(stderr()).toContain('9/build-integrity');
-    expect(stderr()).toContain('10/sast');
+    // The gate list uses canonical G-* ids from the manifest.
+    expect(stderr()).toContain('G-BUILD');
+    expect(stderr()).toContain('G-SAST');
   });
 
   it('routes --list to the gate list without running any gate', async () => {

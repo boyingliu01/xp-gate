@@ -55,13 +55,13 @@ describe('REQ-CHECK-ALL-REPORT check --all inventory', () => {
     replaceRegistry({ 2: stubGate(1), 3: stubGate(0) });
     const { code, report } = await runJson('.');
     expect(code).toBe(0);
-    expect(report.schemaVersion).toBe(1);
+    expect(report.schemaVersion).toBe(2);
     expect(report.scenario).toBe('all');
     expect(report.gating).toBe(false);
     expect(report.exitCode).toBe(0);
     expect(report.summary).toMatchObject({ passed: 1, failed: 1, total: 2 });
     const duplicate = report.checks.find((c) => c.check === 'duplicate-code');
-    expect(duplicate).toMatchObject({ mode: 'full', gate: '2', status: 'findings', errors: 1 });
+    expect(duplicate).toMatchObject({ mode: 'full', gate: 'G-DUPLICATE', status: 'findings', errors: 1 });
     expect(duplicate.findings.length).toBe(1);
     const finding = duplicate.findings[0];
     expect(finding).toMatchObject({ file: '.xp-gate/result/2', severity: 'error', rule: 'gate' });
@@ -98,7 +98,7 @@ describe('REQ-CHECK-ALL-REPORT check --all inventory', () => {
     expect(code).toBe(0);
     expect(report.checks.map((c) => c.check)).toEqual(['complexity']);
     expect(report.excluded).toEqual([
-      { check: 'duplicate-code', gate: '2', reason: 'excluded by --exclude' },
+      { check: 'duplicate-code', gate: 'G-DUPLICATE', reason: 'excluded by --exclude' },
     ]);
   });
 
@@ -136,5 +136,19 @@ describe('REQ-CHECK-ALL-REPORT check --all inventory', () => {
       exclude: ['tests', 'coverage'],
     });
     expect(checkModule.parseCheckArgs(['--all', '--exclude=eslint']).exclude).toEqual(['eslint']);
+  });
+
+  it('policy mode: check --all runs checks with raw policy mode and restores the env', async () => {
+    const previous = process.env.XP_GATE_POLICY_MODE;
+    let seen = null;
+    process.env.XP_GATE_POLICY_MODE = 'on';
+    replaceRegistry({
+      2: stubGate(0, { run: () => { seen = process.env.XP_GATE_POLICY_MODE; return 0; } }),
+    });
+    await runJson('.');
+    expect(seen).toBe('off');
+    expect(process.env.XP_GATE_POLICY_MODE).toBe('on');
+    if (previous === undefined) delete process.env.XP_GATE_POLICY_MODE;
+    else process.env.XP_GATE_POLICY_MODE = previous;
   });
 });

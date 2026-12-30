@@ -7,9 +7,15 @@ const { principles } = require('./principles.js');
 const { arch } = require('./arch.js');
 const { getGateInfo, runGate, resolveAlias, getAliases, GATE_NOT_RUN } = require('./gate-runner.js');
 const checkScenarioModule = require('./check-scenario.js');
-const { GATE_MANIFEST } = require('./gate-manifest.js');
+const {
+  GATE_MANIFEST,
+  buildLegacyToGateIds,
+  buildCheckToGateIdMap,
+} = require('./gate-manifest.js');
 const vocabulary = require('./gate-vocabulary.js');
 const { gateSpawnStdio } = require('./gate-stdio.js');
+const { withPolicyMode } = require('./gate-policy-mode.js');
+const { readExportedFindings } = require('./check-runner.js');
 // Resolve the function at call time through the module object so tests can
 // spy on runCheckScenario (review arch CI-01).
 const runCheckScenario = (...args) => checkScenarioModule.runCheckScenario(...args);
@@ -43,11 +49,13 @@ const GATE_WARN_EXIT_CODE = vocabulary.exitCodeFromStatus(vocabulary.STATUS.WARN
 const GATE_FAIL_EXIT_CODE = vocabulary.exitCodeFromStatus(vocabulary.STATUS.BLOCK);
 const GATE_ERROR_EXIT_CODE = vocabulary.exitCodeFromStatus(vocabulary.STATUS.ERROR);
 /** Widths of the gate-id and description columns in the gate-list table. */
-const GATE_ID_COL_WIDTH = 4;
+const GATE_ID_COL_WIDTH = 18;
 const GATE_DESC_COL_WIDTH = 40;
 
 /** Tool-level check -> legacy gate id, from the Single Manifest. */
 const CHECK_TO_GATE = { ...GATE_MANIFEST.legacy.checkToGate };
+/** Tool-level check -> canonical G-* gate id (display/report identity). */
+const CHECK_TO_GATE_ID = buildCheckToGateIdMap(GATE_MANIFEST);
 
 function resolveScenarioGate(gateRunner, checkId) {
   const gates = gateRunner.getAllGates();
@@ -115,6 +123,9 @@ function restoreScenarioGateEnv(saved, findingsFile) {
 
 /** Run one scenario gate: pre-push hook for push-only gates, else the normal runner. */
 async function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
+  // check --all asks for the whole tracked tree; gated scenarios keep the
+  // pushed/staged change set supplied by the hook environment.
+  const bashOpts = opts && opts.allMode ? { scope: 'all' } : {};
   if (gate.prePushOnly) {
     // Every push-only gate (M/ML/UI/MW/S/MP) has a bash entry body
     // (gate-entries/gate-<id>-entry.sh) and runs through the same gate-entry-runner
@@ -125,7 +136,7 @@ async function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
       const before = new Map(scenarioGateDetails);
       const { statusFile, detailFile, metricsFile, restore } = useGateStatusFile(gate.id);
       try {
-        const code = gateRunner.runBashGate(gate.id, t);
+        const code = gateRunner.runBashGate(gate.id, t, bashOpts);
         if (code !== GATE_NOT_RUN) {
           const verdict = statusOverride(code, statusFile);
           recordScenarioGateDetail(gate.id, detailFile);
@@ -151,7 +162,7 @@ async function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
     delete process.env.XP_GATE_ONLY_GATE;
     delete process.env.XP_GATE_ONLY_GATE_STATE;
     try {
-      const code = gateRunner.runBashGate(gate.id, t);
+      const code = gateRunner.runBashGate(gate.id, t, bashOpts);
       const verdict = statusOverride(code, statusFile);
       recordScenarioGateDetail(gate.id, detailFile);
       const metrics = readGateMetrics(metricsFile);
@@ -421,7 +432,8 @@ function reportNotInScenarioGates(scenario, result, gateRunner, onlySelection = 
     for (const row of rows) {
       if (row.hook !== scenarioHook || row.hook === 'cli') continue;
       if (plannedGates.has(String(row.number))) continue;
-      missing.push(String(row.number));
+      const canonical = (row.gates || []).length > 0 ? row.gates.join('/') : String(row.number);
+      missing.push(canonical);
     }
     if (missing.length > 0) console.log(`[xp-gate check --scenario ${scenario}] not-in-scenario (not run, not a pass): ${missing.join(', ')}`);
   } catch {
@@ -497,7 +509,7 @@ async function runScenario(scenario, target, options = {}) {
   let result;
   try {
     setupScenarioStagedEnv(scenario, changedFiles, diffNames);
-    result = await runCheckScenario({
+    result = await withPolicyMode('on', () => runCheckScenario({
       scenario,
       repoRoot: pathArg,
       changedFiles,
@@ -505,7 +517,7 @@ async function runScenario(scenario, target, options = {}) {
       onlyGate: selection
         ? [...selection.gates, ...selection.checks]
         : null,
-    });
+    }));
   } finally {
     if (previousStagedAcm === undefined) delete process.env.XP_STAGED_ACM;
     else process.env.XP_STAGED_ACM = previousStagedAcm;
@@ -543,10 +555,13 @@ function writeScenarioPrePushReport(result, pathArg) {
   const gateRunner = require('./gate-runner.js');
   const rows = [];
   for (const [gateName, gateResult] of entries) {
-    const id = rowNumberForGateId(gateName) || gateName;
+    const canonical = GATE_MANIFEST.gates[gateName]
+      ? gateName
+      : (buildLegacyToGateIds(GATE_MANIFEST)[String(gateName)] || [])[0] || gateName;
+    const id = rowNumberForGateId(canonical) || rowNumberForGateId(gateName) || gateName;
     let name = gateName;
     try {
-      const info = gateRunner.getGateInfo(id) || gateRunner.getGateInfo(gateName);
+      const info = gateRunner.getGateInfo(id) || gateRunner.getGateInfo(canonical) || gateRunner.getGateInfo(gateName);
       if (info && info.name) name = info.name;
     } catch { /* name is advisory */ }
     const status = gateResult && gateResult.status ? gateResult.status : 'ERROR';
@@ -559,7 +574,7 @@ function writeScenarioPrePushReport(result, pathArg) {
     const details = {};
     if (status === 'SKIP' || status === 'NOT_CHECKED') details.skip_reason = detail || 'reason_not_recorded';
     else if (detail) details.detail = detail;
-    rows.push({ id: String(id), name, status, details });
+    rows.push({ id: String(canonical), name, status, details });
   }
   let branch = '';
   let commit = '';
@@ -618,7 +633,12 @@ function writeScenarioPrePushReport(result, pathArg) {
 function reportScenarioGateVerdicts(scenario, result, gateRunner) {
   const gates = result.gates || {};
   for (const [gateName, gateResult] of Object.entries(gates)) {
-    const rowNo = rowNumberForGateId(gateName) || gateName;
+    // Scenario verdict lines are a user-visible identity surface: print the
+    // canonical G-* id, while keeping the legacy row lookup for skip details.
+    const canonical = GATE_MANIFEST.gates[gateName]
+      ? gateName
+      : (buildLegacyToGateIds(GATE_MANIFEST)[String(gateName)] || [])[0] || gateName;
+    const rowNo = rowNumberForGateId(canonical) || rowNumberForGateId(gateName) || gateName;
     const status = gateResult && gateResult.status ? gateResult.status : 'ERROR';
     const failure = gateResult && Array.isArray(gateResult.failures) && gateResult.failures.length > 0
       ? gateResult.failures[0]
@@ -628,7 +648,7 @@ function reportScenarioGateVerdicts(scenario, result, gateRunner) {
       || scenarioGateDetails.get(String(rowNo)) || scenarioGateDetails.get(String(gateName))
       || (typeof gateRunner.getGateSkipDetail === 'function' ? gateRunner.getGateSkipDetail(rowNo) : '')
       || '';
-    console.log(`[xp-gate check --scenario ${scenario}] gate ${rowNo} = ${status}${detail ? ` (${detail})` : ''}`);
+    console.log(`[xp-gate check --scenario ${scenario}] gate ${canonical} = ${status}${detail ? ` (${detail})` : ''}`);
   }
 }
 
@@ -724,7 +744,7 @@ function printCheckUsage() {
   console.error('Usage: xp-gate check <file_or_directory|gate-or-alias> [options]');
   console.error('');
   console.error('Options:');
-  console.error('  --gates <ids>    Run specific gates (comma-separated IDs or aliases, e.g. "version,4,secrets")');
+  console.error('  --gates <ids>    Run specific gates (comma-separated IDs or aliases, e.g. "G-VERSION,G-PRINCIPLES,G-SECRET")');
   console.error('  --all             Run all invokable gates (full checks, report-only, exit 0)');
   console.error('  --json            With --all: machine-readable JSON report (pure stdout)');
   console.error('  --exclude <ids>   With --all: exclude checks/gates (excluded entries are shown with reason)');
@@ -738,16 +758,16 @@ function printCheckUsage() {
   // list had 9/sast and 10/build swapped (#717 family).
   const rows = GATE_MANIFEST.legacy.registryRows
     .filter((row) => row.gates && row.gates.length > 0)
-    .map((row) => `${row.number}/${row.name}`);
+    .map((row) => row.gates.join('/'));
   for (let i = 0; i < rows.length; i += 3) {
     console.error(`  ${rows.slice(i, i + 3).join('  ')}`);
   }
   console.error('');
   console.error('Examples:');
   console.error('  xp-gate check src/                              # Default: principles + architecture');
-  console.error('  xp-gate check 3                                 # Run Gate 3 (Complexity)');
-  console.error('  xp-gate check secrets                           # Run Gate 8 via alias');
-  console.error('  xp-gate check . --gates version,4,secrets       # Run gates 0, 4, and 8');
+  console.error('  xp-gate check G-CCN                             # Run G-CCN (Complexity)');
+  console.error('  xp-gate check G-SECRET                          # Run G-SECRET (Secret Scanning)');
+  console.error('  xp-gate check . --gates G-VERSION,G-PRINCIPLES,G-SECRET');
   console.error('  xp-gate check . --all                           # Run all invokable gates');
   console.error('  xp-gate check . --changed --brief               # Fast: only what this diff trips');
   console.error('  xp-gate check --list                            # List available gates');
@@ -935,16 +955,31 @@ function restoreGateEnv(saved) {
 }
 
 /** Map a gate exit code to a check result object. */
-function gateCodeToResult(checkId, mode, gateId, code, duration) {
+function gateCodeToResult(checkId, mode, gateId, code, duration, extras = {}) {
   const base = { check: checkId, mode, duration_ms: duration };
-  if (code === GATE_NOT_RUN) return { ...base, status: vocabulary.resultStatusFromExitCode(code), errors: 0, warnings: 0, findings: [], detail: 'gate did not run (not applicable)' };
-  if (code === 0) return { ...base, status: vocabulary.resultStatusFromExitCode(code), errors: 0, warnings: 0, findings: [], detail: 'gate passed' };
-  if (code === GATE_WARN_EXIT_CODE) return { ...base, status: 'findings', errors: 0, warnings: 1, findings: [{ file: `.xp-gate/result/${gateId}`, severity: 'warning', message: 'gate reported WARN' }], detail: 'gate warned' };
-  if (code === GATE_FAIL_EXIT_CODE) return { ...base, status: 'findings', errors: 1, warnings: 0, findings: [{ file: `.xp-gate/result/${gateId}`, severity: 'error', message: 'gate reported failure' }], detail: 'gate failed' };
-  if (code === vocabulary.TABLE.NOT_CHECKED.exitCode) {
-    return { ...base, status: vocabulary.TABLE.NOT_CHECKED.resultStatus, errors: 0, warnings: 0, findings: [], detail: vocabulary.formatToolMissing(checkId, 'gate reported NOT_CHECKED') };
+  const metrics = extras.metrics && Object.keys(extras.metrics).length > 0 ? extras.metrics : undefined;
+  const withMetrics = (result) => (metrics ? { ...result, metrics } : result);
+  if (code === GATE_NOT_RUN) return withMetrics({ ...base, status: vocabulary.resultStatusFromExitCode(code), errors: 0, warnings: 0, findings: [], detail: 'gate did not run (not applicable)' });
+  const exported = Array.isArray(extras.findings) && extras.findings.length > 0 ? extras.findings : null;
+  if (exported) {
+    const errors = exported.filter((finding) => finding.severity === 'error').length;
+    const warnings = exported.filter((finding) => finding.severity === 'warning').length;
+    return withMetrics({
+      ...base,
+      status: 'findings',
+      errors,
+      warnings,
+      findings: exported,
+      detail: code === GATE_WARN_EXIT_CODE ? `gate reported warnings (exit ${GATE_WARN_EXIT_CODE})` : 'gate reported findings',
+    });
   }
-  return { ...base, status: 'error', errors: 0, warnings: 0, findings: [], detail: `gate exited with code ${code}` };
+  if (code === 0) return withMetrics({ ...base, status: vocabulary.resultStatusFromExitCode(code), errors: 0, warnings: 0, findings: [], detail: 'gate passed' });
+  if (code === GATE_WARN_EXIT_CODE) return withMetrics({ ...base, status: 'findings', errors: 0, warnings: 1, findings: [{ file: `.xp-gate/result/${gateId}`, severity: 'warning', message: 'gate reported WARN' }], detail: 'gate warned' });
+  if (code === GATE_FAIL_EXIT_CODE) return withMetrics({ ...base, status: 'findings', errors: 1, warnings: 0, findings: [{ file: `.xp-gate/result/${gateId}`, severity: 'error', message: 'gate reported failure' }], detail: 'gate failed' });
+  if (code === vocabulary.TABLE.NOT_CHECKED.exitCode) {
+    return withMetrics({ ...base, status: vocabulary.TABLE.NOT_CHECKED.resultStatus, errors: 0, warnings: 0, findings: [], detail: vocabulary.formatToolMissing(checkId, 'gate reported NOT_CHECKED') });
+  }
+  return withMetrics({ ...base, status: 'error', errors: 0, warnings: 0, findings: [], detail: `gate exited with code ${code}` });
 }
 
 /**
@@ -999,34 +1034,32 @@ function buildAllGateCatalog(executed) {
 
 /** Build the --all runner: resolve gate from check id, run with env isolation. */
 function makeAllGateRunner(allGates, checkIdForGate, target) {
-  const { runBashGate, runGate } = require('./gate-runner.js');
   const { validateCheckResult } = require('./check-catalog.js');
   return async ({ check: checkId, mode, sharedResultEnv, options }) => {
     const gate = allGates.find(g => String(g.id) === String(checkId))
       || allGates.find(g => checkIdForGate(g.id) === String(checkId))
       || (CHECK_TO_GATE[checkId] ? allGates.find(g => String(g.id) === CHECK_TO_GATE[checkId]) : undefined);
     if (!gate) throw new Error(`gate-backed check ${checkId} disappeared from the registry`);
-    const savedEnv = selectGateEnv(checkId, options, sharedResultEnv);
+    const savedEnv = selectScenarioGateEnv(checkId, mode, options, sharedResultEnv);
+    const findingsFile = process.env.XP_GATE_FINDINGS_FILE;
     const gateInv = gateRunnerLib().describeGateInvocation(gate.id);
     if (gateInv && gateInv.needsHookContext) console.log(`━━━ Gate ${gate.id}: ${gate.name} ━━━`);
     const t0 = Date.now();
     let code;
+    let exported = null;
+    let metrics = null;
     try {
-      // Bash gate must receive the SAME scope as non-bash, else a clean tree
-      // reads as "no changed files" — the SKIP this removes.
-      const inv = gateRunnerLib().describeGateInvocation(gate.id);
-      if (inv && inv.prePushOnly) {
-        code = await runScenarioGate(gate, gateRunnerLib(), target, target, {});
-      } else if (inv && inv.needsHookContext) {
-        code = await runBashGateWithVerdict(gate.id, target, mode === 'full' ? 'all' : 'diff');
-      } else {
-        code = await runGateWithVerdict(gate.id, target, { scope: mode === 'full' ? 'all' : 'diff' });
-      }
-    } finally { restoreGateEnv(savedEnv); }
+      code = await runScenarioGate(gate, gateRunnerLib(), target, target, { scope: mode === 'full' ? 'all' : 'diff', allMode: true });
+      exported = readExportedFindings(findingsFile);
+      metrics = scenarioGateMetrics.get(String(gate.id)) || null;
+      scenarioGateMetrics.delete(String(gate.id));
+    } finally {
+      restoreScenarioGateEnv(savedEnv, findingsFile);
+    }
     const duration = Date.now() - t0;
     // Result's check id MUST be the catalog key (`checkId`) — validateCheckResult
     // enforces equality and a mismatch drops it from the tally.
-    const result = gateCodeToResult(checkId, mode, gate.id, code, duration);
+    const result = gateCodeToResult(checkId, mode, gate.id, code, duration, { findings: exported, metrics });
     validateCheckResult(result);
     return result;
   };
@@ -1078,10 +1111,10 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
 
   const json = Boolean(opts.json);
   return withJsonStdout(json, async () => {
-    const execution = await runCheckScenario({ scenario: 'all', catalog, runner });
+    const execution = await withPolicyMode('off', () => runCheckScenario({ scenario: 'all', catalog, runner }));
     const checkToGate = {};
     for (const checkId of Object.keys(catalog)) {
-      checkToGate[checkId] = CHECK_TO_GATE[checkId] ? String(CHECK_TO_GATE[checkId]) : null;
+      checkToGate[checkId] = CHECK_TO_GATE_ID[checkId] || null;
     }
     const report = buildAllReport({
       execution,
@@ -1332,24 +1365,54 @@ async function runChangedBrief() {
 const GATE_NAME_COL_WIDTH = 28;
 
 function listGates() {
-  const { getAllGates } = require('./gate-runner.js');
+  const { getAllGates, describeGateInvocation } = require('./gate-runner.js');
   const allGates = getAllGates();
+  const rows = [];
+  for (const [gateId, gate] of Object.entries(GATE_MANIFEST.gates)) {
+    const row = GATE_MANIFEST.legacy.registryRows.find((candidate) => (candidate.gates || []).includes(gateId));
+    const legacyId = row ? String(row.number) : null;
+    const inCommit = GATE_MANIFEST.scenarios['pre-commit'].some((entry) => entry.gate === gateId);
+    const inPush = GATE_MANIFEST.scenarios['pre-push'].some((entry) => entry.gate === gateId);
+    const inv = legacyId ? describeGateInvocation(legacyId) : null;
+    let cli = 'check';
+    if (inPush && !inCommit) cli = 'push';
+    else if (inCommit && inv && inv.needsHookContext) cli = 'commit';
+    rows.push({
+      id: gateId,
+      name: gate.displayName,
+      aliases: (gate.aliases || []).join(', ') || '-',
+      cli,
+      desc: gate.description || gate.evidence || '',
+    });
+  }
+  const manifestGateIds = new Set(Object.keys(GATE_MANIFEST.gates));
+  const mappedLegacyIds = new Set();
+  for (const row of GATE_MANIFEST.legacy.registryRows) {
+    for (const gid of row.gates || []) if (manifestGateIds.has(gid)) mappedLegacyIds.add(String(row.number));
+  }
+  for (const gate of allGates) {
+    if (mappedLegacyIds.has(String(gate.id)) || manifestGateIds.has(String(gate.id))) continue;
+    rows.push({
+      id: gate.id,
+      name: gate.name,
+      aliases: (gate.aliases || []).filter((alias) => !/^G-/i.test(alias)).join(', ') || '-',
+      cli: 'check',
+      desc: gate.description || '',
+    });
+  }
+  const widths = [GATE_ID_COL_WIDTH, GATE_NAME_COL_WIDTH, GATE_NAME_COL_WIDTH, 8, GATE_DESC_COL_WIDTH];
+  const border = (left, mid, right) => `${left}${widths.map((w) => '─'.repeat(w + 2)).join(mid)}${right}`;
+  const cell = (text, width) => ` ${String(text ?? '').slice(0, width).padEnd(width)} `;
 
   console.log('');
   console.log('XP-Gate Quality Gates:');
-  console.log('┌──────┬──────────────────────────────┬──────────────────────────────┬──────────┬──────────────────────────────────────────┐');
-  console.log('│ Gate │ Name                         │ Aliases                      │ CLI      │ Description                              │');
-  console.log('├──────┼──────────────────────────────┼──────────────────────────────┼──────────┼──────────────────────────────────────────┤');
-  for (const gate of allGates) {
-    const id = gate.id.padEnd(GATE_ID_COL_WIDTH);
-    const name = gate.name.slice(0, GATE_NAME_COL_WIDTH).padEnd(GATE_NAME_COL_WIDTH);
-    const aliases = (gate.aliases || []).join(', ').slice(0, GATE_NAME_COL_WIDTH).padEnd(GATE_NAME_COL_WIDTH);
-    const inv = require('./gate-runner.js').describeGateInvocation(gate.id);
-    const cli = inv && inv.needsHookContext ? 'commit' : (inv && inv.prePushOnly ? 'push' : 'check');
-    const desc = gate.description.slice(0, GATE_DESC_COL_WIDTH).padEnd(GATE_DESC_COL_WIDTH);
-    console.log(`│ ${id} │ ${name} │ ${aliases} │ ${cli.padEnd(8)} │ ${desc} │`);
+  console.log(border('┌', '┬', '┐'));
+  console.log(`│${cell('Gate ID', widths[0])}│${cell('Name', widths[1])}│${cell('Aliases', widths[2])}│${cell('CLI', widths[3])}│${cell('Description', widths[4])}│`);
+  console.log(border('├', '┼', '┤'));
+  for (const row of rows) {
+    console.log(`│${cell(row.id, widths[0])}│${cell(row.name, widths[1])}│${cell(row.aliases, widths[2])}│${cell(row.cli, widths[3])}│${cell(row.desc, widths[4])}│`);
   }
-  console.log('└──────┴──────────────────────────────┴──────────────────────────────┴──────────┴──────────────────────────────────────────┘');
+  console.log(border('└', '┴', '┘'));
   console.log('');
   console.log('Legend:');
   console.log('  check   — invokable via xp-gate check <gate-id-or-alias>');
@@ -1357,9 +1420,8 @@ function listGates() {
   console.log('  push    — runs during git push (pre-push hook; via check --scenario pre-push)');
   console.log('');
   console.log('Examples:');
-  console.log('  xp-gate check . --gates version,principles,secrets');
-  console.log('  xp-gate check . --gates 0,4,8');
-  console.log('  xp-gate check secrets');
+  console.log('  xp-gate check . --gates G-VERSION,G-PRINCIPLES,G-SECRET');
+  console.log('  xp-gate check G-SECRET');
   console.log('  xp-gate check . --all');
   console.log('');
   return 0;

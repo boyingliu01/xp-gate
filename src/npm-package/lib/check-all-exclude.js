@@ -9,10 +9,11 @@
  * also dropped, each with an explicit reason so an exclusion is never silent.
  */
 
-const { GATE_MANIFEST } = require('./gate-manifest.js');
+const { GATE_MANIFEST, buildCheckToGateIdMap } = require('./gate-manifest.js');
 const { DEFAULT_CHECK_CATALOG } = require('./check-catalog.js');
 
 const CHECK_TO_GATE = { ...GATE_MANIFEST.legacy.checkToGate };
+const CHECK_TO_GATE_ID = buildCheckToGateIdMap(GATE_MANIFEST);
 const SCENARIO_CHECKS = [
   ...GATE_MANIFEST.scenarios['pre-commit'],
   ...GATE_MANIFEST.scenarios['pre-push'],
@@ -60,7 +61,7 @@ function resolveExcludeTokens(tokens) {
 function applyExclusions(catalog, exclude) {
   const excluded = [];
   for (const checkId of Object.keys(catalog)) {
-    const gateId = CHECK_TO_GATE[checkId] ? String(CHECK_TO_GATE[checkId]) : null;
+    const gateId = CHECK_TO_GATE_ID[checkId] || (CHECK_TO_GATE[checkId] ? String(CHECK_TO_GATE[checkId]) : null);
     if (exclude.checkIds.has(checkId) || (gateId && exclude.gateIds.has(gateId))) {
       excluded.push({ check: checkId, gate: gateId, reason: 'excluded by --exclude' });
       delete catalog[checkId];
@@ -75,7 +76,7 @@ function applyExclusions(catalog, exclude) {
       if (!missingDep) continue;
       excluded.push({
         check: checkId,
-        gate: CHECK_TO_GATE[checkId] ? String(CHECK_TO_GATE[checkId]) : null,
+        gate: CHECK_TO_GATE_ID[checkId] || (CHECK_TO_GATE[checkId] ? String(CHECK_TO_GATE[checkId]) : null),
         reason: `requires excluded check ${missingDep}`,
       });
       delete catalog[checkId];

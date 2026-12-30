@@ -3,6 +3,7 @@
 - 日期：2026-12-23
 - Sprint：sprint-20261223-55（branch: dsh-bffa0b9e-9abe）
 - 状态：已实施（S1–S5 主体 + S2 默认 orchestrator 路径上线；S6 主体完成：legacy BATS 套件全部迁 scenario、pre-commit legacy 链删除、pre-push 六个内联门禁块删除并迁入 gate-entries、scene 场景质量报告带真实裁决；**剩余**：shell/TS 双实现清理、pre-push 893 行不可达 legacy body 薄化、Delphi 走查共识）
+- **2026-12-30 续作**：上述剩余项的收尾设计与执行记录见 `docs/plans/2026-12-30-gate-refactor-completion-design.md` 与 `docs/adr/0007-check-local-analysis-vs-gate-policy.md`。
 - Delphi 评审记录：设计评审 3 轮 3 席位 REQUEST_CHANGES（AR/TC/XX 清单已落地信任锚、NOT_CHECKED fail-closed 策略、G-* 别名债守卫）；代码走查（commit `de1dabbc`）3 席位 100% APPROVED，证据经 Gate MW 校验通过并推送 `feat/gate-system-refactor`。
 - 实施差异说明：§3.2 的「默认 legacy」已切换为默认 orchestrator 场景路径，`XP_GATE_SCENARIO_HOOK=0` 已失效（S6 删除了 legacy 链，场景路径是唯一路径，该开关在所有会话被忽略；meta-gate 缺陷语料在隔离本地 fixture 上下文中清除 CI/agent 变量、固定 XP_GATE_SCENARIO_HOOK=1 与 XP_GATE_CLI=本仓库 CLI（2026-12-25 迁移）并断言 orchestrator 场景裁决行（legacy gate-body 审计行由 hook 契约 BATS 覆盖））；legacy 链与 pre-push 内联门禁物理删除留待 S6 收尾。
 - 依据：本轮需求回顾、现状对标与用户确认的 7 条决定 + 4 项确认

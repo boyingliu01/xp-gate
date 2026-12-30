@@ -373,12 +373,16 @@ xp_gate_run_gate_entry() {
     local _reason_var_upper="GATE_${_id^^}_REASON"
     local _unverified_var="GATE_${_id}_UNVERIFIED"
     local _unverified_var_upper="GATE_${_id^^}_UNVERIFIED"
+    local _skip_var="GATE_${_id}_SKIP_REASON"
+    local _skip_var_upper="GATE_${_id^^}_SKIP_REASON"
     local _detail="${!_detail_var:-}"
     [ -n "$_detail" ] || _detail="${!_detail_var_upper:-}"
     [ -n "$_detail" ] || _detail="${!_reason_var:-}"
     [ -n "$_detail" ] || _detail="${!_reason_var_upper:-}"
     [ -n "$_detail" ] || _detail="${!_unverified_var:-}"
     [ -n "$_detail" ] || _detail="${!_unverified_var_upper:-}"
+    [ -n "$_detail" ] || _detail="${!_skip_var:-}"
+    [ -n "$_detail" ] || _detail="${!_skip_var_upper:-}"
     [ -n "$_detail" ] && printf '%s' "$_detail" > "$XP_GATE_DETAIL_FILE"
   fi
   # Optional numeric metrics the body exported for the scenario policy

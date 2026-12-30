@@ -287,6 +287,13 @@ GATE_5_START=$(gate_start_ms)
 # assign at all.
 GATE_5_STATUS=""
 
+# Raw/policy-off inventory (check --all): do not apply the coverage floor;
+# still measure and export the metric so the full report can show it.
+if [ "${XP_GATE_POLICY_MODE:-on}" = "off" ]; then
+  COVERAGE_THRESHOLD=0
+  COVERAGE_THRESHOLD_SOURCE="policy-off raw"
+fi
+
 # Three-layer scenario selector: the scenario table lists `tests` and
 # `coverage` as two tool-level checks, both implemented by gate-5. The
 # orchestrator sets XP_GATE_GATE5_CHECK=tests|coverage so this invocation runs
@@ -1747,14 +1754,24 @@ else
              && [ "${PARTIAL_TEST_RUN:-false}" != "true" ] \
              && [ -f "coverage/coverage-final.json" ]; then
             DIFF_COV_RANGES=$(mktemp 2>/dev/null || echo "${TMPDIR:-/tmp}/diffcov-$$")
-            DIFF_COV_LINE_T=$(diff_coverage_threshold diff_coverage_lines 90)
-            DIFF_COV_BRANCH_T=$(diff_coverage_threshold diff_coverage_branches 85)
+            if [ "${XP_GATE_POLICY_MODE:-on}" = "off" ]; then
+              DIFF_COV_LINE_T=0
+              DIFF_COV_BRANCH_T=0
+            else
+              DIFF_COV_LINE_T=$(diff_coverage_threshold diff_coverage_lines 90)
+              DIFF_COV_BRANCH_T=$(diff_coverage_threshold diff_coverage_branches 85)
+            fi
             # #606 §10.2: high-risk (critical-path) files use stricter changed-line
             # thresholds. Reuse Gate M's .mutation-critical-paths as the single
             # source of truth; the higher thresholds are configurable in the profile.
             local CRITICAL_LINE_T CRITICAL_BRANCH_T CRITICAL_PATHS_FILE
-            CRITICAL_LINE_T=$(diff_coverage_threshold diff_coverage_critical_lines 95)
-            CRITICAL_BRANCH_T=$(diff_coverage_threshold diff_coverage_critical_branches 90)
+            if [ "${XP_GATE_POLICY_MODE:-on}" = "off" ]; then
+              CRITICAL_LINE_T=0
+              CRITICAL_BRANCH_T=0
+            else
+              CRITICAL_LINE_T=$(diff_coverage_threshold diff_coverage_critical_lines 95)
+              CRITICAL_BRANCH_T=$(diff_coverage_threshold diff_coverage_critical_branches 90)
+            fi
             CRITICAL_PATHS_FILE=".mutation-critical-paths"
             [ -f "$CRITICAL_PATHS_FILE" ] || CRITICAL_PATHS_FILE=""
             # Per-tree contract: `<path> <start> <end>` for every changed file. The
@@ -2484,7 +2501,7 @@ else
         # file at 81% even while the project sits well above its floor.
         if [ "$FILE_COV" = "no_data" ] || [ "$FILE_COV" = "parse_error" ]; then
           echo "     ⚠️  $new_file — no coverage data (file may be excluded or not exercised)"
-        elif [ "$FILE_COV" -lt 80 ]; then
+        elif [ "${XP_GATE_POLICY_MODE:-on}" != "off" ] && [ "$FILE_COV" -lt 80 ]; then
           echo "     ❌ $new_file — ${FILE_COV}% coverage (below 80% per-new-file threshold)"
           NEW_FILE_COV_FAIL=true
         else
@@ -2772,7 +2789,7 @@ _gate5_go_coverage_arm() {
   fi
 
   total=$(go tool cover -func=coverage.out 2>/dev/null | grep "^total:" | awk '{print substr($3, 1, length($3)-1)}')
-  if [ -n "$total" ] && (( $(echo "$total < 80" | bc -l 2>/dev/null || echo "0") )); then
+  if [ "${XP_GATE_POLICY_MODE:-on}" != "off" ] && [ -n "$total" ] && (( $(echo "$total < 80" | bc -l 2>/dev/null || echo "0") )); then
     # Record the verdict as well as printing it -- see the typescript branch
     # above for the measurement. An unassigned status renders as SKIP.
     GATE_5_STATUS="BLOCK"
