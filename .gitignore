@@ -306,3 +306,5 @@ skills/reinstall-xp-gate/
 # not source): keep it out of git status like the other .xp-gate/ outputs.
 .xp-gate/test-layers-report.json
 .xp-gate/test-layers-block-report.json
+/benchmarks/gate-rules-card-ab-large/out/
+/benchmarks/gate-rules-card-ab-large/graded/

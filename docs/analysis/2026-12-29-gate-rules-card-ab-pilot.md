@@ -1,5 +1,7 @@
 # gate-rules --card A/B 试点（2026-12-29）
 
+> 后续 20 任务 × 2 臂的大规模验证见 [2026-12-29-gate-rules-card-ab-large.md](2026-12-29-gate-rules-card-ab-large.md)。
+
 状态：**小样本试点，不是统计显著结论**。
 
 ## 问题

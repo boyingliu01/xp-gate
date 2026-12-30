@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.41.162.0] - 2026-12-30
+## [0.41.163.0] - 2026-12-30
 
 - Gate-system refactor (S6): removed the shell twins of gates 2/3/4/6/7/8/10 (scripts, gate entries and their npm mirrors) in favour of the TypeScript/scenario path; the gate registry, deploy manifest, mirror lists and package files were regenerated accordingly.
 - Ported the Gate 6 layer-boundary checker to `src/npm-package/lib/gate-6-layers.js` with language-aware comment stripping, JS/TS/Python/Java/Rust import extraction, case-insensitive glob classification, fail-closed coverage warnings for unreadable/unresolved inputs and policy glob matching against resolved paths.
@@ -8,6 +8,10 @@
 - Added `language-extensions.json` as the shared extension contract with parity tests against `file-classifier.sh`, `analyzer.ts` and `arch.js`; capability rows for gates 2/3/4/6 consume the structured contract.
 - Added obsolete-install cleanup for upgrades (old shell gate/entry files are backed up and removed by install/update/doctor sync), and anchored the contract lookup to the package root.
 - Merged `feat/gate-system-refactor` into `main` after resolving version/registry/check-runner conflicts.
+
+## [0.41.162.0] - 2026-12-30
+
+- 新增大规模 `gate-rules --card` A/B 验证报告与可审计工件（`docs/analysis/2026-12-29-gate-rules-card-ab-large.md`、`benchmarks/gate-rules-card-ab-large/`）：20 任务 × 2 臂配对实验中硬违规总数 59→16（均值差 -2.15，精确配对置换 p=6.10e-5），principles error 19→0、CCN>10 函数 20→0；Gate 5a 测试配对 0/20→4/20 未达显著（p=0.125）。工件包含任务、运行/判分/审计脚本、40 条最终响应与哈希链、首轮/重跑日志；不改变运行时门禁行为。
 
 ## [0.41.161.0] - 2026-12-30
 
