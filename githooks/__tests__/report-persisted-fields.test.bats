@@ -34,7 +34,8 @@
 
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  G13="$REPO/githooks/gate-entries/gate-13-entry.sh"
+  # The report writer moved out of the gate-13 entry into the shared helper.
+  G13="$REPO/githooks/lib/gate-body-helpers.sh"
 }
 
 @test "AC-PF-01: the persisted rewrite spreads the source document" {
@@ -89,6 +90,13 @@ setup() {
 
   node -e "const j=require(process.argv[1]);if(!(\"gateTimings\" in j)){console.error(\"keys:\",Object.keys(j).join(\",\"));process.exit(1)}" "$PWD/$rep" || {
     echo "gateTimings was dropped from the persisted report"
+    false
+  }
+
+  # The report's user-visible identity is G-*; the legacy gate keys remain as
+  # compatibility aliases while the canonical keys are present.
+  node -e "const j=require(process.argv[1]);if(j.reportVersion!=='3.0'){console.error('reportVersion:',j.reportVersion);process.exit(1)};if(!j.gates||!j.gates.G_VERSION){console.error('gates keys:',Object.keys(j.gates||{}).join(','));process.exit(1)}" "$PWD/$rep" || {
+    echo "the persisted report lacks the G-* identity keys"
     false
   }
 }

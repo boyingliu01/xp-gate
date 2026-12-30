@@ -8,10 +8,14 @@ import {
   filterSourceFiles, detectPowerShell, isPowerShellProject, runPowerShellTool,
 } from './common';
 import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 import { readGateScope, runGateCli, type GateScope } from './gate-scope';
-import { readBaseline, hasBaselineFile, parseRatchetRows, gradeRatchet } from './ccn-ratchet';
+import {
+  readBaseline, hasBaselineFile, parseRatchetRows, gradeRatchet,
+  RATCHET_WARN_THRESHOLD, RATCHET_BLOCK_THRESHOLD,
+} from './ccn-ratchet';
 
-const CCN_THRESHOLD = 5;
+const CCN_THRESHOLD = RATCHET_WARN_THRESHOLD;
 const GETCONF_TIMEOUT_MS = 5000;
 
 /** SKIP for a documentation-only project: there is no code to measure. */
@@ -191,9 +195,13 @@ function lizardVerdict(
     files,
     cwd,
   );
+  exportRawComplexityFindings(rawOutput);
   // #936: honor .ccn-baseline.json when present, matching the shell gate's
   // ratchet so the same commit cannot PASS on commit and BLOCK under check --all.
-  const ratcheted = ratchetVerdict(rawOutput, cwd);
+  // Raw/policy-off inventory (check --all) must not let the baseline hide
+  // existing complexity debt: skip the ratchet, keep the absolute detector
+  // thresholds so every over-threshold function is reported.
+  const ratcheted = process.env.XP_GATE_POLICY_MODE === 'off' ? null : ratchetVerdict(rawOutput, cwd);
   if (ratcheted !== null) return ratcheted;
   // #936 review AR-02: make the unratcheted fallback explicit — a deleted or
   // corrupt baseline must not silently weaken the gate.
@@ -208,6 +216,32 @@ function lizardVerdict(
       ...fallback.messages,
     ],
   };
+}
+
+/**
+ * Raw inventory (check --all): export every over-threshold function as a
+ * finding, including ones the CCN ratchet would have suppressed. Gated runs
+ * keep the ratchet/verdict path and do not use this export.
+ */
+function exportRawComplexityFindings(rawOutput: string): void {
+  if (process.env.XP_GATE_POLICY_MODE !== 'off') return;
+  const file = process.env.XP_GATE_FINDINGS_FILE;
+  if (!file) return;
+  const findings = parseRatchetRows(rawOutput)
+    .filter((row) => row.ccn > RATCHET_WARN_THRESHOLD)
+    .map((row) => ({
+      file: row.file,
+      line: row.line > 0 ? row.line : 1,
+      column: 1,
+      severity: row.ccn > RATCHET_BLOCK_THRESHOLD ? 'error' : 'warning',
+      rule: 'complexity.ccn',
+      message: `CCN ${row.ccn} (warn ${RATCHET_WARN_THRESHOLD}, block ${RATCHET_BLOCK_THRESHOLD})`,
+    }));
+  try {
+    writeFileSync(file, JSON.stringify(findings));
+  } catch {
+    /* findings export is advisory; the check verdict still decides */
+  }
 }
 
 /** Linux's default per-process argument+environment ceiling. */

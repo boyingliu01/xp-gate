@@ -77,10 +77,10 @@ run_hook() {
 
   # Scenario verdict: gate 5 must be SKIP with a reason (no_code_files_changed),
   # never PASS for a commit that changed no source file.
-  grep -qE 'gate 5 = SKIP \(no_code_files_changed' <<<"$output" || {
+  grep -qE 'gate G-TEST = SKIP \(no_code_files_changed' <<<"$output" || {
     echo "gate 5 verdict was not SKIP(no_code_files_changed); output was:"; echo "$output" | tail -20; return 1;
   }
-  if grep -qE 'gate 5 = PASS' <<<"$output"; then
+  if grep -qE 'gate G-TEST = PASS' <<<"$output"; then
     echo "scenario verdict claims PASS for an unmeasured gate:"; return 1
   fi
 
@@ -107,7 +107,7 @@ run_hook() {
   run_hook
 
   # The reason has to reach the machine-readable verdict line, not just prose.
-  grep -qE 'gate 5 = SKIP \(no_code_files_changed' <<<"$output" || {
+  grep -qE 'gate G-TEST = SKIP \(no_code_files_changed' <<<"$output" || {
     echo "gate 5 skipped without a machine-readable reason; output was:"; echo "$output" | tail -20; return 1;
   }
 

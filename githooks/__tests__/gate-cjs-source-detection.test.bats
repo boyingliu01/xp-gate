@@ -246,7 +246,7 @@ run_gate5c_alignment() {
 
   [[ ! "$output" =~ "Documentation-only push" ]]
   # Scenario path: the MW verdict row replaces the legacy closing banner line.
-  [[ "$output" =~ "gate MW = PASS" ]]
+  [[ "$output" =~ "gate G-WALKTHROUGH = PASS" ]]
 }
 
 @test "push containing only .mjs is NOT classified as documentation-only" {
@@ -255,20 +255,17 @@ run_gate5c_alignment() {
 
   [[ ! "$output" =~ "Documentation-only push" ]]
   # Scenario path: the MW verdict row replaces the legacy closing banner line.
-  [[ "$output" =~ "gate MW = PASS" ]]
+  [[ "$output" =~ "gate G-WALKTHROUGH = PASS" ]]
 }
 
 @test "push containing only .md is still classified as documentation-only" {
   setup_push_fixture
   run_pre_push_with_files "docs/notes.md"
 
-  # #798 renamed this message. The old wording ("Documentation-only push") was
-  # retired deliberately: the branch now says what actually happened and what
-  # was NOT checked, because "not applicable" and "passed" must not read the
-  # same. Assert the classification plus the honest skip notice, not the
-  # retired phrasing.
-  [[ "$output" =~ "pre-push gates NOT applicable" ]]
-  [[ "$output" =~ "SKIPPED - code walkthrough and mutation gates did not run" ]]
+  # The scenario path reports each gate's verdict explicitly; a docs-only push
+  # must mark the code-dependent gates SKIP with a reason, never PASS.
+  [[ "$output" =~ "gate G-MUTATION = SKIP (docs_only_change)" ]]
+  [[ "$output" =~ "gate G-WALKTHROUGH = SKIP (docs_only_change)" ]]
 }
 
 # ── Gate 5c: annotation regex covers .test.cjs ───────────────────────

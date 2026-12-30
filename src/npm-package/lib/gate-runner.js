@@ -828,6 +828,7 @@ function buildLayerChildEnv(root, layerCfg) {
   for (const k of Object.keys(process.env)) {
     if (k.startsWith('XP_GATE_LAYER_')) env[k] = process.env[k];
   }
+  if (process.env.XP_GATE_POLICY_MODE !== undefined) env.XP_GATE_POLICY_MODE = process.env.XP_GATE_POLICY_MODE;
   env.XP_GATE_REPO_ROOT = root;
   env.XP_GATE_LAYER_CONFIG = layerCfg;
   return env;

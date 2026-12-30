@@ -868,7 +868,7 @@ describe('Gate 5 distinguishes runner infrastructure errors from real failures (
     assertStubRan(callsFile, 'AC-473-02', stdout);
     // Scenario path: the commit-stage tests check judges tests only; coverage
     // threshold judgement moves to pre-push, and the verdict is a scenario row.
-    expect(stdout).toContain('[xp-gate check --scenario pre-commit] gate 5 = ');
+    expect(stdout).toContain('[xp-gate check --scenario pre-commit] gate G-TEST = ');
     expect(stdout).not.toContain('BLOCKED - Tests FAILED');
   });
 
@@ -877,7 +877,7 @@ describe('Gate 5 distinguishes runner infrastructure errors from real failures (
     assertStubRan(callsFile, 'AC-454-05', stdout);
     // Scenario path: a fully passing test run is NOT a BLOCK; the commit-stage
     // coverage deferral reports the tests check as SKIP (coverage at pre-push).
-    expect(stdout).toContain('[xp-gate check --scenario pre-commit] gate 5 = ');
+    expect(stdout).toContain('[xp-gate check --scenario pre-commit] gate G-TEST = ');
     expect(stdout).not.toContain('BLOCKED - Tests FAILED');
   });
 

@@ -17,6 +17,17 @@ if ! gate_enabled M; then
   GATE_M_SKIP_KIND="not_selected"
   return 0
 fi
+# Any early exit below that is not a FAIL leaves the scenario status file
+# without a value; default to SKIP so "printed SKIP" and "recorded SKIP" agree.
+GATE_M_STATUS="SKIP"
+if [ "${DOCS_ONLY_COMMIT:-false}" = "true" ]; then
+  echo "📚 Documentation-only push — skipping mutation testing."
+  GATE_M_SKIP_REASON="docs_only_change"
+  GATE_M_SKIP_KIND="not_applicable"
+  # shellcheck disable=SC2034  # read by gate-entry-runner via indirect expansion
+  GATE_M_DETAIL="docs_only_change"
+  return 0
+fi
 # The pre-push hook passed TS_FILES (the .ts files in the pushed change set);
 # the scenario context provides CHANGED_FILES.
 TS_FILES=$(printf '%s\n' "$CHANGED_FILES" | grep '\.ts$' || true)

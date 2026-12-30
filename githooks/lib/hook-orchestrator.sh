@@ -88,11 +88,47 @@ xp_gate_run_scenario_hook() {
 # Parse the machine-readable verdict rows and export GATE_<N>_STATUS / _DETAIL
 # for the pre-commit epilogue's quality report (read-only: no gate decision
 # depends on these variables).
+_xp_orch_load_registry_aliases() {
+  declare -p GATE_G_ALIASES >/dev/null 2>&1 && return 0
+  local _dir _cand
+  for _dir in "${XP_GATE_GITHOOKS:-}" "${BASH_SOURCE[0]%/*}/.." "${BASH_SOURCE[0]%/*}"; do
+    [ -n "$_dir" ] || continue
+    _cand="$_dir/gate-registry.sh"
+    if [ -f "$_cand" ]; then
+      # shellcheck source=/dev/null
+      . "$_cand"
+      declare -p GATE_G_ALIASES >/dev/null 2>&1 && return 0
+    fi
+  done
+  return 1
+}
+
+# A scenario verdict names a gate as G-* now; the report still consumes the
+# legacy row-keyed GATE_<ROW>_* variables. Resolve G-* through the generated
+# registry alias table (single source) and pass legacy rows through unchanged.
+_xp_orch_row_for_token() {
+  local _token="$1" _entry
+  if declare -p GATE_G_ALIASES >/dev/null 2>&1; then
+    for _entry in "${GATE_G_ALIASES[@]}"; do
+      if [ "${_entry%%|*}" = "$_token" ]; then
+        printf '%s' "${_entry#*|}"
+        return 0
+      fi
+    done
+  fi
+  case "$_token" in
+    G-*|g-*) return 1 ;;
+    ''|*[!0-9A-Za-z]*) return 1 ;;
+    *) printf '%s' "$_token"; return 0 ;;
+  esac
+}
+
 xp_orch_export_scenario_statuses() {
   local _line _row _status _detail _var
+  _xp_orch_load_registry_aliases || true
   while IFS= read -r _line; do
     case "$_line" in
-      *'] gate '[0-9A-Za-z]*' = '*) ;;
+      *'] gate '[0-9A-Za-z-]*' = '*) ;;
       *) continue ;;
     esac
     _row="${_line#*] gate }"
@@ -102,9 +138,7 @@ xp_orch_export_scenario_statuses() {
     case "$_status" in
       *' ('*')') _detail="${_status##* (}"; _detail="${_detail%)}"; _status="${_status%% (*}" ;;
     esac
-    case "$_row" in
-      ''|*[!0-9A-Za-z]*) continue ;;
-    esac
+    _row=$(_xp_orch_row_for_token "$_row") || continue
     _var="GATE_${_row^^}_STATUS"
     case "$_status" in
       PASS|FAIL|SKIP|WARN|ERROR) export "$_var=$_status" ;;

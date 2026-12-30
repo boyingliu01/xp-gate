@@ -458,7 +458,9 @@ function reportKeyAliases(row) {
  */
 function readReportEntry(gates, row, overrides = EMPTY_OVERRIDES) {
   if (!gates || typeof gates !== 'object') return undefined;
-  const keys = [reportKey(row, overrides), ...reportKeyAliases(row)];
+  // G-* keys are canonical (reportVersion 3.0); legacy keys remain readable
+  // for v2.0 artifacts and as a fallback for older writers.
+  const keys = [...reportKeyAliases(row), reportKey(row, overrides)];
   for (const key of keys) {
     if (Object.prototype.hasOwnProperty.call(gates, key)) return gates[key];
   }

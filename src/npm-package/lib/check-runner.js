@@ -35,6 +35,7 @@
 const fs = require('node:fs');
 const { GATE_NOT_RUN, GATE_WARN_EXIT } = require('./gate-exit-codes.js');
 const vocabulary = require('./gate-vocabulary.js');
+const { isPolicyOff } = require('./gate-policy-mode.js');
 
 function synthesizeFindingFile(check) {
   return `.xp-gate/result/${check}`;
@@ -96,9 +97,25 @@ function mapExitCodeToResult(input, code, duration, decorate) {
   if (code === GATE_WARN_EXIT || code === 1) {
     const exported = readExportedFindings(input.findingsFile);
     if (exported) {
-      const errors = exported.filter((f) => f.severity === 'error').length;
+      let errors = exported.filter((f) => f.severity === 'error').length;
       const warnings = exported.filter((f) => f.severity === 'warning').length;
-      return mkResult(check, mode, 'findings', duration, decorate(code === GATE_WARN_EXIT ? `gate reported warnings (exit ${GATE_WARN_EXIT})` : 'gate reported failure (exit 1)'), { errors, warnings, findings: exported });
+      let findings = exported;
+      // A failing check (exit 1) whose exported findings are only warnings must
+      // still produce an error finding in gated mode, otherwise gate-policy's
+      // errors>0 mapping would read the failure as PASS. Raw (policy-off) keeps
+      // the unmodified findings — the full inventory must not invent severities.
+      if (code !== GATE_WARN_EXIT && errors === 0 && !isPolicyOff()) {
+        findings = [...exported, {
+          file: synthesizeFindingFile(check),
+          line: 1,
+          column: 1,
+          severity: 'error',
+          rule: 'gate-failure',
+          message: 'gate reported failure (exit 1)',
+        }];
+        errors = 1;
+      }
+      return mkResult(check, mode, 'findings', duration, decorate(code === GATE_WARN_EXIT ? `gate reported warnings (exit ${GATE_WARN_EXIT})` : 'gate reported failure (exit 1)'), { errors, warnings, findings });
     }
     if (code === GATE_WARN_EXIT) {
       return mkResult(check, mode, 'findings', duration, decorate(`gate reported warnings (exit ${GATE_WARN_EXIT})`), { warnings: 1, findings: [{ file: synthesizeFindingFile(check), severity: 'warning', message: `gate reported WARN (exit ${GATE_WARN_EXIT})` }] });

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.41.164.0] - 2026-12-30
+
+- 门禁重构收尾：`xp-gate check --all` 以 raw/policy-off 运行全部检查，关闭检查内 baseline/阈值过滤，报告保留 metrics 与 `complete`/`incompleteChecks`；check-all JSON `schemaVersion` 升为 2。
+- manifest 去除 G-LINT lint baseline 与 G-COVERAGE thresholds 的重复 policy 声明；lint/coverage/CCN/arch/layer/compiler 分析策略由 check-local 单一实现拥有，gate-policy 只做 blocking；manifest alias/threshold 校验 fail-closed；tsc 在 scenario 内保持单次执行。
+- 用户可见身份迁到 G-*：`gate-list`、scenario verdict、pre-push report、`check --all` JSON、`quality-status`（`reportVersion: 3.0` 的 G_* gates 键）、`gate-capability`/`gate-coverage`；旧数字/字母 alias 与旧报告键继续兼容读取；hook-orchestrator 将 G-* 裁决映射回 legacy GATE_* 变量。
+- 修复 docs-only pre-push Gate M/MW 的 SKIP 记录与 Gate M 默认 SKIP 状态；补充报告 G_* 键、raw/policy-mode、manifest 校验与 meta-gate fixture 测试；meta-gate 23/23。
+- 合并 origin/main：`test-layers` 增加 base-revision authority 与 out-of-repo artifacts（#1182）。
+
 ## [0.41.163.0] - 2026-12-30
 
 - Gate-system refactor (S6): removed the shell twins of gates 2/3/4/6/7/8/10 (scripts, gate entries and their npm mirrors) in favour of the TypeScript/scenario path; the gate registry, deploy manifest, mirror lists and package files were regenerated accordingly.

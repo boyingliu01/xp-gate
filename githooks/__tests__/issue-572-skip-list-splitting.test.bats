@@ -46,8 +46,8 @@ teardown() {
     }, { getGateSkipDetail: () => "" });
   ' "$REPO_ROOT/src/npm-package/lib/check.js"
   [ "$status" -eq 0 ]
-  echo "$output" | grep -q 'gate S = SKIP (script not found, parity NOT verified)'
-  echo "$output" | grep -q 'gate MW = PASS'
+  echo "$output" | grep -q 'gate G-PREPUSH-SPRINT = SKIP (script not found, parity NOT verified)'
+  echo "$output" | grep -q 'gate G-WALKTHROUGH = PASS'
 }
 
 @test "AC-599-06: a comma inside a skip reason does not become a second gate" {
@@ -97,7 +97,7 @@ teardown() {
     console.log(JSON.stringify({
       skipRows: skips.length,
       withReason: skips.filter((g) => typeof g.details.skip_reason === "string" && g.details.skip_reason.length > 0).length,
-      mockReason: skips.find((g) => g.id === "ML").details.skip_reason,
+      mockReason: skips.find((g) => g.id === "G-MOCK").details.skip_reason,
     }));
   ' "$REPO_ROOT/src/npm-package/lib/check.js" "$TEST_DIR/repo"
   [ "$status" -eq 0 ]

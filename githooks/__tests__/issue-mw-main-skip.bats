@@ -44,6 +44,7 @@ setup() {
   run grep -n 'MW_SKIPPED' "$PRE_PUSH" "$MW_ENTRY"
   [ "$status" -ne 0 ]
   local writer="$REPO_ROOT/src/npm-package/lib/check.js"
-  run grep -n 'gate \${rowNo} = \${status}' "$writer"
+  # Scenario verdict rows use the canonical G-* identity now.
+  run grep -n 'gate \${canonical} = \${status}' "$writer"
   [ "$status" -eq 0 ]
 }

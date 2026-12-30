@@ -82,8 +82,10 @@ describe('REQ-GATE-MANIFEST single manifest and derived surfaces', () => {
     for (const id of Object.keys(DEFAULT_CHECK_CONFIG.gates)) {
       expect(id).toMatch(/^G-/);
     }
-    expect(DEFAULT_CHECK_CONFIG.gates['G-LINT'].policy.boyScout).toBe(true);
-    expect(DEFAULT_CHECK_CONFIG.gates['G-COVERAGE'].policy.thresholds.coverage.min).toBe(80);
+    // These analysis baselines/floors are check-local (single owner); the
+    // manifest must not duplicate them as gate policy.
+    expect(DEFAULT_CHECK_CONFIG.gates['G-LINT'].policy).toEqual({ blocking: 'block' });
+    expect(DEFAULT_CHECK_CONFIG.gates['G-COVERAGE'].policy).toEqual({ blocking: 'block' });
     for (const entries of Object.values(DEFAULT_CHECK_CONFIG.scenarios)) {
       for (const entry of entries) expect(entry.gate).toMatch(/^G-/);
     }
@@ -190,6 +192,20 @@ describe('REQ-GATE-MANIFEST single manifest and derived surfaces', () => {
     });
     expectInvalid((manifest) => {
       manifest.schemaVersion = 2;
+    });
+    // Alias integrity: an alias cannot collide across gates or shadow a G-* id.
+    expectInvalid((manifest) => {
+      manifest.gates['G-LINT'].aliases.push('G-VERSION');
+    });
+    expectInvalid((manifest) => {
+      manifest.gates['G-CCN'].aliases.push('lint');
+    });
+    // Threshold rules are validated, not just shape-checked.
+    expectInvalid((manifest) => {
+      manifest.gates['G-COVERAGE'].policy.thresholds = { coverage: { min: -1 } };
+    });
+    expectInvalid((manifest) => {
+      manifest.gates['G-COVERAGE'].policy.thresholds = { coverage: { min: 80, surprise: 1 } };
     });
   });
 });

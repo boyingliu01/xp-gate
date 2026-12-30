@@ -90,6 +90,23 @@ function validatePolicy(policy, label) {
     assertObject(policy.thresholds, `${label}.thresholds`);
     for (const [key, value] of Object.entries(policy.thresholds)) {
       assertObject(value, `${label}.thresholds.${key}`);
+      for (const field of Object.keys(value)) {
+        if (!['metric', 'min', 'max'].includes(field)) {
+          fail(`${label}.thresholds.${key}: unknown field "${field}"`);
+        }
+      }
+      if ('metric' in value && (typeof value.metric !== 'string' || !value.metric.trim())) {
+        fail(`${label}.thresholds.${key}.metric must be a non-empty string`);
+      }
+      let hasBound = false;
+      for (const bound of ['min', 'max']) {
+        if (!(bound in value)) continue;
+        if (typeof value[bound] !== 'number' || !Number.isFinite(value[bound]) || value[bound] < 0) {
+          fail(`${label}.thresholds.${key}.${bound} must be a finite non-negative number`);
+        }
+        hasBound = true;
+      }
+      if (!hasBound) fail(`${label}.thresholds.${key} must declare min and/or max`);
     }
   }
 }

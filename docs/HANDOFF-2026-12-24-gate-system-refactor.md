@@ -8,6 +8,31 @@
 
 > 本文件是**交接记录**，不是批准的设计计划；§1–§7 设计内容以设计文档为准，勿改写历史计划。
 
+## 2026-12-30 续作（sprint-20261230-27，branch `sprint/2026-12-30-01`）
+
+设计/ADR：`docs/plans/2026-12-30-gate-refactor-completion-design.md`、
+`docs/adr/0007-check-local-analysis-vs-gate-policy.md`；需求评审与设计评审
+证据在 `.sprint-state/phase-outputs/`（3/3 共识，非 Critical 意见记录在评审 notes）。
+
+- `check --all` 进入 **raw/policy-off**：检查内部关闭 baseline/阈值过滤（lint、
+  coverage、CCN、arch/layer、compiler）；gate-policy 不参与；报告 `schemaVersion`
+  升为 2，保留 metrics、`complete` / `incompleteChecks`。
+- manifest 删除 G-LINT `boyScout`/baseline 与 G-COVERAGE `thresholds` 重复声明；
+  check-local analysis 成为这些分析策略的单实现所有者，gate-policy 只做 blocking；
+  `tsc` 共享结果保持单次执行；manifest alias/threshold 校验 fail-closed。
+- 用户可见身份迁到 G-*：`gate-list`、scenario verdict、`check --all` JSON、
+  pre-push 报告、`quality-status` 的 G_* 键（`reportVersion: "3.0"`）与
+  `gate-capability`/`gate-coverage` 展示；旧数字/字母只作输入 alias，旧报告键
+  继续读取；hook-orchestrator 把 G-* 裁决行映射回内部 GATE_<ROW>_* 变量。
+- 修复 pre-push docs-only 路径的诚实 SKIP（Gate M / Gate MW）；报告已写 G_* 键并
+  保持旧键兼容；设计文档旧状态行增加了前向链接。
+- 验证：新增 raw/policy-mode、complete/metrics、raw layer baseline、manifest
+  alias/threshold、report G_* 等测试；全量 vitest 与相关 BATS 结果记录在
+  `.sprint-state/phase-outputs/` 与本次续作日志中。
+
+- 发布：本次续作以 `VERSION 0.41.164.0` 发版（npm 包与 tag 由 npm-publish
+  workflow 生成）；最终验证与发布结果记录在 sprint 产出中。
+
 ---
 
 ## 一、已完成（S1–S5 主体 + S2 默认路径）

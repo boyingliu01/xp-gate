@@ -13,7 +13,7 @@
 const vocabulary = require('./gate-vocabulary.js');
 const { formatGateTally } = require('./check-tally.js');
 
-const REPORT_SCHEMA_VERSION = 1;
+const REPORT_SCHEMA_VERSION = 2;
 const BUCKET_FIELDS = Object.freeze({
   passed: 'passed',
   warned: 'warned',
@@ -87,6 +87,7 @@ function serializeCheckEntry(check, result, gate) {
     errors: result.errors,
     warnings: result.warnings,
     findings: (result.findings || []).map((f) => serializeFinding(check, f)),
+    metrics: result.metrics ?? null,
     detail: result.detail,
     duration_ms: result.duration_ms,
   };
@@ -123,10 +124,16 @@ function buildAllReport(input) {
   const { execution, catalog, checkToGate, notApplicable, skipped, excluded, target } = input;
   const codes = [];
   const missingResults = [];
+  const incompleteChecks = [];
   const checks = [];
   for (const check of Object.keys(catalog)) {
     const result = execution.results[`${check}/full`];
-    if (!result) missingResults.push(check);
+    if (!result) {
+      missingResults.push(check);
+      incompleteChecks.push({ check, status: 'missing' });
+    } else if (result.status === 'error' || result.status === 'tool_missing') {
+      incompleteChecks.push({ check, status: result.status });
+    }
     codes.push(codeForResult(result));
     checks.push(serializeCheckEntry(check, result, checkToGate[check]));
   }
@@ -137,6 +144,8 @@ function buildAllReport(input) {
     target,
     gating: false,
     exitCode: 0,
+    complete: incompleteChecks.length === 0,
+    incompleteChecks,
     summary: tally,
     checks,
     notApplicable: notApplicable.map((n) => ({ gate: gateIdOf(n.gate), why: n.why })),
@@ -150,6 +159,9 @@ function buildAllReport(input) {
 function printAllReport(report) {
   if (report.missingResults.length > 0) {
     console.log(`[xp-gate check --all] no result recorded for: ${report.missingResults.join(', ')} (counted as errors)`);
+  }
+  if (report.complete === false) {
+    console.log(`[xp-gate check --all] INCOMPLETE inventory: ${report.incompleteChecks.map((c) => `${c.check} (${c.status})`).join(', ')}`);
   }
   console.log(`[xp-gate check --all] ${formatGateTally(report.summary)}`);
   if (report.notApplicable.length > 0) {

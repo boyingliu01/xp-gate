@@ -30,7 +30,7 @@ const QUALITY_STATUS_DIR = path.join('.xp-gate', 'quality-status');
 /** Coverage fallback documented by the pre-commit guard (not a declared floor). */
 const DOCUMENTED_COVERAGE_FALLBACK = 80;
 /** Report column widths. */
-const GATE_ID_WIDTH = 4;
+const GATE_ID_WIDTH = 16;
 const GATE_NAME_WIDTH = 25;
 const GATE_STATUS_WIDTH = 6;
 const GATE_DETAIL_WIDTH = 27;
@@ -125,6 +125,12 @@ function manifestGateForRowName(name) {
   return gateId ? GATE_MANIFEST.gates[gateId] : undefined;
 }
 
+/** Resolve a legacy registry row name to its canonical G-* gate id. */
+function manifestGateIdForRowName(name) {
+  const row = GATE_MANIFEST.legacy.registryRows.find((candidate) => candidate.name === name);
+  return row && row.gates.length > 0 ? row.gates[0] : undefined;
+}
+
 const BOY_SCOUT_GATE = 6;
 
 /** Gate 3 is the complexity gate, and the only one that carries a second baseline. */
@@ -217,6 +223,7 @@ function rowForSpec(spec, gates) {
     ?? gates[reportKey({ name: spec.slug, number: spec.gate })];
   const row = {
     gate: spec.gate,
+    gateId: manifestGateIdForRowName(spec.slug) || spec.gate,
     name: manifestGateForRowName(spec.slug)?.displayName || spec.slug,
     evidence: manifestGateForRowName(spec.slug)?.evidence || spec.impl,
   };
@@ -489,10 +496,10 @@ function renderGateCoverage(rows, opts) {
   const counts = { PASS: 0, DEBT: 0, SKIP: 0, FAIL: 0 };
   for (const row of rows) counts[row.status] = (counts[row.status] || 0) + 1;
   const lines = coverageNoticeLines(rows, options, counts);
-  lines.push('', '  Gate  Name                       Status  Debt / Reason                Evidence',
-    '  ────  ─────────────────────────  ──────  ───────────────────────────  ────────────────────────');
+  lines.push('', '  Gate ID           Name                       Status  Debt / Reason                Evidence',
+    '  ────────────────  ─────────────────────────  ──────  ───────────────────────────  ────────────────────────');
   for (const row of rows) {
-    const id = String(row.gate).padStart(GATE_ID_WIDTH);
+    const id = String(row.gateId || row.gate).padStart(GATE_ID_WIDTH);
     const name = row.name.padEnd(GATE_NAME_WIDTH).slice(0, GATE_NAME_WIDTH);
     const status = row.status.padEnd(GATE_STATUS_WIDTH);
     const detail = String(row.debt || row.reason || '-').padEnd(GATE_DETAIL_WIDTH).slice(0, GATE_DETAIL_WIDTH);

@@ -42,15 +42,13 @@ function read(file) {
 describe('REQ-CHECK-ALL-BASH-SCOPE runBashGate receives the scope', () => {
   it('AC-CHECK-ALL-BASH-01: the --all call site passes the scope to runBashGate', () => {
     const src = read(CHECK_JS);
-    // The bash arm and the TS arm must resolve the same value. A call that omits
-    // the third argument is exactly what produced the scope: diff SKIP.
-    expect(src).toMatch(/runBashGate\(gateId,\s*target,\s*\{\s*scope\s*\}/);
-    // #1127: the --all call site wraps the bash gate in runBashGateWithVerdict
-    // (so a SKIP body exiting 0 is not tallied as PASS) and still passes scope.
-    expect(src).toMatch(/runBashGateWithVerdict\(gate\.id,\s*target,\s*mode === 'full'/);
-    // #1188: the TS arm must read the gate's verdict status file too (a TS gate
-    // that reports SKIP exits 0); runGateWithVerdict carries the same scope.
-    expect(src).toMatch(/runGateWithVerdict\(gate\.id,\s*target,\s*\{\s*scope:/);
+    // The --all runner enters runScenarioGate with allMode:true; that helper
+    // derives the same scope for the bash arm and the TS arm. A bash call that
+    // omits bashOpts is exactly what produced the scope: diff SKIP.
+    expect(src).toMatch(/runScenarioGate\(gate,\s*gateRunnerLib\(\),\s*target,\s*target,\s*\{\s*scope:\s*mode === 'full' \? 'all' : 'diff',\s*allMode:\s*true\s*\}\)/);
+    expect(src).toMatch(/const bashOpts = opts && opts\.allMode \? \{ scope: 'all' \} : \{\};/);
+    expect(src).toMatch(/runBashGate\(gate\.id,\s*t,\s*bashOpts\)/);
+    expect(src).toMatch(/runGate\(gate\.id,\s*t,\s*opts \|\| \{\}\)/);
   });
 
   it('AC-CHECK-ALL-BASH-02: the bash path injects XP_STAGED_ACM under scope all', () => {

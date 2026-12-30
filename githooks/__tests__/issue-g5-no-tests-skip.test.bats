@@ -13,7 +13,7 @@
 #         Measured 2026-11-23 on the csharp probe fixture -- a single A.cs with no
 #         test project:
 #
-#             gate 5 = BLOCK   coverage_not_determined: no standard report file for csharp
+#             gate G-TEST = BLOCK   coverage_not_determined: no standard report file for csharp
 #
 #         A repository that has never had a test cannot produce a coverage report,
 #         so the 80% floor is not applicable; blocking says "your coverage was

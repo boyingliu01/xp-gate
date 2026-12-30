@@ -442,6 +442,12 @@ EOF
 # baseline could excuse its own regressions.
 # ---------------------------------------------------------------------------
 gate13_baseline_path() {
+  # Raw/policy-off inventory (check --all) must not let a baseline hide compiler
+  # warnings; point the loader at an absent file so every warning is reported.
+  if [ "${XP_GATE_POLICY_MODE:-on}" = "off" ]; then
+    printf '%s\n' ".xp-gate/compiler-warnings-baseline.raw-off-disabled"
+    return 0
+  fi
   printf '%s\n' ".xp-gate/compiler-warnings-baseline.json"
 }
 

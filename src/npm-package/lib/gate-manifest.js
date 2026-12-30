@@ -65,7 +65,25 @@ function validatePolicy(policy, label) {
   }
   if ('boyScout' in policy && typeof policy.boyScout !== 'boolean') fail(`${label}.boyScout must be a boolean`);
   if ('baseline' in policy) assertNonEmptyString(policy.baseline, `${label}.baseline`);
-  if ('thresholds' in policy) assertObject(policy.thresholds, `${label}.thresholds`);
+  if ('thresholds' in policy) {
+    assertObject(policy.thresholds, `${label}.thresholds`);
+    for (const [checkId, rule] of Object.entries(policy.thresholds)) {
+      const ruleLabel = `${label}.thresholds.${checkId}`;
+      assertObject(rule, ruleLabel);
+      assertKeys(rule, ['metric', 'min', 'max'], ruleLabel);
+      if ('metric' in rule) assertNonEmptyString(rule.metric, `${ruleLabel}.metric`);
+      let hasBound = false;
+      for (const bound of ['min', 'max']) {
+        if (!(bound in rule)) continue;
+        const value = rule[bound];
+        if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+          fail(`${ruleLabel}.${bound} must be a finite non-negative number`);
+        }
+        hasBound = true;
+      }
+      if (!hasBound) fail(`${ruleLabel} must declare min and/or max`);
+    }
+  }
 }
 
 function validateGate(id, gate) {
@@ -276,6 +294,24 @@ function validateCheckToGate(mapping, checks, rows) {
   }
 }
 
+/**
+ * Aliases must be unambiguous: an alias cannot repeat across gates, cannot be
+ * another gate's G-* id, and cannot itself look like a G-* id.
+ */
+function validateGateAliases(manifest) {
+  const gateIds = new Map(Object.keys(manifest.gates).map((id) => [id.toLowerCase(), id]));
+  const seen = new Map();
+  for (const [id, gate] of Object.entries(manifest.gates)) {
+    for (const alias of gate.aliases || []) {
+      const key = String(alias).toLowerCase();
+      if (GATE_ID_PATTERN.test(alias)) fail(`gates.${id}.aliases: alias "${alias}" must not be a G-* id`);
+      if (gateIds.has(key)) fail(`gates.${id}.aliases: alias "${alias}" conflicts with gate id "${gateIds.get(key)}"`);
+      if (seen.has(key)) fail(`gates.${id}.aliases: alias "${alias}" already used by gate "${seen.get(key)}"`);
+      seen.set(key, id);
+    }
+  }
+}
+
 function validateLegacy(legacy, gates, checks) {
   assertObject(legacy, 'legacy');
   assertKeys(legacy, ['registryRows', 'reportKeyOverrides', 'configGateNames', 'checkToGate'], 'legacy');
@@ -293,6 +329,7 @@ function validateGateManifest(manifest) {
   assertObject(manifest.gates, 'gates');
   if (Object.keys(manifest.gates).length === 0) fail('gates must not be empty');
   for (const [id, gate] of Object.entries(manifest.gates)) validateGate(id, gate);
+  validateGateAliases(manifest);
   validateChecks(manifest.checks);
   validateScenarios(manifest);
   validateLegacy(manifest.legacy, manifest.gates, manifest.checks);
@@ -355,6 +392,35 @@ function buildGateAliasMap(manifest = GATE_MANIFEST) {
   return map;
 }
 
+/** Legacy row id -> G-* gate ids bound to that row. */
+function buildLegacyToGateIds(manifest = GATE_MANIFEST) {
+  const map = {};
+  for (const row of manifest.legacy.registryRows) {
+    map[String(row.number)] = Array.isArray(row.gates) ? [...row.gates] : [];
+  }
+  return map;
+}
+
+/**
+ * Check id -> canonical G-* gate id, derived from the scenario bindings; checks
+ * that are only consumed dependencies (tsc) fall back to their legacy row's
+ * primary gate. This is the display/report identity, not the internal handler key.
+ */
+function buildCheckToGateIdMap(manifest = GATE_MANIFEST) {
+  const map = {};
+  for (const name of SCENARIO_NAMES) {
+    for (const entry of manifest.scenarios[name]) {
+      if (!(entry.check in map)) map[entry.check] = entry.gate;
+    }
+  }
+  for (const [check, legacy] of Object.entries(manifest.legacy.checkToGate)) {
+    if (check in map) continue;
+    const row = manifest.legacy.registryRows.find((candidate) => String(candidate.number) === String(legacy));
+    if (row && Array.isArray(row.gates) && row.gates.length > 0) map[check] = row.gates[0];
+  }
+  return map;
+}
+
 module.exports = {
   CHECK_MODES,
   SCENARIO_NAMES,
@@ -366,4 +432,6 @@ module.exports = {
   buildCheckCatalog,
   buildDefaultCheckConfig,
   buildGateAliasMap,
+  buildLegacyToGateIds,
+  buildCheckToGateIdMap,
 };

@@ -7,7 +7,8 @@ TARGET="${1:?usage: setup.sh <target-dir> <repo-root>}"
 REPO="${2:?usage: setup.sh <target-dir> <repo-root>}"
 : "${REPO}"
 rm -rf "$TARGET"; mkdir -p "$TARGET"
-cp -R "$HERE/fixture/." "$TARGET/"
+# This fixture materialises its own conflicted file below.
+if [ -d "$HERE/fixture" ]; then cp -R "$HERE/fixture/." "$TARGET/"; fi
 cd "$TARGET"
 git -c init.defaultBranch=meta-fixture init -q
 git checkout -q -b fixture-branch 2>/dev/null || git checkout -q -b fixture-branch

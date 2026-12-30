@@ -230,7 +230,7 @@ else
           ' "$XP_GATE_FINDINGS_FILE" 2>/dev/null || true
         fi
         if [ "$ESLINT_EXIT" -ne 0 ]; then
-          if [ -f ".xp-gate/lint-baseline.json" ] && command -v node &> /dev/null; then
+          if [ "${XP_GATE_POLICY_MODE:-on}" != "off" ] && [ -f ".xp-gate/lint-baseline.json" ] && command -v node &> /dev/null; then
             # Compare against lint baseline
             BASELINE_WARNINGS=$(echo "$ESLINT_FILES" | tr ' ' '\n' | node -e "
               const fs=require('fs');const b=JSON.parse(fs.readFileSync('.xp-gate/lint-baseline.json','utf8'));
@@ -502,7 +502,7 @@ else
       RUFF_EXIT=$?
     fi
     if [ "$RUFF_EXIT" -ne 0 ]; then
-      if [ -f ".xp-gate/lint-baseline.json" ] && command -v node &> /dev/null; then
+      if [ "${XP_GATE_POLICY_MODE:-on}" != "off" ] && [ -f ".xp-gate/lint-baseline.json" ] && command -v node &> /dev/null; then
         # Get baseline warnings for changed Python files
         PY_FILES=$(echo "$CHANGED_FILES" | grep '\.py$' || true)
         if [ -n "$PY_FILES" ]; then
@@ -708,7 +708,7 @@ else
     SHELLCHECK_OUTPUT=$(shellcheck -f json $SHELL_FILES 2>&1)
     SHELLCHECK_EXIT=$?
     if [ "$SHELLCHECK_EXIT" -ne 0 ]; then
-      if [ -f ".xp-gate/lint-baseline.json" ] && command -v node &> /dev/null; then
+      if [ "${XP_GATE_POLICY_MODE:-on}" != "off" ] && [ -f ".xp-gate/lint-baseline.json" ] && command -v node &> /dev/null; then
         BASELINE_WARNINGS=$(echo "$SHELL_FILES" | node -e "
           const fs=require('fs');const b=JSON.parse(fs.readFileSync('.xp-gate/lint-baseline.json','utf8'));
           const stdin=require('fs').readFileSync(0,'utf8').trim();
@@ -1080,4 +1080,3 @@ record_gate_audit "gate-1" "code-quality" "$GATE_1_STATUS" "0" "$GATE_1_START" "
 
 
 # Called by pre-commit's ordered driver.
-

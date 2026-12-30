@@ -240,12 +240,12 @@ describe('REQ-CHECK-SCENARIO pre-push report (TC-01)', () => {
       expect(report.trigger).toBe('pre-push');
       expect(report.overall.verdict).toBe('PASS');
       const byId = Object.fromEntries(report.gates.map((g) => [g.id, g]));
-      // G-BUILD -> legacy id 9, G-WALKTHROUGH -> MW (rowNumberForGateId mapping).
-      expect(byId['9']).toBeDefined();
-      expect(byId['9'].status).toBe('PASS');
-      expect(byId['MW']).toBeDefined();
-      expect(byId['MW'].status).toBe('SKIP');
-      expect(byId['MW'].details.skip_reason).toBe('no evidence');
+      // The pre-push journal uses canonical G-* ids now.
+      expect(byId['G-BUILD']).toBeDefined();
+      expect(byId['G-BUILD'].status).toBe('PASS');
+      expect(byId['G-WALKTHROUGH']).toBeDefined();
+      expect(byId['G-WALKTHROUGH'].status).toBe('SKIP');
+      expect(byId['G-WALKTHROUGH'].details.skip_reason).toBe('no evidence');
     } finally {
       spy.mockRestore();
       fs.rmSync(tmp, { recursive: true, force: true });

@@ -684,6 +684,43 @@ ENDJSON
     " 2>/dev/null || true
   fi
 
+  # ── G-* report identity (reportVersion 3.0) ─────────────────────────────────
+  # Add canonical G_* gate keys alongside the legacy keys for one compatibility
+  # window. Readers prefer G_* and fall back to the legacy keys; the legacy
+  # objects remain identical copies so old reports and tests stay readable.
+  if [ -f "$REPORT_FILE" ] && command -v node >/dev/null 2>&1; then
+    _XP_RF_G="$REPORT_FILE" node -e '
+      const fs=require("fs"),p=process.env._XP_RF_G;
+      const MAP={
+        gate0_version_consistency:"G_VERSION",
+        gate1_static_analysis:"G_LINT",
+        gate2_dup_code:"G_DUPLICATE",
+        gate3_complexity:"G_CCN",
+        gate4_principles:"G_PRINCIPLES",
+        gate5_tests:"G_TEST",
+        gate6_arch_boyscout:"G_ARCH",
+        gate7_iac_security:"G_IAC",
+        gate8_secret_scanning:"G_SECRET",
+        gate9_build_integrity:"G_BUILD",
+        gate10_sast:"G_SAST",
+        gate11_sprint_flow:"G_SPRINT",
+        gate12_file_hygiene:"G_HYGIENE",
+        gate12b_mirror_parity:"G_MIRROR",
+        gate12c_probe_discipline:"G_PROBE",
+        gate13_compiler_strictness:"G_COMPILER"
+      };
+      try{
+        const j=JSON.parse(fs.readFileSync(p,"utf8"));
+        j.reportVersion="3.0";
+        j.gates=j.gates||{};
+        for(const [legacy,canonical] of Object.entries(MAP)){
+          if(j.gates[legacy] && !j.gates[canonical]) j.gates[canonical]=j.gates[legacy];
+        }
+        fs.writeFileSync(p,JSON.stringify(j,null,2)+"\n");
+      }catch(e){}
+    ' 2>/dev/null || true
+  fi
+
   # ── Persistent per-run report (Issue #101) ────────────────────────────────────────
   #
   # The report directory is resolved against the REPOSITORY ROOT, not the current

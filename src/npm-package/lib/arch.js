@@ -619,7 +619,8 @@ function runBaselineRatchet(projectRoot, resolved, baselinePath, currentRef) {
 
 function runBuiltinScan(projectRoot, resolved, currentRef) {
   const baselinePath = path.join(projectRoot, BASELINE_FILE);
-  if (fs.existsSync(baselinePath)) {
+  const policyOff = process.env.XP_GATE_POLICY_MODE === 'off';
+  if (!policyOff && fs.existsSync(baselinePath)) {
     return runBaselineRatchet(projectRoot, resolved, baselinePath, currentRef);
   }
 
