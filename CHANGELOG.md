@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.41.167.0] - 2026-12-30
+
+- 修复 scenario verdict 明细含嵌套括号时被截断（`G-TEST` 的委托目标）的问题；`gate_key_status` 同时识别 `GATE_12B/12C_STATUS` 大写变量，Gate 12b/12c 不再错误地报告为无原因的 SKIP。
+- Gate 9 在 pre-commit 报告缺省时写明“pre-push 才测量”的 SKIP 原因；`NOT_CHECKED` 的检查详情不再一律误报为 `missing tool: <check>`。
+
 ## [0.41.166.0] - 2026-12-30
 
 - 修复 `check --all` 在大型仓库上的自检可靠性：全量文件清单改由临时文件传递（`XP_STAGED_ACM_FILE`），不再因环境变量超过系统参数上限触发 E2BIG 而被误记为 `not_applicable`；bash/tsx/spawn 启动失败统一记为 ERROR（2）并显式打印错误；principles 输出走 JSON 安全通道（`--json` 时转 stderr）并提高捕获上限，避免 `ENOBUFS` 与 stdout 污染。

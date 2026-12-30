@@ -164,6 +164,20 @@ function installHintFor(tool) {
  */
 function formatToolMissing(tool, reason) {
   const name = tool || 'unknown tool';
+  // Not every NOT_CHECKED consumer is a missing binary: a check id such as
+  // "architecture" has no install command, so do not invent one. Known tools
+  // keep the actionable install hint.
+  try {
+    const { GATE_CLI_TOOLS } = require('./detect-deps.js');
+    const knownTool = GATE_CLI_TOOLS.some(
+      (candidate) => String(candidate.tool).toLowerCase() === String(name).toLowerCase(),
+    );
+    if (!knownTool && reason) {
+      return `gate reported NOT_CHECKED (${name} could not be checked; see the gate output)`;
+    }
+  } catch {
+    // Tool registry unavailable: keep the generic install hint below.
+  }
   const base = `missing tool: ${name}; install: ${installHintFor(name)}`;
   return reason ? `${base} (${reason})` : base;
 }

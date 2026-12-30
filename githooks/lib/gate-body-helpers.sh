@@ -617,7 +617,9 @@ generate_quality_report() {
         fi
         ;;
       12b)
-        if [ -n "${GATE_12b_STATUS:-}" ]; then
+        if [ -n "${GATE_12B_STATUS:-}" ]; then
+          printf %s "${GATE_12B_STATUS}"
+        elif [ -n "${GATE_12b_STATUS:-}" ]; then
           printf %s "${GATE_12b_STATUS}"
         elif printf ' %s ' "${XP_GATE_NOT_REACHED:-}" | grep -q ' 12b '; then
           printf %s "NOT_REACHED"
@@ -626,7 +628,9 @@ generate_quality_report() {
         fi
         ;;
       12c)
-        if [ -n "${GATE_12c_STATUS:-}" ]; then
+        if [ -n "${GATE_12C_STATUS:-}" ]; then
+          printf %s "${GATE_12C_STATUS}"
+        elif [ -n "${GATE_12c_STATUS:-}" ]; then
           printf %s "${GATE_12c_STATUS}"
         elif printf ' %s ' "${XP_GATE_NOT_REACHED:-}" | grep -q ' 12c '; then
           printf %s "NOT_REACHED"
@@ -739,7 +743,7 @@ generate_quality_report() {
     "gate9_build_integrity": {
       "name": "Build Integrity",
       "status": "$(gate_key_status 9)",
-      "reason": "${GATE_9_DETAIL:-${GATE_9_UNVERIFIED:-}}",
+      "reason": "${GATE_9_DETAIL:-${GATE_9_UNVERIFIED:-not measured in the pre-commit scenario (runs on git push)}}",
       "tool": "tsc + npm pack + import check"
     },
     "gate10_sast": {

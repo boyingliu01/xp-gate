@@ -99,6 +99,11 @@ describe('REQ-GATE-STATUS-VOCABULARY unified status table', () => {
     const unknown = vocabulary.formatToolMissing('some-new-tool');
     expect(unknown).toContain('missing tool: some-new-tool');
     expect(unknown).toContain('install');
+
+    // A NOT_CHECKED check that is not a known tool must not be told to install itself.
+    const notChecked = vocabulary.formatToolMissing('architecture', 'gate reported NOT_CHECKED');
+    expect(notChecked).toContain('gate reported NOT_CHECKED');
+    expect(notChecked).not.toContain('missing tool: architecture');
   });
 });
 

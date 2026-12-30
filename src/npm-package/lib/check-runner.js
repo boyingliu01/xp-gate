@@ -91,8 +91,11 @@ function mapExitCodeToResult(input, code, duration, decorate) {
     return mkResult(check, mode, 'clean', duration, decorate('gate passed'));
   }
   if (code === vocabulary.TABLE.NOT_CHECKED.exitCode) {
+    const reason = input.tool
+      ? vocabulary.formatToolMissing(input.tool, 'gate reported NOT_CHECKED')
+      : `gate reported NOT_CHECKED (${check} could not be checked; see the gate output)`;
     return mkResult(check, mode, vocabulary.TABLE.NOT_CHECKED.resultStatus, duration,
-      decorate(vocabulary.formatToolMissing(input.tool || check, 'gate reported NOT_CHECKED')));
+      decorate(reason));
   }
   if (code === GATE_WARN_EXIT || code === 1) {
     const exported = readExportedFindings(input.findingsFile);

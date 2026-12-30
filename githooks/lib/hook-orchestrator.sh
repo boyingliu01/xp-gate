@@ -144,7 +144,15 @@ xp_orch_export_scenario_statuses() {
     _status="${_line#* = }"
     _detail=""
     case "$_status" in
-      *' ('*')') _detail="${_status##* (}"; _detail="${_detail%)}"; _status="${_status%% (*}" ;;
+      *' ('*')')
+        # The detail may itself contain parentheses, e.g.
+        # "shell: tests delegated to CI bats-contracts job (scripts/run-bats-ci.cjs)".
+        # Split at the FIRST " (" after the status so nested parens survive.
+        case "$_status" in
+          *' ('*) _detail="${_status#* (}"; _detail="${_detail%)}" ;;
+        esac
+        _status="${_status%% *}"
+        ;;
     esac
     if _mapped=$(_xp_orch_row_for_token "$_row"); then
       _row="$_mapped"
