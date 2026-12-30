@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.41.168.0] - 2026-12-30
+
+- Gate 3 在变更集只有测试/镜像文件时输出带原因的 SKIP（`no_production_sources`），避免 quality-status 出现无原因的 SKIP。
+
 ## [0.41.167.0] - 2026-12-30
 
 - 修复 scenario verdict 明细含嵌套括号时被截断（`G-TEST` 的委托目标）的问题；`gate_key_status` 同时识别 `GATE_12B/12C_STATUS` 大写变量，Gate 12b/12c 不再错误地报告为无原因的 SKIP。

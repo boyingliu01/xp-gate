@@ -144,7 +144,7 @@ function blockLine(v: { line: string }): string {
 function noProductionVerdict(): Verdict {
   return {
     status: 'SKIP',
-    messages: ['ℹ️  No production source functions in this change set — complexity ratchet not applicable.'],
+    messages: ['⏭️  SKIPPED - Complexity: no production source functions in this change set (no_production_sources)'],
     exitCode: 0,
     warnings: 0,
   };
