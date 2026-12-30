@@ -11,7 +11,7 @@ setup() {
 }
 
 @test "AC-480-02: every shipped pre-push copy excludes test-tree segments in the Gate M filter" {
-  for f in githooks/pre-push src/npm-package/hooks/pre-push; do
+  for f in githooks/gate-entries/gate-M-entry.sh src/npm-package/hooks/gate-entries/gate-M-entry.sh; do
     grep -q "grep -v -E '(^|/)(tests?|__tests__)/'" "$REPO_ROOT/$f" || {
       echo "$f: Gate M CHANGED_SOURCE_FILES filter does not exclude tests?/__tests__ tree segments" >&2
       return 1

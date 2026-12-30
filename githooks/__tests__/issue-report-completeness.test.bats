@@ -36,7 +36,7 @@
 
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  REPORT_WRITER="$REPO/githooks/gate-entries/gate-13-entry.sh"
+  REPORT_WRITER="$REPO/githooks/lib/gate-body-helpers.sh"
   REGISTRY="$REPO/githooks/gate-registry.sh"
   ORDER_FILE="$REPO/githooks/gate-driver.sh"
 }

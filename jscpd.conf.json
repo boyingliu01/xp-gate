@@ -8,6 +8,8 @@
     "**/.stryker-tmp/**",
     "**/coverage/**",
     "**/.worktrees/**",
+    "**/.agents/**",
+    "**/.agent-tmp/**",
     "**/.perf-measure/**",
     "**/.xp-gate/**",
     "**/*.md",

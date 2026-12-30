@@ -6,7 +6,7 @@ import { promisify } from 'util';
 const execAsync = promisify(exec);
 const BASELINE_INIT_TIMEOUT_MS = 600000;
 
-interface MutantStatus {
+export interface MutantStatus {
   id: string;
   mutatorName: string;
   replacement: string;
@@ -17,12 +17,12 @@ interface MutantStatus {
   status: string;
 }
 
-interface StrykerFileReport {
+export interface StrykerFileReport {
   source: string;
   mutants: MutantStatus[];
 }
 
-interface StrykerReport {
+export interface StrykerReport {
   schemaVersion: string;
   thresholds: {
     high: number;
@@ -32,22 +32,21 @@ interface StrykerReport {
   files: Record<string, StrykerFileReport>;
 }
 
-interface MutationScoreEntry {
+export interface MutationScoreEntry {
   score: number;
   mutants: number;
   killed: number;
   survived: number;
 }
 
-interface MutationBaseline {
+export interface MutationBaseline {
   version: string;
   generatedAt: string;
   source: 'local' | 'ci';
   scores: Record<string, MutationScoreEntry>;
 }
 
-function parseArgs(): { filesPattern: string; source: 'local' | 'ci' } {
-  const args = process.argv.slice(2);
+export function parseArgs(args: string[] = process.argv.slice(2)): { filesPattern: string; source: 'local' | 'ci' } {
   let filesPattern = 'src/**/*.ts';
   let source: 'local' | 'ci' = 'local';
 
@@ -107,6 +106,17 @@ async function readEntriesOrThrow(dir: string): Promise<import('fs').Dirent[]> {
   }
 }
 
+/** Whether a relative path is a source file this baseline should score. */
+export function isSourceFile(file: string): boolean {
+  return (
+    file.endsWith('.ts') &&
+    !file.endsWith('.d.ts') &&
+    !file.endsWith('.test.ts') &&
+    !file.includes('/__tests__/') &&
+    !file.includes('/adapters/')
+  );
+}
+
 async function getSourceFiles(pattern: string): Promise<string[]> {
   const baseDir = process.cwd();
   const allFiles: string[] = [];
@@ -116,15 +126,7 @@ async function getSourceFiles(pattern: string): Promise<string[]> {
 
   await scanFiles(baseSearchDir, allFiles, baseDir);
 
-  return allFiles.filter(file => {
-    return (
-      file.endsWith('.ts') &&
-      !file.endsWith('.d.ts') &&
-      !file.endsWith('.test.ts') &&
-      !file.includes('/__tests__/') &&
-      !file.includes('/adapters/')
-    );
-  });
+  return allFiles.filter(isSourceFile);
 }
 
 async function runStryker(): Promise<void> {
@@ -193,7 +195,7 @@ function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-function calculateScore(entry: StrykerFileReport): MutationScoreEntry {
+export function calculateScore(entry: StrykerFileReport): MutationScoreEntry {
   const total = entry.mutants.length;
   const killed = entry.mutants.filter(m => m.status === 'Killed').length;
   const survived = entry.mutants.filter(m => m.status === 'Survived').length;
@@ -206,7 +208,7 @@ function calculateScore(entry: StrykerFileReport): MutationScoreEntry {
   };
 }
 
-function buildBaseline(
+export function buildBaseline(
   report: StrykerReport,
   sourceFiles: string[],
   source: 'local' | 'ci'
@@ -278,8 +280,10 @@ async function main(): Promise<void> {
   }%`);
 }
 
-main().catch((error: unknown) => {
-  const message = error instanceof Error ? error.message : 'Unknown error';
-  console.error(`Failed to initialize mutation baseline: ${message}`);
-  process.exit(1);
-});
+if (typeof require !== 'undefined' && require.main === module) {
+  main().catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : 'Unknown error';
+    console.error(`Failed to initialize mutation baseline: ${message}`);
+    process.exit(1);
+  });
+}

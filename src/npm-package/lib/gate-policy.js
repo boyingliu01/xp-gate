@@ -268,8 +268,24 @@ function evaluateOneGate(gateName, config, plan, results, baselines, changedSet)
     if (policy.blocking === 'block') status = 'FAIL';
     else if (policy.blocking === 'warn') status = 'WARN';
     else status = 'REPORT';
-  } else if (allNotApplicable) status = 'SKIP';
+  } else if (allNotApplicable) {
+    status = 'SKIP';
+  } else if (!policy.boyScout && gateHasWarningsOnly(nodes, results)) {
+    // A warning-only result is not a clean pass. Boy Scout gates keep their
+    // baseline semantics (unchanged warnings remain PASS); every other gate
+    // preserves the WARN its check reported (e.g. a tool that could not run).
+    status = 'WARN';
+  }
   return { status, policy, gateFailures };
+}
+
+/** Whether any check in a gate produced warnings without errors. */
+function gateHasWarningsOnly(nodes, results) {
+  return nodes.some((node) => {
+    const result = results[node.key];
+    return result && result.status === 'findings'
+      && !(result.errors > 0) && (result.warnings || 0) > 0;
+  });
 }
 
 function evaluateGatePolicy(input = {}) {

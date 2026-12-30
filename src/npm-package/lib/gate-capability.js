@@ -72,18 +72,18 @@ const ALL_CAPABILITIES = Object.freeze(Object.values(CAPABILITY));
  * @returns {Array<{gate: string, slug: string, hook: string, impl: string, capability: string, reason: string|null}>}
  */
 /** Build a capability result row from a registry descriptor. */
-function capabilityResult(row, capability, reason) {
+function capabilityResult(row, capability, reason, gateId) {
   const manifestRow = GATE_MANIFEST.legacy.registryRows.find(
     (candidate) => String(candidate.number) === String(row.number) && candidate.name === row.name,
   );
-  const gateId = manifestRow && manifestRow.gates && manifestRow.gates.length > 0
-    ? manifestRow.gates[0]
-    : row.number;
-  return { gate: row.number, gateId, slug: row.name, hook: row.hook, impl: row.impl, capability, reason };
+  const canonical = gateId
+    || (manifestRow && manifestRow.gates && manifestRow.gates.length > 0 ? manifestRow.gates[0] : undefined)
+    || row.number;
+  return { gate: row.number, gateId: canonical, slug: row.name, hook: row.hook, impl: row.impl, capability, reason };
 }
 
-function deriveCapability(rows, runnerRegistry) {
-  return rows.map((row) => {
+/** Capability of one registry row (shared by every G-* id bound to it). */
+function capabilityForRow(row, runnerRegistry) {
     const isPreCommit = row.hook === 'pre-commit';
     const isCliOnly = row.hook === 'cli';
 
@@ -91,8 +91,8 @@ function deriveCapability(rows, runnerRegistry) {
     // PUSH semantics ("runs on git push"), the opposite of a CLI gate's truth.
     if (isCliOnly) {
       const hasSubcommand = Boolean(runnerRegistry && runnerRegistry[String(row.number)]);
-      return capabilityResult(row, hasSubcommand ? CAPABILITY.RUNNABLE : CAPABILITY.UNREACHABLE,
-        hasSubcommand ? null : 'declared as cli-only with no CLI runner registered');
+      return [hasSubcommand ? CAPABILITY.RUNNABLE : CAPABILITY.UNREACHABLE,
+        hasSubcommand ? null : 'declared as cli-only with no CLI runner registered'];
     }
 
     // Pre-push gates are NOT hook-only: git push invokes them, but no xp-gate
@@ -103,8 +103,8 @@ function deriveCapability(rows, runnerRegistry) {
       // scenario layer can resolve/execute it, but it still has no standalone
       // `xp-gate` subcommand — keep reporting push-only (never runnable).
       const hasSubcommand = Boolean(runnerGate && !runnerGate.prePushOnly);
-      return capabilityResult(row, hasSubcommand ? CAPABILITY.RUNNABLE : CAPABILITY.PUSH_ONLY,
-        hasSubcommand ? null : 'runs on git push; no xp-gate subcommand is registered for it');
+      return [hasSubcommand ? CAPABILITY.RUNNABLE : CAPABILITY.PUSH_ONLY,
+        hasSubcommand ? null : 'runs on git push; no xp-gate subcommand is registered for it'];
     }
 
     const runnerGate = runnerRegistry ? runnerRegistry[String(row.number)] : null;
@@ -113,17 +113,41 @@ function deriveCapability(rows, runnerRegistry) {
       // Registered in the hook but unknown to the runner: a definition fault, not
       // a capability. Reporting `commit-only` here would hide a gate that runs at
       // commit time but that the CLI cannot even name.
-      return capabilityResult(row, CAPABILITY.UNREACHABLE,
-        'declared in the registry with no CLI runner registered for it');
+      return [CAPABILITY.UNREACHABLE,
+        'declared in the registry with no CLI runner registered for it'];
     }
 
     if (runnerGate.preCommitOnly) {
-      return capabilityResult(row, CAPABILITY.COMMIT_ONLY,
-        runnerGate.reason || 'needs the git-staged set, which exists only during git commit');
+      return [CAPABILITY.COMMIT_ONLY,
+        runnerGate.reason || 'needs the git-staged set, which exists only during git commit'];
     }
 
-    return capabilityResult(row, CAPABILITY.RUNNABLE, null);
-  });
+    return [CAPABILITY.RUNNABLE, null];
+}
+
+function deriveCapability(rows, runnerRegistry) {
+  const results = [];
+  for (const row of rows) {
+    const manifestRow = GATE_MANIFEST.legacy.registryRows.find(
+      (candidate) => String(candidate.number) === String(row.number) && candidate.name === row.name,
+    );
+    // Row T is an absorbed alias row. It has no unique G-* id (its only one is
+    // row 5's G-COVERAGE), so keep it visible under its legacy row id instead
+    // of either dropping the row or duplicating G-COVERAGE.
+    if (manifestRow && manifestRow.absorbed) {
+      const [capability, reason] = capabilityForRow(row, runnerRegistry);
+      results.push(capabilityResult(row, capability, reason, String(row.number)));
+      continue;
+    }
+    const [capability, reason] = capabilityForRow(row, runnerRegistry);
+    const gateIds = manifestRow && Array.isArray(manifestRow.gates) && manifestRow.gates.length > 0
+      ? manifestRow.gates
+      : [null];
+    for (const gateId of gateIds) {
+      results.push(capabilityResult(row, capability, reason, gateId));
+    }
+  }
+  return results;
 }
 
 /**

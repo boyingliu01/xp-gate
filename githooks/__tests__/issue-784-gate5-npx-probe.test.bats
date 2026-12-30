@@ -42,7 +42,7 @@ setup() {
   # used by several gates). Each assertion therefore reads the file that holds
   # its subject: HOOK for the branches, HOOK_RUNTIME for the helper definition.
   HOOK="$REPO_ROOT/githooks/gate-entries/gate-5-entry.sh"
-  HOOK_RUNTIME="$REPO_ROOT/githooks/pre-commit"
+  HOOK_RUNTIME="$REPO_ROOT/githooks/lib/gate-body-helpers.sh"
   WORK="$(mktemp -d)"
   mkdir -p "$WORK/bin" "$WORK/node_modules/vitest"
   # npx stub records every call and pretends `--version` succeeds, exactly like
@@ -75,7 +75,7 @@ _call_run_node_bin() {
     export NPX_LOG='$NPX_LOG'
     export PROJECT_ROOT='$WORK'
     cd '$WORK'
-    eval \"\$(awk '/^if ! declare -F run_node_bin/,/^fi\$/' '$HOOK_RUNTIME')\"
+    eval \"\$(awk '/^run_node_bin\(\) \{/,/^\}\$/' '$HOOK_RUNTIME')\"
     run_node_bin $*
   "
 }
@@ -91,7 +91,7 @@ _call_run_node_bin() {
     export NPX_LOG='$NPX_LOG'
     export PROJECT_ROOT='$WORK'
     cd '$WORK'
-    eval \"\$(awk '/^if ! declare -F run_node_bin/,/^fi\$/' '$HOOK_RUNTIME')\"
+    eval \"\$(awk '/^run_node_bin\(\) \{/,/^\}\$/' '$HOOK_RUNTIME')\"
     run_node_bin --probe vitest vitest/vitest.mjs --version
   "
   run grep -c 'npx' "$NPX_LOG"
@@ -104,7 +104,7 @@ _call_run_node_bin() {
     export NPX_LOG='$NPX_LOG'
     export PROJECT_ROOT='$WORK'
     cd '$WORK'
-    eval \"\$(awk '/^if ! declare -F run_node_bin/,/^fi\$/' '$HOOK_RUNTIME')\"
+    eval \"\$(awk '/^run_node_bin\(\) \{/,/^\}\$/' '$HOOK_RUNTIME')\"
     run_node_bin --probe vitest vitest/vitest.mjs --version
   "
   [[ "$output" != *"vitest/5.1.0 stub"* ]]

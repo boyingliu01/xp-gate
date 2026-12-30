@@ -2,6 +2,13 @@
 # Kotlin Quality Gate Tests for Pre-Commit Hook
 # Tests detekt (PRIMARY) and ktlint (SUPPLEMENTAL) integration
 
+# Default orchestrator scenario path: pin the checkout CLI so the fixture does
+# not depend on a global xp-gate install being present.
+XP_GATE_CLI="${XP_GATE_CLI:-$BATS_TEST_DIRNAME/../../src/npm-package/bin/xp-gate.js}"
+export XP_GATE_CLI
+# Local fixture: suppress CI/agent enforcement context.
+unset CI XP_GATE_AGENT_SESSION
+
 setup() {
   # Create temporary test directory
   TEST_DIR="$(mktemp -d)"

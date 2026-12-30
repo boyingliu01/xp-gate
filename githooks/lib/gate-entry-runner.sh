@@ -319,8 +319,7 @@ xp_gate_context_prepare() {
   declare -F xp_gate_build_context >/dev/null 2>&1 || return 1
   xp_gate_build_context >/dev/null 2>&1 || return 1
   XP_GATE_CONTEXT_READY=1
-  export XP_GATE_CONTEXT_READY
-  export CHANGED_FILES RAW_CHANGED_FILES DOCS_ONLY_COMMIT PROJECT_LANGS
+  export XP_GATE_CONTEXT_READY DOCS_ONLY_COMMIT PROJECT_LANGS
   return 0
 }
 

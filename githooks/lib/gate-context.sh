@@ -60,10 +60,16 @@ MIRROR_PATH_FILTER='^src/npm-package/'
 DASHBOARD_PATH_FILTER='^dashboard/'
 # Caller-supplied XP_STAGED_ACM wins; otherwise the staged index. Kept as one
 # literal assignment line so the scan-scope guard keeps matching it (AC-649-04).
-RAW_CHANGED_FILES="${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM)}"
-# Set-but-empty XP_STAGED_ACM means the caller explicitly supplied "no
-# changes" (scenario semantics); the :- fallback above only fires when unset.
-if [ -n "${XP_STAGED_ACM+x}" ] && [ -z "${XP_STAGED_ACM}" ]; then RAW_CHANGED_FILES=""; fi
+if [ -n "${XP_STAGED_ACM_FILE:-}" ] && [ -f "$XP_STAGED_ACM_FILE" ]; then
+  # Large --all inventories are passed by file: an env value above the OS
+  # per-entry limit (~128 KiB on Linux) makes the spawn fail with E2BIG.
+  RAW_CHANGED_FILES="$(cat "$XP_STAGED_ACM_FILE")"
+else
+  RAW_CHANGED_FILES="${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM)}"
+  # Set-but-empty XP_STAGED_ACM means the caller explicitly supplied "no
+  # changes" (scenario semantics); the :- fallback above only fires when unset.
+  if [ -n "${XP_STAGED_ACM+x}" ] && [ -z "${XP_STAGED_ACM}" ]; then RAW_CHANGED_FILES=""; fi
+fi
 
 # Dependencies and build output are not project code (#649).
 #
@@ -122,12 +128,20 @@ export PROJECT_ROOT
 # STAGED_FILES: the caller-supplied change set when there is one, else the
 # staged index -- the same derivation gate-0-entry.sh does. Gate 12b/12c read
 # it, and a standalone caller never runs gate 0.
-if [ -z "${XP_STAGED_ACM+x}" ]; then
+# Exported only when it fits the conservative 32767-char bound: exporting a
+# full-tree list makes every child process inherit a value above the OS
+# argument limit (E2BIG). Large lists stay shell-local; consumers in this shell
+# (gate-12c, etc.) read the variable directly.
+if [ -n "${XP_STAGED_ACM_FILE:-}" ] && [ -f "$XP_STAGED_ACM_FILE" ]; then
+  STAGED_FILES="$(cat "$XP_STAGED_ACM_FILE")"
+elif [ -z "${XP_STAGED_ACM+x}" ]; then
   STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null || true)
 else
   STAGED_FILES="$XP_STAGED_ACM"
 fi
-export STAGED_FILES 2>/dev/null || true
+if [ "${#STAGED_FILES}" -le 32767 ]; then
+  export STAGED_FILES
+fi
 
 # Language set derived from the change set, mirroring gate-0-entry.sh's
 # extension detection. A standalone caller (scenario runner, `check --all`)
@@ -182,6 +196,10 @@ fi
 # staged index is used. Shared by gate-5 and gate-6 (review CI-03 / MC-01).
 gate_staged_filtered() {
   local _letter="$1" _var="XP_GATE_STAGED_$1"
+  if [ "$_letter" = "ACM" ] && [ -n "${XP_STAGED_ACM_FILE:-}" ] && [ -f "$XP_STAGED_ACM_FILE" ]; then
+    cat "$XP_STAGED_ACM_FILE"
+    return 0
+  fi
   # The ACM list has its own env name (XP_STAGED_ACM, the #640 cache var).
   [ "$_letter" = "ACM" ] && _var="XP_STAGED_ACM"
   if [ -n "${!_var:-}" ]; then

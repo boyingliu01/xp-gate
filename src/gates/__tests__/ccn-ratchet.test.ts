@@ -11,7 +11,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   gradeRatchet, ratchetKey, countRatchetNames, readBaseline, hasBaselineFile, parseRatchetRows,
-  type RatchetRow,
+  isProductionRatchetPath, type RatchetRow,
 } from '../ccn-ratchet';
 import fs from 'fs';
 import os from 'os';
@@ -120,6 +120,14 @@ describe('REQ-936 CCN ratchet parity', () => {
     const rows = parseRatchetRows(csv);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ file: 'src/a.ts', name: 'work', ccn: 7, line: 1 });
+  });
+
+  it('grades only production paths, matching the ccn-report buckets', () => {
+    expect(isProductionRatchetPath('src/gates/gate-3.ts')).toBe(true);
+    expect(isProductionRatchetPath('tests/meta-gate/run.mjs')).toBe(false);
+    expect(isProductionRatchetPath('src/npm-package/lib/gate-runner.js')).toBe(false);
+    expect(isProductionRatchetPath('plugins/dsh/src/client.ts')).toBe(false);
+    expect(isProductionRatchetPath('src/a.test.ts')).toBe(false);
   });
 
   /**

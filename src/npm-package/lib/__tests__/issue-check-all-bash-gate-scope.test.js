@@ -55,7 +55,7 @@ describe('REQ-CHECK-ALL-BASH-SCOPE runBashGate receives the scope', () => {
     const src = read(GATE_RUNNER_JS);
     // gate-context.sh reads XP_STAGED_ACM as the change set before falling back
     // to `git diff --cached`. Under --all the whole tracked tree goes there.
-    expect(src).toMatch(/XP_STAGED_ACM\s*:/);
+    expect(src).toMatch(/XP_STAGED_ACM(?:_FILE)?\s*:/);
     expect(src).toMatch(/resolveAllModeChangedFiles/);
     // Under diff it must NOT be set, or a commit would scan the whole tree.
     expect(src).toMatch(/allMode\s*\?\s*\{[^}]*XP_STAGED_ACM/);

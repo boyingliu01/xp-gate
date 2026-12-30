@@ -26,6 +26,7 @@ setup() {
   PRE_COMMIT="$BATS_TEST_TMPDIR/gate-chain.sh"
   cat "$BATS_TEST_DIRNAME/../pre-commit" \
       "$BATS_TEST_DIRNAME/../gate-driver.sh" \
+      "$BATS_TEST_DIRNAME/../lib/gate-body-helpers.sh" \
       "$BATS_TEST_DIRNAME"/../gate-entries/*.sh 2>/dev/null > "$PRE_COMMIT"
   TEST_DIR="$BATS_TEST_TMPDIR/work"
   mkdir -p "$TEST_DIR"

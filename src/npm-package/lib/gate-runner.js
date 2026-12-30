@@ -418,7 +418,7 @@ const GATE_NOT_RUN = require('./gate-exit-codes.js').GATE_NOT_RUN;
  * neutral `gate-exit-codes.js` (imported here, in check-tally and in arch) rather
  * than being duplicated beside each consumer.
  */
-const { GATE_NOT_CHECKED_EXIT } = require('./gate-exit-codes.js');
+const { GATE_NOT_CHECKED_EXIT, GATE_ERROR_EXIT } = require('./gate-exit-codes.js');
 
 /**
  * Run a TypeScript gate module via npx tsx.
@@ -706,7 +706,7 @@ function runTsGate(gateModule, targetPath, opts = {}) {
     return interpretTsGateResult(result, gateModule, viaNpx);
   } catch (err) {
     console.error(`Gate ${gateModule}: could not spawn tsx (${viaNpx ? 'npx fallback' : 'local cli'}): ${err.message}`);
-    return 1;
+    return GATE_ERROR_EXIT;
   }
 }
 
@@ -720,9 +720,9 @@ function interpretTsGateResult(result, gateModule, viaNpx) {
       return GATE_NOT_CHECKED_EXIT;
     }
     console.error(`Gate ${gateModule}: failed to run tsx (${viaNpx ? 'npx fallback' : 'local cli'}): ${result.error.message}`);
-    return 1;
+    return GATE_ERROR_EXIT;
   }
-  return result.status === null ? 1 : result.status;
+  return result.status === null ? GATE_ERROR_EXIT : result.status;
 }
 
 /** Remove a stale blocking report without following a symlinked .xp-gate dir/file. */
@@ -764,7 +764,7 @@ function runTestLayersBlockGate(targetPath, opts = {}) {
   const { command, args: commandArgs } = resolveTsxInvocation(args, { cwd: targetCwd });
   try {
     const result = spawnSync(command, commandArgs, {
-      stdio: 'inherit', cwd: targetCwd, timeout: TS_GATE_TIMEOUT_MS,
+      stdio: gateSpawnStdio(), cwd: targetCwd, timeout: TS_GATE_TIMEOUT_MS,
       env: buildTsGateEnv(opts, process.env),
     });
     if (result.error || result.status === null || ![0, 1, 2].includes(result.status)) {
@@ -834,6 +834,27 @@ function buildLayerChildEnv(root, layerCfg) {
   return env;
 }
 
+/**
+ * Layer config in force: undefined when none is declared, null when the
+ * explicit config is missing (fail closed), otherwise the config name.
+ */
+function resolveLayerConfig(root) {
+  const envCfg = process.env.XP_GATE_LAYER_CONFIG;
+  if (envCfg) {
+    if (!fs.existsSync(path.resolve(root, envCfg))) {
+      // An explicit operator config that is missing must fail closed, never be
+      // downgraded to the no-config skip path (walkthrough AR-01/TC-01).
+      console.error(`[gate-6] BLOCK: XP_GATE_LAYER_CONFIG points to a missing config: ${envCfg}`);
+      console.error('[gate-6] reason: layer_config_missing');
+      return null;
+    }
+    return envCfg;
+  }
+  if (fs.existsSync(path.join(root, 'architecture.yaml'))) return 'architecture.yaml';
+  if (fs.existsSync(path.join(root, '.architecturerc'))) return '.architecturerc';
+  return undefined;
+}
+
 function runLayerChecker(root) {
   // S6: the layer checker is a JS module shipped beside this runner — the shell
   // gate-6-layers.sh was deleted with the other shell twins. It is run in a
@@ -843,38 +864,34 @@ function runLayerChecker(root) {
   // The checker is trusted toolchain code: never resolve it from the project
   // being checked (root/githooks/...), or a repo could ship a checker that
   // overrides the shipped implementation (walkthrough SC-01/SEC-1/AR-02).
-  const envCfg = process.env.XP_GATE_LAYER_CONFIG;
-  let layerCfg = '';
-  if (envCfg) {
-    if (!fs.existsSync(path.resolve(root, envCfg))) {
-      // An explicit operator config that is missing must fail closed, never be
-      // downgraded to the no-config skip path (walkthrough AR-01/TC-01).
-      console.error(`[gate-6] BLOCK: XP_GATE_LAYER_CONFIG points to a missing config: ${envCfg}`);
-      console.error('[gate-6] reason: layer_config_missing');
-      return 2;
-    }
-    layerCfg = envCfg;
-  } else if (fs.existsSync(path.join(root, 'architecture.yaml'))) {
-    layerCfg = 'architecture.yaml';
-  } else if (fs.existsSync(path.join(root, '.architecturerc'))) {
-    layerCfg = '.architecturerc';
-  }
-  if (!layerCfg) return null;
+  const layerCfg = resolveLayerConfig(root);
+  if (layerCfg === undefined) return null;
+  if (layerCfg === null) return 2;
   const checker = firstExisting([path.join(__dirname, 'gate-6-layers.js')]);
   if (!checker) {
     console.error('[gate-6] BLOCK: layer config declared, but gate-6-layers.js was not found beside the runner.');
     console.error('[gate-6] reason: layer_checker_missing');
     return 2;
   }
-  const r = spawnSync(process.execPath, [checker], {
-    cwd: root,
-    encoding: 'utf8',
-    // Minimal allowlisted child environment: never inherit NODE_OPTIONS or
-    // unrelated secrets, and pin the base root to the directory we validated
-    // the config against (walkthrough SEC-04).
-    env: buildLayerChildEnv(root, layerCfg),
-  });
-  if (r.stdout) process.stdout.write(r.stdout);
+  let r;
+  try {
+    r = spawnSync(process.execPath, [checker], {
+      cwd: root,
+      encoding: 'utf8',
+      // Minimal allowlisted child environment: never inherit NODE_OPTIONS or
+      // unrelated secrets, and pin the base root to the directory we validated
+      // the config against (walkthrough SEC-04).
+      env: buildLayerChildEnv(root, layerCfg),
+    });
+  } catch (err) {
+    console.error(`[gate-6] BLOCK: layer checker could not be launched: ${err.message}`);
+    return 1;
+  }
+  if (r.error) {
+    console.error(`[gate-6] BLOCK: layer checker failed to run: ${r.error.message}`);
+    return 1;
+  }
+  if (r.stdout) gateReplayStdout(r.stdout);
   if (r.stderr) process.stderr.write(r.stderr);
   if (r.status === null) return 1;
   return r.status;
@@ -957,7 +974,20 @@ const GATE_REGISTRY = {
         }
         targets = files.map((f) => path.join(root, f));
       } else {
-        targets = [root];
+        // --all means the tracked tree (see gate-scope.ts). Scanning the
+        // filesystem here swept untracked agent worktrees and could ENOBUFS
+        // the checker's output buffer, while reporting that failure as a
+        // normal gate failure.
+        const sourceExts = new Set(LANGUAGE_EXTENSIONS.principles);
+        const files = resolveAllModeChangedFiles(root)
+          .split('\n').filter(Boolean)
+          .filter((f) => fs.existsSync(path.join(root, f)))
+          .filter((f) => sourceExts.has(path.extname(f).slice(1).toLowerCase()));
+        if (files.length === 0) {
+          process.stderr.write('[gate-4] SKIP: no tracked source files in this run (scope: all) -- nothing to compare.\n');
+          return GATE_NOT_RUN;
+        }
+        targets = files.map((f) => path.join(root, f));
       }
       // JSON format so the warning count (which makes PASS-with-warnings
       // distinguishable from PASS in the scenario verdict line) is readable,
@@ -1816,59 +1846,96 @@ function getAllGates() {
  * @returns {number} 0 on pass, non-zero on failure, GATE_NOT_RUN when no body exists
  */
 /** Build the env for a bash gate run (context-ready, scope, GATE_DIR). */
-function buildBashGateEnv(runner, allMode, allModeFiles) {
+function buildBashGateEnv(runner, allMode, allModeFile) {
   // AC-970-18: context is built ONCE per --all run; later gates inherit the env
   // flag and short-circuit. XP_STAGED_ACM carries the whole tree under --all so
   // preCommitOnly gates see files, not an empty diff.
   const contextReady = process.env.XP_GATE_CONTEXT_READY === '1';
-  const scopeEnv = allMode ? { XP_GATE_SCOPE: 'all', XP_STAGED_ACM: allModeFiles } : {};
+  const scopeEnv = allMode
+    ? { XP_GATE_SCOPE: 'all', XP_STAGED_ACM_FILE: allModeFile || '' }
+    : {};
   // #984: gate-13 resolves its adapter via $GATE_DIR, so point it at the hooks root
   // that holds this runner (otherwise it PASSES on commit but SKIPs under --all).
   const hooksRoot = path.dirname(path.dirname(runner));
   // AUDIT_SCRIPT_DIR is what the gate bodies use to find sibling libs (gate-1's
   // typecheck.sh, gate-3's Measure-PowerShellComplexity.ps1); the hook preamble
   // sets it, the scenario path must too or those arms silently skip.
-  return { ...process.env, GATE_DIR: hooksRoot, AUDIT_SCRIPT_DIR: hooksRoot, ...scopeEnv, ...(contextReady ? { XP_GATE_CONTEXT_READY: '1' } : {}) };
+  const env = { ...process.env, GATE_DIR: hooksRoot, AUDIT_SCRIPT_DIR: hooksRoot, ...scopeEnv, ...(contextReady ? { XP_GATE_CONTEXT_READY: '1' } : {}) };
+  if (allMode) {
+    // Never put a large file list in the environment: Linux rejects an
+    // argv/env entry above ~128 KiB with E2BIG (measured: 172 KB / 3095 files).
+    // Consumers read XP_STAGED_ACM_FILE instead.
+    delete env.XP_STAGED_ACM;
+    for (const letter of ['A', 'D', 'M']) delete env[`XP_GATE_STAGED_${letter}`];
+  }
+  return env;
+}
+
+/** Locate the bash gate entry runner, including a source checkout's githooks. */
+function resolveGateEntryRunner(cwd) {
+  return firstExisting([
+    path.join(cwd, 'githooks', 'lib', 'gate-entry-runner.sh'),
+    path.join(__dirname, '..', 'hooks', 'lib', 'gate-entry-runner.sh'),
+    // Development checkout: the npm-package hooks/ mirror is generated by
+    // prepack and is absent from a clean checkout (CI runs `npm ci
+    // --ignore-scripts`). Falling through to the home install made every bash
+    // gate report "gate-entry-runner.sh not found" on CI.
+    path.resolve(__dirname, '..', '..', '..', 'githooks', 'lib', 'gate-entry-runner.sh'),
+    path.join(os.homedir(), '.config', 'xp-gate', 'hooks', 'lib', 'gate-entry-runner.sh'),
+  ]);
+}
+
+/** Why a bash gate produced no exit status, or '' when it did. */
+function describeBashSpawnFailure(gateId, ret) {
+  if (ret.error) {
+    return `❌ Gate ${gateId}: could not start bash gate (${ret.error.message || ret.error.code || String(ret.error)})`;
+  }
+  if (ret.status === null) {
+    return `❌ Gate ${gateId}: bash gate did not exit (signal ${ret.signal || 'unknown'})`;
+  }
+  return '';
 }
 
 function runBashGate(gateId, targetPath, opts = {}) {
   const cwd = targetPath ? path.resolve(targetPath) : process.cwd();
   // Scope, same contract as the TS gate path (`runGate` / `runGateAdapter`):
-  //  - 'all'  the whole tracked tree is the change set, so a gate body under
-  //           `check --all` does not read an empty staged diff and report
-  //           "no changed code files in this run (scope: diff)". That SKIP is
-  //           what made `--all` not actually a full check (#970 follow-up).
-  //  - 'diff' the staged diff, i.e. the ordinary pre-commit behaviour.
+  // 'all' is the whole tracked tree, so a gate body under `check --all` does
+  // not read an empty staged diff; 'diff' is the ordinary pre-commit index.
   const allMode = opts.scope === 'all';
-  const allModeFiles = allMode ? resolveAllModeChangedFiles(cwd) : '';
-  const runner = firstExisting([
-    path.join(cwd, 'githooks', 'lib', 'gate-entry-runner.sh'),
-    path.join(__dirname, '..', 'hooks', 'lib', 'gate-entry-runner.sh'),
-    path.join(os.homedir(), '.config', 'xp-gate', 'hooks', 'lib', 'gate-entry-runner.sh'),
-  ]);
+  const runner = resolveGateEntryRunner(cwd);
   if (!runner) {
-    console.log(`⏭️  Gate ${gateId} did not run: gate-entry-runner.sh not found`);
-    return GATE_NOT_RUN;
+    console.error(`❌ Gate ${gateId}: gate-entry-runner.sh not found (install is incomplete)`);
+    return GATE_ERROR_EXIT;
   }
   const bashCommand = resolveBashForGates();
   if (!bashCommand) {
-    console.log('⚠️  This gate requires bash to run shell scripts.');
-    return GATE_NOT_RUN;
+    console.error('❌ This gate requires bash to run shell scripts.');
+    return GATE_ERROR_EXIT;
   }
   let ret;
+  let allModeListFile = '';
   try {
-    const env = buildBashGateEnv(runner, allMode, allModeFiles);
+    allModeListFile = allMode ? writeAllModeFileList(resolveAllModeChangedFiles(cwd)) : '';
+    const env = buildBashGateEnv(runner, allMode, allModeListFile);
     ret = spawnSync(
       bashCommand,
       ['--noprofile', '--norc', '-c',
         '. "$1"; xp_gate_context_prepare "$3" >/dev/null 2>&1; xp_gate_run_gate_entry "$2" "$3"',
-        'xp-gate', runner, String(gateId), cwd],
+        'xp-gate', runner, String(gateId), cwd, allModeListFile],
       { stdio: gateSpawnStdio(), cwd, env }
     );
-  } catch (err) { throw contextualError(`cannot run gate ${gateId}`, err); }
+  } catch (err) {
+    throw contextualError(`cannot run gate ${gateId}`, err);
+  } finally {
+    removeFileList(allModeListFile);
+  }
   // Remember that a context now exists, so the remaining gates reuse it.
   if (ret.status === 0) process.env.XP_GATE_CONTEXT_READY = '1';
-  if (ret.status === null) return GATE_NOT_RUN;
+  const failure = describeBashSpawnFailure(gateId, ret);
+  if (failure) {
+    console.error(failure);
+    return GATE_ERROR_EXIT;
+  }
   // The runner returns 2 when the gate has no body. That is "did not run", not
   // "failed": the caller's tally must count it as a skip, the same way a gate
   // with no TS module and no bash fallback is counted. Returning 2 would file a

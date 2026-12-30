@@ -1,7 +1,7 @@
 'use strict';
 
 const { spawnSync } = require('child_process');
-const { gateSpawnStdio } = require('./gate-stdio.js');
+const { gateSpawnStdio, gateReplayStdout } = require('./gate-stdio.js');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -19,6 +19,8 @@ const path = require('path');
  * reaching the limit on any plausible installation path.
  */
 const ARGV_CHAR_BUDGET = 6000;
+/** Cap the captured JSON report; the checker can emit large full-tree output. */
+const PRINCIPLES_MAX_BUFFER = 64 * 1024 * 1024;
 
 /**
  * Build the executable + argument list for one principles run.
@@ -423,6 +425,7 @@ function runPrinciplesPlan(plan, format) {
       // In json mode the report is the structured verdict: capture it to read the
       // warning count for the scenario verdict line, then replay it to stdout.
       stdio: captureJson ? ['inherit', 'pipe', 'inherit'] : gateSpawnStdio(),
+      maxBuffer: PRINCIPLES_MAX_BUFFER,
       // Never a shell: `shell: true` is what reached cmd.exe's 8191-character ceiling.
       shell: plan.useShell,
     });
@@ -435,7 +438,9 @@ function runPrinciplesPlan(plan, format) {
 
   if (captureJson && result.stdout !== null && result.stdout !== undefined) {
     const text = Buffer.isBuffer(result.stdout) ? result.stdout.toString('utf8') : String(result.stdout);
-    process.stdout.write(text);
+    // Route through the shared stdio helper: in --json mode the checker's
+    // JSON goes to stderr instead of corrupting the --all report on stdout.
+    gateReplayStdout(text);
     recordPrinciplesSummary(text);
   }
   removeListFile(plan.cleanup);
@@ -504,7 +509,9 @@ function reportPrinciplesResult(result) {
   } else {
     console.error(`[xp-gate principles] checker failed: ${detail}`);
   }
-  return 1;
+  // ERROR (2), not BLOCK (1): nothing was analysed, so this must surface as
+  // an incomplete/error check rather than as a findings verdict.
+  return 2;
 }
 
 module.exports = {

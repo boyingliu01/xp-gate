@@ -34,7 +34,7 @@
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   DRIVER="$REPO/githooks/gate-driver.sh"
-  G13="$REPO/githooks/gate-entries/gate-13-entry.sh"
+  G13="$REPO/githooks/lib/gate-body-helpers.sh"
 }
 
 @test "AC-NR-01: the driver exports XP_GATE_NOT_REACHED before exiting" {

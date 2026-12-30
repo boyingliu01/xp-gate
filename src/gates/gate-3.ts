@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { readGateScope, runGateCli, type GateScope } from './gate-scope';
 import {
-  readBaseline, hasBaselineFile, parseRatchetRows, gradeRatchet,
+  readBaseline, hasBaselineFile, parseRatchetRows, gradeRatchet, isProductionRatchetPath,
   RATCHET_WARN_THRESHOLD, RATCHET_BLOCK_THRESHOLD,
 } from './ccn-ratchet';
 
@@ -134,10 +134,20 @@ function emptyScopeReason(scope: GateScope): string {
  * table formatting (#674) -- the old table parser never matched, so every run reported
  * zero warnings.
  */
-type Verdict = { status: 'PASS' | 'FAIL' | 'WARN'; messages: string[]; warnings: number; exitCode: number };
+type Verdict = { status: 'PASS' | 'FAIL' | 'WARN' | 'SKIP'; messages: string[]; warnings: number; exitCode: number };
 
 function blockLine(v: { line: string }): string {
   return `   ${v.line}`;
+}
+
+/** Verdict when no production functions are in scope. */
+function noProductionVerdict(): Verdict {
+  return {
+    status: 'SKIP',
+    messages: ['ℹ️  No production source functions in this change set — complexity ratchet not applicable.'],
+    exitCode: 0,
+    warnings: 0,
+  };
 }
 
 /** Grade against .ccn-baseline.json, or null when no baseline is present. */
@@ -146,7 +156,11 @@ function ratchetVerdict(rawOutput: string, cwd: string): Verdict | null {
   // An empty entries map is valid under the >block-threshold baseline policy;
   // only a missing baseline file opts out of the ratchet.
   if (baseline.size === 0 && !hasBaselineFile(cwd)) return null;
-  const rows = parseRatchetRows(rawOutput);
+  // Same population the baseline writer measures: tests, generated mirrors and
+  // vendored plugin bundles are not production complexity debt. Without this a
+  // changed test/mirror file was graded against an empty baseline and blocked.
+  const rows = parseRatchetRows(rawOutput).filter((row) => isProductionRatchetPath(row.file));
+  if (rows.length === 0) return noProductionVerdict();
   const verdicts = gradeRatchet(rows, baseline);
   const blocks = verdicts.filter((v) => v.kind === 'BLOCK');
   // #936 review AR-03: a repo that opted into the ratchet must FAIL when

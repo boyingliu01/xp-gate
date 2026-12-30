@@ -132,6 +132,25 @@ describe('REQ-CHECK-GATE-POLICY verdict layer', () => {
     expect(clean.gates.g.status).toBe('PASS');
   });
 
+  it('AC-CHECKPOLICY-01: a warning-only check is WARN, not PASS, when no Boy Scout baseline applies', () => {
+    const out = evaluate(
+      [node('complexity')],
+      { 'complexity/incremental': warningResult('complexity', { 'src/a.ts': 1 }) },
+      { blocking: 'block' },
+      {
+        config: {
+          version: 1,
+          gates: { g: { policy: { blocking: 'block' } } },
+          scenarios: { 'pre-commit': [{ check: 'complexity', mode: 'incremental', gate: 'g' }], 'pre-push': [] },
+        },
+        scenario: 'pre-commit',
+      },
+    );
+    expect(out.exitCode).toBe(0);
+    expect(out.gates.g.status).toBe('WARN');
+    expect(out.failures).toEqual([]);
+  });
+
   it('AC-CHECKPOLICY-01: tool_missing/error statuses fail; not_applicable yields SKIP and missing results are errors', () => {
     const missingTool = evaluate(
       [node('tsc')],

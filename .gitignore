@@ -288,6 +288,7 @@ githooks/csharp.sh
 .tmp-key
 .tmp-review/
 .agent-tmp/
+.agents/
 
 # Local performance-measurement scratch (test-speed baseline harness + probe output).
 # Never commit: these are per-machine readings, and an untracked directory here

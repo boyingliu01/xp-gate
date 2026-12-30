@@ -30,6 +30,7 @@ setup() {
   # epilogue calls it. Assertions about that code read the whole chain.
   CHAIN="$HOOK"
   [ -f "$REPO_ROOT/githooks/gate-driver.sh" ] && CHAIN="$CHAIN $REPO_ROOT/githooks/gate-driver.sh"
+  [ -f "$REPO_ROOT/githooks/lib/gate-body-helpers.sh" ] && CHAIN="$CHAIN $REPO_ROOT/githooks/lib/gate-body-helpers.sh"
   [ -d "$REPO_ROOT/githooks/gate-entries" ] && CHAIN="$CHAIN $REPO_ROOT/githooks/gate-entries/*.sh"
 }
 

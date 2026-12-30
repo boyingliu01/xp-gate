@@ -126,10 +126,27 @@ gate_report_add_g_identity() {
   [ -n "$_report_file" ] && [ -f "$_report_file" ] && command -v node >/dev/null 2>&1 || return 0
   local _aliases=""
   local _item
+  if ! declare -p GATE_G_ALIASES >/dev/null 2>&1; then
+    # The report can be generated from a shell that did not source the registry
+    # (standalone caller, older hook loader). Refusing silently would write a
+    # v2.0 report with no G_* identity and no explanation; load the registry
+    # from the hook tiers instead, and warn if it still cannot be found.
+    local _cand
+    for _cand in "${GATE_DIR:-}/gate-registry.sh" "${PROJECT_ROOT:-}/githooks/gate-registry.sh" \
+      "$(git rev-parse --show-toplevel 2>/dev/null)/githooks/gate-registry.sh"; do
+      [ -n "$_cand" ] && [ -f "$_cand" ] || continue
+      # shellcheck source=/dev/null
+      . "$_cand" 2>/dev/null || true
+      declare -p GATE_G_ALIASES >/dev/null 2>&1 && break
+    done
+    unset _cand
+  fi
   if declare -p GATE_G_ALIASES >/dev/null 2>&1; then
     for _item in "${GATE_G_ALIASES[@]}"; do
       _aliases+="${_item}"$'\n'
     done
+  else
+    echo "⚠️  xp-gate report: GATE_G_ALIASES unavailable; G_* identity cannot be generated (reportVersion stays 2.0)" >&2
   fi
   _XP_RF_G="$_report_file" _XP_RF_ALIASES="$_aliases" node -e '
     const fs=require("fs"),p=process.env._XP_RF_G;
@@ -661,11 +678,13 @@ generate_quality_report() {
   "gates": {
     "gate0_version_consistency": {
       "name": "Version Consistency",
-      "status": "$(gate_key_status 0)"
+      "status": "$(gate_key_status 0)",
+      "reason": "${GATE_0_DETAIL:-}"
     },
     "gate1_static_analysis": {
       "name": "Code Quality (Static + Lint + Shell)",
       "status": "$(gate_key_status 1)",
+      "reason": "${GATE_1_DETAIL:-}",
       "tool": "${GATE_1_TOOL:-auto}"
     },
     "gate2_dup_code": {
@@ -720,6 +739,7 @@ generate_quality_report() {
     "gate9_build_integrity": {
       "name": "Build Integrity",
       "status": "$(gate_key_status 9)",
+      "reason": "${GATE_9_DETAIL:-${GATE_9_UNVERIFIED:-}}",
       "tool": "tsc + npm pack + import check"
     },
     "gate10_sast": {
@@ -734,6 +754,7 @@ generate_quality_report() {
     "gate11_sprint_flow": {
       "name": "Sprint Flow Enforcement",
       "status": "$(gate_key_status 11)",
+      "reason": "${GATE_11_DETAIL:-}",
       "tool": "sprint-gate.sh"
     },
     "gate12_file_hygiene": {
@@ -744,11 +765,13 @@ generate_quality_report() {
     },
     "gate12b_mirror_parity": {
       "name": "Mirror Parity",
-      "status": "$(gate_key_status 12b)"
+      "status": "$(gate_key_status 12b)",
+      "reason": "${GATE_12B_DETAIL:-}"
     },
     "gate12c_probe_discipline": {
       "name": "Probe Discipline",
-      "status": "$(gate_key_status 12c)"
+      "status": "$(gate_key_status 12c)",
+      "reason": "${GATE_12C_DETAIL:-}"
     }
   }
 }
@@ -759,12 +782,12 @@ ENDJSON
   # instead of editing gates 0-12's report block, keeping the two branches'
   # hunks disjoint. Scores are recomputed over 13 gates afterwards.
   if [ -n "${GATE_13_STATUS:-}" ] && [ -f "$REPORT_FILE" ]; then
-    _XP_G13="$REPORT_FILE" _XP_G13S="$GATE_13_STATUS" node -e "
+    _XP_G13="$REPORT_FILE" _XP_G13S="$GATE_13_STATUS" _XP_G13D="${GATE_13_DETAIL:-}" node -e "
       const fs=require('fs'),p=process.env._XP_G13;
       try{
         const j=JSON.parse(fs.readFileSync(p,'utf8'));
         j.gates=j.gates||{};
-        j.gates.gate13_compiler_strictness={name:'Compiler Strictness',status:process.env._XP_G13S,tool:'gate-13-compiler-strictness.sh'};
+        j.gates.gate13_compiler_strictness={name:'Compiler Strictness',status:process.env._XP_G13S,reason:process.env._XP_G13D||'',tool:'gate-13-compiler-strictness.sh'};
         fs.writeFileSync(p,JSON.stringify(j,null,2)+'\n');
       }catch(e){}
     " 2>/dev/null || true

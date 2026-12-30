@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.41.166.0] - 2026-12-30
+
+- 修复 `check --all` 在大型仓库上的自检可靠性：全量文件清单改由临时文件传递（`XP_STAGED_ACM_FILE`），不再因环境变量超过系统参数上限触发 E2BIG 而被误记为 `not_applicable`；bash/tsx/spawn 启动失败统一记为 ERROR（2）并显式打印错误；principles 输出走 JSON 安全通道（`--json` 时转 stderr）并提高捕获上限，避免 `ENOBUFS` 与 stdout 污染。
+- 修正检查状态语义：仅告警的检查保留 WARN 而不是显示为 PASS；委托给 CI 的测试不再吞掉同一次运行中其他语言真实执行的结果；Gate 3 的 ratchet 只评 production 路径（与 `ccn-report` 的 test/mirror/host-closure 分桶一致），不再误伤测试与镜像文件；Gate 3 对无生产函数改为 SKIP。
+- 报告身份与原因：`generate_quality_report` 在未预加载 registry 时自动读取 `GATE_G_ALIASES`；为 Gate 0/1/9/11/12b/12c/13 补齐 reason 字段；Gate 11 找不到 sprint-gate.sh 时记录具体搜索路径；`gate-capability`/`gate-coverage` 展开同一 registry 行的多个 G-* 身份（G-TEST/G-COVERAGE），行 T 保留 legacy id，消除重复与缺失。
+- 降低自检噪声：忽略 `.agents`/`.agent-tmp`/`.worktrees` 及 `.xp-gate` 生成产物（jscpd、archlint、gitleaks、gitignore）；principles 配置删除不支持的 `scope` 键；架构检查把语言覆盖缺口如实报为 NOT CHECKED。
+- 修复源码检出/CI 路径：gate-entry-runner 可从仓库 `githooks/` 回退发现（干净检出无 npm 镜像时不再全部 SKIP）；CI 固定 `XP_GATE_CLI`，安装 shellcheck/hadolint/checkov 供 BATS 与 meta-gate 使用；meta-gate 的受限 PATH 保留 node 可执行目录。
+- 测试维护：更新因 helper 迁移到 `githooks/lib/gate-body-helpers.sh` 而失效的 BATS 提取路径；修正 issue-589 测试 mock 掉 `runBashGate` 以免递归触发完整 Gate 5；新增 spawn 失败 ERROR、WARN 保留、ratchet 分桶与 G-* fallback 的回归用例。
+
 ## [0.41.165.0] - 2026-12-30
 
 - 门禁重构收尾：`xp-gate check --all` 以 raw/policy-off 运行全部检查，关闭检查内 baseline/阈值过滤，报告保留 metrics 与 `complete`/`incompleteChecks`；check-all JSON `schemaVersion` 升为 2。

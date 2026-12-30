@@ -179,6 +179,7 @@ describe('REQ-608: check --all scans the tree, not the diff', () => {
     const { checkAllGates } = require('../check.js');
     const seen = [];
     const saved = new Map();
+    const originalRunBashGate = gateRunner.runBashGate;
     for (const id of Object.keys(gateRunner.GATE_REGISTRY)) {
       const gate = gateRunner.GATE_REGISTRY[id];
       if (!gate.run) continue;
@@ -188,11 +189,19 @@ describe('REQ-608: check --all scans the tree, not the diff', () => {
         return 0;
       };
     }
+    // Commit-only gates are driven through runBashGate, not gate.run. Stub it
+    // too: without this, `check --all` now really executes Gate 5 on this
+    // repository and starts a full vitest run from inside this test.
+    gateRunner.runBashGate = (id, _target, opts) => {
+      seen.push({ id, scope: opts && opts.scope });
+      return 0;
+    };
     const log = console.log;
     console.log = () => {};
     return checkAllGates(undefined).then(() => {
       console.log = log;
       for (const [id, fn] of saved) gateRunner.GATE_REGISTRY[id].run = fn;
+      gateRunner.runBashGate = originalRunBashGate;
 
       expect(seen.length).toBeGreaterThan(0);
       const missing = seen.filter((s) => s.scope !== 'all').map((s) => s.id);

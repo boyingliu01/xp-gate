@@ -167,6 +167,7 @@ if [ -n "$SPRINT_GATE_SCRIPT" ]; then
 else
   echo "⏭️  SKIPPED - Gate 11: Sprint Flow (sprint-gate.sh not found; searched: $(IFS=', '; printf '%s' "${SPRINT_GATE_CANDIDATES[*]}"))"
   GATE_11_STATUS="SKIP"
+  GATE_11_DETAIL="sprint-gate.sh not found; searched: $(IFS=', '; printf '%s' "${SPRINT_GATE_CANDIDATES[*]}")"
 fi
 
 # Issue #524: pair the units. gate_start_ms is epoch MILLISECONDS (#370 helper);
@@ -190,4 +191,3 @@ echo ""
 
 
 # Called by pre-commit's ordered driver.
-

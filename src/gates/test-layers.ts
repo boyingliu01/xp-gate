@@ -643,19 +643,27 @@ export type { GateReport, GateLayerCount, GateReflectionFile } from './test-laye
 
 // ── CLI Entry Point ──
 
+const BLOCK_CLI_FLAGS = new Set(['--run', '--gate', '--block', '--cwd', '--base', '--artifacts']);
+const BLOCK_CLI_VALUE_FLAGS = new Set(['--cwd', '--base', '--artifacts']);
+
+/** Why one CLI token is rejected, or null when it is a valid occurrence. */
+function blockCliArgProblem(arg: string, seen: Set<string>): string | null {
+  if (!BLOCK_CLI_FLAGS.has(arg)) return `unknown or positional argument: ${arg}`;
+  if (seen.has(arg)) return `duplicate ${arg}`;
+  return null;
+}
+
 function validateBlockCliArgs(args: string[]): string | null {
-  const allowed = new Set(['--run', '--gate', '--block', '--cwd', '--base', '--artifacts']);
   const seen = new Set<string>();
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
-    if (!allowed.has(arg)) return `unknown or positional argument: ${arg}`;
-    if (seen.has(arg)) return `duplicate ${arg}`;
+    const problem = blockCliArgProblem(arg, seen);
+    if (problem) return problem;
     seen.add(arg);
-    if (arg === '--cwd' || arg === '--base' || arg === '--artifacts') {
-      const value = args[i + 1];
-      if (value === undefined || value.startsWith('--')) return `${arg} requires a value`;
-      i += 1;
-    }
+    if (!BLOCK_CLI_VALUE_FLAGS.has(arg)) continue;
+    const value = args[i + 1];
+    if (!value || value.startsWith('--')) return `${arg} requires a value`;
+    i += 1;
   }
   if (!seen.has('--gate')) return '--block requires --gate';
   if (!seen.has('--run')) return '--gate/--block requires --run';

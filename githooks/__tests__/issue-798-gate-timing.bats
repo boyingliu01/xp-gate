@@ -26,6 +26,7 @@ setup() {
   # per-gate timing code in particular is now mostly inside the entry files.
   GATE_CHAIN="$HOOK"
   [ -f "$REPO_ROOT/githooks/gate-driver.sh" ] && GATE_CHAIN="$GATE_CHAIN $REPO_ROOT/githooks/gate-driver.sh"
+  [ -f "$REPO_ROOT/githooks/lib/gate-body-helpers.sh" ] && GATE_CHAIN="$GATE_CHAIN $REPO_ROOT/githooks/lib/gate-body-helpers.sh"
   if [ -d "$REPO_ROOT/githooks/gate-entries" ]; then
     GATE_CHAIN="$GATE_CHAIN $REPO_ROOT/githooks/gate-entries/*.sh"
   fi

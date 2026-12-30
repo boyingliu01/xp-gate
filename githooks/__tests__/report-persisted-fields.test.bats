@@ -99,6 +99,10 @@ setup() {
     echo "the persisted report lacks the generated G-* identity keys"
     false
   }
+  node -e "const j=require(process.argv[1]);const ids=['gate1_static_analysis','gate11_sprint_flow','gate12b_mirror_parity','gate12c_probe_discipline'];for(const id of ids){if(!j.gates[id]||!('reason' in j.gates[id])){console.error(id,'has no reason field');process.exit(1)}}" "$PWD/$rep" || {
+    echo "the persisted report lacks the SKIP reason field for gate 1/11/12b/12c"
+    false
+  }
 }
 
 @test "AC-PF-03: a field this step genuinely recomputes still overrides the spread" {
@@ -160,6 +164,32 @@ JSON
   gate_report_add_g_identity "$file" 2>/dev/null
   node -e "const j=require(process.argv[1]),g=j.gates; if(j.reportVersion!=='2.0')process.exit(1); if(Object.keys(g).some((k)=>k.startsWith('G_')))process.exit(1); if(!g.gate99_unknown)process.exit(1)" "$file" || {
     echo "G_* identity fail-safe left stale canonical keys or stamped 3.0"
+    cat "$file"
+    false
+  }
+}
+
+@test "G_* identity loads the alias table when the caller did not source the registry" {
+  local dir="$BATS_TEST_TMPDIR/gid-fallback"
+  mkdir -p "$dir"
+  local file="$dir/report.json"
+  cat > "$file" <<'JSON'
+{
+  "reportVersion": "2.0",
+  "gates": {
+    "gate0_version_consistency": { "status": "PASS" },
+    "gate5_tests": { "status": "SKIP" }
+  }
+}
+JSON
+  (
+    unset GATE_G_ALIASES
+    export GATE_DIR="$REPO/githooks" PROJECT_ROOT="$REPO"
+    . "$REPO/githooks/lib/gate-body-helpers.sh"
+    gate_report_add_g_identity "$file"
+  ) 2>/dev/null
+  node -e "const j=require(process.argv[1]);if(j.reportVersion!=='3.0'||!j.gates.G_VERSION||!j.gates.G_COVERAGE||!j.gates.G_TEST)process.exit(1)" "$file" || {
+    echo "the helper did not load the registry when GATE_G_ALIASES was absent"
     cat "$file"
     false
   }

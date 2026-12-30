@@ -51,3 +51,18 @@ adapter_delegates_tests_to_ci() {
   command -v tests_delegated_to_ci >/dev/null 2>&1 || return 1
   ( tests_delegated_to_ci ) >/dev/null 2>&1
 }
+
+# Where a delegating adapter's suite runs, for the report line.
+# The pre-commit preamble has the same function inline; the standalone scenario
+# runner only sources this library, so without it Gate 5 printed an empty target.
+adapter_test_delegation_target() {
+  if command -v tests_delegated_to_ci_target >/dev/null 2>&1; then
+    local target
+    target="$( tests_delegated_to_ci_target 2>/dev/null )"
+    if [ -n "$target" ]; then
+      printf '%s\n' "$target"
+      return 0
+    fi
+  fi
+  printf '%s\n' "CI"
+}

@@ -14,9 +14,12 @@
 // object BEFORE requiring gate-runner / enumerate-tracked (same pattern as
 // install-tool-guard.test.js).
 const childProcess = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
 const realExecFileSync = childProcess.execFileSync;
 const realSpawnSync = childProcess.spawnSync;
 let spawnStub = () => ({ status: 0, stdout: '', stderr: '' });
+let capturedAllList = '';
 childProcess.execFileSync = (cmd, args, opts) => {
   if (cmd === 'git' && Array.isArray(args) && args[0] === 'ls-files') {
     return 'src/a.ts\nsrc/b.ts\nREADME.md\n';
@@ -26,6 +29,7 @@ childProcess.execFileSync = (cmd, args, opts) => {
 childProcess.spawnSync = (...args) => spawnStub(...args);
 
 const { runBashGate } = require('../gate-runner.js');
+const { GATE_ERROR_EXIT } = require('../gate-exit-codes.js');
 
 describe('#985 runBashGate hands bash gates the whole tree under --all', () => {
   let calls;
@@ -42,8 +46,13 @@ describe('#985 runBashGate hands bash gates the whole tree under --all', () => {
     delete process.env.XP_GATE_SCOPE;
     spawnStub = (...args) => {
       calls.push(args);
+      const env = (args[2] && args[2].env) || {};
+      capturedAllList = env.XP_STAGED_ACM_FILE && fs.existsSync(env.XP_STAGED_ACM_FILE)
+        ? fs.readFileSync(env.XP_STAGED_ACM_FILE, 'utf8')
+        : '';
       return { status: 0, stdout: '', stderr: '' };
     };
+    capturedAllList = '';
   });
 
   afterEach(() => {
@@ -55,13 +64,15 @@ describe('#985 runBashGate hands bash gates the whole tree under --all', () => {
     childProcess.execFileSync = realExecFileSync;
   });
 
-  it('AC-985-01: scope=all injects the whole tracked tree as XP_STAGED_ACM', () => {
+  it('AC-985-01: scope=all hands the whole tracked tree by file, not environment', () => {
     runBashGate('1', process.cwd(), { scope: 'all' });
     expect(calls.length).toBe(1);
     const env = calls[0][2].env;
     expect(env.XP_GATE_SCOPE).toBe('all');
-    expect(env.XP_STAGED_ACM).toContain('src/a.ts');
-    expect(env.XP_STAGED_ACM).toContain('src/b.ts');
+    expect(env.XP_STAGED_ACM).toBeUndefined();
+    expect(env.XP_STAGED_ACM_FILE).toMatch(/xp-gate-all-files-/);
+    expect(capturedAllList).toContain('src/a.ts');
+    expect(capturedAllList).toContain('src/b.ts');
   });
 
   it('AC-985-02 (reverse): diff scope does NOT inject the whole tree', () => {
@@ -69,7 +80,32 @@ describe('#985 runBashGate hands bash gates the whole tree under --all', () => {
     expect(calls.length).toBe(1);
     const env = calls[0][2].env;
     expect(env.XP_STAGED_ACM).toBeUndefined();
+    expect(env.XP_STAGED_ACM_FILE).toBeUndefined();
     expect(env.XP_GATE_SCOPE).toBeUndefined();
+  });
+
+  it('#985: a spawn failure is ERROR, not GATE_NOT_RUN', () => {
+    spawnStub = () => ({ status: null, error: new Error('spawn E2BIG') });
+    const code = runBashGate('1', process.cwd(), { scope: 'all' });
+    expect(code).toBe(GATE_ERROR_EXIT);
+  });
+
+  it('finds the repo githooks runner when the generated package mirror is absent', () => {
+    const devRunner = path.resolve(__dirname, '..', '..', '..', '..', 'githooks', 'lib', 'gate-entry-runner.sh');
+    const realExists = fs.existsSync;
+    fs.existsSync = (candidate) => {
+      if (String(candidate).endsWith(path.join('lib', 'gate-entry-runner.sh'))) {
+        return path.resolve(String(candidate)) === devRunner;
+      }
+      return realExists(candidate);
+    };
+    try {
+      runBashGate('1', '/tmp/xp-gate-fixture', { scope: 'diff' });
+    } finally {
+      fs.existsSync = realExists;
+    }
+    expect(calls.length).toBe(1);
+    expect(path.resolve(calls[0][1][5])).toBe(devRunner);
   });
 
   /**

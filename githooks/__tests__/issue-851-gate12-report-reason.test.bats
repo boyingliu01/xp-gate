@@ -24,7 +24,7 @@
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   export REPO_ROOT
-  REPORT_GEN="$REPO_ROOT/githooks/gate-entries/gate-13-entry.sh"
+  REPORT_GEN="$REPO_ROOT/githooks/lib/gate-body-helpers.sh"
 }
 
 # The gate-12 object the report template emits. Extracted from the HEREDOC rather

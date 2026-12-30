@@ -31,9 +31,9 @@
 
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  HOOK="$REPO/githooks/pre-commit"
+  HOOK="$REPO/githooks/lib/gate-body-helpers.sh"
   WORK="$BATS_TEST_TMPDIR"
-  # parse_lcov_coverage lives in pre-commit itself, not in a sourced lib.
+  # parse_lcov_coverage lives in the shared gate-body helpers.
   awk '/^parse_lcov_coverage\(\) \{/,/^\}/' "$HOOK" > "$WORK/parse.sh"
   if [ ! -s "$WORK/parse.sh" ]; then
     echo "parse_lcov_coverage was not found in pre-commit; the extraction is empty" >&2

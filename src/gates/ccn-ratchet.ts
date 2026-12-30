@@ -42,6 +42,19 @@ export interface RatchetVerdict {
 /** Names lizard emits for anonymous callbacks (keyed by position). */
 const ANONYMOUS_NAMES = new Set(['(anonymous)', '(anon)']);
 
+const TEST_PATH =
+  /(^|[\\/])__tests?__[\\/]|(^|[\\/])(tests?)[\\/]|\.test\.[cm]?[jt]sx?$|(^|[\\/])test_[^\\/]*\.py$|_test\.(py|go)$|Test\.java$|Tests\.java$/i;
+const MIRROR_PREFIX = /^src\/npm-package\//;
+const PLUGIN_BUNDLE_PREFIX = /^plugins\/[^/]+\/src\//;
+const HOST_CLOSURE_PREFIX = /^plugins\/[^/]+\/client\/client\.js$/;
+
+/** Whether a path is production code under the same buckets ccn-report uses. */
+export function isProductionRatchetPath(file: string): boolean {
+  const p = file.replace(/\\/g, '/');
+  return !TEST_PATH.test(p) && !MIRROR_PREFIX.test(p)
+    && !PLUGIN_BUNDLE_PREFIX.test(p) && !HOST_CLOSURE_PREFIX.test(p);
+}
+
 /**
  * Read `.ccn-baseline.json` `entries` into a Map. A missing or unparseable
  * baseline returns an empty map — the caller must announce that no function is

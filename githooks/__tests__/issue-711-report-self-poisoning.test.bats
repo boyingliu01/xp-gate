@@ -27,7 +27,7 @@ setup() {
   # pre-commit alone the slices are empty and the cases fail on an
   # anti-vacuity guard rather than on real behaviour.
   PRE_COMMIT="$(mktemp)"
-  cat "$REPO_ROOT/githooks/pre-commit"       "$REPO_ROOT/githooks/gate-driver.sh"       "$REPO_ROOT"/githooks/gate-entries/*.sh 2>/dev/null > "$PRE_COMMIT"
+  cat "$REPO_ROOT/githooks/pre-commit"       "$REPO_ROOT/githooks/gate-driver.sh"       "$REPO_ROOT/githooks/lib/gate-body-helpers.sh"       "$REPO_ROOT"/githooks/gate-entries/*.sh 2>/dev/null > "$PRE_COMMIT"
     MIRROR="$REPO_ROOT/src/npm-package/hooks/pre-commit"
 }
 
@@ -82,7 +82,9 @@ find_or_echo_git_capture() {
     # 审计日志曾经用 shell 插值拼 JSON：reason 里的一个双引号就能提前闭合
     # 字符串，把整行变成垃圾。一条能被它所审计的东西破坏的审计轨迹，
     # 不算审计轨迹。
-    local PRE_PUSH="$REPO_ROOT/githooks/pre-push"
+    # The pre-push gate bodies live in gate-entries/, so scan the whole chain.
+    local PRE_PUSH="$BATS_TEST_TMPDIR/pre-push-chain.sh"
+    cat "$REPO_ROOT/githooks/pre-push" "$REPO_ROOT"/githooks/gate-entries/*.sh 2>/dev/null > "$PRE_PUSH"
 
     # reason 必须经环境变量交给过程化的序列化器，而不是被内联进字面量
     grep -qE '_AJ_REASON="\$XP_GATE_BYPASS_REASON"' "$PRE_PUSH" || {

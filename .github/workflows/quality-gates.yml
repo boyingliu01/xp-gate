@@ -1028,6 +1028,10 @@ jobs:
     needs: setup
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # The hook fixtures enter the scenario path; pin the checkout CLI so they
+      # do not depend on a global xp-gate install existing on the runner.
+      XP_GATE_CLI: ${{ github.workspace }}/src/npm-package/bin/xp-gate.js
     strategy:
       fail-fast: false
       matrix:
@@ -1070,6 +1074,10 @@ jobs:
           # the same hooks, so a tool present in one and absent in the other makes
           # BATS disagree with the pipeline it is supposed to model.
           npm install --no-save typescript @types/node eslint jscpd @archlinter/cli
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+          curl -sSfL https://github.com/hadolint/hadolint/releases/download/v2.12.0/hadolint-Linux-x86_64 -o /usr/local/bin/hadolint
+          chmod +x /usr/local/bin/hadolint
           # Fail the SETUP, not 11 fixture cases, if this ever stops working.
           for tool in tsc eslint jscpd archlint; do
             if ! node_modules/.bin/"$tool" --version >/dev/null 2>&1; then
@@ -1124,7 +1132,7 @@ jobs:
           # to the interpreter that actually has semgrep importable.
           rm -f "$(python -m site --user-base)/bin/semgrep"
           python -m pip install --user --upgrade \
-            "lizard==$PINNED_LIZARD" semgrep pytest pytest-cov
+            "lizard==$PINNED_LIZARD" semgrep pytest pytest-cov checkov
           # Reinstall is not enough on its own: pip skips regenerating a script it
           # believes is already current. Force the entry points back into place.
           python -m pip install --user --force-reinstall --no-deps semgrep
@@ -1151,7 +1159,7 @@ jobs:
           # Verify each tool BOTH normally and with a redirected HOME -- the second
           # is the one that predicts the fixtures, and the first is what catches a
           # genuinely missing tool.
-          for tool in lizard semgrep pytest; do
+          for tool in lizard semgrep pytest checkov; do
             for _home in "" "/tmp/xp-gate-home-probe"; do
               if ! HOME="${_home:-$HOME}" PYTHONPATH="$USER_SITE" \
                    "$tool" --version >/dev/null 2>&1; then

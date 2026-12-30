@@ -133,7 +133,10 @@ has_changelog_change=false
 # Unset => derive from the staged index. Set (even empty) => the caller
 # supplied the list; an empty list means "no changes", the same semantics as
 # gate_staged_filtered / gate5_staged_acm (review MC-03).
-if [ -z "${XP_STAGED_ACM+x}" ]; then
+if [ -n "${XP_STAGED_ACM_FILE:-}" ] && [ -f "$XP_STAGED_ACM_FILE" ]; then
+  STAGED_FILES=$(cat "$XP_STAGED_ACM_FILE")
+  export_staged_acm_cache "$STAGED_FILES"
+elif [ -z "${XP_STAGED_ACM+x}" ]; then
   STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACM)
   export_staged_acm_cache "$STAGED_FILES"
 else
@@ -1117,4 +1120,3 @@ fi
 
 
 # Called by pre-commit's ordered driver.
-

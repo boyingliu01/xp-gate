@@ -67,7 +67,7 @@
 // ============================================================================
 
 import { readdirSync, readFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, delimiter } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -658,7 +658,13 @@ function parseArgs(argv) {
  */
 function resolveCaseEnv(c, fixtureDir) {
   if (!c.env || typeof c.env.PATH !== 'string') return {};
-  return { PATH: c.env.PATH.replaceAll('$FIXTURE_DIR', fixtureDir) };
+  // Keep the runtime reachable: a case's restricted PATH is meant to control
+  // which ANALYSERS are found (shims for gitleaks/semgrep), not to hide the
+  // node binary the gates themselves run on. CI installs node under a
+  // toolcache directory that is not /usr/bin.
+  const restricted = c.env.PATH.replaceAll('$FIXTURE_DIR', fixtureDir);
+  const nodeDir = dirname(process.execPath);
+  return { PATH: `${restricted}${delimiter}${nodeDir}` };
 }
 
 /**

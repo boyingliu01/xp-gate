@@ -102,6 +102,22 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts
 
+      - name: Install analyzers used by the corpus
+        # The corpus runs the real hook and gates; two cases need their analyzer
+        # present (Gate 1 shellcheck, Gate 7 checkov or its hadolint fallback).
+        # Installing them here keeps the recall verdict independent of whatever
+        # happened to be preinstalled on the runner image.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+          curl -sSfL https://github.com/hadolint/hadolint/releases/download/v2.12.0/hadolint-Linux-x86_64 -o /usr/local/bin/hadolint
+          chmod +x /usr/local/bin/hadolint
+          python3 -m pip install --user checkov
+          export PATH="$HOME/.local/bin:$PATH"
+          shellcheck --version | head -2
+          hadolint --version
+          checkov --version
+
       - name: Self-test the judgement
         # A runner whose verdict logic regressed would report every fixture as
         # caught. This fails before any gate is executed.

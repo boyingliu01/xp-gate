@@ -216,6 +216,10 @@ gate5_staged_acm() {
     gate_staged_filtered ACM
     return
   fi
+  if [ -n "${XP_STAGED_ACM_FILE:-}" ] && [ -f "$XP_STAGED_ACM_FILE" ]; then
+    cat "$XP_STAGED_ACM_FILE"
+    return 0
+  fi
   if [ -n "${XP_STAGED_ACM+x}" ]; then
     [ -n "$XP_STAGED_ACM" ] && printf '%s\n' "$XP_STAGED_ACM"
     return 0
@@ -235,6 +239,10 @@ gate5_staged_filtered() {
   fi
   local _var="XP_GATE_STAGED_$1"
   [ "$1" = "ACM" ] && _var="XP_STAGED_ACM"
+  if [ "$1" = "ACM" ] && [ -n "${XP_STAGED_ACM_FILE:-}" ] && [ -f "$XP_STAGED_ACM_FILE" ]; then
+    cat "$XP_STAGED_ACM_FILE"
+    return 0
+  fi
   if [ -n "${!_var:-}" ]; then
     printf '%s\n' "${!_var}"
   elif [ -n "${!_var+x}" ]; then
@@ -2577,7 +2585,12 @@ else
   fi
 
   if [ -n "${DELEGATED_LANGS:-}" ]; then
-    GATE_5_STATUS="SKIP"
+    # Delegation only decides the whole gate when nothing ran. If another
+    # language's tests actually ran, the gate did execute work; keep that
+    # verdict and let the detail name the delegated language(s).
+    if [ "${TESTS_RAN_ANY:-false}" != "true" ]; then
+      GATE_5_STATUS="SKIP"
+    fi
     # Pass ONLY the new fragment. This used to re-prepend the existing detail
     # (`${GATE_5_DETAIL:+${GATE_5_DETAIL}; }...`), so every earlier segment was
     # duplicated inside the fragment itself -- and since the append de-duplicates
@@ -2588,7 +2601,8 @@ else
     #
     #   -- the same sentence four times, unreadable.
     xp_gate_detail_append GATE_5_DETAIL "tests delegated to CI for: ${DELEGATED_LANGS}"
-  elif [ -z "$GATE_5_STATUS" ]; then
+  fi
+  if [ -z "$GATE_5_STATUS" ]; then
     GATE_5_STATUS="PASS"
   fi
 fi

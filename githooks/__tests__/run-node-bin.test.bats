@@ -12,7 +12,7 @@
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  HOOK="$REPO_ROOT/githooks/pre-commit"
+  HOOK="$REPO_ROOT/githooks/lib/gate-body-helpers.sh"
   TMPDIR_TEST="$(mktemp -d)"
   # A stand-in project: PROJECT_ROOT is what run_node_bin resolves against.
   export PROJECT_ROOT="$TMPDIR_TEST/project"
@@ -44,7 +44,7 @@ teardown() {
 # it would execute every gate. Extract the definition block instead, which also
 # fails loudly if the definition disappears.
 load_run_node_bin() {
-  awk '/^  run_node_bin\(\) \{/,/^  \}$/' "$HOOK" > "$TMPDIR_TEST/fn.sh"
+  awk '/^run_node_bin\(\) \{/,/^\}$/' "$HOOK" > "$TMPDIR_TEST/fn.sh"
   [ -s "$TMPDIR_TEST/fn.sh" ] || { echo "run_node_bin definition not found in pre-commit" >&2; return 1; }
   # shellcheck disable=SC1090
   . "$TMPDIR_TEST/fn.sh"

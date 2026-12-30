@@ -20,6 +20,19 @@ paths = [
   '''\.(?:vscode|idea|mypy_cache|pytest_cache|tox)(?:/.*)?$''',
   '''\.git(?:/.*)?$''',
 
+  # xp-gate's own generated output (reports, quality status, per-check result
+  # files) is machine-written and gitignored. A report can capture a remote URL
+  # verbatim; scanning it under `check --all` reported the tool's own artifacts
+  # as secrets in the tracked tree.
+  '''(?:^|/)\.xp-gate/(?:reports|quality-status|result|tmp|modules|cache|full-audit)(?:/.*)?$''',
+
+  # Local agent scratch/workspaces are not project source and can contain
+  # copies of test fixtures; scanning them produced false positives on a
+  # self-check and made `gitleaks dir .` needlessly slow.
+  '''(?:^|/)\.agents(?:/.*)?$''',
+  '''(?:^|/)\.agent-tmp(?:/.*)?$''',
+  '''(?:^|/)\.worktrees(?:/.*)?$''',
+
   # Test fixtures (intentional test credentials)
   '''(?:^|/)test(?:s)?/(?:fixtures?|data|mock)(?:/.*)?$''',
   '''(?:^|/)__tests__/(?:fixtures?|data)(?:/.*)?$''',

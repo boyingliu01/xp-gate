@@ -69,7 +69,7 @@ setup() {
 
 # @covers the report actually reads that variable
 @test "the report template reads GATE_5_STATUS and GATE_5_DETAIL" {
-  local gen="$REPO_ROOT/githooks/gate-entries/gate-13-entry.sh"
+  local gen="$REPO_ROOT/githooks/lib/gate-body-helpers.sh"
   run grep -c 'GATE_5_DETAIL' "$gen"
   [ "$output" -ge 1 ]
   run grep -c 'gate5_tests' "$gen"

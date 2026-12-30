@@ -221,11 +221,13 @@ function rowForSpec(spec, gates) {
   const entry = (spec.reportKey ? gates[spec.reportKey] : undefined)
     ?? readReportEntry(gates, { name: spec.slug, number: spec.gate })
     ?? gates[reportKey({ name: spec.slug, number: spec.gate })];
+  const gateId = spec.gateId || manifestGateIdForRowName(spec.slug) || spec.gate;
+  const gateDef = GATE_MANIFEST.gates[gateId] || manifestGateForRowName(spec.slug);
   const row = {
     gate: spec.gate,
-    gateId: manifestGateIdForRowName(spec.slug) || spec.gate,
-    name: manifestGateForRowName(spec.slug)?.displayName || spec.slug,
-    evidence: manifestGateForRowName(spec.slug)?.evidence || spec.impl,
+    gateId,
+    name: gateDef?.displayName || spec.slug,
+    evidence: gateDef?.evidence || spec.impl,
   };
   if (!entry) { row.status = STATUS.SKIP; row.reason = missingGateReason(spec); return row; }
   const raw = String(entry.status || '').toUpperCase();
@@ -250,11 +252,27 @@ function rowForSpec(spec, gates) {
   return row;
 }
 
+function coverageGateSpecs() {
+  const specs = [];
+  for (const spec of gateTable()) {
+    const row = GATE_MANIFEST.legacy.registryRows.find(
+      (candidate) => candidate.name === spec.slug && String(candidate.number) === String(spec.gate),
+    );
+    if (row && row.absorbed) {
+      specs.push({ ...spec, gateId: String(row.number) });
+      continue;
+    }
+    const gateIds = row && Array.isArray(row.gates) && row.gates.length > 0 ? row.gates : [null];
+    for (const gateId of gateIds) specs.push({ ...spec, gateId: gateId || spec.gate });
+  }
+  return specs;
+}
+
 function buildCoverageRows(artifact, ctx) {
   const context = ctx || {};
   const gates = (artifact && artifact.gates) || {};
 
-  const table = gateTable();
+  const table = coverageGateSpecs();
   const byNumber = gateByNumber();
 
   return table.map((spec) => rowForSpec(spec, gates)).map((row) => {
