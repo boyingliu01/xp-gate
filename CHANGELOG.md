@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.41.161.0] - 2026-12-30
+## [0.41.162.0] - 2026-12-30
 
 - Gate-system refactor (S6): removed the shell twins of gates 2/3/4/6/7/8/10 (scripts, gate entries and their npm mirrors) in favour of the TypeScript/scenario path; the gate registry, deploy manifest, mirror lists and package files were regenerated accordingly.
 - Ported the Gate 6 layer-boundary checker to `src/npm-package/lib/gate-6-layers.js` with language-aware comment stripping, JS/TS/Python/Java/Rust import extraction, case-insensitive glob classification, fail-closed coverage warnings for unreadable/unresolved inputs and policy glob matching against resolved paths.
@@ -8,6 +8,12 @@
 - Added `language-extensions.json` as the shared extension contract with parity tests against `file-classifier.sh`, `analyzer.ts` and `arch.js`; capability rows for gates 2/3/4/6 consume the structured contract.
 - Added obsolete-install cleanup for upgrades (old shell gate/entry files are backed up and removed by install/update/doctor sync), and anchored the contract lookup to the package root.
 - Merged `feat/gate-system-refactor` into `main` after resolving version/registry/check-runner conflicts.
+
+## [0.41.161.0] - 2026-12-30
+
+- `xp-gate test-layers --gate --block [--cwd <dir>]` 最小阻断模式：仅对当前工作区 changed-files 归因既有 P1 findings（`unpaired_source` / `reflection_only` / `layer_threshold`），独立报告 `.xp-gate/test-layers-block-report.json`（schema 2.0），测量报告与 schema 1.0 保持不变。
+- 阻断模式支持 `.xp-gate/test-strategy.yml` 的 `waivers:`（id/kind/path|layer/reason/approver/expires；命中/过期/延后写入报告，非法 fail-closed exit 2）与 `mutation.shared_helpers` + `.xp-gate/mutation-evidence.json` 抽样联动（缺失/不足 -> `mutation_shared_helper` BLOCK，可按 path waiver 豁免）。
+- 新增 `src/gates/test-layers-policy.ts` 策略辅助模块（避免大文件与循环依赖），block/policy 测试共 21 个；README/CAPABILITIES 同步说明。
 
 ## [0.41.160.0] - 2026-12-29
 
