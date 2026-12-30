@@ -155,7 +155,7 @@ EOF
   run ./pre-commit
   # The verdict row is a real status, and the run really went through the
   # pinned @archlinter/cli in baseline ratchet mode (not a silent short-circuit).
-  [[ "$output" =~ gate\ 6\ =\ (PASS|FAIL|SKIP|WARN) ]]
+  [[ "$output" =~ gate\ G-ARCH\ =\ (PASS|FAIL|SKIP|WARN) ]]
   # The architecture scan must run from the REPOSITORY ROOT (not the nested
   # app directory), or archlint would scan the wrong tree and a nested project
   # would be reported clean against the wrong baseline.
