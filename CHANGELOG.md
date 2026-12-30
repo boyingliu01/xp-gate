@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.41.173.0] - 2026-12-30
+
+- 修正 Gate 5 测试隔离清单中的变量名（`XP_STAGED_ACM` / `XP_STAGED_ACM_FILE`，此前误写为带 `XP_GATE_` 前缀），并补齐 `GATE_SCOPE`、`PROJECT_LANGS`、`PROJECT_ROOT` 等上下文变量的清理；运行测试套件时不再把外层 `check --all` 的整树变更集带入嵌套 hook，AC-985 / AC-473 用例恢复正常。
+
 ## [0.41.172.0] - 2026-12-30
 
 - `check --all` 的 `tests` 检查不再因 vitest 自身覆盖率阈值把通过的测试套件判为失败：raw/policy-off 运行时以 0 阈值收集覆盖率报告，阈值留给 pre-push 的 G-COVERAGE；同时把测试子进程与门禁控制环境隔离（清除 `XP_GATE_*` 状态/发现文件变量），避免嵌套门禁把结果写进外层检查。
