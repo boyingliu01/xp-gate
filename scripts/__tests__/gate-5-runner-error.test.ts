@@ -642,8 +642,8 @@ function producingCommand(hook: string, index: number): string {
     if (/handle_test_failure/.test(lines[i]) && indentOf(lines[i]) < blockedIndent) {
       return 'guarded-branch';
     }
-    if (/run_without_git_context run_tests/.test(lines[i])) return 'run_tests';
-    if (/run_without_git_context npx vitest run/.test(lines[i])) return 'vitest';
+    if (/(?:run_without_git_context|_gate5_run_isolated) run_tests/.test(lines[i])) return 'run_tests';
+    if (/(?:run_without_git_context|_gate5_run_isolated) (?:npx vitest run|run_node_bin vitest)/.test(lines[i])) return 'vitest';
   }
   return 'none';
 }
@@ -956,4 +956,3 @@ describe('Gate 5 distinguishes runner infrastructure errors from real failures (
     expect(script).toContain('__HOOK_EXIT=');
   });
 });
-

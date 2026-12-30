@@ -76,7 +76,7 @@ setup() {
   local deleg_line shell_else_line run_line
   deleg_line="$(grep -n 'if adapter_delegates_tests_to_ci' "$ENTRY" | head -1 | cut -d: -f1)"
   shell_else_line="$(awk -v after="${deleg_line:-0}" 'NR<after && /^      else$/ {l=NR} END{print l}' "$ENTRY")"
-  run_line="$(awk -v from="${deleg_line:-0}" 'NR>from && /run_without_git_context run_tests/ {print NR; exit}' "$ENTRY")"
+  run_line="$(awk -v from="${deleg_line:-0}" 'NR>from && /(run_without_git_context|_gate5_run_isolated) run_tests/ {print NR; exit}' "$ENTRY")"
   [ -n "$deleg_line" ] && [ -n "$run_line" ] || {
     echo "could not locate the delegation check or a following run_tests call"
     return 1

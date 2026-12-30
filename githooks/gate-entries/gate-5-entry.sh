@@ -252,6 +252,38 @@ gate5_staged_filtered() {
   fi
 }
 
+# Vitest flags for a coverage run started by the tests arm. In raw/policy-off
+# inventory (`check --all`) the coverage report is collected for information,
+# but vitest's configured thresholds must not turn a passing suite into a test
+# failure; the coverage policy is enforced by pre-push, not inside raw inventory.
+_gate5_vitest_coverage_flags() {
+  if [ "${XP_GATE_GATE5_COVERAGE:-}" != "1" ]; then
+    return 0
+  fi
+  printf '%s' "--coverage"
+  if [ "${XP_GATE_POLICY_MODE:-on}" = "off" ]; then
+    printf '%s' " --coverage.thresholds.lines=0 --coverage.thresholds.statements=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0"
+  fi
+}
+
+# Run a child test command without this gate's control environment. The suite's
+# own tests invoke gates; inheriting XP_GATE_POLICY_MODE=off or this run's
+# status/findings files makes them behave as a nested gate and can overwrite the
+# outer result (measured: a Gate 3 fixture finding appeared as G-TEST's result,
+# and the full suite failed only when run from check --all).
+_gate5_run_isolated() {
+  (
+    unset XP_GATE_POLICY_MODE XP_GATE_GATE5_CHECK XP_GATE_GATE5_COVERAGE \
+      XP_GATE_FINDINGS_FILE XP_GATE_STATUS_FILE XP_GATE_DETAIL_FILE \
+      XP_GATE_METRICS_FILE XP_GATE_JSON_OUT XP_GATE_CONTEXT_READY \
+      XP_GATE_ONLY_GATE XP_GATE_ONLY_GATE_STATE XP_GATE_SCOPE \
+      XP_GATE_STAGED_ACM XP_GATE_STAGED_ACM_FILE \
+      XP_GATE_STAGED_A XP_GATE_STAGED_D XP_GATE_STAGED_M \
+      XP_GATE_PUSH_REFS XP_GATE_PREPUSH_GATE
+    run_without_git_context "$@"
+  )
+}
+
 gate_5_run() {
 # Shared verdict rules: strongest verdict wins, details append.
 # Loaded here because gate-5 walks PROJECT_LANGS and used to let the last
@@ -1117,9 +1149,9 @@ else
             # 26.6 s / 474 MB with it. The floor is enforced by pre-push against a
             # FULL run; a subset's coverage total is meaningless anyway (#399), so
             # paying for it here bought a number nobody could use.
-            _g5_cov_flag=""
-            [ "${XP_GATE_GATE5_COVERAGE:-}" = "1" ] && _g5_cov_flag="--coverage"
-            TESTS_OUTPUT=$(run_without_git_context run_node_bin vitest vitest/vitest.mjs run $_g5_cov_flag 2>&1)
+            _g5_cov_flag="$(_gate5_vitest_coverage_flags)"
+            # shellcheck disable=SC2086  # space-separated coverage flags, unquoted on purpose
+            TESTS_OUTPUT=$(_gate5_run_isolated run_node_bin vitest vitest/vitest.mjs run $_g5_cov_flag 2>&1)
             TESTS_EXIT_CODE=$?
             echo "$TESTS_OUTPUT" | head -60
             if [ "$TESTS_EXIT_CODE" -ne 0 ]; then
@@ -1140,7 +1172,7 @@ else
             SMART_TARGETS=$(echo "$SELECTED_TEST_FILES" | tr '\n' ' ')
             echo "Running ${CHANGED_TEST_FILE_COUNT} changed test file(s) (no coverage instrumentation, #907)..."
             echo "   Target(s): $(echo "$SELECTED_TEST_FILES" | tr '\n' ' ')"
-            TESTS_OUTPUT=$(run_without_git_context run_node_bin vitest vitest/vitest.mjs run $SMART_TARGETS 2>&1)
+            TESTS_OUTPUT=$(_gate5_run_isolated run_node_bin vitest vitest/vitest.mjs run $SMART_TARGETS 2>&1)
             TESTS_EXIT_CODE=$?
             echo "$TESTS_OUTPUT" | head -60
             if [ "$TESTS_EXIT_CODE" -ne 0 ]; then
@@ -1186,7 +1218,7 @@ else
             if [ -n "$RELATED_TESTS" ]; then
               echo "   Found related test(s): $(echo "$RELATED_TESTS" | tr '\n' ' ')"
               PARTIAL_TEST_RUN=true  # Mark as partial run for coverage check
-              TESTS_OUTPUT=$(run_without_git_context run_node_bin vitest vitest/vitest.mjs run $RELATED_TESTS 2>&1)
+              TESTS_OUTPUT=$(_gate5_run_isolated run_node_bin vitest vitest/vitest.mjs run $RELATED_TESTS 2>&1)
               TESTS_EXIT_CODE=$?
               echo "$TESTS_OUTPUT" | head -60
               if [ "$TESTS_EXIT_CODE" -ne 0 ]; then
@@ -1198,9 +1230,9 @@ else
             else
               # No related tests found → full run is safest
               echo "   No related test files found, running full test suite..."
-              _g5_cov_flag2=""
-              [ "${XP_GATE_GATE5_COVERAGE:-}" = "1" ] && _g5_cov_flag2="--coverage"
-              TESTS_OUTPUT=$(run_without_git_context run_node_bin vitest vitest/vitest.mjs run $_g5_cov_flag2 2>&1)
+              _g5_cov_flag2="$(_gate5_vitest_coverage_flags)"
+              # shellcheck disable=SC2086  # space-separated coverage flags, unquoted on purpose
+              TESTS_OUTPUT=$(_gate5_run_isolated run_node_bin vitest vitest/vitest.mjs run $_g5_cov_flag2 2>&1)
               TESTS_EXIT_CODE=$?
               # `head` closes the pipe and the WRITER takes SIGPIPE, which is why the
               # pipeline can print "write error: Broken pipe" -- harmless in itself, but it
@@ -1231,7 +1263,7 @@ else
           fi
         else
           # Fallback: run_tests without coverage
-          TESTS_OUTPUT=$(run_without_git_context run_tests 2>&1)
+          TESTS_OUTPUT=$(_gate5_run_isolated run_tests 2>&1)
           TESTS_EXIT_CODE=$?
           echo "$TESTS_OUTPUT" | head -50
           # No runner installed is a SKIP, not a pass. The adapter returns 0 in
@@ -1319,7 +1351,7 @@ else
           # not a CI delegation. Reusing it would relabel this case as the other.
           xp_gate_detail_append GATE_5_DETAIL "${CURRENT_LANG}: tests deferred to the coverage run"
         else
-          TESTS_OUTPUT=$(run_without_git_context run_tests 2>&1)
+          TESTS_OUTPUT=$(_gate5_run_isolated run_tests 2>&1)
           TESTS_EXIT_CODE=$?
           echo "$TESTS_OUTPUT" | head -50
           if [ "$TESTS_EXIT_CODE" -ne 0 ]; then

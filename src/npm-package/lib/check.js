@@ -99,7 +99,13 @@ function selectScenarioGateEnv(checkId, mode, options, sharedResultEnv) {
   // A fresh random path should not exist, but remove any stale file before the
   // gate runs so a failed gate cannot inherit an earlier run's findings.
   try { fs.unlinkSync(saved.findingsFile); } catch { /* absent is expected */ }
-  process.env.XP_GATE_FINDINGS_FILE = saved.findingsFile;
+  // Gate 5 runs the project's test suite, whose tests may invoke the gate
+  // engine themselves. Handing them this outer check's findings path lets a
+  // nested gate write its findings into the wrong result (measured: a Gate 3
+  // fixture path appeared as G-TEST's only finding). Gate 5 exports no
+  // findings of its own, so it runs without the handoff.
+  if (checkId === 'tests' || checkId === 'coverage') delete process.env.XP_GATE_FINDINGS_FILE;
+  else process.env.XP_GATE_FINDINGS_FILE = saved.findingsFile;
   return saved;
 }
 
