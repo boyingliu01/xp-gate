@@ -741,23 +741,27 @@ for (const { id: gateId } of gateRunner.getAllGates().filter((gate) => /^\d+$/.t
 
 // Named utility gates (analytics/report tools)
 function parseTestLayersBlockArgs(args) {
-  const allowed = new Set(['--gate', '--block', '--cwd']);
+  const allowed = new Set(['--gate', '--block', '--cwd', '--base', '--artifacts']);
   const seen = new Set();
   let cwd;
+  let base;
+  let artifacts;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     if (!allowed.has(arg)) return { error: `unknown or positional argument: ${arg}` };
     if (seen.has(arg)) return { error: `duplicate ${arg}` };
     seen.add(arg);
-    if (arg === '--cwd') {
+    if (arg === '--cwd' || arg === '--base' || arg === '--artifacts') {
       const value = args[i + 1];
-      if (value === undefined || value.startsWith('--')) return { error: '--cwd requires a directory argument' };
-      cwd = value;
+      if (value === undefined || value.startsWith('--')) return { error: `${arg} requires a value` };
+      if (arg === '--cwd') cwd = value;
+      if (arg === '--base') base = value;
+      if (arg === '--artifacts') artifacts = value;
       i += 1;
     }
   }
   if (!seen.has('--gate')) return { error: '--block requires --gate' };
-  return { cwd };
+  return { cwd, base, artifacts };
 }
 
 function runTestLayersBlockCommand(args) {
@@ -767,7 +771,10 @@ function runTestLayersBlockCommand(args) {
     process.exit(2);
     return;
   }
-  const code = gateRunner.runTestLayersBlockGate(parsed.cwd);
+  const code = gateRunner.runTestLayersBlockGate(parsed.cwd, {
+    base: parsed.base,
+    artifactsDir: parsed.artifacts,
+  });
   process.exit(code === gateRunner.GATE_NOT_RUN ? 2 : code);
 }
 
@@ -787,7 +794,7 @@ for (const gateId of ['python-health', 'test-layers', 'pbt', 'archstd']) {
           .then(code => process.exit(code === gateRunner.GATE_NOT_RUN ? 2 : code));
       },
       usage: isTestLayers
-        ? 'xp-gate test-layers [<path>] | xp-gate test-layers --gate --block [--cwd <dir>]'
+        ? 'xp-gate test-layers [<path>] | xp-gate test-layers --gate --block [--cwd <dir>] [--base <ref> --artifacts <abs-dir>]'
         : `xp-gate ${gateId} [<path>]`
     };
   }

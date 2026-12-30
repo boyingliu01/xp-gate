@@ -759,6 +759,8 @@ function runTestLayersBlockGate(targetPath, opts = {}) {
     return 2;
   }
   const args = [impl.entry, '--run', '--cwd', targetCwd, '--gate', '--block'];
+  if (opts.base) args.push('--base', opts.base);
+  if (opts.artifactsDir) args.push('--artifacts', opts.artifactsDir);
   const { command, args: commandArgs } = resolveTsxInvocation(args, { cwd: targetCwd });
   try {
     const result = spawnSync(command, commandArgs, {

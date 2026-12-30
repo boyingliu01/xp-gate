@@ -77,11 +77,8 @@ function readPolicyText(file: string): string | null {
   }
 }
 
-export function readBlockStrategy(root: string): Record<string, unknown> | null {
-  const file = path.join(root, '.xp-gate', 'test-strategy.yml');
-  if (!fs.existsSync(file)) return null;
-  const raw = readPolicyText(file);
-  if (raw === null) throw new Error('invalid test-strategy.yml: unreadable or too large');
+export function parseBlockStrategyText(raw: string | null): Record<string, unknown> | null {
+  if (raw === null) return null;
   let loaded: unknown;
   try {
     loaded = loadYaml(raw);
@@ -250,8 +247,8 @@ interface MutationEvidenceState {
   files?: Record<string, unknown>;
 }
 
-function readMutationEvidence(root: string): MutationEvidenceState {
-  const raw = readPolicyText(path.join(root, '.xp-gate', 'mutation-evidence.json'));
+function readMutationEvidence(evidencePath: string): MutationEvidenceState {
+  const raw = readPolicyText(evidencePath);
   if (raw === null) return { exists: false };
   try {
     const parsed = JSON.parse(raw) as { files?: unknown };
@@ -274,10 +271,11 @@ export function buildMutationFindings(
   root: string,
   strategy: Record<string, unknown> | null,
   changedFiles: string[],
+  evidencePath?: string,
 ): BlockFinding[] {
   const policy = mutationPolicyOf(strategy);
   if (!policy) return [];
-  const evidence = readMutationEvidence(root);
+  const evidence = readMutationEvidence(evidencePath ?? path.join(root, '.xp-gate', 'mutation-evidence.json'));
   const findings: BlockFinding[] = [];
   for (const file of changedFiles) {
     if (!isGlobMatch(file, policy.shared_helpers) || !fs.existsSync(path.join(root, file))) continue;

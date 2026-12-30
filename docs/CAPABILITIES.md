@@ -550,3 +550,11 @@ xp-gate test-layers --gate --block [--cwd <dir>]
   （`{ "files": { "<repo-relative path>": { "killed": N } } }`）。缺失/非法证据或
   `killed < min_killed` -> `mutation_shared_helper` BLOCK（可按 path waiver 豁免）；
   未配置 mutation 或没有匹配的变更文件时不检查，不强制所有仓库运行 mutation。
+- **权威边界（`--base` / `--artifacts`）**：工作区模式从 HEAD 读取策略与 baseline；
+  `--base <ref> --artifacts <abs-out-of-repo-dir>` 模式从 merge-base 读取策略/baseline，
+  changed-files 取 `merge-base..HEAD` 已提交差异，并强制校验
+  `<artifacts>/artifacts.json`（`version:1`、`head_commit==HEAD`、`generated_at` 在 24h 内
+  且非未来）；覆盖率与 mutation 证据分别读取 `<artifacts>/coverage/lcov.info` 与
+  `<artifacts>/mutation-evidence.json`。同变更集修改策略/baseline 不会在本次生效；
+  策略文件变更时 waivers 仍记入 `waivers_deferred`。报告新增 `policy_source`、
+  `baseline_source`、`base_commit`、`artifacts_dir`、`artifacts_manifest_sha256`。
