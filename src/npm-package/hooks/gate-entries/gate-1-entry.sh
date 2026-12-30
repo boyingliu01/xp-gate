@@ -102,6 +102,15 @@ if [ "$PROJECT_LANG" = "documentation-only" ]; then
   
 else
   for CURRENT_LANG in $PROJECT_LANGS; do
+    # The tsc selector names the TypeScript type-check arm only. Its result is
+    # the shared "tsc" check consumed by Gate 9, so running ruff/shell checks
+    # here made a Python lint finding read as a TypeScript type error and fail
+    # the build-integrity dependency. The eslint selector is the commit stage's
+    # ALL-LANGUAGE lint check (it has no other carrier), so it must keep
+    # running every language arm.
+    if [ "${XP_GATE_GATE1_CHECK:-}" = "tsc" ] && [ "$CURRENT_LANG" != "typescript" ]; then
+      continue
+    fi
     echo "   ── Checking $CURRENT_LANG ──"
     case "$CURRENT_LANG" in
       typescript)
@@ -1063,6 +1072,13 @@ else
       ;;
     esac
   done
+  if [ "${XP_GATE_GATE1_CHECK:-}" = "tsc" ] \
+     && ! printf '%s\n' "$PROJECT_LANGS" | grep -qw typescript \
+     && [ "$GATE_1_STATUS" = "PASS" ]; then
+    echo "⏭️  SKIPPED - ${XP_GATE_GATE1_CHECK}: no TypeScript project in this run."
+    GATE_1_STATUS="SKIP"
+    GATE_1_DETAIL="typescript:no_typescript_project"
+  fi
 fi
 fi  # End: if ! any_changed_files_match (Issue #312 skip)
 GATE_1_STATUS="${GATE_1_STATUS:-SKIP}"

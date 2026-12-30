@@ -124,62 +124,60 @@ function restoreScenarioGateEnv(saved, findingsFile) {
   }
 }
 
-/** Run one scenario gate: pre-push hook for push-only gates, else the normal runner. */
-async function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
-  // check --all asks for the whole tracked tree; gated scenarios keep the
-  // pushed/staged change set supplied by the hook environment.
-  const bashOpts = opts && opts.allMode ? { scope: opts.scope || 'all' } : {};
-  if (gate.prePushOnly) {
-    // Every push-only gate (M/ML/UI/MW/S/MP) has a bash entry body
-    // (gate-entries/gate-<id>-entry.sh) and runs through the same gate-entry-runner
-    // as the pre-commit gates — no pre-push hook spawn, no XP_GATE_PREPUSH_GATE
-    // selector. runBashGate returns GATE_NOT_RUN when the entry runner reports
-    // "no body" (status 2): the gate then did not run (a stale/partial install).
-    if (gateRunner && typeof gateRunner.runBashGate === 'function') {
-      const before = new Map(scenarioGateDetails);
-      const { statusFile, detailFile, metricsFile, restore } = useGateStatusFile(gate.id);
-      try {
-        const code = gateRunner.runBashGate(gate.id, t, bashOpts);
-        if (code !== GATE_NOT_RUN) {
-          const verdict = statusOverride(code, statusFile);
-          recordScenarioGateDetail(gate.id, detailFile);
-          const metrics = readGateMetrics(metricsFile);
-          if (metrics) scenarioGateMetrics.set(String(gate.id), metrics);
-          return verdict;
-        }
-      } finally {
-        restore();
-      }
+/** Run a bash gate body with status/detail/metric files and clean them up. */
+function runBashGateWithStatus(gateId, invoke) {
+  const { statusFile, detailFile, metricsFile, restore } = useGateStatusFile(gateId);
+  try {
+    const code = invoke();
+    const verdict = statusOverride(code, statusFile);
+    recordScenarioGateDetail(gateId, detailFile);
+    const metrics = readGateMetrics(metricsFile);
+    if (metrics) scenarioGateMetrics.set(String(gateId), metrics);
+    return { code, verdict };
+  } finally {
+    restore();
+  }
+}
+
+/**
+ * A push-only gate has a bash entry body. Returns its verdict, or null when
+ * there is no body (fall through to the normal runner).
+ */
+function runPrePushOnlyGate(gate, gateRunner, t, bashOpts) {
+  if (!gate.prePushOnly || !gateRunner || typeof gateRunner.runBashGate !== 'function') return null;
+  const before = new Map(scenarioGateDetails);
+  let ran = false;
+  try {
+    const { code, verdict } = runBashGateWithStatus(gate.id, () => gateRunner.runBashGate(gate.id, t, bashOpts));
+    if (code !== GATE_NOT_RUN) {
+      ran = true;
+      return verdict;
+    }
+  } finally {
+    if (!ran) {
       scenarioGateDetails.clear();
       for (const [k, v] of before) scenarioGateDetails.set(k, v);
     }
   }
-  const inv = gateRunner.describeGateInvocation(gate.id);
-  if (inv && inv.needsHookContext) {
-    const { statusFile, detailFile, metricsFile, restore } = useGateStatusFile(gate.id);
-    // The scenario plan already narrowed the run to the selected gates; the
-    // body-level XP_GATE_ONLY_GATE selector must not re-filter a gate that is
-    // running as a selected gate's dependency (e.g. gate 1/tsc for gate 9).
-    const prevOnly = process.env.XP_GATE_ONLY_GATE;
-    const prevState = process.env.XP_GATE_ONLY_GATE_STATE;
-    delete process.env.XP_GATE_ONLY_GATE;
-    delete process.env.XP_GATE_ONLY_GATE_STATE;
-    try {
-      const code = gateRunner.runBashGate(gate.id, t, bashOpts);
-      const verdict = statusOverride(code, statusFile);
-      recordScenarioGateDetail(gate.id, detailFile);
-      const metrics = readGateMetrics(metricsFile);
-      if (metrics) scenarioGateMetrics.set(String(gate.id), metrics);
-      return verdict;
-    } finally {
-      restore();
-      if (prevOnly === undefined) delete process.env.XP_GATE_ONLY_GATE; else process.env.XP_GATE_ONLY_GATE = prevOnly;
-      if (prevState === undefined) delete process.env.XP_GATE_ONLY_GATE_STATE; else process.env.XP_GATE_ONLY_GATE_STATE = prevState;
-    }
+  return null;
+}
+
+/** Run a hook-context bash gate with XP_GATE_ONLY_GATE temporarily cleared. */
+function runHookContextGate(gate, gateRunner, t, bashOpts) {
+  const prevOnly = process.env.XP_GATE_ONLY_GATE;
+  const prevState = process.env.XP_GATE_ONLY_GATE_STATE;
+  delete process.env.XP_GATE_ONLY_GATE;
+  delete process.env.XP_GATE_ONLY_GATE_STATE;
+  try {
+    return runBashGateWithStatus(gate.id, () => gateRunner.runBashGate(gate.id, t, bashOpts)).verdict;
+  } finally {
+    if (prevOnly === undefined) delete process.env.XP_GATE_ONLY_GATE; else process.env.XP_GATE_ONLY_GATE = prevOnly;
+    if (prevState === undefined) delete process.env.XP_GATE_ONLY_GATE_STATE; else process.env.XP_GATE_ONLY_GATE_STATE = prevState;
   }
-  // TS gates report PASS/SKIP/WARN all as exit 0 and write the real verdict to
-  // XP_GATE_STATUS_FILE (gate-scope.ts, #1051). Without this a semgrep runtime
-  // error SKIP read as PASS in the scenario verdict line.
+}
+
+/** TS gates report PASS/SKIP/WARN as exit 0 and write the verdict to a file. */
+async function runTsScenarioGate(gate, gateRunner, t, opts) {
   const { statusFile, detailFile, metricsFile, restore } = useGateStatusFile(gate.id);
   try {
     const code = await gateRunner.runGate(gate.id, t, opts || {});
@@ -191,6 +189,18 @@ async function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
   } finally {
     restore();
   }
+}
+
+/** Run one scenario gate: pre-push hook for push-only gates, else the normal runner. */
+async function runScenarioGate(gate, gateRunner, pathArg, t, opts) {
+  // check --all asks for the whole tracked tree; gated scenarios keep the
+  // pushed/staged change set supplied by the hook environment.
+  const bashOpts = opts && opts.allMode ? { scope: opts.scope || 'all' } : {};
+  const prePushVerdict = runPrePushOnlyGate(gate, gateRunner, t, bashOpts);
+  if (prePushVerdict !== null) return prePushVerdict;
+  const inv = gateRunner.describeGateInvocation(gate.id);
+  if (inv && inv.needsHookContext) return runHookContextGate(gate, gateRunner, t, bashOpts);
+  return runTsScenarioGate(gate, gateRunner, t, opts);
 }
 
 /** Gate id -> reason detail captured from its status/detail files this run. */
@@ -250,14 +260,24 @@ function readGateMetrics(metricsFile) {
   return Object.keys(metrics).length > 0 ? metrics : null;
 }
 
+/**
+ * Let a gate body's recorded status refine a CLEAN process exit. A non-zero
+ * exit is an actual failure and must never be downgraded to SKIP/NOT_RUN by a
+ * stale status variable: a test failure that returned 1 while GATE_5_STATUS
+ * still held SKIP was reported as "did not run", hiding the red suite.
+ */
+function verdictFromGateStatus(code, status) {
+  if (!status || code !== 0) return code;
+  const fromStatus = verdictFromStatusFile(status);
+  return fromStatus === 0 ? code : fromStatus;
+}
+
 /** Apply the gate body's own verdict (SKIP/WARN/BLOCK) over an exit-0 result. */
 function statusOverride(code, statusFile) {
   let status;
   try { status = fs.readFileSync(statusFile, 'utf8').trim(); } catch { /* none written */ }
   try { fs.unlinkSync(statusFile); } catch { /* gone */ }
-  if (!status) return code;
-  const fromStatus = verdictFromStatusFile(status);
-  return fromStatus === 0 ? code : fromStatus;
+  return verdictFromGateStatus(code, status);
 }
 
 /** Resolve changed files + per-status name lists for a scenario (git, cached). */
@@ -352,14 +372,23 @@ function setupScenarioStagedEnv(scenario, changedFiles, diffNames) {
  * it points at"). Reads XP_GATE_PUSH_REFS ("<ref> <sha>" lines, exported by the
  * pre-push hook). A commit only on a side branch is NOT published.
  */
+function gitQuery(pathArg, args) {
+  const { spawnSync } = require('node:child_process');
+  try {
+    const result = spawnSync('git', args, { cwd: pathArg, encoding: 'utf8' });
+    if (result.error) return { ok: false, stdout: '' };
+    return { ok: result.status === 0, stdout: result.stdout || '' };
+  } catch {
+    return { ok: false, stdout: '' };
+  }
+}
+
 function pushedRefsArePublishedTags(pathArg) {
   const raw = process.env.XP_GATE_PUSH_REFS;
   if (!raw || !raw.trim()) return false;
-  const { spawnSync } = require('node:child_process');
-  const run = (args) => spawnSync('git', args, { cwd: pathArg, encoding: 'utf8' });
   let base = null;
   for (const cand of ['origin/main', 'origin/master']) {
-    if (run(['rev-parse', '--verify', cand]).status === 0) { base = cand; break; }
+    if (gitQuery(pathArg, ['rev-parse', '--verify', cand]).ok) { base = cand; break; }
   }
   if (!base) return false;
   for (const line of raw.split('\n')) {
@@ -367,10 +396,10 @@ function pushedRefsArePublishedTags(pathArg) {
     if (!ref) continue;
     if (!ref.startsWith('refs/tags/')) return false;
     if (!sha) return false;
-    const commit = run(['rev-parse', '--verify', `${sha}^{commit}`]);
-    if (commit.status !== 0) return false;
-    const anc = run(['merge-base', '--is-ancestor', commit.stdout.trim(), base]);
-    if (anc.status !== 0) return false;
+    const commit = gitQuery(pathArg, ['rev-parse', '--verify', `${sha}^{commit}`]);
+    if (!commit.ok) return false;
+    const anc = gitQuery(pathArg, ['merge-base', '--is-ancestor', commit.stdout.trim(), base]);
+    if (!anc.ok) return false;
   }
   return true;
 }
@@ -551,34 +580,37 @@ async function runScenario(scenario, target, options = {}) {
  * @param {object} result the runCheckScenario result
  * @param {string} pathArg repository root
  */
-function writeScenarioPrePushReport(result, pathArg) {
-  const gatesObj = result && result.gates ? result.gates : {};
-  const entries = Object.entries(gatesObj);
-  if (entries.length === 0) return;
-  const gateRunner = require('./gate-runner.js');
-  const rows = [];
-  for (const [gateName, gateResult] of entries) {
-    const canonical = GATE_MANIFEST.gates[gateName]
-      ? gateName
-      : (buildLegacyToGateIds(GATE_MANIFEST)[String(gateName)] || [])[0] || gateName;
-    const id = rowNumberForGateId(canonical) || rowNumberForGateId(gateName) || gateName;
-    let name = gateName;
-    try {
-      const info = gateRunner.getGateInfo(id) || gateRunner.getGateInfo(canonical) || gateRunner.getGateInfo(gateName);
-      if (info && info.name) name = info.name;
-    } catch { /* name is advisory */ }
-    const status = gateResult && gateResult.status ? gateResult.status : 'ERROR';
-    const failure = gateResult && Array.isArray(gateResult.failures) && gateResult.failures.length > 0
-      ? gateResult.failures[0] : null;
-    const detail = (failure && (failure.detail || failure.code))
-      || scenarioGateDetails.get(String(id)) || scenarioGateDetails.get(String(gateName))
-      || (typeof gateRunner.getGateSkipDetail === 'function' ? gateRunner.getGateSkipDetail(id) : '')
-      || '';
-    const details = {};
-    if (status === 'SKIP' || status === 'NOT_CHECKED') details.skip_reason = detail || 'reason_not_recorded';
-    else if (detail) details.detail = detail;
-    rows.push({ id: String(canonical), name, status, details });
-  }
+/** Name for one scenario report row; lookup failure leaves the raw gate name. */
+function scenarioReportGateName(gateRunner, id, canonical, gateName) {
+  try {
+    const info = gateRunner.getGateInfo(id) || gateRunner.getGateInfo(canonical) || gateRunner.getGateInfo(gateName);
+    if (info && info.name) return info.name;
+  } catch { /* name is advisory */ }
+  return gateName;
+}
+
+/** One gate's persisted pre-push row (canonical id, name, status, details). */
+function buildPrePushReportRow(gateName, gateResult, gateRunner) {
+  const canonical = GATE_MANIFEST.gates[gateName]
+    ? gateName
+    : (buildLegacyToGateIds(GATE_MANIFEST)[String(gateName)] || [])[0] || gateName;
+  const id = rowNumberForGateId(canonical) || rowNumberForGateId(gateName) || gateName;
+  const name = scenarioReportGateName(gateRunner, id, canonical, gateName);
+  const status = gateResult && gateResult.status ? gateResult.status : 'ERROR';
+  const failure = gateResult && Array.isArray(gateResult.failures) && gateResult.failures.length > 0
+    ? gateResult.failures[0] : null;
+  const detail = (failure && (failure.detail || failure.code))
+    || scenarioGateDetails.get(String(id)) || scenarioGateDetails.get(String(gateName))
+    || (typeof gateRunner.getGateSkipDetail === 'function' ? gateRunner.getGateSkipDetail(id) : '')
+    || '';
+  const details = {};
+  if (status === 'SKIP' || status === 'NOT_CHECKED') details.skip_reason = detail || 'reason_not_recorded';
+  else if (detail) details.detail = detail;
+  return { id: String(canonical), name, status, details };
+}
+
+/** Branch and HEAD of the repository the report describes. */
+function readGitReportMeta(pathArg) {
   let branch = '';
   let commit = '';
   try {
@@ -586,6 +618,24 @@ function writeScenarioPrePushReport(result, pathArg) {
     branch = execFileSync('git', ['branch', '--show-current'], { cwd: pathArg, encoding: 'utf8' }).trim();
     commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: pathArg, encoding: 'utf8' }).trim();
   } catch { /* report is advisory */ }
+  return { branch, commit };
+}
+
+/** Persist the pre-push report; a write failure must not change the verdict. */
+function savePrePushReport(reportDir, reportFile, report) {
+  try {
+    fs.mkdirSync(reportDir, { recursive: true });
+    fs.writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`);
+  } catch { /* advisory journal */ }
+}
+
+function writeScenarioPrePushReport(result, pathArg) {
+  const gatesObj = result && result.gates ? result.gates : {};
+  if (Object.keys(gatesObj).length === 0) return;
+  const gateRunner = require('./gate-runner.js');
+  const rows = Object.entries(gatesObj)
+    .map(([gateName, gateResult]) => buildPrePushReportRow(gateName, gateResult, gateRunner));
+  const { branch, commit } = readGitReportMeta(pathArg);
   const now = new Date();
   const iso = now.toISOString().replace(/\.\d+Z$/, 'Z');
   const reportDir = path.join(pathArg, '.xp-gate', 'reports', 'pre-push');
@@ -616,10 +666,7 @@ function writeScenarioPrePushReport(result, pathArg) {
     warnings: [],
     errors: failed > 0 ? [`${failed} gate(s) did not pass`] : [],
   };
-  try {
-    fs.mkdirSync(reportDir, { recursive: true });
-    fs.writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`);
-  } catch { /* advisory journal: a write failure must not change the verdict */ }
+  savePrePushReport(reportDir, reportFile, report);
 }
 
 /**
@@ -1024,6 +1071,17 @@ function classifyFullScenarioGates(allGates, scopes) {
       notApplicable.push({ gate, why: 'the full scenario has no staged diff for it to read' });
       continue;
     }
+    // `none` means the gate does not run at all in this scenario: the
+    // pre-push-only gates (M/ML/UI/MW/S/MP) have no full-tree meaning. Running
+    // them at `all` scope made UI/walkthrough fail on a whole-tree scan with no
+    // push context while mutation/mock/mirror reported a false clean pass.
+    if (full === 'none') {
+      skipped.push({
+        gate,
+        why: 'the full scenario does not run this gate (declared full scope: none)',
+      });
+      continue;
+    }
     executed.push(gate);
   }
   return { executed, notApplicable, skipped };
@@ -1176,13 +1234,7 @@ async function runGateWithVerdict(gateId, target, opts) {
     let status;
     try { status = fs.readFileSync(statusFile, 'utf8').trim(); } catch { /* no status written */ }
     try { fs.unlinkSync(statusFile); } catch { /* already gone */ }
-    if (status) {
-      const fromStatus = verdictFromStatusFile(status);
-      // SKIP/WARN/BLOCK from the status file override exit 0; PASS (0) falls
-      // through to the process exit code, which remains authoritative.
-      if (fromStatus !== 0) return fromStatus;
-    }
-    return code;
+    return verdictFromGateStatus(code, status);
   } finally {
     if (prev === undefined) delete process.env.XP_GATE_STATUS_FILE;
     else process.env.XP_GATE_STATUS_FILE = prev;
@@ -1208,13 +1260,7 @@ async function runBashGateWithVerdict(gateId, target, scope) {
     let status;
     try { status = fs.readFileSync(statusFile, 'utf8').trim(); } catch { /* none */ }
     try { fs.unlinkSync(statusFile); } catch { /* gone */ }
-    if (status) {
-      const fromStatus = verdictFromStatusFile(status);
-      // SKIP/WARN/BLOCK from the body's status override exit 0; PASS falls
-      // through to the process exit code, which stays authoritative.
-      if (fromStatus !== 0) return fromStatus;
-    }
-    return code;
+    return verdictFromGateStatus(code, status);
   } finally {
     if (prev === undefined) delete process.env.XP_GATE_STATUS_FILE;
     else process.env.XP_GATE_STATUS_FILE = prev;
@@ -1390,9 +1436,8 @@ async function runChangedBrief() {
 /** Width of the gate name / aliases columns in the `check --list` table. */
 const GATE_NAME_COL_WIDTH = 28;
 
-function listGates() {
-  const { getAllGates, describeGateInvocation } = require('./gate-runner.js');
-  const allGates = getAllGates();
+/** Table rows for manifest gates, then registry-only gates. */
+function listGateRows(describeGateInvocation) {
   const rows = [];
   for (const [gateId, gate] of Object.entries(GATE_MANIFEST.gates)) {
     const row = GATE_MANIFEST.legacy.registryRows.find((candidate) => (candidate.gates || []).includes(gateId));
@@ -1411,7 +1456,11 @@ function listGates() {
       desc: gate.description || gate.evidence || '',
     });
   }
-  const manifestGateIds = new Set(Object.keys(GATE_MANIFEST.gates));
+  return rows;
+}
+
+function listExtraGateRows(allGates, describeGateInvocation, manifestGateIds) {
+  const rows = [];
   const mappedLegacyIds = new Set();
   for (const row of GATE_MANIFEST.legacy.registryRows) {
     for (const gid of row.gates || []) if (manifestGateIds.has(gid)) mappedLegacyIds.add(String(row.number));
@@ -1430,6 +1479,17 @@ function listGates() {
       desc: gate.description || '',
     });
   }
+  return rows;
+}
+
+function listGates() {
+  const { getAllGates, describeGateInvocation } = require('./gate-runner.js');
+  const allGates = getAllGates();
+  const manifestGateIds = new Set(Object.keys(GATE_MANIFEST.gates));
+  const rows = [
+    ...listGateRows(describeGateInvocation),
+    ...listExtraGateRows(allGates, describeGateInvocation, manifestGateIds),
+  ];
   const widths = [GATE_ID_COL_WIDTH, GATE_NAME_COL_WIDTH, GATE_NAME_COL_WIDTH, 8, GATE_DESC_COL_WIDTH];
   const border = (left, mid, right) => `${left}${widths.map((w) => '─'.repeat(w + 2)).join(mid)}${right}`;
   const cell = (text, width) => ` ${String(text ?? '').slice(0, width).padEnd(width)} `;

@@ -138,6 +138,11 @@ function buildAllReport(input) {
     checks.push(serializeCheckEntry(check, result, checkToGate[check]));
   }
   const tally = tallyFromCodes(codes, notApplicable.length);
+  // Gates that declare `full: none` never enter the catalogue. They are still
+  // part of the inventory, so count them as skipped rather than dropping them
+  // from the denominator.
+  tally.skipped += skipped.length;
+  tally.total += skipped.length;
   return {
     schemaVersion: REPORT_SCHEMA_VERSION,
     scenario: 'all',

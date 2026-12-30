@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.41.170.0] - 2026-12-30
+
+- 场景结果不再让状态文件里的 SKIP 覆盖真实的非零退出码：测试失败却因残留 `GATE_5_STATUS=SKIP` 被报成 `not_applicable` 的问题已修复；`check --all` 的 `tests` 失败现在如实显示为 findings。
+- 门禁 1 的 `tsc` 工具级选择器只运行 TypeScript 分支，不再执行 ruff 等其它语言检查，也不再让 Python lint 失败污染共享的 TypeScript 结果（这同时消除了 G-BUILD 的连带误报）；`eslint` 选择器仍是提交阶段的全语言 lint 检查。
+- `check --all` 遵守 `full: none` 作用域：仅 pre-push 使用的门禁（M/ML/UI/MW/S/MP）不再以整树作用域被强行执行（G-UI/G-WALKTHROUGH 不再误报失败，G-MUTATION/G-MOCK/G-MIRROR-HOOK 不再误报干净），而是以带原因的 skipped 条目计入清单。
+- meta-gate workflow 把 `$HOME/.local/bin` 写入 `GITHUB_PATH`，后续步骤能找到 checkov。
+
+## [0.41.169.0] - 2026-12-30
+
+- 修复 `gate-runner` 后清理 `.warnings-baseline.json` 中已无告警的幽灵预算条目，恢复 warnings-baseline 预算测试。
+
 ## [0.41.168.0] - 2026-12-30
 
 - Gate 3 在变更集只有测试/镜像文件时输出带原因的 SKIP（`no_production_sources`），避免 quality-status 出现无原因的 SKIP。

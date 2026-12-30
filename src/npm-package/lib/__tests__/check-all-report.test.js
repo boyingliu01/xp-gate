@@ -92,6 +92,35 @@ describe('REQ-CHECK-ALL-REPORT check --all inventory', () => {
     expect(report.summary.failed).toBe(1);
   });
 
+  it('a non-zero gate exit is never downgraded to not_applicable by a stale status', async () => {
+    const fs = require('fs');
+    replaceRegistry({
+      2: stubGate(0, {
+        run: () => {
+          const file = process.env.XP_GATE_STATUS_FILE;
+          if (file) fs.writeFileSync(file, 'SKIP');
+          return 1;
+        },
+      }),
+    });
+    const { report } = await runJson('.');
+    const entry = report.checks.find((c) => c.check === 'duplicate-code');
+    expect(entry.status).toBe('findings');
+    expect(entry.errors).toBe(1);
+    expect(report.summary.notApplicable).toBe(0);
+  });
+
+  it('gates whose full scope is none are listed as skipped, never executed', async () => {
+    replaceRegistry({ UI: stubGate(0) });
+    const { report } = await runJson('.');
+    expect(report.checks).toEqual([]);
+    expect(report.summary.total).toBe(1);
+    expect(report.summary.skipped).toBe(1);
+    expect(report.skipped).toEqual([
+      { gate: 'UI', why: 'the full scenario does not run this gate (declared full scope: none)' },
+    ]);
+  });
+
   it('AC-CHECKALL-06: --exclude drops the named check and records why', async () => {
     replaceRegistry({ 2: stubGate(0), 3: stubGate(0) });
     const { code, report } = await runJson('.', { exclude: ['duplicate-code'] });

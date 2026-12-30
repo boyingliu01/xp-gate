@@ -113,6 +113,9 @@ jobs:
           curl -sSfL https://github.com/hadolint/hadolint/releases/download/v2.12.0/hadolint-Linux-x86_64 -o /usr/local/bin/hadolint
           chmod +x /usr/local/bin/hadolint
           python3 -m pip install --user checkov
+          # Later steps (including the corpus and the meta-gate history job) run
+          # in fresh shells; a plain export here would vanish with this step.
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           export PATH="$HOME/.local/bin:$PATH"
           shellcheck --version | head -2
           hadolint --version

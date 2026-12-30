@@ -18,6 +18,13 @@ setup() {
   [ "$status" -eq 0 ]
 }
 
+@test "AC-CHECKGATE1SELECT-01: the tsc selector runs the TypeScript arm only" {
+  run grep -n 'CURRENT_LANG" != "typescript"' "$ENTRY"
+  [ "$status" -eq 0 ]
+  run grep -n 'XP_GATE_GATE1_CHECK:-}" = "tsc"' "$ENTRY"
+  [ "$status" -eq 0 ]
+}
+
 @test "AC-CHECKGATE1SELECT-01: the scenario runner sets the selector env for eslint/tsc checks" {
   run grep -n "XP_GATE_GATE1_CHECK = checkId" "$CHECK_JS"
   [ "$status" -eq 0 ]
