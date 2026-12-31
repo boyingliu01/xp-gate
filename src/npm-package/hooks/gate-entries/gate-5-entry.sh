@@ -1144,9 +1144,15 @@ else
           CHANGED_SRC_COUNT=$(echo "$SELECTED_SRC_FILES" | grep -c '.' || true)
           
           # Decide strategy
-          if [ "$CHANGED_TEST_FILE_COUNT" -gt 20 ] 2>/dev/null; then
-            # Too many test files changed → full run
-            echo "Too many test files changed ($CHANGED_TEST_FILE_COUNT), running full test suite..."
+          if [ "${XP_GATE_GATE5_COVERAGE:-}" = "1" ] || [ "$CHANGED_TEST_FILE_COUNT" -gt 20 ] 2>/dev/null; then
+            # A coverage-requested run (pre-push coverage check) must measure the
+            # full suite: a subset total cannot judge the global floor. Otherwise
+            # >20 changed test files also forces the full run.
+            if [ "${XP_GATE_GATE5_COVERAGE:-}" = "1" ]; then
+              echo "Running full test suite with coverage (coverage floor requested)..."
+            else
+              echo "Too many test files changed ($CHANGED_TEST_FILE_COUNT), running full test suite..."
+            fi
             # #907: NO `--coverage` at the commit stage. Measured on one test
             # file in this repository: 12.9 s / 243 MB without instrumentation,
             # 26.6 s / 474 MB with it. The floor is enforced by pre-push against a
@@ -1160,12 +1166,16 @@ else
             if [ "$TESTS_EXIT_CODE" -ne 0 ]; then
               handle_test_failure "$TESTS_OUTPUT" "full test suite" || return 1
             else
-              echo "✅ PASSED - Full test suite passed (coverage judged at push, #907)."
+              if [ "${XP_GATE_GATE5_COVERAGE:-}" = "1" ]; then
+                echo "✅ PASSED - Full test suite passed with coverage."
+              else
+                echo "✅ PASSED - Full test suite passed (coverage judged at push, #907)."
+              fi
               TESTS_RAN_ANY=true
               # #961: same hole as the no-related-tests branch below -- a full run
               # without instrumentation produces no report, and the coverage verdict
               # must not read that absence as the #570 off-switch.
-              COVERAGE_UNINSTRUMENTED=true
+              [ "${XP_GATE_GATE5_COVERAGE:-}" = "1" ] || COVERAGE_UNINSTRUMENTED=true
             fi
           elif [ "$CHANGED_TEST_FILE_COUNT" -gt 0 ] 2>/dev/null; then
             # Run only changed test files. No coverage instrumentation: it doubles both time
