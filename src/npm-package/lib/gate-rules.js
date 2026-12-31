@@ -801,7 +801,7 @@ function gate5Rules(cwd) {
           severity: 'block',
           threshold: null,
           evidence: `${hookEvidencePrefix(cwd, 'lib/gate-5c-alignment.sh')} (@test REQ-XXX)`,
-          guidance: 'specification.yaml 中每个需求都必须有带 @test REQ-XXX 注解的测试（未注解的需求会导致 Gate 5c FAIL）。',
+          guidance: '仅当 .sprint-state/phase-outputs/req-ids.json 存在且不比 specification.yaml 旧时检查：@test REQ-XXX 的 REQ ID 必须在 specification.yaml 中存在（否则 Gate 5c BLOCK）；未被注解的需求仅产生非阻断警告。',
         });
       }
     } catch {

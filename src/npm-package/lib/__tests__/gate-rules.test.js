@@ -199,10 +199,15 @@ describe('gate-rules Gate 5a 动作说明与钩子绑定 (#652)', () => {
       const withSpec = collectGateRules({ cwd: dir }).find((r) => r.id === 'test.required-annotations');
       expect(withSpec).toBeDefined();
       expect(withSpec.guidance).toContain('@test REQ-XXX');
-      expect(withSpec.guidance).toContain('每个需求都必须');
+      expect(withSpec.guidance).toContain('req-ids.json');
+      expect(withSpec.guidance).toContain('BLOCK');
+      expect(withSpec.guidance).toContain('非阻断');
       const gate5c = fs.readFileSync(path.join(REPO, 'githooks', 'lib', 'gate-5c-alignment.sh'), 'utf8');
       expect(gate5c).toContain('@test[[:space:]]+REQ-');
       expect(gate5c).toContain('specification.yaml');
+      expect(gate5c).toContain('commit BLOCKED');
+      expect(gate5c).toContain('This is non-blocking');
+      expect(gate5c).toContain('GATE_5C_STATUS="BLOCK"');
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
