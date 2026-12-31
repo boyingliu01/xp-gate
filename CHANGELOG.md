@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.41.175.0] - 2026-12-31
+
+- 安全加固：`gate-runner` 不再从被检查项目的 `githooks/` 解析 bash 门禁 runner；只使用受信任的包镜像、`src/npm-package` 源码布局对应的仓库 `githooks/` 或用户安装目录，并增加安装布局/源码布局回归测试（walkthrough SC-01/TC-01/AR-01）。
+
 ## [0.41.174.0] - 2026-12-31
 
 - 后续清理：把仍按 S6 重构前实现断言的 BATS 更新到 scenario/报告路径（issue-404/662/577/798、gate-5a-block、Gate 5 epilogue 守卫）；修正 Gate 5 覆盖率判定（通过语言记录 PASS、partial 覆盖率不再在 coverage-only 运行中降级为 deferred、Python 覆盖率测量置位），`check --all` 的 G-COVERAGE 现在得到实测 PASS/metrics。

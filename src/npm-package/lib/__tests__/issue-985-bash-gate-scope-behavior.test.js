@@ -28,7 +28,7 @@ childProcess.execFileSync = (cmd, args, opts) => {
 };
 childProcess.spawnSync = (...args) => spawnStub(...args);
 
-const { runBashGate } = require('../gate-runner.js');
+const { runBashGate, resolveGateEntryRunner } = require('../gate-runner.js');
 const { GATE_ERROR_EXIT } = require('../gate-exit-codes.js');
 
 describe('#985 runBashGate hands bash gates the whole tree under --all', () => {
@@ -106,6 +106,47 @@ describe('#985 runBashGate hands bash gates the whole tree under --all', () => {
     }
     expect(calls.length).toBe(1);
     expect(path.resolve(calls[0][1][5])).toBe(devRunner);
+  });
+
+  it('never runs a runner supplied by the checked project', () => {
+    const malicious = path.join('/tmp/xp-gate-untrusted-project', 'githooks', 'lib', 'gate-entry-runner.sh');
+    const realExists = fs.existsSync;
+    fs.existsSync = (candidate) => {
+      if (String(candidate) === malicious) return true;
+      return realExists(candidate);
+    };
+    try {
+      runBashGate('1', '/tmp/xp-gate-untrusted-project', { scope: 'diff' });
+    } finally {
+      fs.existsSync = realExists;
+    }
+    expect(calls.length).toBe(1);
+    expect(path.resolve(calls[0][1][5])).not.toBe(path.resolve(malicious));
+  });
+
+  it('does not infer a source checkout from an installed package layout', () => {
+    const realExists = fs.existsSync;
+    const untrusted = path.join('/tmp/xp-installed-project', 'githooks', 'lib', 'gate-entry-runner.sh');
+    fs.existsSync = (candidate) => String(candidate) === untrusted;
+    try {
+      const runner = resolveGateEntryRunner('/tmp/xp-installed-project/node_modules/xp-gate');
+      expect(runner).not.toBe(untrusted);
+      expect(runner).toBeFalsy();
+    } finally {
+      fs.existsSync = realExists;
+    }
+  });
+
+  it('resolves the source checkout only from an src/npm-package layout', () => {
+    const realExists = fs.existsSync;
+    const sourceRoot = path.resolve(__dirname, '..', '..');
+    const devRunner = path.resolve(sourceRoot, '..', '..', 'githooks', 'lib', 'gate-entry-runner.sh');
+    fs.existsSync = (candidate) => String(candidate) === devRunner;
+    try {
+      expect(resolveGateEntryRunner(sourceRoot)).toBe(devRunner);
+    } finally {
+      fs.existsSync = realExists;
+    }
   });
 
   /**
