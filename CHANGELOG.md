@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.41.179.0] - 2027-01-01
+
+- `gate-rules --card` 为 Gate 5a/5c 增加动作级说明（新 `.ts`/`.tsx` 文件测试配对、`@test REQ-XXX`），与 `gate-5-entry.sh` 的配对模式/豁免/注解行为及 `gate-5c-alignment.sh` 的 `@test REQ-XXX` 语义对齐，并新增 5a/5c 契约测试；10 任务同批双盲臂试点 Gate 5a 配对 0/10→10/10（p=0.00195）、硬违规 17→0（p=0.00195；排除配对项 7→0 不显著），报告与工件见 `docs/analysis/2026-12-30-gate5a-card-guidance-pilot.md`、`benchmarks/gate5a-card-guidance-pilot/`。
+
 ## [0.41.178.0] - 2026-12-31
 
 - 覆盖率新鲜度的时间单位契约加固：`XP_GATE_RUN_START` 以毫秒为基准，同时把秒级值规范化为毫秒，避免把运行起点误当成 1970 而放宽过期报告；新增毫秒/秒级 run start 的 BATS 回归测试。

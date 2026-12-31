@@ -151,6 +151,59 @@ describe('gate-rules 生效规则与卡片转义 (#652)', () => {
   });
 });
 
+describe('gate-rules Gate 5a 动作说明与钩子绑定 (#652)', () => {
+  it('guidance 与 gate-5-entry.sh 的配对模式/豁免保持同一契约', () => {
+    const hook = fs.readFileSync(path.join(REPO, 'githooks', 'gate-entries', 'gate-5-entry.sh'), 'utf8');
+    expect(hook).toContain('${base}.test.${ext}');
+    expect(hook).toContain('${dir}/__tests__/${filename}.test.${ext}');
+    expect(hook).toContain('tests/${filename}.test.${ext}');
+    expect(hook).toContain('test/${filename}.test.${ext}');
+    expect(hook).toContain('*-${filename}.test.${ext}');
+    expect(hook).toContain('index|types|interfaces|constants|__init__');
+    expect(hook).toContain('@no-test-required');
+    const { collectGateRules } = require('../gate-rules');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-rules-binding-'));
+    try {
+      fs.writeFileSync(path.join(dir, 'package.json'), '{}', 'utf8');
+      const rule = collectGateRules({ cwd: dir }).find((r) => r.id === 'gate5.new-ts-test');
+      expect(rule.guidance).toContain('同目录 <name>.test.<ext>');
+      expect(rule.guidance).toContain('__tests__/<name>.test.<ext>');
+      expect(rule.guidance).toContain('tests/ 或 test/');
+      expect(rule.guidance).toContain('祖先目录 __tests__/');
+      expect(rule.guidance).toContain('index/types/interfaces/constants/__init__');
+      expect(rule.guidance).toContain('@no-test-required');
+      fs.writeFileSync(path.join(dir, 'specification.yaml'), 'requirements: []\n', 'utf8');
+      const withSpec = collectGateRules({ cwd: dir }).find((r) => r.id === 'test.required-annotations');
+      expect(withSpec).toBeDefined();
+      expect(withSpec.guidance).toContain('@test REQ-XXX');
+      const gate5c = fs.readFileSync(path.join(REPO, 'githooks', 'lib', 'gate-5c-alignment.sh'), 'utf8');
+      expect(gate5c).toContain('@test[[:space:]]+REQ-');
+      expect(gate5c).toContain('specification.yaml');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('gate-rules Gate 5a 动作说明 (#652)', () => {
+  it('卡片把 gate5.new-ts-test 渲染成可执行要求', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-rules-guidance-'));
+    try {
+      fs.writeFileSync(path.join(dir, 'package.json'), '{}', 'utf8');
+      const rules = collectGateRules({ cwd: dir });
+      const rule = rules.find((r) => r.id === 'gate5.new-ts-test');
+      expect(rule).toBeDefined();
+      expect(rule.guidance).toContain('必须配同名测试');
+      const { renderGateRulesCard } = require('../gate-rules');
+      const card = renderGateRulesCard(rules);
+      expect(card).toContain('新增生产 .ts/.tsx 文件必须配同名测试');
+      expect(card).toContain('↳ 必须:');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 /**
  * @test REQ-609
  * @intent 指南 §19 / #609 要求统一规则编号，供例外与审计引用。编号必须稳定
