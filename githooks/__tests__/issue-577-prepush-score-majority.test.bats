@@ -21,9 +21,10 @@
 #
 #         The rule lives in githooks/lib/prepush-score.py as a real executable
 #         with a real interface, rather than as text embedded in the hook's
-#         printf chain. The hook calls it; so do these cases. Each case below
-#         runs the shipped script, so the assertions measure what runs in
-#         production.
+#         printf chain. The scenario report now derives gate counts in
+#         writeScenarioPrePushReport (no old inline rule in the hook); these
+#         cases keep the shipped scorer's arithmetic honest and pin that the
+#         hook does not resurrect the removed inline formula.
 # @covers AC-599-08
 bats_require_minimum_version 1.5.0
 
@@ -167,13 +168,12 @@ JSON
   [ "$(field_of_at "$TEST_DIR/report.json" verdict)" = "PASS" ]
 }
 
-@test "AC-599-08: the hook calls the scorer instead of re-deriving the rule" {
-  # A second copy of the rule in the hook would drift from the tested one.
-  run grep -c "prepush-score" "$BATS_TEST_DIRNAME/../pre-push"
-
+@test "AC-599-08: the scenario report owns the gate counts and the old inline rule is gone" {
+  local writer="$BATS_TEST_DIRNAME/../../src/npm-package/lib/check.js"
+  run grep -c "gates_passed: rows.filter" "$writer"
   [ "$status" -eq 0 ]
   [ "$output" -ge 1 ]
-  # And the old inline rule must be gone.
+  # The legacy pre-push hook no longer re-derives the score inline.
   run grep -c "10.0 \* sum(1 for g in _ran" "$BATS_TEST_DIRNAME/../pre-push"
   [ "$output" -eq 0 ]
 }

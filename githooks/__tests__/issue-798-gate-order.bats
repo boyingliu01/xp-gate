@@ -42,9 +42,11 @@ setup() {
   HOOK="$REPO_ROOT/githooks/pre-commit"
   DRIVER="$REPO_ROOT/githooks/gate-driver.sh"
   ENTRIES="$REPO_ROOT/githooks/gate-entries"
+  RUNNER="$REPO_ROOT/src/npm-package/lib/gate-runner.js"
   [ -f "$HOOK" ]
   [ -f "$DRIVER" ]
   [ -d "$ENTRIES" ]
+  [ -f "$RUNNER" ]
 
   # The single source of truth for order.
   ORDER=$(sed -n 's/^XP_GATE_ORDER="\([^"]*\)".*/\1/p' "$DRIVER" | head -1)
@@ -144,8 +146,10 @@ _assert_before() {
 
 @test "AC-798-ORD-05: each gate still has exactly one execution point" {
   # With a data-driven order, "exactly once" means: listed once in the order AND
-  # defined once in the entry files. A gate listed twice would run twice; a gate
-  # defined twice would have its second definition silently shadow the first.
+  # represented by exactly one implementation. Since the S6 refactor, JS/TS
+  # gates (2/3/4/6/7/8/10) have no gate-entries/*.sh body: their single
+  # execution point is the handler row in gate-runner.js. A gate with neither a
+  # body nor a handler would be ordered but never run.
   local key n files f defs base
   for key in $ORDER; do
     n=$(printf '%s\n' $ORDER | grep -cx "$key" || true)
@@ -155,24 +159,43 @@ _assert_before() {
     fi
 
     files=$(ls "$ENTRIES"/gate-"$key"-entry.sh 2>/dev/null | wc -l | tr -d ' ')
-    if [ "$files" -ne 1 ]; then
-      echo "gate $key has $files entry file(s), expected exactly 1"
+    if [ "$files" -gt 1 ]; then
+      echo "gate $key has $files entry files, expected at most 1"
       return 1
     fi
-    f="$ENTRIES/gate-${key}-entry.sh"
-    defs=$(grep -cE "^gate_${key}_run\(\) \{" "$f" || true)
-    if [ "$defs" -ne 1 ]; then
-      echo "gate $key defines gate_${key}_run $defs time(s), expected exactly 1"
-      return 1
+    if [ "$files" -eq 1 ]; then
+      f="$ENTRIES/gate-${key}-entry.sh"
+      defs=$(grep -cE "^gate_${key}_run\(\) \{" "$f" || true)
+      if [ "$defs" -ne 1 ]; then
+        echo "gate $key defines gate_${key}_run $defs time(s), expected exactly 1"
+        return 1
+      fi
+    else
+      handlers=$(grep -cE "^  '${key}': \{" "$RUNNER" || true)
+      if [ "$handlers" -ne 1 ]; then
+        echo "gate $key has no entry file and $handlers handler row(s) in gate-runner.js, expected exactly 1"
+        return 1
+      fi
     fi
   done
 
   # No orphan entry files: a body nobody orders is dead code that looks live.
+  # Push-only gates (M/ML/MP/MW/S/UI) are ordered by the pre-push scenario, not
+  # by the pre-commit XP_GATE_ORDER; the registry's hook column records that.
+  source "$REPO_ROOT/githooks/gate-registry.sh"
+  local pre_push_keys="" row rname rnum rimpl rblocks rhook
+  for row in "${GATE_REGISTRY_ROWS[@]}"; do
+    [ -n "$row" ] || continue
+    case "$row" in \#*) continue ;; esac
+    IFS='|' read -r rname rnum rimpl rblocks rhook <<< "$row"
+    [ "$rhook" = "pre-push" ] || continue
+    pre_push_keys="$pre_push_keys $rnum"
+  done
   for f in "$ENTRIES"/gate-*-entry.sh; do
     [ -f "$f" ] || continue
     base=$(basename "$f" | sed 's/^gate-//; s/-entry\.sh$//')
-    if [ -z "$(_order_pos "$base")" ]; then
-      echo "entry file $(basename "$f") exists but gate '$base' is not in XP_GATE_ORDER"
+    if [ -z "$(_order_pos "$base")" ] && ! printf '%s\n' $pre_push_keys | grep -qx "$base"; then
+      echo "entry file $(basename "$f") exists but gate '$base' is neither in XP_GATE_ORDER nor a pre-push registry gate"
       return 1
     fi
   done

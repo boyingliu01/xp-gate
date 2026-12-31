@@ -63,6 +63,18 @@ describe('REQ-CHECK-RUNNER-ADAPTER exit-code mapping', () => {
     expect(fullOut.detail).not.toMatch(/fallback=full/);
   });
 
+  it('never emits a negative duration when the wall clock moves backwards', async () => {
+    const realNow = Date.now;
+    let calls = 0;
+    Date.now = () => (calls++ === 0 ? 1000 : 500);
+    try {
+      const out = await runGateAsCheck({ check: 'g', mode: 'full', run: () => 0 });
+      expect(out.duration_ms).toBe(0);
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
   it('AC-CHECKADAPTER-02: exported real findings replace the synthetic placeholder', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-gate-findings-'));
     const file = path.join(dir, 'findings.json');

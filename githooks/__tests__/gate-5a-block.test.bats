@@ -616,7 +616,8 @@ COVERAGE
   [[ "$output" == *"BLOCKED"* ]]
   # The mirror is exempt; the canonical file is the reason for the block.
   [[ "$output" == *"other.ts"* ]]
-  [[ "$output" != *"npm-package/lib/helper.ts"* ]]
+  [[ "$output" == *"❌ 1 new TypeScript file(s) without corresponding tests"* ]]
+  [[ "$output" != *"BLOCKED: src/npm-package/lib/helper.ts"* ]]
 }
 
 # ── Handoff 2026-12-16 P1: issue-NNN- tests in an ancestor __tests__ ────

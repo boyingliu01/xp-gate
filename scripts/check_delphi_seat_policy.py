@@ -5,8 +5,6 @@ importing the other -- a cycle that Python resolves by handing out a partially
 initialised module.
 """
 
-import os
-
 LOCAL_PREFIX = "local-"
 
 MODEL_ALLOWLIST: set[str] = {

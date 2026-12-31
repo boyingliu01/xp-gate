@@ -1480,6 +1480,7 @@ else
   # can never mask an earlier language's subset-run failure. Previously every
   # branch overwrote COV_EXIT and the last language's status won.
   COV_EXIT=0
+  PY_COVERAGE_MEASURED=false
 
   for CURRENT_LANG in $PROJECT_LANGS; do
   ADAPTER_FILE=$(resolve_adapter_path "$CURRENT_LANG")
@@ -1779,6 +1780,10 @@ else
             fi
           else
             echo "TypeScript coverage: ${COVERAGE_PERCENT}% ✅ (≥ ${COVERAGE_THRESHOLD:-80}%)"
+            # A passing language must record a verdict: later languages with
+            # nothing to measure (powershell: no Pester tests) may not demote
+            # this PASS back to SKIP.
+            GATE_5_STATUS="PASS"
           fi
 
           # ---- Diff coverage (#600): 指南 §10.1/§10.3 ----
@@ -1998,6 +2003,9 @@ else
         xp_gate_detail_append GATE_5_DETAIL "coverage_below_floor: python coverage under the 80% floor"
         return 1
       fi
+      if [ "${PY_COVERAGE_MEASURED:-false}" = "true" ]; then
+        GATE_5_STATUS="PASS"
+      fi
       ;;
     "java")
       COVERAGE_ENFORCED=true
@@ -2088,6 +2096,7 @@ else
             fi
           else
             echo "Java coverage: ${COVERAGE_ROUNDED}% ✅ (≥ ${COVERAGE_THRESHOLD:-80}%)"
+            GATE_5_STATUS="PASS"
           fi
         else
           # #570: a JaCoCo report that yields no instruction data measured
@@ -2173,6 +2182,7 @@ else
             fi
           else
             echo "Flutter/Dart coverage: ${COVERAGE_PERCENT}% ✅ (≥ ${COVERAGE_THRESHOLD:-80}%)"
+            GATE_5_STATUS="PASS"
           fi
         else
           # #570: lcov.info exists but carries no usable hit/found pair.
@@ -2286,6 +2296,7 @@ else
             fi
           else
             echo "PowerShell coverage: ${COVERAGE_PERCENT}% ✅ (≥ ${COVERAGE_THRESHOLD:-80}%)"
+            GATE_5_STATUS="PASS"
           fi
         else
           # #570: an unparseable coverage.xml is no evidence, not a pass.
@@ -2333,7 +2344,9 @@ else
         echo "⏭️  SKIPPED - ${CURRENT_LANG} coverage: no test sources in this project."
         echo "    Nothing can produce a coverage report here, so the floor is not applicable."
         echo "    This is NOT a pass: add tests and coverage is enforced again."
-        GATE_5_STATUS="SKIP"
+        if [ -z "${GATE_5_STATUS:-}" ]; then
+          GATE_5_STATUS="SKIP"
+        fi
         xp_gate_detail_append GATE_5_DETAIL "${CURRENT_LANG}: no test sources (coverage not applicable)"
         COVERAGE_ENFORCED=false
       else
@@ -2446,6 +2459,7 @@ else
           fi
         else
           echo "${CURRENT_LANG} coverage: ${COVERAGE_PERCENT}% ✅ (≥ ${COVERAGE_THRESHOLD:-80}%)"
+          GATE_5_STATUS="PASS"
         fi
       else
         # #570: "could not determine" is a FAILED answer to the gate's question
@@ -2695,7 +2709,15 @@ if [ "${PARTIAL_TEST_RUN:-false}" = "true" ]; then
     # #907 supersedes the narrower #903 reason for this stage: EVERY commit-stage
     # run now defers coverage to pre-push, not only the subset ones. The helper
     # escalates to SKIP and names the stage that will judge it.
-    xp_gate_stage_mark_commit_coverage_gap GATE_5_STATUS GATE_5_DETAIL
+    #
+    # The coverage-only arm and the tests check run with coverage=true ARE the
+    # push-stage judgment. Escalating their PASS here made G-COVERAGE read
+    # `coverage_deferred_to_push` and turn a measured coverage verdict into
+    # not_applicable whenever the run was a subset.
+    if [ "${_G5_SELECT:-}" != "coverage" ] \
+       && [ "${XP_GATE_GATE5_COVERAGE:-}" != "1" ]; then
+      xp_gate_stage_mark_commit_coverage_gap GATE_5_STATUS GATE_5_DETAIL
+    fi
   fi
 else
   GATE_5_COVERAGE_APPLIES_TO="project"

@@ -99,5 +99,5 @@ setup() {
 @test "the epilogue only fills an empty status" {
   run grep -n -B1 'GATE_5_STATUS="PASS"' "$GATE5"
   [ "$status" -eq 0 ]
-  echo "$output" | grep -q 'elif \[ -z "$GATE_5_STATUS" \]'
+  echo "$output" | grep -q 'if \[ -z "$GATE_5_STATUS" \]; then'
 }

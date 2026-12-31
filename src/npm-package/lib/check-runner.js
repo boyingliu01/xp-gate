@@ -81,6 +81,12 @@ function mkResult(check, mode, status, duration, detail, extra = {}) {
   return { check, mode, status, errors: 0, warnings: 0, findings: [], duration_ms: duration, detail, ...extra };
 }
 
+/** Wall-clock elapsed, clamped to a valid non-negative finite duration. */
+function elapsedSince(started) {
+  const ms = Date.now() - started;
+  return Number.isFinite(ms) && ms >= 0 ? ms : 0;
+}
+
 /** Map a gate's exit code to a validated check-result object. */
 function mapExitCodeToResult(input, code, duration, decorate) {
   const { check, mode } = input;
@@ -140,9 +146,9 @@ async function runGateAsCheck(input) {
     code = await input.run(target, { scope });
   } catch (error) {
     const message = error && error.message ? error.message : String(error);
-    return mkResult(check, mode, 'error', Date.now() - started, `gate threw: ${message}`);
+    return mkResult(check, mode, 'error', elapsedSince(started), `gate threw: ${message}`);
   }
-  let duration = Date.now() - started;
+  let duration = elapsedSince(started);
   // AC-11: incremental exit 2 (no trustworthy verdict) retries full in the same
   // execution, recording `fallback=full` — never narrows scope or fakes a pass.
   let fallbackDetail = '';
@@ -151,9 +157,9 @@ async function runGateAsCheck(input) {
       code = await input.run(target, { scope: 'all' });
     } catch (error) {
       const message = error && error.message ? error.message : String(error);
-      return mkResult(check, mode, 'error', Date.now() - started, `fallback=full: incremental gate threw: ${message}`);
+      return mkResult(check, mode, 'error', elapsedSince(started), `fallback=full: incremental gate threw: ${message}`);
     }
-    duration = Date.now() - started;
+    duration = elapsedSince(started);
     fallbackDetail = 'fallback=full: incremental mode unavailable (gate exit 2)';
   }
   const decorate = (detail) => (fallbackDetail ? `${fallbackDetail}; ${detail}` : detail);

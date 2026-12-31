@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.41.174.0] - 2026-12-31
+
+- 后续清理：把仍按 S6 重构前实现断言的 BATS 更新到 scenario/报告路径（issue-404/662/577/798、gate-5a-block、Gate 5 epilogue 守卫）；修正 Gate 5 覆盖率判定（通过语言记录 PASS、partial 覆盖率不再在 coverage-only 运行中降级为 deferred、Python 覆盖率测量置位），`check --all` 的 G-COVERAGE 现在得到实测 PASS/metrics。
+- 修复 scenario 检查结果在系统时钟回拨时出现负 `duration_ms` 导致随机 `invalid check result` 的问题，并加回归用例。
+- 清理 Python lint（ruff）：修复 29 项（含 `prepush-score.py` 的格式与类型注解、Delphi 守卫脚本的 re-export），G-LINT 的 ruff 失败消失；为 ac-reference freeze 元数据显式续期到 2027-03-31。
+
 ## [0.41.173.0] - 2026-12-30
 
 - 修正 Gate 5 测试隔离清单中的变量名（`XP_STAGED_ACM` / `XP_STAGED_ACM_FILE`，此前误写为带 `XP_GATE_` 前缀），并补齐 `GATE_SCOPE`、`PROJECT_LANGS`、`PROJECT_ROOT` 等上下文变量的清理；运行测试套件时不再把外层 `check --all` 的整树变更集带入嵌套 hook，AC-985 / AC-473 用例恢复正常。

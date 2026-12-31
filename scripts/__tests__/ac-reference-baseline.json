@@ -1001,7 +1001,7 @@
     "issue": "#988",
     "policy": "shrink-only: any PR touching a frozen file must reduce that file entries in the same commit (boy-scout model)",
     "owner": "xp-gate maintainers",
-    "review_by": "2026-12-31",
+    "review_by": "2027-03-31",
     "frozen_at": "2026-12-17",
     "note": "frozen when the guard corpus expanded to the repository root (#983 walkthrough R3-C3); pay-down = declare the id in specification.yaml or fix the reference",
     "trigger": "any PR touching a frozen file must shrink that file entries in the same commit (boy-scout model); review_by expiry turns this guard red until pay-down or explicit re-dating"

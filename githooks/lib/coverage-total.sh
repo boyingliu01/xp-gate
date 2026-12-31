@@ -101,6 +101,8 @@ enforce_python_coverage() {
       return 1
     fi
     echo "Python coverage: ${COVERAGE_PERCENT}% ✅ (≥ ${COVERAGE_THRESHOLD:-80}%)"
+    # shellcheck disable=SC2034  # consumed by gate-5-entry.sh in the same shell
+    PY_COVERAGE_MEASURED=true
     return 0
   fi
 

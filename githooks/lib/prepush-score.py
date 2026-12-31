@@ -19,14 +19,15 @@ Usage:
     prepush-score.py --status PASS --status SKIP ...      # one per gate
     prepush-score.py --report path/to/report.json        # patch in place
 """
+
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
-
+from typing import Any
 
 # Statuses grouped by what they say about the run. Kept as data rather than as
 # branches so adding a status is a one-line change and cannot silently fall
@@ -37,9 +38,12 @@ FAILED_STATUSES = ("FAIL", "BLOCK")
 DEGRADED_STATUSES = ("DEGRADED", "WARN")
 
 
-def _group_by_disposition(gates: Sequence[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
+def _group_by_disposition(
+    gates: Sequence[dict[str, Any]],
+) -> dict[str, list[dict[str, Any]]]:
     """Split the gate list into ran / passed / failed / warned / degraded / skipped."""
-    def with_status(statuses: Sequence[str]) -> List[Dict[str, Any]]:
+
+    def with_status(statuses: Sequence[str]) -> list[dict[str, Any]]:
         return [g for g in gates if g.get("status") in statuses]
 
     ran = [g for g in gates if g.get("status") != "SKIP"]
@@ -53,7 +57,9 @@ def _group_by_disposition(gates: Sequence[Dict[str, Any]]) -> Dict[str, List[Dic
     }
 
 
-def _score_for(ran: Sequence[Dict[str, Any]], passed_count: int, total: int) -> Tuple[Optional[str], str]:
+def _score_for(
+    ran: Sequence[dict[str, Any]], passed_count: int, total: int
+) -> tuple[str | None, str]:
     """The score and the scope it covers, or (None, reason) when it cannot apply.
 
     A score speaks for the gates that ran, so it is only emitted when those can
@@ -68,11 +74,11 @@ def _score_for(ran: Sequence[Dict[str, Any]], passed_count: int, total: int) -> 
     if not ran:
         return None, "not measured"
     if len(ran) * 2 <= total:
-        return None, "%d of %d gates is too few to summarise" % (len(ran), total)
-    return "%.1f/10" % (10.0 * passed_count / len(ran)), "%d of %d gates" % (len(ran), total)
+        return None, f"{len(ran)} of {total} gates is too few to summarise"
+    return f"{10.0 * passed_count / len(ran):.1f}/10", f"{len(ran)} of {total} gates"
 
 
-def compute(gates: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+def compute(gates: Sequence[dict[str, Any]]) -> dict[str, Any]:
     """Return the score fields for a gate list.
 
     Keys: score (str | None), score_scope (str), gates_run, gates_skipped,
@@ -102,14 +108,14 @@ def compute(gates: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
-def apply_to_report(report: Dict[str, Any]) -> Dict[str, Any]:
+def apply_to_report(report: dict[str, Any]) -> dict[str, Any]:
     """Patch the score fields into a report's `overall` section, in place."""
     overall = report.setdefault("overall", {})
     overall.update(compute(report.get("gates", [])))
     return report
 
 
-def main(argv: Optional[Iterable[str]] = None) -> int:
+def main(argv: Iterable[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Score a pre-push gate list.")
     parser.add_argument(
         "--status",

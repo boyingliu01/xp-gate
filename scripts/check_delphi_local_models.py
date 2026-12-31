@@ -19,9 +19,27 @@ import os
 import sys
 import urllib.request
 
+from check_delphi_seat_policy import (
+    LOCAL_PREFIX,
+    MODEL_ALLOWLIST,
+    active_profile,
+    seat_items,
+)
 from check_delphi_seat_probe import probe, probe_one_seat, seat_model, seat_verdict
 
-from check_delphi_seat_policy import LOCAL_PREFIX, MODEL_ALLOWLIST, active_profile, seat_items
+# Explicit re-exports: tests import guard.* and call these names through the
+# guard module (including guard.urllib.request), so ruff must not treat the
+# imports above as unused.
+__all__ = [
+    "LOCAL_PREFIX",
+    "MODEL_ALLOWLIST",
+    "active_profile",
+    "probe",
+    "probe_one_seat",
+    "seat_model",
+    "seat_verdict",
+    "urllib",
+]
 
 CONFIGS = [
     os.path.expanduser("~/.config/xp-gate/.delphi-config.json"),
@@ -47,17 +65,11 @@ def profile_names(cfg):
     return [active] if active in profiles else list(profiles)
 
 
-
-
 def iter_seats(cfg):
     profiles = cfg.get("profiles", {})
     for name in profile_names(cfg):
         for role, seat in seat_items(profiles[name].get("experts", {})):
             yield name, role, seat
-
-
-
-
 
 
 def check_file(path, cfg):
@@ -67,16 +79,10 @@ def check_file(path, cfg):
         model = seat_model(seat)
         allowed, note = seat_verdict(model)
         ok = ok and allowed
-        print(f"{'OK  ' if allowed else 'FAIL'} [{label}] profile={profile} role={role} model={model}{note}")
+        print(
+            f"{'OK  ' if allowed else 'FAIL'} [{label}] profile={profile} role={role} model={model}{note}"
+        )
     return ok
-
-
-
-
-
-
-
-
 
 
 def load_json(path):
@@ -91,18 +97,6 @@ def load_json(path):
     except (OSError, ValueError) as exc:
         print(f"FAIL [{path}] invalid config: {exc}")
         return False
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 def unique_config_paths():
