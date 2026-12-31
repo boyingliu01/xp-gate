@@ -185,9 +185,16 @@ _gate5_coverage_usable() {
   # A coverage-only check runs after the tests check in the same scenario run;
   # the report was produced by that earlier check, so accept it from the run
   # start rather than only from this check's own start stamp.
+  # GATE_5_START is epoch milliseconds (now-ms.sh). The scenario stamp is also
+  # milliseconds; accept a seconds value from an older/other producer by
+  # normalizing it, so a unit mismatch can never widen the window to 1970.
   if [ -n "${XP_GATE_RUN_START:-}" ] && case "$XP_GATE_RUN_START" in ''|*[!0-9]*) false ;; *) true ;; esac; then
-    if [ -z "$start" ] || [ "$XP_GATE_RUN_START" -lt "$start" ]; then
-      start="$XP_GATE_RUN_START"
+    local _run_start="$XP_GATE_RUN_START"
+    if [ "$_run_start" -lt 1000000000000 ]; then
+      _run_start=$(( _run_start * 1000 ))
+    fi
+    if [ -z "$start" ] || [ "$_run_start" -lt "$start" ]; then
+      start="$_run_start"
     fi
   fi
   # No stamp means the gate is not mid-run; nothing can be attributed to it.

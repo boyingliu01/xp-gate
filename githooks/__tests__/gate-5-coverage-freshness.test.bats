@@ -126,3 +126,35 @@ age_report() {
     return 1
   }
 }
+
+@test "AC-GATE5-FRESHNESS-04: scenario run start in milliseconds lowers the bound" {
+  load_gate
+  require_predicate
+  write_report
+  age_report 0
+  GATE_5_START="$NOW_MS"
+  XP_GATE_RUN_START=$(( NOW_MS - 600000 ))
+  GATE_5_COVERAGE_EVIDENCE=false
+
+  run _gate5_coverage_usable
+  [ "$status" -eq 0 ] || {
+    echo "a report produced by the earlier tests check in the same scenario run was rejected"
+    return 1
+  }
+}
+
+@test "AC-GATE5-FRESHNESS-05: a seconds-valued run start is normalized, not treated as 1970" {
+  load_gate
+  require_predicate
+  write_report
+  age_report 120
+  GATE_5_START="$NOW_MS"
+  XP_GATE_RUN_START=$(( NOW_MS / 1000 - 30 ))
+  GATE_5_COVERAGE_EVIDENCE=false
+
+  run _gate5_coverage_usable
+  [ "$status" -ne 0 ] || {
+    echo "a seconds-valued run start widened freshness to accept a report older than the run"
+    return 1
+  }
+}
