@@ -182,6 +182,14 @@ _gate5_coverage_usable() {
     return 0
   fi
   local start="${GATE_5_START:-}"
+  # A coverage-only check runs after the tests check in the same scenario run;
+  # the report was produced by that earlier check, so accept it from the run
+  # start rather than only from this check's own start stamp.
+  if [ -n "${XP_GATE_RUN_START:-}" ] && case "$XP_GATE_RUN_START" in ''|*[!0-9]*) false ;; *) true ;; esac; then
+    if [ -z "$start" ] || [ "$XP_GATE_RUN_START" -lt "$start" ]; then
+      start="$XP_GATE_RUN_START"
+    fi
+  fi
   # No stamp means the gate is not mid-run; nothing can be attributed to it.
   case "$start" in
     ''|*[!0-9]*) return 1 ;;
@@ -281,6 +289,7 @@ _gate5_run_isolated() {
       XP_STAGED_ACM XP_STAGED_ACM_FILE \
       XP_GATE_STAGED_A XP_GATE_STAGED_D XP_GATE_STAGED_M \
       XP_GATE_PUSH_REFS XP_GATE_PREPUSH_GATE \
+      XP_GATE_RUN_START \
       GATE_SCOPE GATE_DIR AUDIT_SCRIPT_DIR PROJECT_ROOT PROJECT_LANGS \
       DOCS_ONLY_COMMIT STAGED_FILES STAGED_ACM RAW_CHANGED_FILES CHANGED_FILES
     run_without_git_context "$@"

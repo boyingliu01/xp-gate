@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.41.177.0] - 2026-12-31
+
+- 修复 pre-push coverage-only 检查把同一次 scenario 运行中 tests 检查刚生成的覆盖率报告判为过期的问题：scenario 运行开始时写入 `XP_GATE_RUN_START`，Gate 5 的覆盖率新鲜度判断取该时间与自身启动时间的较早值；测试子进程隔离时清除该变量。
+
 ## [0.41.176.0] - 2026-12-31
 
 - 修复 pre-push 覆盖率检查：当 `XP_GATE_GATE5_COVERAGE=1`（覆盖率门槛由 pre-push 判定）时，测试检查强制运行完整测试套件并采集覆盖率，而不是只跑变更测试子集；否则 coverage-only 分支只能读取旧的覆盖率报告并阻塞推送。同步调整通过文案与 `COVERAGE_UNINSTRUMENTED` 标记。

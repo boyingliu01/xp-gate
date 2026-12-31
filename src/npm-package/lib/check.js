@@ -528,6 +528,19 @@ function resolveOnlyGateSelection(gateRunner, tokens) {
   return { gates: unique, checks, unknown, tokens: [...(tokens || [])] };
 }
 
+/** Stamp the scenario run start so a later coverage check can recognize the
+ * report produced by the earlier tests check in the same scenario run. */
+async function withRunStart(fn) {
+  const prev = process.env.XP_GATE_RUN_START;
+  process.env.XP_GATE_RUN_START = String(Date.now());
+  try {
+    return await fn();
+  } finally {
+    if (prev === undefined) delete process.env.XP_GATE_RUN_START;
+    else process.env.XP_GATE_RUN_START = prev;
+  }
+}
+
 async function runScenario(scenario, target, options = {}) {
   const { runGateAsCheck } = require('./check-runner.js');
   const gateRunner = require('./gate-runner.js');
@@ -547,7 +560,7 @@ async function runScenario(scenario, target, options = {}) {
   let result;
   try {
     setupScenarioStagedEnv(scenario, changedFiles, diffNames);
-    result = await withPolicyMode('on', () => runCheckScenario({
+    result = await withRunStart(() => withPolicyMode('on', () => runCheckScenario({
       scenario,
       repoRoot: pathArg,
       changedFiles,
@@ -555,7 +568,7 @@ async function runScenario(scenario, target, options = {}) {
       onlyGate: selection
         ? [...selection.gates, ...selection.checks]
         : null,
-    }));
+    })));
   } finally {
     if (previousStagedAcm === undefined) delete process.env.XP_STAGED_ACM;
     else process.env.XP_STAGED_ACM = previousStagedAcm;
@@ -1201,7 +1214,7 @@ async function checkAllGatesViaOrchestrator(target, opts = {}) {
 
   const json = Boolean(opts.json);
   return withJsonStdout(json, async () => {
-    const execution = await withPolicyMode('off', () => runCheckScenario({ scenario: 'all', catalog, runner }));
+    const execution = await withRunStart(() => withPolicyMode('off', () => runCheckScenario({ scenario: 'all', catalog, runner })));
     const checkToGate = {};
     for (const checkId of Object.keys(catalog)) {
       checkToGate[checkId] = CHECK_TO_GATE_ID[checkId] || null;
