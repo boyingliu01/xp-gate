@@ -39,6 +39,11 @@
       ".ts"
     ]
   },
-  "standing": 0,
-  "entries": {}
+  "standing": 4,
+  "entries": {
+    "src/npm-package/lib/gate-rules.js::assignRuleNumbers": 11,
+    "src/npm-package/lib/gate-rules.js::dotnetPropFiles": 14,
+    "src/npm-package/lib/gate-rules.js::scanForTestSignal": 11,
+    "src/npm-package/lib/gate-rules.js::scanJvmDotnet": 11
+  }
 }

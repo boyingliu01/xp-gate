@@ -172,10 +172,34 @@ describe('gate-rules Gate 5a 动作说明与钩子绑定 (#652)', () => {
       expect(rule.guidance).toContain('祖先目录 __tests__/');
       expect(rule.guidance).toContain('index/types/interfaces/constants/__init__');
       expect(rule.guidance).toContain('@no-test-required');
+      expect(rule.guidance).toContain('*-<name>.test.<ext>');
+      const tsStart = hook.indexOf('# Check common test file patterns for TypeScript');
+      const blockStart = hook.indexOf('patterns=(', tsStart);
+      const patternsBlock = hook.slice(blockStart, hook.indexOf('\n      )', blockStart));
+      const patterns = patternsBlock.split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#')).map((line) => {
+        const match = /"([^"]+)"/.exec(line);
+        return match ? match[1] : null;
+      }).filter(Boolean);
+      expect(patterns.length).toBeGreaterThanOrEqual(8);
+      const guidanceMap = {
+        '${base}.test.${ext}': '同目录 <name>.test.<ext>',
+        '${base}.spec.${ext}': '<name>.spec.<ext>',
+        '${dir}/__tests__/${filename}.test.${ext}': '__tests__/<name>.test.<ext>',
+        '${dir}/__tests__/${filename}.spec.${ext}': '__tests__/<name>.test.<ext> 或 .spec.<ext>',
+        'tests/${filename}.test.${ext}': 'tests/ 或 test/',
+        'tests/${filename}.spec.${ext}': 'tests/ 或 test/',
+        'test/${filename}.test.${ext}': 'tests/ 或 test/',
+        'test/${filename}.spec.${ext}': 'tests/ 或 test/',
+      };
+      for (const pattern of patterns) {
+        expect(guidanceMap[pattern], pattern).toBeDefined();
+        expect(rule.guidance).toContain(guidanceMap[pattern]);
+      }
       fs.writeFileSync(path.join(dir, 'specification.yaml'), 'requirements: []\n', 'utf8');
       const withSpec = collectGateRules({ cwd: dir }).find((r) => r.id === 'test.required-annotations');
       expect(withSpec).toBeDefined();
       expect(withSpec.guidance).toContain('@test REQ-XXX');
+      expect(withSpec.guidance).toContain('每个需求都必须');
       const gate5c = fs.readFileSync(path.join(REPO, 'githooks', 'lib', 'gate-5c-alignment.sh'), 'utf8');
       expect(gate5c).toContain('@test[[:space:]]+REQ-');
       expect(gate5c).toContain('specification.yaml');

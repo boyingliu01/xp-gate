@@ -801,7 +801,7 @@ function gate5Rules(cwd) {
           severity: 'block',
           threshold: null,
           evidence: `${hookEvidencePrefix(cwd, 'lib/gate-5c-alignment.sh')} (@test REQ-XXX)`,
-          guidance: '测试文件涉及 specification.yaml 中的需求时，写 @test REQ-XXX 注解。',
+          guidance: 'specification.yaml 中每个需求都必须有带 @test REQ-XXX 注解的测试（未注解的需求会导致 Gate 5c FAIL）。',
         });
       }
     } catch {

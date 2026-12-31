@@ -8,11 +8,12 @@
   "temperature": 0,
   "tasks": 10,
   "control": {
+    "maxTokens": 50000,
     "note": "No-card arm generated in the same batch as treatment; raw responses included in responses.jsonl."
   },
   "treatment": {
     "maxTokens": 50000,
-    "note": "Generated with final Gate5a/5c guidance card in the same batch; raw responses included in responses.jsonl."
+    "note": "Generated with final Gate5a guidance card in the same batch; the fixture has no specification.yaml so the 5c line is absent; raw responses included in responses.jsonl."
   },
   "artifacts": {
     "card": "card.txt",
