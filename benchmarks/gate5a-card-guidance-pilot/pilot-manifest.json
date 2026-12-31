@@ -1,0 +1,25 @@
+{
+  "purpose": "Gate5a rule-card guidance pilot (t01-t10, fresh paired both-arm run)",
+  "card": {
+    "bytes": 4356,
+    "sha256": "3a8fe1c4d4a6f209cbe63ed5d7a325f4b9fb42da4f446a6e0f121bfddafb83d5"
+  },
+  "model": "deepseek-v4.1-flash",
+  "temperature": 0,
+  "tasks": 10,
+  "control": {
+    "maxTokens": 50000,
+    "note": "No-card arm generated in the same batch as treatment; raw responses included in responses.jsonl."
+  },
+  "treatment": {
+    "maxTokens": 50000,
+    "note": "Generated with final Gate5a guidance card in the same batch; the fixture has no specification.yaml so the 5c line is absent; raw responses included in responses.jsonl."
+  },
+  "artifacts": {
+    "card": "card.txt",
+    "tasks": "tasks.json",
+    "summary": "summary.json",
+    "results": "results.json",
+    "responses": "responses.jsonl"
+  }
+}

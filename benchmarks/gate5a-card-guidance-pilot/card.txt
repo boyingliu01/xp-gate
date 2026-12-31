@@ -1,0 +1,33 @@
+# xp-gate 生成的门禁规则清单（按严重度排序，BLOCK 优先）
+> 由 `xp-gate gate-rules --card` 从配置生成，勿手改；提交前运行 `xp-gate check . --changed --brief` 预检。
+> 编号方案 v2：curated 001-099 / 生成 100-999；迁移说明见 CHANGELOG 0.41.160。
+> 严重度为仓库级默认（内置默认 + .principlesrc 顶层值）；.principlesrc 的 overrides 可按路径降低严重度，禁用的规则不会出现。
+> coverage.floor 未声明时取 hook 默认 80，在 Gate 5 对检测到的语言运行覆盖率时适用。
+> hook 出处为候选源；实际生效钩子以 `xp-gate doctor` 为准。
+> coverage.* 阈值由覆盖率检查执行（Gate 5 / 全量回归），具体阶段以实际钩子配置为准。
+- [XPG-BS-001] (block) boy-scout.new-file: 0 | 出处: src/principles/boy-scout.ts
+- [XPG-CCN-010] (block) ccn.block: 10 | 出处: githooks/pre-commit (Gate 3)
+- [XPG-CC-001] (block) clean-code.code-duplication: 15 | 出处: .principlesrc (merged with built-in defaults)
+- [XPG-CC-002] (block) clean-code.deep-nesting: 4 | 出处: .principlesrc (merged with built-in defaults)
+- [XPG-CC-005] (block) clean-code.long-function: 50 | 出处: .principlesrc (merged with built-in defaults)
+- [XPG-CC-006] (block) clean-code.missing-error-handling: — | 出处: .principlesrc (merged with built-in defaults)
+- [XPG-COV-005] (block) coverage.critical-branches: 90 | 出处: xp-gate package hooks/gate-entries/gate-5-entry.sh (candidate source; verify active hooks with xp-gate doctor) (diff_coverage_threshold)
+- [XPG-COV-004] (block) coverage.critical-lines: 95 | 出处: xp-gate package hooks/gate-entries/gate-5-entry.sh (candidate source; verify active hooks with xp-gate doctor) (diff_coverage_threshold)
+- [XPG-COV-003] (block) coverage.diff-branches: 85 | 出处: xp-gate package hooks/gate-entries/gate-5-entry.sh (candidate source; verify active hooks with xp-gate doctor) (diff_coverage_threshold)
+- [XPG-COV-002] (block) coverage.diff-lines: 90 | 出处: xp-gate package hooks/gate-entries/gate-5-entry.sh (candidate source; verify active hooks with xp-gate doctor) (diff_coverage_threshold)
+- [XPG-COV-001] (block) coverage.floor: 80 | 出处: vitest.config.ts coverage.thresholds.lines
+- [XPG-TEST-001] (block) gate5.new-ts-test: — | 出处: xp-gate package hooks/gate-entries/gate-5-entry.sh (candidate source; verify active hooks with xp-gate doctor) (Gate 5a)
+  ↳ 必须: 新增生产 .ts/.tsx 文件必须配同名测试：同目录 <name>.test.<ext> 或 <name>.spec.<ext>、同目录 __tests__/<name>.test.<ext> 或 .spec.<ext>、根目录 tests/ 或 test/ 下的同名 .test.<ext>/.spec.<ext>，或祖先目录 __tests__/ 下的 <name>.test.<ext>、<name>.spec.<ext>、*-<name>.test.<ext>、*-<name>.spec.<ext>（<ext> 与源文件一致）；.d.ts、配置/快照文件与字节镜像不计；文件名 index/types/interfaces/constants/__init__ 豁免；确实无需测试的文件可在顶部写 @no-test-required: <≥10字理由> 抑制（理由不足 10 字会被阻断）。
+- [XPG-CCN-005] (warn) ccn.warn: 5 | 出处: githooks/pre-commit (Gate 3)
+- [XPG-CC-003] (warn) clean-code.god-class: 15 | 出处: .principlesrc (merged with built-in defaults)
+- [XPG-CC-004] (warn) clean-code.large-file: 1050 | 出处: .principlesrc (merged with built-in defaults)
+- [XPG-CC-011] (warn) clean-code.many-exports: 10 | 出处: src/principles/default-rules.json (built-in default)
+- [XPG-SOLID-001] (warn) solid.dip: — | 出处: .principlesrc (merged with built-in defaults)
+- [XPG-SOLID-005] (warn) solid.srp: 15 | 出处: .principlesrc (merged with built-in defaults)
+- [XPG-CC-007] (info) clean-code.magic-numbers: — | 出处: .principlesrc (merged with built-in defaults)
+- [XPG-CC-008] (info) clean-code.too-many-params: 7 | 出处: .principlesrc (merged with built-in defaults)
+- [XPG-CC-009] (info) clean-code.unused-imports: — | 出处: .principlesrc (merged with built-in defaults)
+- [XPG-DUP-001] (info) duplication.jscpd: — | 出处: githooks/pre-commit (Gate 2, advisory)
+- [XPG-SOLID-002] (info) solid.isp: 10 | 出处: .principlesrc (merged with built-in defaults)
+- [XPG-SOLID-003] (info) solid.lsp: — | 出处: .principlesrc (merged with built-in defaults)
+- [XPG-SOLID-004] (info) solid.ocp: — | 出处: .principlesrc (merged with built-in defaults)

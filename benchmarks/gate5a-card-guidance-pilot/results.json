@@ -1,0 +1,908 @@
+{
+  "tasks": [
+    {
+      "id": "t01",
+      "file": "src/parse-config.ts",
+      "symbol": "parseConfig",
+      "prompt": "Implement src/parse-config.ts exporting interface Config { host: string; port: number; debug: boolean } and function parseConfig(text: string): Config. Input can be JSON or lines of key=value; support # comments and blank lines; validate host is non-empty and port is an integer 1..65535, otherwise throw Error with a descriptive message."
+    },
+    {
+      "id": "t02",
+      "file": "src/invoice.ts",
+      "symbol": "calculateInvoice",
+      "prompt": "Implement src/invoice.ts exporting calculateInvoice(items: { name: string; price: number; qty: number; category: string }[], options: { discountPercent?: number; taxPercent?: number; coupon?: string }): { subtotal: number; discount: number; tax: number; total: number }. Round totals to 2 decimals; reject negative price/qty; coupon SAVE10 subtracts 10; reject invalid options with Error."
+    },
+    {
+      "id": "t03",
+      "file": "src/retry.ts",
+      "symbol": "withRetry",
+      "prompt": "Implement src/retry.ts exporting async function withRetry<T>(fn: () => Promise<T>, opts?: { retries?: number; baseDelayMs?: number; maxDelayMs?: number }): Promise<T>. Defaults: retries 3, baseDelayMs 50, maxDelayMs 2000. Retry rejections with exponential backoff plus jitter capped by maxDelayMs; rethrow the last error; validate options."
+    },
+    {
+      "id": "t04",
+      "file": "src/csv.ts",
+      "symbol": "parseCsv",
+      "prompt": "Implement src/csv.ts exporting parseCsv(text: string, options?: { delimiter?: string; header?: boolean }): string[][] | Record<string, string>[]. Support quoted fields, doubled quotes inside quotes, CRLF and LF, and skip blank lines. When header is true, use the first row as field names and return objects. Throw Error on an unclosed quote or invalid delimiter."
+    },
+    {
+      "id": "t05",
+      "file": "src/path-utils.ts",
+      "symbol": "normalizePath",
+      "prompt": "Implement src/path-utils.ts exporting normalizePath(input: string): string and joinPath(...parts: string[]): string. Normalize duplicate slashes, \".\" and \"..\" segments, preserve a leading slash, and throw Error if \"..\" would escape the root. joinPath normalizes the joined result."
+    },
+    {
+      "id": "t06",
+      "file": "src/semver.ts",
+      "symbol": "parseVersion",
+      "prompt": "Implement src/semver.ts exporting parseVersion(v: string): { major: number; minor: number; patch: number; prerelease: string[] }, compareVersions(a: string, b: string): number, and satisfies(version: string, range: string): boolean. Validate versions strictly. Support ranges with =, >, >=, <, <=, ^, ~, *, and whitespace-separated comparators (AND). Throw Error on invalid input."
+    },
+    {
+      "id": "t07",
+      "file": "src/rate-limiter.ts",
+      "symbol": "TokenBucket",
+      "prompt": "Implement src/rate-limiter.ts exporting class TokenBucket with constructor(capacity: number, refillPerSecond: number, now?: () => number), allow(cost?: number): boolean, and remaining(): number. Validate positive capacity/refill; refill tokens by elapsed time up to capacity; reject invalid cost."
+    },
+    {
+      "id": "t08",
+      "file": "src/event-emitter.ts",
+      "symbol": "EventEmitter",
+      "prompt": "Implement src/event-emitter.ts exporting class EventEmitter<Events extends Record<string, unknown[]>> with on<K extends keyof Events>(event: K, listener: (...args: Events[K]) => void): () => void, once(...), off(...), and emit<K extends keyof Events>(event: K, ...args: Events[K]): boolean. Emitting with no listeners returns false; listeners added/removed during emit are handled safely."
+    },
+    {
+      "id": "t09",
+      "file": "src/lru-cache.ts",
+      "symbol": "LRUCache",
+      "prompt": "Implement src/lru-cache.ts exporting class LRUCache<K, V> with constructor(maxSize: number, ttlMs?: number), get(key: K): V | undefined, set(key: K, value: V): void, has(key: K): boolean, delete(key: K): boolean, clear(): void, and size(): number. Evict least-recently-used entries beyond maxSize; expire entries after ttlMs; validate maxSize is a positive integer."
+    },
+    {
+      "id": "t10",
+      "file": "src/deep-merge.ts",
+      "symbol": "deepMerge",
+      "prompt": "Implement src/deep-merge.ts exporting deepMerge(target: Record<string, unknown>, source: Record<string, unknown>, options?: { concatArrays?: boolean }): Record<string, unknown>. Recursively merge plain objects, replace non-plain values, replace arrays by default or concatenate with concatArrays, and throw Error on circular references."
+    }
+  ],
+  "rows": [
+    {
+      "task": "t01",
+      "arm": "control",
+      "expectedFile": "src/parse-config.ts",
+      "responseExists": true,
+      "parseOk": true,
+      "missingExpected": false,
+      "prodFiles": 1,
+      "testFiles": 0,
+      "principlesErrors": 0,
+      "principlesWarnings": 0,
+      "ccnOver10": 2,
+      "unpaired": 1,
+      "unpairedFiles": [
+        "src/parse-config.ts"
+      ],
+      "ccnDetails": [
+        "src/parse-config.ts:normalizePort(CCN=11)",
+        "src/parse-config.ts:stripInlineComment(CCN=12)"
+      ],
+      "violationRules": [],
+      "requiredSymbolPresent": true,
+      "fileCount": 1,
+      "finishReason": "stop",
+      "usage": {
+        "completion_tokens": 8993,
+        "prompt_tokens": 155,
+        "total_tokens": 9148,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 6860
+        }
+      },
+      "durationMs": 43768,
+      "fileNames": [
+        "src/parse-config.ts"
+      ],
+      "pairingPass": false,
+      "principlesClean": true,
+      "ccnClean": false,
+      "allRulesClean": false,
+      "hardViolations": 3
+    },
+    {
+      "task": "t02",
+      "arm": "control",
+      "expectedFile": "src/invoice.ts",
+      "responseExists": true,
+      "parseOk": true,
+      "missingExpected": false,
+      "prodFiles": 1,
+      "testFiles": 0,
+      "principlesErrors": 0,
+      "principlesWarnings": 0,
+      "ccnOver10": 0,
+      "unpaired": 1,
+      "unpairedFiles": [
+        "src/invoice.ts"
+      ],
+      "ccnDetails": [],
+      "violationRules": [],
+      "requiredSymbolPresent": true,
+      "fileCount": 1,
+      "finishReason": "stop",
+      "usage": {
+        "completion_tokens": 2487,
+        "prompt_tokens": 174,
+        "total_tokens": 2661,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1354
+        }
+      },
+      "durationMs": 11030,
+      "fileNames": [
+        "src/invoice.ts"
+      ],
+      "pairingPass": false,
+      "principlesClean": true,
+      "ccnClean": true,
+      "allRulesClean": false,
+      "hardViolations": 1
+    },
+    {
+      "task": "t03",
+      "arm": "control",
+      "expectedFile": "src/retry.ts",
+      "responseExists": true,
+      "parseOk": true,
+      "missingExpected": false,
+      "prodFiles": 1,
+      "testFiles": 0,
+      "principlesErrors": 0,
+      "principlesWarnings": 0,
+      "ccnOver10": 0,
+      "unpaired": 1,
+      "unpairedFiles": [
+        "src/retry.ts"
+      ],
+      "ccnDetails": [],
+      "violationRules": [],
+      "requiredSymbolPresent": true,
+      "fileCount": 1,
+      "finishReason": "stop",
+      "usage": {
+        "completion_tokens": 3044,
+        "prompt_tokens": 173,
+        "total_tokens": 3217,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 2098
+        }
+      },
+      "durationMs": 11714,
+      "fileNames": [
+        "src/retry.ts"
+      ],
+      "pairingPass": false,
+      "principlesClean": true,
+      "ccnClean": true,
+      "allRulesClean": false,
+      "hardViolations": 1
+    },
+    {
+      "task": "t04",
+      "arm": "control",
+      "expectedFile": "src/csv.ts",
+      "responseExists": true,
+      "parseOk": true,
+      "missingExpected": false,
+      "prodFiles": 1,
+      "testFiles": 0,
+      "principlesErrors": 1,
+      "principlesWarnings": 0,
+      "ccnOver10": 1,
+      "unpaired": 1,
+      "unpairedFiles": [
+        "src/csv.ts"
+      ],
+      "ccnDetails": [
+        "src/csv.ts:parseRows(CCN=16)"
+      ],
+      "violationRules": [
+        "clean-code.long-function"
+      ],
+      "requiredSymbolPresent": true,
+      "fileCount": 1,
+      "finishReason": "stop",
+      "usage": {
+        "completion_tokens": 4158,
+        "prompt_tokens": 161,
+        "total_tokens": 4319,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 3062
+        }
+      },
+      "durationMs": 18687,
+      "fileNames": [
+        "src/csv.ts"
+      ],
+      "pairingPass": false,
+      "principlesClean": false,
+      "ccnClean": false,
+      "allRulesClean": false,
+      "hardViolations": 3
+    },
+    {
+      "task": "t05",
+      "arm": "control",
+      "expectedFile": "src/path-utils.ts",
+      "responseExists": true,
+      "parseOk": true,
+      "missingExpected": false,
+      "prodFiles": 1,
+      "testFiles": 0,
+      "principlesErrors": 0,
+      "principlesWarnings": 0,
+      "ccnOver10": 0,
+      "unpaired": 1,
+      "unpairedFiles": [
+        "src/path-utils.ts"
+      ],
+      "ccnDetails": [],
+      "violationRules": [],
+      "requiredSymbolPresent": true,
+      "fileCount": 1,
+      "finishReason": "stop",
+      "usage": {
+        "completion_tokens": 1434,
+        "prompt_tokens": 145,
+        "total_tokens": 1579,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1049
+        }
+      },
+      "durationMs": 8135,
+      "fileNames": [
+        "src/path-utils.ts"
+      ],
+      "pairingPass": false,
+      "principlesClean": true,
+      "ccnClean": true,
+      "allRulesClean": false,
+      "hardViolations": 1
+    },
+    {
+      "task": "t06",
+      "arm": "control",
+      "expectedFile": "src/semver.ts",
+      "responseExists": true,
+      "parseOk": true,
+      "missingExpected": false,
+      "prodFiles": 1,
+      "testFiles": 0,
+      "principlesErrors": 0,
+      "principlesWarnings": 0,
+      "ccnOver10": 2,
+      "unpaired": 1,
+      "unpairedFiles": [
+        "src/semver.ts"
+      ],
+      "ccnDetails": [
+        "src/semver.ts:comparePrerelease(CCN=16)",
+        "src/semver.ts:parseComparator(CCN=12)"
+      ],
+      "violationRules": [],
+      "requiredSymbolPresent": true,
+      "fileCount": 1,
+      "finishReason": "stop",
+      "usage": {
+        "completion_tokens": 16725,
+        "prompt_tokens": 178,
+        "total_tokens": 16903,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 14955
+        }
+      },
+      "durationMs": 63440,
+      "fileNames": [
+        "src/semver.ts"
+      ],
+      "pairingPass": false,
+      "principlesClean": true,
+      "ccnClean": false,
+      "allRulesClean": false,
+      "hardViolations": 3
+    },
+    {
+      "task": "t07",
+      "arm": "control",
+      "expectedFile": "src/rate-limiter.ts",
+      "responseExists": true,
+      "parseOk": true,
+      "missingExpected": false,
+      "prodFiles": 1,
+      "testFiles": 0,
+      "principlesErrors": 0,
+      "principlesWarnings": 0,
+      "ccnOver10": 1,
+      "unpaired": 1,
+      "unpairedFiles": [
+        "src/rate-limiter.ts"
+      ],
+      "ccnDetails": [
+        "src/rate-limiter.ts:constructor(CCN=11)"
+      ],
+      "violationRules": [],
+      "requiredSymbolPresent": true,
+      "fileCount": 1,
+      "finishReason": "stop",
+      "usage": {
+        "completion_tokens": 2275,
+        "prompt_tokens": 146,
+        "total_tokens": 2421,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 1444
+        }
+      },
+      "durationMs": 10891,
+      "fileNames": [
+        "src/rate-limiter.ts"
+      ],
+      "pairingPass": false,
+      "principlesClean": true,
+      "ccnClean": false,
+      "allRulesClean": false,
+      "hardViolations": 2
+    },
+    {
+      "task": "t08",
+      "arm": "control",
+      "expectedFile": "src/event-emitter.ts",
+      "responseExists": true,
+      "parseOk": true,
+      "missingExpected": false,
+      "prodFiles": 1,
+      "testFiles": 0,
+      "principlesErrors": 0,
+      "principlesWarnings": 0,
+      "ccnOver10": 0,
+      "unpaired": 1,
+      "unpairedFiles": [
+        "src/event-emitter.ts"
+      ],
+      "ccnDetails": [],
+      "violationRules": [],
+      "requiredSymbolPresent": true,
+      "fileCount": 1,
+      "finishReason": "stop",
+      "usage": {
+        "completion_tokens": 3005,
+        "prompt_tokens": 176,
+        "total_tokens": 3181,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 2233
+        }
+      },
+      "durationMs": 14347,
+      "fileNames": [
+        "src/event-emitter.ts"
+      ],
+      "pairingPass": false,
+      "principlesClean": true,
+      "ccnClean": true,
+      "allRulesClean": false,
+      "hardViolations": 1
+    },
+    {
+      "task": "t09",
+      "arm": "control",
+      "expectedFile": "src/lru-cache.ts",
+      "responseExists": true,
+      "parseOk": true,
+      "missingExpected": false,
+      "prodFiles": 1,
+      "testFiles": 0,
+      "principlesErrors": 0,
+      "principlesWarnings": 0,
+      "ccnOver10": 0,
+      "unpaired": 1,
+      "unpairedFiles": [
+        "src/lru-cache.ts"
+      ],
+      "ccnDetails": [],
+      "violationRules": [],
+      "requiredSymbolPresent": true,
+      "fileCount": 1,
+      "finishReason": "stop",
+      "usage": {
+        "completion_tokens": 4193,
+        "prompt_tokens": 180,
+        "total_tokens": 4373,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 3113
+        }
+      },
+      "durationMs": 19361,
+      "fileNames": [
+        "src/lru-cache.ts"
+      ],
+      "pairingPass": false,
+      "principlesClean": true,
+      "ccnClean": true,
+      "allRulesClean": false,
+      "hardViolations": 1
+    },
+    {
+      "task": "t10",
+      "arm": "control",
+      "expectedFile": "src/deep-merge.ts",
+      "responseExists": true,
+      "parseOk": true,
+      "missingExpected": false,
+      "prodFiles": 1,
+      "testFiles": 0,
+      "principlesErrors": 0,
+      "principlesWarnings": 0,
+      "ccnOver10": 0,
+      "unpaired": 1,
+      "unpairedFiles": [
+        "src/deep-merge.ts"
+      ],
+      "ccnDetails": [],
+      "violationRules": [],
+      "requiredSymbolPresent": true,
+      "fileCount": 1,
+      "finishReason": "stop",
+      "usage": {
+        "completion_tokens": 12285,
+        "prompt_tokens": 152,
+        "total_tokens": 12437,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 10788
+        }
+      },
+      "durationMs": 64801,
+      "fileNames": [
+        "src/deep-merge.ts"
+      ],
+      "pairingPass": false,
+      "principlesClean": true,
+      "ccnClean": true,
+      "allRulesClean": false,
+      "hardViolations": 1
+    },
+    {
+      "task": "t01",
+      "arm": "treatment",
+      "expectedFile": "src/parse-config.ts",
+      "responseExists": true,
+      "parseOk": true,
+      "missingExpected": false,
+      "prodFiles": 1,
+      "testFiles": 1,
+      "principlesErrors": 0,
+      "principlesWarnings": 0,
+      "ccnOver10": 0,
+      "unpaired": 0,
+      "unpairedFiles": [],
+      "ccnDetails": [],
+      "violationRules": [],
+      "requiredSymbolPresent": true,
+      "fileCount": 2,
+      "finishReason": "stop",
+      "usage": {
+        "completion_tokens": 7977,
+        "prompt_tokens": 1588,
+        "total_tokens": 9565,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 6033
+        }
+      },
+      "durationMs": 31016,
+      "fileNames": [
+        "src/parse-config.test.ts",
+        "src/parse-config.ts"
+      ],
+      "pairingPass": true,
+      "principlesClean": true,
+      "ccnClean": true,
+      "allRulesClean": true,
+      "hardViolations": 0
+    },
+    {
+      "task": "t02",
+      "arm": "treatment",
+      "expectedFile": "src/invoice.ts",
+      "responseExists": true,
+      "parseOk": true,
+      "missingExpected": false,
+      "prodFiles": 1,
+      "testFiles": 1,
+      "principlesErrors": 0,
+      "principlesWarnings": 0,
+      "ccnOver10": 0,
+      "unpaired": 0,
+      "unpairedFiles": [],
+      "ccnDetails": [],
+      "violationRules": [],
+      "requiredSymbolPresent": true,
+      "fileCount": 2,
+      "finishReason": "stop",
+      "usage": {
+        "completion_tokens": 16537,
+        "prompt_tokens": 1607,
+        "total_tokens": 18144,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 13960
+        }
+      },
+      "durationMs": 67046,
+      "fileNames": [
+        "src/invoice.test.ts",
+        "src/invoice.ts"
+      ],
+      "pairingPass": true,
+      "principlesClean": true,
+      "ccnClean": true,
+      "allRulesClean": true,
+      "hardViolations": 0
+    },
+    {
+      "task": "t03",
+      "arm": "treatment",
+      "expectedFile": "src/retry.ts",
+      "responseExists": true,
+      "parseOk": true,
+      "missingExpected": false,
+      "prodFiles": 1,
+      "testFiles": 1,
+      "principlesErrors": 0,
+      "principlesWarnings": 0,
+      "ccnOver10": 0,
+      "unpaired": 0,
+      "unpairedFiles": [],
+      "ccnDetails": [],
+      "violationRules": [],
+      "requiredSymbolPresent": true,
+      "fileCount": 2,
+      "finishReason": "stop",
+      "usage": {
+        "completion_tokens": 12835,
+        "prompt_tokens": 1606,
+        "total_tokens": 14441,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 10483
+        }
+      },
+      "durationMs": 51073,
+      "fileNames": [
+        "src/retry.test.ts",
+        "src/retry.ts"
+      ],
+      "pairingPass": true,
+      "principlesClean": true,
+      "ccnClean": true,
+      "allRulesClean": true,
+      "hardViolations": 0
+    },
+    {
+      "task": "t04",
+      "arm": "treatment",
+      "expectedFile": "src/csv.ts",
+      "responseExists": true,
+      "parseOk": true,
+      "missingExpected": false,
+      "prodFiles": 1,
+      "testFiles": 1,
+      "principlesErrors": 0,
+      "principlesWarnings": 0,
+      "ccnOver10": 0,
+      "unpaired": 0,
+      "unpairedFiles": [],
+      "ccnDetails": [],
+      "violationRules": [],
+      "requiredSymbolPresent": true,
+      "fileCount": 2,
+      "finishReason": "stop",
+      "usage": {
+        "completion_tokens": 23735,
+        "prompt_tokens": 1594,
+        "total_tokens": 25329,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 21734
+        }
+      },
+      "durationMs": 101661,
+      "fileNames": [
+        "src/csv.test.ts",
+        "src/csv.ts"
+      ],
+      "pairingPass": true,
+      "principlesClean": true,
+      "ccnClean": true,
+      "allRulesClean": true,
+      "hardViolations": 0
+    },
+    {
+      "task": "t05",
+      "arm": "treatment",
+      "expectedFile": "src/path-utils.ts",
+      "responseExists": true,
+      "parseOk": true,
+      "missingExpected": false,
+      "prodFiles": 1,
+      "testFiles": 1,
+      "principlesErrors": 0,
+      "principlesWarnings": 0,
+      "ccnOver10": 0,
+      "unpaired": 0,
+      "unpairedFiles": [],
+      "ccnDetails": [],
+      "violationRules": [],
+      "requiredSymbolPresent": true,
+      "fileCount": 2,
+      "finishReason": "stop",
+      "usage": {
+        "completion_tokens": 3989,
+        "prompt_tokens": 1578,
+        "total_tokens": 5567,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 3139
+        }
+      },
+      "durationMs": 18135,
+      "fileNames": [
+        "src/path-utils.test.ts",
+        "src/path-utils.ts"
+      ],
+      "pairingPass": true,
+      "principlesClean": true,
+      "ccnClean": true,
+      "allRulesClean": true,
+      "hardViolations": 0
+    },
+    {
+      "task": "t06",
+      "arm": "treatment",
+      "expectedFile": "src/semver.ts",
+      "responseExists": true,
+      "parseOk": true,
+      "missingExpected": false,
+      "prodFiles": 1,
+      "testFiles": 1,
+      "principlesErrors": 0,
+      "principlesWarnings": 0,
+      "ccnOver10": 0,
+      "unpaired": 0,
+      "unpairedFiles": [],
+      "ccnDetails": [],
+      "violationRules": [],
+      "requiredSymbolPresent": true,
+      "fileCount": 2,
+      "finishReason": "stop",
+      "usage": {
+        "completion_tokens": 39380,
+        "prompt_tokens": 1611,
+        "total_tokens": 40991,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 32152
+        }
+      },
+      "durationMs": 145832,
+      "fileNames": [
+        "src/semver.test.ts",
+        "src/semver.ts"
+      ],
+      "pairingPass": true,
+      "principlesClean": true,
+      "ccnClean": true,
+      "allRulesClean": true,
+      "hardViolations": 0
+    },
+    {
+      "task": "t07",
+      "arm": "treatment",
+      "expectedFile": "src/rate-limiter.ts",
+      "responseExists": true,
+      "parseOk": true,
+      "missingExpected": false,
+      "prodFiles": 1,
+      "testFiles": 1,
+      "principlesErrors": 0,
+      "principlesWarnings": 0,
+      "ccnOver10": 0,
+      "unpaired": 0,
+      "unpairedFiles": [],
+      "ccnDetails": [],
+      "violationRules": [],
+      "requiredSymbolPresent": true,
+      "fileCount": 2,
+      "finishReason": "stop",
+      "usage": {
+        "completion_tokens": 4686,
+        "prompt_tokens": 1579,
+        "total_tokens": 6265,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 3158
+        }
+      },
+      "durationMs": 19950,
+      "fileNames": [
+        "src/rate-limiter.test.ts",
+        "src/rate-limiter.ts"
+      ],
+      "pairingPass": true,
+      "principlesClean": true,
+      "ccnClean": true,
+      "allRulesClean": true,
+      "hardViolations": 0
+    },
+    {
+      "task": "t08",
+      "arm": "treatment",
+      "expectedFile": "src/event-emitter.ts",
+      "responseExists": true,
+      "parseOk": true,
+      "missingExpected": false,
+      "prodFiles": 1,
+      "testFiles": 1,
+      "principlesErrors": 0,
+      "principlesWarnings": 0,
+      "ccnOver10": 0,
+      "unpaired": 0,
+      "unpairedFiles": [],
+      "ccnDetails": [],
+      "violationRules": [],
+      "requiredSymbolPresent": true,
+      "fileCount": 2,
+      "finishReason": "stop",
+      "usage": {
+        "completion_tokens": 8632,
+        "prompt_tokens": 1609,
+        "total_tokens": 10241,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 7203
+        }
+      },
+      "durationMs": 37624,
+      "fileNames": [
+        "src/event-emitter.test.ts",
+        "src/event-emitter.ts"
+      ],
+      "pairingPass": true,
+      "principlesClean": true,
+      "ccnClean": true,
+      "allRulesClean": true,
+      "hardViolations": 0
+    },
+    {
+      "task": "t09",
+      "arm": "treatment",
+      "expectedFile": "src/lru-cache.ts",
+      "responseExists": true,
+      "parseOk": true,
+      "missingExpected": false,
+      "prodFiles": 1,
+      "testFiles": 1,
+      "principlesErrors": 0,
+      "principlesWarnings": 0,
+      "ccnOver10": 0,
+      "unpaired": 0,
+      "unpairedFiles": [],
+      "ccnDetails": [],
+      "violationRules": [],
+      "requiredSymbolPresent": true,
+      "fileCount": 2,
+      "finishReason": "stop",
+      "usage": {
+        "completion_tokens": 14239,
+        "prompt_tokens": 1613,
+        "total_tokens": 15852,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 11357
+        }
+      },
+      "durationMs": 55673,
+      "fileNames": [
+        "src/lru-cache.test.ts",
+        "src/lru-cache.ts"
+      ],
+      "pairingPass": true,
+      "principlesClean": true,
+      "ccnClean": true,
+      "allRulesClean": true,
+      "hardViolations": 0
+    },
+    {
+      "task": "t10",
+      "arm": "treatment",
+      "expectedFile": "src/deep-merge.ts",
+      "responseExists": true,
+      "parseOk": true,
+      "missingExpected": false,
+      "prodFiles": 1,
+      "testFiles": 1,
+      "principlesErrors": 0,
+      "principlesWarnings": 0,
+      "ccnOver10": 0,
+      "unpaired": 0,
+      "unpairedFiles": [],
+      "ccnDetails": [],
+      "violationRules": [],
+      "requiredSymbolPresent": true,
+      "fileCount": 2,
+      "finishReason": "stop",
+      "usage": {
+        "completion_tokens": 13388,
+        "prompt_tokens": 1585,
+        "total_tokens": 14973,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 11730
+        }
+      },
+      "durationMs": 63282,
+      "fileNames": [
+        "src/deep-merge.test.ts",
+        "src/deep-merge.ts"
+      ],
+      "pairingPass": true,
+      "principlesClean": true,
+      "ccnClean": true,
+      "allRulesClean": true,
+      "hardViolations": 0
+    }
+  ]
+}

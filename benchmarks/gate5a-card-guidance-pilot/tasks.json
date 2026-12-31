@@ -1,0 +1,62 @@
+[
+  {
+    "id": "t01",
+    "file": "src/parse-config.ts",
+    "symbol": "parseConfig",
+    "prompt": "Implement src/parse-config.ts exporting interface Config { host: string; port: number; debug: boolean } and function parseConfig(text: string): Config. Input can be JSON or lines of key=value; support # comments and blank lines; validate host is non-empty and port is an integer 1..65535, otherwise throw Error with a descriptive message."
+  },
+  {
+    "id": "t02",
+    "file": "src/invoice.ts",
+    "symbol": "calculateInvoice",
+    "prompt": "Implement src/invoice.ts exporting calculateInvoice(items: { name: string; price: number; qty: number; category: string }[], options: { discountPercent?: number; taxPercent?: number; coupon?: string }): { subtotal: number; discount: number; tax: number; total: number }. Round totals to 2 decimals; reject negative price/qty; coupon SAVE10 subtracts 10; reject invalid options with Error."
+  },
+  {
+    "id": "t03",
+    "file": "src/retry.ts",
+    "symbol": "withRetry",
+    "prompt": "Implement src/retry.ts exporting async function withRetry<T>(fn: () => Promise<T>, opts?: { retries?: number; baseDelayMs?: number; maxDelayMs?: number }): Promise<T>. Defaults: retries 3, baseDelayMs 50, maxDelayMs 2000. Retry rejections with exponential backoff plus jitter capped by maxDelayMs; rethrow the last error; validate options."
+  },
+  {
+    "id": "t04",
+    "file": "src/csv.ts",
+    "symbol": "parseCsv",
+    "prompt": "Implement src/csv.ts exporting parseCsv(text: string, options?: { delimiter?: string; header?: boolean }): string[][] | Record<string, string>[]. Support quoted fields, doubled quotes inside quotes, CRLF and LF, and skip blank lines. When header is true, use the first row as field names and return objects. Throw Error on an unclosed quote or invalid delimiter."
+  },
+  {
+    "id": "t05",
+    "file": "src/path-utils.ts",
+    "symbol": "normalizePath",
+    "prompt": "Implement src/path-utils.ts exporting normalizePath(input: string): string and joinPath(...parts: string[]): string. Normalize duplicate slashes, \".\" and \"..\" segments, preserve a leading slash, and throw Error if \"..\" would escape the root. joinPath normalizes the joined result."
+  },
+  {
+    "id": "t06",
+    "file": "src/semver.ts",
+    "symbol": "parseVersion",
+    "prompt": "Implement src/semver.ts exporting parseVersion(v: string): { major: number; minor: number; patch: number; prerelease: string[] }, compareVersions(a: string, b: string): number, and satisfies(version: string, range: string): boolean. Validate versions strictly. Support ranges with =, >, >=, <, <=, ^, ~, *, and whitespace-separated comparators (AND). Throw Error on invalid input."
+  },
+  {
+    "id": "t07",
+    "file": "src/rate-limiter.ts",
+    "symbol": "TokenBucket",
+    "prompt": "Implement src/rate-limiter.ts exporting class TokenBucket with constructor(capacity: number, refillPerSecond: number, now?: () => number), allow(cost?: number): boolean, and remaining(): number. Validate positive capacity/refill; refill tokens by elapsed time up to capacity; reject invalid cost."
+  },
+  {
+    "id": "t08",
+    "file": "src/event-emitter.ts",
+    "symbol": "EventEmitter",
+    "prompt": "Implement src/event-emitter.ts exporting class EventEmitter<Events extends Record<string, unknown[]>> with on<K extends keyof Events>(event: K, listener: (...args: Events[K]) => void): () => void, once(...), off(...), and emit<K extends keyof Events>(event: K, ...args: Events[K]): boolean. Emitting with no listeners returns false; listeners added/removed during emit are handled safely."
+  },
+  {
+    "id": "t09",
+    "file": "src/lru-cache.ts",
+    "symbol": "LRUCache",
+    "prompt": "Implement src/lru-cache.ts exporting class LRUCache<K, V> with constructor(maxSize: number, ttlMs?: number), get(key: K): V | undefined, set(key: K, value: V): void, has(key: K): boolean, delete(key: K): boolean, clear(): void, and size(): number. Evict least-recently-used entries beyond maxSize; expire entries after ttlMs; validate maxSize is a positive integer."
+  },
+  {
+    "id": "t10",
+    "file": "src/deep-merge.ts",
+    "symbol": "deepMerge",
+    "prompt": "Implement src/deep-merge.ts exporting deepMerge(target: Record<string, unknown>, source: Record<string, unknown>, options?: { concatArrays?: boolean }): Record<string, unknown>. Recursively merge plain objects, replace non-plain values, replace arrays by default or concatenate with concatArrays, and throw Error on circular references."
+  }
+]

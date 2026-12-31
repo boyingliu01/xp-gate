@@ -1,0 +1,141 @@
+{
+  "pairingPass": {
+    "controlPass": 0,
+    "treatmentPass": 10,
+    "controlFailToPass": 10,
+    "controlPassToFail": 0,
+    "mcnemarExactP": 0.001953125
+  },
+  "principlesClean": {
+    "controlPass": 9,
+    "treatmentPass": 10,
+    "controlFailToPass": 1,
+    "controlPassToFail": 0,
+    "mcnemarExactP": 1.0
+  },
+  "ccnClean": {
+    "controlPass": 6,
+    "treatmentPass": 10,
+    "controlFailToPass": 4,
+    "controlPassToFail": 0,
+    "mcnemarExactP": 0.125
+  },
+  "allRulesClean": {
+    "controlPass": 0,
+    "treatmentPass": 10,
+    "controlFailToPass": 10,
+    "controlPassToFail": 0,
+    "mcnemarExactP": 0.001953125
+  },
+  "hardViolations": {
+    "controlTotal": 17,
+    "treatmentTotal": 0,
+    "controlMean": 1.7,
+    "treatmentMean": 0.0,
+    "meanDiff": -1.7,
+    "treatmentBetterTasks": 10,
+    "treatmentWorseTasks": 0,
+    "ties": 0,
+    "pairedPermutationExactP": 0.001953125,
+    "signTestExactP": 0.001953125,
+    "meanDiffBootstrap95CI": [
+      -2.3,
+      -1.2
+    ]
+  },
+  "hardViolationsExcludingUnpaired": {
+    "controlTotal": 7,
+    "treatmentTotal": 0,
+    "controlMean": 0.7,
+    "treatmentMean": 0.0,
+    "meanDiff": -0.7,
+    "treatmentBetterTasks": 4,
+    "treatmentWorseTasks": 0,
+    "ties": 6,
+    "signTestExactP": 0.125,
+    "meanDiffBootstrap95CI": [
+      -1.3,
+      -0.2
+    ]
+  },
+  "hardViolationsExcludingCcn": {
+    "controlTotal": 11,
+    "treatmentTotal": 0,
+    "controlMean": 1.1,
+    "treatmentMean": 0.0,
+    "meanDiff": -1.1,
+    "treatmentBetterTasks": 10,
+    "treatmentWorseTasks": 0,
+    "ties": 0,
+    "pairedPermutationExactP": 0.001953125,
+    "signTestExactP": 0.001953125,
+    "meanDiffBootstrap95CI": [
+      -1.3,
+      -1.0
+    ]
+  },
+  "principlesErrors": {
+    "controlTotal": 1,
+    "treatmentTotal": 0,
+    "controlMean": 0.1,
+    "treatmentMean": 0.0,
+    "meanDiff": -0.1,
+    "pairedPermutationExactP": 1.0,
+    "signTestExactP": 1.0
+  },
+  "principlesWarnings": {
+    "controlTotal": 0,
+    "treatmentTotal": 0,
+    "controlMean": 0.0,
+    "treatmentMean": 0.0,
+    "meanDiff": 0.0,
+    "pairedPermutationExactP": 1.0,
+    "signTestExactP": 1.0
+  },
+  "ccnOver10": {
+    "controlTotal": 6,
+    "treatmentTotal": 0,
+    "controlMean": 0.6,
+    "treatmentMean": 0.0,
+    "meanDiff": -0.6,
+    "pairedPermutationExactP": 0.125,
+    "signTestExactP": 0.125
+  },
+  "unpaired": {
+    "controlTotal": 10,
+    "treatmentTotal": 0,
+    "controlMean": 1.0,
+    "treatmentMean": 0.0,
+    "meanDiff": -1.0,
+    "pairedPermutationExactP": 0.001953125,
+    "signTestExactP": 0.001953125
+  },
+  "prodFiles": {
+    "controlTotal": 10,
+    "treatmentTotal": 10,
+    "controlMean": 1.0,
+    "treatmentMean": 1.0,
+    "meanDiff": 0.0,
+    "pairedPermutationExactP": 1.0,
+    "signTestExactP": 1.0
+  },
+  "testFiles": {
+    "controlTotal": 0,
+    "treatmentTotal": 10,
+    "controlMean": 0.0,
+    "treatmentMean": 1.0,
+    "meanDiff": 1.0,
+    "pairedPermutationExactP": 0.001953125,
+    "signTestExactP": 0.001953125
+  },
+  "validity": {
+    "controlInvalid": 0,
+    "treatmentInvalid": 0,
+    "controlMissingSymbol": 0,
+    "treatmentMissingSymbol": 0
+  },
+  "meta": {
+    "tasks": 10,
+    "model": "deepseek-v4.1-flash"
+  }
+}

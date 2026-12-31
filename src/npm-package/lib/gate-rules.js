@@ -784,6 +784,7 @@ function gate5Rules(cwd) {
           severity: 'block',
           threshold: null,
           evidence: `${hookEvidencePrefix(cwd, 'gate-entries/gate-5-entry.sh')} (Gate 5a)`,
+          guidance: '新增生产 .ts/.tsx 文件必须配同名测试：同目录 <name>.test.<ext> 或 <name>.spec.<ext>、同目录 __tests__/<name>.test.<ext> 或 .spec.<ext>、根目录 tests/ 或 test/ 下的同名 .test.<ext>/.spec.<ext>，或祖先目录 __tests__/ 下的 <name>.test.<ext>、<name>.spec.<ext>、*-<name>.test.<ext>、*-<name>.spec.<ext>（<ext> 与源文件一致）；.d.ts、配置/快照文件与字节镜像不计；文件名 index/types/interfaces/constants/__init__ 豁免；确实无需测试的文件可在顶部写 @no-test-required: <≥10字理由> 抑制（理由不足 10 字会被阻断）。',
         });
       }
     } catch {
@@ -800,6 +801,7 @@ function gate5Rules(cwd) {
           severity: 'block',
           threshold: null,
           evidence: `${hookEvidencePrefix(cwd, 'lib/gate-5c-alignment.sh')} (@test REQ-XXX)`,
+          guidance: '仅当 .sprint-state/phase-outputs/req-ids.json 存在且不比 specification.yaml 旧时检查：@test REQ-XXX 的 REQ ID 必须在 specification.yaml 中存在（否则 Gate 5c BLOCK）；未被注解的需求仅产生非阻断警告。',
         });
       }
     } catch {
@@ -895,6 +897,7 @@ function renderGateRulesCard(rules) {
   for (const rule of rules) {
     const limit = rule.threshold === null ? '—' : safeCell(rule.threshold);
     lines.push(`- [${safeCell(rule.ruleNumber)}] (${safeCell(rule.severity)}) ${safeCell(rule.id)}: ${limit} | 出处: ${safeCell(rule.evidence)}`);
+    if (rule.guidance) lines.push(`  ↳ 必须: ${safeCell(rule.guidance)}`);
   }
   return lines.join('\n') + '\n';
 }
