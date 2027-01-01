@@ -76,11 +76,30 @@ describe('ui-review', () => {
     cwdSpy.mockRestore();
   });
 
-  it('should build an approved review result with 24h expiry', async () => {
+  it('defaults to PENDING so running ui-review alone cannot approve a push', async () => {
     mockExecSync.mockReturnValue('abc123\n');
     const { buildUiReviewResult } = await import('../ui-review');
     const now = new Date('2026-06-02T00:00:00.000Z');
     const result = buildUiReviewResult(['views/index.html'], now);
+    expect(result).toMatchObject({
+      commit: 'abc123',
+      verdict: 'PENDING',
+      design_review: 'PENDING',
+      browser_qa: 'PENDING',
+      ui_changes_detected: ['views/index.html'],
+    });
+    expect(result.expires).toBe('2026-06-03T00:00:00.000Z');
+  });
+
+  it('requires explicit design and browser QA approval for APPROVED', async () => {
+    mockExecSync.mockReturnValue('abc123\n');
+    const { buildUiReviewResult } = await import('../ui-review');
+    const now = new Date('2026-06-02T00:00:00.000Z');
+    const partial = buildUiReviewResult(['views/index.html'], now, { designApproved: true });
+    expect(partial.verdict).toBe('PENDING');
+    expect(partial.design_review).toBe('APPROVED');
+    expect(partial.browser_qa).toBe('PENDING');
+    const result = buildUiReviewResult(['views/index.html'], now, { designApproved: true, browserQaApproved: true });
     expect(result).toMatchObject({
       commit: 'abc123',
       verdict: 'APPROVED',

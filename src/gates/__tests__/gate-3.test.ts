@@ -10,6 +10,7 @@ import fs from 'fs';
 
 vi.mock('child_process', () => ({
   spawnSync: vi.fn(),
+  execFileSync: vi.fn(() => { throw new Error('no git in unit tests'); }),
 }));
 
 vi.mock('fs', async () => {

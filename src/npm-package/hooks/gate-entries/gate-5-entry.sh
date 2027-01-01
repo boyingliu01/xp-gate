@@ -327,7 +327,7 @@ unset _SPLIT_LIB
 
 # GATE 5: Tests & Coverage Combined (Combines Old Gates 3 - Tests and 4 - Coverage)
 # Uses adapter system to run tests + coverage for language
-# 
+#
 # v0.14.3+ (Issue #312): Skip test run when no code files changed.
 # Code files = src/**/*.ts, plugins/**/*.ts, *.ts, *.tsx, etc. (language-aware).
 # VERSION, CHANGELOG, docs, config-only changes → SKIP test run entirely.
@@ -1088,7 +1088,7 @@ else
   # Full run fallback: >20 changed test files, or vitest not found.
   # ============================================================================
   echo "Running tests..."
-  
+
   # Route to appropriate test runner via adapter
   for CURRENT_LANG in $PROJECT_LANGS; do
     ADAPTER_FILE=$(resolve_adapter_path "$CURRENT_LANG")
@@ -1126,7 +1126,7 @@ else
             echo "     now: $(echo "$SELECTED_TEST_FILES" | tr '\n' ' ')"
           fi
           CHANGED_TEST_FILE_COUNT=$(echo "$SELECTED_TEST_FILES" | grep -c '.' || true)
-          
+
           # Also get changed source files (non-test) for related-test lookup
           # #973: `.mjs`/`.cjs`/`.mts`/`.cts` are source too. Without them an ESM
           # project (all-.mjs) had CHANGED_SRC_COUNT == 0 on every commit and took
@@ -1158,7 +1158,7 @@ else
             SELECTED_SRC_FILES=$(echo "$SELECTED_SRC_FILES" | sed "s|^${PROJECT_SUBDIR}/||")
           fi
           CHANGED_SRC_COUNT=$(echo "$SELECTED_SRC_FILES" | grep -c '.' || true)
-          
+
           # Decide strategy
           if [ "${XP_GATE_GATE5_COVERAGE:-}" = "1" ] || [ "$CHANGED_TEST_FILE_COUNT" -gt 20 ] 2>/dev/null; then
             # A coverage-requested run (pre-push coverage check) must measure the
@@ -1267,7 +1267,7 @@ else
               # pipeline can print "write error: Broken pipe" -- harmless in itself, but it
               # made a passing suite look like a failure in the log. Printed with printf and
               # a bounded slice instead, so nothing downstream can break the writer.
-              printf '%s\n' "$(printf '%s\n' "$TESTS_OUTPUT" | sed -n '1,60p')" 
+              printf '%s\n' "$(printf '%s\n' "$TESTS_OUTPUT" | sed -n '1,60p')"
               if [ "$TESTS_EXIT_CODE" -ne 0 ]; then
                 handle_test_failure "$TESTS_OUTPUT" "full test suite" || return 1
               else
@@ -1437,7 +1437,7 @@ else
   done  # end for CURRENT_LANG
 
   fi  # End: if [ -n "$CHANGED_CODE_FILES" ] (Issue #312 early skip)
-   
+
   # Next, run coverage check (skip if tests were skipped — Issue #312)
   #
   # #760: TESTS_SKIPPED is one global flag written inside the per-language test
@@ -1621,7 +1621,7 @@ else
               elif [ "$PY_TEST_COUNT" -gt 20 ] 2>/dev/null; then
                 echo "ℹ️  Python: $PY_TEST_COUNT changed test files (>20) — running FULL suite (#399)."
               fi
-            
+
               pytest $PY_XDIST_ARGS $PY_COV_SOURCE --cov-fail-under="$PY_COV_FAIL_UNDER" --tb=short
               COV_EXIT=$((COV_EXIT || $?))
             else
@@ -1643,7 +1643,7 @@ else
               if [ -z "$PY_TARGETS" ]; then
                 # related lookup found nothing → tier 3 full run is safest.
                 echo "ℹ️  Python: no related tests found for changed sources — running FULL suite (#399)."
-              
+
                 pytest $PY_XDIST_ARGS $PY_COV_SOURCE --cov-fail-under="$PY_COV_FAIL_UNDER" --tb=short
                 COV_EXIT=$((COV_EXIT || $?))
               else
@@ -1660,7 +1660,7 @@ else
                 # Coverage check FAILED". --cov-fail-under=0 is the documented
                 # way to switch it off for one invocation.
                 PARTIAL_TEST_RUN=true
-              
+
                 pytest $PY_XDIST_ARGS $PY_COV_SOURCE --cov-fail-under=0 --tb=short $PY_TARGETS
                 COV_EXIT=$((COV_EXIT || $?))
               fi
@@ -1765,7 +1765,13 @@ else
       # "no test/source files changed" was wrong, and it read as a pass. That is
       # the fail-open shape this whole issue exists to remove, sitting one branch
       # below a sibling that had already been fixed for it.
+      # #1212: accept coverage-summary.json OR compute line coverage from
+      # coverage-final.json (vitest's default v8 reporter). Both are evidence of
+      # this run; previously only the summary was read, so projects without the
+      # json-summary reporter were blocked with a misleading "not found".
+      COVERAGE_REPORT=""
       if [ -f "coverage/coverage-summary.json" ] && _gate5_coverage_usable; then
+        COVERAGE_REPORT="coverage/coverage-summary.json"
         # #594: reject NaN at the SOURCE, not after the fact. Math.round() does
         # not fail on a non-numeric input -- it returns NaN and console.log prints
         # "NaN" -- so istanbul's "Unknown" (a file with no executable lines) sailed
@@ -1779,6 +1785,33 @@ else
             console.log(Number.isFinite(pct) ? Math.round(pct) : 'no_data');
           } catch(e) { console.log('parse_error'); }
         " 2>/dev/null)
+      elif [ -f "coverage/coverage-final.json" ] && _gate5_coverage_usable; then
+        COVERAGE_REPORT="coverage/coverage-final.json"
+        COVERAGE_PERCENT=$(node -e '
+          try {
+            const fs = require("fs");
+            const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            let total = 0;
+            let covered = 0;
+            for (const file of Object.values(data)) {
+              const lineMap = new Map();
+              for (const [id, loc] of Object.entries(file.statementMap || {})) {
+                const line = loc.start.line;
+                const hits = (file.s && file.s[id]) || 0;
+                const prev = lineMap.get(line);
+                if (prev === undefined || prev < hits) lineMap.set(line, hits);
+              }
+              for (const hits of lineMap.values()) {
+                total += 1;
+                if (hits > 0) covered += 1;
+              }
+            }
+            console.log(total > 0 ? Math.round((covered * 100) / total) : "no_data");
+          } catch (e) { console.log("parse_error"); }
+        ' coverage/coverage-final.json 2>/dev/null)
+      fi
+
+      if [ -n "$COVERAGE_REPORT" ]; then
         # #594: `-n` was not enough. `[ "NaN" -lt 80 ]` is not false in bash -- it
         # is an ERROR (exit 2, "integer expression expected"), and an `if` only
         # tells zero from non-zero, so the error took the else branch: the PASS
@@ -1920,10 +1953,10 @@ else
           # meant a corrupt or unexpected-shape coverage-summary.json disabled the
           # TypeScript coverage gate while the run still looked clean.
           if [ "${PARTIAL_TEST_RUN:-false}" = "true" ]; then
-            echo "⚠️  Could not parse TypeScript coverage from coverage/coverage-summary.json (subset test run) — not blocking."
+            echo "⚠️  Could not parse TypeScript coverage from ${COVERAGE_REPORT:-coverage/coverage-summary.json} (subset test run) — not blocking."
           else
-            echo "❌ BLOCKED - Could not parse TypeScript coverage from coverage/coverage-summary.json."
-            echo "   The report exists but carries no usable total.lines.pct, so the"
+            echo "❌ BLOCKED - Could not parse TypeScript coverage from ${COVERAGE_REPORT:-coverage/coverage-summary.json}."
+            echo "   The report exists but carries no usable line coverage, so the"
             echo "   ${COVERAGE_THRESHOLD:-80}% floor could not be checked."
             return 1
           fi
@@ -1934,7 +1967,7 @@ else
         # #570/#823 decision, which stays exactly as it was -- "no measurement
         # was produced" still blocks unless nothing was selected. Without this
         # line an operator reads "not found" while the file is plainly there.
-        if [ -f "coverage/coverage-summary.json" ] && ! _gate5_coverage_usable; then
+        if { [ -f "coverage/coverage-summary.json" ] || [ -f "coverage/coverage-final.json" ]; } && ! _gate5_coverage_usable; then
           echo "ℹ️  Coverage report on disk predates this run — ignored as stale."
           echo "    Run 'npx vitest run --coverage' to measure this tree."
           # #961: remember WHICH reason this arm was entered for, so the verdict below
@@ -1996,9 +2029,10 @@ else
           echo "   a different tree. Re-measure this one: npx vitest run --coverage"
           return 1
         else
-          echo "❌ BLOCKED - coverage/coverage-summary.json not found."
+          echo "❌ BLOCKED - coverage/coverage-summary.json not found (and no usable coverage/coverage-final.json)."
           echo "   No coverage could be measured, so the ${COVERAGE_THRESHOLD:-80}% floor could not be"
-          echo "   checked. Run 'npx vitest run --coverage' before committing."
+          echo "   checked. Run 'npx vitest run --coverage' with coverage.reporter including json-summary"
+          echo "   (or json) in vitest.config.ts before committing."
           return 1
         fi
       fi

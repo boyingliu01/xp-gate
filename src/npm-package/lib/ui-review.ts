@@ -69,16 +69,33 @@ export function getFallbackFileList(): string[] {
   }
 }
 
-export function buildUiReviewResult(matchedFiles: string[], now: Date = new Date()): UiReviewResult {
+export interface UiReviewApprovals {
+  designApproved?: boolean;
+  browserQaApproved?: boolean;
+}
+
+/**
+ * Build the result document. Approval is OPT-IN: only an explicit
+ * --design-approved AND --browser-qa-approved produce APPROVED. The default is
+ * PENDING, so running `xp-gate ui-review` alone can never satisfy Gate UI
+ * without a real design review and browser QA.
+ */
+export function buildUiReviewResult(
+  matchedFiles: string[],
+  now: Date = new Date(),
+  approvals: UiReviewApprovals = {},
+): UiReviewResult {
   const commit = getCurrentCommit();
   const expires = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
+  const design = approvals.designApproved === true ? 'APPROVED' : 'PENDING';
+  const browser = approvals.browserQaApproved === true ? 'APPROVED' : 'PENDING';
 
   return {
     commit,
-    verdict: 'APPROVED',
+    verdict: design === 'APPROVED' && browser === 'APPROVED' ? 'APPROVED' : 'PENDING',
     expires,
-    design_review: 'APPROVED',
-    browser_qa: 'APPROVED',
+    design_review: design,
+    browser_qa: browser,
     ui_changes_detected: matchedFiles,
   };
 }
@@ -114,22 +131,28 @@ export function main(): void {
   result.matchedFiles.forEach(f => console.log(`  - ${f}`));
   console.log('');
 
-  console.log('Next steps required before push:');
+  const argv = process.argv.slice(2);
+  const designApproved = argv.includes('--design-approved');
+  const browserQaApproved = argv.includes('--browser-qa-approved');
+
+  console.log('Review steps required before approval:');
   console.log('  1. Run /design-review in your AI agent session');
   console.log('  2. Run /qa or /qa-only in your AI agent session');
-  console.log('  3. Ensure you have .delphi-config.json configured for Delphi review');
+  console.log('  3. Re-run with --design-approved --browser-qa-approved ONLY after both passed');
   console.log('');
 
-  const uiResult = buildUiReviewResult(result.matchedFiles);
+  const uiResult = buildUiReviewResult(result.matchedFiles, new Date(), { designApproved, browserQaApproved });
   writeUiReviewResult(uiResult);
 
-  console.log(`✅ Generated ${RESULT_FILE} with APPROVED verdict (template)`);
+  if (uiResult.verdict === 'APPROVED') {
+    console.log(`✅ Generated ${RESULT_FILE} with APPROVED verdict`);
+  } else {
+    console.log(`⚠️  Generated ${RESULT_FILE} with PENDING verdict (NOT approved)`);
+    console.log('   Gate UI will reject this push until design_review and browser_qa are APPROVED.');
+    console.log('   Run xp-gate ui-review --design-approved --browser-qa-approved after the reviews pass.');
+  }
   console.log(`   Commit: ${uiResult.commit}`);
   console.log(`   Expires: ${uiResult.expires}`);
-  console.log('');
-  console.log('⚠️  REVIEW THIS FILE before push:');
-  console.log('   - Ensure design_review and browser_qa are actually APPROVED');
-  console.log('   - Edit verdict to REJECTED if issues found');
   console.log('');
   console.log('Then: git push (pre-push will validate this file)');
 }

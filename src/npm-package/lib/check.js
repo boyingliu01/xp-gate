@@ -930,7 +930,9 @@ async function runDefaultChecks(target) {
   codes.push(await principles([target]));
 
   console.log('━━━ Gate 6: Architecture ━━━');
-  codes.push(await arch([]));
+  // #1210: use the same gate-6 runner as --gates 6 / hooks so an
+  // .architecture-skip exemption is tallied as SKIPPED, never PASS.
+  codes.push(await runGateWithVerdict('6', target));
 
   console.log('');
   const tally = tallyGateCodes(codes);
