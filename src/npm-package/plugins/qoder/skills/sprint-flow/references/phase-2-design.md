@@ -284,17 +284,21 @@ specification:
     - id: REQ-001
       description: [需求描述]
       priority: [critical/high/medium/low]
+      user_visible: true       # 用户可见需求必须至少有一个 integration/e2e AC，或提供 test_type_waiver
+      # test_type_waiver: "纯文档/配置变更（写明原因）"
   acceptance_criteria:
     - id: AC-001
       requirement: REQ-001
       criteria: [验收标准]    # #368: 每个 REQ 必须含清晰验收标准
-      test_type: [unit/integration/e2e]
+      test_type: unit | integration | e2e   # 必填；Phase 2 transition 会校验
   design_decisions:
     - id: DD-001
       decision: [设计决策]
       rationale: [理由]
       alternatives_considered: [备选方案]
 ```
+
+Phase 2 完成前，`xp-gate phase-transition 2 completed` 会校验 `specification.yaml`：每个 AC 必须声明 `test_type`（unit/integration/e2e）；`user_visible: true` 的需求至少有一个 integration/e2e AC，否则必须写 `test_type_waiver`（原因会进入校验警告）。
 
 ### Step 10: 保存产出物
 

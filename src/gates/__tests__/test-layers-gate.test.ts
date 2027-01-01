@@ -217,6 +217,23 @@ describe('test-layers --gate report (P1: measurement only)', () => {
     expect(fs.existsSync(path.join(repo, 'PWNED'))).toBe(false);
   });
 
+  it('CLI --json prints a stable machine-readable gate report (no prose)', () => {
+    const repo = makeRepo({
+      'src/foo.ts': 'export const foo = 1;\n',
+      'src/foo.test.ts': 'export const tested = true;\n',
+    });
+    const repoRoot = path.resolve(__dirname, '..', '..', '..');
+    const bin = path.join(repoRoot, 'src', 'npm-package', 'bin', 'xp-gate.js');
+    const out = execFileSync(process.execPath, [bin, 'test-layers', '--json', '--cwd', repo], {
+      cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000,
+    });
+    const report = JSON.parse(out);
+    expect(report.schema_version).toBe('1.0');
+    expect(report.layers).toBeTruthy();
+    expect(report.pairing).toBeTruthy();
+    expect(report.legacy).toBeTruthy();
+  });
+
   it('marks e2e declaration without executing any command', () => {
     const repo = makeRepo({
       'src/foo.ts': 'export const foo = 1;\n',

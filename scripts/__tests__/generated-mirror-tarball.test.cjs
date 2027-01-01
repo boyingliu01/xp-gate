@@ -7,6 +7,8 @@
  */
 'use strict';
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
@@ -17,21 +19,53 @@ const TREES = [
   'skills', 'mutation', 'mock-policy', 'gates',
 ];
 
+/**
+ * Build a scratch checkout for the generator. Running generate-mirrors against
+ * the live repo recreates src/npm-package/<mirror>/ in place while other vitest
+ * workers walk the same trees (resolve-orphan-copy reads them), producing
+ * intermittent ENOENT; XP_GATE_REPO_ROOT keeps the write out of the checkout.
+ */
+function makeScratchCheckout() {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-tarball-'));
+  const copy = (rel) => {
+    const src = path.join(REPO_ROOT, rel);
+    if (!fs.existsSync(src)) return;
+    const dest = path.join(scratch, rel);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.cpSync(src, dest, { recursive: true });
+  };
+  for (const rel of [
+    'githooks/adapters', 'githooks/lib',
+    'src/build-integrity', 'skills',
+    'src/mutation', 'src/mock-policy', 'src/principles',
+    'src/gates',
+    'src/npm-package/scripts', 'src/npm-package/lib',
+    'src/npm-package/package.json',
+  ]) copy(rel);
+  return scratch;
+}
+
 describe('generated mirrors are published (#790 B)', () => {
   it('REQ-790-B-01: npm pack --dry-run includes all 8 generated trees', () => {
-    execFileSync(process.execPath, [path.join(PKG_DIR, 'scripts', 'generate-mirrors.cjs'), '--quiet'], {
-      cwd: REPO_ROOT, encoding: 'utf8', timeout: 180000,
-    });
-    const out = execFileSync('npm', ['pack', '--dry-run', '--json'], {
-      cwd: PKG_DIR, encoding: 'utf8', timeout: 180000,
-      maxBuffer: 20 * 1024 * 1024,
-    });
-    const pack = JSON.parse(out)[0];
-    const files = pack.files.map((f) => f.path);
-    for (const tree of TREES) {
-      const prefix = `${tree}/`;
-      const count = files.filter((f) => f.startsWith(prefix)).length;
-      assert.ok(count > 0, `tarball must include ${tree}/ (0 files found); check package.json files[]`);
+    const scratch = makeScratchCheckout();
+    try {
+      execFileSync(process.execPath, [path.join(PKG_DIR, 'scripts', 'generate-mirrors.cjs'), '--quiet'], {
+        cwd: REPO_ROOT, encoding: 'utf8', timeout: 180000,
+        env: { ...process.env, XP_GATE_REPO_ROOT: scratch },
+      });
+      const out = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
+        cwd: path.join(scratch, 'src', 'npm-package'), encoding: 'utf8', timeout: 180000,
+        maxBuffer: 20 * 1024 * 1024,
+      });
+      const pack = JSON.parse(out)[0];
+      const files = pack.files.map((f) => f.path);
+      for (const tree of TREES) {
+        const prefix = `${tree}/`;
+        const count = files.filter((f) => f.startsWith(prefix)).length;
+        assert.ok(count > 0, `tarball must include ${tree}/ (0 files found); check package.json files[]`);
+      }
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
     }
   });
 });

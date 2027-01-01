@@ -716,21 +716,28 @@ if (cliArgs.includes('--run')) {
       process.exit(2);
     }
   }
-  if (cliArgs.includes('--gate')) {
+  if (cliArgs.includes('--gate') || cliArgs.includes('--json')) {
     const gateReport = gateReportOf(cwd);
-    try {
-      // Refuse to write through a symlinked .xp-gate directory or report file: a
-      // crafted clone could point either outside the repository.
-      const outDir = resolveSafeOutDir(cwd);
-      if (outDir) {
-        fs.writeFileSync(path.join(outDir, 'test-layers-report.json'), JSON.stringify(gateReport, null, 2));
-      } else {
+    if (cliArgs.includes('--gate')) {
+      try {
+        // Refuse to write through a symlinked .xp-gate directory or report file: a
+        // crafted clone could point either outside the repository.
+        const outDir = resolveSafeOutDir(cwd);
+        if (outDir) {
+          fs.writeFileSync(path.join(outDir, 'test-layers-report.json'), JSON.stringify(gateReport, null, 2));
+        } else {
+          removeStaleReport(cwd);
+          console.error('test-layers --gate: report NOT written (unsafe or missing .xp-gate directory)');
+        }
+      } catch (err) {
         removeStaleReport(cwd);
-        console.error('test-layers --gate: report NOT written (unsafe or missing .xp-gate directory)');
+        console.error(`test-layers --gate: report NOT written (${String(err)})`);
       }
-    } catch (err) {
-      removeStaleReport(cwd);
-      console.error(`test-layers --gate: report NOT written (${String(err)})`);
+    }
+    if (cliArgs.includes('--json')) {
+      // Stable machine-readable output (#1182): stdout is pure JSON.
+      process.stdout.write(`${JSON.stringify(gateReport, null, 2)}\n`);
+      process.exit(0);
     }
     gateReport.messages.forEach(m => console.log(m));
     process.exit(0);
