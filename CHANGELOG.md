@@ -7,6 +7,7 @@
 - Sprint Flow Phase 4 校验：spec 声明 integration/e2e AC 时调用 `xp-gate test-layers --json`，对应层测试文件数为 0 时 Phase 4 evidence 阻塞（#1182）
 - 新增 `spec-test-types` 模块及测试；更新 sprint-flow Phase 2/4 文档、CAPABILITIES
 - 移除 `.warnings-baseline.json` 中已清零的 `src/npm-package/lib/check.js` 过期预算条目，配合 main 的 SIZE_OK 豁免使 warnings-baseline-budgets 校验通过
+- 测试：`generated-mirror-tarball` 改用 scratch 检出 + `--ignore-scripts`，避免与并行测试（如 resolve-orphan-copy）读写真实镜像树产生间歇 ENOENT
 
 
 
