@@ -72,6 +72,17 @@ describe('REQ-RESOLVE-002 删除顶层死副本', () => {
           try {
             content = fs.readFileSync(full, 'utf8');
           } catch (err) {
+            // A generated mirror FILE can disappear between readdir and read while a
+            // concurrent sync-package-content test rewrites it; a vanished file
+            // entry is not a second declaration. A vanished directory is a broken
+            // traversal and must still fail: readdir above throws for a missing
+            // root/subtree, and this check catches a directory removed mid-walk.
+            if (err && err.code === 'ENOENT') {
+              if (!fs.existsSync(dir)) {
+                throw new Error(`directory disappeared during walk: ${dir}`, { cause: err });
+              }
+              continue;
+            }
             throw new Error(`cannot read ${rel}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
           }
           if (/^\s*HOOK_ADAPTER_DIR_TIERS=/m.test(content)) found.push(rel);

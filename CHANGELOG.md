@@ -2,6 +2,11 @@
 
 
 
+
+## [0.41.190.0] - 2027-01-02
+
+- 修复 CI 残留失败：移除 `.warnings-baseline.json` 中因 `check.js` 获得 SIZE_OK 豁免后已无警告的预算条目（warnings-baseline 预算守卫要求不得为 0 警告文件保留预算）；`resolve-orphan-copy` 跳过并发镜像同步期间瞬时消失的生成文件（ENOENT 不是重复声明）。
+
 ## [0.41.189.0] - 2027-01-02
 
 - 修复 S4 修改 `check.js` 后 CI Boy Scout 规则因该文件既有 large-file 警告（1/1）而阻断：为 `check.js` 增加 `// allow: SIZE_OK` 豁免并记录既有体量债务，行为不变；CI 恢复全绿。
