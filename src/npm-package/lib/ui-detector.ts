@@ -20,6 +20,10 @@ const UI_PATH_PATTERNS = [
   'src/views/',
   'src/components/',
   'src/pages/',
+  // #1214: root app shells (src/App.vue, web/src/App.tsx, ...) live at the
+  // source root, not under pages/components. Match the `src/app.` stem while
+  // keeping extension checks so src/hooks/useAuth.tsx is still not UI.
+  'src/app.',
 ];
 
 // Default built-in exclusions — always ignored regardless of .ui-gate-ignore
