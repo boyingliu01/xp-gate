@@ -81,7 +81,7 @@ describe('REQ-936 CCN ratchet parity', () => {
     }
   });
 
-  it('AC-1211-01: flags new entries above the block threshold and raised entries', () => {
+  it('baseline growth: flags new entries above the block threshold and raised entries', () => {
     const previous = new Map([['src/a.ts::kept', 12], ['src/a.ts::raised', 11]]);
     const current = new Map([
       ['src/a.ts::kept', 12],
@@ -97,7 +97,7 @@ describe('REQ-936 CCN ratchet parity', () => {
     expect(baselineGrowthFindings(previous, new Map([['src/a.ts::kept', 12]]))).toEqual([]);
   });
 
-  it('AC-1211-02: reads the HEAD baseline from git and catches a refreshed high-CCN entry', () => {
+  it('baseline growth via git: reads the HEAD baseline from git and catches a refreshed high-CCN entry', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ratchet-growth-'));
     try {
       execFileSync('git', ['init', '-q'], { cwd: dir });

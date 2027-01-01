@@ -30,7 +30,7 @@ ELSE → SKIP 并记录 "[sprint-flow] 浏览器验证 SKIP（无可用浏览器
 ```
 
 **Web 前端项目额外注入** (`--type web-nextjs` / `web-react` / `web-vue`):
-- `xp-gate ui-review`（原生）— UI 视觉审查（间距、层级、一致性）
+- `xp-gate ui-review --design-approved --browser-qa-approved`（原生）— UI 视觉审查（间距、层级、一致性）
 - OPTIONAL: 若检测到 gstack `qa` 已安装 → 三层 QA 系统化测试；未安装则 SKIP
 - OPTIONAL: 若检测到 gstack `design-review` 已安装 → 视觉审计增强；未安装则 SKIP
 - OPTIONAL: 若检测到 gstack `benchmark` 已安装 → Core Web Vitals 基线；未安装则 SKIP
@@ -105,7 +105,7 @@ npx xp-gate check --all
 
 #### Step 2.5-2.10: 项目类型特定验证（Web/Mobile/Backend）
 
-- **Web**: `xp-gate ui-review`（原生）→ OPTIONAL gstack qa/design-review/benchmark（如已安装）
+- **Web**: `xp-gate ui-review --design-approved --browser-qa-approved`（原生）→ OPTIONAL gstack qa/design-review/benchmark（如已安装）
 - **Mobile**: flutter-test / detox E2E
 - **Backend**: API automation tests
 

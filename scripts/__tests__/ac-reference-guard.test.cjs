@@ -238,6 +238,11 @@ describe('AC-483: spec↔test reference integrity (#483)', () => {
     // accept regressions into already-fixed files.
     const ghost = [];
     for (const [file, refs] of Object.entries(baseline.files)) {
+      // Gitignored generated plugin skill mirrors (plugins/<platform>/skills)
+      // may be absent in a fresh checkout/CI build; a missing generated copy is
+      // not ghost debt. Tracked copies (skills/**, plugins/qoder/skills/**,
+      // src/npm-package/**) still must keep their references.
+      if (/^plugins\/(claude-code|opencode|dsh)\/skills\//.test(file) && !fs.existsSync(path.join(ROOT, file))) continue;
       const now = new Set(observed.get(file) || []);
       for (const ref of refs) {
         if (!now.has(ref)) ghost.push(`${file}: ${ref}`);

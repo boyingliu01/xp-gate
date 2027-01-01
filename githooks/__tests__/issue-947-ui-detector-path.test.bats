@@ -31,7 +31,7 @@ setup() {
   [ "$output" -ge 1 ]
 }
 
-@test "AC-947-04: the detector is also resolved from the installed xp-gate package via the CLI" {
+@test "installed CLI detector: the detector is also resolved from the installed xp-gate package via the CLI" {
   # Installed hooks live under ~/.config/xp-gate/hooks and do not ship lib/ui-detector.ts;
   # the package that owns the CLI does. Resolve it through `command -v xp-gate` so a
   # clean install does not fall back to the path heuristic (issue #1209).

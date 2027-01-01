@@ -452,7 +452,7 @@ EOF
   }
 }
 
-@test "AC-1212-01: coverage-final.json alone satisfies the TypeScript coverage floor" {
+@test "coverage-final fallback: coverage-final.json alone satisfies the TypeScript coverage floor" {
   stage_final_coverage 90
 
   run_full_suite_hook
@@ -470,7 +470,7 @@ EOF
   }
 }
 
-@test "AC-1212-02: coverage-final.json below the floor still blocks" {
+@test "coverage-final below floor: coverage-final.json below the floor still blocks" {
   stage_final_coverage 50
 
   run_full_suite_hook

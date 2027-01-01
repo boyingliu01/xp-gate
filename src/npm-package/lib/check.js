@@ -930,14 +930,24 @@ async function runDefaultChecks(target) {
   codes.push(await principles([target]));
 
   console.log('━━━ Gate 6: Architecture ━━━');
-  // #1210: use the same gate-6 runner as --gates 6 / hooks so an
-  // .architecture-skip exemption is tallied as SKIPPED, never PASS.
-  codes.push(await runGateWithVerdict('6', target));
+  // #1210: an .architecture-skip exemption is a SKIP, never PASS. Keep the
+  // default path's direct arch() scan when a config exists so its existing
+  // tally/star semantics stay unchanged; only route to the gate-6 runner for
+  // the exemption/no-config cases.
+  const repoRoot = target || process.cwd();
+  const hasArchConfig = ['.archlint.yaml', 'architecture.yaml', '.architecturerc'].some((name) => fs.existsSync(path.join(repoRoot, name)));
+  if (!hasArchConfig && fs.existsSync(path.join(repoRoot, '.architecture-skip'))) {
+    codes.push(await runGateWithVerdict('6', target));
+  } else {
+    codes.push(await arch([]));
+  }
 
   console.log('');
   const tally = tallyGateCodes(codes);
   console.log(`[xp-gate check] ${formatGateTally(tally)}`);
-  if (codes.every((c) => c === 0)) celebrateCleanRun(target);
+  // A clean run is one with no failure and no warning; an honest SKIP
+  // (e.g. Gate 6 .architecture-skip exemption) does not turn it into a failure.
+  if (tally.failed === 0 && tally.warned === 0) celebrateCleanRun(target);
   return tally.failed === 0 ? 0 : 1;
 }
 
