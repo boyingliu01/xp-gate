@@ -18,7 +18,7 @@ function validEntry(overrides = {}) {
   return {
     id: 'ex-1', rule: 'clean-code.long-function', reason: 'legacy hotspot',
     scope: 'src/legacy/**', risk: 'low', approver: 'team-lead',
-    effective: '2026-01-01T00:00:00Z', expires: '2027-01-01T00:00:00Z',
+    effective: '2026-01-01T00:00:00Z', expires: '2029-01-01T00:00:00Z',
     ...overrides,
   };
 }

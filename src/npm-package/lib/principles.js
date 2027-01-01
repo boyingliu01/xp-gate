@@ -44,9 +44,7 @@ function buildPrinciplesInvocation(files, format) {
   const listChars = files.reduce((n, f) => n + String(f).length + 1, 0);
 
   // Preferred shape: node.exe + tsx's own CLI, so no shim and no shell are involved.
-  const tsxCli = [findLocalTsxCli(), path.resolve(__dirname, '..', 'node_modules', 'tsx', 'dist', 'cli.mjs')].find(
-    (candidate) => candidate && fs.existsSync(candidate)
-  );
+  const tsxCli = resolvePrinciplesTsxCli();
   // Second-best shape: run npm's own npx entry with node.exe. A bare `npx` cannot be
   // spawned without a shell on Windows (CreateProcess only resolves `.exe`, and the
   // installed shim is `npx.cmd`), which surfaced as spawnSync ENOENT (#<new>).
@@ -82,6 +80,23 @@ function buildPrinciplesInvocation(files, format) {
 
   // By reference: one short argument instead of thousands of characters.
   return buildByReferenceInvocation(prefix, files, format, command, useShell);
+}
+
+/**
+ * Locate a tsx CLI to launch the principles engine: project-local first, then
+ * the bundled package copy, then the development checkout's root node_modules.
+ */
+function resolvePrinciplesTsxCli() {
+  const candidates = [
+    findLocalTsxCli(),
+    path.resolve(__dirname, '..', 'node_modules', 'tsx', 'dist', 'cli.mjs'),
+    // Monorepo/dev checkout: lib/ -> npm-package/ -> src/ -> repo root.
+    // Without this candidate a fixture outside the repo falls back to `npx`
+    // (network/cache), which is slow and races when several fixtures run in
+    // parallel — the Gate 4 check then exits 1 with no output.
+    path.resolve(__dirname, '..', '..', '..', 'node_modules', 'tsx', 'dist', 'cli.mjs'),
+  ];
+  return candidates.find((candidate) => candidate && fs.existsSync(candidate));
 }
 
 /**

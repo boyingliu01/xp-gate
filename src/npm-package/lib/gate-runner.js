@@ -1556,7 +1556,11 @@ function classifyJscpdRun(exitCode, output) {
   const meaningful = text
     .split('\n')
     .map((line) => line.trim())
-    .filter((line) => line.length > 0 && !/^time:\s/i.test(line));
+    .filter((line) => line.length > 0 && !/^time:\s/i.test(line))
+    // jscpd 4.3 prints an advertisement block after the timing line even when
+    // it analysed nothing; treating those banners as evidence of a scan made
+    // "0 files" look clean (CI caught it on the #960 meta-gate fixture).
+    .filter((line) => !/auto-refactor with ai|support jscpd project|npx skills add|opencollective\.com|gangsta\.page/i.test(line));
   if (meaningful.length === 0) return 'no_files';
   return 'clean';
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.41.185.0] - 2027-01-01
+
+- 修复 Gate 2 把 jscpd 4.3.x 在扫描零文件后打印的推广横幅当作“有输出=clean”的问题：JS/Shell 分类器过滤推广行，meta-gate #960 夹具恢复为诚实的 SKIP。
+- 修复 Gate 4 principles 的 tsx 查找：增加仓库根 `node_modules/tsx` 候选，避免临时夹具回退到 `npx -y tsx`，在并行测试下因网络/缓存竞争静默退出 1。
+- 修复 exceptions 测试夹具的 `2027-01-01` 过期时间炸弹（延长到 2029-01-01，避免测试随日期失效）。
+
 ## [0.41.183.0] - 2027-01-01
 
 - 修复 scenario Gate 5 在包镜像布局（无全局 `~/.config/xp-gate/adapters`）下找不到 `adapters/`、把多语言/单语言项目的测试判为 `tests_not_run: no <lang> adapter installed` 的问题：`gate-entry-runner.sh` 在项目根之外回退查找 `<hooks>/adapters` 与 `<package>/adapters`。
