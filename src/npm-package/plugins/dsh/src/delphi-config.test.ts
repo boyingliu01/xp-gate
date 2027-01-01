@@ -185,8 +185,9 @@ describe("resolveConfig with the real on-disk schema", () => {
     expect(() => resolveConfig(dup, { WHALECLOUD_API_KEY: "k" })).toThrow(/distinct/)
   })
 
-  it("rejects experts spread across different gateways", () => {
-    // One shared base_url is required so a seat's key is never sent elsewhere.
+  it("supports experts spread across different gateways", () => {
+    // Each expert resolves its own provider connection; mixing gateways is
+    // supported and one seat's key is never sent to another provider's host.
     const split = structuredClone(realWorld) as {
       active_profile: string
       profiles: Record<
@@ -206,6 +207,15 @@ describe("resolveConfig with the real on-disk schema", () => {
       provider: "other",
       model: "g-qwen3.8-flash",
     }
-    expect(() => resolveConfig(split, { WHALECLOUD_API_KEY: "k" })).toThrow(/share one gateway/)
+    const cfg = resolveConfig(split, { WHALECLOUD_API_KEY: "k" })
+    expect(cfg.seats.map((s) => s.provider)).toEqual(["whalecloud", "other", "whalecloud"])
+    expect(cfg.seats.map((s) => s.baseUrl)).toEqual([
+      "https://lab.iwhalecloud.com/gpt-proxy",
+      "https://elsewhere.example/v1",
+      "https://lab.iwhalecloud.com/gpt-proxy",
+    ])
+    expect(cfg.seats.map((s) => s.apiKey)).toEqual(["k", "k2", "k"])
+    expect(cfg.provider).toBe("whalecloud")
+    expect(cfg.baseUrl).toBe("https://lab.iwhalecloud.com/gpt-proxy")
   })
 })

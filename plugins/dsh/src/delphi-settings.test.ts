@@ -93,6 +93,49 @@ describe("seatsFromSettings", () => {
     expect(() => seatsFromSettings(layer)).toThrow(DelphiSetupError)
   })
 
+  it("lets each seat name its own provider gateway", () => {
+    const layer: SeatedLayer = {
+      providers: {
+        a: { baseUrl: "https://a.example/v1", apiKey: "${A_KEY}" },
+        b: { baseUrl: "https://b.example/v1", apiKey: "${B_KEY}" },
+      },
+      seats: [
+        { role: "architecture", model: "m-a", provider: "a" },
+        { role: "technical", model: "m-b", provider: "b" },
+        { role: "security", model: "m-c", provider: "a" },
+      ],
+      thresholdPercent: 90,
+      maxRounds: 5,
+    }
+    const resolved = seatsFromSettings(layer)
+    expect(resolved?.seats.map((s) => s.provider)).toEqual(["a", "b", "a"])
+    expect(resolved?.seats.map((s) => s.baseUrl)).toEqual([
+      "https://a.example/v1",
+      "https://b.example/v1",
+      "https://a.example/v1",
+    ])
+    expect(resolved?.providers).toEqual({
+      a: { baseUrl: "https://a.example/v1", apiKeyExpression: "${A_KEY}" },
+      b: { baseUrl: "https://b.example/v1", apiKeyExpression: "${B_KEY}" },
+    })
+    expect(resolved?.baseUrl).toBe("https://a.example/v1")
+    expect(resolved?.apiKeyExpression).toBe("${A_KEY}")
+  })
+
+  it("rejects a seat naming a provider the settings do not define", () => {
+    const layer = valid()
+    layer.providers = { a: { baseUrl: "https://a.example/v1", apiKey: "${A_KEY}" } }
+    layer.seats[0].provider = "missing"
+    expect(() => seatsFromSettings(layer)).toThrow(/not defined/)
+  })
+
+  it("rejects a provider whose gateway is blank", () => {
+    const layer = valid()
+    layer.providers = { a: { baseUrl: "  ", apiKey: "${A_KEY}" } }
+    layer.seats[0].provider = "a"
+    expect(() => seatsFromSettings(layer)).toThrow(/no base_url/)
+  })
+
   it("applies documented defaults for the consensus settings", () => {
     const resolved = seatsFromSettings({ ...valid(), thresholdPercent: undefined, maxRounds: undefined })
     expect(resolved?.thresholdPercent).toBe(90)

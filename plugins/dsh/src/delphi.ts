@@ -32,6 +32,12 @@ export interface ExpertSeat {
   readonly model: string
   /** Reasoning models burn hidden tokens, so seats need independent budgets. */
   readonly maxTokens?: number
+  /** Provider name the seat resolves to; informational when transport is attached. */
+  readonly provider?: string
+  /** Per-seat gateway; absent falls back to DelphiOptions.baseUrl. */
+  readonly baseUrl?: string
+  /** Per-seat bearer token; absent falls back to DelphiOptions.apiKey. */
+  readonly apiKey?: string
 }
 
 /** A single expert's parsed verdict for one round. */
@@ -371,17 +377,17 @@ async function ensureOk(res: Response): Promise<void> {
 
 /** Build the chat-completions request for one seat. */
 function buildRequest(
-  opts: DelphiOptions,
   seat: ExpertSeat,
   messages: readonly ChatMessage[],
   maxTokens: number,
   signal: AbortSignal,
   allowTools: boolean,
+  apiKey: string,
 ): RequestInit {
   return {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${opts.apiKey}`,
+      Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
@@ -404,12 +410,14 @@ async function requestChat(
   allowTools: boolean,
 ): Promise<ChatResponse> {
   const doFetch = opts.fetchImpl ?? fetch
+  const baseUrl = seat.baseUrl ?? opts.baseUrl
+  const apiKey = seat.apiKey ?? opts.apiKey
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? DEFAULT_TIMEOUT_MS)
   const unlink = linkAbort(controller, opts.signal)
-  const url = `${opts.baseUrl.replace(/\/+$/, "")}/v1/chat/completions`
+  const url = `${baseUrl.replace(/\/+$/, "")}/v1/chat/completions`
   try {
-    const res = await doFetch(url, buildRequest(opts, seat, messages, maxTokens, controller.signal, allowTools))
+    const res = await doFetch(url, buildRequest(seat, messages, maxTokens, controller.signal, allowTools, apiKey))
     await ensureOk(res)
     return (await res.json()) as ChatResponse
   } finally {

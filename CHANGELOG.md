@@ -12,6 +12,10 @@
 
 
 
+## [0.41.191.0] - 2027-01-02
+
+- DSH 插件（`@boyingliu01/dsh-plugin-xp-gate`）：修复配置页无法获取 `ctx`、`remote.models.catalog` 目录调用与保存按钮文字配色；支持三席分别使用不同 provider/网关/凭据，并从 DSH provider 配置自动带出对应网关与密钥引用；评审工具支持跨网关并实时读取 volatile 设置；Chat 右上角会话面板新增只读 `Delphi review` 分栏，展示三席的模型与 provider。
+
 ## [0.41.190.0] - 2027-01-02
 
 - 修复 CI 残留失败：移除 `.warnings-baseline.json` 中因 `check.js` 获得 SIZE_OK 豁免后已无警告的预算条目（warnings-baseline 预算守卫要求不得为 0 警告文件保留预算）；`resolve-orphan-copy` 跳过并发镜像同步期间瞬时消失的生成文件（ENOENT 不是重复声明）。

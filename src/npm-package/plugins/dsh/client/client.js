@@ -89,6 +89,11 @@ window.__ModuleLoader__.load({
       fallbackNote: 'No seats saved here yet, so reviews use .delphi-config.json.',
       activeModels: 'Active Delphi models',
       activeModelsHint: 'Read-only. The source that wins right now is listed first.',
+      providers: 'Providers',
+      providersHint: 'Each seat uses its own provider gateway and credential reference. Models from one provider share one block.',
+      provider: 'Provider',
+      providerLabel: 'Provider: {name}',
+      invalidProvider: 'Each seat needs a provider. Pick a model from the configured-provider list, or keep the provider already selected.',
       sourceSettings: 'Source: this page (overrides .delphi-config.json)',
       sourceFile: 'Source: .delphi-config.json',
       sourceNone: 'Source: none — no Delphi seats are configured yet.',
@@ -124,6 +129,11 @@ window.__ModuleLoader__.load({
       fallbackNote: '这里还没有保存席位上，评审仍使用 .delphi-config.json。',
       activeModels: '当前 Delphi 使用的模型',
       activeModelsHint: '只读展示。实际生效的来源排在最前。',
+      providers: '提供方',
+      providersHint: '每个席位使用自己的提供方网关和密钥引用；来自同一提供方的模型共用一个提供方块。',
+      provider: '提供方',
+      providerLabel: '提供方：{name}',
+      invalidProvider: '每个席位都需要选择提供方。请从“从已配置的提供方选择”里选模型，或保留已选的提供方。',
       sourceSettings: '来源：本页配置（覆盖 .delphi-config.json）',
       sourceFile: '来源：.delphi-config.json',
       sourceNone: '来源：无 —— 目前还没有配置 Delphi 席位。',
@@ -162,10 +172,106 @@ window.__ModuleLoader__.load({
       return { provider: group.id, providerName: group.name, models: models }
     }
 
-    /** The Host's session handle that can list models, or null when unreachable. */
+    /** The Host's model-catalog remote, or null when unreachable. */
     function catalogSession(ctx) {
-      if (!ctx || !ctx.remote || !ctx.remote.session) return null
-      return ctx.remote.session
+      if (!ctx || !ctx.remote || !ctx.remote.models || typeof ctx.remote.models.catalog !== 'function') return null
+      return ctx.remote.models
+    }
+
+    /** Start the model-catalog request, or null when the Host exposes no models remote. */
+    function catalogRequest(ctx) {
+      var models = catalogSession(ctx)
+      if (!models) return null
+      return Promise.resolve().then(function () { return models.catalog() })
+    }
+
+    /** First non-empty string among candidate keys in one plain object. */
+    function firstString(object, keys) {
+      if (!object || typeof object !== 'object') return ''
+      for (var i = 0; i < keys.length; i++) {
+        var value = object[keys[i]]
+        if (typeof value === 'string' && value.trim() !== '') return value.trim()
+      }
+      return ''
+    }
+
+    /** Read the provider profile a configurable-provider entry describes. */
+    function providerProfile(entry, namespaces) {
+      var namespace = null
+      for (var i = 0; i < namespaces.length; i++) {
+        if (namespaces[i] && namespaces[i].ns === entry.settingsNs) { namespace = namespaces[i]; break }
+      }
+      if (!namespace) return null
+      var value = namespace.value
+      var path = Array.isArray(entry.settingsPath) ? entry.settingsPath : []
+      for (var j = 0; j < path.length; j++) {
+        if (value === null || typeof value !== 'object') return null
+        value = value[path[j]]
+      }
+      return value !== null && typeof value === 'object' ? value : null
+    }
+
+    /**
+     * Gateway + credential reference for one DSH provider route.
+     *
+     * DSH gateway base URLs use the pi-ai convention and end in `/v1`; the
+     * Delphi transport appends `/v1/chat/completions` itself, so one trailing
+     * `/v1` is removed. A profile without a base URL falls back to the adapter's
+     * declared default endpoint.
+     */
+    function providerConnection(entry, namespaces) {
+      var profile = providerProfile(entry, namespaces) || {}
+      var rawBase = firstString(profile, ['baseURL', 'baseUrl', 'base_url']) ||
+        (typeof entry.defaultBaseURL === 'string' ? entry.defaultBaseURL.trim() : '')
+      var baseUrl = rawBase.replace(/\/+$/, '')
+      if (/\/v1$/.test(baseUrl)) baseUrl = baseUrl.slice(0, -3)
+      var apiKey = ''
+      var apiKeyEnv = firstString(profile, ['apiKeyEnv', 'api_key_env'])
+      if (apiKeyEnv) {
+        apiKey = '${' + apiKeyEnv + '}'
+      } else {
+        var rawKey = firstString(profile, ['apiKey', 'api_key'])
+        if (rawKey.indexOf('${') === 0 || rawKey.indexOf('{env:') === 0) apiKey = rawKey
+      }
+      return { baseUrl: baseUrl, apiKey: apiKey }
+    }
+
+    /** Fetch the configurable-provider directory used for gateway auto-fill. */
+    function providerDirectoryRequest(ctx) {
+      if (!ctx || !ctx.remote || !ctx.remote.llm || typeof ctx.remote.llm.listConfigurableProviders !== 'function') return null
+      return Promise.resolve().then(function () { return ctx.remote.llm.listConfigurableProviders() })
+    }
+
+    /** Resolve the current settings namespaces after the shared mirror is ready. */
+    function settingsNamespaces(ctx) {
+      if (!ctx || !ctx.configForms || typeof ctx.configForms.describe !== 'function') return Promise.resolve([])
+      var face = ctx.configForms.describe()
+      if (!face) return Promise.resolve([])
+      var ready = typeof face.ensure === 'function' ? face.ensure() : undefined
+      return Promise.resolve(ready).then(function () {
+        var snapshot = typeof face.getSnapshot === 'function' ? face.getSnapshot() : null
+        var view = snapshot && snapshot.view
+        return view && Array.isArray(view.namespaces) ? view.namespaces : []
+      }).catch(function () { return [] })
+    }
+
+    /** Attach each catalog group's gateway/credential reference from DSH settings. */
+    function enrichCatalogs(groups, directory, namespaces) {
+      return groups.map(function (group) {
+        var entry = null
+        for (var i = 0; i < directory.length; i++) {
+          if (directory[i] && directory[i].provider === group.provider) { entry = directory[i]; break }
+        }
+        if (!entry) return group
+        var connection = providerConnection(entry, namespaces)
+        return {
+          provider: group.provider,
+          providerName: group.providerName,
+          models: group.models,
+          baseUrl: connection.baseUrl,
+          apiKey: connection.apiKey,
+        }
+      })
     }
 
     /**
@@ -186,23 +292,49 @@ window.__ModuleLoader__.load({
      * Lives outside the component on purpose: the page's effect has to stay a
      * subscription, not a place where six defaulting ternaries live.
      */
+    function providersFrom(raw) {
+      var providers = {}
+      if (!raw || typeof raw !== 'object') return providers
+      Object.keys(raw).forEach(function (name) {
+        var entry = raw[name] || {}
+        providers[name] = {
+          baseUrl: typeof entry.baseUrl === 'string' ? entry.baseUrl : '',
+          apiKey: typeof entry.apiKey === 'string' ? entry.apiKey : '',
+        }
+      })
+      return providers
+    }
+
     function draftFrom(value) {
       var delphi = (value && value.delphi) || {}
-      var draft = {
-        seats: seatsOf(delphi),
-        baseUrl: delphi.baseUrl || '',
-        apiKey: delphi.apiKey || '',
+      var providers = providersFrom(delphi.providers)
+      var legacyBase = typeof delphi.baseUrl === 'string' ? delphi.baseUrl : ''
+      var legacyKey = typeof delphi.apiKey === 'string' ? delphi.apiKey : ''
+      var hasLegacy = legacyBase.trim() !== '' || legacyKey.trim() !== ''
+      var seats = seatsOf(delphi)
+      if (hasLegacy) {
+        seats = seats.map(function (seat) {
+          return seat.provider ? seat : { role: seat.role, model: seat.model, provider: 'default' }
+        })
+        if (!providers.default) providers.default = { baseUrl: legacyBase, apiKey: legacyKey }
+      }
+      return {
+        seats: seats,
+        providers: providers,
         thresholdPercent: typeof delphi.thresholdPercent === 'number' ? delphi.thresholdPercent : DEFAULT_THRESHOLD_PERCENT,
         maxRounds: typeof delphi.maxRounds === 'number' ? delphi.maxRounds : DEFAULT_MAX_ROUNDS,
       }
-      return draft
     }
 
     /** One draft seat: the stored strings, with the role defaulting to this seat's slot. */
     function draftSeat(stored, index) {
       var seat = stored || {}
       var role = typeof seat.role === 'string' && seat.role ? seat.role : DEFAULT_ROLES[index]
-      return { role: role, model: typeof seat.model === 'string' ? seat.model : '' }
+      return {
+        role: role,
+        model: typeof seat.model === 'string' ? seat.model : '',
+        provider: typeof seat.provider === 'string' ? seat.provider : '',
+      }
     }
 
     /** Read a seat list from the section value, always returning exactly three drafts. */
@@ -246,35 +378,54 @@ window.__ModuleLoader__.load({
       return null
     }
 
-    /** One display seat: role plus the model string, trimmed and never null. */
+    /** One display seat: role, model, and provider, trimmed and never null. */
     function normalizeActiveSeat(seat, index) {
       var stored = seat || {}
       return {
         role: typeof stored.role === 'string' && stored.role ? stored.role : DEFAULT_ROLES[index],
         model: typeof stored.model === 'string' ? stored.model.trim() : '',
+        provider: typeof stored.provider === 'string' ? stored.provider.trim() : '',
       }
     }
 
-    /** Every distinctness rule the Host will re-check, applied to the draft. */
-    function validationError(seats, baseUrl) {
-      var models = seats.map(function (s) {
-        return (s.model || '').trim()
+    /** Every distinctness/provider rule the Host will re-check, applied to the draft. */
+    function validationError(seats, providers) {
+      var models = seats.map(function (seat) {
+        return ((seat && seat.model) || '').trim()
       })
       if (models.some(function (m) { return m === '' })) return 'empty'
       var unique = models.filter(function (m, i) { return models.indexOf(m) === i })
       if (unique.length !== SEAT_COUNT) return 'duplicate'
-      if (!baseUrl || !String(baseUrl).trim()) return 'gateway'
+      for (var i = 0; i < seats.length; i++) {
+        var providerName = typeof seats[i].provider === 'string' ? seats[i].provider.trim() : ''
+        if (providerName === '') return 'provider'
+        var provider = providers && providers[providerName]
+        if (!provider || !String(provider.baseUrl || '').trim()) return 'gateway'
+      }
       return ''
     }
 
     /** Build the ordered `mutate` operations one save sends. */
     function saveOperations(draft) {
+      var seats = draft.seats.map(function (seat, index) {
+        return {
+          role: (seat.role || DEFAULT_ROLES[index]).trim(),
+          provider: (seat.provider || '').trim(),
+          model: (seat.model || '').trim(),
+        }
+      })
+      var providers = {}
+      seats.forEach(function (seat) {
+        var entry = seat.provider && draft.providers ? draft.providers[seat.provider] : null
+        if (!entry) return
+        providers[seat.provider] = {
+          baseUrl: (entry.baseUrl || '').trim(),
+          apiKey: (entry.apiKey || '').trim(),
+        }
+      })
       var delphi = {
-        baseUrl: (draft.baseUrl || '').trim(),
-        apiKey: (draft.apiKey || '').trim(),
-        seats: draft.seats.map(function (seat, index) {
-          return { role: (seat.role || DEFAULT_ROLES[index]).trim(), model: (seat.model || '').trim() }
-        }),
+        providers: providers,
+        seats: seats,
         thresholdPercent: Number(draft.thresholdPercent),
         maxRounds: Number(draft.maxRounds),
       }
@@ -317,11 +468,37 @@ window.__ModuleLoader__.load({
     function CatalogGroup(props) {
       return React.createElement(
         'optgroup',
-        { label: props.group.providerName },
+        { label: props.group.providerName || props.group.provider },
         props.group.models.map(function (model) {
-          return React.createElement('option', { key: model, value: model }, model)
+          return React.createElement(
+            'option',
+            { key: model, value: props.group.provider + '\u0000' + model },
+            model,
+          )
         }),
       )
+    }
+
+    /** Current composite picker value for one seat (provider + NUL + model). */
+    function pickerValue(catalogs, provider, model) {
+      if (typeof model !== 'string' || model === '') return ''
+      var fallback = ''
+      for (var i = 0; i < catalogs.length; i++) {
+        var group = catalogs[i]
+        if (group.models.indexOf(model) < 0) continue
+        var encoded = group.provider + '\u0000' + model
+        if (group.provider === provider) return encoded
+        if (!fallback) fallback = encoded
+      }
+      return fallback
+    }
+
+    /** Split a composite picker value back into provider and model. */
+    function parsePick(raw) {
+      if (typeof raw !== 'string') return null
+      var sep = raw.indexOf('\u0000')
+      if (sep <= 0) return null
+      return { provider: raw.slice(0, sep), model: raw.slice(sep + 1) }
     }
 
     /**
@@ -343,10 +520,20 @@ window.__ModuleLoader__.load({
         React.createElement(
           'select',
           {
-            value: props.value,
+            value: pickerValue(props.catalogs, props.provider, props.value),
             disabled: props.disabled,
             onChange: function (event) {
-              if (event.target.value) props.onChange(event.target.value)
+              var pick = parsePick(event.target.value)
+              if (!pick) return
+              var group = null
+              for (var i = 0; i < props.catalogs.length; i++) {
+                if (props.catalogs[i].provider === pick.provider) { group = props.catalogs[i]; break }
+              }
+              props.onPick(
+                pick.provider,
+                pick.model,
+                group ? { baseUrl: group.baseUrl, apiKey: group.apiKey } : null,
+              )
             },
             style: {
               padding: '6px 10px',
@@ -384,12 +571,19 @@ window.__ModuleLoader__.load({
           disabled: props.disabled,
           onChange: function (v) { props.onChange('model', v) },
         }),
+        React.createElement(Field, {
+          label: props.t('provider'),
+          value: seat.provider || '',
+          disabled: props.disabled,
+          onChange: function (v) { props.onChange('provider', v) },
+        }),
         React.createElement(CatalogPicker, {
           t: props.t,
+          provider: seat.provider || '',
           value: seat.model,
           disabled: props.disabled,
           catalogs: props.catalogs,
-          onChange: function (v) { props.onChange('model', v) },
+          onPick: props.onPick,
         }),
       )
     }
@@ -419,11 +613,13 @@ window.__ModuleLoader__.load({
 
       children.push(React.createElement(activeModelsSection, { key: 'active', f: f }))
       children.push(React.createElement(seatsSection, { key: 'seats', f: f }))
-      children.push(React.createElement(gatewaySection, { key: 'gateway', f: f }))
+      children.push(React.createElement(providersSection, { key: 'providers', f: f }))
       children.push(React.createElement(consensusSection, { key: 'consensus', f: f }))
 
-      if (f.problem && !f.noSeats) {
-        var message = f.problem === 'gateway' ? t('invalidGateway') : t('invalid')
+      if (f.problem) {
+        var message = f.problem === 'gateway'
+          ? t('invalidGateway')
+          : f.problem === 'provider' ? t('invalidProvider') : t('invalid')
         children.push(errorLine('inv', message))
       }
       if (f.failed) children.push(errorLine('fail', t('saveFailed')))
@@ -502,6 +698,9 @@ window.__ModuleLoader__.load({
             catalogs: f.catalogs,
             disabled: f.disabled,
             onChange: function (key, value) { f.editSeat(index, key, value) },
+            onPick: function (provider, model, connection) {
+              f.pickSeat(index, provider, model, connection)
+            },
           })
         }),
         f.catalogs.length === 0 && f.catalogError
@@ -510,27 +709,63 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** Gateway URL and the api key reference. */
-    function gatewaySection(props) {
+    /** Names of providers referenced by at least one seat, in seat order. */
+    function providerNames(draft) {
+      var names = []
+      var seats = draft.seats || []
+      for (var i = 0; i < seats.length; i++) {
+        var name = seats[i] && typeof seats[i].provider === 'string' ? seats[i].provider.trim() : ''
+        if (name && names.indexOf(name) < 0) names.push(name)
+      }
+      return names
+    }
+
+    /** One provider block for every provider the seats use. */
+    function providersSection(props) {
       var f = props.f
       var t = f.t
+      var names = providerNames(f.draft)
+      if (names.length === 0) return null
+      var blocks = names.map(function (name) {
+        var provider = (f.draft.providers && f.draft.providers[name]) || { baseUrl: '', apiKey: '' }
+        return React.createElement(
+          'div',
+          { key: name, style: { marginTop: STYLE_SPACING_WIDE } },
+          React.createElement(
+            'h5',
+            { style: { margin: '0 0 4px', fontSize: STYLE_FONT_SIZE_SMALL } },
+            t('providerLabel', { name: name }),
+          ),
+          React.createElement(
+            'div',
+            { style: { display: 'flex', gap: STYLE_SPACING } },
+            React.createElement(Field, {
+              label: t('gateway'),
+              value: provider.baseUrl || '',
+              hint: t('gatewayHint'),
+              disabled: f.disabled,
+              onChange: function (v) { f.editProvider(name, 'baseUrl', v) },
+            }),
+            React.createElement(Field, {
+              label: t('apiKey'),
+              value: provider.apiKey || '',
+              hint: t('apiKeyHint'),
+              disabled: f.disabled,
+              onChange: function (v) { f.editProvider(name, 'apiKey', v) },
+            }),
+          ),
+        )
+      })
       return React.createElement(
         'section',
-        { style: { display: 'flex', gap: STYLE_SPACING, marginTop: STYLE_SPACING_WIDE } },
-        React.createElement(Field, {
-          label: t('gateway'),
-          value: f.draft.baseUrl,
-          hint: t('gatewayHint'),
-          disabled: f.disabled,
-          onChange: function (v) { f.editField('baseUrl', v) },
-        }),
-        React.createElement(Field, {
-          label: t('apiKey'),
-          value: f.draft.apiKey,
-          hint: t('apiKeyHint'),
-          disabled: f.disabled,
-          onChange: function (v) { f.editField('apiKey', v) },
-        }),
+        null,
+        React.createElement('h4', { style: { margin: '12px 0 4px', fontSize: STYLE_FONT_SIZE_BODY } }, t('providers')),
+        React.createElement(
+          'p',
+          { style: { fontSize: STYLE_FONT_SIZE_SMALL, color: 'var(--dsw-alias-label-tertiary)', margin: 0 } },
+          t('providersHint'),
+        ),
+        blocks,
       )
     }
 
@@ -556,20 +791,31 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /**
+     * Save-button styling from the Host theme.
+     *
+     * Uses the same primary-fill / foreground pair as DSH's own primary button
+     * (`Button.module.css`); `brand-primary-invert` is the same dark value as
+     * `brand-primary` in the light theme, which made the label invisible.
+     */
+    function saveButtonStyle(writing) {
+      return {
+        padding: '6px 14px',
+        borderRadius: STYLE_BORDER_RADIUS,
+        border: '1px solid transparent',
+        cursor: writing ? 'not-allowed' : 'pointer',
+        background: 'var(--dsw-alias-button-primary-fill)',
+        color: 'var(--dsw-alias-label-primary-foreground)',
+        fontSize: STYLE_FONT_SIZE_BODY,
+        opacity: writing ? SAVING_OPACITY : 1,
+      }
+    }
+
     /** The single save button; disabled while a write is not possible. */
     function saveAction(props) {
       var f = props.f
       var t = f.t
-      var blockedStyle = {
-        padding: '6px 14px',
-        borderRadius: STYLE_BORDER_RADIUS,
-        border: '1px solid transparent',
-        cursor: f.writing ? 'not-allowed' : 'pointer',
-        background: 'var(--dsw-alias-brand-primary)',
-        color: 'var(--dsw-alias-brand-primary-invert, #fff)',
-        fontSize: STYLE_FONT_SIZE_BODY,
-        opacity: f.writing ? SAVING_OPACITY : 1,
-      }
+      var blockedStyle = saveButtonStyle(f.writing)
       return React.createElement(
         'div',
         { style: { marginTop: STYLE_SPACING_WIDE } },
@@ -628,14 +874,22 @@ window.__ModuleLoader__.load({
       React.useEffect(
         function () {
           var cancelled = false
-          var session = catalogSession(ctx)
-          if (!session) return function () {}
-          Promise.resolve(session.modelCatalog())
-            .then(function (response) {
+          var request = catalogRequest(ctx)
+          if (!request) return function () {}
+          var directory = providerDirectoryRequest(ctx)
+          Promise.all([
+            request,
+            directory ? directory.catch(function () { return null }) : Promise.resolve(null),
+            settingsNamespaces(ctx),
+          ])
+            .then(function (results) {
               if (cancelled) return
-              var groups = healthyCatalogGroups(response)
-              if (!groups) setCatalogError('failed')
-              else setCatalogs(groups)
+              var groups = healthyCatalogGroups(results[0])
+              if (!groups) { setCatalogError('failed'); return }
+              var directoryResponse = results[1]
+              var entries = directoryResponse && directoryResponse.ok && Array.isArray(directoryResponse.value)
+                ? directoryResponse.value : []
+              setCatalogs(enrichCatalogs(groups, entries, results[2] || []))
             })
             .catch(function () {
               if (!cancelled) setCatalogError('failed')
@@ -655,6 +909,29 @@ window.__ModuleLoader__.load({
       edited[key] = value
       next[index] = edited
       return next
+    }
+
+    /**
+     * Apply one catalog pick: the seat takes provider + model, and the provider
+     * block is created (or its blank fields filled) from the DSH provider's
+     * gateway/credential reference. Existing operator edits are kept.
+     */
+    function seatPickPatch(draft, index, provider, model, connection) {
+      var seats = draft.seats.slice()
+      seats[index] = Object.assign({}, seats[index], { model: model, provider: provider })
+      var providers = Object.assign({}, draft.providers)
+      if (provider) {
+        var existing = providers[provider] || { baseUrl: '', apiKey: '' }
+        providers[provider] = {
+          baseUrl: String(existing.baseUrl || '').trim() !== ''
+            ? existing.baseUrl
+            : ((connection && connection.baseUrl) || ''),
+          apiKey: String(existing.apiKey || '').trim() !== ''
+            ? existing.apiKey
+            : ((connection && connection.apiKey) || ''),
+        }
+      }
+      return { seats: seats, providers: providers }
     }
 
     /** Hand the action handlers live getters, so a save always reads current state. */
@@ -690,6 +967,8 @@ window.__ModuleLoader__.load({
         saving: state.saving,
         editSeat: actions.editSeat,
         editField: actions.editField,
+        editProvider: actions.editProvider,
+        pickSeat: actions.pickSeat,
         save: actions.save,
       }
     }
@@ -755,13 +1034,29 @@ window.__ModuleLoader__.load({
         })
       }
 
+      function editProvider(name, key, value) {
+        amend(function (current) {
+          var providers = Object.assign({}, current.providers)
+          var entry = Object.assign({}, providers[name] || { baseUrl: '', apiKey: '' })
+          entry[key] = value
+          providers[name] = entry
+          return { providers: providers }
+        })
+      }
+
+      function pickSeat(index, provider, model, connection) {
+        amend(function (current) {
+          return seatPickPatch(current, index, provider, model, connection)
+        })
+      }
+
       function save() {
         var refusal = saveRefused(params)
         if (refusal === null) commitDraft(params)
         else if (refusal === 'invalid') params.setFailed(true)
       }
 
-      return { editSeat: editSeat, editField: editField, save: save }
+      return { editSeat: editSeat, editField: editField, editProvider: editProvider, pickSeat: pickSeat, save: save }
     }
 
     /** The six pieces of state the page keeps, unwrapped for readability. */
@@ -795,7 +1090,7 @@ window.__ModuleLoader__.load({
       var writable = state.snapshot ? state.snapshot.writable !== false : false
       return {
         writable: writable,
-        problem: validationError(draft.seats, draft.baseUrl),
+        problem: validationError(draft.seats, draft.providers),
         disabled: !writable || state.saving,
         noSeats: !draft.seats.some(function (seat) { return (seat.model || '').trim() }),
         active: activeModelsOf(state.snapshotValue),
@@ -849,12 +1144,58 @@ window.__ModuleLoader__.load({
       return React.createElement(DelphiConfigPage, { ctx: ctx, t: t, scope: configScope(ctx) })
     }
 
-    module.exports.inject = ['slots', 'locale', 'configForms']
+    /**
+     * Static "Delphi review" section of the DSH session panel (top-right).
+     *
+     * Reads the same settings form the Plugins page edits: the Host fills the
+     * read-only `delphi.active` snapshot (settings seats when saved, otherwise
+     * `.delphi-config.json`), so this shows the seats a review will use without
+     * adding another edit surface.
+     */
+    function DelphiPanelSection(props) {
+      var ctx = props.ctx
+      var t = props.t || translator(ctx)
+      var scope = configScope(ctx)
+      var initial = scope && typeof scope.getSnapshot === 'function' ? scope.getSnapshot() : null
+      var snapshotState = React.useState(initial)
+      React.useEffect(function () {
+        if (!scope) return function () {}
+        function sync() { snapshotState[1](scope.getSnapshot()) }
+        sync()
+        return typeof scope.subscribe === 'function' ? scope.subscribe(sync) : function () {}
+      }, [scope])
+      var active = activeModelsOf(snapshotState[0] && snapshotState[0].value)
+      if (!active) return null
+      var rows = active.seats.map(function (seat, index) {
+        var provider = seat.provider ? ' (' + seat.provider + ')' : ''
+        return React.createElement(
+          'div',
+          { key: index, 'data-session-panel-row': '' },
+          React.createElement(
+            'span',
+            { 'data-row-part': 'body' },
+            React.createElement(
+              'span',
+              { 'data-row-part': 'content' },
+              seat.role + ': ' + (seat.model || t('seatNone')) + provider,
+            ),
+          ),
+        )
+      })
+      return React.createElement('div', null, rows)
+    }
+
+    module.exports.inject = ['slots', 'locale', 'configForms', 'remote', 'remote.models', 'remote.llm']
     module.exports.NS = NS
     module.exports.PKG = PKG
     module.exports.ROW_ID = ROW_ID
     module.exports.saveOperations = saveOperations
     module.exports.seatsOf = seatsOf
+    module.exports.catalogSession = catalogSession
+    module.exports.catalogRequest = catalogRequest
+    module.exports.providerConnection = providerConnection
+    module.exports.seatPickPatch = seatPickPatch
+    module.exports.saveButtonStyle = saveButtonStyle
     module.exports.activeModelsOf = activeModelsOf
     module.exports.validationError = validationError
     module.exports.DEFAULTS = {
@@ -865,8 +1206,9 @@ window.__ModuleLoader__.load({
     /**
      * Mount the page.
      *
-     * Registered on `plugins.row.config` only. The page's lifetime follows the
-     * Loader row, so switching the row off removes the page with it.
+     * The row page lives on `plugins.row.config`; the read-only model summary
+     * also joins the Chat session panel through `conversation.session.panel.section`.
+     * Both follow the Loader row's lifetime.
      */
     module.exports.apply = function apply(ctx) {
       if (typeof ctx.effect === 'function') {
@@ -877,8 +1219,29 @@ window.__ModuleLoader__.load({
       if (!ctx.slots || typeof ctx.slots.inject !== 'function') return
       ctx.slots.inject('plugins.row.config', function () {
         return ctx.slots.register(
-          { name: 'plugins.row.config', key: PKG + '#' + ROW_ID, locale: LOCALE_NS },
+          {
+            name: 'plugins.row.config',
+            key: PKG + '#' + ROW_ID,
+            locale: LOCALE_NS,
+            // DSH slots pass only owner props plus this inject face; they never
+            // add the plugin's ctx. Without it the page cannot reach configForms
+            // and renders "plugin not loaded".
+            inject: function () { return { ctx: ctx } },
+          },
           DelphiConfigEntry,
+        )
+      })
+      ctx.slots.inject('conversation.session.panel.section', function () {
+        return ctx.slots.register(
+          {
+            name: 'conversation.session.panel.section',
+            id: 'xp-gate-delphi',
+            order: 50,
+            label: 'Delphi review',
+            locale: LOCALE_NS,
+            inject: function () { return { ctx: ctx } },
+          },
+          DelphiPanelSection,
         )
       })
     }

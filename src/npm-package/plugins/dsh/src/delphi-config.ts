@@ -308,6 +308,25 @@ function describeUnusableKey(
   return lines.join(" ")
 }
 
+/** The provider each expert resolves through, rejecting an unset one. */
+function requiredProviderNames(
+  normalized: Array<{ raw: RawExpert; role: string }>,
+  profile: RawProfile,
+): Set<string> {
+  const names = new Set<string>()
+  for (const e of normalized) {
+    const providerName = e.raw.provider ?? profile.provider
+    if (!providerName) {
+      const label = e.raw.role ?? e.role
+      throw new DelphiSetupError(
+        `Expert "${label}" has no provider. Set "provider" on the profile or on each expert.`,
+      )
+    }
+    names.add(providerName)
+  }
+  return names
+}
+
 /**
  * Turn raw config into a ready-to-run review setup.
  * Fails loudly and specifically: a missing key or an unexpanded placeholder is
@@ -323,9 +342,7 @@ export function resolveConfig(
 
   // An expert may name its own provider; otherwise there must be a profile-wide
   // default. Resolve base_url/api_key per provider so mixed setups work.
-  const providerNames = new Set(
-    normalized.map((e) => e.raw.provider ?? profile.provider).filter((p): p is string => !!p),
-  )
+  const providerNames = requiredProviderNames(normalized, profile)
   const resolvedProviders = resolveProviders(profile, providerNames, env, apiKeyOverrides)
 
   const seats = normalized.map((e, i) => {
@@ -334,7 +351,19 @@ export function resolveConfig(
       console.warn(`[delphi] retired expert role "feasibility" mapped to "security" for compatibility; update .delphi-config.json to "security".`)
     }
     const seat = seatFromRaw({ ...e.raw, role }, i, role)
-    return role !== e.role && seat.id.toLowerCase() === "feasibility" ? { ...seat, id: "security" } : seat
+    const normalizedSeat =
+      role !== e.role && seat.id.toLowerCase() === "feasibility" ? { ...seat, id: "security" } : seat
+    const providerName = e.raw.provider ?? profile.provider ?? ""
+    const resolved = resolvedProviders.get(providerName)
+    if (!resolved) {
+      throw new DelphiSetupError(`Unable to resolve provider "${providerName}" for expert "${seat.id}".`)
+    }
+    return {
+      ...normalizedSeat,
+      provider: providerName,
+      baseUrl: resolved.baseUrl,
+      apiKey: resolved.apiKey,
+    }
   })
   // Surface an unexpanded placeholder as a config error, not a provider 404.
   for (const s of seats) {
@@ -346,33 +375,17 @@ export function resolveConfig(
   }
   validateSeats(seats)
 
-  return buildResult(profile, normalized, resolvedProviders, seats, cfg)
+  return buildResult(profile, seats, cfg)
 }
 
 /** Assemble the final result after seats and providers validated. */
 function buildResult(
   profile: RawProfile,
-  normalized: Array<{ raw: RawExpert; role: string }>,
-  resolvedProviders: Map<string, { baseUrl: string; apiKey: string }>,
   seats: ExpertSeat[],
   cfg: RawDelphiConfig,
 ): ResolvedDelphiConfig {
-  // All seats share one gateway in the supported setup; require agreement so a
-  // mixed list cannot silently send one seat's key to another host.
-  // Every seat resolves to the same gateway, so the first one speaks for all.
-  const [firstSeat] = normalized
-  const chosen = resolvedProviders.get(firstSeat?.raw.provider ?? profile.provider ?? "")
-  if (!chosen) throw new DelphiSetupError("Unable to resolve a provider for the first expert.")
-  for (const e of normalized) {
-    const name = e.raw.provider ?? profile.provider ?? ""
-    const other = resolvedProviders.get(name)
-    if (!other || other.baseUrl !== chosen.baseUrl) {
-      throw new DelphiSetupError(
-        `All experts must share one gateway base_url; "${name}" differs. ` +
-          `Split the review or align the providers.`,
-      )
-    }
-  }
+  const first = seats[0]
+  if (!first) throw new DelphiSetupError("Unable to resolve a provider for the first expert.")
 
   // consensus may sit on the profile or at the document root; both occur.
   const consensus = profile.consensus ?? cfg.consensus
@@ -390,11 +403,11 @@ function buildResult(
 
   return {
     seats,
-    baseUrl: chosen.baseUrl,
-    apiKey: chosen.apiKey,
+    baseUrl: first.baseUrl ?? "",
+    apiKey: first.apiKey ?? "",
     thresholdPercent,
     maxRounds: consensus?.max_review_rounds ?? Number(CONSENSUS_DEFAULTS.max_review_rounds),
-    provider: normalized[0].raw.provider ?? profile.provider ?? "",
+    provider: first.provider ?? "",
   }
 }
 

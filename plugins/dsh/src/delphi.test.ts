@@ -141,6 +141,43 @@ describe("runRound", () => {
     expect(r.verdicts[0].resolvedModel).toBe("resolved-g-glm-5.3-flash")
   })
 
+  it("sends each seat to its own gateway with its own bearer token", async () => {
+    const calls: Array<{ model: string; url: string; authorization: string | undefined }> = []
+    const routedFetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      const model = JSON.parse(String(init?.body)).model as string
+      const headers = init?.headers as Record<string, string>
+      calls.push({ model, url: String(url), authorization: headers.Authorization })
+      return new Response(JSON.stringify({
+        model: `resolved-${model}`,
+        choices: [{ finish_reason: "stop", message: { content: "### VERDICT\nAPPROVED\n### CONFIDENCE\n8" } }],
+      }), { status: 200, headers: { "Content-Type": "application/json" } })
+    }) as unknown as typeof fetch
+    const routedSeats: ExpertSeat[] = [
+      { ...seats[0], provider: "p-a", baseUrl: "https://a.example/gw", apiKey: "key-a" },
+      { ...seats[1], provider: "p-b", baseUrl: "https://b.example/gw", apiKey: "key-b" },
+      { ...seats[2], provider: "p-a", baseUrl: "https://a.example/gw", apiKey: "key-a" },
+    ]
+    await runRound(
+      { baseUrl: "https://unused.example/gw", apiKey: "unused", seats: routedSeats, fetchImpl: routedFetch },
+      1,
+      "sys",
+      () => "task",
+    )
+    const byModel = new Map(calls.map((call) => [call.model, call]))
+    expect(byModel.get("g-glm-5.3-flash")).toMatchObject({
+      url: "https://a.example/gw/v1/chat/completions",
+      authorization: "Bearer key-a",
+    })
+    expect(byModel.get("g-qwen3.8-flash")).toMatchObject({
+      url: "https://b.example/gw/v1/chat/completions",
+      authorization: "Bearer key-b",
+    })
+    expect(byModel.get("g-deepseek-flash")).toMatchObject({
+      url: "https://a.example/gw/v1/chat/completions",
+      authorization: "Bearer key-a",
+    })
+  })
+
   it("computes the ratio over valid responses and does not call 2/3 consensus", async () => {
     const r = await runRound(opts, 1, "sys", () => "task")
     expect(r.approvals).toBe(2)

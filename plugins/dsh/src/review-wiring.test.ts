@@ -86,4 +86,43 @@ describe("reviewOptions wiring", () => {
     const { options } = await reviewOptions(request("/definitely/not/here/xyz", "/repo/session"), async () => "k")
     expect(options.repoRoot).toBe("/repo/session")
   })
+
+  it("resolves each seat's provider key and transport independently", async () => {
+    const perSeatSettings = {
+      providers: {
+        a: { baseUrl: "https://a.example/v1", apiKey: "${A_KEY}" },
+        b: { baseUrl: "https://b.example/v1", apiKey: "${B_KEY}" },
+      },
+      seats: [
+        { role: "architecture", model: "a-model", provider: "a" },
+        { role: "technical", model: "b-model", provider: "b" },
+        { role: "security", model: "c-model", provider: "a" },
+      ],
+      thresholdPercent: 90,
+      maxRounds: 5,
+    }
+    const resolveApiKey = async (name: string): Promise<string | undefined> =>
+      ({ A_KEY: "key-a", B_KEY: "key-b" } as Record<string, string>)[name]
+    const req: ReviewRequest = {
+      addressed: "",
+      maxRounds: undefined,
+      cwd: "/repo/session",
+      mode: "code-walkthrough",
+      resolveApiKey,
+      signal: undefined,
+      writeEvidence: false,
+      reviewedPaths: undefined,
+      evidenceDir: undefined,
+      settings: perSeatSettings,
+    }
+    const { options, provider } = await reviewOptions(req, resolveApiKey)
+    expect(provider).toBe("settings")
+    expect(options.seats.map((seat) => seat.provider)).toEqual(["a", "b", "a"])
+    expect(options.seats.map((seat) => seat.baseUrl)).toEqual([
+      "https://a.example/v1",
+      "https://b.example/v1",
+      "https://a.example/v1",
+    ])
+    expect(options.seats.map((seat) => seat.apiKey)).toEqual(["key-a", "key-b", "key-a"])
+  })
 })

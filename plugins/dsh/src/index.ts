@@ -22,7 +22,7 @@ import {
 import type { DelphiOptions } from "./delphi.js"
 import { DelphiConfigError } from "./delphi.js"
 import type { DelphiSettingsLayer } from "./delphi-settings.js"
-import { seatsFromSettings } from "./delphi-settings.js"
+import { seatsFromSettings, type SettingsReviewSetup } from "./delphi-settings.js"
 import { REVIEW_MODES } from "./delphi-prompts.js"
 import type { ReviewMode } from "./delphi-prompts.js"
 import type { ReviewOutcome } from "./delphi-run.js"
@@ -291,22 +291,7 @@ export async function reviewOptions(
   const repoRoot = reviewRepoRoot(request)
   const fromSettings = seatsFromSettings(request.settings)
   if (fromSettings) {
-    // The seat list is already validated; only the key still has to be resolved,
-    // and only the credential store (not this process's environment) knows it.
-    const key = await resolveExpressionKey(fromSettings.apiKeyExpression, resolveApiKey)
-    return {
-      options: {
-        baseUrl: fromSettings.baseUrl,
-        apiKey: key,
-        seats: fromSettings.seats,
-        thresholdPercent: fromSettings.thresholdPercent,
-        maxRounds: request.maxRounds ?? fromSettings.maxRounds,
-        mode: request.mode ?? "design",
-        repoRoot,
-      },
-      provider: "settings",
-      described: fromSettings.seats.map((s) => s.model).join(", "),
-    }
+    return settingsOptions(fromSettings, request, repoRoot, resolveApiKey)
   }
 
   // Resolve credentials BEFORE loading the config: the loader is synchronous and
@@ -330,6 +315,46 @@ export async function reviewOptions(
     provider: cfg.provider,
     described: cfg.seats.map((s) => s.model).join(", "),
     cfg,
+  }
+}
+
+/**
+ * Resolve each settings seat's own provider key and attach its transport.
+ *
+ * The seat list is already validated; the keys still have to be resolved, and
+ * only the credential store (not this process's environment) knows them.
+ */
+async function settingsOptions(
+  fromSettings: SettingsReviewSetup,
+  request: ReviewRequest,
+  repoRoot: string,
+  resolveApiKey: ApiKeyResolver,
+): Promise<{ options: DelphiOptions; provider: string; described: string }> {
+  const providerKeys = new Map<string, string>()
+  for (const [name, provider] of Object.entries(fromSettings.providers)) {
+    providerKeys.set(name, await resolveExpressionKey(provider.apiKeyExpression, resolveApiKey))
+  }
+  const usesLegacy = fromSettings.seats.some((seat) => !seat.provider)
+  const legacyKey = usesLegacy
+    ? await resolveExpressionKey(fromSettings.apiKeyExpression, resolveApiKey)
+    : ""
+  const seats = fromSettings.seats.map((seat) => {
+    if (!seat.provider) return { ...seat, apiKey: legacyKey }
+    return { ...seat, apiKey: providerKeys.get(seat.provider) ?? "" }
+  })
+  const first = seats[0]
+  return {
+    options: {
+      baseUrl: first?.baseUrl ?? fromSettings.baseUrl,
+      apiKey: first?.apiKey ?? legacyKey,
+      seats,
+      thresholdPercent: fromSettings.thresholdPercent,
+      maxRounds: request.maxRounds ?? fromSettings.maxRounds,
+      mode: request.mode ?? "design",
+      repoRoot,
+    },
+    provider: "settings",
+    described: seats.map((s) => s.model).join(", "),
   }
 }
 
@@ -480,7 +505,7 @@ const ADDRESSED_PARAM = {
     "Optional description of what changed since a previous round, fed back to later rounds so reviewers can revise their position.",
 } as const
 
-function delphiReviewTool(resolveApiKey: ApiKeyResolver, settings: DelphiSettingsLayer | undefined) {
+function delphiReviewTool(resolveApiKey: ApiKeyResolver, getSettings: () => DelphiSettingsLayer | undefined) {
   return defineTool({
     name: "delphi-review",
     description:
@@ -523,7 +548,7 @@ function delphiReviewTool(resolveApiKey: ApiKeyResolver, settings: DelphiSetting
         writeEvidence: args.writeEvidence ?? false,
         reviewedPaths: args.reviewedPaths,
         evidenceDir: args.evidenceDir,
-        settings,
+        settings: getSettings(),
       })
     },
   })
@@ -620,8 +645,21 @@ interface XpGatePluginConfig {
  */
 const DelphiSeatSchema = z.object({
   role: z.string().default(""),
+  provider: z
+    .string()
+    .default("")
+    .description("Provider name from the delphi providers map; empty uses the legacy baseUrl/apiKey."),
   model: z.string().default("").description("Model id sent to the gateway, e.g. g-glm-5.3-flash."),
   maxTokens: z.number().min(0).description("Per-seat token budget; raise it for reasoning models."),
+})
+
+/** One named provider connection used by one or more seats. */
+const DelphiProviderSchema = z.object({
+  baseUrl: z.string().default("").description("OpenAI-compatible gateway for this provider, e.g. https://host/gpt-proxy."),
+  apiKey: z
+    .string()
+    .default("")
+    .description("Credential reference such as ${WHALECLOUD_API_KEY}; never a literal key."),
 })
 
 /**
@@ -636,7 +674,7 @@ const DelphiSeatSchema = z.object({
 const DelphiActiveSchema = z.object({
   source: z.string().default(""),
   seats: z
-    .array(z.object({ role: z.string().default(""), model: z.string().default("") }))
+    .array(z.object({ role: z.string().default(""), model: z.string().default(""), provider: z.string().default("") }))
     .default([]),
 })
 
@@ -671,7 +709,11 @@ export const Config = z.object({
       apiKey: z
         .string()
         .default("")
-        .description("Credential reference such as ${WHALECLOUD_API_KEY}; never a literal key."),
+        .description("Legacy shared credential reference used by seats with no provider."),
+      providers: z
+        .dict(DelphiProviderSchema)
+        .default({})
+        .description("Named gateways and credential references, one per provider the seats may use."),
       seats: z.array(DelphiSeatSchema).default([]).description("The three Delphi reviewers."),
       thresholdPercent: z
         .number()
@@ -695,7 +737,7 @@ export const Config = z.object({
  * #978: read-only Delphi status tool. Reports the effective seats/config source
  * and the last review evidence; secrets redacted, routing marked unverified.
  */
-function delphiStatusTool(settings: DelphiSettingsLayer | undefined) {
+function delphiStatusTool(getSettings: () => DelphiSettingsLayer | undefined) {
   return defineTool({
     name: "delphi-status",
     description:
@@ -706,7 +748,7 @@ function delphiStatusTool(settings: DelphiSettingsLayer | undefined) {
     output: { schema: { type: "string" }, render: renderText },
     async execute(args, exec) {
       const root = args.cwd ?? exec.agent?.session?.header?.cwd ?? process.cwd()
-      const fromSettings = seatsFromSettings(settings)
+      const fromSettings = seatsFromSettings(getSettings())
       let input: DelphiStatusInput;
       if (fromSettings) {
         input = {
@@ -815,9 +857,9 @@ function refreshActiveModels(ctx: Context, config: unknown): void {
   if (typeof cfg !== "object" || cfg === null) return
   const cwd = activeSnapshotCwd(ctx)
 
-  const mapSeats = (seats: ReadonlyArray<{ role: string; model: string }>) =>
-    seats.map((s) => ({ role: s.role, model: s.model }))
-  let snapshot: { source: string; seats: Array<{ role: string; model: string }> }
+  const mapSeats = (seats: ReadonlyArray<{ role: string; model: string; provider?: string }>) =>
+    seats.map((s) => ({ role: s.role, model: s.model, provider: s.provider ?? "" }))
+  let snapshot: { source: string; seats: Array<{ role: string; model: string; provider: string }> }
 
   try {
     const fromSettings = seatsFromSettings(unwrapDelphi(cfg.delphi))
@@ -872,8 +914,8 @@ export function apply(ctx: Context, config: unknown = {}): void {
   ctx.tools.register(gateCheckTool(shell, dialect))
   ctx.tools.register(gatePrinciplesTool(shell, dialect))
   ctx.tools.register(gateArchTool(shell, dialect))
-  ctx.tools.register(delphiReviewTool(resolveApiKey, cfg.delphi))
-  ctx.tools.register(delphiStatusTool(cfg.delphi))
+  ctx.tools.register(delphiReviewTool(resolveApiKey, () => unwrapDelphi(cfg.delphi)))
+  ctx.tools.register(delphiStatusTool(() => unwrapDelphi(cfg.delphi)))
   ctx.tools.register(sprintTool(shell, dialect))
 
   // Publishing the 12 bundled skills is what makes them visible to the model.

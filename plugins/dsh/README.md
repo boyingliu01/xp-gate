@@ -103,7 +103,8 @@ Delphi 方法的价值**完全建立在「评审者是不同模型」之上**。
 | 恰好 3 位专家 | `DelphiConfigError` |
 | 3 个 `requested_model` 去空白后两两不同 | `DelphiConfigError` |
 | 模型不得为未展开的 `${...}` 占位符 | `DelphiConfigError`（在网络调用**之前**） |
-| 缺密钥 / 缺 provider / 专家跨网关 | `DelphiSetupError`，报出变量名而非回显配置 |
+| 缺密钥 / 缺 provider / provider 缺 `base_url` | `DelphiSetupError`，报出变量名而非回显配置 |
+| 三位专家各自使用不同 provider / 网关 | 允许；每个席位携带自己的网关与密钥 |
 | 报告缺 `### VERDICT` 段 | 记为 `INVALID_NO_VERDICT`，**不计入共识**（绝不从散文里猜裁决） |
 | 退出码 0 但内容为空 | 记为 ERROR（推理模型可能把预算全烧在隐藏 token 上） |
 | 共识按**全体席位数**计算 | 一份畸形报告不能靠其余全票"凑"出共识 |
@@ -130,8 +131,13 @@ Delphi 方法的价值**完全建立在「评审者是不同模型」之上**。
 
 **侧边栏 Plugins → `@boyingliu01/dsh-plugin-xp-gate` → 组件 `tool-xp-gate` → 配置**
 
-该页面可以编辑 Delphi 三席（角色 / 模型）、网关、密钥引用与共识参数；模型可从
-**宿主已配置的 provider 目录**下拉选择，也可手填。
+该页面可以编辑 Delphi 三席（角色 / 模型 / 提供方）、各提供方的网关与密钥引用，以及共识参数。
+每个席位可以选择**宿主已配置的 provider 目录**中的模型，也可手填模型 ID；从目录选择时，
+该提供方的网关与密钥引用会自动带出（来自 DSH 的 provider 配置），也可以手动修改。
+三位专家可以使用不同提供方（各自网关与凭据），不再要求三席共享一个网关。
+
+保存的席位同时以只读形式显示在 Chat 视图右上角会话面板的 **Delphi review** 分栏中
+（每行显示角色、模型与 provider），面板里不提供编辑控件。
 
 ### 来源优先级
 
@@ -149,7 +155,7 @@ Delphi 方法的价值**完全建立在「评审者是不同模型」之上**。
 - 恰好 3 席
 - 3 个 model 去空白后两两不同
 - 模型不得为空或未展开的 `${...}` 占位符
-- 配了席位就必须有 `base_url`
+- 每个被席位引用的 provider 必须有 `base_url`（旧版未指定 provider 的席位仍可使用共享 `base_url`）
 - `api_key` 必须是**凭据引用**（`${VAR}` / `{env:VAR}`）；写入明文 token 会被拒绝，
   因为那会把密钥落到 profile 文件里
 

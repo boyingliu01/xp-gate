@@ -162,6 +162,28 @@ describe("apply", () => {
     expect(captured.map((c) => (c as CapturedTool).name)).toContain("delphi-review")
   })
 
+  it("reads the live volatile delphi settings for delphi-status", async () => {
+    const { ctx, captured } = makeCtx("ok")
+    const settings = {
+      providers: { p: { baseUrl: "https://p.example/gw", apiKey: "${P_KEY}" } },
+      seats: [
+        { role: "architecture", model: "m-a", provider: "p" },
+        { role: "technical", model: "m-b", provider: "p" },
+        { role: "security", model: "m-c", provider: "p" },
+      ],
+      thresholdPercent: 90,
+      maxRounds: 5,
+    }
+    apply(ctx, { delphi: { get: () => settings } })
+    const status = captured.find((c) => (c as CapturedTool).name === "delphi-status") as CapturedTool
+    const output = await status.execute(
+      { cwd: "/nonexistent-project" },
+      { signal: new AbortController().signal, agent: { session: { header: { cwd: "/nonexistent-project" } } } },
+    ) as string
+    expect(output).toContain("config source: settings")
+    expect(output).toContain("m-a")
+  })
+
   /**
    * @test REQ-DSH-006
    * @intent 验证 apply(ctx) 通过 ctx.skills.registerProvider 注册了 bundled skill provider，
@@ -334,6 +356,23 @@ describe("delphi.active read-only snapshot", () => {
     const delphi = config.delphi as { active: { source: string; seats: Array<{ role: string; model: string }> } }
     expect(delphi.active.source).toBe("settings")
     expect(delphi.active.seats.map((s) => s.model)).toEqual(["a-model", "b-model", "c-model"])
+  })
+
+  it("carries each seat's provider into the active snapshot", () => {
+    const { ctx } = makeCtx("ok")
+    const config: Record<string, unknown> = {
+      delphi: {
+        providers: { p: { baseUrl: "https://p.example/gw", apiKey: "${P_KEY}" } },
+        seats: [
+          { role: "architecture", model: "a-model", provider: "p" },
+          { role: "technical", model: "b-model", provider: "p" },
+          { role: "security", model: "c-model", provider: "p" },
+        ],
+      },
+    }
+    apply(ctx, config)
+    const delphi = config.delphi as { active: { seats: Array<{ provider: string }> } }
+    expect(delphi.active.seats.map((s) => s.provider)).toEqual(["p", "p", "p"])
   })
 
   it("falls back to .delphi-config.json when settings hold no seats", () => {
