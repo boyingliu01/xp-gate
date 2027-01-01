@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.41.190.0] - 2027-01-02
+
+- `xp-gate test-layers --json`（可配 `--cwd`）输出稳定 JSON 报告；修复 `xp-gate test-layers --gate` 被当作路径参数、`--gate`/`--json` 未经 gate runner 调度 TS 模块的问题（#1182）
+- Sprint Flow Phase 2 校验 `specification.yaml`：每个 AC 必须声明 `test_type: unit|integration|e2e`；`user_visible: true` 的需求需至少一个 integration/e2e AC 或显式 `test_type_waiver`
+- Sprint Flow Phase 4 校验：spec 声明 integration/e2e AC 时调用 `xp-gate test-layers --json`，对应层测试文件数为 0 时 Phase 4 evidence 阻塞（#1182）
+- 新增 `spec-test-types` 模块及测试；更新 sprint-flow Phase 2/4 文档、CAPABILITIES
+- 移除 `.warnings-baseline.json` 中已清零的 `src/npm-package/lib/check.js` 过期预算条目，配合 main 的 SIZE_OK 豁免使 warnings-baseline-budgets 校验通过
+
 
 
 ## [0.41.189.0] - 2027-01-02
