@@ -101,6 +101,8 @@ npx xp-gate check --all
 
 运行所有可用的质量门禁（Gate 0–9，含安全审计 Gate 7/8/9）并输出汇总报告。任何 BLOCK 状态 → 回退 Phase 3/6 修复。
 
+若 `specification.yaml` 声明了 `integration`/`e2e` 类型的 AC，Phase 4 还会运行 `xp-gate test-layers --gate`（JSON 报告）校验对应层测试文件数 > 0；缺失该层测试会使 Phase 4 evidence 校验失败。发布前可用 `xp-gate test-layers --gate --block --e2e` 执行项目声明的 E2E 命令并留存证据。
+
 > 此步骤自动调用各独立门禁（lint、复杂度、principles、架构、安全扫描等），无需手动逐个执行。替代原 `cso` 外部 skill 调用。
 
 #### Step 2.5-2.10: 项目类型特定验证（Web/Mobile/Backend）
