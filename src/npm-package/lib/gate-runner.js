@@ -1034,6 +1034,16 @@ const GATE_REGISTRY = {
       if (rustResult.applicable && rustResult.verdict === 'SKIP') {
         setGateSkipDetail('6', `rust: ${rustResult.reason}`);
       }
+      // #1210: an .architecture-skip exemption is a SKIP, never a PASS. arch.js
+      // returned 0 for it, so the gate counted as passed and the report said
+      // "1 passed / 1 total" while no architecture check ran.
+      const architectureConfigs = ['.archlint.yaml', 'architecture.yaml', '.architecturerc'];
+      const hasArchitectureConfig = architectureConfigs.some((name) => fs.existsSync(path.join(root, name)));
+      if (!hasArchitectureConfig && fs.existsSync(path.join(root, '.architecture-skip'))) {
+        console.warn('[gate-6] SKIP: architecture config missing but .architecture-skip present (architecture_skip_exemption)');
+        setGateSkipDetail('6', 'architecture_skip_exemption');
+        return GATE_NOT_RUN;
+      }
       let archCode;
       if (opts && opts.scope === 'diff') {
         const ref = __internals.stagedSnapshotRef(root);

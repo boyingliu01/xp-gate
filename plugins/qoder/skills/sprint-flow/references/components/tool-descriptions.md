@@ -79,7 +79,7 @@
 | Phase 0 (THINK) | `grill-with-docs` + R1 `delphi-review --mode requirements` | (同) | (同) |
 | Phase 1 (PLAN) | `batch-grill-me` + R2 `delphi-review` | + OPTIONAL `design-shotgun` | (同 web) |
 | Phase 2 (BUILD) | TDD + blind-review (read-only subagent) | (同 backend) | + `vercel-react-native-skills` / `flutter-review` |
-| Phase 3 (REVIEW) | `delphi-review --mode code-walkthrough` + `xp-gate check --all` | + `xp-gate ui-review` + OPTIONAL qa/design-review/benchmark | `flutter-test` / `detox E2E` |
+| Phase 3 (REVIEW) | `delphi-review --mode code-walkthrough` + `xp-gate check --all` | + `xp-gate ui-review --design-approved --browser-qa-approved` + OPTIONAL qa/design-review/benchmark | `flutter-test` / `detox E2E` |
 | Phase 5 (FEEDBACK) | learnings.md + `xp-gate retro` | (同) | (同) |
 | Phase 6 (SHIP) | 原生 4 选项 + native ship + native land | (同) | + platform deploy |
 

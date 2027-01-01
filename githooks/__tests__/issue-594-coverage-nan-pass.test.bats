@@ -219,6 +219,40 @@ EOF
   rm -f coverage/coverage-summary.json coverage/coverage-final.json
 }
 
+
+# #1212: vitest's default v8 reporter writes coverage-final.json (not
+# coverage-summary.json unless json-summary is configured). Build a valid
+# coverage-final document at the requested line percentage and stage it.
+stage_final_coverage() {
+  local pct="$1"
+  mkdir -p coverage
+  rm -f coverage/coverage-summary.json coverage/coverage-final.json
+  node -e '
+    const fs = require("fs");
+    const pct = Number(process.argv[1]);
+    const total = 10;
+    const covered = Math.round((total * pct) / 100);
+    const statementMap = {};
+    const s = {};
+    for (let i = 0; i < total; i++) {
+      statementMap[i] = { start: { line: i + 1, column: 0 }, end: { line: i + 1, column: 1 } };
+      s[i] = i < covered ? 1 : 0;
+    }
+    const file = { path: "src/b.ts", statementMap, s, fnMap: {}, branchMap: {}, f: {}, b: {} };
+    fs.writeFileSync("coverage/coverage-final.json", JSON.stringify({ "src/b.ts": file }));
+  ' "$pct"
+  cat > src/b.ts <<'EOF'
+// @no-test-required: fixture file, this case asserts coverage-final fallback
+export const b = 2;
+EOF
+  git add src/b.ts
+  git add -f coverage/coverage-final.json
+  git diff --cached --name-only | grep -qx 'coverage/coverage-final.json' || {
+    echo "fixture bug: the coverage-final report was not staged"
+    return 1
+  }
+}
+
 @test "AC-601-01: a NaN coverage percentage is never reported as a pass" {
   # istanbul's real "Unknown" shape, not a hand-made NaN literal: this is the
   # input that produced the bug in the field.
@@ -414,6 +448,37 @@ EOF
   [[ "$out" == *"coverage-summary.json not found"* ]] || {
     echo "a testable change with no coverage report no longer blocks (#570 regressed):"
     printf '%s\n' "$out" | grep -E 'No test|coverage|BLOCKED' | head -6
+    return 1
+  }
+}
+
+@test "coverage-final fallback: coverage-final.json alone satisfies the TypeScript coverage floor" {
+  stage_final_coverage 90
+
+  run_full_suite_hook
+  local out="$output"
+
+  [[ "$out" == *"TypeScript coverage: 90% ✅"* ]] || {
+    echo "coverage-final.json was not read as coverage evidence:"
+    printf '%s\n' "$out" | grep -E 'coverage|BLOCKED' | head -8
+    return 1
+  }
+  [[ "$out" != *"coverage-summary.json not found"* ]] || {
+    echo "the gate still demanded coverage-summary.json when coverage-final.json was present:"
+    printf '%s\n' "$out" | grep -E 'coverage|BLOCKED' | head -8
+    return 1
+  }
+}
+
+@test "coverage-final below floor: coverage-final.json below the floor still blocks" {
+  stage_final_coverage 50
+
+  run_full_suite_hook
+  local out="$output"
+
+  [[ "$out" == *"BLOCKED - TypeScript coverage 50% below"* ]] || {
+    echo "a below-floor coverage-final.json did not block:"
+    printf '%s\n' "$out" | grep -E 'coverage|BLOCKED' | head -8
     return 1
   }
 }

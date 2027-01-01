@@ -40,6 +40,13 @@ PREPUSH="$REPO_ROOT/githooks/gate-entries/gate-UI-entry.sh"
   [ "$output" = "exit=0" ]
 }
 
+@test "the result must approve design_review and browser_qa, not just verdict" {
+  grep -q 'RESULT_DESIGN' "$PREPUSH"
+  grep -q 'RESULT_BROWSER' "$PREPUSH"
+  grep -q 'design_review:' "$PREPUSH"
+  grep -q 'browser_qa:' "$PREPUSH"
+}
+
 @test "an unknown verdict with UI-looking paths blocks" {
   # Simulate the decision logic: unknown + a UI path must not take the skip path.
   run bash -c '

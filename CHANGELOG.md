@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.41.186.0] - 2027-01-02
+
+- Gate UI 不再可被 `xp-gate ui-review` 空转批准：默认写入 PENDING，仅显式 `--design-approved --browser-qa-approved` 才写 APPROVED；Gate UI 同时校验 `design_review`/`browser_qa` 必须为 APPROVED（#1208）
+- Gate UI 在干净安装下能定位 detector：通过 `command -v xp-gate` 解析已安装包路径查找 `lib/ui-detector.ts`，不再因 hooks/lib 未携带 detector 而恒回退路径启发式（#1209）
+- Gate UI detector 识别根组件 `web/src/App.vue` / `src/App.tsx`，不再静默跳过根 App 组件改动（#1214）
+- Gate 6 的 `.architecture-skip` 现在计为 SKIP（`architecture_skip_exemption`）而不是 PASS；默认 `check` 在豁免/无配置时使用同一 Gate 6 runner（#1210）
+- Gate 3 拒绝通过刷新 `.ccn-baseline.json` 吸收新增高 CCN 债务：与 HEAD 基线比较，新增 >block 阈值或调高已有 entry 时 FAIL（#1211）
+- Gate 5 TypeScript 覆盖率读取在缺少 `coverage-summary.json` 时支持从 `coverage-final.json` 计算行覆盖率；错误信息提示配置 json-summary reporter（#1212）
+- 修复 star-notice 集成测试夹具的异步清理竞态（`.architecture-skip` 在异步 check 完成前被 finally 删除）；AC reference guard 不再把 gitignored 的生成 skill 镜像缺失算作 ghost debt；plugin skill 镜像同步更新
+
 ## [0.41.185.0] - 2027-01-01
 
 - 修复 Gate 2 把 jscpd 4.3.x 在扫描零文件后打印的推广横幅当作“有输出=clean”的问题：JS/Shell 分类器过滤推广行，meta-gate #960 夹具恢复为诚实的 SKIP。

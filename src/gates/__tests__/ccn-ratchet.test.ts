@@ -11,8 +11,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   gradeRatchet, ratchetKey, countRatchetNames, readBaseline, hasBaselineFile, parseRatchetRows,
-  isProductionRatchetPath, type RatchetRow,
+  isProductionRatchetPath, baselineGrowthFindings, baselineGrowthForRoot, type RatchetRow,
 } from '../ccn-ratchet';
+import { execFileSync } from 'node:child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -75,6 +76,38 @@ describe('REQ-936 CCN ratchet parity', () => {
       expect(readBaseline(dir).size).toBe(0);
       fs.writeFileSync(path.join(dir, '.ccn-baseline.json'), JSON.stringify({ entries: { 'a::b': 3 } }));
       expect(readBaseline(dir).get('a::b')).toBe(3);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('baseline growth: flags new entries above the block threshold and raised entries', () => {
+    const previous = new Map([['src/a.ts::kept', 12], ['src/a.ts::raised', 11]]);
+    const current = new Map([
+      ['src/a.ts::kept', 12],
+      ['src/a.ts::raised', 13],
+      ['src/a.ts::newHigh', 14],
+      ['src/a.ts::newMedium', 8],
+    ]);
+    const findings = baselineGrowthFindings(previous, current);
+    expect(findings).toEqual([
+      { key: 'src/a.ts::raised', kind: 'increased', previous: 11, current: 13 },
+      { key: 'src/a.ts::newHigh', kind: 'new', current: 14 },
+    ]);
+    expect(baselineGrowthFindings(previous, new Map([['src/a.ts::kept', 12]]))).toEqual([]);
+  });
+
+  it('baseline growth via git: reads the HEAD baseline from git and catches a refreshed high-CCN entry', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ratchet-growth-'));
+    try {
+      execFileSync('git', ['init', '-q'], { cwd: dir });
+      execFileSync('git', ['config', 'user.email', 't@example.com'], { cwd: dir });
+      execFileSync('git', ['config', 'user.name', 't'], { cwd: dir });
+      fs.writeFileSync(path.join(dir, '.ccn-baseline.json'), JSON.stringify({ entries: { 'src/a.ts::old': 12 } }));
+      execFileSync('git', ['add', '-A'], { cwd: dir });
+      execFileSync('git', ['-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-m', 'base'], { cwd: dir });
+      fs.writeFileSync(path.join(dir, '.ccn-baseline.json'), JSON.stringify({ entries: { 'src/a.ts::old': 12, 'src/a.ts::newHigh': 20 } }));
+      expect(baselineGrowthForRoot(dir)).toEqual([{ key: 'src/a.ts::newHigh', kind: 'new', current: 20 }]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

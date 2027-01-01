@@ -14,6 +14,7 @@
  */
 import fs from 'fs';
 import path from 'path';
+import * as childProcess from 'node:child_process';
 
 /** Default thresholds, matching the shell gate's CCN_WARN/CCN_BLOCK defaults. */
 export const RATCHET_WARN_THRESHOLD = 5;
@@ -77,15 +78,90 @@ function addBaselineEntries(parsed: unknown, out: Map<string, number>): void {
   }
 }
 
-export function readBaseline(root: string): Map<string, number> {
-  const out = new Map<string, number>();
-  const file = path.join(root, '.ccn-baseline.json');
+/** Parsed baseline document: entries plus the optional standing-debt marker. */
+export interface BaselineDocument {
+  readonly entries: Map<string, number>;
+  readonly standing?: number;
+}
+
+/** Parse a baseline JSON string into entries + standing. Invalid input yields empty. */
+export function parseBaselineDocument(raw: string): BaselineDocument {
+  const entries = new Map<string, number>();
   try {
-    addBaselineEntries(JSON.parse(fs.readFileSync(file, 'utf8')), out);
+    const parsed: unknown = JSON.parse(raw);
+    addBaselineEntries(parsed, entries);
+    const standing = (parsed as { standing?: unknown } | null)?.standing;
+    if (typeof standing === 'number' && Number.isFinite(standing)) return { entries, standing };
   } catch {
     /* empty/unparseable baseline is reported by the caller, not here */
   }
+  return { entries };
+}
+
+export function readBaselineDocument(root: string): BaselineDocument {
+  const file = path.join(root, '.ccn-baseline.json');
+  try {
+    return parseBaselineDocument(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return { entries: new Map() };
+  }
+}
+
+export function readBaseline(root: string): Map<string, number> {
+  return readBaselineDocument(root).entries;
+}
+
+/** One way a refreshed baseline can absorb new complexity debt. */
+export interface BaselineGrowthFinding {
+  readonly key: string;
+  readonly kind: 'new' | 'increased';
+  readonly previous?: number;
+  readonly current: number;
+}
+
+/**
+ * #1211: a baseline refresh must not launder new high-CCN debt. New entries
+ * above the block threshold and any entry whose recorded CCN rose are growth.
+ * New medium-complexity functions (<= block) are deliberately allowed: they are
+ * WARN-level and normal code should not be forced into the baseline.
+ */
+export function baselineGrowthFindings(
+  previous: Map<string, number>,
+  current: Map<string, number>,
+  blockThreshold: number = RATCHET_BLOCK_THRESHOLD,
+): BaselineGrowthFinding[] {
+  const out: BaselineGrowthFinding[] = [];
+  for (const [key, value] of current) {
+    const old = previous.get(key);
+    if (old === undefined) {
+      if (value > blockThreshold) out.push({ key, kind: 'new', current: value });
+    } else if (value > old) {
+      out.push({ key, kind: 'increased', previous: old, current: value });
+    }
+  }
   return out;
+}
+
+/**
+ * Compare the working-tree baseline against HEAD's baseline. Returns [] when
+ * git/HEAD is unavailable (fresh repo, unit tests) or either file is unreadable.
+ * Lazy child_process access keeps tests that mock child_process without
+ * execFileSync from breaking on this advisory comparison.
+ */
+export function baselineGrowthForRoot(root: string): BaselineGrowthFinding[] {
+  if (typeof childProcess.execFileSync !== 'function') return [];
+  let previousRaw: string;
+  try {
+    previousRaw = childProcess.execFileSync('git', ['show', 'HEAD:.ccn-baseline.json'], {
+      cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    return [];
+  }
+  const previous = parseBaselineDocument(previousRaw).entries;
+  const current = readBaselineDocument(root).entries;
+  if (current.size === 0) return [];
+  return baselineGrowthFindings(previous, current);
 }
 
 /**

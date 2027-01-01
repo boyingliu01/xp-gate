@@ -59,6 +59,14 @@ describe('ui-detector', () => {
       expect(result.matchedRules.some(r => r.includes('template'))).toBe(true);
     });
 
+    it('should detect root app components (web/src/App.vue, src/App.tsx) as UI', async () => {
+      mockSpawnReturn('web/src/App.vue\nsrc/App.tsx\n');
+      const { detectUiSprint } = await import('../ui-detector');
+      const result = detectUiSprint();
+      expect(result.isUiSprint).toBe(true);
+      expect(result.matchedFiles).toEqual(['web/src/App.vue', 'src/App.tsx']);
+    });
+
     it('should return true for component files in view directories', async () => {
       mockSpawnReturn('src/components/Button.tsx\n');
       const { detectUiSprint } = await import('../ui-detector');

@@ -12,7 +12,7 @@ import { writeFileSync } from 'node:fs';
 import { readGateScope, runGateCli, type GateScope } from './gate-scope';
 import {
   readBaseline, hasBaselineFile, parseRatchetRows, gradeRatchet, isProductionRatchetPath,
-  RATCHET_WARN_THRESHOLD, RATCHET_BLOCK_THRESHOLD,
+  baselineGrowthForRoot, RATCHET_WARN_THRESHOLD, RATCHET_BLOCK_THRESHOLD,
 } from './ccn-ratchet';
 
 const CCN_THRESHOLD = RATCHET_WARN_THRESHOLD;
@@ -150,12 +150,35 @@ function noProductionVerdict(): Verdict {
   };
 }
 
+/** #1211: FAIL when the baseline grew versus HEAD, else null. */
+function baselineGrowthVerdict(rawOutput: string, cwd: string): Verdict | null {
+  const growth = baselineGrowthForRoot(cwd);
+  if (growth.length === 0) return null;
+  return {
+    status: 'FAIL',
+    messages: [
+      rawOutput,
+      '',
+      `❌ BLOCKED - .ccn-baseline.json grew by ${growth.length} entr${growth.length === 1 ? 'y' : 'ies'} versus HEAD.`,
+      'A baseline refresh must not launder new complexity debt; split the functions or revert the baseline change.',
+      ...growth.map((g) => g.kind === 'new'
+        ? `   NEW ${g.key} CCN=${g.current} (above block threshold ${RATCHET_BLOCK_THRESHOLD})`
+        : `   RAISED ${g.key} CCN=${g.previous} -> ${g.current}`),
+    ],
+    exitCode: 1,
+    warnings: growth.length,
+  };
+}
+
 /** Grade against .ccn-baseline.json, or null when no baseline is present. */
 function ratchetVerdict(rawOutput: string, cwd: string): Verdict | null {
   const baseline = readBaseline(cwd);
   // An empty entries map is valid under the >block-threshold baseline policy;
   // only a missing baseline file opts out of the ratchet.
   if (baseline.size === 0 && !hasBaselineFile(cwd)) return null;
+  // #1211: refuse baseline growth relative to HEAD before grading the rows.
+  const growthVerdict = baselineGrowthVerdict(rawOutput, cwd);
+  if (growthVerdict) return growthVerdict;
   // Same population the baseline writer measures: tests, generated mirrors and
   // vendored plugin bundles are not production complexity debt. Without this a
   // changed test/mirror file was graded against an empty baseline and blocked.

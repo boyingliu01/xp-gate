@@ -84,8 +84,24 @@ else
     # modules), then in the project, so this repository still runs its working copy
     # rather than a stale installed one. XP_GATE_UI_DETECTOR overrides both.
     _ui_detector=""
+    # #1209: installed hooks live in ~/.config/xp-gate/hooks and do not carry
+    # lib/ui-detector.ts; the npm package that owns the xp-gate CLI does. Resolve
+    # the CLI's real path and look beside its lib/ before falling back to the
+    # project path. Without this, every clean install reports "detector not found".
+    _xp_ui_detector_from_cli=""
+    _xp_ui_cli=$(command -v xp-gate 2>/dev/null || true)
+    if [ -n "$_xp_ui_cli" ]; then
+      _xp_ui_detector_from_cli=$(node -e '
+        const fs = require("fs");
+        const path = require("path");
+        let p = process.argv[1];
+        try { p = fs.realpathSync(p); } catch { /* keep the symlink path */ }
+        process.stdout.write(path.resolve(path.dirname(p), "..", "lib", "ui-detector.ts"));
+      ' "$_xp_ui_cli" 2>/dev/null || true)
+    fi
     for _cand in \
       "${XP_GATE_UI_DETECTOR:-}" \
+      "${_xp_ui_detector_from_cli:-}" \
       "$_PRE_PUSH_GATE_DIR/lib/ui-detector.ts" \
       "$_PRE_PUSH_GATE_DIR/hooks/lib/ui-detector.ts" \
       "src/npm-package/lib/ui-detector.ts"; do
@@ -164,6 +180,8 @@ else
       # Validate result file
       RESULT_COMMIT=$(jq -r '.commit' "$UI_RESULT_FILE" 2>/dev/null)
       RESULT_VERDICT=$(jq -r '.verdict' "$UI_RESULT_FILE" 2>/dev/null)
+      RESULT_DESIGN=$(jq -r '.design_review // ""' "$UI_RESULT_FILE" 2>/dev/null)
+      RESULT_BROWSER=$(jq -r '.browser_qa // ""' "$UI_RESULT_FILE" 2>/dev/null)
       RESULT_EXPIRES=$(jq -r '.expires' "$UI_RESULT_FILE" 2>/dev/null)
 
       if [[ "$RESULT_COMMIT" != "$(git rev-parse HEAD)" ]]; then
@@ -173,6 +191,16 @@ else
 
       if [[ "$RESULT_VERDICT" != "APPROVED" ]]; then
         echo "❌ .ui-gate-result.json verdict: $RESULT_VERDICT (must be APPROVED)"
+        return 1
+      fi
+
+      if [[ "$RESULT_DESIGN" != "APPROVED" ]]; then
+        echo "❌ .ui-gate-result.json design_review: $RESULT_DESIGN (must be APPROVED)"
+        return 1
+      fi
+
+      if [[ "$RESULT_BROWSER" != "APPROVED" ]]; then
+        echo "❌ .ui-gate-result.json browser_qa: $RESULT_BROWSER (must be APPROVED)"
         return 1
       fi
 

@@ -33,7 +33,7 @@ const GATE_TIMEOUT_MS = 120_000;
  * @param {string} source file contents
  * @param {(dir: string) => any} fn
  */
-function withProject(source, fn, { skipArchitecture = true } = {}) {
+async function withProject(source, fn, { skipArchitecture = true } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-gate-check-'));
   try {
     fs.writeFileSync(path.join(dir, 'subject.ts'), source);
@@ -42,7 +42,7 @@ function withProject(source, fn, { skipArchitecture = true } = {}) {
     // to say "this project has no declared constraints", so the fixture uses
     // it rather than pretending the gate passed.
     if (skipArchitecture) fs.writeFileSync(path.join(dir, '.architecture-skip'), '');
-    return fn(dir);
+    return await fn(dir);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

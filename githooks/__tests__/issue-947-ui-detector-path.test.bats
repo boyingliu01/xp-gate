@@ -31,6 +31,16 @@ setup() {
   [ "$output" -ge 1 ]
 }
 
+@test "installed CLI detector: the detector is also resolved from the installed xp-gate package via the CLI" {
+  # Installed hooks live under ~/.config/xp-gate/hooks and do not ship lib/ui-detector.ts;
+  # the package that owns the CLI does. Resolve it through `command -v xp-gate` so a
+  # clean install does not fall back to the path heuristic (issue #1209).
+  run grep -c '_xp_ui_detector_from_cli' "$PRE_PUSH"
+  [ "$output" -ge 1 ]
+  run grep -c 'realpathSync' "$PRE_PUSH"
+  [ "$output" -ge 1 ]
+}
+
 @test "AC-947-03: a missing detector says so instead of silently degrading" {
   # The whole point of #893 was that "could not run" and "not a UI sprint" must not
   # look alike. A silent fallback recreates that.

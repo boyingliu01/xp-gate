@@ -102,9 +102,11 @@ function spawnNpx(tsxArgs) {
   return result || { status: 1 };
 }
 
-function handleUIReview() {
+function handleUIReview(subargs = []) {
   const uiReviewPath = path.join(__dirname, '..', 'lib', 'ui-review.ts');
-  const result = spawnNpx([uiReviewPath]);
+  const allowed = new Set(['--design-approved', '--browser-qa-approved']);
+  const flags = subargs.filter((arg) => allowed.has(arg));
+  const result = spawnNpx([uiReviewPath, ...flags]);
   process.exitCode = result.error ? 1 : (result.status === 0 ? 0 : 1);
 }
 
@@ -387,9 +389,9 @@ const COMMANDS = {
     usage: 'xp-gate doctor [--fix [--install-tools] | --sync-hooks [--force] | --refresh-env | --brief] | --json | --format json  (--brief is a read-only one-shot fact dump and refuses --fix/--sync-hooks/--install-tools/--force; the two machine-readable modes print one JSON document and refuse --fix/--sync-hooks; --refresh-env is read-only so it combines with them)'
   },
   'ui-review': {
-    description: 'Run UI review for non-sprint developers (generates .ui-gate-result.json)',
-    run: () => handleUIReview(),
-    usage: 'xp-gate ui-review'
+    description: 'Run UI review for non-sprint developers (generates .ui-gate-result.json; default PENDING)',
+    run: subargs => handleUIReview(subargs),
+    usage: 'xp-gate ui-review [--design-approved] [--browser-qa-approved]'
   },
   'audit': {
     description: 'Gate audit logging (record, --tail, --stats)',
