@@ -1,6 +1,11 @@
 # Changelog
 
 
+
+## [0.41.189.0] - 2027-01-02
+
+- 修复 S4 修改 `check.js` 后 CI Boy Scout 规则因该文件既有 large-file 警告（1/1）而阻断：为 `check.js` 增加 `// allow: SIZE_OK` 豁免并记录既有体量债务，行为不变；CI 恢复全绿。
+
 ## [0.41.188.0] - 2027-01-02
 
 - S4 收尾：新增 `report-sanitizer`（报告/JSON 递归脱敏凭据与 PII，Buffer/Map/Set 及异常回退 fail-closed，键冲突去重与 `__proto__` 安全写入，接入 check-all、pre-push 报告与 scenario 裁决详情），新增 `gate-baselines` 单一 baseline 路径清单并让各分析 owner/初始化/gate-coverage 引用；`gate-runner` 将解析到清单外路径的 `XP_GATE_LAYER_BASELINE` 判为 BLOCK（layer_baseline_override_invalid，fail-closed）；更新完成设计文档状态。

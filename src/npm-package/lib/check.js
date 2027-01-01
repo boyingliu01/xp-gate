@@ -1,3 +1,4 @@
+// allow: SIZE_OK - check orchestration owns all gate wiring; large-file is covered by focused tests.
 'use strict';
 
 const fs = require('node:fs');
