@@ -15,6 +15,7 @@ import { load as loadYaml } from 'js-yaml';
 import * as testLayers from './test-layers';
 import { isTestFile } from './test-layers';
 import { buildPairingIndex, conventionFor, findExpectedTest } from './test-layers-pairing';
+import { e2eBlockGate, emptyE2eEvidence, e2eDeclaration, type BlockE2eEvidence } from './test-layers-e2e';
 import {
   normalizeBlockPath,
   parseBlockStrategyText,
@@ -387,18 +388,6 @@ export function resolveSafeOutDir(cwd: string): string | null {
   }
 }
 
-/** e2e declaration state read from the strategy object (never executed in P1). */
-function e2eDeclaration(strategy: Record<string, unknown> | null): GateReport['e2e'] {
-  const e2eCfg = (strategy?.e2e && typeof strategy.e2e === 'object' ? strategy.e2e : {}) as { command?: unknown; not_applicable?: boolean };
-  const command = Array.isArray(e2eCfg.command) ? e2eCfg.command as string[] : null;
-  return {
-    declared: Boolean(command || e2eCfg.not_applicable !== undefined),
-    not_applicable: Boolean(e2eCfg.not_applicable),
-    command,
-    executed: false,
-  };
-}
-
 /** Pairing block for the gate report (P1: no blocking, unpaired listed). */
 function gatePairing(sourceFiles: string[], allFiles: string[], dir: string): GateReport['pairing'] {
   // An EMPTY file named like a test must not satisfy pairing (SC-01): only a
@@ -509,6 +498,7 @@ export interface BlockReport {
   waivers_hit: BlockWaiver[];
   waivers_not_applied: BlockWaiverNotApplied[];
   waivers_deferred: BlockWaiver[];
+  e2e: BlockE2eEvidence;
 }
 
 function gitBlockText(root: string, args: string[]): string {
@@ -809,6 +799,16 @@ function layerBlockFindings(
   return findings;
 }
 
+function scopeMismatchFindings(measurement: GateReport): BlockFinding[] {
+  return measurement.scope.mismatch.map((layer) => ({
+    kind: 'scope_mismatch' as const,
+    path: '.xp-gate/test-strategy.yml',
+    layer,
+    attributed_changed_files: ['.xp-gate/test-strategy.yml'],
+    detail: `coverage.include does not cover declared layer ${layer}`,
+  }));
+}
+
 function buildBlockFindings(
   measurement: GateReport,
   changedFiles: string[],
@@ -820,6 +820,7 @@ function buildBlockFindings(
     ...unpairedBlockFindings(measurement, changedSet, pairedDeleted),
     ...reflectionBlockFindings(measurement, changedSet),
     ...layerBlockFindings(measurement, touchedLayers(changedFiles, scan)),
+    ...scopeMismatchFindings(measurement),
   ];
   findings.sort((a, b) => (a.kind === b.kind ? a.path.localeCompare(b.path) : a.kind.localeCompare(b.kind)));
   return findings;
@@ -856,6 +857,7 @@ function assertBlockBounds(changedFiles: string[], findings: BlockFinding[]): vo
 export interface BlockOptions {
   base?: string;
   artifactsDir?: string;
+  e2e?: boolean;
 }
 
 interface BlockInputs {
@@ -914,17 +916,25 @@ export function analyzeTestLayersBlockReport(cwd: string = process.cwd(), option
   const inputs = resolveBlockInputs(root, head, options);
   const { artifacts, changedFiles, policy, waivers } = inputs;
   const base = buildBlockBase(head, inputs);
-  if (changedFiles.length === 0) {
-    return { ...base, verdict: 'PASS', exit_code: 0, evaluated_scope: 'no changed files', findings: [] };
+  const e2eRequested = options.e2e === true;
+  const e2eGate = e2eBlockGate(root, policy.strategy, e2eRequested);
+  if (changedFiles.length === 0 && !e2eRequested) {
+    return {
+      ...base, e2e: emptyE2eEvidence(false),
+      verdict: 'PASS', exit_code: 0, evaluated_scope: 'no changed files', findings: [],
+    };
   }
   if (changedFiles.length > BLOCK_MAX_CHANGED_FILES) throw new Error('report limit exceeded: changed_files');
-  const findingsBeforeWaivers = collectBlockFindings(
-    root,
-    changedFiles,
-    policy.strategy,
-    { baselineRaw: policy.baselineRaw, lcovPath: artifacts?.lcovPath },
-    artifacts?.mutationPath,
-  );
+  const changedFindings = changedFiles.length > 0
+    ? collectBlockFindings(
+      root,
+      changedFiles,
+      policy.strategy,
+      { baselineRaw: policy.baselineRaw, lcovPath: artifacts?.lcovPath },
+      artifacts?.mutationPath,
+    )
+    : [];
+  const findingsBeforeWaivers = [...changedFindings, ...e2eGate.findings];
   const today = new Date().toISOString().slice(0, 10);
   const waiverResult = applyBlockWaivers(
     findingsBeforeWaivers,
@@ -935,9 +945,10 @@ export function analyzeTestLayersBlockReport(cwd: string = process.cwd(), option
   assertBlockBounds(changedFiles, waiverResult.findings);
   return {
     ...base,
+    e2e: e2eGate.evidence,
     verdict: waiverResult.findings.length > 0 ? 'BLOCK' : 'PASS',
     exit_code: waiverResult.findings.length > 0 ? 1 : 0,
-    evaluated_scope: 'changed-files',
+    evaluated_scope: changedFiles.length === 0 ? 'no changed files' : 'changed-files',
     findings: waiverResult.findings,
     waivers_hit: waiverResult.waivers_hit,
     waivers_not_applied: waiverResult.waivers_not_applied,

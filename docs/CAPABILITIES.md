@@ -530,17 +530,22 @@ xp-gate test-layers --gate --block [--cwd <dir>]
 
 - 仅评估当前工作区变更文件（`git diff --name-only --no-renames HEAD` + 未跟踪文件），
   只对与变更文件相交的既有 P1 finding 做阻断：`unpaired_source`、`reflection_only`、
-  `layer_threshold`（被触达层无覆盖率数据时 fail-closed 为 BLOCK `coverage not measured`）。
+  `layer_threshold`（被触达层无覆盖率数据时 fail-closed 为 BLOCK `coverage not measured`）、
+  `scope_mismatch`（声明的层路径未被 `coverage.include` 覆盖）。
+- `--e2e`：按 `.xp-gate/test-strategy.yml` 的 `e2e.command` 执行发布前 E2E，报告
+  `e2e` 证据字段（command/executed/exit_code/duration_ms/output_tail）；缺少命令或命令失败
+  fail-closed 为 BLOCK（`e2e_missing` / `e2e_failed`）。base/worktree 模式均支持。
 - 退出码：0 PASS、1 BLOCK、2 ERROR（git/变更集/报告写入/参数/config 错误）。
 - 报告写入独立文件 `.xp-gate/test-layers-block-report.json`（schema 2.0），不写/不覆盖
-  `.xp-gate/test-layers-report.json`。`scope_mismatch` 等未纳入最小切片的字段保持 informational。
+  `.xp-gate/test-layers-report.json`。
 - **已知限制（本切片刻意推迟）**：不含 waiver、mutation 抽样联动、策略 schema/coverage 语义变更、
-  base-revision 策略/实现权威、外置 artifact 信任链、CODEOWNERS/分支保护、CI/hook 调用点。
+  base-revision 策略/实现权威（已由 ADR 0007 部分落地）、外置 artifact 信任链、CODEOWNERS/分支保护、CI/hook 调用点。
   阻断模式只对未提交的工作区变更生效（已 commit 的变更不可见，`evaluated_scope` 会显示
   `no changed files`）；它在显式调用时运行，不是自动门禁，也不提供防篡改保证。
 - **Waiver（`.xp-gate/test-strategy.yml`）**：`waivers:` 条目
   `{id, kind, path|layer, reason, approver?, expires?}`。`unpaired_source` /
-  `reflection_only` / `mutation_shared_helper` 用 `path`，`layer_threshold` 用 `layer`。
+  `reflection_only` / `mutation_shared_helper` / `e2e_missing` / `e2e_failed` 用 `path`，
+  `layer_threshold` / `scope_mismatch` 用 `layer`。
   命中且未过期的 waiver 抑制对应 finding，并在报告 `waiver_count`、`waivers_hit`
   记录 id/kind/target/reason/approver/expires；过期条目进入 `waivers_not_applied`
   （`not_applied_reason: "expired"`）且不抑制；策略文件自身在 change set 中时，

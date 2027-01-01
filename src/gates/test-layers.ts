@@ -643,7 +643,7 @@ export type { GateReport, GateLayerCount, GateReflectionFile } from './test-laye
 
 // ── CLI Entry Point ──
 
-const BLOCK_CLI_FLAGS = new Set(['--run', '--gate', '--block', '--cwd', '--base', '--artifacts']);
+const BLOCK_CLI_FLAGS = new Set(['--run', '--gate', '--block', '--cwd', '--base', '--artifacts', '--e2e']);
 const BLOCK_CLI_VALUE_FLAGS = new Set(['--cwd', '--base', '--artifacts']);
 
 /** Why one CLI token is rejected, or null when it is a valid occurrence. */
@@ -667,6 +667,7 @@ function validateBlockCliArgs(args: string[]): string | null {
   }
   if (!seen.has('--gate')) return '--block requires --gate';
   if (!seen.has('--run')) return '--gate/--block requires --run';
+  if (seen.has('--e2e') && !seen.has('--block')) return '--e2e requires --block';
   return null;
 }
 
@@ -703,6 +704,7 @@ if (cliArgs.includes('--run')) {
       const report = analyzeTestLayersBlockReport(cwd, {
         base: flagValue('--base'),
         artifactsDir: flagValue('--artifacts'),
+        e2e: cliArgs.includes('--e2e'),
       });
       if (!writeBlockReport(cwd, report)) throw new Error('block report could not be written');
       console.log(`test-layers blocking gate: ${report.verdict} (${report.findings.length} finding(s))`);

@@ -50,6 +50,8 @@ npx @boyingliu01/xp-gate check . --all
 
 阻断模式支持 `.xp-gate/test-strategy.yml` 的 waiver（`waivers:`，报告中记录 `waiver_count`/`waivers_hit`/`waivers_not_applied`/`waivers_deferred`）以及 `mutation.shared_helpers` + `.xp-gate/mutation-evidence.json` 抽样校验；详见 `docs/CAPABILITIES.md`。
 
+阻断模式还支持 `--e2e`：按 `.xp-gate/test-strategy.yml` 的 `e2e.command` 执行发布前 E2E，记录命令/退出码/耗时/输出摘要，缺命令或执行失败 fail-closed；scope 审计声明（`scope_mismatch`）同样会阻断。
+
 CI/受保护仓库应使用 `xp-gate test-layers --gate --block --base <ref> --artifacts <仓库外绝对目录>`：策略/baseline 从 base 版本读取，覆盖率与 mutation 证据从 `<artifacts>/coverage/lcov.info`、`<artifacts>/mutation-evidence.json` 读取并校验 `artifacts.json`（`head_commit`/`generated_at`）；`--base` 必须配 `--artifacts`。
 
 下面每一条都来自本仓库自己的审计记录（`docs/gate-quality-matrix-2026-11-19.md` §10.4），

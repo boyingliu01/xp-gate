@@ -153,7 +153,7 @@ describe('gate-9.ts', () => {
     expect(result.status).toBe('FAIL');
   });
 
-  it('SKIPs when semgrep exits 0 with zero results but nonzero scan errors (#518 R2)', () => {
+  it('BLOCKs when semgrep exits 0 with zero results but nonzero scan errors (#518 R2)', () => {
     mockSemgrepInstalled();
     const semgrepJson = JSON.stringify({
       results: [],
@@ -162,7 +162,8 @@ describe('gate-9.ts', () => {
     mockSemgrepRun(semgrepJson, 0);
 
     const result = runGate9({ changedFiles: ['src/vuln.py'], projectLang: 'python' });
-    expect(result.status).toBe('SKIP');
+    expect(result.status).toBe('FAIL');
+    expect(result.exitCode).toBe(1);
     expect(result.messages.some(m => m.includes('nothing to judge'))).toBe(true);
   });
 
@@ -183,14 +184,15 @@ describe('gate-9.ts', () => {
     expect(result.messages.some(m => m.includes('1 non-blocking findings (warnings only)'))).toBe(true);
   });
 
-  it('SKIPs on semgrep runtime error (exit code 2+)', () => {
+  it('BLOCKs on semgrep runtime error (exit code 2+)', () => {
     mockSemgrepInstalled();
     mockSpawnSync.mockReturnValueOnce({
       status: 3, stdout: '', stderr: 'config error', pid: 1, output: ['', '', 'config error'], signal: null,
     } as any);
 
     const result = runGate9({ changedFiles: ['src/app.ts'], projectLang: 'typescript' });
-    expect(result.status).toBe('SKIP');
+    expect(result.status).toBe('FAIL');
+    expect(result.exitCode).toBe(1);
   });
 
   it('SKIPs for PowerShell projects with no .ps1 files', () => {
@@ -213,14 +215,15 @@ describe('gate-9.ts', () => {
     expect(result.status).toBe('WARN');
   });
 
-  it('SKIPs (fail-closed) on malformed JSON instead of WARNing it through (#518)', () => {
+  it('BLOCKs (fail-closed) on malformed JSON instead of WARNing it through (#518)', () => {
     mockSemgrepInstalled();
     mockSpawnSync.mockReturnValueOnce({
       status: 1, stdout: 'not valid json', stderr: 'segfault detail', pid: 1, output: ['', 'not valid json', 'segfault detail'], signal: null,
     } as any);
 
     const result = runGate9({ changedFiles: ['src/app.ts'], projectLang: 'typescript' });
-    expect(result.status).toBe('SKIP');
+    expect(result.status).toBe('FAIL');
+    expect(result.exitCode).toBe(1);
     expect(result.messages.some(m => m.includes('unparseable'))).toBe(true);
   });
 

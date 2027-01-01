@@ -69,7 +69,7 @@ describe('#962 a partial scan is reported as partial, not discarded', () => {
     delete process.env.XP_GATE_SAST_MAX_PARSE_FAILURE;
   })
 
-  it('AC-962-01: every scanned file failing to parse is still not a pass', () => {
+  it('AC-962-01: every scanned file failing to parse is still not a pass (BLOCK)', () => {
     const json = doc({
       errors: [
         { type: 'PartialParsing', path: 'a.ts', message: "'/' was unexpected" },
@@ -80,7 +80,7 @@ describe('#962 a partial scan is reported as partial, not discarded', () => {
 
     const out = run(json);
     expect(out.status).not.toBe('PASS');
-    expect(out.status).toBe('SKIP');
+    expect(out.status).toBe('FAIL');
   })
 
   it('AC-962-01: an error type this gate has never seen counts as a file-level failure', () => {
@@ -149,7 +149,7 @@ describe('#962 a partial scan is reported as partial, not discarded', () => {
     const json = JSON.stringify({ results: [], errors: [{ message: 'could not parse src/vuln.py' }] });
 
     const out = run(json);
-    expect(out.status).toBe('SKIP');
+    expect(out.status).toBe('FAIL');
     expect(out.messages.join('\n')).toContain('nothing to judge');
   })
 })

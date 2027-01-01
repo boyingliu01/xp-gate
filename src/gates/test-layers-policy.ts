@@ -24,7 +24,10 @@ export type BlockFindingKind =
   | 'unpaired_source'
   | 'reflection_only'
   | 'layer_threshold'
-  | 'mutation_shared_helper';
+  | 'mutation_shared_helper'
+  | 'scope_mismatch'
+  | 'e2e_missing'
+  | 'e2e_failed';
 
 export interface BlockFinding {
   kind: BlockFindingKind;
@@ -53,6 +56,9 @@ const BLOCK_WAIVER_KINDS = new Set<BlockFindingKind>([
   'reflection_only',
   'layer_threshold',
   'mutation_shared_helper',
+  'scope_mismatch',
+  'e2e_missing',
+  'e2e_failed',
 ]);
 
 export function normalizeBlockPath(raw: string, label: string): string {
@@ -125,7 +131,7 @@ function waiverTarget(
   kind: BlockFindingKind,
   index: number,
 ): { path?: string; layer?: string } {
-  if (kind === 'layer_threshold') {
+  if (kind === 'layer_threshold' || kind === 'scope_mismatch') {
     return { layer: requireWaiverString(entry, 'layer', index, 64) };
   }
   return { path: normalizeBlockPath(requireWaiverString(entry, 'path', index, 4096), `waiver at index ${index} path`) };
@@ -171,7 +177,9 @@ export function parseBlockWaivers(strategy: Record<string, unknown> | null): Blo
 
 function waiverMatches(waiver: BlockWaiver, finding: BlockFinding): boolean {
   if (waiver.kind !== finding.kind) return false;
-  if (waiver.kind === 'layer_threshold') return waiver.layer === finding.layer;
+  if (waiver.kind === 'layer_threshold' || waiver.kind === 'scope_mismatch') {
+    return waiver.layer === finding.layer;
+  }
   return waiver.path === finding.path;
 }
 
