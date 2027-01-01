@@ -12,6 +12,7 @@
 
 const vocabulary = require('./gate-vocabulary.js');
 const { formatGateTally } = require('./check-tally.js');
+const { sanitizeReport } = require('./report-sanitizer.js');
 
 const REPORT_SCHEMA_VERSION = 2;
 const BUCKET_FIELDS = Object.freeze({
@@ -143,7 +144,7 @@ function buildAllReport(input) {
   // from the denominator.
   tally.skipped += skipped.length;
   tally.total += skipped.length;
-  return {
+  return sanitizeReport({
     schemaVersion: REPORT_SCHEMA_VERSION,
     scenario: 'all',
     target,
@@ -157,7 +158,7 @@ function buildAllReport(input) {
     skipped: skipped.map((s) => ({ gate: gateIdOf(s.gate), why: s.why })),
     excluded,
     missingResults,
-  };
+  });
 }
 
 /** Print the human-readable `--all` report. */

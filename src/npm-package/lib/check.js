@@ -15,6 +15,7 @@ const vocabulary = require('./gate-vocabulary.js');
 const { gateSpawnStdio } = require('./gate-stdio.js');
 const { withPolicyMode, isPolicyOff } = require('./gate-policy-mode.js');
 const { readExportedFindings } = require('./check-runner.js');
+const { sanitizeString, sanitizeReport } = require('./report-sanitizer.js');
 // Resolve the function at call time through the module object so tests can
 // spy on runCheckScenario (review arch CI-01).
 const runCheckScenario = (...args) => checkScenarioModule.runCheckScenario(...args);
@@ -684,7 +685,7 @@ function writeScenarioPrePushReport(result, pathArg) {
     warnings: [],
     errors: failed > 0 ? [`${failed} gate(s) did not pass`] : [],
   };
-  savePrePushReport(reportDir, reportFile, report);
+  savePrePushReport(reportDir, reportFile, sanitizeReport(report));
 }
 
 /**
@@ -712,10 +713,10 @@ function reportScenarioGateVerdicts(scenario, result, gateRunner) {
       ? gateResult.failures[0]
       : null;
     const reason = failure ? (failure.detail || failure.code || '') : '';
-    const detail = reason
+    const detail = sanitizeString(reason
       || scenarioGateDetails.get(String(rowNo)) || scenarioGateDetails.get(String(gateName))
       || (typeof gateRunner.getGateSkipDetail === 'function' ? gateRunner.getGateSkipDetail(rowNo) : '')
-      || '';
+      || '');
     console.log(`[xp-gate check --scenario ${scenario}] gate ${canonical} = ${status}${detail ? ` (${detail})` : ''}`);
   }
 }

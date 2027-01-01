@@ -12,6 +12,8 @@
  * "empty" -- an unreadable file is not evidence of wiring.
  */
 
+const { BASELINE_FILES } = require('./gate-baselines.js');
+
 /** The four functions pre-commit calls directly on a language adapter (#688). */
 function inspectAdapterSurface(deps, lang, exts, ctx) {
   const adapterPath = `githooks/adapters/${lang}.sh`;
@@ -178,7 +180,7 @@ function inspectGate3(deps, lang, exts, ctx) {
     );
   }
   let note = '';
-  const baseline = ctx.read('.ccn-baseline.json');
+  const baseline = ctx.read(BASELINE_FILES.ccn);
   if (baseline !== null) {
     try {
       const declared = JSON.parse(baseline)?.population?.extensions || [];
@@ -187,7 +189,7 @@ function inspectGate3(deps, lang, exts, ctx) {
           ' (no baseline entry in THIS repo: the population is derived from the files that exist, so nothing here is scored until such code is added)';
       }
     } catch {
-      note = ' (.ccn-baseline.json is not valid JSON)';
+      note = ` (${BASELINE_FILES.ccn} is not valid JSON)`;
     }
   }
   return deps.row('gate-3', lang, deps.STATE.CHECKED, `lizard population includes the extension${note}`);

@@ -6,6 +6,7 @@ const { stagedSnapshotRef } = require('./staged-snapshot.js');
 const { spawnSync, execFileSync } = require('child_process');
 const { GATE_NOT_CHECKED_EXIT } = require('./gate-exit-codes.js');
 const { gateSpawnStdio } = require('./gate-stdio.js');
+const { BASELINE_FILES } = require('./gate-baselines.js');
 const fs = require('fs');
 const path = require('path');
 // #447: `xp-gate arch` used to shell out to
@@ -20,7 +21,7 @@ const path = require('path');
 // `--config` remains as a deprecated alias.
 
 const ARCHLINT_PACKAGE = '@archlinter/cli';
-const BASELINE_FILE = '.architecture-baseline.json';
+const BASELINE_FILE = BASELINE_FILES.architecture;
 // Blocking threshold, aligned with Gate 6's pre-commit ratchet
 // (`archlint diff .architecture-baseline.json --fail-on high`).
 const FAIL_ON = 'high';
@@ -960,7 +961,7 @@ function archCheck(args = [], deps = {}) {
   if (scan === null) return Promise.resolve(1);
   const { all, skipped } = scan;
 
-  const baselinePath = path.join(root, '.layer-contract-baseline.json');
+  const baselinePath = path.join(root, BASELINE_FILES.layerContract);
   if (writeBaseline) {
     if (skipped.length) {
       console.error(`[xp-gate arch check] refusing to rewrite baseline: tool(s) skipped: ${skipped.join(', ')}`);

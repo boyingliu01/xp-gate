@@ -14,13 +14,14 @@ const fs = require('fs');
 const { contextualError } = require('./io-error');
 const path = require('path');
 const { execSync } = require('child_process');
+const { BASELINE_FILES } = require('./gate-baselines.js');
 
 function getXpGateDir() {
   return path.join(process.cwd(), '.xp-gate');
 }
 
 function getBaselineFile() {
-  return path.join(getXpGateDir(), 'lint-baseline.json');
+  return path.join(getXpGateDir(), path.basename(BASELINE_FILES.lint));
 }
 
 /**

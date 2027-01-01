@@ -1,6 +1,6 @@
 # xp-gate 质量门禁体系重构收尾设计（2026-12-30）
 
-- 状态：待 R2 评审 / 待用户批准
+- 状态：已完成（S1–S4 已实现；2026-12-30 设计评审通过，2027-01-02 补齐 S4 的 report-sanitizer、单一 baseline 清单与文档状态更新）
 - 依据：`docs/plans/2026-12-23-gate-system-refactor-design.md`、`docs/plans/2026-12-16-check-gate-orchestrator-design-v3.md`、`.sprint-state/requirements-statement.md`
 - 范围：完成 G-* 迁移、raw 全量检查、检查分析策略去重、验证与发布；不重写全部 shell gate 为 TypeScript。
 
@@ -113,3 +113,9 @@ CheckResult 字段：`check, mode, status, errors, warnings, findings[{file,line
 - G-* 输出迁移影响大量 BATS 断言：集中映射函数/生成器，批量更新测试并保留旧 alias 输入测试；用 meta-gate/corpus 验证。
 - baseline 校验/raw 模式互相影响：raw 不解析 baseline，gated 才校验；分别测试 malformed baseline 在 raw 成功、gated fail-closed。
 - 本机 hooks/安装版本滞后：作为运维步骤记录并验证，不阻塞代码合并；发版后执行同步并记录版本/命令输出。
+
+## 6. S4 实现记录（2027-01-02）
+
+- `src/npm-package/lib/report-sanitizer.js` + `report-sanitizer.test.js`：递归脱敏报告中的凭据/PII（GitHub/AWS/Stripe/Google/Slack token、PEM 私钥块、password/token/secret 赋值、邮箱、电话 → `[REDACTED]`；单字段异常 → `[redacted: sanitizer error]`）；接入 `check-all-report.js` 的 JSON 报告以及 `check.js` 的 pre-push 报告与 scenario 裁决详情。
+- `src/npm-package/lib/gate-baselines.js` + `gate-baselines.test.js`：单一 baseline 路径清单（lint/CCN/architecture/layer/layerContract/warnings/cognitive/coverage/compiler/compilerRawDisabled）；`arch.js`、`baseline.js`、`gate-6-layers.js`、`language-capability-surfaces.js`、`gate-coverage.js`、`init.js` 统一引用；测试断言 JS owner 与 shell 门禁中的路径都在清单内。
+- 完成设计文档状态从“待 R2 评审 / 待用户批准”更新为“已完成”。

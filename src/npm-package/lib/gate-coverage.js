@@ -17,6 +17,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { GATE_MANIFEST } = require('./gate-manifest.js');
+const { BASELINE_FILES } = require('./gate-baselines.js');
 
 /** The four states. `SKIP` and `DEBT` both mean "not clean", differently. */
 const STATUS = Object.freeze({
@@ -463,7 +464,7 @@ function withCognitiveDebt(row, cog) {
       ...row,
       status: row.status === STATUS.PASS ? STATUS.DEBT : row.status,
       debt: cog.debt ? `cognitive complexity: ${cog.debt}` : `cognitive complexity ${cog.value} (baseline ${cog.baseline})`,
-      evidence: '.cognitive-baseline.json',
+      evidence: BASELINE_FILES.cognitive,
     };
   }
   return row;
@@ -544,7 +545,7 @@ function exitCodeFor(rows, opts) {
 /** Sum the Boy Scout baseline into the shape buildCoverageRows expects. */
 function readBoyScoutDebt(repoRoot) {
   try {
-    const baseline = JSON.parse(fs.readFileSync(path.join(repoRoot, '.warnings-baseline.json'), 'utf8'));
+    const baseline = JSON.parse(fs.readFileSync(path.join(repoRoot, BASELINE_FILES.warnings), 'utf8'));
     const files = Object.keys(baseline);
     let warnings = 0;
     for (const key of files) {
@@ -572,7 +573,7 @@ function readBoyScoutDebt(repoRoot) {
 function readDebtBreakdown(repoRoot, files) {
   try {
     const { summarizeDebtByFixability } = require('./debt-classify.js');
-    const baselinePath = path.join(repoRoot, '.warnings-baseline.json');
+    const baselinePath = path.join(repoRoot, BASELINE_FILES.warnings);
     const stat = fs.statSync(baselinePath);
     const cachePath = path.join(repoRoot, '.xp-gate', 'debt-breakdown.json');
     const cacheKey = `${stat.mtimeMs}:${stat.size}`;

@@ -1,5 +1,10 @@
 # Changelog
 
+
+## [0.41.188.0] - 2027-01-02
+
+- S4 收尾：新增 `report-sanitizer`（报告/JSON 递归脱敏凭据与 PII，Buffer/Map/Set 及异常回退 fail-closed，键冲突去重与 `__proto__` 安全写入，接入 check-all、pre-push 报告与 scenario 裁决详情），新增 `gate-baselines` 单一 baseline 路径清单并让各分析 owner/初始化/gate-coverage 引用；`gate-runner` 将解析到清单外路径的 `XP_GATE_LAYER_BASELINE` 判为 BLOCK（layer_baseline_override_invalid，fail-closed）；更新完成设计文档状态。
+
 ## [0.41.187.0] - 2027-01-02
 
 - 修复默认 `xp-gate check <path>` 不执行 Gate 6 层检查器的问题：默认路径改为复用 Gate 6 runner，与 --gates 6 / hook 同源（#1206）

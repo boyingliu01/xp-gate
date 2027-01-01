@@ -6,6 +6,7 @@ const { enumerateTracked } = require('./enumerate-tracked.cjs');
 const { contextualError } = require('./io-error');
 const { gateSpawnStdio, gateReplayStdout } = require('./gate-stdio.js');
 const { buildGateAliasMap, GATE_MANIFEST } = require('./gate-manifest.js');
+const { BASELINE_FILES } = require('./gate-baselines.js');
 
 /**
  * jscpd can emit a large report: the previous inline limit was 64 MB, and it was
@@ -856,6 +857,21 @@ function resolveLayerConfig(root) {
   return undefined;
 }
 
+/**
+ * The layer baseline is manifest-owned. An override that resolves elsewhere is
+ * rejected (fail-closed) rather than silently ignored, so a gate run can never
+ * quietly judge the project against an unintended baseline.
+ */
+function layerBaselineOverrideError(root) {
+  const override = process.env.XP_GATE_LAYER_BASELINE;
+  if (!override) return '';
+  const resolved = path.resolve(root, override);
+  const manifest = path.resolve(root, BASELINE_FILES.layer);
+  return resolved === manifest
+    ? ''
+    : `XP_GATE_LAYER_BASELINE=${override} does not match the manifest baseline ${BASELINE_FILES.layer}`;
+}
+
 function runLayerChecker(root) {
   // S6: the layer checker is a JS module shipped beside this runner — the shell
   // gate-6-layers.sh was deleted with the other shell twins. It is run in a
@@ -868,6 +884,12 @@ function runLayerChecker(root) {
   const layerCfg = resolveLayerConfig(root);
   if (layerCfg === undefined) return null;
   if (layerCfg === null) return 2;
+  const overrideError = layerBaselineOverrideError(root);
+  if (overrideError) {
+    console.error(`[gate-6] BLOCK: ${overrideError}`);
+    console.error('[gate-6] reason: layer_baseline_override_invalid');
+    return 2;
+  }
   const checker = firstExisting([path.join(__dirname, 'gate-6-layers.js')]);
   if (!checker) {
     console.error('[gate-6] BLOCK: layer config declared, but gate-6-layers.js was not found beside the runner.');
@@ -2080,7 +2102,7 @@ async function invokeGateHandler(gateId, gate, targetPath, opts) {
 }
 
 module.exports = {
-  describeGateInvocation, setGateSkipDetail, getGateSkipDetail, runBashGate, resolveGateEntryRunner, writeAllModeFileList, removeFileList, buildFileSourceLines, firstExisting, resolveBashForGates,
+  describeGateInvocation, setGateSkipDetail, getGateSkipDetail, runBashGate, resolveGateEntryRunner, writeAllModeFileList, removeFileList, buildFileSourceLines, firstExisting, resolveBashForGates, buildLayerChildEnv, layerBaselineOverrideError, runLayerChecker,
   findConsumerGateVariant, GATE_REGISTRY, GATE_NOT_RUN, classifyJscpdRun, runJscpd, resolveGateImplementation, getGateInfo, getAllGates, runGate, runTestLayersBlockGate, resolveAlias, getAliases, runGateAdapter, findTsGateEntry, resolveGateScript, resolveTsxInvocation, findTsxCli, findJscpdEntry, buildJscpdArgs, JSCPD_THRESHOLD, buildGlobalPrefixes, SOURCE_FILE_EXTENSIONS, resolveAllModeChangedFiles, resolveDiffChangedFiles, describeEmptyChangedFiles, describeChangedFilesScope,
   // AC-670-03 asserts the --all preamble END-TO-END: that an all-mode run hands
   // the security gates a non-empty file population sourced from the list file and

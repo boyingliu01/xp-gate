@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { checkDeps, checkBash, autoInstallDeps, detectPlatform, GATE_CLI_TOOLS, checkCliTool } = require('./detect-deps.js');
 const { copyHooks, copyAdapters } = require('./shared-utils.js');
 const { ARCH_CONFIG_TEMPLATE, CONFIG_FILENAME: ARCH_CONFIG_FILENAME } = require('./arch-config-template.js');
+const { BASELINE_FILES } = require('./gate-baselines.js');
 const {
   HOME_DIR,
   CONFIG_DIR,
@@ -345,7 +346,7 @@ function gitignoreEntriesForInit() {
     '.xp-gate/package-lock.json',
     '.xp-gate/debt-breakdown.json',
     '.xp-gate/full-audit/',
-    '.xp-gate/lint-baseline.json',
+    BASELINE_FILES.lint,
     '.xp-gate/audit.jsonl',
     '.xp-gate/audit.pending.jsonl',
     '.xp-gate/bypass-audit.jsonl',
