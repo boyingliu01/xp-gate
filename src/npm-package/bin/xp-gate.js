@@ -785,6 +785,41 @@ function runTestLayersBlockCommand(args) {
   process.exit(code === gateRunner.GATE_NOT_RUN ? 2 : code);
 }
 
+function parseTestLayersReportArgs(args) {
+  let target;
+  let cwd;
+  let gate = false;
+  let json = false;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === '--gate') { gate = true; continue; }
+    if (arg === '--json') { json = true; continue; }
+    if (arg === '--cwd') {
+      const value = args[i + 1];
+      if (value === undefined || value.startsWith('--')) return { error: '--cwd requires a value' };
+      cwd = value;
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith('--')) return { error: `unknown option: ${arg}` };
+    if (target !== undefined) return { error: `unexpected argument: ${arg}` };
+    target = arg;
+  }
+  if (!gate && !json) return { error: 'report mode requires --gate or --json' };
+  return { target: cwd || target || process.cwd(), gate, json };
+}
+
+function runTestLayersReportCommand(args) {
+  const parsed = parseTestLayersReportArgs(args);
+  if (parsed.error) {
+    console.error(`test-layers: ${parsed.error}`);
+    process.exit(2);
+    return;
+  }
+  const code = gateRunner.runTestLayersReportGate(parsed.target, { gate: parsed.gate, json: parsed.json });
+  process.exit(code === gateRunner.GATE_NOT_RUN ? 2 : code);
+}
+
 for (const gateId of ['python-health', 'test-layers', 'pbt', 'archstd']) {
   const gateInfo = gateRunner.GATE_REGISTRY[gateId];
   if (gateInfo) {
@@ -797,11 +832,15 @@ for (const gateId of ['python-health', 'test-layers', 'pbt', 'archstd']) {
           runTestLayersBlockCommand(subargs);
           return;
         }
+        if (isTestLayers && (subargs.includes('--gate') || subargs.includes('--json'))) {
+          runTestLayersReportCommand(subargs);
+          return;
+        }
         return gateRunner.runGate(gateId, subargs[0])
           .then(code => process.exit(code === gateRunner.GATE_NOT_RUN ? 2 : code));
       },
       usage: isTestLayers
-        ? 'xp-gate test-layers [<path>] | xp-gate test-layers --gate --block [--cwd <dir>] [--base <ref> --artifacts <abs-dir>] [--e2e]'
+        ? 'xp-gate test-layers [<path>] | xp-gate test-layers --gate [--json] [--cwd <dir>] | xp-gate test-layers --gate --block [--cwd <dir>] [--base <ref> --artifacts <abs-dir>] [--e2e]'
         : `xp-gate ${gateId} [<path>]`
     };
   }

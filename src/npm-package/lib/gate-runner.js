@@ -785,6 +785,37 @@ function runTestLayersBlockGate(targetPath, opts = {}) {
   }
 }
 
+/**
+ * Run the test-layers measurement/report path (`--gate`, `--json`) through the
+ * shipped TypeScript module. Mirrors runTestLayersBlockGate's spawn contract but
+ * without blocking flags.
+ */
+function runTestLayersReportGate(targetPath, opts = {}) {
+  const targetCwd = resolveGateCwd(targetPath);
+  const impl = resolveGateImplementation('test-layers', targetCwd);
+  if (impl.kind === 'variant' || impl.kind === 'fallback') {
+    return runGateAdapter(impl.script, targetCwd, opts);
+  }
+  if (impl.kind === 'none') {
+    console.error('test-layers report: TypeScript module not found and no fallback available');
+    return 2;
+  }
+  const args = [impl.entry, '--run', '--cwd', targetCwd];
+  if (opts.gate) args.push('--gate');
+  if (opts.json) args.push('--json');
+  const { command, args: commandArgs } = resolveTsxInvocation(args, { cwd: targetCwd });
+  try {
+    const result = spawnSync(command, commandArgs, {
+      stdio: gateSpawnStdio(), cwd: targetCwd, timeout: TS_GATE_TIMEOUT_MS,
+      env: buildTsGateEnv(opts, process.env),
+    });
+    return interpretTsGateResult(result, 'test-layers', false);
+  } catch (err) {
+    console.error(`test-layers report: could not spawn tsx: ${String(err.message).slice(0, 120)}`);
+    return 2;
+  }
+}
+
 function findTsGateEntry(gateModule) {
   const candidates = [
     // Development layout
@@ -2103,7 +2134,7 @@ async function invokeGateHandler(gateId, gate, targetPath, opts) {
 
 module.exports = {
   describeGateInvocation, setGateSkipDetail, getGateSkipDetail, runBashGate, resolveGateEntryRunner, writeAllModeFileList, removeFileList, buildFileSourceLines, firstExisting, resolveBashForGates, buildLayerChildEnv, layerBaselineOverrideError, runLayerChecker,
-  findConsumerGateVariant, GATE_REGISTRY, GATE_NOT_RUN, classifyJscpdRun, runJscpd, resolveGateImplementation, getGateInfo, getAllGates, runGate, runTestLayersBlockGate, resolveAlias, getAliases, runGateAdapter, findTsGateEntry, resolveGateScript, resolveTsxInvocation, findTsxCli, findJscpdEntry, buildJscpdArgs, JSCPD_THRESHOLD, buildGlobalPrefixes, SOURCE_FILE_EXTENSIONS, resolveAllModeChangedFiles, resolveDiffChangedFiles, describeEmptyChangedFiles, describeChangedFilesScope,
+  findConsumerGateVariant, GATE_REGISTRY, GATE_NOT_RUN, classifyJscpdRun, runJscpd, resolveGateImplementation, getGateInfo, getAllGates, runGate, runTestLayersBlockGate, runTestLayersReportGate, resolveAlias, getAliases, runGateAdapter, findTsGateEntry, resolveGateScript, resolveTsxInvocation, findTsxCli, findJscpdEntry, buildJscpdArgs, JSCPD_THRESHOLD, buildGlobalPrefixes, SOURCE_FILE_EXTENSIONS, resolveAllModeChangedFiles, resolveDiffChangedFiles, describeEmptyChangedFiles, describeChangedFilesScope,
   // AC-670-03 asserts the --all preamble END-TO-END: that an all-mode run hands
   // the security gates a non-empty file population sourced from the list file and
   // sets GATE_SCOPE="all". With these unexported, the case could only take its

@@ -521,7 +521,7 @@ OpenCode 右侧面板在 Sprint Flow 运行时显示迭代阶段的进度条、�
 
 ## 12. test-layers 阻断模式（`--gate --block`，最小 opt-in 切片）
 
-`xp-gate test-layers --gate` 默认仍是 P1 测量报告（schema 1.0，verdict INFO，exit 0）。
+`xp-gate test-layers --gate` 默认仍是 P1 测量报告（schema 1.0，verdict INFO，exit 0）。 `xp-gate test-layers --json`（可配 `--cwd`）输出同一份稳定 JSON 报告（layers/pairing/legacy/scope/e2e）。Sprint Flow Phase 2/4 的 specification 校验会复用该报告（见 phase-2-design / phase-4-verify）。
 显式追加 `--block` 才启用阻断模式：
 
 ```bash

@@ -45,6 +45,7 @@ const crypto = require('crypto');
 const { checkSpecHash } = require('./spec-binding.js');
 const { execFileSync, execSync } = require('child_process');
 const { SprintStateManager } = require('./sprint-state-manager');
+const { applySprintSpecIssues } = require('./spec-test-types.js');
 
 /**
  * Shared phase name lookup — single source of truth.
@@ -416,6 +417,7 @@ function checkHeadCommit(fileName, data, projectDir, errors, warnings, isLegacyS
  * @param {boolean} isLegacySprint
  */
 function checkPhaseSpecificEvidence(phase, fileName, data, projectDir, errors, warnings, isLegacySprint) {
+  applySprintSpecIssues(phase, projectDir, errors, warnings, isLegacySprint, recordProblem);
   // Phase-specific anti-staleness checks. Phase 2's head_commit is checked here
   // too, so the branch below must NOT check it again -- it used to, and a phase-2
   // report with a stale HEAD produced TWO warnings for one problem.
@@ -654,11 +656,9 @@ function renderDashboard(state) {
   const startedAt = state.started_at ? state.started_at.slice(0, TIMESTAMP_MINUTE_LENGTH).replace('T', ' ') : '-';
 
   const historyLookup = buildHistoryLookup(state.phase_history);
-
   const currentPhase = state.phase || PHASE_PREP;
   const currentPhaseName = PHASE_NAMES_LOCAL[String(currentPhase)] || `Phase ${currentPhase}`;
   const progressBar = buildProgressBar(historyLookup, currentPhase);
-
   // Build lines
   const lines = [];
   appendFrameHeader(lines, { sprintId, taskDesc, branch, overallStatus, startedAt });
