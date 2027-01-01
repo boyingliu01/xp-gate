@@ -58,14 +58,14 @@ xp_gate_build_context() {
   fi
 MIRROR_PATH_FILTER='^src/npm-package/'
 DASHBOARD_PATH_FILTER='^dashboard/'
-# Caller-supplied XP_STAGED_ACM wins; otherwise the staged index. Kept as one
-# literal assignment line so the scan-scope guard keeps matching it (AC-649-04).
+  # Caller-supplied XP_STAGED_ACM wins; otherwise the staged index. Kept as one
+  # literal assignment line at column 0 so the scan-scope guard keeps matching
+  # it (AC-649-04); the file-backed branch short-circuits BEFORE any git diff
+  # runs (large --all inventories exceed the OS per-entry limit, E2BIG).
 if [ -n "${XP_STAGED_ACM_FILE:-}" ] && [ -f "$XP_STAGED_ACM_FILE" ]; then
-  # Large --all inventories are passed by file: an env value above the OS
-  # per-entry limit (~128 KiB on Linux) makes the spawn fail with E2BIG.
   RAW_CHANGED_FILES="$(cat "$XP_STAGED_ACM_FILE")"
 else
-  RAW_CHANGED_FILES="${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM)}"
+RAW_CHANGED_FILES="${XP_STAGED_ACM:-$(git diff --cached --name-only --diff-filter=ACM)}"
   # Set-but-empty XP_STAGED_ACM means the caller explicitly supplied "no
   # changes" (scenario semantics); the :- fallback above only fires when unset.
   if [ -n "${XP_STAGED_ACM+x}" ] && [ -z "${XP_STAGED_ACM}" ]; then RAW_CHANGED_FILES=""; fi

@@ -67,3 +67,6 @@ scripts/test-plugins.mjs
 # dynamic-urllib-use: reads a config URL the operator passes in explicitly; this
 # script runs manually, never in CI or on a product path.
 scripts/check_delphi_local_models.py
+# Split out of check_delphi_local_models.py: same operator-supplied gateway URL,
+# same manual-only probe (timeout enforced), not a product path.
+scripts/check_delphi_seat_probe.py

@@ -897,6 +897,42 @@ function runLayerChecker(root) {
   return r.status;
 }
 
+/**
+ * Dependencies and build output are not project code. A fixture that runs
+ * `npm install` before `git add -A` (Cross-Platform CI's first-commit fixture)
+ * stages the whole node_modules tree; handing those files to the principles
+ * checker made the run exceed its output buffer and exit 2.
+ */
+const PRINCIPLES_ALWAYS_OUTPUT_SEGMENTS = new Set(['node_modules', '.xp-gate', '.worktrees']);
+const PRINCIPLES_ROOT_OUTPUT_SEGMENTS = new Set([
+  'dist', 'build', 'target', 'coverage', 'out', '.next', '.nuxt', 'vendor',
+]);
+
+function isPrinciplesBuildOutput(rel) {
+  const parts = String(rel).replace(/\\/g, '/').split('/');
+  // Dependency and tool-state directories are never authored source; other
+  // output names only count at the project root so `src/build/foo.ts` is still
+  // reviewed rather than silently escaping the gate.
+  if (parts.some((part) => PRINCIPLES_ALWAYS_OUTPUT_SEGMENTS.has(part))) return true;
+  return PRINCIPLES_ROOT_OUTPUT_SEGMENTS.has(parts[0]);
+}
+
+function collectPrinciplesTargets(root, scope) {
+  // Only source files the principles engine can analyse: the staged list also
+  // carries package.json and .xp-gate/modules symlinks, and handing a directory
+  // symlink to principles expands it into the whole engine tree (measured: 61
+  // files / 73 findings on a one-file fixture).
+  const sourceExts = new Set(LANGUAGE_EXTENSIONS.principles);
+  const changed = scope === 'diff'
+    ? resolveDiffChangedFiles(root)
+    : resolveAllModeChangedFiles(root).split('\n').filter(Boolean);
+  return changed
+    .filter((f) => fs.existsSync(path.join(root, f)))
+    .filter((f) => !isPrinciplesBuildOutput(f))
+    .filter((f) => sourceExts.has(path.extname(f).slice(1).toLowerCase()))
+    .map((f) => path.join(root, f));
+}
+
 const GATE_REGISTRY = {
   '0': {
     preCommitOnly: true,
@@ -957,37 +993,13 @@ const GATE_REGISTRY = {
     run: async (targetPath, opts = {}) => {
       const { principles, getLastPrinciplesSummary } = require('./principles.js');
       const root = targetPath || process.cwd();
-      let targets;
-      if (opts && opts.scope === 'diff') {
-        // Only source files the principles engine can analyse: the staged list
-        // also carries package.json and .xp-gate/modules symlinks, and handing
-        // a directory symlink to principles expands it into the whole engine
-        // tree (measured: 61 files / 73 findings on a one-file fixture).
-        // Gate-4's real filter is the principles contract list (walkthrough AR-02).
-        const sourceExts = new Set(LANGUAGE_EXTENSIONS.principles);
-        const files = resolveDiffChangedFiles(root)
-          .filter((f) => fs.existsSync(path.join(root, f)))
-          .filter((f) => sourceExts.has(path.extname(f).slice(1).toLowerCase()));
-        if (files.length === 0) {
-          process.stderr.write('[gate-4] SKIP: no changed files in this run (scope: diff) -- nothing to compare.\n');
-          return GATE_NOT_RUN;
-        }
-        targets = files.map((f) => path.join(root, f));
-      } else {
-        // --all means the tracked tree (see gate-scope.ts). Scanning the
-        // filesystem here swept untracked agent worktrees and could ENOBUFS
-        // the checker's output buffer, while reporting that failure as a
-        // normal gate failure.
-        const sourceExts = new Set(LANGUAGE_EXTENSIONS.principles);
-        const files = resolveAllModeChangedFiles(root)
-          .split('\n').filter(Boolean)
-          .filter((f) => fs.existsSync(path.join(root, f)))
-          .filter((f) => sourceExts.has(path.extname(f).slice(1).toLowerCase()));
-        if (files.length === 0) {
-          process.stderr.write('[gate-4] SKIP: no tracked source files in this run (scope: all) -- nothing to compare.\n');
-          return GATE_NOT_RUN;
-        }
-        targets = files.map((f) => path.join(root, f));
+      const isDiff = Boolean(opts && opts.scope === 'diff');
+      const targets = collectPrinciplesTargets(root, isDiff ? 'diff' : 'all');
+      if (targets.length === 0) {
+        process.stderr.write(isDiff
+          ? '[gate-4] SKIP: no changed files in this run (scope: diff) -- nothing to compare.\n'
+          : '[gate-4] SKIP: no tracked source files in this run (scope: all) -- nothing to compare.\n');
+        return GATE_NOT_RUN;
       }
       // JSON format so the warning count (which makes PASS-with-warnings
       // distinguishable from PASS in the scenario verdict line) is readable,
@@ -1530,7 +1542,10 @@ function classifyJscpdRun(exitCode, output) {
     if (Number.parseInt(clones[1], 10) > 0) return 'duplicates';
     // Zero clones is a verdict only when files were read.
     if (/analyzed no files/i.test(text)) return 'no_files';
-    const scanned = text.match(/\|\s*Total:\s*\|\s*(\d+)\s*\|/i);
+    // jscpd 4 prints an ASCII table; jscpd 5 prints a box-drawing one (│).
+    // Both report "Total: │ 0 │" for a scan that read nothing, so accept either
+    // separator — otherwise a version that omits the warning line is read as clean.
+    const scanned = text.match(/(?:\||│)\s*Total:\s*(?:\||│)\s*(\d+)\s*(?:\||│)/i);
     if (scanned && Number.parseInt(scanned[1], 10) === 0) return 'no_files';
     return 'clean';
   }

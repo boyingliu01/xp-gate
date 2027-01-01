@@ -808,7 +808,7 @@ function checkArchitectureConfigPresent(projectRoot) {
   console.error('[xp-gate arch] ❌ ARCHITECTURE CONFIG MISSING');
   console.error(`[xp-gate arch]    Required: one of ${CONFIG_NAMES.join(' / ')} in ${projectRoot}`);
   console.error('[xp-gate arch]    Without it there are no declared constraints to validate against.');
-  console.error('[xp-gate arch]    Create one with: npx archlint init --no-interactive');
+  console.error('[xp-gate arch]    Quick fix: npx archlint init --no-interactive');
   console.error('[xp-gate arch]    Or accept that it is not checked: create .architecture-skip');
   return 1;
 }

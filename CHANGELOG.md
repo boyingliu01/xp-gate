@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.41.183.0] - 2027-01-01
+
+- 修复 scenario Gate 5 在包镜像布局（无全局 `~/.config/xp-gate/adapters`）下找不到 `adapters/`、把多语言/单语言项目的测试判为 `tests_not_run: no <lang> adapter installed` 的问题：`gate-entry-runner.sh` 在项目根之外回退查找 `<hooks>/adapters` 与 `<package>/adapters`。
+- Gate 4（principles）在增量/全量扫描时过滤 `node_modules`、构建产物与 `src/npm-package` 镜像，避免 Cross-Platform CI 首次提交夹具把已安装依赖交给检查器导致退出码 2。
+- Gate 2 的 jscpd 零文件判定同时识别 4.x ASCII 表与 5.x 制表符表（`│ Total: │ 0 │`），防止无警告输出时被误判为 clean。
+- 修复 AC-649-04 守卫匹配（`RAW_CHANGED_FILES` 赋值恢复列首）、恢复 pre-push 报告写入失败注释短语、架构配置缺失提示加 `Quick fix`、`check-all-runner` 测试固定初始分支为 `main`、`.semgrepignore` 覆盖拆分后的 `scripts/check_delphi_seat_probe.py`。
+
 ## [0.41.179.0] - 2027-01-01
 
 - `gate-rules --card` 为 Gate 5a/5c 增加动作级说明（新 `.ts`/`.tsx` 文件测试配对、`@test REQ-XXX`），与 `gate-5-entry.sh` 的配对模式/豁免/注解行为及 `gate-5c-alignment.sh` 的 `@test REQ-XXX` 语义对齐，并新增 5a/5c 契约测试；10 任务同批双盲臂试点 Gate 5a 配对 0/10→10/10（p=0.00195）、硬违规 17→0（p=0.00195；排除配对项 7→0 不显著），报告与工件见 `docs/analysis/2026-12-30-gate5a-card-guidance-pilot.md`、`benchmarks/gate5a-card-guidance-pilot/`。

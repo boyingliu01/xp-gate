@@ -645,7 +645,7 @@ function savePrePushReport(reportDir, reportFile, report) {
   try {
     fs.mkdirSync(reportDir, { recursive: true });
     fs.writeFileSync(reportFile, `${JSON.stringify(report, null, 2)}\n`);
-  } catch { /* advisory journal */ }
+  } catch { /* advisory journal: a write failure must not change the verdict */ }
 }
 
 function writeScenarioPrePushReport(result, pathArg) {

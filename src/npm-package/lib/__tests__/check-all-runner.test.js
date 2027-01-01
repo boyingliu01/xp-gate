@@ -157,9 +157,11 @@ describe('REQ-CHECK-SCENARIO pre-push change set handoff', () => {
     const g = (...args) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd: tmp, encoding: 'utf8' }).trim();
     try {
       g('init', '-q');
+      // Set the unborn branch explicitly: portable across Git <2.28 and any
+      // init.defaultBranch, and it cannot collide with an existing `main`.
+      g('symbolic-ref', 'HEAD', 'refs/heads/main');
       g('config', 'user.email', 't@example.com');
       g('config', 'user.name', 't');
-      g('checkout', '-q', '-b', 'main');
       fs.writeFileSync(path.join(tmp, 'a.ts'), 'export const a = 1;\n');
       g('add', '.');
       g('commit', '-q', '-m', 'base');
@@ -189,7 +191,11 @@ describe('REQ-CHECK-SCENARIO pre-push change set handoff', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-scn-main-'));
     const g = (...args) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd: tmp, encoding: 'utf8' }).trim();
     try {
+      // The case is specifically about pushing when the current branch IS the
+      // base branch; set the unborn branch explicitly so it works on any Git
+      // and any init.defaultBranch without colliding with an existing `main`.
       g('init', '-q');
+      g('symbolic-ref', 'HEAD', 'refs/heads/main');
       g('config', 'user.email', 't@example.com');
       g('config', 'user.name', 't');
       fs.writeFileSync(path.join(tmp, 'a.ts'), 'export const a = 1;\n');

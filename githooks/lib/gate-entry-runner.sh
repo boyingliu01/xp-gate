@@ -263,7 +263,15 @@ xp_gate_load_entry() {
   # (project/githooks or a flat project root used by fixtures), which is not a
   # tier in HOOK_ADAPTER_DIR_TIERS when the runner lives in the package mirror.
   if [ ! -d "$ADAPTER_DIR/adapters" ] && [ -z "$(find "$ADAPTER_DIR" -maxdepth 1 -name 'java.sh' 2>/dev/null)" ]; then
-    for _cand in "$_root/adapters" "$_root/githooks/adapters" "$_root/.git/hooks/adapters"; do
+    # Package layout: the runner lives in <pkg>/hooks/lib/ and its adapters
+    # ship at <pkg>/adapters (a sibling of hooks/), so the source-checkout
+    # SCRIPT_DIR/adapter-common.sh tier resolves ADAPTER_DIR to <pkg>/hooks and
+    # never sees <pkg>/adapters. Without these two entries every fixture whose
+    # HOME has no global ~/.config/xp-gate/adapters reports "no <lang> adapter
+    # installed" (reproduced in CI's empty runner HOME).
+    # Project-supplied adapters keep precedence over bundled ones; the package
+    # candidates are the fallback for an install without a global adapter dir.
+    for _cand in "$_root/adapters" "$_root/githooks/adapters" "$_root/.git/hooks/adapters" "$_dir/adapters" "$_dir/../adapters"; do
       if [ -d "$_cand" ]; then ADAPTER_DIR="$_cand/.."; break; fi
     done
     unset _cand
