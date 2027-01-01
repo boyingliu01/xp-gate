@@ -744,16 +744,18 @@ for (const { id: gateId } of gateRunner.getAllGates().filter((gate) => /^\d+$/.t
 
 // Named utility gates (analytics/report tools)
 function parseTestLayersBlockArgs(args) {
-  const allowed = new Set(['--gate', '--block', '--cwd', '--base', '--artifacts']);
+  const allowed = new Set(['--gate', '--block', '--cwd', '--base', '--artifacts', '--e2e']);
   const seen = new Set();
   let cwd;
   let base;
   let artifacts;
+  let e2e = false;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     if (!allowed.has(arg)) return { error: `unknown or positional argument: ${arg}` };
     if (seen.has(arg)) return { error: `duplicate ${arg}` };
     seen.add(arg);
+    if (arg === '--e2e') e2e = true;
     if (arg === '--cwd' || arg === '--base' || arg === '--artifacts') {
       const value = args[i + 1];
       if (value === undefined || value.startsWith('--')) return { error: `${arg} requires a value` };
@@ -764,7 +766,8 @@ function parseTestLayersBlockArgs(args) {
     }
   }
   if (!seen.has('--gate')) return { error: '--block requires --gate' };
-  return { cwd, base, artifacts };
+  if (e2e && !seen.has('--block')) return { error: '--e2e requires --block' };
+  return { cwd, base, artifacts, e2e };
 }
 
 function runTestLayersBlockCommand(args) {
@@ -777,6 +780,7 @@ function runTestLayersBlockCommand(args) {
   const code = gateRunner.runTestLayersBlockGate(parsed.cwd, {
     base: parsed.base,
     artifactsDir: parsed.artifacts,
+    e2e: parsed.e2e,
   });
   process.exit(code === gateRunner.GATE_NOT_RUN ? 2 : code);
 }
@@ -797,7 +801,7 @@ for (const gateId of ['python-health', 'test-layers', 'pbt', 'archstd']) {
           .then(code => process.exit(code === gateRunner.GATE_NOT_RUN ? 2 : code));
       },
       usage: isTestLayers
-        ? 'xp-gate test-layers [<path>] | xp-gate test-layers --gate --block [--cwd <dir>] [--base <ref> --artifacts <abs-dir>]'
+        ? 'xp-gate test-layers [<path>] | xp-gate test-layers --gate --block [--cwd <dir>] [--base <ref> --artifacts <abs-dir>] [--e2e]'
         : `xp-gate ${gateId} [<path>]`
     };
   }

@@ -761,6 +761,7 @@ function runTestLayersBlockGate(targetPath, opts = {}) {
   const args = [impl.entry, '--run', '--cwd', targetCwd, '--gate', '--block'];
   if (opts.base) args.push('--base', opts.base);
   if (opts.artifactsDir) args.push('--artifacts', opts.artifactsDir);
+  if (opts.e2e) args.push('--e2e');
   const { command, args: commandArgs } = resolveTsxInvocation(args, { cwd: targetCwd });
   try {
     const result = spawnSync(command, commandArgs, {
@@ -895,6 +896,22 @@ function runLayerChecker(root) {
   if (r.stderr) process.stderr.write(r.stderr);
   if (r.status === null) return 1;
   return r.status;
+}
+
+/**
+ * Combine the archlint verdict with the layer-boundary verdict (#1206).
+ *
+ * A declared layer config that PASSES is a measured architecture result even
+ * when archlint itself has no detector for the project's language (exit 4,
+ * NOT_CHECKED). The old code returned archCode unconditionally, so a Python
+ * repo with 22 verified layers still reported Gate 6 as NOT_CHECKED / partial.
+ * Layer failure still blocks; a layer WARN dominates a PASS/NOT_CHECKED.
+ */
+function combineGateSixVerdict(archCode, layerCode) {
+  if (layerCode === null) return archCode;
+  if (layerCode === 3) return (archCode === 0 || archCode === GATE_NOT_CHECKED_EXIT) ? 3 : archCode;
+  if (layerCode !== 0) return 1;
+  return archCode === GATE_NOT_CHECKED_EXIT ? 0 : archCode;
 }
 
 /**
@@ -1060,11 +1077,7 @@ const GATE_REGISTRY = {
       // checker gate-6-entry.sh runs in the hook). Without this the scenario
       // path reported layer violations clean while the commit was blocked.
       const layerCode = runLayerChecker(root);
-      if (layerCode === null) return archCode;
-      const layerBlocks = layerCode !== 0 && layerCode !== 3;
-      if (layerCode === 3) return archCode === 0 ? 3 : archCode;
-      if (layerBlocks) return 1;
-      return archCode;
+      return combineGateSixVerdict(archCode, layerCode);
     },
   },
   '7': {

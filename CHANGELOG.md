@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.41.187.0] - 2027-01-02
+
+- 修复默认 `xp-gate check <path>` 不执行 Gate 6 层检查器的问题：默认路径改为复用 Gate 6 runner，与 --gates 6 / hook 同源（#1206）
+- Gate 6 层检查 PASS 不再被 archlint 的 NOT_CHECKED 覆盖：Python 等无 archlint detector 项目在 `architecture.yaml` 层检查通过时计 PASS；层失败仍阻断，层 WARN 优先（#1206）
+- Gate 10 SAST（semgrep）在运行错误、输出不可解析或无法判定时改为 FAIL/BLOCK（exit 1），不再以 SKIP 放行（#1215）
+- test-layers blocking 模式新增 scope 审计阻断：声明的层路径未被 `coverage.include` 覆盖时产生 `scope_mismatch` finding（可用 layer waiver 豁免），并补齐 `scope_mismatch`/`e2e_*` 报告字段（#1182）
+- test-layers 新增 `--e2e` 发布门禁：执行策略声明的 `e2e.command`，记录 command/退出码/耗时/输出摘要；缺少命令或命令失败 fail-closed 为 BLOCK（#1182）
+
 ## [0.41.186.0] - 2027-01-02
 
 - Gate UI 不再可被 `xp-gate ui-review` 空转批准：默认写入 PENDING，仅显式 `--design-approved --browser-qa-approved` 才写 APPROVED；Gate UI 同时校验 `design_review`/`browser_qa` 必须为 APPROVED（#1208）

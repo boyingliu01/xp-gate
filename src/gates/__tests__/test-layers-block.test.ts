@@ -476,6 +476,54 @@ describe('test-layers --gate --block (minimal)', () => {
     expect(report.changed_files).toContain('src/foo.test.ts');
   });
 
+  it('blocks declared layers missing from coverage.include (scope mismatch #1182)', () => {
+    const repo = makeRepo({
+      'src/foo.ts': 'export const foo = 1;\n',
+      'src/foo.test.ts': 'import { foo } from "./foo";\nit("foo", () => { foo; });\n',
+      'app/controllers/x.ts': 'export const x = 1;\n',
+      '.xp-gate/test-strategy.yml': 'layers:\n  unit:\n    paths: [src]\n  controllers:\n    paths: [app/controllers]\ncoverage:\n  include: [src]\n',
+    });
+    fs.appendFileSync(path.join(repo, 'src/foo.test.ts'), '\n// changed\n');
+    const report = analyzeTestLayersBlockReport(repo);
+    expect(report.verdict).toBe('BLOCK');
+    expect(report.findings).toContainEqual(expect.objectContaining({
+      kind: 'scope_mismatch',
+      layer: 'controllers',
+    }));
+  });
+
+  it('runs the declared E2E command in --e2e mode and records evidence (#1182)', () => {
+    const repo = makeRepo({
+      '.xp-gate/test-strategy.yml': 'e2e:\n  command: ["node", "-e", "process.exit(0)"]\n',
+    });
+    const report = analyzeTestLayersBlockReport(repo, { e2e: true });
+    expect(report.verdict).toBe('PASS');
+    expect(report.e2e.requested).toBe(true);
+    expect(report.e2e.executed).toBe(true);
+    expect(report.e2e.exit_code).toBe(0);
+  });
+
+  it('fails closed with e2e_missing when --e2e is requested without a declared command (#1182)', () => {
+    const repo = makeRepo({
+      'src/foo.ts': 'export const foo = 1;\n',
+      '.xp-gate/test-strategy.yml': 'layers:\n  unit:\n    paths: [src]\n',
+    });
+    const report = analyzeTestLayersBlockReport(repo, { e2e: true });
+    expect(report.verdict).toBe('BLOCK');
+    expect(report.findings).toContainEqual(expect.objectContaining({ kind: 'e2e_missing' }));
+  });
+
+  it('blocks when the declared E2E command fails and records the exit code (#1182)', () => {
+    const repo = makeRepo({
+      '.xp-gate/test-strategy.yml': 'e2e:\n  command: ["node", "-e", "process.exit(7)"]\n',
+    });
+    const report = analyzeTestLayersBlockReport(repo, { e2e: true });
+    expect(report.verdict).toBe('BLOCK');
+    expect(report.e2e.executed).toBe(true);
+    expect(report.e2e.exit_code).toBe(7);
+    expect(report.findings).toContainEqual(expect.objectContaining({ kind: 'e2e_failed' }));
+  });
+
   it('documents the opt-in blocking mode and its limitations', () => {
     const repoRoot = path.resolve(__dirname, '..', '..', '..');
     const readme = fs.readFileSync(path.join(repoRoot, 'README.md'), 'utf8');

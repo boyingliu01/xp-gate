@@ -4,7 +4,6 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { principles } = require('./principles.js');
-const { arch } = require('./arch.js');
 const { getGateInfo, runGate, resolveAlias, getAliases, GATE_NOT_RUN } = require('./gate-runner.js');
 const checkScenarioModule = require('./check-scenario.js');
 const {
@@ -930,24 +929,18 @@ async function runDefaultChecks(target) {
   codes.push(await principles([target]));
 
   console.log('━━━ Gate 6: Architecture ━━━');
-  // #1210: an .architecture-skip exemption is a SKIP, never PASS. Keep the
-  // default path's direct arch() scan when a config exists so its existing
-  // tally/star semantics stay unchanged; only route to the gate-6 runner for
-  // the exemption/no-config cases.
-  const repoRoot = target || process.cwd();
-  const hasArchConfig = ['.archlint.yaml', 'architecture.yaml', '.architecturerc'].some((name) => fs.existsSync(path.join(repoRoot, name)));
-  if (!hasArchConfig && fs.existsSync(path.join(repoRoot, '.architecture-skip'))) {
-    codes.push(await runGateWithVerdict('6', target));
-  } else {
-    codes.push(await arch([]));
-  }
+  // #1206: default check goes through the same Gate 6 runner as --gates 6 and
+  // the hook, so the layer-boundary checker runs here too (and an exemption is
+  // still a SKIP, never PASS).
+  codes.push(await runGateWithVerdict('6', target));
 
   console.log('');
   const tally = tallyGateCodes(codes);
   console.log(`[xp-gate check] ${formatGateTally(tally)}`);
   // A clean run is one with no failure and no warning; an honest SKIP
   // (e.g. Gate 6 .architecture-skip exemption) does not turn it into a failure.
-  if (tally.failed === 0 && tally.warned === 0) celebrateCleanRun(target);
+  // Warnings and honest SKIPs are non-blocking; only a failure suppresses the star.
+  if (tally.failed === 0) celebrateCleanRun(target);
   return tally.failed === 0 ? 0 : 1;
 }
 

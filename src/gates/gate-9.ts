@@ -243,11 +243,12 @@ function renderSemgrepBlock(
 }
 
 /**
- * Report a verdict the tool could not reach, and the SKIP it produces.
+ * Report a verdict the tool could not reach, and the BLOCK it produces.
  *
- * Fail closed (#518): unparseable output and a scan that errored on everything are
- * both "cannot judge", which must never be spelled PASS. The audit line records the
- * tool's exit code because that is the evidence the skip rests on.
+ * Fail closed (#1206 follow-up): unparseable output and a scan that errored on
+ * everything are both "cannot judge", which must never be spelled PASS or a
+ * non-blocking SKIP. A security gate that cannot read its scanner's answer must
+ * block, with the tool's exit code recorded as the evidence.
  */
 function skipSemgrep(
   reason: string,
@@ -259,9 +260,9 @@ function skipSemgrep(
 ): GateOutput {
   messages.push(`     ⚠️  ${detail}`);
   pushStderrDiagnostics(messages, stderr);
-  messages.push(`     ⏭️  SKIPPED - SAST (${reason})`);
-  recordAudit('gate-9', 'sast-security', 'SKIP', exitCode, startMs);
-  return { status: 'SKIP', messages, exitCode: 0 };
+  messages.push(`     ❌ BLOCKED - SAST (${reason})`);
+  recordAudit('gate-9', 'sast-security', 'FAIL', exitCode, startMs);
+  return { status: 'FAIL', messages, exitCode: 1 };
 }
 
 /**
