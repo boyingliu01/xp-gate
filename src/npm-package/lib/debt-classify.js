@@ -33,7 +33,6 @@
  */
 const INFO_ONLY_RULES = [
   'clean-code.magic-numbers',
-  'clean-code.unused-imports',
   'clean-code.many-exports',
   'solid.ocp',
 ];

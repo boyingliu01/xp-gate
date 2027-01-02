@@ -53,7 +53,6 @@ interface PrinciplesConfig {
       'too-many-params': RuleConfig;
       'magic-numbers': RuleConfig;
       'missing-error-handling': RuleConfig;
-      'unused-imports': RuleConfig;
       'code-duplication': RuleConfig;
       'many-exports': RuleConfig;
     };

@@ -14,7 +14,6 @@ export { godClassRule } from './clean-code/god-class';
 export { deepNestingRule } from './clean-code/deep-nesting';
 export { tooManyParamsRule } from './clean-code/too-many-params';
 export { missingErrorHandlingRule } from './clean-code/missing-error-handling';
-export { unusedImportsRule } from './clean-code/unused-imports';
 export { codeDuplicationRule } from './clean-code/code-duplication';
 export { manyExportsRule } from './clean-code/many-exports';
 export { srpRule } from './solid/srp';

@@ -15,14 +15,13 @@ describe('principles/rules/index', () => {
     'deepNestingRule',
     'tooManyParamsRule',
     'missingErrorHandlingRule',
-    'unusedImportsRule',
     'codeDuplicationRule',
     'manyExportsRule',
   ];
 
   const expectedSolidRules = ['srpRule', 'ocpRule', 'lspRule', 'ispRule', 'dipRule'];
 
-  it('exports all 10 clean-code rules', () => {
+  it('exports all remaining clean-code rules', () => {
     for (const name of expectedCleanCodeRules) {
       expect(rulesIndex).toHaveProperty(name);
       expect(typeof (rulesIndex as Record<string, unknown>)[name]).toBe('object');

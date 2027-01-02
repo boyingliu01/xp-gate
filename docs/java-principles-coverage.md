@@ -21,7 +21,6 @@
 | clean-code.deep-nesting | ✅ | `nestingDepth` | |
 | clean-code.too-many-params | ✅ | `paramCount` | |
 | clean-code.missing-error-handling | ✅ | `ioOperations`, `hasTryCatch` | IO 标记 = `JAVA_IO_OPERATIONS` 列表（JDBC/Files/流/HTTP/Socket） |
-| clean-code.unused-imports | ✅ | `imports[{name,line,used}]` | simple-name 全文出现即视为 used（保守，免误报） |
 | clean-code.code-duplication | ❌（全语言） | `adapter.duplicationPercentage` | **无任何适配器提供该属性**，TS/Python 同样不触发；属规则引擎级缺口，记 backlog，不属 Java 审计范围 |
 | clean-code.many-exports | ❌（Java 不适用） | `extractExports()` | Java 语言无 export 概念，基类返回 `[]`；语义上 N/A 而非缺陷 |
 | solid.srp | ✅ | `cls.methodCount` | 修复前 JavaAdapter 不返回 `methodCount` → 恒 0 永不触发（本次补齐） |
@@ -48,7 +47,6 @@
    too-many-params、missing-error-handling 由此从 0 覆盖恢复生效。
 2. 新增 `extract()`（magic numbers）：`static final` 常量初始化值豁免、
    字符串/char/行注释掩码。
-3. 新增 `get imports()`（unused-imports）：import 行集合之外的 simple-name 使用检测。
 4. `extractClasses()` 补 `methodCount`/`methods` —— srp 由此恢复生效。
 5. 新增 `extractInterfaces()` —— isp 由此恢复生效。
 

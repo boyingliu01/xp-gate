@@ -157,19 +157,6 @@ Detects I/O operations without try-catch.
 }
 ```
 
-### unused-imports
-
-Detects imported modules not used in file.
-
-```json
-{
-  "unused-imports": {
-    "enabled": true,
-    "severity": "info"
-  }
-}
-```
-
 ### code-duplication
 
 Detects duplicated code blocks (requires jscpd).
@@ -341,7 +328,6 @@ Detects concrete class dependencies.
         "severity": "info"
       },
       "missing-error-handling": { "enabled": true, "severity": "warning" },
-      "unused-imports": { "enabled": true, "severity": "info" },
       "code-duplication": { "enabled": true, "threshold": 15, "severity": "warning" }
     },
     "solid": {

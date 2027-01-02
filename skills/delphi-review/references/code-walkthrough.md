@@ -161,7 +161,6 @@ pre-push hook
     │         │      │   - deep-nesting (>4 levels)
     │         │      │   - too-many-params (>7)
     │         │      │   - missing-error-handling (IO 无 try-catch)
-    │         │      │   - unused-imports (未使用的导入)
     │         │      │   - code-duplication (>15% 相似度)
     │         │      │
     │         │      ├─→ SOLID (5 rules)

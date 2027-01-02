@@ -80,7 +80,7 @@ XP-Gate 将确定性质量门禁（纯代码）与 AI 智能评审（多专家�
 │   │                                                                          │
 │   ├─ rules/clean-code/     9 Rules                                          │
 │   │   ├─ long-function.ts  ├─ magic-numbers.ts   ├─ god-class.ts           │
-│   │   ├─ large-file.ts     ├─ deep-nesting.ts    ├─ unused-imports.ts      │
+│   │   ├─ large-file.ts     ├─ deep-nesting.ts    ├─ many-exports.ts        │
 │   │   ├─ too-many-params.ts├─ missing-error-handling.ts                    │
 │   │   └─ code-duplication.ts                                                │
 │   │                                                                          │
@@ -228,7 +228,6 @@ Principles Checker 是一个独立的 TypeScript 项目，实现代码规范检�
 | Deep Nesting | `clean-code.deep-nesting` | 深层嵌套 | 4 层 |
 | Too Many Params | `clean-code.too-many-params` | 参数过多 | 7 个 |
 | Missing Error Handling | `clean-code.missing-error-handling` | 缺少错误处理 | — |
-| Unused Imports | `clean-code.unused-imports` | 未使用导入 | — |
 | Code Duplication | `clean-code.code-duplication` | 代码重复 | — |
 
 **SOLID 规则 (5 条)**

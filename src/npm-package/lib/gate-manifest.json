@@ -58,7 +58,7 @@
       "policy": {
         "blocking": "block"
       },
-      "description": "14 Clean Code/SOLID rules across 9 languages",
+      "description": "Clean Code + SOLID rules driven by .principlesrc",
       "aliases": [
         "principles",
         "principle",

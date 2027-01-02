@@ -67,7 +67,6 @@ function getRuleDescription(ruleId: string): string {
     'clean-code.too-many-params': 'Function has too many parameters',
     'clean-code.magic-numbers': 'Magic number found without named constant',
     'clean-code.missing-error-handling': 'Missing error handling for I/O operations',
-    'clean-code.unused-imports': 'Unused import detected',
     'clean-code.code-duplication': 'Code duplication detected',
     'solid.srp': 'Single Responsibility Principle violation',
     'solid.ocp': 'Open/Closed Principle violation',

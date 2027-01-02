@@ -35,10 +35,6 @@
         "enabled": true,
         "severity": "warning"
       },
-      "unused-imports": {
-        "enabled": true,
-        "severity": "info"
-      },
       "code-duplication": {
         "enabled": true,
         "threshold": 15,

@@ -12,7 +12,6 @@
         "severity": "info"
       },
       "missing-error-handling": { "enabled": true, "severity": "error" },
-      "unused-imports": { "enabled": true, "severity": "info" },
       "code-duplication": { "enabled": true, "threshold": 15, "severity": "error" }
     },
     "solid": {

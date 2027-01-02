@@ -294,7 +294,7 @@ describe('gate-rules 统一规则编号 (#609 §19)', () => {
     const { RULE_NUMBERS, validateRuleNumbers } = require('../gate-rules');
     // require 时已运行 validateRuleNumbers；这里显式断言真实表合法，反驳
     // "18 条塞进 10 个槽位" 的误读：编号含类别前缀，XPG-CC-001 与 XPG-SOLID-001 不同。
-    expect(Object.keys(RULE_NUMBERS).length).toBe(46);
+    expect(Object.keys(RULE_NUMBERS).length).toBe(45);
     expect(() => validateRuleNumbers(RULE_NUMBERS)).not.toThrow();
     const numbers = Object.values(RULE_NUMBERS);
     expect(new Set(numbers).size).toBe(numbers.length);

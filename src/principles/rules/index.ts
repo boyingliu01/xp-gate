@@ -6,7 +6,6 @@ import { godClassRule } from './clean-code/god-class';
 import { deepNestingRule } from './clean-code/deep-nesting';
 import { tooManyParamsRule } from './clean-code/too-many-params';
 import { missingErrorHandlingRule } from './clean-code/missing-error-handling';
-import { unusedImportsRule } from './clean-code/unused-imports';
 import { codeDuplicationRule } from './clean-code/code-duplication';
 import { manyExportsRule } from './clean-code/many-exports';
 import { srpRule } from './solid/srp';
@@ -35,7 +34,6 @@ const CLEAN_CODE_RULES: Rule[] = [
   deepNestingRule,
   tooManyParamsRule,
   missingErrorHandlingRule,
-  unusedImportsRule,
   codeDuplicationRule,
   manyExportsRule,
 ];

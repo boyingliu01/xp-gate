@@ -65,7 +65,7 @@
 # sha256 of src/npm-package/lib/gate-manifest.json, pinned at generation time.
 # Hooks pass this to `xp-gate check --scenario ... --manifest-hash`; a mismatch
 # fails closed with a reinstall hint (design §4.1 / §4.5 layer 5).
-export GATE_MANIFEST_SHA256="6564a08d0c65888f896addc6cfe59136f492460500a3784e9f6eec3f20e506b5"
+export GATE_MANIFEST_SHA256="3a2a995545a587f2a0b8cd935a4227734a3ea84e4eb0ee26cf3783996d9838d4"
 GATE_REGISTRY_ROWS=(
   # 12b and 12c were named in XP_GATE_ORDER and their bodies ran, but they had
   # no row here. Everything that reads the registry therefore could not see them:
