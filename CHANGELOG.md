@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.41.195.0] - 2027-01-02
+
+- 按实测裁剪两条 info-only 规则：`clean-code.unused-imports`（`src/` 上 2 条 info findings）与 `clean-code.magic-numbers`（`src/` 上 142 条 findings 中占 114 条、全部 info 且从不阻断）；同步规则注册、默认配置、`gate-rules` 编号、`debt-classify`、文档与测试 fixture。
+- `plugins/qoder/skills`（68 个与 `skills/` 字节相同的副本）不再随版本控制：由 `generate-mirrors` 的 `syncQoderSkills` 从规范 `skills/` 重建；加入 `.gitignore`，npm 包镜像通过 `PLUGINS_WITH_GITIGNORED_SKILLS` 注入；清理对应 AC 引用基线条目。
+- G-PRINCIPLES 描述去计数化（`Clean Code + SOLID rules driven by .principlesrc`），避免规则数量表述漂移。
+
 ## [0.41.194.0] - 2027-01-02
 
 - 补齐 Delphi 评审收敛与安全修复的后续内容（0.41.193 发布后合并）：`parseVerdict` 与台账共用按表头映射、统一严重度别名的 Findings 解析（修复 6 列 State 表错位与两套严重度别名不一致）；台账持久化按 mode+reviewedPaths+HEAD+席位配置隔离并改为每个 scope 独立文件，校验 `raisedBy`/`keywords`/`fix` 等字段并忽略越出 reviewedPaths 的 location；台账/摘要渲染转义换行、管道与反引号；`.xp-gate/delphi-ledgers/` 加入 `.gitignore`。
