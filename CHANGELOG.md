@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.41.192.0] - 2027-01-02
+
+- 修复 DSH 插件改动后的 CI Boy Scout 阻断：为既有 large-file 警告的 `plugins/dsh/client/client.js` 与 `plugins/dsh/src/index.ts` 增加 `// allow: SIZE_OK` 豁免（行为不变），并同步 npm 包镜像。
+- `xp-gate` 发版 0.41.192。
+
 ## [0.41.190.0] - 2027-01-02
 
 - `xp-gate test-layers --json`（可配 `--cwd`）输出稳定 JSON 报告；修复 `xp-gate test-layers --gate` 被当作路径参数、`--gate`/`--json` 未经 gate runner 调度 TS 模块的问题（#1182）

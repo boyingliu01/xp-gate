@@ -1,3 +1,4 @@
+// allow: SIZE_OK - DSH plugin entrypoint; one bundled tool surface validated by src/index.test.ts.
 import { writeFile, readFile } from "node:fs/promises"
 import { existsSync } from "node:fs"
 import { createRequire } from "node:module"

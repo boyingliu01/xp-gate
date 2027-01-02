@@ -1,3 +1,4 @@
+// allow: SIZE_OK - browser half of the Delphi settings page; split would break the DSH client module contract.
 /**
  * Delphi model configuration page — the plugin's browser half.
  *
