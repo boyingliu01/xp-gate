@@ -29,7 +29,7 @@ chmod +x .git/hooks/pre-commit .git/hooks/pre-push
 Create a file with Clean Code violations:
 
 ```typescript
-// test.ts - violates long-function, magic-numbers, god-class rules
+// test.ts - violates long-function, god-class rules
 
 export class UserService {
   constructor(
@@ -76,8 +76,6 @@ Running principles checker on changed files...
 ────────────────────────────────────────
   ✗ [ERROR] long-function
      line 10: Function 'processUserAction' exceeds 50 lines (threshold: 50)
-  ✗ [ERROR] magic-numbers
-     line 14: Magic number '100' found. Use named constant.
   ✗ [ERROR] god-class
      line 3: Class 'UserService' has 8 methods/methods (threshold: 7)
   ✗ [WARNING] deep-nesting

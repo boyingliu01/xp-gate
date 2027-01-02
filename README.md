@@ -520,7 +520,6 @@ XP-Gate 内置 12 个专业 AI 技能，另在 Sprint Flow 中集成了多个外
   "deep-nesting-threshold": 4,
   "max-parameters": 4,
   "complexity-threshold": 10,
-  "magic-numbers-whitelist": [0, 1, -1, 2, 10, 100, 1000, 60, 24, 7, 30, 365, 256, 1024],
   "coverage-threshold": 80,
   "max-exports": 10
 }

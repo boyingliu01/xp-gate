@@ -26,11 +26,11 @@ const { classifyDebt, summarizeDebtByFixability, INFO_ONLY_RULES } = require('..
 
 describe('Boy Scout 债务分级 (#638)', () => {
   it('AC-638-01: INFO 级规则不计入"需要修"的债务', () => {
-    // .principlesrc marks magic-numbers as severity=info. A rule that never blocks
+    // A rule that never blocks
     // anything is not a debt to clear; counting it makes the number unchaseable.
-    expect(INFO_ONLY_RULES).toContain('clean-code.magic-numbers');
+    expect(INFO_ONLY_RULES).toContain('clean-code.many-exports');
     const buckets = summarizeDebtByFixability([
-      { file: 'a.ts', rule: 'clean-code.magic-numbers', count: 122 },
+      { file: 'a.ts', rule: 'clean-code.many-exports', count: 122 },
       { file: 'b.ts', rule: 'clean-code.missing-error-handling', count: 79 },
     ]);
     expect(buckets.actionable).toBe(79);
@@ -68,7 +68,7 @@ describe('Boy Scout 债务分级 (#638)', () => {
 
   it('AC-638-03: 单条 finding 数组也能分级', () => {
     const rows = classifyDebt([
-      { file: 'a.ts', rule: 'clean-code.magic-numbers' },
+      { file: 'a.ts', rule: 'clean-code.many-exports' },
       { file: 'a.ts', rule: 'clean-code.long-function' },
     ]);
     expect(rows).toHaveLength(2);

@@ -546,7 +546,7 @@ describe('Boy Scout Rule Enforcement', () => {
         mockAnalyze.mockResolvedValue({
           files: [],
           violations: [
-            { file: 'src/bad.ts', ruleId: 'clean-code.magic-numbers', severity: 'warning', line: 1, message: 'x' },
+            { file: 'src/bad.ts', ruleId: 'clean-code.too-many-params', severity: 'warning', line: 1, message: 'x' },
           ],
           summary: { totalFiles: 1, totalViolations: 1, errorCount: 0, warningCount: 1, infoCount: 0, bySeverity: {} },
         } as never);

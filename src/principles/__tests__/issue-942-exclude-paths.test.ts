@@ -22,8 +22,8 @@ import { join } from 'node:path';
 
 const CLI = join(__dirname, '..', '..', '..', 'src', 'npm-package', 'bin', 'xp-gate.js');
 
-/** An expression that trips `clean-code.magic-numbers`. */
-const MAGIC = 'export const f = (x: number) => x > 4242 ? 1 : 0;\n';
+/** A function that trips `clean-code.too-many-params` (threshold 7). */
+const MAGIC = 'export function f(a: number, b: number, c: number, d: number, e: number, g: number, h: number, i: number) {\n  return a;\n}\n';
 
 /**
  * Run the principles CLI over a fixture.
@@ -56,7 +56,7 @@ describe('#942 excludePaths excludes by path, on segment boundaries', () => {
   it('AC-942-01: a file under an excluded path is not analysed', () => {
     const out = runPrinciples(
       { 'src/generated/a.ts': MAGIC, 'src/kept.ts': MAGIC },
-      { rules: { 'clean-code': { 'magic-numbers': { excludePaths: ['src/generated'] } } } },
+      { rules: { 'clean-code': { 'too-many-params': { excludePaths: ['src/generated'] } } } },
     );
 
     expect(out).not.toMatch(/generated[/\\]a\.ts/);
@@ -68,7 +68,7 @@ describe('#942 excludePaths excludes by path, on segment boundaries', () => {
     // exclude it and nothing would ever say so.
     const out = runPrinciples(
       { 'src/generated-legacy/b.ts': MAGIC },
-      { rules: { 'clean-code': { 'magic-numbers': { excludePaths: ['src/generated'] } } } },
+      { rules: { 'clean-code': { 'too-many-params': { excludePaths: ['src/generated'] } } } },
     );
 
     expect(out).toMatch(/generated-legacy[/\\]b\.ts/);
@@ -79,7 +79,7 @@ describe('#942 excludePaths excludes by path, on segment boundaries', () => {
     // mistake now that a rule does read this one.
     const out = runPrinciples(
       { 'src/a.ts': MAGIC },
-      { rules: { 'clean-code': { 'magic-numbers': { excludePaths: ['src/nothing'] } } } },
+      { rules: { 'clean-code': { 'too-many-params': { excludePaths: ['src/nothing'] } } } },
     );
 
     expect(out).not.toMatch(/excludePaths is not a key/);

@@ -25,26 +25,6 @@
       "threshold": 7,
       "severity": "info"
     },
-    "magic-numbers": {
-      "enabled": true,
-      "exclude": [
-        0,
-        1,
-        -1,
-        2,
-        10,
-        100,
-        1000,
-        60,
-        24,
-        7,
-        30,
-        365,
-        256,
-        1024
-      ],
-      "severity": "info"
-    },
     "missing-error-handling": {
       "enabled": true,
       "severity": "warning"

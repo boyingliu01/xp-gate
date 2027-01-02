@@ -65,7 +65,6 @@ function getRuleDescription(ruleId: string): string {
     'clean-code.god-class': 'Class has too many methods',
     'clean-code.deep-nesting': 'Nested depth exceeds threshold',
     'clean-code.too-many-params': 'Function has too many parameters',
-    'clean-code.magic-numbers': 'Magic number found without named constant',
     'clean-code.missing-error-handling': 'Missing error handling for I/O operations',
     'clean-code.code-duplication': 'Code duplication detected',
     'solid.srp': 'Single Responsibility Principle violation',

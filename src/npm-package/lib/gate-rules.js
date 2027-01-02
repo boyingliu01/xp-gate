@@ -39,7 +39,6 @@ const RULE_NUMBERS = {
   'clean-code.large-file': 'XPG-CC-004',
   'clean-code.long-function': 'XPG-CC-005',
   'clean-code.missing-error-handling': 'XPG-CC-006',
-  'clean-code.magic-numbers': 'XPG-CC-007',
   'clean-code.too-many-params': 'XPG-CC-008',
   'solid.dip': 'XPG-SOLID-001',
   'solid.isp': 'XPG-SOLID-002',

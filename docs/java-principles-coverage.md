@@ -16,7 +16,6 @@
 | --- | --- | --- | --- |
 | clean-code.long-function | ✅ | `startLine`, `length` | |
 | clean-code.large-file | ✅ | `countLines()`（基类） | |
-| clean-code.magic-numbers | ✅ | `extract()` → `{value,line}` | `static final` 常量初始化值豁免；字符串/注释掩码 |
 | clean-code.god-class | ✅ | `extractClasses().code` | 规则自己对 code 重扫计数 |
 | clean-code.deep-nesting | ✅ | `nestingDepth` | |
 | clean-code.too-many-params | ✅ | `paramCount` | |
@@ -55,9 +54,6 @@
 以下为盲审（Phase 3 双专家）修复后**有意保留**的实现边界，属低风险/低价值，
 记入文档而非继续扩大改动面：
 
-- **magic-numbers 不识别 hex / 下划线 / 数值后缀**：`MAGIC_NUMBER_SOURCE`
-  只匹配十进制（含小数/负号）。`0xFF`、`1_000_000`、`100L` 不产生违规。
-  与 TS 适配器口径一致（TS 同样只匹配十进制），如需扩展应 TS/Java 同步改。
 - **srp 的第二子检查（`cls.imports`）在 Java 上恒死**：srp 规则内部还有
   一条基于 imports 数的判定分支，Java 的 `imports` 是 import 语句而非 TS
   的依赖注入标记，语义不对应。该分支 Java 上永不触发，属规则引擎设计

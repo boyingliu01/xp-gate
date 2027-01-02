@@ -34,7 +34,7 @@ function violationsFor(counts: Record<string, number>) {
       violations.push({
         file,
         line: i + 1,
-        ruleId: 'clean-code.magic-numbers',
+        ruleId: 'clean-code.too-many-params',
         message: 'm',
         severity: 'warning' as const,
       });

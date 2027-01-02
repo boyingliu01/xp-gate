@@ -1,7 +1,6 @@
 import { Rule } from '../types';
 import { longFunctionRule } from './clean-code/long-function';
 import { largeFileRule } from './clean-code/large-file';
-import { magicNumbersRule } from './clean-code/magic-numbers';
 import { godClassRule } from './clean-code/god-class';
 import { deepNestingRule } from './clean-code/deep-nesting';
 import { tooManyParamsRule } from './clean-code/too-many-params';
@@ -29,7 +28,6 @@ export * from './exports';
 const CLEAN_CODE_RULES: Rule[] = [
   longFunctionRule,
   largeFileRule,
-  magicNumbersRule,
   godClassRule,
   deepNestingRule,
   tooManyParamsRule,

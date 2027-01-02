@@ -126,24 +126,6 @@ Detects functions with excessive parameters.
 |-----------|------|---------|-------------|
 | `threshold` | number | `7` | Maximum parameter count |
 
-### magic-numbers
-
-Detects hardcoded numeric literals.
-
-```json
-{
-  "magic-numbers": {
-    "enabled": true,
-    "exclude": [0, 1, -1, 2, 10, 100, 1000, 60, 24, 7, 30, 365, 256, 1024],
-    "severity": "info"
-  }
-}
-```
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `exclude` | array | `[0, 1, -1, ...]` | Numbers to ignore |
-
 ### missing-error-handling
 
 Detects I/O operations without try-catch.
@@ -322,11 +304,6 @@ Detects concrete class dependencies.
       "god-class": { "enabled": true, "threshold": 15, "severity": "warning" },
       "deep-nesting": { "enabled": true, "threshold": 4, "severity": "warning" },
       "too-many-params": { "enabled": true, "threshold": 7, "severity": "info" },
-      "magic-numbers": {
-        "enabled": true,
-        "exclude": [0, 1, -1, 2, 10, 100, 1000, 60, 24, 7, 30, 365, 256, 1024],
-        "severity": "info"
-      },
       "missing-error-handling": { "enabled": true, "severity": "warning" },
       "code-duplication": { "enabled": true, "threshold": 15, "severity": "warning" }
     },
@@ -380,7 +357,7 @@ For projects with existing code that can't be refactored immediately:
 {
   "rules": {
     "clean-code": {
-      "magic-numbers": { "enabled": false }
+      "too-many-params": { "enabled": false }
     },
     "solid": {
       "isp": { "enabled": false },

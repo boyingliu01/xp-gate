@@ -156,7 +156,6 @@ pre-push hook
     │         │      ├─→ Clean Code (9 rules)
     │         │      │   - long-function (>50 lines)
     │         │      │   - large-file (>500 lines)
-    │         │      │   - magic-numbers (非语义数字)
     │         │      │   - god-class (>15 methods)
     │         │      │   - deep-nesting (>4 levels)
     │         │      │   - too-many-params (>7)

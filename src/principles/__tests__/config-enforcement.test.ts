@@ -120,9 +120,9 @@ function capturePrinciplesWarnings(body: () => void): string[] {
 }
 
 /** A `.principlesrc` that sets one array-valued key for one rule. */
-function arrayConfig(ruleId: string, key: string, values: number[]): string {
+function arrayConfig(group: string, ruleId: string, key: string, values: Array<string | number>): string {
   const rule = { [ruleId]: { [key]: values } };
-  return JSON.stringify({ rules: { 'clean-code': rule } });
+  return JSON.stringify({ rules: { [group]: rule } });
 }
 
 /** Minimal adapter stub: reports a fixed line count so large-file is decidable. */
@@ -184,13 +184,13 @@ describe('#457 .principlesrc actually changes enforcement', () => {
     // corrupted the defaults for every later caller in the process.
     const first = getDefaultConfig();
     first.rules['clean-code']['large-file'].threshold = TIGHT_THRESHOLD;
-    first.rules['clean-code']['magic-numbers'].exclude = [0];
+    first.rules['solid']['dip'].exclude = ['Mutated'];
 
     const second = getDefaultConfig();
     expect(second.rules['clean-code']['large-file'].threshold).toBe(
       DEFAULT_LARGE_FILE_THRESHOLD
     );
-    expect(second.rules['clean-code']['magic-numbers'].exclude).toContain(1024);
+    expect(second.rules['solid']['dip'].exclude).toContain('Map');
   });
 
   it('AC-457-02: the large-file rule honours the ACTIVE threshold, not the default', () => {
@@ -265,10 +265,10 @@ describe('#457 .principlesrc actually changes enforcement', () => {
   });
 
   it('AC-457-05: an array override replaces rather than concatenates', async () => {
-    const raw = arrayConfig('magic-numbers', 'exclude', [0, 1]);
+    const raw = arrayConfig('solid', 'dip', 'exclude', ['Mutated']);
     const config = await loadConfig(writeConfig(makeTempDir(), raw));
 
-    expect(config.rules['clean-code']['magic-numbers'].exclude).toEqual([0, 1]);
+    expect(config.rules['solid']['dip'].exclude).toEqual(['Mutated']);
   });
 
   it('AC-457-14: a config that exists but is MALFORMED fails loudly too', async () => {

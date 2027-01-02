@@ -10,7 +10,6 @@ describe('principles/rules/index', () => {
   const expectedCleanCodeRules = [
     'longFunctionRule',
     'largeFileRule',
-    'magicNumbersRule',
     'godClassRule',
     'deepNestingRule',
     'tooManyParamsRule',

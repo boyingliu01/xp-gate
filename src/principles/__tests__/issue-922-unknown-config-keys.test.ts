@@ -60,7 +60,7 @@ async function warningsFor(body: unknown): Promise<string[]> {
 describe('#922 an unreadable config key is reported', () => {
   it('AC-922-01: a rule-level key no rule defines is named in a warning', async () => {
     const warnings = await warningsFor({
-      rules: { 'clean-code': { 'magic-numbers': { totallyUnknownKey: ['a.ts'] } } },
+      rules: { 'clean-code': { 'too-many-params': { totallyUnknownKey: ['a.ts'] } } },
     });
 
     expect(warnings.join('\n')).toMatch(/totallyUnknownKey/);
@@ -69,7 +69,7 @@ describe('#922 an unreadable config key is reported', () => {
   it('AC-922-02: the warning says the key was NOT applied', async () => {
     // "Unknown key" alone leaves the reader wondering whether it worked anyway.
     const warnings = await warningsFor({
-      rules: { 'clean-code': { 'magic-numbers': { totallyUnknownKey: ['a.ts'] } } },
+      rules: { 'clean-code': { 'too-many-params': { totallyUnknownKey: ['a.ts'] } } },
     });
 
     expect(warnings.join('\n')).toMatch(/not (applied|honoured|used|recognised|recognized)/i);
@@ -79,7 +79,7 @@ describe('#922 an unreadable config key is reported', () => {
     // Reverse judgement: a warning on every correct file is noise, and noise is
     // how a warning stops being read.
     const warnings = await warningsFor({
-      rules: { 'clean-code': { 'magic-numbers': { exclude: [4242], severity: 'info' } } },
+      rules: { 'clean-code': { 'too-many-params': { exclude: [4242], severity: 'info' } } },
       output: { format: 'console' },
     });
 

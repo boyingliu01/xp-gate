@@ -32,7 +32,6 @@
  * permanently non-zero.
  */
 const INFO_ONLY_RULES = [
-  'clean-code.magic-numbers',
   'clean-code.many-exports',
   'solid.ocp',
 ];

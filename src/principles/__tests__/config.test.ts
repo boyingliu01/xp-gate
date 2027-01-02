@@ -20,26 +20,6 @@ describe('config.ts - Configuration Loader', () => {
       expect(config.rules['clean-code']['too-many-params'].threshold).toBe(7);
     });
 
-    it('should include magic numbers exclusion list', () => {
-      const config = getDefaultConfig();
-      const magicNumbersExclude = config.rules['clean-code']['magic-numbers'].exclude;
-
-      expect(magicNumbersExclude).toContain(0);
-      expect(magicNumbersExclude).toContain(1);
-      expect(magicNumbersExclude).toContain(-1);
-      expect(magicNumbersExclude).toContain(2);
-      expect(magicNumbersExclude).toContain(10);
-      expect(magicNumbersExclude).toContain(100);
-      expect(magicNumbersExclude).toContain(1000);
-      expect(magicNumbersExclude).toContain(60);
-      expect(magicNumbersExclude).toContain(24);
-      expect(magicNumbersExclude).toContain(7);
-      expect(magicNumbersExclude).toContain(30);
-      expect(magicNumbersExclude).toContain(365);
-      expect(magicNumbersExclude).toContain(256);
-      expect(magicNumbersExclude).toContain(1024);
-    });
-
     it('should include SOLID thresholds from design Section 7', () => {
       const config = getDefaultConfig();
 

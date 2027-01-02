@@ -360,14 +360,14 @@ describe('reporter.ts - Output Formatting', () => {
         violations: [
           violation("src/auth.ts", 5, "solid.srp", "Multiple responsibilities", "error", 10),
           violation("src/utils.ts", 20, "clean-code.long-function", "Function too long", "warning"),
-          violation("src/config.ts", 3, "clean-code.magic-numbers", "Magic number 42", "info")
+          violation("src/config.ts", 3, "clean-code.too-many-params", "Too many params", "info")
         ],
         summary: summaryOf({ totalViolations: 3, errorCount: 1, warningCount: 1, infoCount: 1, filesChecked: 3, rulesRun: 3 }),
         fileResults: {},
         ruleResults: {
           'solid.srp': { violationCount: 1, filesChecked: 1 },
           'clean-code.long-function': { violationCount: 1, filesChecked: 1 },
-          'clean-code.magic-numbers': { violationCount: 1, filesChecked: 1 }
+          'clean-code.too-many-params': { violationCount: 1, filesChecked: 1 }
         },
         executionTimeMs: 200,
         errors: []

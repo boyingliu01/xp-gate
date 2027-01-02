@@ -51,7 +51,6 @@ interface PrinciplesConfig {
       'god-class': RuleConfig;
       'deep-nesting': RuleConfig;
       'too-many-params': RuleConfig;
-      'magic-numbers': RuleConfig;
       'missing-error-handling': RuleConfig;
       'code-duplication': RuleConfig;
       'many-exports': RuleConfig;
@@ -421,7 +420,7 @@ function mergeGroup<T extends Record<string, RuleConfig>>(
  * Warn about rule blocks whose id matches no rule (#922).
  *
  * This loop only ever visits `Object.keys(defaults)`, so a misspelled rule id
- * (`magic-number` for `magic-numbers`) produced a whole block that was parsed,
+ * (`too-many-param` for `too-many-params`) produced a whole block that was parsed,
  * validated and then dropped. The gateway consequence is the one #922 reports:
  * the project believes it tightened a threshold, the gate enforces the default,
  * and nothing anywhere says the two disagree.
@@ -554,7 +553,7 @@ function knownRuleKeys(): Set<string> {
  *
  * This is the exact shape the issue reports. A project wrote
  *
- *     { "rules": { "clean-code": { "magic-numbers": { "excludePaths": ["a.ts"] } } } }
+ *     { "rules": { "clean-code": { "too-many-params": { "excludePaths": ["a.ts"] } } } }
  *
  * -- the spelling a comment in `analyzer.ts` suggested -- and got
  * `✓ No violations found`. Forty-eight violations were real. Removing the file

@@ -9,7 +9,6 @@
  */
 export { longFunctionRule } from './clean-code/long-function';
 export { largeFileRule } from './clean-code/large-file';
-export { magicNumbersRule } from './clean-code/magic-numbers';
 export { godClassRule } from './clean-code/god-class';
 export { deepNestingRule } from './clean-code/deep-nesting';
 export { tooManyParamsRule } from './clean-code/too-many-params';
