@@ -64,6 +64,8 @@ export interface ExpertVerdict {
   readonly minorConcerns: readonly string[]
   readonly report: string
   readonly error?: string
+  /** A recovery path this seat took (no-tools retry, format retry, …), for observability. */
+  readonly fallback?: string
 }
 
 /** Aggregated outcome of one round. */
@@ -103,10 +105,21 @@ export interface DelphiOptions {
 /** Delphi's defining invariant: exactly three seats and a 90% approval bar. */
 const REQUIRED_EXPERTS = 3;
 
-const DEFAULT_MAX_TOKENS = 8000;
+const DEFAULT_MAX_TOKENS = 32768;
+const MAX_TOKEN_CEILING = 65536;
 const DEFAULT_TIMEOUT_MS = 180_000;
 const MAX_TOOL_CALLS_PER_RESPONSE = 8;
 const TOOLS_UNAVAILABLE_NOTE = "Repository tools are unavailable in this environment; review from the provided material without claiming tool verification.";
+const TOOL_BUDGET_NOTICE =
+  "工具调用轮次已用尽。请不要调用任何工具；请仅根据已获得的信息，立即按要求的格式输出最终评审报告（### Findings 表格或 NONE、### VERDICT、### CONFIDENCE）。";
+const LENGTH_RETRY_NOTE =
+  "上一次回复因输出长度限制为空。请压缩报告，只输出要求的 ### Findings / ### VERDICT / ### CONFIDENCE，立即给出结论。";
+const FORMAT_REPAIR_NOTE =
+  "上一次回复没有可解析的评审结论。请立即只输出要求的最终报告：### Findings 表格（或单行 NONE）、### VERDICT（APPROVED 或 REQUEST_CHANGES）、### CONFIDENCE（1-10）。不要调用任何工具，不要输出解释文字。";
+const TOOL_MARKUP_PATTERN = /<[|｜]+\s*DSML|<tool_calls?[:\s>]/i;
+const MAX_FORCED_FINAL_TURNS = 2;
+const MAX_LENGTH_RETRIES = 1;
+const MAX_MARKUP_RETRIES = 1;
 
 /**
  * Sampling temperature. Low on purpose: reviewers must apply the rubric the same
@@ -415,7 +428,7 @@ async function requestChat(
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? DEFAULT_TIMEOUT_MS)
   const unlink = linkAbort(controller, opts.signal)
-  const url = `${baseUrl.replace(/\/+$/, "")}/v1/chat/completions`
+  const url = `${normalizeGatewayBaseUrl(baseUrl)}/v1/chat/completions`
   try {
     const res = await doFetch(url, buildRequest(seat, messages, maxTokens, controller.signal, allowTools, apiKey))
     await ensureOk(res)
@@ -426,54 +439,211 @@ async function requestChat(
   }
 }
 
-/** One provider conversation, with bounded read-only repository tool rounds. */
+/**
+ * Normalize a configured gateway URL before appending `/v1/chat/completions`.
+ *
+ * Config files in the wild carry both `https://host` and `https://host/v1` (and
+ * sometimes the full endpoint). Appending blindly produced `/v1/v1/chat/completions`
+ * and a 404 that failed every seat in every round.
+ */
+function normalizeGatewayBaseUrl(raw: string): string {
+  let url = raw.trim().replace(/\/+$/, "");
+  url = url.replace(/\/chat\/completions$/i, "");
+  url = url.replace(/\/v1$/i, "");
+  return url;
+}
+
+/** Tool-call syntax that leaked into plain content instead of a structured request. */
+function looksLikeToolCallMarkup(content: string): boolean {
+  return TOOL_MARKUP_PATTERN.test(content);
+}
+
+interface ChatAnswer {
+  content: string
+  resolvedModel: string | null
+  finishReason: string
+  fallback?: string
+}
+
+interface ChatLoopState {
+  readonly messages: ChatMessage[]
+  toolsAllowed: boolean
+  step: number
+  forcedTurns: number
+  maxTokens: number
+  lengthRetries: number
+  markupRetries: number
+  fallback?: string
+}
+
+/** The assistant message fields this module reads from a provider response. */
+type ReplyMessage = { content?: string | null; tool_calls?: RepoToolCall[] }
+
+/** Attach the recovery marker only when a fallback path was actually taken. */
+function withFallback(answer: ChatAnswer, fallback: string | undefined): ChatAnswer {
+  return fallback === undefined ? answer : { ...answer, fallback }
+}
+
+/** A bounded retry note: stop offering tools and ask for the report immediately. */
+function noteFinalAnswer(state: ChatLoopState, fallback: string): void {
+  state.toolsAllowed = false
+  state.fallback = state.fallback ?? fallback
+  state.messages.push({ role: "user", content: TOOL_BUDGET_NOTICE })
+}
+
+function exhaustedToolAnswer(
+  json: ChatResponse,
+  message: ReplyMessage | undefined,
+  fallback: string | undefined,
+): ChatAnswer {
+  const text = (message?.content ?? "").trim()
+  return withFallback({
+    content: text !== "" ? text : "Model requested tools after the tool budget was exhausted and produced no report.",
+    resolvedModel: json.model ?? null,
+    finishReason: json.choices?.[0]?.finish_reason ?? "unknown",
+  }, fallback)
+}
+
+/** A tool request arrived when tools were already withheld; retry or return honestly. */
+function handleUnexpectedToolCalls(
+  json: ChatResponse,
+  message: ReplyMessage | undefined,
+  state: ChatLoopState,
+): ChatAnswer | null {
+  if (state.forcedTurns >= MAX_FORCED_FINAL_TURNS) {
+    return exhaustedToolAnswer(json, message, state.fallback)
+  }
+  state.forcedTurns += 1
+  noteFinalAnswer(state, "tool-budget-final")
+  return null
+}
+
+/** Empty length-limited replies and leaked tool markup get one bounded recovery each. */
+function recoverReply(
+  state: ChatLoopState,
+  json: ChatResponse,
+  message: ReplyMessage | undefined,
+): boolean {
+  const content = message?.content ?? ""
+  const finishReason = json.choices?.[0]?.finish_reason ?? "unknown"
+  if (content.trim() === "" && finishReason === "length" && state.lengthRetries < MAX_LENGTH_RETRIES) {
+    state.lengthRetries += 1
+    state.maxTokens = Math.min(state.maxTokens * 2, MAX_TOKEN_CEILING)
+    state.fallback = state.fallback ?? "length-retry"
+    state.messages.push({ role: "user", content: LENGTH_RETRY_NOTE })
+    return true
+  }
+  if (looksLikeToolCallMarkup(content) && state.markupRetries < MAX_MARKUP_RETRIES) {
+    state.markupRetries += 1
+    state.messages.push({ role: "assistant", content })
+    noteFinalAnswer(state, "tool-markup-retry")
+    return true
+  }
+  return false
+}
+
+/** Push the assistant tool request and each tool result onto the conversation. */
+function appendToolResults(
+  opts: DelphiOptions,
+  messages: ChatMessage[],
+  message: ReplyMessage | undefined,
+  calls: readonly RepoToolCall[],
+): void {
+  messages.push({ role: "assistant", content: message?.content ?? null, tool_calls: calls as RepoToolCall[] })
+  const limitedCalls = calls.slice(0, MAX_TOOL_CALLS_PER_RESPONSE)
+  for (const call of limitedCalls) {
+    if (opts.signal?.aborted) {
+      const error = new Error("tool call aborted")
+      error.name = "AbortError"
+      throw error
+    }
+    messages.push({
+      role: "tool",
+      tool_call_id: call.id ?? "",
+      content: runRepoTool(call, opts.repoRoot ?? ""),
+    })
+  }
+  for (const call of calls.slice(MAX_TOOL_CALLS_PER_RESPONSE)) {
+    messages.push({
+      role: "tool",
+      tool_call_id: call.id ?? "",
+      content: `error: tool call limit exceeded (${MAX_TOOL_CALLS_PER_RESPONSE} per response)`,
+    })
+  }
+}
+
+/**
+ * One provider conversation, with bounded read-only repository tool rounds.
+ *
+ * Budget exhaustion, length-limited empty replies and leaked tool-call markup are
+ * all recoverable: each triggers a bounded retry that asks for a final answer
+ * instead of throwing the whole seat away. A seat that still produces nothing
+ * parseable becomes INVALID_NO_VERDICT, never a fabricated approval.
+ */
 async function chatOnce(
   opts: DelphiOptions,
   seat: ExpertSeat,
   system: string,
   user: string,
-): Promise<{ content: string; resolvedModel: string | null; finishReason: string }> {
-  const maxTokens = seat.maxTokens ?? DEFAULT_MAX_TOKENS
-  const toolsEnabled = repoToolsAvailable(opts.repoRoot)
-  const messages: ChatMessage[] = [
-    { role: "system", content: toolsEnabled ? system : system + "\n\n" + TOOLS_UNAVAILABLE_NOTE },
-    { role: "user", content: user },
-  ]
-  for (let step = 0; ; step += 1) {
-    const allowTools = toolsEnabled && step < MAX_TOOL_ROUNDS
-    const json = await requestChat(opts, seat, messages, maxTokens, allowTools)
+  chatOptions: { noTools?: boolean } = {},
+): Promise<ChatAnswer> {
+  const toolsEnabled = !chatOptions.noTools && repoToolsAvailable(opts.repoRoot)
+  const state: ChatLoopState = {
+    messages: [
+      { role: "system", content: toolsEnabled ? system : system + "\n\n" + TOOLS_UNAVAILABLE_NOTE },
+      { role: "user", content: user },
+    ],
+    toolsAllowed: toolsEnabled,
+    step: 0,
+    forcedTurns: 0,
+    maxTokens: seat.maxTokens ?? DEFAULT_MAX_TOKENS,
+    lengthRetries: 0,
+    markupRetries: 0,
+  }
+  for (;;) {
+    const json = await requestChat(opts, seat, state.messages, state.maxTokens, state.toolsAllowed)
     const message = json.choices?.[0]?.message
     const calls = message?.tool_calls ?? []
-    if (allowTools && calls.length > 0) {
-      messages.push({ role: "assistant", content: message?.content ?? null, tool_calls: calls })
-      const limitedCalls = calls.slice(0, MAX_TOOL_CALLS_PER_RESPONSE)
-      for (const call of limitedCalls) {
-        if (opts.signal?.aborted) {
-          const error = new Error("tool call aborted")
-          error.name = "AbortError"
-          throw error
-        }
-        messages.push({
-          role: "tool",
-          tool_call_id: call.id ?? "",
-          content: runRepoTool(call, opts.repoRoot ?? ""),
-        })
-      }
-      if (calls.length > limitedCalls.length) {
-        for (const call of calls.slice(MAX_TOOL_CALLS_PER_RESPONSE)) {
-          messages.push({
-            role: "tool",
-            tool_call_id: call.id ?? "",
-            content: `error: tool call limit exceeded (${MAX_TOOL_CALLS_PER_RESPONSE} per response)`,
-          })
-        }
-      }
+    if (state.toolsAllowed && calls.length > 0) {
+      appendToolResults(opts, state.messages, message, calls)
+      state.step += 1
+      if (state.step >= MAX_TOOL_ROUNDS) noteFinalAnswer(state, "tool-budget-final")
       continue
     }
     if (calls.length > 0) {
-      throw new Error("model requested more tool rounds than the tool budget allows")
+      const answer = handleUnexpectedToolCalls(json, message, state)
+      if (answer !== null) return answer
+      continue
     }
-    return readContent(json, maxTokens)
+    if (recoverReply(state, json, message)) continue
+    return withFallback(readContent(json, state.maxTokens), state.fallback)
+  }
+}
+
+/**
+ * Ask one seat, retrying once without tools when the report is unparseable.
+ *
+ * The retry keeps the tool capability for the next seat and the next round; it
+ * only rescues the one seat whose response was lost to tool protocol problems.
+ */
+async function askSeat(
+  opts: DelphiOptions,
+  seat: ExpertSeat,
+  system: string,
+  prompt: string,
+  mode: ReviewMode,
+): Promise<ChatAnswer> {
+  try {
+    const first = await chatOnce(opts, seat, system, prompt)
+    if (parseVerdict(first.content, mode).verdict !== "INVALID_NO_VERDICT") return first
+    const retry = await chatOnce(opts, seat, system, `${prompt}\n\n${FORMAT_REPAIR_NOTE}`, { noTools: true })
+    return { ...retry, fallback: "invalid-report-retry" }
+  } catch (error) {
+    if (opts.signal?.aborted || !repoToolsAvailable(opts.repoRoot)) throw error
+    const message = error instanceof Error ? error.message : String(error)
+    if (!/tool/i.test(message)) throw error
+    const retry = await chatOnce(opts, seat, system, `${prompt}\n\n${FORMAT_REPAIR_NOTE}`, { noTools: true })
+    return { ...retry, fallback: "tool-failure-retry" }
   }
 }
 
@@ -502,7 +672,7 @@ function failedVerdict(seat: ExpertSeat, reason: unknown): ExpertVerdict {
 /** A seat that answered: parse its verdict and keep the report as evidence. */
 function answeredVerdict(
   seat: ExpertSeat,
-  answer: { content: string; resolvedModel: string | null },
+  answer: ChatAnswer,
   mode: ReviewMode = "design",
 ): ExpertVerdict {
   const parsed = parseVerdict(answer.content, mode)
@@ -520,6 +690,7 @@ function answeredVerdict(
     majorConcerns: parsed.majorConcerns,
     minorConcerns: parsed.minorConcerns,
     report: answer.content,
+    ...(answer.fallback === undefined ? {} : { fallback: answer.fallback }),
   }
 }
 
@@ -538,7 +709,7 @@ export async function runRound(
   const settled = await Promise.allSettled(
     opts.seats.map(async (seat) => {
       const seatSystem = typeof system === "function" ? system(seat) : system
-      const r = await chatOnce(opts, seat, seatSystem, buildPrompt(seat))
+      const r = await askSeat(opts, seat, seatSystem, buildPrompt(seat), mode)
       return { seat, ...r }
     }),
   )

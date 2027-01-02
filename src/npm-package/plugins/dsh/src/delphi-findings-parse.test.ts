@@ -94,7 +94,39 @@ describe("parseFindings：把报告里的表变成条目", () => {
       "| X9 | critical | should not be read | src/z.ts:9 | nope |",
     ].join("\n")
     const found = parseFindings(trailing, "technical")
-    expect(found).toHaveLength(1)
+    // Both headings are part of the finding protocol: round 1 uses `Findings`,
+    // later rounds used `Remaining blocking issues`. A heading outside the
+    // protocol still ends the scan.
+    expect(found).toHaveLength(2)
     expect(found[0].fix).toBe("x")
+    expect(found[1].location).toBe("src/z.ts:9")
+  })
+
+  it("reads the later-round heading with a State column by header names", () => {
+    const later = [
+      "### Remaining blocking issues",
+      "| ID | Severity | State | Description | Location | Fix |",
+      "|---|---|---|---|---|---|",
+      "| TC-01 | major | OPEN | exit code discarded | src/run.ts:42 | propagate it |",
+    ].join("\n")
+    const found = parseFindings(later, "technical")
+    expect(found).toHaveLength(1)
+    expect(found[0]).toMatchObject({
+      severity: "major",
+      location: "src/run.ts:42",
+      title: "exit code discarded",
+    })
+  })
+
+  it("ignores headings outside the finding protocol", () => {
+    const notes = [
+      "### Findings",
+      HEADER,
+      "| F1 | major | one | src/a.ts:1 | x |",
+      "### Notes",
+      HEADER,
+      "| X9 | critical | not a finding | src/z.ts:9 | nope |",
+    ].join("\n")
+    expect(parseFindings(notes, "technical")).toHaveLength(1)
   })
 })

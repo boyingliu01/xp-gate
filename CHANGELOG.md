@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.41.193.0] - 2027-01-02
+
+- DSH 插件 Delphi 评审收敛修复：APPROVED 席位自己的 Findings 不再变成 open blocking（消除“3/3 APPROVED 100% 却 NO CONSENSUS”）；统一解析 `Findings`/`Remaining blocking issues` 并按表头映射列；最终报告列出未关闭阻断条目与具体 finding。
+- 多轮评审提前停止：连续两轮票型与阻断 finding 未变返回稳定分歧；连续两轮无有效席位或同一席位同错重复返回基础设施失败（保留 5 轮上限）。
+- 工具协议加固：工具轮次用尽改为强制最终输出而非报错，检测并修复 DSML/`<tool_calls>` 泄漏文本，无效 verdict 做一次无工具格式修复重试与按席位无工具回退；`base_url` 去除重复 `/v1` 或 `/chat/completions`；默认 `max_tokens` 提升到 32768 并对 length 空回复重试。
+- finding 台账跨评审调用持久化到 `.xp-gate/delphi-ledger.json`（按 mode + reviewedPaths 隔离），下次评审加载并注入第 1 轮 prompt；报告增加 stopReason、fallback 标记与 blocked_by 明细。
+- 新增/更新 DSH 插件 Delphi 测试（52 文件 / 502 测试通过），并同步 npm 包镜像。
+
 ## [0.41.192.0] - 2027-01-02
 
 - 修复 DSH 插件改动后的 CI Boy Scout 阻断：为既有 large-file 警告的 `plugins/dsh/client/client.js` 与 `plugins/dsh/src/index.ts` 增加 `// allow: SIZE_OK` 豁免（行为不变），并同步 npm 包镜像。

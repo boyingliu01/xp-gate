@@ -55,22 +55,69 @@ function isSeparator(line: string): boolean {
   return /^\|?\s*:?-{2,}/.test(line.trim())
 }
 
-/** The `### Findings` section's lines, up to the next heading. */
-function findingsSection(report: string): string[] {
+const SECTION_HEADING = /^#{1,3}\s*(?:Findings|Remaining blocking issues)\s*$/i
+
+/** Every protocol finding section (round 1: Findings; later rounds: Remaining blocking issues). */
+function findingsSections(report: string): string[][] {
   const lines = report.split(/\r?\n/)
-  const start = lines.findIndex((line) => /^#{1,3}\s*Findings\s*$/i.test(line))
-  if (start === -1) return []
-  const rest = lines.slice(start + 1)
-  const end = rest.findIndex((line) => /^#{1,3}\s/.test(line))
-  return end === -1 ? rest : rest.slice(0, end)
+  const sections: string[][] = []
+  let current: string[] | null = null
+  for (const line of lines) {
+    if (/^#{1,3}\s/.test(line)) {
+      if (current !== null) sections.push(current)
+      current = SECTION_HEADING.test(line) ? [] : null
+      continue
+    }
+    if (current !== null) current.push(line)
+  }
+  if (current !== null) sections.push(current)
+  return sections
 }
 
-/** The table rows in a findings section, skipping headers and separators. */
-function tableRows(section: readonly string[]): string[][] {
+type Column = "id" | "severity" | "description" | "location" | "fix"
+type ColumnMap = Record<Column, number>
+
+const COLUMN_ALIASES: Readonly<Record<Column, readonly string[]>> = {
+  id: ["id"],
+  severity: ["severity", "严重度", "级别"],
+  description: ["description", "描述"],
+  location: ["location", "位置"],
+  fix: ["fix", "修复"],
+}
+
+const POSITIONAL_COLUMNS: ColumnMap = { id: 0, severity: 1, description: 2, location: 3, fix: 4 }
+
+/**
+ * Map a header row to column indices by name, or null when the row is not a header.
+ * A `State` column (used by later-round tables) is recognised and ignored, so it
+ * cannot shift Description/Location into the wrong field.
+ */
+function headerMapping(cells: readonly string[]): ColumnMap | null {
+  const mapping: ColumnMap = { id: -1, severity: -1, description: -1, location: -1, fix: -1 }
+  let matched = false
+  cells.forEach((cell, index) => {
+    const word = cell.trim().toLowerCase()
+    if (word === "state" || word === "状态") {
+      matched = true
+      return
+    }
+    for (const field of Object.keys(COLUMN_ALIASES) as Column[]) {
+      if (COLUMN_ALIASES[field].includes(word)) {
+        mapping[field] = index
+        matched = true
+      }
+    }
+  })
+  return matched ? mapping : null
+}
+
+/** The table rows in a findings section, each paired with its column mapping. */
+function tableRows(section: readonly string[]): Array<{ cells: string[]; map: ColumnMap }> {
   const rows = section.filter((line) => line.trim().startsWith("|") && !isSeparator(line)).map(splitRow)
-  // A header row names the columns; anything else is data.
-  const hasHeader = rows.length > 0 && rows[0].some((cell) => /^id$/i.test(cell))
-  return hasHeader ? rows.slice(1) : rows
+  if (rows.length === 0) return []
+  const header = headerMapping(rows[0])
+  if (header !== null) return rows.slice(1).map((cells) => ({ cells, map: header }))
+  return rows.map((cells) => ({ cells, map: POSITIONAL_COLUMNS }))
 }
 
 /**
@@ -125,10 +172,19 @@ function rowToCandidate(row: RawRow, seat: string): CandidateFinding | null {
   }
 }
 
-/** Read the five columns positionally, the order the prompt asks for. */
-function toRawRow(cells: readonly string[]): RawRow {
-  const [id, severity, description, location, fix] = cells
-  return { id: id ?? "", severity: severity ?? "", description: description ?? "", location: location ?? "", fix: fix ?? "" }
+/** Read the columns through the header mapping (or the prompt's positional order). */
+function toRawRow(cells: readonly string[], map: ColumnMap): RawRow {
+  const at = (field: Column): string => {
+    const index = map[field]
+    return index >= 0 ? (cells[index] ?? "") : ""
+  }
+  return {
+    id: at("id"),
+    severity: at("severity"),
+    description: at("description"),
+    location: at("location"),
+    fix: at("fix"),
+  }
 }
 
 /**
@@ -139,12 +195,13 @@ function toRawRow(cells: readonly string[]): RawRow {
  * `parseVerdict` remains the only thing that decides a verdict.
  */
 export function parseFindings(report: string, seat: string): CandidateFinding[] {
-  const rows = tableRows(findingsSection(report))
   const candidates: CandidateFinding[] = []
-  for (const cells of rows) {
-    if (isNoneRow(cells)) continue
-    const candidate = rowToCandidate(toRawRow(cells), seat)
-    if (candidate !== null) candidates.push(candidate)
+  for (const section of findingsSections(report)) {
+    for (const { cells, map } of tableRows(section)) {
+      if (isNoneRow(cells)) continue
+      const candidate = rowToCandidate(toRawRow(cells, map), seat)
+      if (candidate !== null) candidates.push(candidate)
+    }
   }
   return candidates
 }

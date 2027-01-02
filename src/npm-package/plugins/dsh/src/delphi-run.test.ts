@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest"
 import { formatOutcome, runReview } from "./delphi-run.js"
 import type { ExpertSeat } from "./delphi.js"
+import type { Finding } from "./delphi-finding.js"
 
 /**
  * @test REQ-DSH-016
@@ -88,10 +89,17 @@ describe("runReview", () => {
   })
 
   it("reports NO CONSENSUS after hitting the round cap", async () => {
-    const out = await review([{ "m-a": APPROVE, "m-b": REJECT, "m-c": REJECT }], { maxRounds: 3 })
+    // Rotate the dissent every round so no two consecutive rounds look stable;
+    // the cap is the only stop condition left.
+    const out = await review([
+      { "m-a": APPROVE, "m-b": REJECT, "m-c": REJECT },
+      { "m-a": REJECT, "m-b": APPROVE, "m-c": REJECT },
+      { "m-a": REJECT, "m-b": REJECT, "m-c": APPROVE },
+    ], { maxRounds: 3 })
     expect(out.consensus).toBe(false)
     expect(out.totalRounds).toBe(3)
     expect(out.finalRatio).toBeCloseTo(1 / 3, 5)
+    expect(out.stopReason).toBe("cap")
   })
 
   it("never reaches consensus when a report lacks a verdict, even if the rest approve", async () => {
@@ -114,10 +122,53 @@ describe("runReview", () => {
     )).rejects.toThrow(/between 90 and 100/)
   })
 
-  it("defaults to at most 5 rounds", async () => {
-    const out = await review([{ "m-a": REJECT, "m-b": REJECT, "m-c": REJECT }])
+  it("defaults to at most 5 rounds when positions keep changing", async () => {
+    const out = await review([
+      { "m-a": APPROVE, "m-b": REJECT, "m-c": REJECT },
+      { "m-a": REJECT, "m-b": APPROVE, "m-c": REJECT },
+      { "m-a": REJECT, "m-b": REJECT, "m-c": APPROVE },
+      { "m-a": APPROVE, "m-b": REJECT, "m-c": REJECT },
+      { "m-a": REJECT, "m-b": APPROVE, "m-c": REJECT },
+    ])
     expect(out.totalRounds).toBe(5)
     expect(out.consensus).toBe(false)
+  })
+
+  it("stops early when the same positions repeat (stable disagreement)", async () => {
+    const out = await review([{ "m-a": REJECT, "m-b": REJECT, "m-c": REJECT }])
+    expect(out.totalRounds).toBe(2)
+    expect(out.consensus).toBe(false)
+    expect(out.stopReason).toBe("stable")
+  })
+
+  it("stops early when every round fails without a valid verdict", async () => {
+    const out = await review([
+      { "m-a": APPROVE, "m-b": APPROVE, "m-c": "I reviewed it but will not say." },
+    ], { maxRounds: 5 })
+    expect(out.totalRounds).toBe(2)
+    expect(out.consensus).toBe(false)
+    expect(out.stopReason).toBe("infrastructure")
+  })
+
+  it("code-walkthrough: an APPROVED seat listing a Major row does not block consensus", async () => {
+    const approvedWithMajor = [
+      "### Findings",
+      "| ID | Severity | Description | Location | Fix |",
+      "|---|---|---|---|---|",
+      "| F1 | Major | advisory note from an approving seat | src/run.ts | tidy it |",
+      "",
+      "### VERDICT",
+      "APPROVED",
+      "### CONFIDENCE",
+      "7",
+    ].join("\n")
+    const out = await review(
+      [{ "m-a": approvedWithMajor, "m-b": APPROVE, "m-c": APPROVE }],
+      { maxRounds: 1, mode: "code-walkthrough" },
+    )
+    expect(out.rounds[0].approvals).toBe(3)
+    expect(out.consensus).toBe(true)
+    expect(out.findings.filter((f) => f.status === "open" && f.severity !== "minor")).toEqual([])
   })
 
   it("design: major-only REQUEST_CHANGES counts as approval and reaches consensus", async () => {
@@ -171,6 +222,17 @@ describe("formatOutcome", () => {
   it("says NO CONSENSUS explicitly when the cap is reached", async () => {
     const out = await review([{ "m-a": REJECT, "m-b": REJECT, "m-c": REJECT }], { maxRounds: 1 })
     expect(formatOutcome(out)).toMatch(/NO CONSENSUS/)
+  })
+
+  it("names the blocking findings when consensus is not reached", async () => {
+    const major = findingReport("major")
+    const out = await review(
+      [{ "m-a": APPROVE, "m-b": APPROVE, "m-c": major }],
+      { maxRounds: 1, mode: "code-walkthrough" },
+    )
+    const text = formatOutcome(out)
+    expect(text).toContain("the fallback chain is unclear")
+    expect(text).toMatch(/Blocked by open findings/)
   })
 })
 
@@ -314,6 +376,35 @@ describe("open findings are fed back to later rounds", () => {
       expect(digest).not.toContain("alpha blocker in parser")
       expect(digest).toContain("beta blocker in router")
       expect(digest).toContain("gamma blocker in auth")
+    }
+  })
+
+  it("feeds a persisted prior ledger into round 1 as well", async () => {
+    const prior: Finding = {
+      id: "AR-01",
+      seat: "architecture",
+      severity: "major",
+      title: "prior blocker in parser",
+      location: "src/a.ts",
+      keywords: ["prior", "blocker", "parser"],
+      fix: "fix it",
+      status: "open",
+      statusChangedAtRound: 1,
+      raisedBy: ["architecture"],
+    }
+    const { fetchImpl, bodies } = capturingFetch([
+      { "m-a": APPROVE, "m-b": APPROVE, "m-c": APPROVE },
+    ])
+    const out = await runReview(
+      { baseUrl: "https://x.test/gw", apiKey: "k", seats, fetchImpl, mode: "code-walkthrough" },
+      "subject",
+      "",
+      undefined,
+      [prior],
+    )
+    expect(out.consensus).toBe(true)
+    for (const body of bodies) {
+      expect(JSON.stringify(body)).toContain("prior blocker in parser")
     }
   })
 })

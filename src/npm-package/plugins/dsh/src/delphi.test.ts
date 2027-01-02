@@ -239,4 +239,85 @@ describe("runRound", () => {
     expect(r.consensusRatio).toBe(1)
     expect(r.reachedConsensus).toBe(true)
   })
+
+  it("normalizes a baseUrl that already ends with /v1 or the full endpoint", async () => {
+    const calls: string[] = []
+    const routedFetch = (async (url: string | URL | Request) => {
+      calls.push(String(url))
+      return new Response(JSON.stringify({
+        model: "r",
+        choices: [{ finish_reason: "stop", message: { content: "### VERDICT\nAPPROVED\n### CONFIDENCE\n8" } }],
+      }), { status: 200, headers: { "Content-Type": "application/json" } })
+    }) as unknown as typeof fetch
+    const seatsWithV1 = seats.map((s, i) => ({
+      ...s,
+      baseUrl: i === 0 ? "https://a.example/gw/v1" : i === 1 ? "https://b.example/gw/v1/" : "https://c.example/gw/v1/chat/completions",
+    }))
+    await runRound({ baseUrl: "https://unused.example", apiKey: "k", seats: seatsWithV1, fetchImpl: routedFetch }, 1, "sys", () => "task")
+    expect(calls).toEqual([
+      "https://a.example/gw/v1/chat/completions",
+      "https://b.example/gw/v1/chat/completions",
+      "https://c.example/gw/v1/chat/completions",
+    ])
+  })
+
+  it("repairs a seat that returned tool-call markup instead of a verdict", async () => {
+    const attempts = new Map<string, number>()
+    const markupFetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+      const model = JSON.parse(String(init?.body)).model as string
+      const n = (attempts.get(model) ?? 0) + 1
+      attempts.set(model, n)
+      const content = n === 1
+        ? '<tool_calls:6124c78e><tool_call:6124c78e>read_file<arg_key:6124c78e>path</arg_key:6124c78e><arg_value:6124c78e>src/a.ts</arg_value></tool_call:6124c78e></tool_calls:6124c78e>'
+        : "### VERDICT\nAPPROVED\n### CONFIDENCE\n8"
+      return new Response(JSON.stringify({
+        model: `r-${model}`,
+        choices: [{ finish_reason: "stop", message: { content } }],
+      }), { status: 200, headers: { "Content-Type": "application/json" } })
+    }) as unknown as typeof fetch
+    const r = await runRound({ ...opts, fetchImpl: markupFetch }, 1, "sys", () => "task")
+    expect(r.approvals).toBe(3)
+    expect(r.verdicts.every((v) => v.verdict === "APPROVED")).toBe(true)
+  })
+
+  it("retries once with a format reminder when a seat emits no parseable verdict", async () => {
+    const attempts = new Map<string, number>()
+    const repairFetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+      const model = JSON.parse(String(init?.body)).model as string
+      const n = (attempts.get(model) ?? 0) + 1
+      attempts.set(model, n)
+      const content = n === 1
+        ? "The fixes look correct. No critical defects."
+        : "### VERDICT\nAPPROVED\n### CONFIDENCE\n8"
+      return new Response(JSON.stringify({
+        model: `r-${model}`,
+        choices: [{ finish_reason: "stop", message: { content } }],
+      }), { status: 200, headers: { "Content-Type": "application/json" } })
+    }) as unknown as typeof fetch
+    const r = await runRound({ ...opts, fetchImpl: repairFetch }, 1, "sys", () => "task")
+    expect(r.approvals).toBe(3)
+    expect(r.verdicts.every((v) => v.fallback !== undefined)).toBe(true)
+  })
+
+  it("retries with a larger token budget when a reasoning seat returns empty length-limited content", async () => {
+    const attempts = new Map<string, number>()
+    const lengthFetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+      const model = JSON.parse(String(init?.body)).model as string
+      const n = (attempts.get(model) ?? 0) + 1
+      attempts.set(model, n)
+      if (n === 1) {
+        return new Response(JSON.stringify({
+          model: `r-${model}`,
+          choices: [{ finish_reason: "length", message: { content: "" } }],
+        }), { status: 200, headers: { "Content-Type": "application/json" } })
+      }
+      return new Response(JSON.stringify({
+        model: `r-${model}`,
+        choices: [{ finish_reason: "stop", message: { content: "### VERDICT\nAPPROVED\n### CONFIDENCE\n8" } }],
+      }), { status: 200, headers: { "Content-Type": "application/json" } })
+    }) as unknown as typeof fetch
+    const r = await runRound({ ...opts, fetchImpl: lengthFetch }, 1, "sys", () => "task")
+    expect(r.approvals).toBe(3)
+    expect(r.verdicts.every((v) => v.verdict === "APPROVED")).toBe(true)
+  })
 })

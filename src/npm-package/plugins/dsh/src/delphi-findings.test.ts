@@ -85,6 +85,8 @@ function outcomeOf(rounds: Array<{ round: number; verdicts: ReturnType<typeof ve
     consensus: false,
     finalRatio: 0,
     totalRounds: mapped.length,
+    mode: "design",
+    stopReason: "cap",
     // This fixture exercises `formatOutcome` (report rendering), not the ledger;
     // an empty ledger keeps the type satisfied without asserting anything about
     // itemization, which has its own suites.

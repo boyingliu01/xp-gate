@@ -111,7 +111,14 @@ function closeOwned(ledger: readonly Finding[], closed: readonly Finding[]): Fin
 export function updateLedger(ledger: Ledger, round: RoundResult): LedgerUpdate {
   const closed = round.verdicts.flatMap((v) => settledBy(v, ledger.findings, round.round))
   const afterClose = closeOwned(ledger.findings, closed)
-  const added = round.verdicts.reduce<Absorbed>((acc, v) => absorb(acc, v), { findings: afterClose, opened: [] })
+  // An APPROVED seat's own Findings rows are advisory observations, not open
+  // objections. Absorbing them as open blocking entries made a 3/3 APPROVED
+  // round report `NO CONSENSUS: 100%` (and added a wasted round in every review
+  // where an approving seat listed a Major note). The seat's verdict is the
+  // authoritative signal; its findings are already settled by that approval.
+  const added = round.verdicts
+    .filter((v) => v.verdict !== "APPROVED")
+    .reduce<Absorbed>((acc, v) => absorb(acc, v), { findings: afterClose, opened: [] })
   return { findings: added.findings, closed, opened: added.opened }
 }
 

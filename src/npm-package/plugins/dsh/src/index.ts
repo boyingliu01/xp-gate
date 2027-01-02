@@ -28,6 +28,7 @@ import { REVIEW_MODES } from "./delphi-prompts.js"
 import type { ReviewMode } from "./delphi-prompts.js"
 import type { ReviewOutcome } from "./delphi-run.js"
 import { formatOutcome, runReview } from "./delphi-run.js"
+import { loadReviewLedger, saveReviewLedger } from "./delphi-ledger-store.js"
 import { reviewRepoRoot, reviewSprintTargetNote, reviewToolsNote, reviewVerdictNote } from "./review-repo-root.js"
 import { buildEvidence } from "./evidence.js"
 import { resolveEvidenceDir } from "./evidence-target.js"
@@ -445,12 +446,21 @@ async function runDelphiReview(subject: string, request: ReviewRequest): Promise
       throw new DelphiSetupError("writeEvidence requires mode=code-walkthrough; run with --mode code-walkthrough or disable writeEvidence.")
     }
     const { options, provider, described, cfg } = await reviewOptions(request, resolveApiKey)
-    const outcome = await runReview(options, subject, addressed, signal)
     const mode = request.mode ?? "design"
+    const targetDir = evidenceDir === undefined ? cwd : resolve(cwd, evidenceDir)
+    const ledgerScope = { targetDir, mode, reviewedPaths }
+    // Persist for walkthroughs (the multi-call convergence problem) and any review
+    // that names its reviewed paths. A lone design review has no scope key to
+    // separate it from the next design review in the same repo, so it stays in-memory.
+    const persistLedger = mode === "code-walkthrough" || reviewedPaths !== undefined
+    const priorFindings = persistLedger ? loadReviewLedger(ledgerScope) : []
+    const outcome = await runReview(options, subject, addressed, signal, priorFindings)
+    if (persistLedger && outcome.findings.length > 0) {
+      saveReviewLedger(ledgerScope, outcome.findings)
+    }
     const suffix = writeEvidence && cfg !== undefined
       ? await writeWalkthroughEvidence(cwd, cfg, outcome, reviewedPaths, evidenceDir, mode)
       : ""
-    const targetDir = evidenceDir === undefined ? cwd : resolve(cwd, evidenceDir)
     const verdictResult = recordSprintVerdict(targetDir, outcome)
     const verdictNote = reviewVerdictNote(verdictResult)
     const toolsNote = reviewToolsNote(options.repoRoot, evidenceDir, cwd) + reviewSprintTargetNote(verdictResult, targetDir, outcome.consensus)

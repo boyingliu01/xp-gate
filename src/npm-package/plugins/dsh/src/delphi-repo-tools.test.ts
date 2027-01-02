@@ -379,4 +379,48 @@ describe.skipIf(process.platform !== "linux")("delphi repo tools", () => {
     expect(bodies).toHaveLength(3)
     expect(bodies.every((b) => !("tools" in b))).toBe(true)
   })
+
+  it("forces a final no-tool answer after the tool-round budget instead of failing the seat", async () => {
+    const root = makeRepo()
+    tempDirs.push(root)
+    let toolRequests = 0
+    const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as {
+        messages: Array<{ role: string; content: string | null }>
+        tools?: unknown[]
+      }
+      if (body.tools !== undefined) {
+        toolRequests += 1
+        return new Response(JSON.stringify({
+          model: "r",
+          choices: [{
+            finish_reason: "tool_calls",
+            message: {
+              content: null,
+              tool_calls: [{
+                id: "call-loop",
+                type: "function",
+                function: { name: "read_file", arguments: JSON.stringify({ path: "src/note.txt" }) },
+              }],
+            },
+          }],
+        }), { status: 200, headers: { "Content-Type": "application/json" } })
+      }
+      return new Response(JSON.stringify({
+        model: "r",
+        choices: [{ finish_reason: "stop", message: { content: APPROVED } }],
+      }), { status: 200, headers: { "Content-Type": "application/json" } })
+    }) as unknown as typeof fetch
+
+    const result = await runRound(
+      { baseUrl: "https://u.test", apiKey: "k", seats, repoRoot: root, fetchImpl },
+      1,
+      "sys",
+      () => "task",
+    )
+    expect(toolRequests).toBeGreaterThan(0)
+    expect(result.verdicts.every((v) => v.verdict === "APPROVED")).toBe(true)
+    expect(result.verdicts.every((v) => v.error === undefined)).toBe(true)
+    expect(result.verdicts.every((v) => v.fallback !== undefined)).toBe(true)
+  })
 })

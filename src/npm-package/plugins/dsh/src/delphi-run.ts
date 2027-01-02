@@ -42,6 +42,9 @@ export interface ReviewOutcome {
   readonly consensus: boolean
   readonly finalRatio: number
   readonly totalRounds: number
+  readonly mode: ReviewMode
+  /** Why the loop ended: consensus, the round cap, stable positions, or seat failures. */
+  readonly stopReason: ReviewStopReason
   /**
    * The finding ledger after the last round. Present so the caller can PERSIST
    * what was still open -- without it the review is unobservable and the matcher
@@ -50,11 +53,23 @@ export interface ReviewOutcome {
   readonly findings: readonly Finding[]
 }
 
+export type ReviewStopReason = "consensus" | "cap" | "stable" | "infrastructure"
+
 /** Anonymous first round: each seat answers the same question with no peers. */
-function roundOnePrompt(seat: ExpertSeat, subject: string): string {
+function roundOnePrompt(
+  seat: ExpertSeat,
+  subject: string,
+  addressed: string,
+  ledgerText: string,
+): string {
+  const prior = [
+    addressed ? `What changed since the previous review:\n${addressed}` : "",
+    ledgerText,
+  ].filter(Boolean).join("\n\n")
   return (
     `You are the ${seat.role.toUpperCase()} expert. Review the material below INDEPENDENTLY. ` +
-    `Do not assume other reviewers exist or agree with you.\n\n${subject}\n\n` +
+    `Do not assume other reviewers exist or agree with you.\n\n` +
+    `${prior ? `${prior}\n\n` : ""}${subject}\n\n` +
     `Respond with <=300 words under the headings: "### Findings" (a markdown table of ` +
     `ID | Severity | Description | Location | Fix, or a single NONE row), then "### VERDICT" ` +
     `followed by exactly APPROVED or REQUEST_CHANGES, then "### CONFIDENCE" followed by an ` +
@@ -87,8 +102,9 @@ function laterRoundPrompt(
     `${addressed ? `What changed since the last round:\n${addressed}\n\n` : ""}` +
     `${ledgerText ? `${ledgerText}\n\n` : ""}` +
     `Re-examine the material and revise or hold your position.\n\n${subject}\n\n` +
-    `Respond with <=300 words: "### Round assessment" (2-3 sentences), "### Remaining blocking ` +
-    `issues" (table, or a single NONE row), "### VERDICT" followed by exactly APPROVED or ` +
+    `Respond with <=300 words: "### Round assessment" (2-3 sentences), "### Findings" (the same ` +
+    `table shape as round 1: ID | Severity | Description | Location | Fix, or a single NONE row), ` +
+    `"### VERDICT" followed by exactly APPROVED or ` +
     `REQUEST_CHANGES, then "### CONFIDENCE" and an integer 1-10.`
   )
 }
@@ -121,6 +137,7 @@ export async function runReview(
   subject: string,
   addressed = "",
   signal?: AbortSignal,
+  priorFindings?: readonly Finding[],
 ): Promise<ReviewOutcome> {
   const threshold = validateThresholdPercent(opts.thresholdPercent)
   const mode = validateReviewMode(opts.mode)
@@ -131,19 +148,60 @@ export async function runReview(
   // the review would grind on through every remaining round.
   const effective: DelphiOptions = { ...opts, signal, mode }
   assertNotAborted(signal)
-  let ledger: Ledger = emptyLedger()
+  let ledger: Ledger = priorFindings && priorFindings.length > 0
+    ? { findings: priorFindings, round: 0 }
+    : emptyLedger()
+  let previousSignature: string | null = null
+  let previousFailureSignature = ""
+  let previousValidCount = -1
 
   for (let n = 1; n <= maxRounds; n++) {
-    const roundAddressed = [addressed, openFindingsDigest(ledger)].filter(Boolean).join("\n\n")
+    const roundAddressed = n === 1
+      ? addressed
+      : [addressed, openFindingsDigest(ledger)].filter(Boolean).join("\n\n")
     const result = await nextRound({ effective, rounds, subject, addressed: roundAddressed, ledger, n, signal })
     rounds.push(result.round)
     ledger = result.ledger
     if (reachedConsensus(result.round, opts.seats.length, threshold, ledger, mode)) {
-      return outcomeOf(rounds, true, result.round, opts.seats.length, ledger)
+      return outcomeOf(rounds, true, result.round, opts.seats.length, ledger, mode, "consensus")
     }
+    const failureSignature = failureSignatureOf(result.round)
+    const zeroValid = result.round.validCount === 0 && previousValidCount === 0
+    if (n > 1 && (zeroValid || (failureSignature !== "" && failureSignature === previousFailureSignature))) {
+      return outcomeOf(rounds, false, result.round, opts.seats.length, ledger, mode, "infrastructure")
+    }
+    const signature = roundSignature(result.round, ledger, mode)
+    if (n > 1 && signature === previousSignature) {
+      return outcomeOf(rounds, false, result.round, opts.seats.length, ledger, mode, "stable")
+    }
+    previousSignature = signature
+    previousFailureSignature = failureSignature
+    previousValidCount = result.round.validCount
   }
   const last = rounds[rounds.length - 1]
-  return outcomeOf(rounds, false, last, opts.seats.length, ledger)
+  return outcomeOf(rounds, false, last, opts.seats.length, ledger, mode, "cap")
+}
+
+/** Non-counted seats and their reasons; a repeated set means the panel is broken, not divided. */
+function failureSignatureOf(round: RoundResult): string {
+  return round.verdicts
+    .filter((v) => !v.counted)
+    .map((v) => `${v.role}:${v.verdict}:${v.error ?? ""}`)
+    .sort()
+    .join("|")
+}
+
+/** Votes plus still-blocking entries; identical across rounds means positions are stable. */
+function roundSignature(round: RoundResult, ledger: Ledger, mode: ReviewMode): string {
+  const votes = round.verdicts
+    .map((v) => `${v.role}:${v.verdict}:${v.counted ? 1 : 0}:${v.blocksConsensus ? 1 : 0}:${v.error ?? ""}`)
+    .sort()
+    .join("|")
+  const blocking = blockingFindings(ledger.findings, mode)
+    .map((f) => `${f.id}:${f.status}:${f.severity}`)
+    .sort()
+    .join(",")
+  return `${votes}::${blocking}`
 }
 
 /**
@@ -171,7 +229,7 @@ async function nextRound(input: {
     ? await runRound(effective, n, system, (seat) =>
         laterRoundPrompt(seat, subject, previous, addressed, ledgerPrompt(ledger, mode), threshold),
       )
-    : await runRound(effective, 1, system, (seat) => roundOnePrompt(seat, subject))
+    : await runRound(effective, 1, system, (seat) => roundOnePrompt(seat, subject, addressed, ledgerPrompt(ledger, mode)))
 
   assertNotAborted(signal)
   return { round: result, ledger: { ...updateLedger(ledger, result), round: n } }
@@ -184,6 +242,8 @@ function outcomeOf(
   last: RoundResult | undefined,
   seats: number,
   ledger: Ledger,
+  mode: ReviewMode,
+  stopReason: ReviewStopReason,
 ): ReviewOutcome {
   return {
     rounds,
@@ -191,6 +251,8 @@ function outcomeOf(
     finalRatio: last ? last.approvals / seats : 0,
     totalRounds: rounds.length,
     findings: ledger.findings,
+    mode,
+    stopReason,
   }
 }
 
@@ -258,7 +320,8 @@ function findingsExcerpt(report: string): string {
 function verdictLines(v: ExpertVerdict, expand: boolean): string[] {
   const model = v.resolvedModel ? `${v.requestedModel} -> ${v.resolvedModel}` : v.requestedModel
   const note = v.error ? ` (${v.error})` : ""
-  const lines = [`- [${v.role}] ${v.id} (${model}): ${v.verdict} confidence=${v.confidence}${note}`]
+  const fallback = v.fallback ? ` [fallback: ${v.fallback}]` : ""
+  const lines = [`- [${v.role}] ${v.id} (${model}): ${v.verdict} confidence=${v.confidence}${note}${fallback}`]
   if (!expand) return lines
   const excerpt = findingsExcerpt(v.report)
   if (excerpt === "") return lines
@@ -275,10 +338,22 @@ export function formatOutcome(outcome: ReviewOutcome): string {
     for (const v of r.verdicts) lines.push(...verdictLines(v, expand))
     lines.push("")
   }
-  lines.push(
-    outcome.consensus
-      ? `CONSENSUS REACHED: ${(outcome.finalRatio * 100).toFixed(0)}% after ${outcome.totalRounds} round(s).`
-      : `NO CONSENSUS: ${(outcome.finalRatio * 100).toFixed(0)}% after ${outcome.totalRounds} round(s) (cap reached).`,
-  )
+  if (outcome.consensus) {
+    lines.push(`CONSENSUS REACHED: ${(outcome.finalRatio * 100).toFixed(0)}% after ${outcome.totalRounds} round(s).`)
+  } else {
+    const suffix = outcome.stopReason === "stable"
+      ? " (stable disagreement; stopped early)"
+      : outcome.stopReason === "infrastructure"
+        ? " (infrastructure failure; stopped early)"
+        : " (cap reached)"
+    lines.push(`NO CONSENSUS: ${(outcome.finalRatio * 100).toFixed(0)}% after ${outcome.totalRounds} round(s)${suffix}.`)
+    const blocking = blockingFindings(outcome.findings, outcome.mode)
+    if (blocking.length > 0) {
+      lines.push("", "Blocked by open findings:")
+      for (const f of blocking) {
+        lines.push(`- [${f.id}] ${f.severity} (${f.seat}) @ ${f.location} — ${f.title}`)
+      }
+    }
+  }
   return lines.join("\n")
 }
