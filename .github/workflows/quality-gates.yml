@@ -309,11 +309,11 @@ jobs:
             node src/npm-package/scripts/generate-mirrors.cjs --quiet
           fi
 
-      # Gate 1: Code Quality (Static Analysis + Linting)
-      - name: 'Gate 1: Code Quality (Static Analysis + Linting)'
+      # G-LINT: Code Quality (Static Analysis + Linting)
+      - name: 'G-LINT: Code Quality (Static Analysis + Linting)'
         run: |
           PROJECT_LANGUAGE=${{ needs.setup.outputs.project_language }}
-          echo "Running Gate 1: Code Quality checks for $PROJECT_LANGUAGE project..."
+          echo "Running G-LINT: Code Quality checks for $PROJECT_LANGUAGE project..."
           
           if [[ "$PROJECT_LANGUAGE" == "typescript" ]]; then
             if command -v npx >/dev/null 2>&1; then
@@ -340,7 +340,7 @@ jobs:
             if [[ $TSC_STATUS -ne 0 ]] || [[ $ESLINT_STATUS -ne 0 ]]; then
               exit 1
             else
-              echo "✅ Gate 1: TypeScript static analysis + linting completed successfully"
+              echo "✅ G-LINT: TypeScript static analysis + linting completed successfully"
             fi
           elif [[ "$PROJECT_LANGUAGE" == "python" ]]; then
             if command -v ruff >/dev/null 2>&1; then
@@ -352,7 +352,7 @@ jobs:
                 echo "❌ Ruff check failed"
                 exit 1
               else
-                echo "✅ Gate 1: Python code quality check completed successfully"
+                echo "✅ G-LINT: Python code quality check completed successfully"
               fi
             else
               echo "⚠️ Ruff not available - skipping Python quality check"
@@ -367,7 +367,7 @@ jobs:
                 echo "❌ golangci-lint failed"
                 exit 1
               else
-                echo "✅ Gate 1: Go code quality check completed successfully"
+                echo "✅ G-LINT: Go code quality check completed successfully"
               fi
             else
               echo "⚠️ golangci-lint not available - skipping Go quality check"
@@ -385,7 +385,7 @@ jobs:
             if command -v dotnet >/dev/null 2>&1; then
               echo "Running dotnet format --verify-no-changes..."
               if dotnet format --verify-no-changes --verbosity diagnostic; then
-                echo "✅ Gate 1: C# code quality check completed successfully"
+                echo "✅ G-LINT: C# code quality check completed successfully"
               else
                 echo "❌ dotnet format reported formatting violations"
                 exit 1
@@ -394,16 +394,16 @@ jobs:
               echo "⚠️ dotnet SDK not available - skipping C# quality check"
             fi
           elif [[ "$PROJECT_LANGUAGE" == "unknown" ]]; then
-            echo "⚠️ Unknown project language - Skipping Gate 1"
+            echo "⚠️ Unknown project language - Skipping G-LINT"
           else
-            echo "ℹ️ No specific quality rules for $PROJECT_LANGUAGE - Skipping Gate 1"
+            echo "ℹ️ No specific quality rules for $PROJECT_LANGUAGE - Skipping G-LINT"
           fi
 
-      # Gate 2: Duplicate Code Detection
-      - name: 'Gate 2: Duplicate Code Detection'
+      # G-DUPLICATE: Duplicate Code Detection
+      - name: 'G-DUPLICATE: Duplicate Code Detection'
         run: |
           PROJECT_LANGUAGE=${{ needs.setup.outputs.project_language }}
-          echo "Running Gate 2: Duplicate code detection for $PROJECT_LANGUAGE project..."
+          echo "Running G-DUPLICATE: Duplicate code detection for $PROJECT_LANGUAGE project..."
           
           # If project has supported source files, run duplicate detection
           if [[ "$PROJECT_LANGUAGE" == "typescript" && -d "node_modules/.bin" ]] || [[ -f "package.json" ]]; then
@@ -415,7 +415,7 @@ jobs:
               if [[ $JSCPD_STATUS -ne 0 ]]; then
                 echo "ℹ️ jscpd found potential code duplications (warning level, non-blocking by default)"
               else
-                echo "✅ Gate 2: TypeScript duplicate code check completed"
+                echo "✅ G-DUPLICATE: TypeScript duplicate code check completed"
               fi
             fi
           elif [[ "$PROJECT_LANGUAGE" == "python" ]]; then
@@ -428,10 +428,10 @@ jobs:
                 if [[ $DUPLICATE_PYTHON_STATUS -ne 0 ]]; then
                   echo "ℹ️ Python duplicate code found (non-blocking by default)"
                 else
-                  echo "✅ Gate 2: Python duplicate code check completed"
+                  echo "✅ G-DUPLICATE: Python duplicate code check completed"
                 fi
               else
-                echo "✅ Gate 2: No Python source files to check for duplicates"
+                echo "✅ G-DUPLICATE: No Python source files to check for duplicates"
               fi
             fi
           elif [[ "$PROJECT_LANGUAGE" != "unknown" ]]; then
@@ -468,19 +468,19 @@ jobs:
             exit 1
           fi
 
-      # Gate 3: Cyclomatic Complexity
-      - name: 'Gate 3: Cyclomatic Complexity Check'
+      # G-CCN: Cyclomatic Complexity
+      - name: 'G-CCN: Cyclomatic Complexity Check'
         run: |
           PROJECT_LANGUAGE=${{ needs.setup.outputs.project_language }}
-          echo "Running Gate 3: Cyclomatic complexity check..."
+          echo "Running G-CCN: Cyclomatic complexity check..."
 
           if ! command -v lizard >/dev/null 2>&1; then
-            echo "❌ lizard is not installed — Gate 3 cannot run."
+            echo "❌ lizard is not installed — G-CCN cannot run."
             echo "A complexity gate that cannot run must not report success (#499 rationale)."
             exit 1
           fi
           if [[ ! -f scripts/ccn-report.cjs ]]; then
-            echo "❌ scripts/ccn-report.cjs is missing — Gate 3 has no analyzer."
+            echo "❌ scripts/ccn-report.cjs is missing — G-CCN has no analyzer."
             exit 1
           fi
 
@@ -495,9 +495,9 @@ jobs:
           # every one of those conditions is exactly what this gate exists for.
           set -o pipefail
           if node scripts/ccn-report.cjs --check --baseline .ccn-baseline.json; then
-            echo "✅ Gate 3: Complexity ratchet satisfied"
+            echo "✅ G-CCN: Complexity ratchet satisfied"
           else
-            echo "❌ Gate 3: Complexity ratchet violation (see BLOCK lines above)"
+            echo "❌ G-CCN: Complexity ratchet violation (see BLOCK lines above)"
             exit 1
           fi
 
@@ -520,11 +520,11 @@ jobs:
           # Then run it over the design doc added by this sprint.
           node scripts/check-design-evidence.cjs docs/plans/2026-11-10-resolve-p1c-design.md
 
-      # Gate 4: Principles Checker (Clean Code + SOLID)
-      - name: 'Gate 4: Principles Checker (Clean Code + SOLID)'
+      # G-PRINCIPLES: Principles Checker (Clean Code + SOLID)
+      - name: 'G-PRINCIPLES: Principles Checker (Clean Code + SOLID)'
         run: |
           PROJECT_LANGUAGE=${{ needs.setup.outputs.project_language }}
-          echo "Running Gate 4: Principles checker for $PROJECT_LANGUAGE..."
+          echo "Running G-PRINCIPLES: Principles checker for $PROJECT_LANGUAGE..."
           
           if [[ "$PROJECT_LANGUAGE" != "unknown" ]] && [[ -f "src/principles/index.ts" ]]; then
             if command -v npx >/dev/null 2>&1; then
@@ -551,10 +551,10 @@ jobs:
                   echo "$OUTPUT" | python3 -c "import sys,json;d=json.load(sys.stdin);[print(f'{f}:{v.get(\"line\",\"?\")} [{v[\"ruleId\"]}] {v.get(\"message\",\"\")[:120]}') for f,fr in d.get(\"fileResults\",{}).items() for v in fr.get(\"violations\",[]) if v.get(\"severity\")==\"error\"]" 2>/dev/null || echo "$OUTPUT"
                   exit 1
                 else
-                  echo "✅ Gate 4: Principles checker passed (Errors: 0, Warnings: $WARNING_COUNT)"
+                  echo "✅ G-PRINCIPLES: Principles checker passed (Errors: 0, Warnings: $WARNING_COUNT)"
                 fi
               else
-                echo "✅ Gate 4: No source files found to check for principles"
+                echo "✅ G-PRINCIPLES: No source files found to check for principles"
               fi
             else
               echo "ℹ️ npx not available - skipping principles checker"
@@ -563,11 +563,11 @@ jobs:
             echo "ℹ️ Principles checker not found in project (src/principles/index.ts) - skipping check"
           fi
 
-      # Gate 5: Tests & Coverage
-      - name: 'Gate 5: Tests & Coverage'
+      # G-TEST/G-COVERAGE: Tests & Coverage
+      - name: 'G-TEST/G-COVERAGE: Tests & Coverage'
         run: |
           PROJECT_LANGUAGE=${{ needs.setup.outputs.project_language }}
-          echo "Running Gate 5: Run tests and check coverage for $PROJECT_LANGUAGE..."
+          echo "Running G-TEST/G-COVERAGE: Run tests and check coverage for $PROJECT_LANGUAGE..."
           
           COV_STATUS=0
           
@@ -689,7 +689,7 @@ jobs:
             echo "❌ Coverage check failed with exit code $COV_STATUS"
             exit 1
           else
-            echo "✅ Gate 5: Tests passed and coverage threshold met"
+            echo "✅ G-TEST/G-COVERAGE: Tests passed and coverage threshold met"
           fi
 
       # Gate 8 is fail-closed since #499: when gitleaks is absent the pre-commit
@@ -777,12 +777,12 @@ jobs:
             echo "ℹ️ No .xp-gate/audit.jsonl in checkout — nothing to check (gitignored)."
           fi
 
-      # Gate 6: Architecture & Boy Scout Rule
-      - name: 'Gate 6: Architecture & Boy Scout Rule'
+      # G-ARCH: Architecture & Boy Scout Rule
+      - name: 'G-ARCH: Architecture & Boy Scout Rule'
         id: gate6
         run: |
           PROJECT_LANGUAGE=${{ needs.setup.outputs.project_language }}
-          echo "Running Gate 6: Architecture validation & Boy Scout Rule for $PROJECT_LANGUAGE..."
+          echo "Running G-ARCH: Architecture validation & Boy Scout Rule for $PROJECT_LANGUAGE..."
           
           # Architecture validation
           if [[ -f "architecture.yaml" ]] || [[ -f ".architecturerc" ]]; then
@@ -907,7 +907,7 @@ jobs:
             echo "ℹ️ Boy Scout Rule enforcement not found (src/principles/boy-scout.ts) - skipping"
           fi
           
-          echo "✅ Gate 6: Architecture & Boy Scout Rule completed"
+          echo "✅ G-ARCH: Architecture & Boy Scout Rule completed"
 
       # Generate SARIF output if possible
       - name: Generate SARIF Reports (for GitHub Security Tab)

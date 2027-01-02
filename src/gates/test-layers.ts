@@ -581,28 +581,43 @@ function isScannedTestRoot(name: string, rel: string): boolean {
  * `packages/app/tests`). A repository whose product lives in a subdirectory
  * otherwise reports "0 test files scanned" while its suites run on every commit.
  */
-function scanNestedTestRoots(dir: string, rel: string, out: string[]): void {
-  let entries: fs.Dirent[];
+function readDirEntries(dir: string, rel: string): fs.Dirent[] {
   try {
-    entries = fs.readdirSync(rel ? path.join(dir, rel) : dir, { withFileTypes: true });
+    const entries = fs.readdirSync(rel ? path.join(dir, rel) : dir, { withFileTypes: true });
+    return Array.isArray(entries) ? entries : [];
   } catch {
+    return [];
+  }
+}
+
+function isIgnoredNestedName(name: string): boolean {
+  return SKIPPED_DIRECTORIES.has(name) || name.startsWith('.');
+}
+
+function collectNestedTestRootFiles(dir: string, rel: string, name: string, childRel: string, out: string[]): void {
+  if (rel === '' || !isScannedTestRoot(name, childRel)) return;
+  for (const f of scanDirectory(path.join(dir, childRel))) out.push(`${childRel}/${f}`);
+}
+
+function shouldDescendIntoNested(rel: string, name: string, childRel: string): boolean {
+  if (rel === '' && name === 'src') return false;
+  return !SHELL_SUITE_DIRS.includes(childRel);
+}
+
+function visitNestedDirectory(dir: string, rel: string, name: string, out: string[]): void {
+  if (isIgnoredNestedName(name)) return;
+  const childRel = rel ? `${rel}/${name}` : name;
+  if (TEST_ROOT_CANDIDATES.includes(name)) {
+    collectNestedTestRootFiles(dir, rel, name, childRel, out);
     return;
   }
-  if (!Array.isArray(entries)) return;
-  for (const entry of entries) {
+  if (shouldDescendIntoNested(rel, name, childRel)) scanNestedTestRoots(dir, childRel, out);
+}
+
+function scanNestedTestRoots(dir: string, rel: string, out: string[]): void {
+  for (const entry of readDirEntries(dir, rel)) {
     if (!entry.isDirectory()) continue;
-    const name = entry.name;
-    if (SKIPPED_DIRECTORIES.has(name) || name.startsWith('.')) continue;
-    const childRel = rel ? `${rel}/${name}` : name;
-    if (TEST_ROOT_CANDIDATES.includes(name)) {
-      if (rel !== '' && isScannedTestRoot(name, childRel)) {
-        for (const f of scanDirectory(path.join(dir, childRel))) out.push(`${childRel}/${f}`);
-      }
-      continue;
-    }
-    if (rel === '' && name === 'src') continue;
-    if (SHELL_SUITE_DIRS.includes(childRel)) continue;
-    scanNestedTestRoots(dir, childRel, out);
+    visitNestedDirectory(dir, rel, entry.name, out);
   }
 }
 

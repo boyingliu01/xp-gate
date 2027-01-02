@@ -201,8 +201,8 @@ function printReport(langAdapters, principles, rows) {
   console.log('  WHAT THE MATRIX SHOWS');
   console.log('-'.repeat(RULE_WIDTH));
   console.log('');
-  console.log(`  Gate 4 has no principles adapter for: ${noPrinciples.join(', ') || '(none)'}`);
-  console.log(`  Gate 4 adapter does not declare rule scope: ${undeclared.join(', ') || '(none)'}`);
+  console.log(`  G-PRINCIPLES has no principles adapter for: ${noPrinciples.join(', ') || '(none)'}`);
+  console.log(`  G-PRINCIPLES adapter does not declare rule scope: ${undeclared.join(', ') || '(none)'}`);
   console.log(`  Coverage step runs the suite but does not declare it (double run): ${doubleRun.join(', ') || '(none)'}`);
   console.log('');
   console.log('  "n/a" in SUBSUMES means the coverage step does not start a test run, so');
@@ -210,7 +210,7 @@ function printReport(langAdapters, principles, rows) {
   console.log('');
   console.log('  "undeclared" means the adapter is analysed but cannot say which rules it');
   console.log('  applies -- base.ts defaults the flag to false, so silence is "unknown",');
-  console.log('  not "complete". A green Gate 4 row over such a language is a partial');
+  console.log('  not "complete". A green G-PRINCIPLES row over such a language is a partial');
   console.log('  verdict and must be read as one.');
   console.log('');
   console.log('  THIS MATRIX SAYS A BRANCH EXISTS, NOT THAT IT WORKS.');

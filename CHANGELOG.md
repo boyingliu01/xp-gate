@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.41.199.0] - 2027-01-02
+
+- 修复 0.41.198 发布后暴露的 CI 回归：CI workflow 步骤/回显文案恢复语义 `G-*` 标签（`G-LINT`/`G-DUPLICATE`/`G-CCN`/`G-PRINCIPLES`/`G-TEST/G-COVERAGE`/`G-ARCH`），`scripts/gate-matrix.cjs` 输出改为 `G-PRINCIPLES`，使 `issue-583`/`issue-584`/`issue-717`/`gate-matrix` 契约测试重新匹配。
+- meta-gate 场景判定解析所有绑定到同一 legacy 行的 gate id（第 5 行同时绑定 `G-COVERAGE`/`G-TEST`），修复 `AC-898-07` 将已运行的 `G-TEST` 判定误报为 MISS；语料恢复 23/23 全捕获。
+- 拆分 `scanNestedTestRoots`（CCN 16 → 低于 block 阈值）以通过 G-CCN ratchet；`generated-mirror-reproducibility` 的 plugins 对比排除已改为生成物的 `qoder/skills`（与其它平台 skills 同规则），修复 Mutation Testing 初始运行失败。
+
 ## [0.41.198.0] - 2027-01-02
 
 - 用户可见门禁身份彻底迁移到语义 `G-*` 名称：`gate-manifest` 新增 `gateDisplayLabel`/`gateDisplayHeading`（旧数字/字母/别名映射到语义 id，共享行显示 `G-COVERAGE/G-TEST`）；`gate-runner`、`check --changed --brief`、默认 `check` 标题、TS gate 模块、`--help`/子命令描述、语言工具注册表（`language-registry`/`detect-deps`/`language-tools`）与 init/arch/gate-rules/retro 文案全部不再输出 `Gate N`。

@@ -76,16 +76,26 @@ const CORPUS = join(HERE, 'corpus');
 const REPO_ROOT = join(HERE, '..', '..');
 const GATE_MANIFEST = JSON.parse(readFileSync(join(REPO_ROOT, 'src', 'npm-package', 'lib', 'gate-manifest.json'), 'utf8'));
 
-/** Resolve a fixture's legacy gate token to the canonical G-* id at output time. */
-function canonicalGateToken(gate) {
+/**
+ * Every gate identity a fixture's token may resolve to at output time.
+ *
+ * A legacy row can bind more than one semantic gate (row 5 = G-COVERAGE +
+ * G-TEST), and the scenario path prints only the gate its check bound to
+ * (`gate G-TEST = …`). Returning a single "first" id made the parser blind to
+ * the line the gate actually printed, which read as "the gate did not run" —
+ * so every candidate is offered and the first matching line wins.
+ */
+function canonicalGateTokens(gate) {
   const token = String(gate);
-  if (Object.prototype.hasOwnProperty.call(GATE_MANIFEST.gates, token)) return token;
+  const ids = new Set([token]);
+  if (Object.prototype.hasOwnProperty.call(GATE_MANIFEST.gates, token)) ids.add(token);
   for (const [id, meta] of Object.entries(GATE_MANIFEST.gates)) {
-    if ((meta.aliases || []).includes(token)) return id;
+    if ((meta.aliases || []).includes(token)) ids.add(id);
   }
-  const row = GATE_MANIFEST.legacy.registryRows.find((candidate) => String(candidate.number) === token);
-  if (row && row.gates && row.gates.length > 0) return row.gates[0];
-  return token;
+  const row = GATE_MANIFEST.legacy.registryRows
+    .find((candidate) => String(candidate.number) === token || candidate.name === token);
+  if (row && Array.isArray(row.gates)) for (const id of row.gates) ids.add(id);
+  return [...ids];
 }
 /**
  * Default history window for `--audit-corpus` (#897).
@@ -302,7 +312,7 @@ function runGate(fixtureDir, gate, extraEnv = {}, hookName = 'pre-commit', onlyG
  * @returns {{status:string, detail:string, raw:string}|null}
  */
 function parseScenarioGateVerdict(all, gate) {
-  const tokens = [String(gate), canonicalGateToken(gate)];
+  const tokens = canonicalGateTokens(gate);
   for (const token of new Set(tokens)) {
     const esc = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const re = new RegExp(`\\[xp-gate check --scenario [^\\]]+\\] gate ${esc} = (PASS|FAIL|BLOCK|WARN|SKIP|NOT_CHECKED|ERROR)(?: \\(([^\\n]*)\\))?\\s*$`, 'm');

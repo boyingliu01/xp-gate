@@ -228,15 +228,16 @@ const MIRROR_PAIRS = Object.freeze([
   // must cover it too (CI-01).
   { name: 'gates', canonical: path.join(REPO_ROOT, 'src', 'gates'), mirror: path.join(REPO_ROOT, 'src', 'npm-package', 'gates') },
   // P1-E step 5: plugins mirror is generated, not committed. `AGENTS.md` is
-  // maintainer documentation and is not shipped. The three platform `skills/`
-  // trees are build artifacts injected from repo-root `skills/`; their content
-  // is byte-checked by skills-mirror-parity.test.cjs, so they are excluded from
-  // this canonical-vs-generated comparison.
+  // maintainer documentation and is not shipped. The platform `skills/` trees
+  // (claude-code, opencode, dsh and — since 31021f21 — qoder) are build artifacts
+  // injected from repo-root `skills/`; their content is byte-checked by
+  // skills-mirror-parity.test.cjs, so they are excluded from this
+  // canonical-vs-generated comparison.
   {
     name: 'plugins',
     canonical: path.join(REPO_ROOT, 'plugins'),
     mirror: path.join(REPO_ROOT, 'src', 'npm-package', 'plugins'),
-    exclude: ['AGENTS.md', 'claude-code/skills', 'opencode/skills', 'dsh/skills'],
+    exclude: ['AGENTS.md', 'claude-code/skills', 'opencode/skills', 'dsh/skills', 'qoder/skills'],
   },
 ]);
 
