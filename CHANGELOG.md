@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.41.194.0] - 2027-01-02
+
+- 补齐 Delphi 评审收敛与安全修复的后续内容（0.41.193 发布后合并）：`parseVerdict` 与台账共用按表头映射、统一严重度别名的 Findings 解析（修复 6 列 State 表错位与两套严重度别名不一致）；台账持久化按 mode+reviewedPaths+HEAD+席位配置隔离并改为每个 scope 独立文件，校验 `raisedBy`/`keywords`/`fix` 等字段并忽略越出 reviewedPaths 的 location；台账/摘要渲染转义换行、管道与反引号；`.xp-gate/delphi-ledgers/` 加入 `.gitignore`。
+- 同时包含 main 上并行完成的 `xp-gate` 清理：移除仅 CLI 使用的 advisory/analyzer 子命令（cognition、crap、rework、runtime-journal、exceptions、language-capability、archstd、pbt、python-health 等）及对应 gate manifest 行/测试，gate runner 身份由单一 manifest 派生，并移除 lint-baseline 引擎与过期基线副本；打包镜像 `src/npm-package/plugins` 改为构建期生成（按 ADR-0008）。
+
 ## [0.41.193.0] - 2027-01-02
 
 - DSH 插件 Delphi 评审收敛修复：APPROVED 席位自己的 Findings 不再变成 open blocking（消除“3/3 APPROVED 100% 却 NO CONSENSUS”）；统一解析 `Findings`/`Remaining blocking issues` 并按表头映射列；最终报告列出未关闭阻断条目与具体 finding。
