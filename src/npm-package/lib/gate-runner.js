@@ -1189,9 +1189,6 @@ const GATE_REGISTRY = {
       return runTsGate('pbt-detect', targetPath, opts);
     },
   },
-  'archstd': {
-    run: (targetPath) => require('./archstd-gate.js').run(targetPath),
-  },
   // Pre-push gate descriptors (three-layer model / scenario runner).
   //
   // They have no standalone CLI subcommand: their bodies live in

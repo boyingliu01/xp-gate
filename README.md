@@ -44,7 +44,7 @@ npx @boyingliu01/xp-gate check . --all
 
 ## 装上之后，它替你挡什么
 
-本仓库共 **15 道数字门禁（Gate 0–13，含 12b / 12c）** 挂在 `git commit` / `git push` 上，另有 4 道按需门禁（`python-health` / `test-layers` / `pbt` 等）由 `xp-gate check` 单独调用。
+本仓库共 **15 道数字门禁（Gate 0–13，含 12b / 12c）** 挂在 `git commit` / `git push` 上，另有按需分析命令（`python-health` / `test-layers` / `pbt`）由 `xp-gate check` 单独调用。
 
 `xp-gate test-layers --gate` 默认只输出 INFO 测量报告（exit 0）。运行 `xp-gate test-layers --gate --block [--cwd <dir>]` 进入阻断模式：仅按当前工作区变更文件归因（exit 0 PASS / 1 BLOCK / 2 ERROR），写独立报告 `.xp-gate/test-layers-block-report.json`，不写/不覆盖测量报告；策略/waiver/mutation 规则与限制见 `docs/CAPABILITIES.md`。
 

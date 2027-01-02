@@ -965,23 +965,6 @@
           "all"
         ],
         "role": "cli"
-      },
-      {
-        "name": "archstd",
-        "number": "archstd",
-        "displayName": "Architecture Standard",
-        "description": "GitOps configuration repository check against the architecture standard",
-        "aliases": ["archstd", "arch-std"],
-        "impl": "inline",
-        "blocks": "NO",
-        "hook": "cli",
-        "gates": [],
-        "scopes": [
-          "none",
-          "none",
-          "all"
-        ],
-        "role": "cli"
       }
     ],
     "reportKeyOverrides": {

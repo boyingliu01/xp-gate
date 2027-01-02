@@ -770,7 +770,7 @@ function runTestLayersReportCommand(args) {
   process.exit(code === gateRunner.GATE_NOT_RUN ? 2 : code);
 }
 
-for (const gateId of ['python-health', 'test-layers', 'pbt', 'archstd']) {
+for (const gateId of ['python-health', 'test-layers', 'pbt']) {
   const gateInfo = gateRunner.GATE_REGISTRY[gateId];
   if (gateInfo) {
     const isTestLayers = gateId === 'test-layers';
