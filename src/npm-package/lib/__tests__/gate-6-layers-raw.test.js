@@ -60,4 +60,26 @@ describe('gate-6-layers raw vs gated baseline handling', () => {
     expect(r.stdout).toContain('layer violation');
     fs.rmSync(dir, { recursive: true, force: true });
   });
+
+  it('treats require(require.resolve(staticString, opts)) as a static specifier', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-layer-resolve-'));
+    fs.writeFileSync(path.join(dir, 'architecture.yaml'), [
+      'version: 1',
+      'layers:',
+      '  domain:',
+      '    pattern: "src/domain/**"',
+      '    allowedImports: []',
+      '    forbiddenImports: []',
+      '',
+    ].join('\n'));
+    fs.mkdirSync(path.join(dir, 'src', 'domain'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'src', 'domain', 'a.js'),
+      "const yaml = require(require.resolve('js-yaml', { paths: ['/tmp'] }));\n",
+    );
+    const r = run(dir, {});
+    expect(r.status).toBe(0);
+    expect(r.stdout + r.stderr).not.toContain('computed dynamic import');
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
 });

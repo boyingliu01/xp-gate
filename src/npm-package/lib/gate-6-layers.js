@@ -790,6 +790,26 @@ function extractJsSpecs(line) {
             i = s.end;
             continue;
           }
+          // `require(require.resolve('pkg', { paths: [...] }))` is a computed
+          // call at the AST level, but its specifier is a static string. Treat
+          // it like a direct require so a resolved external package (or a
+          // resolved local module) does not look like an uncheckable dynamic
+          // edge; a genuinely computed expression still marks the coverage gap.
+          const resolveCall = /^require\s*\.\s*resolve\s*\(/.exec(line.slice(k));
+          if (resolveCall) {
+            let p = k + resolveCall[0].length;
+            while (p < n && /\s/.test(line[p])) p += 1;
+            if (isQuote(line[p])) {
+              const q = line[p];
+              const s = readString(p);
+              const after = skipWs(s.end);
+              if (!((q === '`' && s.value.includes('${')) || line[after] === '+')) {
+                specs.push(s.value);
+                i = s.end;
+                continue;
+              }
+            }
+          }
           // computed require(...) — cannot resolve; surface as a coverage gap
           // rather than silently ignoring the edge (walkthrough SEC-02).
           unresolved = true;
