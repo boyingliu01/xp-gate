@@ -607,8 +607,30 @@ function syncModules(moduleName) {
     console.error(`[sync] ERROR: missing module ${moduleName}`);
     process.exit(1);
   }
+  pruneStaleFiles(src, dest);
   console.error(`[sync] ${moduleName}/`);
   return 1;
+}
+
+/** Remove files under a generated mirror that no longer exist in its canonical tree. */
+function pruneStaleFiles(src, dest) {
+  if (!fs.existsSync(dest)) return;
+  try {
+    for (const entry of fs.readdirSync(dest, { withFileTypes: true })) {
+      const destPath = path.join(dest, entry.name);
+      const srcPath = path.join(src, entry.name);
+      if (entry.isDirectory()) {
+        if (SKIP_DIRS.has(entry.name)) continue;
+        if (!fs.existsSync(srcPath)) fs.rmSync(destPath, { recursive: true, force: true });
+        else pruneStaleFiles(srcPath, destPath);
+      } else if (entry.isFile() && !fs.existsSync(srcPath)) {
+        fs.rmSync(destPath, { force: true });
+      }
+    }
+  } catch (err) {
+    console.error(`[sync] FAILED pruning stale mirror files under ${dest}: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
 }
 
 function extractPreCommitGateNumbers(preCommitContent) {

@@ -45,19 +45,16 @@ const CLI = path.join(REPO_ROOT, 'src', 'npm-package', 'bin', 'xp-gate.js');
 /**
  * A directory holding one file with `info` findings and nothing blocking.
  *
- * `a > 3` and friends are magic numbers (info), so the run produces violations
- * with `errorCount === 0 && warningCount === 0` — the exact combination whose
- * two summaries disagree.
+ * The function has 8 parameters, over too-many-params' threshold of 7 (info), so
+ * the run produces violations with `errorCount === 0 && warningCount === 0` —
+ * the exact combination whose two summaries disagree.
  */
 function writeInfoOnlyProject() {
   try {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'issue-917-'));
     fs.writeFileSync(path.join(dir, 'noise.ts'), [
-      'export function tally(a: number): number {',
-      '  let total = 0;',
-      '  if (a > 3) total += 1;',
-      '  if (a > 4) total += 1;',
-      '  return total;',
+      'export function tally(a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number): number {',
+      '  return a + b + c + d + e + f + g + h;',
       '}',
       '',
     ].join('\n'));

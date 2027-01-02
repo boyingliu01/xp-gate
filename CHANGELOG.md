@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.41.196.0] - 2027-01-02
+
+- 修复 0.41.194 移除 CLI 子命令造成的 Gate 5a escape-valve 回退：恢复 `xp-gate exceptions`（`--check <id>` 被 githooks/lib/exception-validator.sh 用于校验例外；runtime-journal 仍保持移除）。
+- 移除已随打包重构移出仓库的 `reinstall-xp-gate` 镜像 IO 测试：该 skill 事实源在用户安装目录、不随 npm 包分发，旧测试在干净 CI checkout 上必然 ENOENT。
+
 ## [0.41.195.0] - 2027-01-02
 
 - 按实测裁剪两条 info-only 规则：`clean-code.unused-imports`（`src/` 上 2 条 info findings）与 `clean-code.magic-numbers`（`src/` 上 142 条 findings 中占 114 条、全部 info 且从不阻断）；同步规则注册、默认配置、`gate-rules` 编号、`debt-classify`、文档与测试 fixture。

@@ -136,60 +136,6 @@ describe('install-skill / delphi-setup IO error handling', () => {
   });
 });
 
-describe('reinstall-xp-gate sync IO error handling (3 mirrors)', () => {
-  const PLATS = ['claude-code', 'dsh', 'opencode'];
-  const REINSTALL_LIB = (p) => path.join(ROOT, 'src', 'npm-package', 'plugins', p, 'skills', 'reinstall-xp-gate', 'scripts', 'lib');
-  it('all 5 helpers + residue use the shared contextualError helper', () => {
-    for (const p of PLATS) {
-      for (const f of ['baseline.mjs', 'fs-tree.mjs', 'gatecheck.mjs', 'json-file.mjs', 'selfsync.mjs', 'residue.mjs']) {
-        const src = fs.readFileSync(path.join(REINSTALL_LIB(p), f), 'utf8');
-        expect(src, `${p}/${f}`).toMatch(/contextualError\(/);
-      }
-    }
-  });
-  it('the 3 platform mirrors stay byte-identical', () => {
-    for (const f of ['baseline.mjs', 'fs-tree.mjs', 'gatecheck.mjs', 'json-file.mjs', 'selfsync.mjs', 'residue.mjs', 'io-error.mjs']) {
-      const d = PLATS.map((p) => require('node:crypto').createHash('md5').update(fs.readFileSync(path.join(REINSTALL_LIB(p), f), 'utf8')).digest('hex'));
-      expect(new Set(d).size, f).toBe(1);
-    }
-  });
-  it('writeJson throws with cause on a write failure', async () => {
-    const { pathToFileURL } = require('node:url');
-    const mod = await import(pathToFileURL(path.join(REINSTALL_LIB('claude-code'), 'json-file.mjs')).href);
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'json-bad-'));
-    const blocker = path.join(dir, 'blocker');
-    fs.writeFileSync(blocker, 'not a dir');
-    const bad = path.join(blocker, 'x.json'); // parent is a file -> mkdirSync throws ENOTDIR
-    try {
-      let caught;
-      try { mod.writeJson(bad, { a: 1 }); } catch (err) { caught = err; }
-      expect(caught).toBeDefined();
-      expect(caught.message).toMatch(/cannot write JSON/);
-      expect(caught.cause).toBeDefined();
-    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-  });
-});
-
-describe('reinstall spawn-site IO error handling (3 mirrors)', () => {
-  const PLATS = ['claude-code', 'dsh', 'opencode'];
-  const SDIR = (p) => path.join(ROOT, 'src', 'npm-package', 'plugins', p, 'skills', 'reinstall-xp-gate', 'scripts');
-  it('coverage/hp-gate/mutation/probes guard spawnSync with try/catch + contextualError', () => {
-    for (const p of PLATS) {
-      for (const f of ['coverage.mjs', 'hp-gate.mjs', 'mutation.mjs', 'lib/python-probe.mjs']) {
-        const src = fs.readFileSync(path.join(SDIR(p), f), 'utf8');
-        expect(src, `${p}/${f}`).toMatch(/contextualError\(/);
-        expect(src, `${p}/${f}`).toMatch(/catch \(err\)/);
-      }
-    }
-  });
-  it('the 3 platform mirrors stay byte-identical', () => {
-    for (const f of ['coverage.mjs', 'hp-gate.mjs', 'mutation.mjs', 'lib/python-probe.mjs']) {
-      const d = PLATS.map((p) => require('node:crypto').createHash('md5').update(fs.readFileSync(path.join(SDIR(p), f), 'utf8')).digest('hex'));
-      expect(new Set(d).size, f).toBe(1);
-    }
-  });
-});
-
 describe('remaining module IO error handling', () => {
   it('all modules use contextualError for guarded IO', () => {
     const files = [
@@ -269,18 +215,6 @@ describe('long-function extraction batch 2c preserves behavior', () => {
       for (const name of exports) expect(typeof mod[name], `${f}.${name}`).toBe('function');
     }
   });
-  it('pluginLoadVerdict behaves identically across 3 mirrors', async () => {
-    const { pathToFileURL } = require('node:url');
-    const plats = ['claude-code', 'dsh', 'opencode'];
-    for (const p of plats) {
-      const f = path.join(ROOT, 'src', 'npm-package', 'plugins', p, 'skills', 'reinstall-xp-gate', 'scripts', 'lib', 'pluginload.mjs');
-      const mod = await import(pathToFileURL(f).href);
-      expect(mod.pluginLoadVerdict({ startedAt: 0, pluginMtime: 0, hmrEnabled: false }).verdict).toBe('unknown');
-      expect(mod.pluginLoadVerdict({ startedAt: 200, pluginMtime: 100, hmrEnabled: false }).verdict).toBe('loaded');
-      expect(mod.pluginLoadVerdict({ startedAt: 100, pluginMtime: 200, hmrEnabled: true }).verdict).toBe('hot-swappable');
-      expect(mod.pluginLoadVerdict({ startedAt: 100, pluginMtime: 200, hmrEnabled: false }).verdict).toBe('stale-needs-restart');
-    }
-  });
 });
 
 describe('long-function extraction batch 2d preserves behavior', () => {
@@ -332,40 +266,6 @@ describe('long-function extraction batch 2g preserves behavior', () => {
   it('check still exports check', () => {
     const { check } = require(path.join(LIB, 'check.js'));
     expect(typeof check).toBe('function');
-  });
-});
-
-describe('many-exports module split preserves API (reinstall mirrors)', () => {
-  const PLATS = ['claude-code', 'dsh', 'opencode'];
-  const LIBDIR = (p) => path.join(ROOT, 'src', 'npm-package', 'plugins', p, 'skills', 'reinstall-xp-gate', 'scripts', 'lib');
-  // 120 s: collectBaseline() walks the package tree and shells out; on a loaded
-  // machine (measured 2026-12-22 at load ~18) the 30 s budget produced a timeout
-  // with no defect behind it, blocking pushes for every branch.
-  it('baseline.mjs still exposes the info helpers via re-export', async () => {
-    const { pathToFileURL } = require('node:url');
-    for (const p of PLATS) {
-      const mod = await import(pathToFileURL(path.join(LIBDIR(p), 'baseline.mjs')).href);
-      for (const name of ['xpGateInfo', 'configInfo', 'delphiInfo', 'doctorInfo', 'collectBaseline', 'writeBaseline']) {
-        expect(typeof mod[name], `${p}/baseline.${name}`).toBe('function');
-      }
-      // Re-export alone does not create local bindings; collectBaseline must
-      // still be callable when a global xp-gate is not installed (CI runners).
-      expect(typeof mod.collectBaseline, `${p}/collectBaseline`).toBe('function');    }
-  }, 120000);
-  it('probes.mjs still exposes the extracted helpers via re-export', async () => {
-    const { pathToFileURL } = require('node:url');
-    for (const p of PLATS) {
-      const mod = await import(pathToFileURL(path.join(LIBDIR(p), 'probes.mjs')).href);
-      for (const name of ['pythonBin', 'pipShowVersion', 'pipLatest', 'fetchJsonVersion', 'pypiLatest', 'githubLatest', 'npmLatest']) {
-        expect(typeof mod[name], `${p}/probes.${name}`).toBe('function');
-      }
-    }
-  });
-  it('all new sub-modules are byte-identical across mirrors', () => {
-    for (const f of ['baseline-info.mjs', 'python-probe.mjs', 'registry-http.mjs']) {
-      const d = PLATS.map((p) => require('node:crypto').createHash('md5').update(fs.readFileSync(path.join(LIBDIR(p), f), 'utf8')).digest('hex'));
-      expect(new Set(d).size, f).toBe(1);
-    }
   });
 });
 

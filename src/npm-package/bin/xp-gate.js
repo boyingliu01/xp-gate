@@ -491,6 +491,14 @@ const COMMANDS = {
     },
     usage: 'xp-gate retro [--days N] [--all] [--json] [--sprint <id>]'
   },
+  'exceptions': {
+    description: 'Validate exception ids in .xp-gate/exceptions.yaml (used by the Gate 5a escape valve) (#608)',
+    run: subargs => {
+      const { handleExceptions } = require('../lib/exceptions.js');
+      process.exit(handleExceptions(subargs));
+    },
+    usage: 'xp-gate exceptions [--json] [--dir <path>] [--check <id>]'
+  },
   'sync-mirrors': {
     description: 'Report or repair drift between canonical trees and their npm-package mirrors; dry-run unless --write (#713)',
     run: subargs => process.exit(handleSyncMirrors(subargs)),
