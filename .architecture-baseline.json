@@ -948,37 +948,6 @@
       ]
     },
     {
-      "id": "ccog:src/npm-package/lib/language-capability.js:formatReport:388",
-      "smellType": "HighCognitiveComplexity",
-      "severity": "Medium",
-      "files": [
-        "src/npm-package/lib/language-capability.js"
-      ],
-      "metrics": {
-        "cognitiveComplexity": 19
-      },
-      "details": {
-        "type": "highCognitiveComplexity",
-        "name": "formatReport",
-        "line": 388,
-        "complexity": 19
-      },
-      "locations": [
-        {
-          "file": "src/npm-package/lib/language-capability.js",
-          "line": 388,
-          "column": 10,
-          "range": {
-            "start_line": 388,
-            "start_column": 10,
-            "end_line": 388,
-            "end_column": 22
-          },
-          "description": "Function 'formatReport' (cognitive complexity: 19)"
-        }
-      ]
-    },
-    {
       "id": "ccog:githooks/lib/validate-code-walkthrough.cjs:loadBindingSeats:213",
       "smellType": "HighCognitiveComplexity",
       "severity": "Medium",

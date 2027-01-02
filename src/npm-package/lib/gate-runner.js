@@ -47,9 +47,7 @@ const SOURCE_FILE_EXTENSIONS = LANGUAGE_EXTENSIONS.source;
  * Extensions the scenario gate-2 handler hands to jscpd.
  *
  * jscpd only tokenizes these formats; handing it an unsupported extension would
- * be analysed as nothing and read like a clean scan. The language-capability
- * report reads THIS list as its per-language evidence for gate 2 instead of
- * assuming every language is covered.
+ * be analysed as nothing and read like a clean scan.
  */
 const JSCPD_SCAN_EXTENSIONS = LANGUAGE_EXTENSIONS.jscpd;
 

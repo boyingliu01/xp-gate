@@ -26,7 +26,6 @@ describe('baseline path manifest', () => {
     expect(read('src/npm-package/lib/arch.js')).toContain('BASELINE_FILES.layerContract');
     expect(read('src/npm-package/lib/baseline.js')).toContain('BASELINE_FILES.lint');
     expect(read('src/npm-package/lib/gate-6-layers.js')).toContain("'.layer-baseline.json'");
-    expect(read('src/npm-package/lib/language-capability-surfaces.js')).toContain('BASELINE_FILES.ccn');
     expect(read('src/npm-package/lib/gate-coverage.js')).toContain('BASELINE_FILES.warnings');
     expect(read('src/npm-package/lib/gate-coverage.js')).toContain('BASELINE_FILES.cognitive');
   });

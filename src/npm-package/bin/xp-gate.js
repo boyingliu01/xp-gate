@@ -661,18 +661,6 @@ const COMMANDS = {
     },
     usage: 'xp-gate sprint-audit [--dir <path>] [--json]'
   },
-  'language-capability': {
-    description: 'Report which gate surfaces actually wire each language, derived from the code (REQ-LANG-CAPABILITY)',
-    run: subargs => {
-      const { handleLanguageCapability } = require('../lib/language-capability.js');
-      // Exit 1 when any surface is NOT WIRED: this command exists to gate
-      // language onboarding, and a report that cannot fail is a report nobody
-      // reads. A declared "not implemented" surface does not fail it -- a
-      // declared gap is a decision, a missing wire is a bug.
-      process.exit(handleLanguageCapability(subargs));
-    },
-    usage: 'xp-gate language-capability [<language>...] [--json]'
-  },
   'detect-languages': {
     description: 'Detect project languages and generate .xp-gate-config.json',
     run: subargs => {

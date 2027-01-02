@@ -63,7 +63,6 @@ on:
       - 'src/npm-package/lib/layer-contract*.js'
       - 'src/npm-package/lib/check-scenario.js'
       - 'src/npm-package/lib/check-runner.js'
-      - 'src/npm-package/lib/language-capability*.js'
       - 'src/npm-package/lib/enumerate-tracked.cjs'
       - 'src/npm-package/lib/baseline.js'
       - 'scripts/check-hook-mirror.sh'
