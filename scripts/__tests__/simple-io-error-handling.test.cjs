@@ -210,7 +210,6 @@ describe('remaining module IO error handling', () => {
 describe('long-function extraction preserves behavior', () => {
   it('refactored modules still load and export their public functions', () => {
     const checks = [
-      ['runtime-journal.js', ['handleRuntimeJournal', 'parseDays']],
       ['check-version.js', ['getRemoteVersion']],
       ['check-scenario.js', ['runCheckScenario']],
     ];
@@ -218,10 +217,6 @@ describe('long-function extraction preserves behavior', () => {
       const mod = require(path.join(LIB, f));
       for (const name of exports) expect(typeof mod[name], `${f}.${name}`).toBe('function');
     }
-  });
-  it('parseDays still parses day counts', () => {
-    const { parseDays } = require(path.join(LIB, 'runtime-journal.js'));
-    expect(parseDays(['--days', '7'])).toBe(7);
   });
 });
 

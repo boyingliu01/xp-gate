@@ -1382,68 +1382,6 @@
       ]
     },
     {
-      "id": "ccog:src/npm-package/lib/agent-runtime-journal.js:extractCalls:140",
-      "smellType": "HighCognitiveComplexity",
-      "severity": "Medium",
-      "files": [
-        "src/npm-package/lib/agent-runtime-journal.js"
-      ],
-      "metrics": {
-        "cognitiveComplexity": 25
-      },
-      "details": {
-        "type": "highCognitiveComplexity",
-        "name": "extractCalls",
-        "line": 140,
-        "complexity": 25
-      },
-      "locations": [
-        {
-          "file": "src/npm-package/lib/agent-runtime-journal.js",
-          "line": 140,
-          "column": 10,
-          "range": {
-            "start_line": 140,
-            "start_column": 10,
-            "end_line": 140,
-            "end_column": 22
-          },
-          "description": "Function 'extractCalls' (cognitive complexity: 25)"
-        }
-      ]
-    },
-    {
-      "id": "ccog:src/npm-package/lib/agent-runtime-journal.js:analyseSessions:184",
-      "smellType": "HighCognitiveComplexity",
-      "severity": "Medium",
-      "files": [
-        "src/npm-package/lib/agent-runtime-journal.js"
-      ],
-      "metrics": {
-        "cognitiveComplexity": 36
-      },
-      "details": {
-        "type": "highCognitiveComplexity",
-        "name": "analyseSessions",
-        "line": 184,
-        "complexity": 36
-      },
-      "locations": [
-        {
-          "file": "src/npm-package/lib/agent-runtime-journal.js",
-          "line": 184,
-          "column": 10,
-          "range": {
-            "start_line": 184,
-            "start_column": 10,
-            "end_line": 184,
-            "end_column": 25
-          },
-          "description": "Function 'analyseSessions' (cognitive complexity: 36)"
-        }
-      ]
-    },
-    {
       "id": "ccog:src/npm-package/lib/uninstall.js:buildPlan:288",
       "smellType": "HighCognitiveComplexity",
       "severity": "Medium",
@@ -3080,36 +3018,6 @@
             "end_column": 22
           },
           "description": "Function 'buildRequest' has 6 parameters"
-        }
-      ]
-    },
-    {
-      "id": "params:src/npm-package/lib/__tests__/agent-runtime-journal.test.js:toolPair:58",
-      "smellType": "LongParameterList",
-      "severity": "Medium",
-      "files": [
-        "src/npm-package/lib/__tests__/agent-runtime-journal.test.js"
-      ],
-      "metrics": {
-        "parameterCount": 7
-      },
-      "details": {
-        "type": "longParameterList",
-        "count": 7,
-        "name": "toolPair"
-      },
-      "locations": [
-        {
-          "file": "src/npm-package/lib/__tests__/agent-runtime-journal.test.js",
-          "line": 58,
-          "column": 10,
-          "range": {
-            "start_line": 58,
-            "start_column": 10,
-            "end_line": 58,
-            "end_column": 18
-          },
-          "description": "Function 'toolPair' has 7 parameters"
         }
       ]
     },
@@ -9659,68 +9567,6 @@
             "end_column": 20
           },
           "description": "Function 'readConfig' (cyclomatic complexity: 31)"
-        }
-      ]
-    },
-    {
-      "id": "ccycl:src/npm-package/lib/agent-runtime-journal.js:extractCalls:140",
-      "smellType": "HighCyclomaticComplexity",
-      "severity": "Medium",
-      "files": [
-        "src/npm-package/lib/agent-runtime-journal.js"
-      ],
-      "metrics": {
-        "cyclomaticComplexity": 21
-      },
-      "details": {
-        "type": "highCyclomaticComplexity",
-        "name": "extractCalls",
-        "line": 140,
-        "complexity": 21
-      },
-      "locations": [
-        {
-          "file": "src/npm-package/lib/agent-runtime-journal.js",
-          "line": 140,
-          "column": 10,
-          "range": {
-            "start_line": 140,
-            "start_column": 10,
-            "end_line": 140,
-            "end_column": 22
-          },
-          "description": "Function 'extractCalls' (cyclomatic complexity: 21)"
-        }
-      ]
-    },
-    {
-      "id": "ccycl:src/npm-package/lib/agent-runtime-journal.js:analyseSessions:184",
-      "smellType": "HighCyclomaticComplexity",
-      "severity": "Medium",
-      "files": [
-        "src/npm-package/lib/agent-runtime-journal.js"
-      ],
-      "metrics": {
-        "cyclomaticComplexity": 27
-      },
-      "details": {
-        "type": "highCyclomaticComplexity",
-        "name": "analyseSessions",
-        "line": 184,
-        "complexity": 27
-      },
-      "locations": [
-        {
-          "file": "src/npm-package/lib/agent-runtime-journal.js",
-          "line": 184,
-          "column": 10,
-          "range": {
-            "start_line": 184,
-            "start_column": 10,
-            "end_line": 184,
-            "end_column": 25
-          },
-          "description": "Function 'analyseSessions' (cyclomatic complexity: 27)"
         }
       ]
     },

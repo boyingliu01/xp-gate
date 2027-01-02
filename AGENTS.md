@@ -302,15 +302,6 @@ abandoning a working optimisation — on a false premise.
   这三项合计约占工具忙碌时长的 **22–27%**，是当前**最大**的可回收项。
 - 目标：阻塞式 `job_output`（>30 s）与字面 `sleep` 各自下降 **≥50%**。
 
-> **实测入口（规则 1–3 的唯一可信来源）**
-> ```bash
-> xp-gate runtime-journal --days 3          # 一屏摘要
-> xp-gate runtime-journal --days 3 --json   # 机器可读，可做 A/B
-> ```
-> 该命令直接读 agent 会话日志，永远 exit 0（是诊断不是门禁）。**任何“规则已生效”的
-> 结论必须以它的数字为准，而不是以规则是否存在为准**——2026-11-02 的复核就发现：
-> 规则 1 生效（纯读取 shell 32.7% → 0.2%），而规则 2/3 几乎没有执行。
-
 **规则 4 — 契约先测（发布流水线类改动）**
 - 触及打包/发布/插件产物的改动，先写集成/契约测试（范式见 `plugins/dsh/src/contract.test.ts`），
   让“`npm pack --json` 被 stdout 污染”这类问题在本地就红，而不是等发布 CI 用 `jq` 语法错误才发现
@@ -318,8 +309,7 @@ abandoning a working optimisation — on a false premise.
 - 现状（2026-11-02）：本规则**没有时间型指标**——它的产物是「发布前就红」，不是「更快」。
   该有的度量是缺陷逃逸次数：0.32.2 的 dsh 插件 1 次漏发（契约测试引入前）。
 - 目标：触及打包/发布的改动，契约测试先于实现提交；漏发次数保持 **0**。
-  验证方式不是 `runtime-journal`（它只测工具调用效率），而是发布前
-  `npm pack --json` + 契约测试是否真的跑过。
+  验证方式是发布前 `npm pack --json` + 契约测试是否真的跑过。
 
 ## WHAT THE MODEL OWNS, AND WHAT THE GATE OWNS (ADR-0008)
 

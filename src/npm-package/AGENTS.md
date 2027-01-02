@@ -74,7 +74,7 @@ cannot be quietly undone.
 
 ### Advisory commands exit 0
 
-Diagnostics (`rework`, `crap`, `runtime-journal`, `audit`) are advisory by
+Diagnostics (`audit`, `retro`) are advisory by
 design; a script that gates on them would turn "here is information" into "here
 is a verdict". Gate commands are the ones allowed to fail. When adding a
 subcommand, decide deliberately which of those two it is.

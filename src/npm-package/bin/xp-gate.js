@@ -22,7 +22,6 @@ const { scaffoldArchUnit } = require('../lib/archunit-scaffold.js');
 const { upgrade } = require('../lib/upgrade.js');
 const { bootstrap } = require('../lib/bootstrap.js');
 const { updateHooks } = require('../lib/update-hooks.js');
-const { handleRuntimeJournal } = require('../lib/runtime-journal.js');
 const { handleSyncMirrors } = require('../lib/mirror-sync.js');
 const gateRunner = require('../lib/gate-runner.js');
 
@@ -491,19 +490,6 @@ const COMMANDS = {
       handleRetro(subargs).then(code => process.exit(code));
     },
     usage: 'xp-gate retro [--days N] [--all] [--json] [--sprint <id>]'
-  },
-  'runtime-journal': {
-    description: 'Measure the AGENTS.md runtime rules (blocking waits, sleep/polling, call batching) from agent session journals (#712)',
-    run: subargs => process.exit(handleRuntimeJournal(subargs)),
-    usage: 'xp-gate runtime-journal [--days N] [--json] [--sessions-dir <path>]'
-  },
-  'exceptions': {
-    description: 'Report the structured exception registry: expired / expiring / invalid entries (#608)',
-    run: subargs => {
-      const { handleExceptions } = require('../lib/exceptions.js');
-      process.exit(handleExceptions(subargs));
-    },
-    usage: 'xp-gate exceptions [--json] [--dir <path>]'
   },
   'sync-mirrors': {
     description: 'Report or repair drift between canonical trees and their npm-package mirrors; dry-run unless --write (#713)',

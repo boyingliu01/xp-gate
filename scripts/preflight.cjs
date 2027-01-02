@@ -23,7 +23,7 @@
  * -------------------
  * Gating: it exits non-zero when a check it DID run fails. That is the point --
  * a script whose failure a caller ignores is a script nobody reads. Advisory
- * commands in this repo (runtime-journal) exit 0 by design because
+ * commands in this repo (audit, retro) exit 0 by design because
  * they gate nothing; this one gates the thing you are about to do.
  *
  * Usage:
