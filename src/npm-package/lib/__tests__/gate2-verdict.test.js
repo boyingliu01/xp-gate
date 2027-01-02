@@ -2,7 +2,7 @@
  * @test REQ-gate2-verdict 重复代码门禁必须能判定失败（#853 的第二半）
  * @intent 修好 jscpd 入口探测只解决了"工具崩溃"，没有解决"门禁从不失败"。
  *   实测：jscpd 在不传 --threshold 时即使发现 66.7% 的重复也返回 exit 0，
- *   所以 `runJscpd` 直接转发它的退出码，Gate 2 对任何仓库都恒为 PASS。
+ *   所以 `runJscpd` 直接转发它的退出码，G-DUPLICATE 对任何仓库都恒为 PASS。
  *
  *   这和 #853 是同一个症状的两个阶段：修复前是 `spawnSync npx ENOENT`
  *   （工具跑不起来），修复后变成"跑起来了但从不拦截"。只修路径会让门禁
@@ -28,7 +28,7 @@ afterEach(() => {
   }
 });
 
-describe('#853 Gate 2 must be able to fail', () => {
+describe('#853 G-DUPLICATE must be able to fail', () => {
   it('passes a --threshold so jscpd can return non-zero', () => {
     // Without this the gate can never block, whatever it finds.
     const args = buildJscpdArgs({ targetPath: tmpDir });
@@ -39,7 +39,7 @@ describe('#853 Gate 2 must be able to fail', () => {
 
   it('uses the same 15% the code-duplication principle rule uses', () => {
     // Two gates judging "how much duplication is too much" must not disagree;
-    // a run that fails Gate 4 while passing Gate 2 teaches users the gates lie.
+    // a run that fails G-PRINCIPLES while passing G-DUPLICATE teaches users the gates lie.
     const args = buildJscpdArgs({ targetPath: tmpDir });
     expect(args[args.indexOf('--threshold') + 1]).toBe('15');
   });
@@ -72,7 +72,7 @@ describe('#853 Gate 2 must be able to fail', () => {
 
   it('falls back to the default threshold when the config declares none', () => {
     // A config that exists but says nothing about the threshold must still let the
-    // gate decide; otherwise Gate 2 would silently stop enforcing anything, which
+    // gate decide; otherwise G-DUPLICATE would silently stop enforcing anything, which
     // is the very defect this change exists to fix.
     fs.writeFileSync(path.join(tmpDir, 'jscpd.conf.json'), JSON.stringify({ ignore: ['**/x/**'] }));
     const args = buildJscpdArgs({ targetPath: tmpDir });
@@ -140,7 +140,7 @@ describe('#853 Gate 2 must be able to fail', () => {
  * that read the change set and found it clean -- the exact failure family both
  * AGENTS.md files name.
  */
-describe('#855 Gate 2 must not call an empty scan clean', () => {
+describe('#855 G-DUPLICATE must not call an empty scan clean', () => {
   it('classifies an "analyzed no files" warning as no_files, not clean', () => {
     const out = [
       'No duplicates found.',

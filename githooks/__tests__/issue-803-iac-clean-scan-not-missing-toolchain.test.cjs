@@ -2,7 +2,7 @@
 /**
  * @test REQ-803 — a clean IaC scan must not be reported as a missing toolchain
  * @intent #803: committing a change to `.github/workflows/*.yml` was BLOCKED by
- *         Gate 7 with "IoT files detected but no scanning tools available" — on a
+ *         G-IAC with "IoT files detected but no scanning tools available" — on a
  *         machine where checkov, hadolint, kube-score and tflint were all installed
  *         and the file passed checkov with 116 checks, 0 failures.
  *
@@ -117,7 +117,7 @@ it('REQ-803-04: a workflow file is scanned, not reported as unscannable', functi
   // Guarded rather than faked when the precondition is absent: asserting a PASS
   // without a scanner would be exactly the vacuity this issue is about. The guard
   // uses the runner's own skip where the runner offers one -- `assert.ok(true)`
-  // verifies nothing and is flagged by Gate 5d as a tautology, correctly.
+  // verifies nothing and is flagged by G-TEST assertion-quality as a tautology, correctly.
   const hasCheckov = childProcess.spawnSync('bash', ['-c', 'command -v checkov'], { encoding: 'utf8' });
   if (hasCheckov.status !== 0) {
     if (t && typeof t.skip === 'function') t.skip('checkov not installed: the probe path cannot be exercised');

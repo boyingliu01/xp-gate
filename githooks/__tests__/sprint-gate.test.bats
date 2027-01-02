@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 
 # Tests for sprint-gate.sh (Sprint Flow Enforcement Gate)
-# REQ-1: Standalone sprint validation script called from pre-commit (Gate 10) and pre-push (Gate S)
+# REQ-1: Standalone sprint validation script called from pre-commit (G-SAST) and pre-push (G-PREPUSH-SPRINT)
 #
 # Contract (JSON on stdout, exit code drives the hook):
 #   - No .sprint-state/ → SKIP (not a sprint project)
@@ -281,7 +281,7 @@ has_json_parser() {
 
 # The resolver function itself lives in lib/sprint-gate-report.sh (#476); the extracted
 # block only CALLS it, so the harness must source the lib first -- mirroring how
-# pre-commit sources the lib at line 225 before Gate 11 runs.
+# pre-commit sources the lib at line 225 before G-SPRINT runs.
 load_sprint_gate_lib() {
   source "$BATS_TEST_DIRNAME/../lib/sprint-gate-report.sh"
 }
@@ -352,7 +352,7 @@ extract_sprint_gate_resolution() {
   # Anti-vacuity: an empty capture would leave the variable empty for the wrong reason.
   [ -n "$(extract_sprint_gate_resolution)" ]
   # The resolver returns non-zero when NO tier matched. The hook's contract is the
-  # empty variable (Gate 11 then prints "not found"), not the exit status, so the
+  # empty variable (G-SPRINT then prints "not found"), not the exit status, so the
   # assertion must survive a non-zero eval.
   eval "$(extract_sprint_gate_resolution)" || true
   [ -z "$SPRINT_GATE_SCRIPT" ]

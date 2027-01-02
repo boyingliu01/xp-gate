@@ -31,8 +31,8 @@ describe('check --changed --brief helpers', () => {
       const { out, ret } = capture(() =>
         printBriefSummary(['a.ts'], ['a.ts'], [{ id: '3', code: 0 }, { id: '4', code: 0 }], 12),
       );
-      expect(out).toMatch(/Gate 3 Complexity\s+PASS/);
-      expect(out).toMatch(/Gate 4 Principles\s+PASS/);
+      expect(out).toMatch(/G-CCN Complexity\s+PASS/);
+      expect(out).toMatch(/G-PRINCIPLES Principles\s+PASS/);
       expect(out).toMatch(/✅ clear/);
       expect(ret).toBe(0);
     });
@@ -41,7 +41,7 @@ describe('check --changed --brief helpers', () => {
       const { out, ret } = capture(() =>
         printBriefSummary(['a.ts'], ['a.ts'], [{ id: '3', code: 0 }, { id: '4', code: 1 }], 12),
       );
-      expect(out).toMatch(/Gate 4 Principles\s+BLOCK/);
+      expect(out).toMatch(/G-PRINCIPLES Principles\s+BLOCK/);
       expect(out).toMatch(/❌ 1 blocking/);
       expect(ret).toBe(1);
     });
@@ -50,8 +50,8 @@ describe('check --changed --brief helpers', () => {
       const { out, ret } = capture(() =>
         printBriefSummary(['a.ts'], ['a.ts'], [{ id: '3', code: 'NOT_RUN' }], 5),
       );
-      expect(out).toMatch(/Gate 3 Complexity\s+SKIP/);
-      expect(out).not.toMatch(/Gate 3 Complexity\s+PASS/);
+      expect(out).toMatch(/G-CCN Complexity\s+SKIP/);
+      expect(out).not.toMatch(/G-CCN Complexity\s+PASS/);
       expect(ret).toBe(0);
     });
 

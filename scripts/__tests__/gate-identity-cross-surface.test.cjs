@@ -35,7 +35,7 @@ const REGISTRY_PATH = path.join(REPO_ROOT, 'githooks', 'gate-registry.sh');
 // exists to catch — it would agree with itself while disagreeing with reality.
 const identity = require(path.join(REPO_ROOT, 'src', 'npm-package', 'lib', 'gate-identity.js'));
 const assert = require('node:assert');
-// Works under BOTH runners, which is what the hooks need: Gate 5 collects
+// Works under BOTH runners, which is what the hooks need: G-TEST/G-COVERAGE collects
 // scripts/__tests__/*.cjs with vitest, while `node --test` is the local
 // one-command repro. vitest injects describe/it as globals; node:test does not,
 // so fall back to it only when the global is absent. A test file that runs under
@@ -299,4 +299,3 @@ it('AC-GATEID-001-07: the override block parses with and without the export keyw
   assert.strictEqual(live.get('code-quality'), 'gate1_static_analysis',
     'the shipped registry must still declare the one known deviation');
 });
-

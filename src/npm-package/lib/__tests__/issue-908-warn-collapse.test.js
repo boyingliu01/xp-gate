@@ -83,7 +83,7 @@ describe('#908 the CLI tally keeps all four verdicts', () => {
     }
 
     const text = lines.join('\n');
-    const warnRow = text.split('\n').find((l) => /Gate 3\b/.test(l)) || '';
+    const warnRow = text.split('\n').find((l) => /G-CCN\b/.test(l)) || '';
     expect(warnRow).toContain('WARN');
     expect(warnRow).not.toContain('BLOCK');
     // Only the genuine BLOCK counts as blocking; a WARN must not inflate it.

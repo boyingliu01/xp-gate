@@ -1,14 +1,14 @@
 #!/usr/bin/env bats
 # @test REQ-002
 # @test REQ-003
-# @intent Gate 13 — SLICE-2: the C/C++ warning tiers, the capability probe, and
+# @intent G-COMPILER — SLICE-2: the C/C++ warning tiers, the capability probe, and
 #         the changed-files strictness policy.
 #
 #         Why this is the heart of the gate: a measured `g++ -Wall -Wextra` pass
 #         over an innocuous-looking translation unit reports -Wnon-virtual-dtor,
 #         -Wreorder, -Wparentheses, -Wclass-memaccess, -Wold-style-cast and
 #         -Wswitch-default. Those are real defects; no clang-tidy/cppcheck pass
-#         configured without the build's own flags sees them, and Gate 9 never
+#         configured without the build's own flags sees them, and G-BUILD never
 #         compiles C/C++ at all.
 #
 #         Two review findings drive the shape of these tests:

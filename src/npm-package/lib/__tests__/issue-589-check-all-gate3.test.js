@@ -1,6 +1,6 @@
 /**
  * @test REQ-608
- * @intent `xp-gate check . --all` is documented as a full-tree check, but Gate 3
+ * @intent `xp-gate check . --all` is documented as a full-tree check, but G-CCN
  *         resolved its file list from `git diff`, so on a clean tree it scanned
  *         the empty set and printed
  *
@@ -12,7 +12,7 @@
  *         documented failure mode: the reporter worked around it by running lizard
  *         by hand.
  *
- *         Gate 4 does not depend on CHANGED_FILES and works fine under the same
+ *         G-PRINCIPLES does not depend on CHANGED_FILES and works fine under the same
  *         preamble, which is the proof that the file SOURCE is the defect and not
  *         the preamble.
  *
@@ -104,7 +104,7 @@ describe('REQ-608: check --all scans the tree, not the diff', () => {
     // a markdown file must never reach lizard.
     //
     // #926 moved WHERE that filter lives. The population handed to the gates is
-    // now the whole tracked tree, because Gate 7/8/10 care about files with no
+    // now the whole tracked tree, because G-IAC/8/10 care about files with no
     // source extension (Dockerfile, .tf, env.ini) and used to receive a list
     // that never contained them. The narrowing did not disappear -- it moved to
     // `filterSourceFiles`, which each gate already applied. So the assertion
@@ -190,7 +190,7 @@ describe('REQ-608: check --all scans the tree, not the diff', () => {
       };
     }
     // Commit-only gates are driven through runBashGate, not gate.run. Stub it
-    // too: without this, `check --all` now really executes Gate 5 on this
+    // too: without this, `check --all` now really executes G-TEST/G-COVERAGE on this
     // repository and starts a full vitest run from inside this test.
     gateRunner.runBashGate = (id, _target, opts) => {
       seen.push({ id, scope: opts && opts.scope });

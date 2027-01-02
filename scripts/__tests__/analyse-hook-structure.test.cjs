@@ -1,6 +1,6 @@
 /**
  * @test REQ-582
- * @intent analyse-hook-structure must stay below Gate 3's block threshold without a baseline exception
+ * @intent analyse-hook-structure must stay below G-CCN's block threshold without a baseline exception
  * @covers AC-582-02
  */
 const fs = require('fs');
@@ -23,7 +23,7 @@ function lizardAvailable() {
 const LIZARD_PRESENT = lizardAvailable();
 
 describe('analyse-hook-structure quality contract', () => {
-  (LIZARD_PRESENT ? it : it.skip)('keeps every function within the Gate 3 block threshold', async () => {
+  (LIZARD_PRESENT ? it : it.skip)('keeps every function within the G-CCN block threshold', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hook-structure-ccn-'));
     try {
       const init = spawnSync('git', ['init', '--quiet'], { cwd: dir, encoding: 'utf8' });

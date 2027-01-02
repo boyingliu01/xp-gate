@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 
 # @test REQ-949 The nested test suite must not inherit the caller's git context.
-# @intent `git` exports `GIT_DIR` (and friends) into every hook. Gate T then runs
+# @intent `git` exports `GIT_DIR` (and friends) into every hook. G-COVERAGE then runs
 #         the project's `test:coverage`, so any `git` call inside a test operates on
 #         the CALLER's repository rather than its own fixture.
 #

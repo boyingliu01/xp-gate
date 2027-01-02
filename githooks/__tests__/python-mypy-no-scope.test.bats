@@ -10,7 +10,7 @@
 #         the repository root -- SCOPE_DIRS was empty, the filtering loop never ran,
 #         TYPECHECK_FILES stayed empty, and the function returned 0.
 #
-#         Gate 1 reads 0 as a clean type check and prints:
+#         G-LINT reads 0 as a clean type check and prints:
 #
 #             PASSED - mypy type checking.
 #

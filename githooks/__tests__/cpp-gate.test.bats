@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# C++ Quality Gate Tests
+# C++ Quality G-COVERAGEests
 # Tests for C++ support in pre-commit hook
 
 setup() {

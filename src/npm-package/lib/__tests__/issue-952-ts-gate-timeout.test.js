@@ -2,8 +2,8 @@
  * @test REQ-952 The TypeScript gate timeout must be configurable, and a timeout
  *       must not be reported as a failure.
  * @intent Measured in the issue across 46 repositories: 15 timed out against a bare
- *         120000 ms budget — Gate 10 on 12, Gate 3 on 5 — once #937 let the gates
- *         see the real tree instead of an empty list. On one repository Gate 10 took
+ *         120000 ms budget — G-SAST on 12, G-CCN on 5 — once #937 let the gates
+ *         see the real tree instead of an empty list. On one repository G-SAST took
  *         98 s of the 120 s, and the same command under the three-way concurrency
  *         used for batch audits timed out where it had succeeded when idle. The
  *         verdict therefore depended on how busy the machine was.

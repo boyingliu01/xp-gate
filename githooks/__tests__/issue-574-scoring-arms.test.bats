@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # @test REQ-599
 # @intent The scoring loop declared a state it did not recognise. `DEGRADED` is a
-#         real status a gate can produce — Gate 5 emits it when coverage could not
+#         real status a gate can produce — G-TEST/G-COVERAGE emits it when coverage could not
 #         be measured honestly instead of claiming PASS — but the loop had no
 #         `DEGRADED)` arm, so such a gate fell into `*)` and counted as a hard
 #         failure. A gate that reports the truth about itself was thereby
@@ -40,7 +40,7 @@ teardown() {
 
 # The status tally from the hook's scoring loop.
 # #680: anchored on the loop opening rather than a literal 1..12 list -- a stale
-# literal is exactly what let Gate 13 fall out of the tally.
+# literal is exactly what let G-COMPILER fall out of the tally.
 tally_block() {
   sed -n '/^  for gate in .*; do$/,/^  done$/p' "$PRE_COMMIT"
 }

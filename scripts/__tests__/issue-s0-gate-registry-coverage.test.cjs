@@ -11,7 +11,7 @@
  *             CLI ids not registered: python-health, test-layers, pbt
  *
  *         Two gates the push path ACTUALLY runs had no row in either table, and three
- *         gates the CLI exposes existed only in gate-runner.js. Gate T is the full
+ *         gates the CLI exposes existed only in gate-runner.js. G-COVERAGE is the full
  *         regression suite plus the coverage floor — it decides whether a push may
  *         proceed — and no registry-reading tool could name it.
  *
@@ -19,7 +19,7 @@
  *         both wrong:
  *
  *         1. `GATE_DELPHI_STATUS` is NOT a seventh gate. pre-push never names `DELPHI`
- *            as a gate id; the variable is Gate MW's historical name for its own
+ *            as a gate id; the variable is G-WALKTHROUGH's historical name for its own
  *            status (see the comment in pre-push above its assignment). A parser keyed
  *            only on `GATE_<X>_STATUS` invents a gate that does not exist.
  *         2. `runnerRegistry[String(row.number)]` DOES resolve the CLI gates: the
@@ -38,7 +38,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test: nodeTest } = require('node:test');
 
-// Runs under BOTH runners: Gate 5 collects scripts/__tests__/*.cjs with vitest
+// Runs under BOTH runners: G-TEST/G-COVERAGE collects scripts/__tests__/*.cjs with vitest
 // (describe/it are globals there), while `node --test` is the local repro.
 const it = typeof globalThis.it === 'function' ? globalThis.it : nodeTest;
 
@@ -68,7 +68,7 @@ function cliGateIds() {
  * Gate ids pre-push actually drives.
  *
  * The predicate is pre-push's own journal shape `{'id': '<X>', 'name': ...}`. Keying on
- * `GATE_<X>_STATUS` instead would count `DELPHI`, which is Gate MW's status variable
+ * `GATE_<X>_STATUS` instead would count `DELPHI`, which is G-WALKTHROUGH's status variable
  * rather than a gate.
  */
 function prepushDrivenIds() {

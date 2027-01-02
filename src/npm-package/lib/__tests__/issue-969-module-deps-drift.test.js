@@ -8,7 +8,7 @@
  *         ran, so a version that ADDS a dependency leaves every existing user with the
  *         old set -- measured: 0.41.139 shipped `smol-toml` in the manifest while a user
  *         upgraded from the 0.41.117 era had only argparse/js-yaml/zod installed, and
- *         Gate M died on `ERR_MODULE_NOT_FOUND`. pre-push maps that to PUSH BLOCKED, so
+ *         G-MUTATION died on `ERR_MODULE_NOT_FOUND`. pre-push maps that to PUSH BLOCKED, so
  *         the symptom is "upgrading broke my pushes", with nothing pointing at the install.
  *
  *         Two mechanisms here, and they answer different questions:

@@ -59,7 +59,7 @@ function makeFixtureTree() {
       path.join(dir, 'src', '__tests__', 'prod.test.js'),
       // @assertion-justified: this is fixture DATA, not an assertion -- the string is
       // written to a scratch file so the CCN report can be measured against a test file
-      // that contains a tautology. Gate 5d flags it because the detector reads text, not
+      // that contains a tautology. G-TEST assertion-quality flags it because the detector reads text, not
       // AST, and here that text is deliberately the anti-pattern under study.
       "describe('x', () => { it('y', () => { expect(1).toBe(1); }); });\n"
     );
@@ -730,7 +730,7 @@ describe('the rescue path replaces an unverified CCN with the body CCN (#762)', 
 
 /**
  * @test REQ-CCNRPT-902
- * @intent Gate 3's verified CCN must equal lizard's CCN for EVERY brace-balanced
+ * @intent G-CCN's verified CCN must equal lizard's CCN for EVERY brace-balanced
  *   language, not just the ones whose rows happen to be corrected before the
  *   rescue path runs. #848: the rescue passed findFunctionBody's [start, end]
  *   PAIR where classifyUnverifiedRow expects LINES, so ccnOfBody iterated two
@@ -834,7 +834,7 @@ describe('#848 verified CCN fidelity across languages (end-to-end)', () => {
 /**
  * @test REQ-CCNRPT-731
  * @intent Onboarding PHP surfaced two population defects that would each have
- *   made Gate 3 grade nothing (or grade someone else's code) in every PHP repo:
+ *   made G-CCN grade nothing (or grade someone else's code) in every PHP repo:
  *     a) SOURCE_EXT had no `php`, so findSourceFiles returned ZERO files and
  *        `--write-baseline` cheerfully wrote an empty baseline -- the same shape
  *        as the Dart omission in #847 (a gate that reports PASSED over an empty

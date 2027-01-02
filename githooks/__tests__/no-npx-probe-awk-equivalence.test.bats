@@ -3,7 +3,7 @@
 #
 # @intent scripts/check-no-npx-probe.sh scans every hook source for two defects:
 # probing a tool through npx (`npx <tool> --version`) and RUNNING one through npx
-# (`npx <tool> check .`, which installs the package when absent). Gate 12c runs it
+# (`npx <tool> check .`, which installs the package when absent). G-PROBE runs it
 # on every commit that touches hook sources.
 #
 # It answered by calling is_probe_line() once per line. Measured 2026-11-20 on this

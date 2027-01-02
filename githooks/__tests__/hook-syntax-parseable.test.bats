@@ -2,12 +2,12 @@
 # @test REQ-602
 # @intent A hook that does not parse is worse than a hook that judges wrongly.
 #
-#         #579: hooks/pre-commit gained a stray backtick inside a Gate 5 echo:
+#         #579: hooks/pre-commit gained a stray backtick inside a G-TEST/G-COVERAGE echo:
 #             echo "     ⚠️  `$new_file` — no coverage data ..."
 #         The opening backtick started a command substitution, so bash failed to
 #         parse the REST OF THE FILE:
 #             pre-commit: line 3208: syntax error near unexpected token `('
-#         The hook printed "✅ PASSED - Gate 5" and then died. Gates 6, 7, 8, 9,
+#         The hook printed "✅ PASSED - G-TEST/G-COVERAGE" and then died. Gates 6, 7, 8, 9,
 #         10, 11 and 12 never ran, the quality report was never written, and the
 #         commit was ALLOWED because the exit status came from the last command
 #         that happened to succeed. Nothing in the output said seven gates had
@@ -117,7 +117,7 @@ engine_shell_files() {
 CURRENT_GATE=5
 echo "✅ PASSED - Gate ${CURRENT_GATE}"
 echo "     ⚠️  $new_file — no coverage data (file may be excluded or not exercised)"
-echo "→ Gate 6: Architecture..."
+echo "→ G-ARCH: Architecture..."
 X=`echo hi
 BROKEN
 
@@ -135,7 +135,7 @@ BROKEN
 CURRENT_GATE=5
 echo "✅ PASSED - Gate ${CURRENT_GATE}"
 echo "     ⚠️  $new_file — no coverage data (file may be excluded or not exercised)"
-echo "→ Gate 6: Architecture..."
+echo "→ G-ARCH: Architecture..."
 X=$(echo hi)
 FIXED
 

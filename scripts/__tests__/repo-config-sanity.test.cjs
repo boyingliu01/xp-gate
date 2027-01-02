@@ -34,7 +34,7 @@ const REPO_ROOT = path.join(__dirname, '..', '..');
  * walks up and answers the PARENT checkout's root while this suite's REPO_ROOT
  * is the sandbox copy -- the assertion "toplevel equals REPO_ROOT" fails for a
  * reason that has nothing to do with `.git/config` being rewritten. The real
- * checkout is still checked on every `npm test` / Gate 5 run outside the
+ * checkout is still checked on every `npm test` / G-TEST/G-COVERAGE run outside the
  * sandbox (same policy as in-tree-drift-guards.test.cjs, #752).
  */
 const IN_MUTATION_SANDBOX = /[\\/]\.stryker-tmp[\\/]sandbox-/.test(REPO_ROOT);

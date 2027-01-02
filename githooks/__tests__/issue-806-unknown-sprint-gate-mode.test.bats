@@ -1,12 +1,12 @@
 #!/usr/bin/env bats
 # @test REQ-806
 # @intent A consumer repository vendored its own `githooks/sprint-gate.sh` implementing only
-#         `--pre-push`. Gate 11 calls it with `--pre-commit`, which that copy does not
+#         `--pre-push`. G-SPRINT calls it with `--pre-commit`, which that copy does not
 #         know, so every single `git commit` in the repo was hard-blocked regardless of
 #         sprint state:
 #
-#           → Gate 11: Sprint Flow Enforcement...
-#           ❌ BLOCKED - Gate 11: Sprint Flow (sprint gate denied)
+#           → G-SPRINT: Sprint Flow Enforcement...
+#           ❌ BLOCKED - G-SPRINT: Sprint Flow (sprint gate denied)
 #                Usage: sprint-gate.sh --pre-push
 #
 #         Two things made this hard to diagnose:
@@ -45,7 +45,7 @@ teardown() {
 @test "AC-806-11: an unknown MODE is not reported as a sprint violation" {
   # The message the user sees must distinguish "cannot answer" from "answered: no".
   grep -q "cannot answer a pre-commit question\\|unknown mode\\|does not support --pre-commit\\|unsupported mode" "$ENTRY" || {
-    echo "Gate 11 does not name the unknown-mode case; a stale sprint-gate.sh reads as a"
+    echo "G-SPRINT does not name the unknown-mode case; a stale sprint-gate.sh reads as a"
     echo "sprint violation and the user is told 'sprint gate denied' (#806)."
     return 1
   }
@@ -55,7 +55,7 @@ teardown() {
   # Project-first resolution means the vendored copy wins. The message has to say where it
   # looked, or the user cannot discover that the repo's own copy is the old one.
   grep -q "SPRINT_GATE_SCRIPT" "$ENTRY" || {
-    echo "Gate 11 does not report which sprint-gate.sh it ran"
+    echo "G-SPRINT does not report which sprint-gate.sh it ran"
     return 1
   }
   grep -qE "stale|vendored|outdated|does not implement" "$ENTRY" || {
@@ -65,14 +65,14 @@ teardown() {
 }
 
 @test "AC-806-13 anti-vacuity: a genuine sprint violation still BLOCKS" {
-  # A fix that stopped blocking would satisfy the two cases above and switch Gate 11 off
+  # A fix that stopped blocking would satisfy the two cases above and switch G-SPRINT off
   # for every consumer -- the opposite failure.
   grep -q 'GATE_11_STATUS="BLOCK"' "$ENTRY" || {
-    echo "Gate 11 no longer has a BLOCK path at all"
+    echo "G-SPRINT no longer has a BLOCK path at all"
     return 1
   }
   grep -q 'return 1' "$ENTRY" || {
-    echo "Gate 11 never returns non-zero, so nothing it decides can block a commit"
+    echo "G-SPRINT never returns non-zero, so nothing it decides can block a commit"
     return 1
   }
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 
-# Tests for Gate 8/9 Architecture validation (Issue #16)
+# Tests for G-SECRET/9 Architecture validation (Issue #16)
 # TDD: Verify archlint config and invocation
 
 setup() {

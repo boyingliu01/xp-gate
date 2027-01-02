@@ -185,7 +185,7 @@ run_lint() {
 
 # REMOVED in #688: run_architecture()
 # Never invoked -- its only would-be caller, route_to_adapter(), had no callers
-# either. Gate 6 implements import-linter in pre-commit (grep "import-linter"),
+# either. G-ARCH implements import-linter in pre-commit (grep "import-linter"),
 # and more thoroughly: it detects 4 config carriers instead of the 2 checked
 # here, and BLOCKs on a missing lint-imports rather than `|| return 0` passing.
 # See githooks/adapter-common.sh for the full rationale.
@@ -295,7 +295,7 @@ run_coverage() {
 
   return $PYTEST_EXIT
 }
-# ── Gate M: Python mutation testing (mutmut) ──
+# ── G-MUTATION: Python mutation testing (mutmut) ──
 
 run_mutation() {
   local files_arg="$1"
@@ -303,7 +303,7 @@ run_mutation() {
   local timeout_s=$((timeout_ms / 1000))
 
   if ! detect_python_mutation_testable; then
-    echo "⚠ mutmut not installed. SKIP — Gate M (Python)."
+    echo "⚠ mutmut not installed. SKIP — G-MUTATION (Python)."
     return 0
   fi
 
@@ -316,14 +316,14 @@ run_mutation() {
   done
 
   if [ -z "$file_list" ]; then
-    echo "📚 No valid Python source files for mutation. SKIP — Gate M (Python)."
+    echo "📚 No valid Python source files for mutation. SKIP — G-MUTATION (Python)."
     return 0
   fi
 
   echo "🐍 Running Python mutation testing (mutmut) on: $file_list"
 
-  # Gate M orchestrator (TypeScript) handles mutmut via MutmutRunner in src/mutation/runners/
-  # The shell adapter delegates to the TS runner for consistency with TS Gate M.
+  # G-MUTATION orchestrator (TypeScript) handles mutmut via MutmutRunner in src/mutation/runners/
+  # The shell adapter delegates to the TS runner for consistency with TS G-MUTATION.
   if [ -f "src/mutation/gate-m.ts" ]; then
     timeout "${timeout_s}s" npx tsx src/mutation/gate-m.ts \
       --changed-files "$files_arg" 2>&1
@@ -352,15 +352,15 @@ run_mutation() {
 
   case $EXIT_CODE in
     0)
-      echo "✅ Gate M (Python): PASS"
+      echo "✅ G-MUTATION (Python): PASS"
       return 0
       ;;
     124)
-      echo "⏱ Gate M (Python): TIMEOUT (${timeout_s}s). Allowing push with warning."
+      echo "⏱ G-MUTATION (Python): TIMEOUT (${timeout_s}s). Allowing push with warning."
       return 0
       ;;
     *)
-      echo "❌ Gate M (Python): mutation score below threshold"
+      echo "❌ G-MUTATION (Python): mutation score below threshold"
       return 1
       ;;
   esac

@@ -2,7 +2,7 @@
 # @test REQ-004
 # @test REQ-005
 # @test REQ-002
-# @intent Gate 13 — fixes for the Phase-4 code-walkthrough findings.
+# @intent G-COMPILER — fixes for the Phase-4 code-walkthrough findings.
 #
 #         Round 1 of the code walkthrough returned REQUEST_CHANGES from all three
 #         seats. Each finding below was VERIFIED against the implementation before
@@ -211,10 +211,10 @@ EOF
   [ "$n" -eq 0 ]
 }
 
-@test "MC-01: Gate 13's body still drives the analyzer stage explicitly" {
+@test "MC-01: G-COMPILER's body still drives the analyzer stage explicitly" {
   # Runs a real Maven build; without the toolchain the stage cannot answer.
   command -v mvn >/dev/null 2>&1 || skip "mvn not installed"
-  # #798: the analyzer stage is invoked from Gate 13's own body now. Grepping
+  # #798: the analyzer stage is invoked from G-COMPILER's own body now. Grepping
   # pre-commit would only prove something about a file that no longer holds the
   # call site -- green for the wrong reason.
   run grep -c 'gate13_run_analyzer' "$REPO_ROOT/githooks/gate-entries/gate-13-entry.sh"

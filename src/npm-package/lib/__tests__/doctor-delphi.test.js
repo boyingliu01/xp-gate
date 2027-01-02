@@ -188,7 +188,7 @@ describe('doctor delphi (#414 REQ-3/REQ-6)', () => {
   // rule but nothing ever called it, so the guard existed only in its own
   // docstring. The doctor now reports the same verdict, which is what gives the
   // rule a caller. The rule stays a WARN: a deliberately hosted seat is legal,
-  // and the HARD enforcement is Gate MW's evidence-to-config binding.
+  // and the HARD enforcement is G-WALKTHROUGH's evidence-to-config binding.
   it('#574 hosted (non local-*) seats are reported as a WARN, not a failure', async () => {
     healthyHome();
     const configPath = writeConfig(path.join(tmpHome, '.delphi-config.json'));

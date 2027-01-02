@@ -3,13 +3,13 @@
  * @intent The pre-push drift guard compared README gate rows against the gate
  *         names it scrapes out of githooks/pre-push, and it read the README side
  *         with /\| Gate (M\d*) \|/ — a pattern that only matches a bare
- *         `| Gate M2 |` cell. The README documents that gate as
- *         `| Gate M2 (Mock Density) |`, so the row NEVER matched. M2 counted as
+ *         `| G-MUTATION2 |` cell. The README documents that gate as
+ *         `| G-MUTATION2 (Mock Density) |`, so the row NEVER matched. M2 counted as
  *         "in script but NOT in README" and the guard failed on a table that was
  *         correct.
  *
  *         That stayed invisible until a comment in githooks/pre-push started
- *         spelling "Gate M2" in prose: the script-side regex
+ *         spelling "G-MUTATION2" in prose: the script-side regex
  *         /[Gg][Aa][Tt][Ee] (M\d*)/ matches any occurrence, comments included, so
  *         the guard only misfired once the script side began reporting a gate it
  *         had always run. The failure then surfaced twice — directly in Mirror
@@ -54,10 +54,10 @@ describe('pre-push gate table drift (#776)', () => {
   });
 
   it('accepts a README row that carries a descriptive suffix after the gate id', () => {
-    // The exact shape the shipped README uses for Gate M2.
+    // The exact shape the shipped README uses for G-MUTATION2.
     tree = makeTree(
-      'echo "GATE M: mutation"\necho "Gate M2: mock density"\n',
-      '| Gate M | 增量变异测试 | 阻断 |\n| Gate M2 (Mock Density) | Mock 密度扫描 | 警告 |\n',
+      'echo "GATE M: mutation"\necho "G-MUTATION2: mock density"\n',
+      '| G-MUTATION | 增量变异测试 | 阻断 |\n| G-MUTATION2 (Mock Density) | Mock 密度扫描 | 警告 |\n',
     );
 
     expect(checkPrePushDrift(tree.scriptPath, tree.readmePath)).toBe(true);
@@ -65,8 +65,8 @@ describe('pre-push gate table drift (#776)', () => {
 
   it('accepts a README row with no suffix, so both spellings work', () => {
     tree = makeTree(
-      'echo "GATE M: mutation"\necho "Gate M2: mock density"\n',
-      '| Gate M | 增量变异测试 | 阻断 |\n| Gate M2 | Mock 密度扫描 | 警告 |\n',
+      'echo "GATE M: mutation"\necho "G-MUTATION2: mock density"\n',
+      '| G-MUTATION | 增量变异测试 | 阻断 |\n| G-MUTATION2 | Mock 密度扫描 | 警告 |\n',
     );
 
     expect(checkPrePushDrift(tree.scriptPath, tree.readmePath)).toBe(true);
@@ -74,8 +74,8 @@ describe('pre-push gate table drift (#776)', () => {
 
   it('still fails when a gate the script runs is genuinely absent from the README', () => {
     tree = makeTree(
-      'echo "GATE M: mutation"\necho "Gate M2: mock density"\n',
-      '| Gate M | 增量变异测试 | 阻断 |\n',
+      'echo "GATE M: mutation"\necho "G-MUTATION2: mock density"\n',
+      '| G-MUTATION | 增量变异测试 | 阻断 |\n',
     );
 
     // The fix must widen what the README side recognises, not disable the check.

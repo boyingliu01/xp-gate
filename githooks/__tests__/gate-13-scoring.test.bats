@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # @test REQ-687
-# @intent 验证 Gate 13 的判决会进入评分循环、汇总数字与控制台表格——它此前只写进
-#         JSON 的 gates 对象，于是 `overall.gatesWarned` 为 0、表停在 Gate 12，
+# @intent 验证 G-COMPILER 的判决会进入评分循环、汇总数字与控制台表格——它此前只写进
+#         JSON 的 gates 对象，于是 `overall.gatesWarned` 为 0、表停在 G-HYGIENE，
 #         而 "编译器从未检查" 与 "编译器零告警" 在人眼里一模一样（#680）
 # @covers AC-687-01, AC-687-02, AC-687-03
 #
@@ -9,7 +9,7 @@
 # 那个函数要真实的 git 状态、13 个全局 GATE_* 变量和一整套报告脚手架，端到端
 # 跑一次的成本与它守的东西不成比例。真正的回归形态很具体——某处又写死一个门数
 # 字面量——那正是一行 grep 能抓住的东西，而且抓得比端到端更准（端到端只会在
-# Gate 13 恰好 WARN 时才红）。
+# G-COMPILER 恰好 WARN 时才红）。
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
@@ -37,9 +37,9 @@ setup() {
   [ -z "$output" ]
 }
 
-@test "AC-687-03: the console table has a Gate 13 row" {
+@test "AC-687-03: the console table has a G-COMPILER row" {
   # The table is what a human reads; a gate absent from it reads as non-existent.
-  run bash -c "grep -c '\"Gate 13: Compiler Strictness\"' '$PRE_COMMIT'"
+  run bash -c "grep -c '\"G-COMPILER: Compiler Strictness\"' '$PRE_COMMIT'"
   [ "$output" -eq 1 ]
 }
 

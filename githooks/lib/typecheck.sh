@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Gate 1 TypeScript static analysis — the single place that decides HOW a project
+# G-LINT TypeScript static analysis — the single place that decides HOW a project
 # is type-checked (#436).
 #
 # NOT incremental (deliberately, #534): TypeScript type-checking cannot be
@@ -61,7 +61,7 @@ resolve_typecheck_command() {
 # `npx tsc --version` measured 1941 ms here against 234 ms for
 # `node node_modules/typescript/bin/tsc --version` -- identical output, 1.7 s of
 # package resolution in between. typecheck.sh called `npx tsc` at five sites and
-# a single commit reaches several of them, so the whole typecheck half of Gate 1
+# a single commit reaches several of them, so the whole typecheck half of G-LINT
 # paid that toll repeatedly. pre-commit:4324-4345 already made exactly this
 # change for archlint ("measured: 1909 ms via npx vs 319 ms direct"); typecheck
 # never got it.
@@ -208,7 +208,7 @@ run_test_file_pass() {
       code_err=$(printf '%s\n' "$tsc_out" | grep -cE 'error TS5[0-9][0-9][0-9]')
       if [ "$all_err" -gt 0 ] && [ "$all_err" -eq "$code_err" ]; then
         echo ""
-        echo "⚠️  Gate 1: the generated test tsconfig was rejected by tsc — test files NOT checked."
+        echo "⚠️  G-LINT: the generated test tsconfig was rejected by tsc — test files NOT checked."
         echo "   This is a defect in xp-gate's test-file pass, not in your code."
         return 2
       fi

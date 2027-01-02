@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # @test REQ-830 a test arm that could not run must not print "PASSED"
-# @intent Two branches in Gate 5's test section print a positive verdict when
+# @intent Two branches in G-TEST/G-COVERAGE's test section print a positive verdict when
 #         nothing ran at all:
 #
 #             ✅ PASSED - Could not source <lang> adapter for tests, assuming none to run.

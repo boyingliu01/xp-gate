@@ -708,6 +708,22 @@ function checkPreCommitDrift(preCommitPath, readmePath) {
   return true;
 }
 
+/**
+ * Normalise a legacy pre-push gate token (`M`, `ML`, `UI`, `MW`, `S`, `MP`) to
+ * the semantic G-* id the README table now uses. Unknown tokens pass through.
+ */
+function canonicalPrePushGate(token) {
+  const raw = String(token);
+  if (raw.startsWith('G-')) return raw;
+  try {
+    const { gateIdsForToken } = require('../lib/gate-manifest.js');
+    const ids = gateIdsForToken(raw);
+    return ids.length > 0 ? ids[0] : raw;
+  } catch {
+    return raw;
+  }
+}
+
 function checkPrePushDrift(prePushPath, readmePath) {
   let scriptContent = '';
   if (fs.existsSync(prePushPath)) {
@@ -727,7 +743,13 @@ function checkPrePushDrift(prePushPath, readmePath) {
     .filter((line) => !/^\s*#/.test(line))
     .map((line) => line.replace(/\s#.*$/, ''))
     .join('\n');
-  const scriptGates = extractReadmeGateNumbers(codeOnly, /[Gg][Aa][Tt][Ee] (M\d*)/g);
+  // Gate identity is semantic (G-*) now: the hook may still print `GATE M:`
+  // (legacy letter) or `G-MUTATION:`, and the README table lists `| G-MUTATION |`.
+  // Normalise both sides to the canonical G-* id so the comparison survives the
+  // rename; a legacy token maps through the manifest's own alias table.
+  const scriptGates = new Set();
+  for (const m of codeOnly.matchAll(/[Gg][Aa][Tt][Ee] (M\d*)/g)) scriptGates.add(canonicalPrePushGate(m[1]));
+  for (const m of codeOnly.matchAll(/\bG-[A-Z][A-Z0-9-]*\b/g)) scriptGates.add(m[0]);
 
   let readmeContent = '';
   if (fs.existsSync(readmePath)) {
@@ -736,13 +758,11 @@ function checkPrePushDrift(prePushPath, readmePath) {
     return true;
   }
 
-  // The README labels a gate either as `| Gate M2 |` or with a descriptive
-  // suffix as `| Gate M2 (Mock Density) |`, and the suffixed form is what this
-  // table actually uses. A pattern anchored to `| Gate M2 |` matched NONE of
-  // the suffixed rows, so a gate documented on its own README line read as
-  // "in script but NOT in README" — the guard failed on a correct table.
-  // The optional suffix accepts both spellings.
-  const readmeGates = extractReadmeGateNumbers(readmeContent, /\| Gate (M\d*)(?: [^|]*)?\|/g);
+  // README rows carry the semantic id (`| G-MUTATION |`) or, in older tables,
+  // the legacy `| Gate M2 (Mock Density) |` shape. Accept both spellings.
+  const readmeGates = new Set();
+  for (const m of readmeContent.matchAll(/\|\s*(G-[A-Z][A-Z0-9-]*)\b/g)) readmeGates.add(m[1]);
+  for (const m of readmeContent.matchAll(/\| Gate (M\d*)(?: [^|]*)?\|/g)) readmeGates.add(canonicalPrePushGate(m[1]));
 
   if (scriptGates.size > 0 && readmeGates.size > 0) {
     const { scriptOnly, readmeOnly } = compareGateSets(scriptGates, readmeGates, 'Pre-push');

@@ -157,7 +157,7 @@ run_coverage() {
   echo "Running Rust coverage (cargo llvm-cov)..."
   mkdir -p coverage
   rm -f coverage/lcov.info
-  # lcov is the format Gate 5 already parses for every other language, so Rust
+  # lcov is the format G-TEST/G-COVERAGE already parses for every other language, so Rust
   # reuses that path instead of introducing a second coverage reader.
   #
   # THE ARTIFACT IS THE VERDICT, not the exit status. A cargo that returns 0 and
@@ -178,7 +178,7 @@ run_coverage() {
   return 0
 }
 
-# Gate 13 capability: `cargo check` is the compiler verdict -- it type-checks the
+# G-COMPILER capability: `cargo check` is the compiler verdict -- it type-checks the
 # workspace without producing a binary. Declared as a command so the gate runs the
 # tool's own check rather than re-deriving what "compiled" means.
 compiler_check_command() {

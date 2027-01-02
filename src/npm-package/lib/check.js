@@ -11,6 +11,8 @@ const {
   GATE_MANIFEST,
   buildLegacyToGateIds,
   buildCheckToGateIdMap,
+  gateDisplayLabel,
+  gateDisplayHeading,
 } = require('./gate-manifest.js');
 const vocabulary = require('./gate-vocabulary.js');
 const { gateSpawnStdio } = require('./gate-stdio.js');
@@ -927,10 +929,10 @@ async function runDefaultChecks(target) {
   // so the third state is non-blocking but visible.
   const codes = [];
 
-  console.log('━━━ Gate 4: Principles ━━━');
+  console.log(`━━━ ${gateDisplayHeading('G-PRINCIPLES', 'Principles')} ━━━`);
   codes.push(await principles([target]));
 
-  console.log('━━━ Gate 6: Architecture ━━━');
+  console.log(`━━━ ${gateDisplayHeading('G-ARCH', 'Architecture')} ━━━`);
   // #1206: default check goes through the same Gate 6 runner as --gates 6 and
   // the hook, so the layer-boundary checker runs here too (and an exemption is
   // still a SKIP, never PASS).
@@ -1153,7 +1155,7 @@ function makeAllGateRunner(allGates, checkIdForGate, target) {
     const savedEnv = selectScenarioGateEnv(checkId, mode, options, sharedResultEnv);
     const findingsFile = process.env.XP_GATE_FINDINGS_FILE;
     const gateInv = gateRunnerLib().describeGateInvocation(gate.id);
-    if (gateInv && gateInv.needsHookContext) console.log(`━━━ Gate ${gate.id}: ${gate.name} ━━━`);
+    if (gateInv && gateInv.needsHookContext) console.log(`━━━ ${gateDisplayHeading(gate.id, gate.name)} ━━━`);
     const t0 = Date.now();
     let code;
     let exported = null;
@@ -1400,8 +1402,8 @@ async function runBriefGates(sourceFiles) {
   return results;
 }
 
-const BRIEF_GATE_NAMES = { '2': 'Duplicates', '3': 'Complexity', '4': 'Principles' };
-const COMMIT_TIME_GATES = ['1 lint', '5 tests', '6 Boy Scout', '7 IaC', '8 secrets', '9 sast', '10 build', '11 sprint'];
+const BRIEF_GATE_NAMES = { 'G-DUPLICATE': 'Duplicates', 'G-CCN': 'Complexity', 'G-PRINCIPLES': 'Principles' };
+const COMMIT_TIME_GATES = ['G-LINT', 'G-TEST', 'G-ARCH', 'G-IAC', 'G-SECRET', 'G-SAST', 'G-BUILD', 'G-SPRINT'];
 
 /**
  * The label for one gate's exit code, matching `githooks/lib/gate-status.sh`.
@@ -1432,7 +1434,8 @@ function printBriefSummary(changed, sourceFiles, results, ms) {
     // at the count. Only a real BLOCK moves the blocking total.
     const verdict = verdictLabel(r.code);
     if (vocabulary.isBlocking(verdict)) failures += 1;
-    console.log(`  Gate ${r.id} ${(BRIEF_GATE_NAMES[r.id] || r.id).padEnd(12)} ${verdict}`);
+    const label = gateDisplayLabel(r.id);
+    console.log(`  ${label} ${(BRIEF_GATE_NAMES[label] || BRIEF_GATE_NAMES[r.id] || r.id).padEnd(12)} ${verdict}`);
   }
   // Every commit-time gate belongs in this list: filtering 1/5/6 out when source
   // files changed made 'clear' read as coverage of lint/tests/Boy Scout while the

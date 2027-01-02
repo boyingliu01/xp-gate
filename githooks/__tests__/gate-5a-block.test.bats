@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 
 # @test REQ-TDD-004
-# @intent Verify Gate 5a-BLOCK behavior for new TypeScript files
+# @intent Verify G-TEST pairing-BLOCK behavior for new TypeScript files
 # @covers AC-TDD-001-01 through AC-TDD-001-14 AC-675-01, AC-675-02
 #
 # Test matrix:
@@ -46,7 +46,7 @@ setup() {
   git config user.name "Test"
   git config core.hooksPath .git/hooks
 
-  # Create mock jscpd so Gate 2 doesn't block on missing tool
+  # Create mock jscpd so G-DUPLICATE doesn't block on missing tool
   mkdir -p "$TEST_DIR/bin"
   cat > "$TEST_DIR/bin/jscpd" << 'MOCK'
 #!/bin/bash
@@ -54,10 +54,10 @@ echo '{"duplicates":[]}'
 exit 0
 MOCK
   chmod +x "$TEST_DIR/bin/jscpd"
-  # AC-TDD-001-12 stages a .py file, which routes Gate 5's coverage section at
+  # AC-TDD-001-12 stages a .py file, which routes G-TEST/G-COVERAGE's coverage section at
   # pytest; that section fail-closes on a missing required tool by design, so a
   # fixture would otherwise pass or fail according to the machine's python
-  # toolchain instead of according to Gate 5a. Same reason as the jscpd stub
+  # toolchain instead of according to G-TEST pairing. Same reason as the jscpd stub
   # above: the tool is stubbed, not assumed (#497).
   cat > "$TEST_DIR/bin/pytest" << 'MOCK'
 #!/bin/bash
@@ -81,7 +81,7 @@ MOCK
   cp "$SOURCE_GITHOOKS/adapter-common.sh" .git/hooks/adapter-common.sh 2>/dev/null || true
   # #548 added a second startup file beside adapter-common.sh. A fixture that
   # copies only the first one dies at that FATAL and every assertion in the suite
-  # then tests a crashed hook instead of Gate 5a -- #497's failure mode, one
+  # then tests a crashed hook instead of G-TEST pairing -- #497's failure mode, one
   # file later.
   cp "$SOURCE_GITHOOKS/hook-module-resolution.sh" .git/hooks/hook-module-resolution.sh 2>/dev/null || true
   # pre-commit sources lib/*.sh at runtime (#449), so a fixture that installs
@@ -107,17 +107,17 @@ MOCK
   mkdir -p src
   echo '// @no-test-required: test infrastructure placeholder
 export const placeholder = true;' > src/placeholder.ts
-  # Minimal archlint config so Gate 6 doesn't block on missing config
+  # Minimal archlint config so G-ARCH doesn't block on missing config
   echo "ignore: []" > .archlint.yaml
   # Scenario path loads the Boy Scout lint baseline at startup; this fixture is
-  # about Gate 5a, so seed the empty baseline xp-gate init normally creates.
+  # about G-TEST pairing, so seed the empty baseline xp-gate init normally creates.
   mkdir -p .xp-gate
   echo '{}' > .xp-gate/lint-baseline.json
-  # Gate 5 BLOCKS when coverage/coverage-summary.json is absent ("not found" is
+  # G-TEST/G-COVERAGE BLOCKS when coverage/coverage-summary.json is absent ("not found" is
   # not "clean"). Whether that file exists in the fixture used to depend on
   # whether the HOST checkout happened to have run vitest: green locally with a
   # stale coverage/ dir, red on every CI runner (#497's failure mode, one gate
-  # later). The suite is about Gate 5a, so it supplies the coverage artefact it
+  # later). The suite is about G-TEST pairing, so it supplies the coverage artefact it
   # needs instead of inheriting one.
   mkdir -p coverage
   cat > coverage/coverage-summary.json << 'COVERAGE'
@@ -130,9 +130,9 @@ export const placeholder = true;' > src/placeholder.ts
   }
 }
 COVERAGE
-  # The Python branch of Gate 5 does not read coverage.xml: it runs
+  # The Python branch of G-TEST/G-COVERAGE does not read coverage.xml: it runs
   # `coverage report --format=total` against a .coverage database, and since #570
-  # an unreadable one BLOCKS instead of warning. Staging a .py file routes Gate 5
+  # an unreadable one BLOCKS instead of warning. Staging a .py file routes G-TEST/G-COVERAGE
   # there, so the fixture stubs `coverage` the same way it already stubs jscpd,
   # pytest and ruff — the tool is stubbed, not assumed (#497).
   cat > "$TEST_DIR/bin/coverage" << 'MOCK'
@@ -145,11 +145,11 @@ MOCK
   chmod +x "$TEST_DIR/bin/coverage"
   # A present .coverage is what makes the hook consult the stub at all.
   echo "stub" > .coverage
-  # #798: the chain now runs Security (Gate 8/10/7) BEFORE Gate 5, so every
+  # #798: the chain now runs Security (G-SECRET/10/7) BEFORE G-TEST/G-COVERAGE, so every
   # case in this suite reaches the SAST scan. Unstubbed, semgrep really runs and
   # its timeout is 180s, so the suite that used to finish in seconds would hang.
   # Stub it for the same reason jscpd/pytest/coverage are stubbed: the fixture
-  # exercises Gate 5a, and an unstubbed external tool makes the suite measure the
+  # exercises G-TEST pairing, and an unstubbed external tool makes the suite measure the
   # machine's toolchain instead of the gate. The stub answers the JSON shape
   # gate-10.sh parses, with zero findings.
   cat > "$TEST_DIR/bin/semgrep" << 'MOCK'
@@ -162,8 +162,8 @@ exit 0
 MOCK
   chmod +x "$TEST_DIR/bin/semgrep"
   # #798: same reason, one gate earlier. The chain now runs Simian/CCN/Security
-  # before Gate 5, so lizard and gitleaks are reached on every case too. These
-  # stubs keep the suite measuring Gate 5a instead of the host toolchain.
+  # before G-TEST/G-COVERAGE, so lizard and gitleaks are reached on every case too. These
+  # stubs keep the suite measuring G-TEST pairing instead of the host toolchain.
   cat > "$TEST_DIR/bin/gitleaks" << 'MOCK'
 #!/bin/bash
 case "$*" in
@@ -193,10 +193,10 @@ teardown() {
 #   - fixture-hygiene FC-04: a fixture's `git commit` must not run the HOST hook
 #     chain (that is ~12 gates per commit on a machine with xp-gate installed,
 #     and makes suites look hung).
-#   - this suite's purpose: Gate 5a must actually execute and be observed.
+#   - this suite's purpose: G-TEST pairing must actually execute and be observed.
 # `git commit --no-verify` satisfied the first and silently broke the second: it
 # disables the very hook under test, so every assertion failed no matter what
-# Gate 5a did. Invoking the fixture's hook directly satisfies both -- the host
+# G-TEST pairing did. Invoking the fixture's hook directly satisfies both -- the host
 # chain is never reached, and the hook really runs.
 run_fixture_hook() {
   # The hook reads `git diff --cached`, so it must run with the fixture repo as
@@ -209,10 +209,10 @@ run_fixture_hook() {
   status=0
   # Two gates in the hook reason about the commit itself rather than about Gate
   # 5a, and either one decides the outcome of every case in this suite:
-  #   - Gate 0 blocks production source on a protected branch without a
+  #   - G-VERSION blocks production source on a protected branch without a
   #     VERSION/CHANGELOG bump. This fixture is a throwaway repo whose only job
-  #     is to exercise Gate 5a, so it takes the supported escape hatch.
-  #   - Gate 5d rejects tautological assertions, so the fixture tests below must
+  #     is to exercise G-TEST pairing, so it takes the supported escape hatch.
+  #   - G-TEST assertion-quality rejects tautological assertions, so the fixture tests below must
   #     assert something that can actually fail.
   out=$(cd "$repo_root" && SKIP_VERSION_CHECK=1 "$repo_root/$hook_path" 2>&1) || status=$?
   output="$out"
@@ -236,7 +236,7 @@ run_fixture_hook() {
   echo "export const x = 1;" > src/foo.ts
   # vitest defaults to `globals: false` and this fixture ships no config, so a
   # bare test() is a ReferenceError at collection time. That fixture blocked on
-  # Gate 5 ("Tests FAILED") instead of proving Gate 5a lets the commit through.
+  # G-TEST/G-COVERAGE ("Tests FAILED") instead of proving G-TEST pairing lets the commit through.
   printf "import { expect, test } from 'vitest';\ntest('foo', () => { expect(1 + 1).toBe(2); });\n" > src/foo.test.ts
   git add src/foo.ts src/foo.test.ts
   run_fixture_hook
@@ -400,7 +400,7 @@ YAML
   # Use absolute path — relative ".git/hooks" resolves relative to .git/ dir, not working tree
   git -C "$FRESH" config core.hooksPath "$FRESH/.git/hooks"
 
-  # Mock jscpd + lizard so Gate 2/3 don't block
+  # Mock jscpd + lizard so G-DUPLICATE/3 don't block
   mkdir -p "$FRESH/bin"
   cat > "$FRESH/bin/jscpd" << 'MOCK'
 #!/bin/bash
@@ -414,7 +414,7 @@ exit 0
 MOCK
   chmod +x "$FRESH/bin/jscpd" "$FRESH/bin/lizard"
 
-  # Initial commit with package.json (so PROJECT_LANG=typescript → Gate 5a activates)
+  # Initial commit with package.json (so PROJECT_LANG=typescript → G-TEST pairing activates)
   echo '{}' > "$FRESH/package.json"
   echo "0.0.1" > "$FRESH/VERSION"
   echo "# Changelog" > "$FRESH/CHANGELOG.md"
@@ -475,10 +475,10 @@ export const placeholder = true;' > "$FRESH/src/placeholder.ts"
 @test "new Python file without test only WARNS" {
   mkdir -p src
   # Staging a .py routes Gates 1/5 at the Python toolchain, and `def foo(): pass`
-  # on one line fails `ruff format --check` -- Gate 1 then blocks the commit and
-  # Gate 5a is never reached, so the test asserted Gate 5a behaviour it never
+  # on one line fails `ruff format --check` -- G-LINT then blocks the commit and
+  # G-TEST pairing is never reached, so the test asserted G-TEST pairing behaviour it never
   # exercised. Format-clean source plus stub formatters keep the assertion on
-  # Gate 5a, which is what this test names.
+  # G-TEST pairing, which is what this test names.
   printf 'def foo():\n    pass\n' > src/foo.py
   cat > bin/ruff << 'MOCK'
 #!/bin/bash
@@ -488,7 +488,7 @@ MOCK
   git add src/foo.py
   run_fixture_hook
   [ "$status" -eq 0 ] || {
-    echo "Gate 5a/5 blocked the commit instead of warning: exit=$status"
+    echo "G-TEST pairing/5 blocked the commit instead of warning: exit=$status"
     printf '%s\n' "$output" | grep -E 'BLOCK|❌|Gate [0-9]+:' | head -20
     return 1
   }
@@ -499,8 +499,8 @@ MOCK
 
 @test ".d.ts declaration file PASSES without test" {
   # Self-contained test: needs package.json so PROJECT_LANG=typescript
-  # (otherwise Gate 5a is skipped entirely as "documentation-only")
-  # Use non-protected branch to avoid Gate 0 blocking on VERSION/CHANGELOG
+  # (otherwise G-TEST pairing is skipped entirely as "documentation-only")
+  # Use non-protected branch to avoid G-VERSION blocking on VERSION/CHANGELOG
   local FRESH
   FRESH=$(mktemp -d)
   git init -q -b test-branch "$FRESH"
@@ -513,7 +513,7 @@ MOCK
   # Use absolute path — relative ".git/hooks" resolves relative to .git/ dir, not working tree
   git -C "$FRESH" config core.hooksPath "$FRESH/.git/hooks"
 
-  # Mock jscpd + lizard so Gate 2/3 don't block
+  # Mock jscpd + lizard so G-DUPLICATE/3 don't block
   mkdir -p "$FRESH/bin"
   cat > "$FRESH/bin/jscpd" << 'MOCK'
 #!/bin/bash
@@ -527,7 +527,7 @@ exit 0
 MOCK
   chmod +x "$FRESH/bin/jscpd" "$FRESH/bin/lizard"
 
-  # Initial commit with package.json (so PROJECT_LANG=typescript → Gate 5a activates)
+  # Initial commit with package.json (so PROJECT_LANG=typescript → G-TEST pairing activates)
   echo '{}' > "$FRESH/package.json"
   echo "0.0.1" > "$FRESH/VERSION"
   echo "# Changelog" > "$FRESH/CHANGELOG.md"
@@ -536,7 +536,7 @@ MOCK
   echo '// @no-test-required: test infrastructure placeholder
 export const placeholder = true;' > "$FRESH/src/placeholder.ts"
   echo "ignore: []" > "$FRESH/.archlint.yaml"
-  # Gate 5 BLOCKS when coverage/coverage-summary.json is absent (#570: "not found"
+  # G-TEST/G-COVERAGE BLOCKS when coverage/coverage-summary.json is absent (#570: "not found"
   # is not "clean"). A $FRESH repo carries no coverage pass, so it states the
   # coverage it needs — same as the main fixture in setup().
   mkdir -p "$FRESH/coverage"
@@ -560,7 +560,7 @@ COVERAGE
   mkdir -p "$FRESH/.xp-gate"
   echo '{}' > "$FRESH/.xp-gate/lint-baseline.json"
 
-  # Now test: .d.ts file is exempt from Gate 5a → commit should succeed
+  # Now test: .d.ts file is exempt from G-TEST pairing → commit should succeed
   echo "declare module 'foo' {}" > "$FRESH/src/foo.d.ts"
   git -C "$FRESH" add src/foo.d.ts
   export PATH="$FRESH/bin:$PATH"
@@ -590,7 +590,7 @@ COVERAGE
 # already has its test. Demanding a second test for the copy asks for something
 # structurally impossible to satisfy: the mirror cannot carry its own test file
 # because the next resync would overwrite/duplicate it. The hook excluded this
-# path from lint and Boy Scout (#494, #649) but NOT from the Gate 5a new-file
+# path from lint and Boy Scout (#494, #649) but NOT from the G-TEST pairing new-file
 # scan, so adding a file to a mirrored module blocked every commit.
 
 @test "AC-675-01: a new file under src/npm-package/ is not treated as unpaired source" {

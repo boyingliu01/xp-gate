@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # @test REQ-G13-GATE-COPY-IN-SYNC
 #
-# @intent Gate 13 loads its implementation from a path resolved at run time:
+# @intent G-COMPILER loads its implementation from a path resolved at run time:
 #
 #     _g13_script="$GATE_DIR/gate-13-compiler-strictness.sh"
 #
@@ -19,7 +19,7 @@
 # MEASURED 2026-11-20 on this repository, committing a Go fixture:
 #
 #     gate-13-entry.sh: line 796: gate13_run_declared_checks: command not found
-#     Gate 13 (PASS) completed in 0s
+#     G-COMPILER (PASS) completed in 0s
 #
 # Commit 0ace5365 "adapters declare their compile-time checker" added
 # gate13_run_declared_checks() to the adapters/ copy and NOT to the canonical one, so

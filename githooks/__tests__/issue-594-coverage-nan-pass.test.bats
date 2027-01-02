@@ -21,7 +21,7 @@
 #         A ✅ and a bash error on adjacent lines, and the verdict was the ✅.
 #
 #         This is the same claim the project already enforces elsewhere (#449,
-#         #499, #570): with no evidence you may not claim success. Gate 8 reports
+#         #499, #570): with no evidence you may not claim success. G-SECRET reports
 #         SKIP when gitleaks produces no report for exactly this reason.
 # @covers AC-601-01, AC-601-02, AC-601-03, AC-821-01, AC-821-02
 #
@@ -40,7 +40,7 @@ setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   # #798: this suite COPIES the hook into .git/hooks and EXECUTES it, so it needs
   # the whole hook, not a gate entry (an entry only defines gate_5_run()). The
-  # content it greps lives in Gate 5's body, read separately via GATE_5.
+  # content it greps lives in G-TEST/G-COVERAGE's body, read separately via GATE_5.
   PRE_COMMIT="$REPO_ROOT/githooks/pre-commit"
   GATE_5="$REPO_ROOT/githooks/gate-entries/gate-5-entry.sh"
 
@@ -77,8 +77,8 @@ setup() {
   cat > tsconfig.json <<'EOF'
 { "compilerOptions": { "strict": true } }
 EOF
-  # Gate 1 type-checks a TS project, and this fixture has no node_modules, so the
-  # stub keeps Gate 1 from blocking before the coverage section runs. The stub is
+  # G-LINT type-checks a TS project, and this fixture has no node_modules, so the
+  # stub keeps G-LINT from blocking before the coverage section runs. The stub is
   # the point of the case: like the jscpd/pytest stubs elsewhere in this directory,
   # the tool is stubbed rather than assumed (#497).
   mkdir -p bin
@@ -125,7 +125,7 @@ teardown() {
 # Deliberately does NOT stage a test file: the hook switches to a SUBSET run as
 # soon as a changed test file exists, and every "cannot measure" path then takes
 # its warn-only branch — which hides the NaN defect this issue is about. The
-# source file carries @no-test-required so Gate 5a lets it through; this case is
+# source file carries @no-test-required so G-TEST pairing lets it through; this case is
 # about the coverage verdict, not about pairing.
 stage_bad_coverage() {
   local pct_json="$1"
@@ -138,7 +138,7 @@ export const b = 2;
 EOF
   # `git add` FAILED silently here: the fixture inherits the repo's
   # `.gitignore` via `init.templateDir`/excludes, and `coverage/` is on it
-  # (.gitignore:127), so the coverage report never reached the index. Gate 5 then
+  # (.gitignore:127), so the coverage report never reached the index. G-TEST/G-COVERAGE then
   # saw no evidence and skipped, and all three verdict cases failed for a reason
   # that had nothing to do with NaN handling. `-f` stages it deliberately: the
   # artefact IS the input under test. Verified: without -f, git reports
@@ -160,8 +160,8 @@ run_full_suite_hook() {
   run env XP_GATE_ONLY_GATE=check:coverage "$XP_GATE_CLI" check --scenario pre-push .
 }
 
-# #823: the state Gate 5 itself calls "nothing to measure" -- a shell file, which
-# no adapter claims as a test or a source file. Gate 5 prints
+# #823: the state G-TEST/G-COVERAGE itself calls "nothing to measure" -- a shell file, which
+# no adapter claims as a test or a source file. G-TEST/G-COVERAGE prints
 # "No test or source files changed, skipping test run." and no coverage report is
 # produced, because no runner ran.
 stage_untestable_change() {
@@ -175,7 +175,7 @@ EOF
   mkdir -p githooks
   printf '#!/usr/bin/env bash\n# fixture: a comment-only edit\n:\n' > githooks/fixture-comment-only.sh
   git add githooks/fixture-comment-only.sh .xp-gate-config.json
-  # Anti-vacuity: if the file were ignored, the fixture would stage nothing, Gate 5
+  # Anti-vacuity: if the file were ignored, the fixture would stage nothing, G-TEST/G-COVERAGE
   # would take its docs-only short-circuit at the OUTER guard, and the case would
   # pass without ever reaching the branch under test.
   git diff --cached --name-only | grep -qx 'githooks/fixture-comment-only.sh' || {
@@ -192,7 +192,7 @@ EOF
 # report. This is #570's protected case and must keep blocking.
 stage_testable_change_without_report() {
   # The adapter probes node_modules/.bin for a runner before anything runs. Without
-  # one it prints "No test runner installed locally" and Gate 5 takes the
+  # one it prints "No test runner installed locally" and G-TEST/G-COVERAGE takes the
   # TESTS_SKIPPED branch -- the case would then pass for the WRONG reason (no
   # runner) instead of the one under test (a runner ran, no report was written).
   # The stub is deliberately silent about coverage: it runs, writes nothing, and
@@ -338,10 +338,10 @@ leave_unstaged_coverage() {
   mkdir -p coverage
   printf '{"total":{"lines":{"pct":%s},"statements":{"pct":90},"functions":{"pct":90},"branches":{"pct":90}}}\n' \
     "$pct_json" > coverage/coverage-summary.json
-  # A .ts change, not markdown: a docs-only commit short-circuits Gate 5 at the
+  # A .ts change, not markdown: a docs-only commit short-circuits G-TEST/G-COVERAGE at the
   # outer `DOCS_ONLY_COMMIT` guard, so the code under test here would never run
   # and the case would "pass" by never reaching it. `@no-test-required` keeps
-  # Gate 5a's pairing rule quiet, and no test file is staged, so the suite run is
+  # G-TEST pairing's pairing rule quiet, and no test file is staged, so the suite run is
   # skipped — which is exactly the state the evidence flag decides.
   cat > src/c.ts <<'EOF'
 // @no-test-required: fixture file, this case asserts the coverage evidence rule
@@ -408,7 +408,7 @@ EOF
 
 @test "AC-823-01: a commit with nothing testable in it is not blocked for missing coverage" {
   # Measured 2026-11-16 while committing a comment-only fix to a gate script:
-  # Gate 5 printed BOTH of these in the same run --
+  # G-TEST/G-COVERAGE printed BOTH of these in the same run --
   #     ✅ PASSED - No test or source files changed, skipping test run.
   #     ℹ️  No TypeScript tests were selected — no TS coverage to evaluate.
   # -- and then blocked with
@@ -416,7 +416,7 @@ EOF
   # The gate had already established there was nothing to measure, and then
   # demanded a measurement anyway. `PARTIAL_TEST_RUN` covers "some tests ran", not
   # "no tests were selected", so a commit touching only a shell comment could not
-  # be landed without either a version bump (Gate 0) or a fabricated report.
+  # be landed without either a version bump (G-VERSION) or a fabricated report.
   stage_untestable_change
 
   run_full_suite_hook

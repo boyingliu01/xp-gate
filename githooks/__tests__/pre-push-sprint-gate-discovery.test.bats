@@ -1,11 +1,11 @@
 #!/usr/bin/env bats
 # @test REQ-685
-# @intent 验证 pre-push 的 Gate MS 会去 `~/.config/xp-gate/adapters/` 找
+# @intent 验证 pre-push 的 G-PREPUSH-SPRINT 会去 `~/.config/xp-gate/adapters/` 找
 #         sprint-gate.sh——`xp-gate setup-global` 正是装在那里，而旧代码只搜
 #         `hooks/`，于是全局安装的机器上这道门从未执行过一次（#678）
 # @covers AC-685-01, AC-685-02
 #
-# 为什么需要单独测：Gate MS 找不到脚本时**静默 SKIP**。SKIP 在输出里长得像
+# 为什么需要单独测：G-PREPUSH-SPRINT 找不到脚本时**静默 SKIP**。SKIP 在输出里长得像
 # "这道门不适用于此次推送"，而事实是"这道门从未跑过"。没有任何用例断言过它
 # 能找到脚本，所以这个缺口存在了整个全局安装生命周期也没被发现。
 

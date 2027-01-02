@@ -456,6 +456,62 @@ function buildCheckToGateIdMap(manifest = GATE_MANIFEST) {
   return map;
 }
 
+/**
+ * Resolve a gate token (G-* id, row number, registry name or legacy alias) to
+ * the canonical semantic G-* id(s) bound to it.
+ *
+ * A row can bind more than one gate (the tests/coverage row maps to both
+ * G-COVERAGE and G-TEST); display uses every bound id rather than silently
+ * picking one. Unknown tokens fall through unchanged so callers never lose a
+ * value while printing it.
+ *
+ * @param {string|number} token gate id, registry row id, row name or alias
+ * @param {object} [manifest]
+ * @returns {string[]} canonical G-* ids
+ */
+function gateIdsForToken(token, manifest = GATE_MANIFEST) {
+  const raw = String(token);
+  if (Object.prototype.hasOwnProperty.call(manifest.gates, raw)) return [raw];
+  const key = raw.toLowerCase();
+  for (const id of Object.keys(manifest.gates)) {
+    if (id.toLowerCase() === key) return [id];
+  }
+  const moduleMatch = /^gate-(.+)$/.exec(raw);
+  if (moduleMatch) return gateIdsForToken(moduleMatch[1], manifest);
+  const row = manifest.legacy.registryRows.find(
+    (candidate) => String(candidate.number) === raw || String(candidate.number).toLowerCase() === key
+      || candidate.name === raw || candidate.name.toLowerCase() === key,
+  );
+  if (row && Array.isArray(row.gates) && row.gates.length > 0) return [...row.gates];
+  for (const [id, gate] of Object.entries(manifest.gates)) {
+    if ((gate.aliases || []).some((alias) => String(alias).toLowerCase() === key)) return [id];
+  }
+  return [raw];
+}
+
+/**
+ * User-visible gate label for any gate token: the semantic G-* id(s), never a
+ * numeric ordinal.
+ *
+ * @param {string|number} token
+ * @returns {string}
+ */
+function gateDisplayLabel(token) {
+  return gateIdsForToken(token).join('/');
+}
+
+/**
+ * User-visible heading: semantic G-* label plus an optional display name.
+ *
+ * @param {string|number} token
+ * @param {string} [name]
+ * @returns {string}
+ */
+function gateDisplayHeading(token, name) {
+  const label = gateDisplayLabel(token);
+  return name ? `${label}: ${name}` : label;
+}
+
 module.exports = {
   CHECK_MODES,
   SCENARIO_NAMES,
@@ -469,4 +525,7 @@ module.exports = {
   buildGateAliasMap,
   buildLegacyToGateIds,
   buildCheckToGateIdMap,
+  gateIdsForToken,
+  gateDisplayLabel,
+  gateDisplayHeading,
 };

@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-806-GATE0-D3
-# @intent Gate 0 is named "Version Consistency Check" but only verified that
+# @intent G-VERSION is named "Version Consistency Check" but only verified that
 #         VERSION *or* CHANGELOG.md was staged on a protected branch. It never
 #         compared the version literals, so the drift the name promises to
 #         prevent could exist in a clean checkout while the gate reported PASS.
@@ -30,7 +30,7 @@ teardown() {
   rm -rf "$FIXTURE_REPO"
 }
 
-# Build a minimal fixture that carries exactly the version surface Gate 0
+# Build a minimal fixture that carries exactly the version surface G-VERSION
 # should verify, so each test can perturb one field and watch the verdict flip.
 make_fixture() {
   local full="$1" npm="$2"
@@ -51,7 +51,7 @@ make_fixture() {
   )
 }
 
-# Call gate_0_run with external helpers stubbed. Records the verdict Gate 0
+# Call gate_0_run with external helpers stubbed. Records the verdict G-VERSION
 # hands to the audit writer, which is the status the report reads.
 run_gate_0() {
   cd "$FIXTURE_REPO" || return 1
@@ -83,12 +83,12 @@ HARNESS
 # (a) a real consistency assertion
 # ---------------------------------------------------------------------------
 
-@test "AC-806-D3a: a consistent version surface PASSES Gate 0" {
+@test "AC-806-D3a: a consistent version surface PASSES G-VERSION" {
   # Baseline. Both the four-digit group (VERSION, package.json,
   # package-lock.json) and the three-digit group (npm manifests) agree.
   make_fixture "1.2.3.4" "1.2.3"
   cd "$FIXTURE_REPO" || return 1
-  # A VERSION bump satisfies the staging half of Gate 0, so reaching the
+  # A VERSION bump satisfies the staging half of G-VERSION, so reaching the
   # consistency check is possible; the values below are what it must verify.
   echo '1.2.3.5' > VERSION
   echo '1.2.3.5' > /dev/null
@@ -103,8 +103,8 @@ HARNESS
   [ "$GATE0_STATUS_OBSERVED" = "PASS" ]
 }
 
-@test "AC-806-D3a: a four-digit field disagreeing with VERSION BLOCKS Gate 0" {
-  # This is the drift Gate 0's name promises to catch: someone edits VERSION and
+@test "AC-806-D3a: a four-digit field disagreeing with VERSION BLOCKS G-VERSION" {
+  # This is the drift G-VERSION's name promises to catch: someone edits VERSION and
   # forgets to run sync-version, so root package.json still carries the old one.
   make_fixture "1.2.3.4" "1.2.3"
   cd "$FIXTURE_REPO" || return 1
@@ -118,7 +118,7 @@ HARNESS
   [[ "$GATE0_LOG" == *"package.json"* ]]
 }
 
-@test "AC-806-D3a: a three-digit field disagreeing with VERSION BLOCKS Gate 0" {
+@test "AC-806-D3a: a three-digit field disagreeing with VERSION BLOCKS G-VERSION" {
   # The three-digit group must be compared against VERSION minus MICRO, not
   # against the full string: 0.38.5 is correct for VERSION 0.38.5.0. A naive
   # string comparison would call every correct manifest wrong, so this test is
@@ -170,7 +170,7 @@ HARNESS
   # sync-version failed ... continuing without auto-sync"; fi` then fell through
   # to "✅ PASSED - (VERSION/CHANGELOG staged)". The one step that failed was
   # exactly the fan-out this branch exists to perform, so the commit landed with
-  # a half-updated version surface and a green Gate 0.
+  # a half-updated version surface and a green G-VERSION.
   make_fixture "1.2.3.4" "1.2.3"
   cd "$FIXTURE_REPO" || return 1
   mkdir -p scripts

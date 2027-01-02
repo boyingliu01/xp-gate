@@ -2,7 +2,7 @@
 #
 # @test REQ-GATE5-STATUS-NO-REGRESS A later language must not downgrade a verdict
 #       a real check already produced
-# @intent Gate 5 iterates PROJECT_LANGS in config order (typescript, shell,
+# @intent G-TEST/G-COVERAGE iterates PROJECT_LANGS in config order (typescript, shell,
 #         powershell, iac) and every iteration may write GATE_5_STATUS.
 #
 #         Measured 2026-11-24 over 343 audit records: gate-5 has 0 PASS, 21 SKIP,

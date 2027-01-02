@@ -58,10 +58,10 @@ describe('gate numbering matches the hook (#677)', () => {
     // pre-commit alone: that would pass while every banner sat in a file no
     // hook sources -- the exact failure #677 was filed about.
     const hook = readGateChain();
-    expect(hook).toMatch(/→ Gate 9: Build integrity/);
+    expect(hook).toMatch(/→ G-BUILD: Build integrity/);
     // S6: gate 10's banner moved to the TS scenario module (shell twin deleted).
     const sast = fs.readFileSync(path.join(REPO_ROOT, 'src/gates/gate-9.ts'), 'utf8');
-    expect(sast).toMatch(/→ Gate 10: Semgrep SAST/);
+    expect(sast).toMatch(/→ G-SAST: Semgrep SAST/);
   });
 
   it('AC-686-03: aliases resolve to the gate the user meant', () => {

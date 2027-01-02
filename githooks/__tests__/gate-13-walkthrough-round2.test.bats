@@ -2,7 +2,7 @@
 # @test REQ-004
 # @test REQ-005
 # @test REQ-002
-# @intent Gate 13 — fixes for the Phase-4 code-walkthrough ROUND 2 findings.
+# @intent G-COMPILER — fixes for the Phase-4 code-walkthrough ROUND 2 findings.
 #
 #         Round 2: technical and security both APPROVED; architecture raised two
 #         more criticals. Both were verified before acting.

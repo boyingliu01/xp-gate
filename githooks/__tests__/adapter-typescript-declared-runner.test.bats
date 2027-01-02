@@ -13,7 +13,7 @@
 #         the `node_modules/.bin` probe. Node ships a test runner built in
 #         (`node --test`, Node 18+), so "no test runner installed locally" is
 #         now frequently false: measured on a fixture whose package.json says
-#         `"test": "node --test"` with a deliberately failing assertion, Gate 5
+#         `"test": "node --test"` with a deliberately failing assertion, G-TEST/G-COVERAGE
 #         reported SKIP, the commit walked past it, and the failing test was
 #         never run. A SKIP whose stated reason is not true is worse than no
 #         check: it reads as "this project has no tests to run".

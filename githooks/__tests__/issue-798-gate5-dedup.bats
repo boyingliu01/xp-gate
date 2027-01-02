@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-798-GATE5-DEDUP
-# @intent Gate 5 runs the project's test suite twice per commit: once in the
+# @intent G-TEST/G-COVERAGE runs the project's test suite twice per commit: once in the
 #         test phase (run_tests) and again in the coverage phase (run_coverage),
 #         the second time only to collect coverage. #794 measured one such pair
 #         at 28.5s + 30.0s: two near-identical runs, where the coverage run

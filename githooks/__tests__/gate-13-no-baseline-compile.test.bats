@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # @test REQ-GATE13-NOBASELINE a file that does not compile is blocked even with no baseline
-# @intent Gate 13's modified-file path has two exemptions, and it merged them:
+# @intent G-COMPILER's modified-file path has two exemptions, and it merged them:
 #
 #           - the BASELINE RATCHET: "no worse than before" is legitimate, because
 #             adopting the gate must not mean clearing every pre-existing warning

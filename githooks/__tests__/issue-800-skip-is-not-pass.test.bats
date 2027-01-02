@@ -4,12 +4,12 @@
 # @intent When a project's language is not covered, or its test runner is not
 #         installed, every gate SKIPs -- and the report still said PASS.
 #
-#         The clearest instance is Gate 5 on a repo with no runner:
+#         The clearest instance is G-TEST/G-COVERAGE on a repo with no runner:
 #
 #             Running TypeScript tests...
 #             SKIP - No test runner installed locally (node_modules/.bin has no vitest or jest)
 #             ...
-#             Gate 5: Tests + Coverage    PASS (coverage: N/A%)
+#             G-TEST/G-COVERAGE: Tests + Coverage    PASS (coverage: N/A%)
 #
 #         The gate body even printed the SKIP; the verdict channel simply did not
 #         carry it. TESTS_SKIPPED was set and then consumed ONLY by the coverage

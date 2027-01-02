@@ -7,7 +7,7 @@
  *         the way to the rendered line.
  *
  *         The defect being prevented is #830: no adapter for the language, and
- *         Gate 5 printed
+ *         G-TEST/G-COVERAGE printed
  *
  *             ✅ PASSED - No rust adapter found for tests, assuming none to run.
  *

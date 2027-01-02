@@ -1,10 +1,10 @@
 #!/usr/bin/env bats
 #
 # @test REQ-GATE9-VERDICT-HONESTY
-# @intent Gate 9 handed its checker a corrupted file list, on every invocation.
+# @intent G-BUILD handed its checker a corrupted file list, on every invocation.
 #
 #         CHANGED_FILES is NEWLINE-separated -- gate-0-entry.sh builds it with
-#         `printf '%s\n'`. Gate 9 converted it with:
+#         `printf '%s\n'`. G-BUILD converted it with:
 #
 #             CHANGED_FILES_CSV=$(echo "$CHANGED_FILES" | tr ' ' ',')
 #

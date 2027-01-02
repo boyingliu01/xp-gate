@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-582
-# @intent Gate 3 is a RATCHET: `.ccn-baseline.json` records each function's
+# @intent G-CCN is a RATCHET: `.ccn-baseline.json` records each function's
 #         cyclomatic complexity and CI blocks when a function gets worse than its
 #         record. A ratchet only works if the recorded numbers are true.
 #
@@ -20,7 +20,7 @@
 #
 #         The function did not get worse — the baseline was recorded from an
 #         earlier body and never refreshed when the error handling was added. The
-#         effect is a permanently red Gate 3 that looks like a code problem, so
+#         effect is a permanently red G-CCN that looks like a code problem, so
 #         the whole ratchet reports FAIL and every other regression hides behind
 #         this one.
 #
@@ -56,7 +56,7 @@ recorded_ccn() {
 }
 
 @test "AC-582-01: functions at or below the block threshold are not recorded in the baseline" {
-  command -v lizard >/dev/null 2>&1 || skip "lizard not installed; this test needs the analyzer Gate 3 uses"
+  command -v lizard >/dev/null 2>&1 || skip "lizard not installed; this test needs the analyzer G-CCN uses"
 
   local actual recorded
   actual=$(actual_ccn saveBaseline)
@@ -75,7 +75,7 @@ recorded_ccn() {
   }
 }
 
-@test "AC-582-02: the whole Gate 3 ratchet passes on the COMMITTED tree" {
+@test "AC-582-02: the whole G-CCN ratchet passes on the COMMITTED tree" {
   command -v lizard >/dev/null 2>&1 || skip "lizard not installed"
   cd "$REPO_ROOT" || return 1
 

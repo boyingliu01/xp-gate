@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-612
-# @intent Gate 1's PowerShell branch has two ways to decide what to analyse, and only
+# @intent G-LINT's PowerShell branch has two ways to decide what to analyse, and only
 #         one of them excludes vendored code.
 #
 #         With a scope file (`.xp-gate-powershell-analysis-paths`), analysis runs
@@ -55,7 +55,7 @@ legacy_recurse_line() {
   # vacuous-pass shape this whole project keeps finding.
   #
   # The naive way to satisfy the case above is to delete the fallback. That would
-  # turn Gate 1's PowerShell branch off on every repo without a scope file, which is
+  # turn G-LINT's PowerShell branch off on every repo without a scope file, which is
   # strictly worse than the bug. So the default must still produce a file list, and
   # it must be built from the pruned discovery the adapter already has.
   grep -q '_find_powershell_files' "$ADAPTER" || {

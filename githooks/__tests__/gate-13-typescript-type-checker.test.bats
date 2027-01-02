@@ -1,11 +1,11 @@
 #!/usr/bin/env bats
 # @test REQ-G13-TS-DECLARES-TYPE-CHECKER
 #
-# @intent Gate 13 checked nothing on TypeScript projects. The adapter declared no
+# @intent G-COMPILER checked nothing on TypeScript projects. The adapter declared no
 # `compiler_check_command`, so on every .ts change the gate printed
 #
 #     i  No compile-time checker declared by this project's language adapter.
-#     Gate 13 (SKIP) completed in 0s
+#     G-COMPILER (SKIP) completed in 0s
 #
 # Measured 2026-11-22 in a fixture that shipped a tsconfig with `"strict": true`
 # and a parameter with no type: `tsc --noEmit` reported TS7006, and the gate

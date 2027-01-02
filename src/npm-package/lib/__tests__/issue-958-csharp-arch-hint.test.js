@@ -149,7 +149,7 @@ describe('#958 the C# opt-in is not an archlint schema', () => {
       console.warn = original;
     }
     const text = warnings.join('\n');
-    expect(text).toContain('Gate 6 C# arm');
+    expect(text).toContain('G-ARCH C# arm');
     expect(text).toContain('not archlint');
   })
 })

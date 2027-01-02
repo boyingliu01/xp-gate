@@ -10,9 +10,9 @@
 #             not ok 6 tag listed BEFORE the branch ref still gates the branch side
 #             not ok 7 tag on a commit only on a NON-BASE remote branch is blocked
 #
-#         The fixture did `git init -b main`, and Gate MW is skipped wholesale on
+#         The fixture did `git init -b main`, and G-WALKTHROUGH is skipped wholesale on
 #         main/master by design:
-#             ℹ️  Gate MW skipped (pushing to main — pre-reviewed via branch walkthrough)
+#             ℹ️  G-WALKTHROUGH skipped (pushing to main — pre-reviewed via branch walkthrough)
 #         so those four BLOCK cases asserted on a code path the hook never entered.
 #
 #         Renaming the branch to a feature name fixed them but broke the other three,
@@ -39,7 +39,7 @@ setup() {
     return 1
   }
 
-  # Historically Gate MW skipped main/master; the refactor removed every
+  # Historically G-WALKTHROUGH skipped main/master; the refactor removed every
   # protected-branch skip. The fixture still uses a feature branch so it models
   # the ordinary push shape, and the hook premise is asserted below.
   #
@@ -61,7 +61,7 @@ setup() {
   case "$branch_name" in
     main|master)
       echo "the fixture initialises a protected branch: $branch_name"
-      echo "Gate MW is skipped there by design, so the BLOCK cases assert on a path"
+      echo "G-WALKTHROUGH is skipped there by design, so the BLOCK cases assert on a path"
       echo "the hook never enters."
       return 1
       ;;
@@ -71,13 +71,13 @@ setup() {
     return 1
   }
 
-  # The refactor's premise: the hook must NOT skip Gate MW on main/master.
+  # The refactor's premise: the hook must NOT skip G-WALKTHROUGH on main/master.
   # A main-branch fixture must still be gated (meta-gate asserts the defect is
   # still blocked there); this pin fails if a protected-branch skip returns.
-  # S6: Gate MW's body also lives in gate-entries/gate-MW-entry.sh.
+  # S6: G-WALKTHROUGH's body also lives in gate-entries/gate-MW-entry.sh.
   if grep -q 'main_branch_push' "$REPO_ROOT/githooks/pre-push" \
     "$REPO_ROOT/githooks/gate-entries/gate-MW-entry.sh"; then
-    echo "pre-push skips Gate MW on main/master again; the design forbids it"
+    echo "pre-push skips G-WALKTHROUGH on main/master again; the design forbids it"
     return 1
   fi
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # @test REQ-730
 # @intent #730: when .xp-gate-config.json exists (written at init), languages
-#         added afterwards must still be gated incrementally. Gate 0 must union
+#         added afterwards must still be gated incrementally. G-VERSION must union
 #         the config languages with those detected from the STAGED change set —
 #         never from unstaged files — and dedupe the result.
 # @covers AC-730-INC-01, AC-730-INC-02, AC-730-INC-03

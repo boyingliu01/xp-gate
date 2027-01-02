@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # @test REQ-GATE-MP-COMMITTED-TREE
-# @intent Gate MP compares the WORKING TREE, so it passes on a commit whose own
+# @intent G-MIRROR-HOOK compares the WORKING TREE, so it passes on a commit whose own
 #         mirror half was never staged -- and the published package then ships the
 #         old gate while the repo looks fixed.
 #
@@ -13,7 +13,7 @@
 #           git show HEAD:src/npm-package/hooks/gate-driver.sh | grep -c "NOT reached"
 #           0
 #
-#         while the canonical copy in the same commit contains it. Gate MP reported
+#         while the canonical copy in the same commit contains it. G-MIRROR-HOOK reported
 #         PASS for both pushes.
 #
 #         The mechanism: `git add githooks/gate-driver.sh` stages one half. The
@@ -28,7 +28,7 @@
 #             per the AGENTS rule, a local/CI disagreement is first suspected of
 #             being a stale local install, which sends the reader the wrong way.
 #
-#         The fix makes Gate MP fail when a staged canonical file's committed
+#         The fix makes G-MIRROR-HOOK fail when a staged canonical file's committed
 #         mirror differs from it, which is a property of the CHANGE SET rather than
 #         of the directory. Comparing the working tree stays, because it catches
 #         the opposite error (a mirror regenerated but never staged at all).

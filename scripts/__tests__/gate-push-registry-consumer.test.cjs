@@ -19,7 +19,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const childProcess = require('node:child_process');
 const assert = require('node:assert');
-// Works under BOTH runners, which is what the hooks need: Gate 5 collects
+// Works under BOTH runners, which is what the hooks need: G-TEST/G-COVERAGE collects
 // scripts/__tests__/*.cjs with vitest, while `node --test` is the local
 // one-command repro. vitest injects describe/it as globals; node:test does not,
 // so fall back to it only when the global is absent. A test file that runs under

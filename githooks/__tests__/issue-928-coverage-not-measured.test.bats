@@ -1,11 +1,11 @@
 #!/usr/bin/env bats
 
-# @test REQ-928 Gate T must say WHICH failure it hit: a suite that reported no
+# @test REQ-928 G-COVERAGE must say WHICH failure it hit: a suite that reported no
 #       coverage is not a suite measured below the floor.
 # @intent Measured in the issue report: a project whose `test` script does not
 #         collect coverage got
 #
-#             ❌ BLOCKED - Gate T: coverage % is below the 80% floor.
+#             ❌ BLOCKED - G-COVERAGE: coverage % is below the 80% floor.
 #
 #         with the percentage BLANK, while its real coverage was 97.92%. The
 #         operator is sent to add tests for a project already above the floor;

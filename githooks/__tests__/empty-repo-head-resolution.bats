@@ -11,7 +11,7 @@
 #
 # Consequences beyond the noise:
 #   - CURRENT_BRANCH falls back to the literal string "HEAD"
-#   - Gate 0's protected-branch comparison then tests against a bogus name
+#   - G-VERSION's protected-branch comparison then tests against a bogus name
 #
 # Fix: prefer `git symbolic-ref --short HEAD` (resolves the unborn branch and
 # exits 0), with the old command and a literal fallback as guards.
@@ -21,7 +21,7 @@ PRE_COMMIT="$BATS_TEST_DIRNAME/../pre-commit"
 
 setup() {
   TEST_REPO=$(mktemp -d)
-  # #798 moved Gate 0's body into githooks/gate-entries/, so the source-reading
+  # #798 moved G-VERSION's body into githooks/gate-entries/, so the source-reading
   # cases below need the repo root, not just the hook path.
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
 }
@@ -47,14 +47,14 @@ teardown() {
 }
 
 @test "Issue #463: both CURRENT_BRANCH assignments use the guarded symbolic-ref form" {
-  # #798 moved Gate 0's body into githooks/gate-entries/gate-0-entry.sh, so this
+  # #798 moved G-VERSION's body into githooks/gate-entries/gate-0-entry.sh, so this
   # reads that file. It also CONSOLIDATED the two resolution sites into one, so
   # the old "expect >= 2 literal fallbacks" count stopped being a property of the
   # code and became a property of the pre-#798 layout. What must hold: every site
   # that resolves CURRENT_BRANCH goes through symbolic-ref first, at least one
   # such site exists, and it carries the guarded fallback.
   local src="$REPO_ROOT/githooks/gate-entries/gate-0-entry.sh"
-  [ -f "$src" ] || { echo "Gate 0's body is not where this test looks: $src"; return 1; }
+  [ -f "$src" ] || { echo "G-VERSION's body is not where this test looks: $src"; return 1; }
 
   run grep -n 'CURRENT_BRANCH=\$(git' "$src"
   [ "$status" -eq 0 ] || { echo "CURRENT_BRANCH is never resolved from git"; return 1; }
@@ -92,7 +92,7 @@ teardown() {
 @test "Issue #463: pre-commit contains no unguarded 'rev-parse --abbrev-ref HEAD'" {
   # An unguarded call is exactly what regressed. Match only lines lacking a
   # stderr redirect, which every safe call site must have. #798 moved the call
-  # into Gate 0's entry file, so both that file and pre-commit are checked --
+  # into G-VERSION's entry file, so both that file and pre-commit are checked --
   # pre-commit holds no such call today, and a future inline one there must still
   # be guarded. The `found` flag stops this from passing when NEITHER file has a
   # call site, which is the shape that made it vacuous in the first place.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # @test REQ-554 gate status integrity
 # @intent Verify a gate's recorded status is the status it actually computed.
-#         #554: Gate 5 set SKIP for a docs-only commit and then assigned PASS
+#         #554: G-TEST/G-COVERAGE set SKIP for a docs-only commit and then assigned PASS
 #         unconditionally a few lines later, so the report said "Tests +
 #         Coverage: PASS (coverage: N/A)" for a commit that ran no tests. A
 #         SKIP promoted to PASS is the worst possible direction: it inflates
@@ -21,12 +21,12 @@ extract_fn() {
   sed -n "${start},${end}p" "$HOOK"
 }
 
-@test "anti-vacuity: the hook still contains the Gate 5 status assignments" {
+@test "anti-vacuity: the hook still contains the G-TEST/G-COVERAGE status assignments" {
   grep -q 'GATE_5_STATUS="SKIP"' "$HOOK"
   grep -q 'docs_only_change' "$HOOK"
 }
 
-@test "Gate 5 does not assign PASS unconditionally after its SKIP branch" {
+@test "G-TEST/G-COVERAGE does not assign PASS unconditionally after its SKIP branch" {
   # The defect's fingerprint: an assignment at column 0 (outside any if/else)
   # that lands between the docs-only SKIP and the audit record. Anything
   # indented belongs to a branch and is legitimate.
@@ -34,7 +34,7 @@ extract_fn() {
   [ "$status" -ne 0 ]
 }
 
-@test "Gate 5 records the status it computed, not a hardcoded PASS" {
+@test "G-TEST/G-COVERAGE records the status it computed, not a hardcoded PASS" {
   # The audit line must consume GATE_5_STATUS, whatever value it holds.
   grep -q 'record_gate_audit "gate-5" "tests-coverage" "$GATE_5_STATUS"' "$HOOK"
 }
@@ -52,7 +52,7 @@ extract_fn() {
 
 @test "a docs-only run reports SKIP in the summary, not PASS" {
   # End-to-end: drive the real hook in a throwaway repo whose only staged file
-  # is a markdown file, and read what it prints for Gate 5.
+  # is a markdown file, and read what it prints for G-TEST/G-COVERAGE.
   local work="$BATS_TEST_TMPDIR/docsrepo"
   mkdir -p "$work"
   git -C "$work" init -q 2>/dev/null
@@ -65,7 +65,7 @@ extract_fn() {
   printf '{"name":"x","version":"0.0.1"}\n' > "$work/package.json"
   git -C "$work" add package.json
 
-  run bash -c "cd '$work' && git reset -q README.md package.json && printf '# t\n' > README.md && git add README.md && bash '$HOOK' 2>&1 | grep -E 'Gate 5: Tests' || true"
+  run bash -c "cd '$work' && git reset -q README.md package.json && printf '# t\n' > README.md && git add README.md && bash '$HOOK' 2>&1 | grep -E 'G-TEST/G-COVERAGE: Tests' || true"
   # The summary line must not claim PASS for a commit where tests never ran.
   if [ -n "$output" ]; then
     [[ "$output" != *"Tests + Coverage"*"PASS"* ]]

@@ -10,7 +10,7 @@
 #           ghp_ + 36 chars                              -> 1 finding
 #           AKIA + 16 chars                              -> 1 finding
 #
-#         So Gate 8 reports PASS on a tree that contains a live Anthropic key.
+#         So G-SECRET reports PASS on a tree that contains a live Anthropic key.
 #         This matters more here than for most repositories: an LLM gateway
 #         project stores exactly this credential format, and "the secret scanner
 #         passed" is the sentence a reviewer relies on to stop looking.

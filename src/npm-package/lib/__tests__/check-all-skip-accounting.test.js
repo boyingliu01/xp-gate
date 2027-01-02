@@ -1,6 +1,6 @@
 /**
  * @test REQ-568 `check --all` must not count a gate it never ran as passed
- * @intent Gate 5's own output already distinguishes four states — PASS, WARN,
+ * @intent G-TEST/G-COVERAGE's own output already distinguishes four states — PASS, WARN,
  *         SKIP and FAIL — and `xp-gate check --all` collapses them into two:
  *         `code !== 0` is a failure, everything else is a pass. A gate whose
  *         registry entry is `preCommitOnly` prints

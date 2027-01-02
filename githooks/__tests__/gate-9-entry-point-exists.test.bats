@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # @test REQ-G9-ENTRY-POINT-EXISTS
 #
-# @intent Gate 9's pack check asked "would npm publish something" and reported it
+# @intent G-BUILD's pack check asked "would npm publish something" and reported it
 # as "the package is sound". Those are different questions, and the gap between
 # them shipped a broken tarball.
 #

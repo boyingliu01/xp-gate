@@ -31,7 +31,7 @@ const REQUIRED_DEPS = [
 const GATE_CLI_TOOLS = [
   {
     tool: 'jscpd',
-    gates: ['Gate 2 (Duplicate Code)'],
+    gates: ['G-DUPLICATE'],
     checkCmd: 'jscpd --version',
     install: {
       darwin: 'brew install jscpd',
@@ -43,7 +43,7 @@ const GATE_CLI_TOOLS = [
   },
   {
     tool: 'lizard',
-    gates: ['Gate 3 (Cyclomatic Complexity)'],
+    gates: ['G-CCN'],
     checkCmd: 'lizard --version',
     install: {
       darwin: 'brew install lizard-cy',
@@ -55,7 +55,7 @@ const GATE_CLI_TOOLS = [
   },
   {
     tool: 'checkov',
-    gates: ['Gate 7 (IaC Security)'],
+    gates: ['G-IAC'],
     checkCmd: 'checkov --version',
     install: {
       darwin: 'brew install checkov',
@@ -68,7 +68,7 @@ const GATE_CLI_TOOLS = [
   },
   {
     tool: 'hadolint',
-    gates: ['Gate 7 (IaC Security — Docker)'],
+    gates: ['G-IAC'],
     checkCmd: 'hadolint --version',
     install: {
       darwin: 'brew install hadolint',
@@ -80,7 +80,7 @@ const GATE_CLI_TOOLS = [
   },
   {
     tool: 'gitleaks',
-    gates: ['Gate 8 (Secret Scanning)'],
+    gates: ['G-SECRET'],
     checkCmd: 'gitleaks --version',
     install: {
       darwin: 'brew install gitleaks',
@@ -98,7 +98,7 @@ const GATE_CLI_TOOLS = [
     // a fix applied to a gate that never runs. Anything reporting "which gate does
     // this tool serve" has to agree with the registry or it sends the reader to
     // the wrong file.
-    gates: ['Gate 10 (SAST Security)'],
+    gates: ['G-SAST'],
     checkCmd: 'semgrep --version',
     install: {
       darwin: 'brew install semgrep',
@@ -110,7 +110,7 @@ const GATE_CLI_TOOLS = [
   },
   {
     tool: 'npx',
-    gates: ['Gate 4 (Principles via npx tsx)', 'Gate 6 (Arch via npx tsx)', 'Gate 9 (Build Integrity via npx tsx)'],
+    gates: ['G-PRINCIPLES', 'G-ARCH', 'G-BUILD'],
     checkCmd: 'npx --version',
     install: {
       darwin: 'npm install -g npx (bundled with Node.js)',
@@ -121,7 +121,7 @@ const GATE_CLI_TOOLS = [
   },
   {
     tool: 'jq',
-    gates: ['Gate MW (Code Walkthrough)', 'Sprint Gate (sprint-gate.sh)'],
+    gates: ['G-WALKTHROUGH', 'G-PREPUSH-SPRINT'],
     checkCmd: 'jq --version',
     install: {
       darwin: 'brew install jq',

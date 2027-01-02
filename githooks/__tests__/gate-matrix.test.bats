@@ -2,14 +2,14 @@
 # @test REQ-GATE-MATRIX-DERIVED
 #
 # @intent The gate × language matrix must be READ FROM THE CODE, never typed into
-# a document. Three sources once disagreed about how many languages Gate 4 covers:
+# a document. Three sources once disagreed about how many languages G-PRINCIPLES covers:
 # a hardcoded string in `gate-list` said 9, `src/principles/adapters/` held 14,
 # and a doc said 14. A hand-written matrix is a second source of truth and is
 # always the stalest one.
 #
 # These cases assert the properties that make the generated output trustworthy:
 # it runs, it names the adapters that actually exist, and it separates "has an
-# adapter" from "the adapter declares what it covers" -- because a green Gate 4
+# adapter" from "the adapter declares what it covers" -- because a green G-PRINCIPLES
 # row over an undeclared adapter is a partial verdict, not a complete one.
 
 setup() {
@@ -58,7 +58,7 @@ setup() {
 # @covers known gaps are named rather than silently omitted
 @test "languages with no principles adapter are listed" {
   run node "$MATRIX"
-  [[ "$output" == *"Gate 4 has no principles adapter for:"* ]]
+  [[ "$output" == *"G-PRINCIPLES has no principles adapter for:"* ]]
 }
 
 # @covers an adapter that does not declare its rule scope is visibly partial

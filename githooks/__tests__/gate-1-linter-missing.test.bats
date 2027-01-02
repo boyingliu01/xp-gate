@@ -1,12 +1,12 @@
 #!/usr/bin/env bats
 
 # ============================================================================
-# Issue #298: Gate 1/TypeScript adapter — fail when no linter configured
-# 
+# Issue #298: G-LINT/TypeScript adapter — fail when no linter configured
+#
 # run_lint() should BLOCK (return non-zero) when a TypeScript project has
 # NO linter configured (no biome.json, no eslint config). Currently it
 # returns 0 with "ℹ️  No linter config found. Skipping lint."
-# 
+#
 # A TypeScript project without ANY linter should fail the quality gate.
 # ============================================================================
 

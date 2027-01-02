@@ -1,6 +1,6 @@
 /**
  * @test REQ-DELPHI-MW-002
- * @intent Keep the canonical walkthrough evidence example executable by Gate MW
+ * @intent Keep the canonical walkthrough evidence example executable by G-WALKTHROUGH
  * @covers AC-DELPHI-MW-002-01, AC-DELPHI-MW-002-02
  */
 
@@ -31,7 +31,7 @@ const ACTIVE_SCOPE_DOCS = [
 ];
 
 describe('canonical code walkthrough documentation', () => {
-  it('provides an evidence example accepted by the Gate MW validator', () => {
+  it('provides an evidence example accepted by the G-WALKTHROUGH validator', () => {
     const markdown = readMarkdown(WALKTHROUGH_DOC);
     // \r?: Windows checkouts hold CRLF in the working tree, so a bare \n
     // after the ```json fence never matches (#425).

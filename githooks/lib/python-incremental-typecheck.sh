@@ -77,10 +77,10 @@ python_typecheck_incremental() {
   #
   # The loop below runs only when SCOPE_DIRS is non-empty, so with no declared type
   # surface TYPECHECK_FILES stayed empty, mypy was never invoked, and the final
-  # `return 0` was read by Gate 1 as a clean type check. Nothing said "I did not
+  # `return 0` was read by G-LINT as a clean type check. Nothing said "I did not
   # look", which is what made it invisible.
   #
-  # Gate 1 prints "PASSED - mypy type checking" on exit 0 and cannot see the
+  # G-LINT prints "PASSED - mypy type checking" on exit 0 and cannot see the
   # difference, so the distinction has to be stated here, loudly, in the log.
   local _in_scope=false
   local -a TYPECHECK_FILES=()

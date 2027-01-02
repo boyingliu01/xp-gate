@@ -25,12 +25,12 @@ describe('doctor tool checks: delegation', () => {
     const checks = mapAuditRowsToDoctorChecks([
       {
         name: 'jscpd', available: true, version: '5.4.3', installedVersion: '5.4.3',
-        gates: ['Gate 2 (Duplicate Code)'], optional: false, duplicated: false,
+        gates: ['G-DUPLICATE (Duplicate Code)'], optional: false, duplicated: false,
         outdated: false, currency: 'current', paths: ['/x/jscpd'], distinctRealPaths: ['/x/jscpd'],
       },
     ]);
     expect(checks).toHaveLength(1);
-    expect(checks[0].name).toBe('CLI tool: jscpd (Gate 2 (Duplicate Code))');
+    expect(checks[0].name).toBe('CLI tool: jscpd (G-DUPLICATE (Duplicate Code))');
     expect(checks[0].status).toBe('PASS');
   });
 
@@ -44,7 +44,7 @@ describe('doctor tool checks: delegation', () => {
       {
         name: 'psscriptanalyzer', available: false, version: null, installedVersion: null,
         validityReason: 'probe printed no output (empty output cannot prove availability)',
-        gates: ['Gate 1 (Code Quality)'], optional: true, duplicated: false,
+        gates: ['G-LINT (Code Quality)'], optional: true, duplicated: false,
         outdated: null, currency: 'missing', paths: [], distinctRealPaths: [],
       },
     ]);
@@ -62,7 +62,7 @@ describe('doctor tool checks: delegation', () => {
     const checks = mapAuditRowsToDoctorChecks([
       {
         name: 'hadolint', available: true, version: '2.14.0', installedVersion: '2.14.0',
-        gates: ['Gate 7'], optional: false, duplicated: true, outdated: false,
+        gates: ['G-IAC'], optional: false, duplicated: true, outdated: false,
         currency: 'current',
         paths: ['/a/hadolint', '/b/hadolint'],
         distinctRealPaths: ['/a/hadolint', '/b/hadolint'],
@@ -81,7 +81,7 @@ describe('doctor tool checks: delegation', () => {
     const checks = mapAuditRowsToDoctorChecks([
       {
         name: 'shellcheck', available: true, version: '0.10.0', installedVersion: '0.10.0',
-        gates: ['Gate 1'], optional: true, duplicated: false, outdated: true,
+        gates: ['G-LINT'], optional: true, duplicated: false, outdated: true,
         currency: 'outdated', latestVersion: '0.11.0',
         paths: ['/x/shellcheck'], distinctRealPaths: ['/x/shellcheck'],
       },
@@ -99,7 +99,7 @@ describe('doctor tool checks: delegation', () => {
     const checks = mapAuditRowsToDoctorChecks([
       {
         name: 'lizard', available: true, version: '1.26.1', installedVersion: '1.26.1',
-        gates: ['Gate 3'], optional: false, duplicated: false, outdated: false,
+        gates: ['G-CCN'], optional: false, duplicated: false, outdated: false,
         currency: 'current', paths: ['/x/lizard'], distinctRealPaths: ['/x/lizard'],
       },
     ]);

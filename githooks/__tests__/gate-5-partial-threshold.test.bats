@@ -1,11 +1,11 @@
 #!/usr/bin/env bats
 
 # ============================================================================
-# Issue #473: Gate 5 must not read vitest's coverage-threshold exit as a test
+# Issue #473: G-TEST/G-COVERAGE must not read vitest's coverage-threshold exit as a test
 # failure when it deliberately ran a SUBSET of the suite.
 #
 # Background: the "changed test files" and "related test files" branches of
-# Gate 5 run `npx vitest run --coverage <a few files>`. vitest applies the
+# G-TEST/G-COVERAGE run `npx vitest run --coverage <a few files>`. vitest applies the
 # project's GLOBAL coverage thresholds to that subset, so a subset that passes
 # every test still exits 1 with
 #   "ERROR: Coverage for lines (10.87%) does not meet global threshold (80%)".
@@ -26,7 +26,7 @@
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  # #798: Gate 5's BODY moved to the entry file, but the guarded
+  # #798: G-TEST/G-COVERAGE's BODY moved to the entry file, but the guarded
   # `source_gate_lib` line that loads lib/test-failure.sh stayed in pre-commit's
   # preamble. HOOK reads the body; PRE_COMMIT reads the load.
   HOOK="$REPO_ROOT/githooks/gate-entries/gate-5-entry.sh"
@@ -127,7 +127,7 @@ ERROR: Coverage for lines (10.87%) does not meet global threshold (80%)'
   [[ "$output" == *"threshold"* ]]
   [[ "$output" == *"exit_code=0"* ]]
   # The coverage section must still run: it carries the new-file coverage block,
-  # so flagging this as a skipped test run would silently weaken Gate 5.
+  # so flagging this as a skipped test run would silently weaken G-TEST/G-COVERAGE.
   [[ "$output" == *"skipped=unset"* ]]
 }
 
@@ -167,7 +167,7 @@ AssertionError: expected 1 to be 2' 'changed test files'
 }
 
 @test "#473 anti-vacuity: the excusal lives inside handle_test_failure, not at one call site" {
-  # Every vitest Gate 5 branch already funnels through handle_test_failure; if
+  # Every vitest G-TEST/G-COVERAGE branch already funnels through handle_test_failure; if
   # the new judgement were wired at a single site the others would keep the
   # false block, so assert the call is between the handler's definition and its
   # final BLOCKED echo.
@@ -208,7 +208,7 @@ AssertionError: expected 1 to be 2' 'changed test files'
   }
 }
 
-@test "#473 anti-vacuity: every vitest Gate 5 branch still funnels through the handler" {
+@test "#473 anti-vacuity: every vitest G-TEST/G-COVERAGE branch still funnels through the handler" {
   run grep -c 'handle_test_failure "\$TESTS_OUTPUT"' "$HOOK"
   [ "$status" -eq 0 ]
   # 4 vitest branches, plus the two typescript adapter fallbacks that #498 showed

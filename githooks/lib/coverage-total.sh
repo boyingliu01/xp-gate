@@ -1,5 +1,5 @@
 #!/bin/bash
-# Gate 5's Python coverage parsing and threshold verdict (#523).
+# G-TEST/G-COVERAGE's Python coverage parsing and threshold verdict (#523).
 #
 # Sourced by githooks/pre-commit; kept in its own file so the contract is
 # unit-testable without executing the hook
@@ -38,7 +38,7 @@ parse_coverage_total() {
   '
 }
 
-# Gate 5 Stage 2 Python coverage enforcement — the hook's python case body,
+# G-TEST/G-COVERAGE Stage 2 Python coverage enforcement — the hook's python case body,
 # extracted so the mock-PATH test exercises the real control flow. Echoes the
 # verdict lines and returns 1 on BLOCK (the caller turns that into `exit 1`).
 #

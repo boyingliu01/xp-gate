@@ -2,7 +2,7 @@
 #
 # @test REQ-GATE5-SKIP-PARITY A skipped test run must be recorded as a skip for
 #       EVERY language, not only for the one whose wording was hardcoded
-# @intent Gate 5 decides whether an exit-0 test run means "the suite passed" or
+# @intent G-TEST/G-COVERAGE decides whether an exit-0 test run means "the suite passed" or
 #         "nothing ran" by grepping the adapter's output for a phrase:
 #
 #             if [ "$TESTS_EXIT_CODE" -eq 0 ] &&

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Test-suite hygiene detectors for Gate 5, shared by every branch that needs them.
+# Test-suite hygiene detectors for G-TEST/G-COVERAGE, shared by every branch that needs them.
 # Sourced by githooks/pre-commit and by the #602/#601 test batteries; kept in its
 # own file so the contract is unit-testable without executing the hook.
 #
@@ -7,11 +7,11 @@
 # by deleting assertions, widening mocks, or skipping tests. XP-Gate had no
 # detector for the two quietest ways to do exactly that -- a committed `.only`
 # (CI then runs one case and reports green) and a deleted test file with no
-# replacement (the safety net vanishes with no signal). Gate 5a guarded the
+# replacement (the safety net vanishes with no signal). G-TEST pairing guarded the
 # ADD side ("a new source file must have a test"); these functions guard the
 # FOCUS/SKIP/DELETE side so the constraint is symmetric.
 #
-# The patterns live here, once, because Gate 5d (#601, assertion quality) needs
+# The patterns live here, once, because G-TEST assertion-quality (#601, assertion quality) needs
 # the same vocabulary. Two copies of "what counts as a skip" drift apart, and the
 # drift is invisible: each copy looks locally correct.
 
@@ -100,9 +100,9 @@ classify_deleted_tests() {
 }
 
 # ---------------------------------------------------------------------------
-# Gate 5d (#601): assertion quality. 指南 §9.2 forbids six assertion
+# G-TEST assertion-quality (#601): assertion quality. 指南 §9.2 forbids six assertion
 # anti-patterns; before this, nothing in XP-Gate looked at assertions at all --
-# Gate M2/M3 examine how test doubles are built, never whether the test actually
+# G-MUTATION2/M3 examine how test doubles are built, never whether the test actually
 # asserts anything. `expect(true).toBe(true)` and an empty `catch {}` pass every
 # other gate while verifying nothing.
 #
@@ -183,7 +183,7 @@ classify_swallowed_errors() {
 
 # #668: is the flagged line part of THIS change, or merely carried in by the file?
 #
-# Gate 5d runs over whole files, so a file that was edited anywhere gets all of its
+# G-TEST assertion-quality runs over whole files, so a file that was edited anywhere gets all of its
 # assertions re-examined. Pre-existing debt then blocks an unrelated commit and
 # reads as "this change introduced it". The author who fixed `writeReport()`'s error
 # handling was stopped by four `expect(true).toBe(true)` lines that had been there

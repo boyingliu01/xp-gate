@@ -1,5 +1,5 @@
 #!/bin/bash
-# Gate 5 exit-code judgement for vitest runs, shared by every pre-commit branch
+# G-TEST/G-COVERAGE exit-code judgement for vitest runs, shared by every pre-commit branch
 # that invokes vitest. Sourced by githooks/pre-commit; kept in its own file so
 # the contract is unit-testable without executing the hook
 # (githooks/__tests__/gate-5-runner-error.test.bats, gate-5-partial-threshold.test.bats).
@@ -52,7 +52,7 @@ is_runner_infrastructure_error() {
 
 # Detect the partial-run coverage-threshold exit (#473).
 #
-# Gate 5's "changed test files" and "related test files" branches run
+# G-TEST/G-COVERAGE's "changed test files" and "related test files" branches run
 # `npx vitest run --coverage <a few files>`. vitest applies the project's GLOBAL
 # coverage thresholds to whatever subset it ran, so a subset in which every test
 # passed still exits 1 with
@@ -84,7 +84,7 @@ is_partial_threshold_only_exit() {
 #   No test files found, exiting with code 1
 # and exit non-zero. No test failed; none ran. Reporting that as "Tests FAILED"
 # blocked every commit in such a repo, including the fixtures that were written
-# to prove Gate 5a blocks a *missing test* (githooks/__tests__/gate-5a-block.test.bats
+# to prove G-TEST pairing blocks a *missing test* (githooks/__tests__/gate-5a-block.test.bats
 # died in setup, before any assertion of its own was reached).
 #
 # Matched as vitest's whole sentence including its exit-code clause rather than
@@ -104,7 +104,7 @@ is_no_test_files_found() {
 
 # Judge a non-zero vitest exit and report the outcome (Issues #454, #473, #498).
 #
-# Before this helper existed, each Gate 5 branch carried its own
+# Before this helper existed, each G-TEST/G-COVERAGE branch carried its own
 # `echo "❌ BLOCKED - Tests FAILED"`, and only ONE of them consulted
 # is_runner_infrastructure_error. The others therefore reported a Windows
 # EPERM-on-temp-cache runner error as a genuine test failure, sending
@@ -163,10 +163,10 @@ handle_test_failure() {
   fi
   if is_no_test_files_found "$_out"; then
     echo ""
-    echo "⏭️  SKIPPED - no test files matched, so Gate 5 ran zero tests"
+    echo "⏭️  SKIPPED - no test files matched, so G-TEST/G-COVERAGE ran zero tests"
     echo "    Detected: 'No test files found, exiting with code N' with 0 failed tests."
     echo "    This is not a pass: nothing executed (#498)."
-    echo "    Test presence is enforced by Gate 5a and by CI, not by this exit."
+    echo "    Test presence is enforced by G-TEST pairing and by CI, not by this exit."
     TESTS_SKIPPED=true
     TESTS_EXIT_CODE=0
     return 0

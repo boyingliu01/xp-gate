@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-579
-# @intent Gate 5 (tests + coverage) distinguishes three outcomes: coverage met,
+# @intent G-TEST/G-COVERAGE (tests + coverage) distinguishes three outcomes: coverage met,
 #         coverage below threshold (BLOCK), and coverage not determinable (WARN,
 #         no block). The third bucket is deliberately lenient — a repo whose
 #         coverage tool produced no recognised report should not be blocked for a
@@ -48,7 +48,7 @@ setup() {
   PREDICATE=$(grep -E '^[[:space:]]*if \[ -n "\$COVERAGE_PERCENT" \].*COVERAGE_PERCENT" -g[te] 0.*then[[:space:]]*$' "$HOOK" | head -1)
 }
 
-# Classify a coverage value the same way Gate 5 does: MEASURED (threshold
+# Classify a coverage value the same way G-TEST/G-COVERAGE does: MEASURED (threshold
 # comparison runs) or UNDETERMINED (WARN branch).
 classify() {
   local COVERAGE_PERCENT="$1"

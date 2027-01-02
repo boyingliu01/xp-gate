@@ -6,8 +6,8 @@
 #         reason containing a comma was therefore torn into two lines, and the
 #         second half was printed as if it were its own gate:
 #
-#             Gate MP: script not found, parity NOT verified|...
-#               - Gate MP: script not found
+#             G-MIRROR-HOOK: script not found, parity NOT verified|...
+#               - G-MIRROR-HOOK: script not found
 #               - parity NOT verified        <-- a gate that does not exist
 #
 #         An invented gate sends a reader hunting for a check that was never

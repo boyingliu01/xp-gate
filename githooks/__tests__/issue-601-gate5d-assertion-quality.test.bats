@@ -1,14 +1,14 @@
 #!/usr/bin/env bats
 # @test REQ-601
 # @intent 指南 §9.2「断言质量」禁止六类断言反模式，而 XP-Gate 此前对断言本身**零检查**：
-#         mock 密度（Gate M2）和 mock 分层（Gate M3）都在看"怎么造替身"，没人看"断言是否
+#         mock 密度（G-MUTATION2）和 mock 分层（G-MUTATION3）都在看"怎么造替身"，没人看"断言是否
 #         真的是断言"。于是 `expect(true).toBe(true)`、`catch {}` 空吞、只断言 mock 自己
 #         返回的值——这些让测试恒绿却什么都没验证的写法——一路通行，
 #         而 `testing-anti-patterns.md` 里的五条反模式只是文档建议，无法阻断。
 #
 #         分级是刻意的：恒真断言与空 catch 是**确定**的空测试，直接 BLOCK；只断言
 #         `toBeDefined()`、只断言 mock 返回值、过量 `toHaveBeenCalledWith` 则可能是
-#         合理写法（结构探测、契约测试），只 WARN 并计入 Gate 5 报告。把可疑但合法的
+#         合理写法（结构探测、契约测试），只 WARN 并计入 G-TEST/G-COVERAGE 报告。把可疑但合法的
 #         写法也阻断，会训练大家去加白名单注解，注解就失去意义了 —— #602 的
 #         `@skip-justified` 是同一个设计意图。
 #
@@ -94,10 +94,10 @@ setup() {
   [ "$status" -eq 0 ]
 }
 
-# AC-670-13: anti-vacuity -- the hook consults the Gate 5d classifiers, only staged
+# AC-670-13: anti-vacuity -- the hook consults the G-TEST assertion-quality classifiers, only staged
 # test files are scanned, and every detector cites the doc it enforces.
-@test "AC-670-13: pre-commit wires Gate 5d and only scans changed test files" {
-  run grep -q 'Gate 5d' "$HOOK"
+@test "AC-670-13: pre-commit wires G-TEST assertion-quality and only scans changed test files" {
+  run grep -q 'G-TEST assertion-quality' "$HOOK"
   [ "$status" -eq 0 ]
   run grep -q 'classify_tautological_assertions' "$HOOK"
   [ "$status" -eq 0 ]

@@ -28,7 +28,7 @@ setup() {
   [ "$cs" -lt "$ps" ]
 }
 
-@test "#717 AC-717-22: the CI workflow has a C# Gate 1 branch" {
+@test "#717 AC-717-22: the CI workflow has a C# G-LINT branch" {
   run grep -F 'PROJECT_LANGUAGE" == "csharp"' "$CI"
   [ "$status" -eq 0 ]
   run grep -F 'dotnet format --verify-no-changes' "$CI"
@@ -68,9 +68,9 @@ const fs = require('fs');
 const file = process.argv[2];
 const s = fs.readFileSync(file, 'utf8');
 // No yaml dep is shipped; assert the structural things a hand-edit breaks:
-// no tab indentation, and the csharp arm is inside the Gate 1 run block.
+// no tab indentation, and the csharp arm is inside the G-LINT run block.
 if (/\t/.test(s)) { console.error('tab indentation'); process.exit(1); }
-const gate1 = s.indexOf('Gate 1: Code Quality');
+const gate1 = s.indexOf('G-LINT: Code Quality');
 const cs = s.indexOf('echo "csharp" > project_language.txt');
 if (gate1 === -1 || cs === -1) { console.error('missing section'); process.exit(1); }
 process.exit(0);

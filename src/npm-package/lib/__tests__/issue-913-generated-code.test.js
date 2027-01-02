@@ -12,8 +12,8 @@
  *         Measured on a real project (`dialog-survey`): 37 of 285 warnings —
  *         36% — came from `src/generated/prisma`, a directory that project
  *         gitignores, that its `AGENTS.md` documents as generated, and that its
- *         `.archlint.yaml` already excludes for Gate 6. **Gate 6 excluded it and
- *         Gate 4 did not**, so the two gates disagreed about what source is --
+ *         `.archlint.yaml` already excludes for G-ARCH. **G-ARCH excluded it and
+ *         G-PRINCIPLES did not**, so the two gates disagreed about what source is --
  *         and the findings they produced (`large-file` on a 2674-line Prisma
  *         client, `god-class`, `many-exports`) are properties of the generator's
  *         output, not of anything the user can act on.
@@ -22,7 +22,7 @@
  *
  *           1. no default generated-path rules at all;
  *           2. `.gitignore` is not consulted — the directory can be ignored by
- *              every tool in the project and Gate 4 still reads it. Gate 3 gets
+ *              every tool in the project and G-PRINCIPLES still reads it. G-CCN gets
  *              this for free by enumerating `git ls-files`; `principles` walks
  *              the filesystem and therefore sees everything.
  *
@@ -96,7 +96,7 @@ describe('#913 generated code is not hand-written code', () => {
 
   it('AC-913-03: a .gitignore\'d directory is not read', () => {
     // The half the issue measured: the project already tells every tool that
-    // this directory is not source, and Gate 4 alone kept reading it.
+    // this directory is not source, and G-PRINCIPLES alone kept reading it.
     touch('gitignored/.gitignore', 'src/generated/\n');
     touch('gitignored/src/app.ts', 'export const app = 1;\n');
     touch('gitignored/src/generated/out.ts', 'export const o = 1;\n');

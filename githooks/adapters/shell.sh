@@ -162,7 +162,7 @@ _shell_test_files() {
 # NOT on PATH when a git hook runs (git does not source the shell profile, and
 # npm only adds node_modules/.bin for `npm run` scripts). The probe therefore
 # failed on every real commit, the adapter printed "bats not available", returned
-# 0, and Gate 5 recorded a PASS for a suite that was installed and never ran.
+# 0, and G-TEST/G-COVERAGE recorded a PASS for a suite that was installed and never ran.
 #
 # Measured on this repo: `command -v bats` was empty while
 # node_modules/.bin/bats existed and was executable. The existing
@@ -212,7 +212,7 @@ run_tests() {
   local bats_bin
   if ! bats_bin="$(_shell_resolve_bats)"; then
     echo "bats not available, skipping shell test suite (install: npm i -D bats)"
-    # Machine-readable skip, read by Gate 5's `_gate5_test_run_skipped`. Returning
+    # Machine-readable skip, read by G-TEST/G-COVERAGE's `_gate5_test_run_skipped`. Returning
     # 0 here is right -- nothing was expected to run and blocking would punish a
     # project for its environment -- but the gate cannot tell "returned 0 because
     # the suite passed" from "returned 0 because nothing ran" without being told.

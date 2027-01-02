@@ -82,7 +82,7 @@ describe('REQ-CHECK-ALL-REPORT check --all inventory', () => {
     });
     const { code, report } = await runJson('.');
     expect(code).toBe(0);
-    // Gate 5 has two checks (tests + coverage); both ran without an allow flag.
+    // G-TEST/G-COVERAGE has two checks (tests + coverage); both ran without an allow flag.
     expect(calls.length).toBeGreaterThan(0);
     expect(calls.every((scope) => scope === 'all')).toBe(true);
     const byStatus = Object.fromEntries(report.checks.map((c) => [c.check, c.status]));

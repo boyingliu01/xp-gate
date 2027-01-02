@@ -280,4 +280,3 @@ export {
   filterBaselineWarnings,
   type BaselineStorageConfig
 };
-

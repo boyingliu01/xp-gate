@@ -2,7 +2,7 @@
  * Parity between the three definitions of "machine-wide Delphi config path".
  *
  * @test REQ-636
- * @intent Prove the Gate MW validator, the DSH plugin and the external review
+ * @intent Prove the G-WALKTHROUGH validator, the DSH plugin and the external review
  *         loader resolve the SAME machine-wide `.delphi-config.json`, so a
  *         review cannot be bound against seats from a different file than the
  *         one the reviewer actually used.
@@ -49,7 +49,7 @@ function loadGatePathHelper(): (env?: NodeJS.ProcessEnv) => string {
     // Without this the suite fails with a bare ENOENT that says nothing about
     // what the test was trying to prove.
     throw new Error(
-      `cannot read the Gate MW validator at ${file}: ${error instanceof Error ? error.message : String(error)}`
+      `cannot read the G-WALKTHROUGH validator at ${file}: ${error instanceof Error ? error.message : String(error)}`
     );
   }
   // The file ends with a bare `main();`, which parses argv and calls
@@ -72,7 +72,7 @@ describe('REQ-636: machine-wide config path parity (gate <-> DSH plugin <-> revi
 
   /** All three independent definitions, in the order they were written. */
   const definitions: Array<[string, (env: NodeJS.ProcessEnv) => string]> = [
-    ['Gate MW validator', gatePath],
+    ['G-WALKTHROUGH validator', gatePath],
     ['DSH plugin', defaultGlobalConfigPath],
     ['external review loader', reviewPath],
   ];

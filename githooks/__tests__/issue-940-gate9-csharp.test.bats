@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 
-# @test REQ-940 Gate 9 must have a C#/.NET half, and must say the right thing when
+# @test REQ-940 G-BUILD must have a C#/.NET half, and must say the right thing when
 #       it cannot run it.
 # @intent Staging a .cs file produced
 #
@@ -10,7 +10,7 @@
 #         Two separate defects in two lines. The message names the wrong fact — the
 #         project is not "not TypeScript", it is a C# project whose build-integrity
 #         half does not exist — and no build was attempted at all, so a broken .NET
-#         build passed Gate 9.
+#         build passed G-BUILD.
 #
 #         The fix adds the half (dotnet build, mirroring `tsc` for TypeScript) and
 #         makes its absence explicit: a missing toolchain is a SKIP that says the

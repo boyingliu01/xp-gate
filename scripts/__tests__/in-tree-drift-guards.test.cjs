@@ -29,7 +29,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
  * job. Measured inside the sandbox: `problems=["byte drift: src/principles/analyzer.ts"]`
  * while the same check passes on the pre-run tree.
  *
- * Mirror parity is still enforced on every real run — `npm test` and Gate 5 both
+ * Mirror parity is still enforced on every real run — `npm test` and G-TEST/G-COVERAGE both
  * execute it outside the sandbox.
  */
 const IN_MUTATION_SANDBOX = /[\\/]\.stryker-tmp[\\/]sandbox-/.test(__dirname) ||
@@ -142,7 +142,7 @@ describe('AC-433-02: plugin manifest descriptions agree and never regress', () =
     // The count-bearing clause must be identical across canonical and mirrors.
     const clauses = descriptions.map((d) => (d.match(/Includes [^.]*/) || [])[0]);
     expect(new Set(clauses).size).toBe(1);
-    expect(clauses[0]).toMatch(/12 pre-commit gates \(Gate 0-11\)/);
+    expect(clauses[0]).toMatch(/semantic quality gates \(G-\* ids/);
     expect(clauses[0]).toMatch(/Sprint Flow \(6 phases\)/);
   });
 
@@ -157,7 +157,7 @@ describe('AC-433-02: plugin manifest descriptions agree and never regress', () =
 });
 
 describe('AC-433-03: SPRINT_GATE_SCRIPT RESOLUTION markers in both gate-11 copies', () => {
-  // #798 moved the Gate 11 body out of pre-commit into gate-entries/gate-11-entry.sh.
+  // #798 moved the G-SPRINT body out of pre-commit into gate-entries/gate-11-entry.sh.
   // The markers moved WITH the body -- they delimit a region INSIDE it, so pinning
   // them to pre-commit asserted a location rather than the contract. The contract is
   // that BOTH copies (canonical + mirror) delimit the region, because the awk

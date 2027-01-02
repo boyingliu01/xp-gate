@@ -1,18 +1,18 @@
 #!/usr/bin/env bats
 
 # @test REQ-TDD-015
-# @intent Multi-language monorepo (web/ TS + backend/ Python): Gate 5a/5b/5c
+# @intent Multi-language monorepo (web/ TS + backend/ Python): G-TEST pairing/5b/5c
 #         must resolve test-pairing paths against the repo root when the hook
 #         stays at the root (PROJECT_SUBDIR is set but no cd happens).
 # @covers AC-TDD-015-01 through AC-TDD-015-05
 #
-# Regression for: Gate 5a false BLOCK in multi-language subdirectory projects.
+# Regression for: G-TEST pairing false BLOCK in multi-language subdirectory projects.
 # The hook strips the PROJECT_SUBDIR prefix from git paths when PROJECT_SUBDIR
 # is set, but only cd's into the subdirectory when a SINGLE language was
 # detected. With 2+ languages it stays at the repo root, so stripped paths made
 # every [ -f ] pairing probe miss: paired files were BLOCKED ("without
 # corresponding test"), @no-test-required annotations were silently ignored
-# (grep on a non-existent stripped path), and Gate 5b mock-density scanned
+# (grep on a non-existent stripped path), and G-TEST mock-density mock-density scanned
 # nothing. Test matrix:
 #   - Multilang + paired new .ts in subdir      -> PASS (was false BLOCK)
 #   - Multilang + unpaired new .ts in subdir    -> BLOCK (gate stays strict)
@@ -51,8 +51,8 @@ MOCK
 echo "0"
 exit 0
 MOCK
-  # Gate 13 resolves a real tsc from node_modules/.bin first under npm scripts;
-  # stub it so this fixture stays a Gate 5a/5b contract, not a host-compiler test.
+  # G-COMPILER resolves a real tsc from node_modules/.bin first under npm scripts;
+  # stub it so this fixture stays a G-TEST pairing/5b contract, not a host-compiler test.
   cat > "$TEST_DIR/bin/tsc" <<'MOCK'
 #!/bin/bash
 exit 0
@@ -70,8 +70,8 @@ MOCK
   cat > "$TEST_DIR/bin/coverage" <<'MOCK'
 #!/bin/bash
 # #570: the coverage gate BLOCKS when it cannot determine a percentage, so a
-# silent stub models a failing gate rather than this fixture's subject (Gate 5a
-# per-new-file coverage). Report a passing total so Gate 5's project-level floor
+# silent stub models a failing gate rather than this fixture's subject (G-TEST pairing
+# per-new-file coverage). Report a passing total so G-TEST/G-COVERAGE's project-level floor
 # stays out of the way.
 echo 97
 exit 0
@@ -130,14 +130,14 @@ MOCK
   chmod +x .git/hooks/pre-commit
   cp "$SOURCE_GITHOOKS/adapter-common.sh" .git/hooks/adapter-common.sh 2>/dev/null || true
   cp "$SOURCE_GITHOOKS/hook-module-resolution.sh" .git/hooks/hook-module-resolution.sh 2>/dev/null || true
-  # The hook sources lib/typecheck.sh in Gate 1 (#436): ship the whole lib/
+  # The hook sources lib/typecheck.sh in G-LINT (#436): ship the whole lib/
   # directory, exactly like a real `xp-gate init` installation does.
   mkdir -p .git/hooks/lib
   cp -R "$SOURCE_GITHOOKS/lib/." .git/hooks/lib/ 2>/dev/null || true
   # #798: the gate bodies live in gate-entries/ and are sourced from SCRIPT_DIR,
   # one file per gate, driven by gate-driver.sh. Without them the copied
   # pre-commit runs its preamble and then has no gates to run at all -- the
-  # fixture would assert against a hook that never reaches Gate 5a.
+  # fixture would assert against a hook that never reaches G-TEST pairing.
   cp "$SOURCE_GITHOOKS/gate-driver.sh" .git/hooks/gate-driver.sh 2>/dev/null || true
   cp "$SOURCE_GITHOOKS/gate-registry.sh" .git/hooks/gate-registry.sh 2>/dev/null || true
   mkdir -p .git/hooks/gate-entries
@@ -173,13 +173,13 @@ EOF
 def main() -> None:
     print("hello from backend")
 EOF
-  # Minimal archlint config so Gate 6 doesn't block on missing config
+  # Minimal archlint config so G-ARCH doesn't block on missing config
   echo "ignore: []" > .archlint.yaml
   echo "ignore: []" > web/.archlint.yaml
   mkdir -p .xp-gate && echo '{}' > .xp-gate/lint-baseline.json
   # #570: the coverage arms block when they cannot measure anything, so a fixture
-  # that omits coverage data would fail on Gate 5's project-level floor while
-  # claiming to test Gate 5a's per-new-file rule. Supply passing data for both
+  # that omits coverage data would fail on G-TEST/G-COVERAGE's project-level floor while
+  # claiming to test G-TEST pairing's per-new-file rule. Supply passing data for both
   # languages the fixture declares.
   mkdir -p coverage
   cat > coverage/coverage-summary.json <<'EOF'
@@ -251,7 +251,7 @@ teardown() {
 }
 
 # ---------------------------------------------------------------------------
-# AC-TDD-015-04: Gate 5b mock-density actually scans subdir test files
+# AC-TDD-015-04: G-TEST mock-density mock-density actually scans subdir test files
 # (previously the stripped path made [ -f ] miss and the scan silently no-op'd)
 # ---------------------------------------------------------------------------
 
@@ -279,9 +279,9 @@ teardown() {
 @test "single-language subdir project still passes (cd + strip intact)" {
   git rm -q --cached backend/main.py
   rm -rf backend
-  # Removing the second language turns this into a single-project repo, so Gate 5
+  # Removing the second language turns this into a single-project repo, so G-TEST/G-COVERAGE
   # descends into web/ and looks for coverage THERE. The fixture only had
-  # coverage at the repo root, which the multi-language path used; Gate 5 then
+  # coverage at the repo root, which the multi-language path used; G-TEST/G-COVERAGE then
   # blocked with "coverage/coverage-summary.json not found" and the case never
   # reached the subdir assertions it exists for (#570 makes absence a BLOCK).
   mkdir -p web/coverage

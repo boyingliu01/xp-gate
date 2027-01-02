@@ -1,6 +1,6 @@
 /**
  * @test REQ-jscpd-entry 重复代码门禁必须能在全局安装下找到 jscpd（#853）
- * @intent 证明 Gate 2 在 npm 全局安装 + 干净 fixture 下不再恒失败。修复前实测：
+ * @intent 证明 G-DUPLICATE 在 npm 全局安装 + 干净 fixture 下不再恒失败。修复前实测：
  *   `npmGlobalRoots` 的元素已经以 `node_modules` 结尾，`runJscpd` 又拼了一次，
  *   于是探测的是 `<global>/npm/node_modules/node_modules/jscpd/bin/jscpd`，
  *   而真实路径是 `<global>/npm/node_modules/jscpd`。entry 恒为 undefined，

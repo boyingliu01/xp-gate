@@ -56,7 +56,7 @@ describe('worktree pollution guard (#428 symptom B)', () => {
     repo = fs.mkdtempSync(path.join(os.tmpdir(), 'xpgate-worktree-guard-'));
     git(['init', '-q']);
     git(['config', 'user.email', 'test@example.com']);
-    git(['config', 'user.name', 'XP-Gate Test']);
+    git(['config', 'user.name', 'XP-G-COVERAGEest']);
     writeText(path.join(repo, 'tracked.ts'), 'export const a = 1;\n');
     writeText(path.join(repo, 'preexisting.ts'), 'export const b = 1;\n');
     git(['add', 'tracked.ts', 'preexisting.ts']);

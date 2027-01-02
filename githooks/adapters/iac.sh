@@ -30,7 +30,7 @@ detect_iac_files() {
   local tf_files=""
   local yaml_files=""
   local dockerfile_files=""
-  
+
   for file in $files; do
     case "$file" in
       *.tf)
@@ -51,7 +51,7 @@ detect_iac_files() {
         ;;
     esac
   done
-  
+
   echo "TERRAFORM:$tf_files"
   echo "KUBERNETES:$yaml_files"
   echo "DOCKER:$dockerfile_files"
@@ -130,14 +130,14 @@ _checkov_resolve() {
 }
 run_static_analysis() {
   local changed_files="$1"
-  # Gate 1 calls this with NO argument (githooks/gate-entries/gate-1-entry.sh
+  # G-LINT calls this with NO argument (githooks/gate-entries/gate-1-entry.sh
   # does `G1A_OUTPUT=$(run_static_analysis 2>&1)`) and routes by $CURRENT_LANG
   # instead. An empty $1 therefore means "everything the gate already decided is
   # in scope", not "nothing to do" -- fall back to the staged set the gate keeps
   # in $CHANGED_FILES. Without this, `detect_iac_files ""` finds no files,
   # `has_iac` is false, and the function returns 0 before reaching any check.
   #
-  # Measured: through the hook, Gate 1 printed "✅ PASSED - Language-specific
+  # Measured: through the hook, G-LINT printed "✅ PASSED - Language-specific
   # code quality checks." for an unparseable .tf file; called directly with the
   # filename it returned 1. The adapter was fine; the argument was empty.
   if [ -z "$changed_files" ] && [ -n "${CHANGED_FILES:-}" ]; then
@@ -145,21 +145,21 @@ run_static_analysis() {
   fi
   local iac_files
   iac_files=$(detect_iac_files "$changed_files")
-  
+
   # Check if any IaC files are present
   local has_iac=false
   if echo "$iac_files" | grep -qE "TERRAFORM:.*[^\s]|KUBERNETES:.*[^\s]|DOCKER:.*[^\s]"; then
     has_iac=true
   fi
-  
+
   if [ "$has_iac" = false ]; then
     return 0  # No IaC files, skip
   fi
-  
+
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
   echo "   GATE: IaC Security Scan"
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-  
+
   local exit_code=0
 
   # ── Parse/type validation, before the security scanners ────────────────────
@@ -174,7 +174,7 @@ run_static_analysis() {
   #   terraform: "Error: Unclosed configuration block"                 exit 1
   #
   # So the gate reported a positive verdict for a file its own toolchain refuses
-  # to load. Gate 1 does exactly this parse step for TypeScript (tsc) and C++
+  # to load. G-LINT does exactly this parse step for TypeScript (tsc) and C++
   # (the compiler); IaC was the gap.
   #
   # Scope is deliberately narrow:
@@ -273,7 +273,7 @@ TFEOF
   # anything run?", and using it for both made a clean scan indistinguishable from
   # a missing toolchain.
   local iac_scans_completed=0
-  
+
   # Try checkov first (recommended - supports multiple platforms)
   # Resolve to an executable that actually RUNS, not merely one that exists. On
   # MSYS2/Git Bash pip leaves an extensionless `checkov` shim whose shebang
@@ -458,9 +458,9 @@ TFEOF
     echo "checkov scan completed ($checkov_scan_count file(s) scanned)."
     return "$exit_code"
   fi
-  
+
   # Fallback to individual tools if checkov not available
-  
+
   # Try hadolint for Docker
   local docker_files
   docker_files=$(echo "$iac_files" | grep "DOCKER:" | sed 's/DOCKER://')
@@ -477,7 +477,7 @@ TFEOF
       fi
     done
   fi
-  
+
   # Try kube-score for Kubernetes
   local k8s_files
   k8s_files=$(echo "$iac_files" | grep "KUBERNETES:" | sed 's/KUBERNETES://')
@@ -494,7 +494,7 @@ TFEOF
       fi
     done
   fi
-  
+
   # Try tflint for Terraform
   local tf_files
   tf_files=$(echo "$iac_files" | grep "TERRAFORM:" | sed 's/TERRAFORM://')
@@ -511,7 +511,7 @@ TFEOF
       fi
     done
   fi
-  
+
   # If no tools available but IaC files detected, warn user
   #
   # #803: this branch used to test `[ $exit_code -eq 0 ]`, which conflates "every

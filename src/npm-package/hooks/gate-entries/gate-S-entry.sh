@@ -26,7 +26,7 @@ gate_S_run() {
     if [ "$_sprint_rc" -ne 0 ]; then
       # shellcheck disable=SC2034  # read by gate-entry-runner.sh (status/detail files)
       GATE_S_STATUS="BLOCK"
-      echo "❌ BLOCKED - Gate MS: Sprint Flow Enforcement"
+      echo "❌ BLOCKED - G-PREPUSH-SPRINT: Sprint Flow Enforcement"
       return 1
     fi
     # shellcheck disable=SC2034
@@ -42,7 +42,7 @@ gate_S_run() {
         ;;
     esac
   else
-    echo "⏭️  SKIPPED - Gate MS: Sprint Flow (sprint-gate.sh not found; searched: $PROJECT_ROOT/githooks, $(dirname "${BASH_SOURCE[0]}")/.., $HOME/.config/xp-gate/hooks, $HOME/.config/xp-gate/adapters)"
+    echo "⏭️  SKIPPED - G-PREPUSH-SPRINT: Sprint Flow (sprint-gate.sh not found; searched: $PROJECT_ROOT/githooks, $(dirname "${BASH_SOURCE[0]}")/.., $HOME/.config/xp-gate/hooks, $HOME/.config/xp-gate/adapters)"
     # shellcheck disable=SC2034
     GATE_S_STATUS="SKIP"
     # shellcheck disable=SC2034

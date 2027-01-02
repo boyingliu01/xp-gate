@@ -54,7 +54,7 @@ const SLO_DEFINITIONS = [
     target: FIRST_TEST_PASS_TARGET,
     unit: '%',
     direction: 'min',
-    source: '.xp-gate/audit.jsonl (Gate 5 first attempt)',
+    source: '.xp-gate/audit.jsonl (G-TEST/G-COVERAGE first attempt)',
     describe: 'test suite passes on its first run in a commit',
   },
   {

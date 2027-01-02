@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-806-G0a
-# @intent Gate 0 requires a VERSION/CHANGELOG bump for "production source" on a
+# @intent G-VERSION requires a VERSION/CHANGELOG bump for "production source" on a
 #   protected branch, and decides what counts as production source with a path
 #   whitelist at gate-0-entry.sh:414. That whitelist exempts
 #   `githooks/adapters/*` but omits its sibling `githooks/gate-entries/*`, so a
@@ -58,7 +58,7 @@ make_fixture() {
 }
 
 # Drives gate_0_run with the driver contract pre-commit provides. Records the
-# status Gate 0 hands to the audit writer -- the status the report reads.
+# status G-VERSION hands to the audit writer -- the status the report reads.
 run_gate_0() {
   cd "$FIXTURE_REPO" || return 1
   cat > harness.sh <<'HARNESS'
@@ -122,7 +122,7 @@ HARNESS
 }
 
 @test "AC-806-G0a: the sibling githooks/adapters/* still needs no bump (parity)" {
-  # The rule Gate 0 already had. Pinning it beside the new one is what makes the
+  # The rule G-VERSION already had. Pinning it beside the new one is what makes the
   # two directories demonstrably equivalent rather than merely both green.
   make_fixture
   cd "$FIXTURE_REPO" || return 1

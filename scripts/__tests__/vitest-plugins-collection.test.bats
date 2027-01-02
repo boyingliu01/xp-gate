@@ -18,7 +18,7 @@
 #         that exclude entry existed, and nothing anywhere said so.
 #
 #         This is the same failure shape as the vitest coverage threshold that
-#         was never applied (#562) and the Gate 4 directory that checked zero
+#         was never applied (#562) and the G-PRINCIPLES directory that checked zero
 #         files (#565): a safety net that exists, wired to nothing, reporting
 #         success. The guard below asserts the *property* — a mirrored test pair
 #         must have at least one collected side — rather than pinning the literal

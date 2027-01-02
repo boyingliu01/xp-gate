@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-584
-# @intent Gate 3's ratchet compares every function against `.ccn-baseline.json`,
+# @intent G-CCN's ratchet compares every function against `.ccn-baseline.json`,
 #         keyed by `file::function` and valued by CCN. That comparison is only
 #         meaningful if the analyzer that BUILT the baseline is the analyzer that
 #         CHECKS it. Nothing pinned the version, so CI and developers silently ran
@@ -76,7 +76,7 @@ setup() {
   }
 }
 
-@test "AC-584-02: CI installs the pinned lizard version, in the job that runs Gate 3" {
+@test "AC-584-02: CI installs the pinned lizard version, in the job that runs G-CCN" {
   local pinned
   pinned=$(tr -d ' \t\r\n' < "$PIN_FILE" 2>/dev/null)
   [ -n "$pinned" ] || {
@@ -88,7 +88,7 @@ const fs = require('fs');
 const yaml = require('js-yaml');
 const wf = yaml.load(fs.readFileSync(process.argv[2], 'utf8'));
 const pinned = process.argv[3];
-const GATE3 = /Gate 3: Cyclomatic Complexity/i;
+const GATE3 = /G-CCN: Cyclomatic Complexity/i;
 // An UNpinned install (`pip install lizard`) is what broke the ratchet.
 //
 // Match the INSTALL COMMAND ITSELF, line by line. My first version searched the
@@ -133,11 +133,11 @@ for (const [name, job] of Object.entries(wf.jobs || {})) {
   }
 }
 if (!gateJob) {
-  console.error('could not locate the Gate 3 step in any job');
+  console.error('could not locate the G-CCN step in any job');
   process.exit(1);
 }
 if (!ok) {
-  console.error(`Gate 3 runs in '${gateJob}' but never installs lizard==${pinned}`);
+  console.error(`G-CCN runs in '${gateJob}' but never installs lizard==${pinned}`);
   if (sawUnpinned) console.error('an UNPINNED `pip install lizard` is present; pip will resolve whatever is newest');
   process.exit(1);
 }

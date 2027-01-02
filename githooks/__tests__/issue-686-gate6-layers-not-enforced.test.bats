@@ -1,19 +1,19 @@
 #!/usr/bin/env bats
 # @test REQ-722
-# @intent Gate 6 对 architecture.yaml 只做存在性检查，archlint 从不消费它。
-#         项目写了层边界配置，Gate 6 完全不校验分层，却报告全绿 ——
+# @intent G-ARCH 对 architecture.yaml 只做存在性检查，archlint 从不消费它。
+#         项目写了层边界配置，G-ARCH 完全不校验分层，却报告全绿 ——
 #         **门禁为从未测量过的维度背书**。
 #
-#         本 issue 最严重的部分不是"漏检"，而是 Gate 6 在配置缺失时
+#         本 issue 最严重的部分不是"漏检"，而是 G-ARCH 在配置缺失时
 #         **主动教用户写一份无效配置**（顶层 `layers:`，archlint 0.16.0
 #         静默忽略），形成完整链路：
 #           阻断提交 → 教写无效配置 → 用户照做 → 提交通过 → 以为分层已校验
 #
-#         修复只做一件事：让 Gate 6 如实报告"分层未校验"，
+#         修复只做一件事：让 G-ARCH 如实报告"分层未校验"，
 #         不实现分层检测本身（那属 ARCH-03/05/15）。
 # @covers AC-722-01, AC-722-02, AC-722-03, AC-722-04, AC-722-05, AC-722-06
 #
-# AC-722-05 (no regression in the existing Gate 6 tests) is covered by this file
+# AC-722-05 (no regression in the existing G-ARCH tests) is covered by this file
 # plus the pre-existing issue-602 / issue-630 suites: they assert the Java and Go
 # arms still judge by PIPESTATUS and still report a skip reason. It is listed
 # here because a requirement with no claiming test is the same drift this issue
@@ -36,9 +36,9 @@ teardown() {
 }
 
 # ---------------------------------------------------------------------------
-# AC-722-04: Gate 6 不再教用户写无效配置
+# AC-722-04: G-ARCH 不再教用户写无效配置
 #
-# 这是本 issue 的入口缺陷。Gate 6 在配置缺失时打印的推荐示例是顶层 `layers:`，
+# 这是本 issue 的入口缺陷。G-ARCH 在配置缺失时打印的推荐示例是顶层 `layers:`，
 # 而 archlint 0.16.0 对该键静默忽略（见设计文档 §2.2 的 7 组实测）。
 #
 # 断言用 CODE 而非注释：旧的示例若只出现在解释"为什么删掉它"的注释里，

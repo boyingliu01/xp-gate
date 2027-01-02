@@ -27,12 +27,12 @@ npx @boyingliu01/xp-gate check .
 **不写任何配置、不装 hook、不碰你的提交。**
 
 ```text
-━━━ Gate 4: Principles ━━━
+━━━ G-PRINCIPLES: Principles ━━━
 ✓ No violations found
 Files checked: 1    Rules run: 21    Execution time: 4ms
 ```
 
-默认只跑 `principles`（Gate 4）。想把架构层、复杂度、重复代码也一起体检：
+默认只跑 `principles`（G-PRINCIPLES）。想把架构层、复杂度、重复代码也一起体检：
 
 ```bash
 npx @boyingliu01/xp-gate check . --all
@@ -44,7 +44,7 @@ npx @boyingliu01/xp-gate check . --all
 
 ## 装上之后，它替你挡什么
 
-本仓库共 **15 道数字门禁（Gate 0–13，含 12b / 12c）** 挂在 `git commit` / `git push` 上，另有 4 道按需门禁（`python-health` / `test-layers` / `pbt` 等）由 `xp-gate check` 单独调用。
+本仓库共 **15 道语义门禁（G-VERSION / G-LINT / …，语义身份见 `xp-gate gate-list`）** 挂在 `git commit` / `git push` 上，另有 4 道按需门禁（`python-health` / `test-layers` / `pbt` 等）由 `xp-gate check` 单独调用。
 
 `xp-gate test-layers --gate` 默认只输出 INFO 测量报告（exit 0）。运行 `xp-gate test-layers --gate --block [--cwd <dir>]` 进入阻断模式：仅按当前工作区变更文件归因（exit 0 PASS / 1 BLOCK / 2 ERROR），写独立报告 `.xp-gate/test-layers-block-report.json`，不写/不覆盖测量报告；策略/waiver/mutation 规则与限制见 `docs/CAPABILITIES.md`。
 
@@ -59,10 +59,10 @@ CI/受保护仓库应使用 `xp-gate test-layers --gate --block --base <ref> --a
 
 | 门禁 | 真实拦下的一次提交 | 是不是真问题 |
 |---|---|---|
-| **Gate 0** | 改了生产源码却忘记升级版本号 | ✅ 是 |
-| **Gate 1** | shellcheck 告警数超过空基线 | ✅ 是 |
-| **Gate 3** | 一个函数复杂度从 3 涨到 4（加了三元表达式） | ✅ 是 |
-| **Gate 12b** | 只改了 canonical 源码，没有同步镜像文件 | ✅ 是 |
+| **G-VERSION** | 改了生产源码却忘记升级版本号 | ✅ 是 |
+| **G-LINT** | shellcheck 告警数超过空基线 | ✅ 是 |
+| **G-CCN** | 一个函数复杂度从 3 涨到 4（加了三元表达式） | ✅ 是 |
+| **G-MIRROR** | 只改了 canonical 源码，没有同步镜像文件 | ✅ 是 |
 
 > **门禁在拦我，说明它们在工作。**
 

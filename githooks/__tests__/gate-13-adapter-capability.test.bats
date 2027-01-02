@@ -1,14 +1,14 @@
 #!/usr/bin/env bats
 #
 # @test REQ-GATE13-CAPABILITY the compiler gate asks adapters, never a language list
-# @intent Gate 13 compiles C/C++, Java and C#. Every other language -- Go, Rust,
+# @intent G-COMPILER compiles C/C++, Java and C#. Every other language -- Go, Rust,
 #         Dart, Kotlin, Swift, PHP, Ruby -- has a compiler or a type checker that
 #         reports exactly the class of error this gate exists to catch, and this
 #         gate asked none of them.
 #
 #         Measured 2026-11-19 on a Go-only project, `var x int = "not an int"`
-#         staged: Gate 9 SKIPped ("not a TypeScript project", with a reason) and
-#         Gate 13 said PASS. Zero of thirteen gates looked for a compiler error in
+#         staged: G-BUILD SKIPped ("not a TypeScript project", with a reason) and
+#         G-COMPILER said PASS. Zero of thirteen gates looked for a compiler error in
 #         a language whose compiler was installed and would have answered in 200ms.
 #
 #         The fix is NOT a list of languages in the gate. githooks/AGENTS.md:
@@ -25,7 +25,7 @@
 # @covers AC-GATE13-CAP-01  an adapter that declares a checker is actually asked
 # @covers AC-GATE13-CAP-02  a declared checker that fails BLOCKS the gate
 # @covers AC-GATE13-CAP-03  an adapter that declares nothing is not invented for
-# @covers AC-GATE13-CAP-04  no language names appear in Gate 13's dispatch
+# @covers AC-GATE13-CAP-04  no language names appear in G-COMPILER's dispatch
 # @covers AC-GATE13-CAP-05  Go is covered in practice (real toolchain)
 #
 # ASCII only.
@@ -42,7 +42,7 @@ setup() {
   # The mechanism must exist for adapters to opt into. Without this, "covered
   # languages" can only be expressed by naming them in the gate.
   grep -qE 'compiler_check_command' "$GATE" || {
-    echo "Gate 13 does not consult compiler_check_command at all"
+    echo "G-COMPILER does not consult compiler_check_command at all"
     false
   }
 }
@@ -102,7 +102,7 @@ setup() {
   }
 }
 
-@test "AC-GATE13-CAP-04: Gate 13 does not name languages when dispatching checks" {
+@test "AC-GATE13-CAP-04: G-COMPILER does not name languages when dispatching checks" {
   # The rule this codifies: a hand-written list can only ever contain what someone
   # remembered. The gate may still SOLVE language names to find an adapter (that
   # is the existing 3-tier resolution); what it must not do is branch on them.

@@ -2,12 +2,12 @@
 # @test REQ-588
 # @intent Two defects in one wall, and the first hid the second.
 #
-#         Gate 5 called:
+#         G-TEST/G-COVERAGE called:
 #             npm run test:coverage || npm run test:cover
 #         `test:cover` does not exist in this repo. So whenever `test:coverage`
 #         legitimately failed, npm ran the fallback, which died with
 #             npm error Missing script: "test:cover"
-#         and that error REPLACED the real failure in the log. Gate 5 reported a
+#         and that error REPLACED the real failure in the log. G-TEST/G-COVERAGE reported a
 #         missing script instead of the failing test, which sent the investigation
 #         to the wrong place for several rounds — a fallback chain that swallows the
 #         primary error is worse than having no fallback.
@@ -32,7 +32,7 @@ setup() {
   DOCTOR_TEST="$REPO_ROOT/src/npm-package/lib/__tests__/doctor.test.js"
 }
 
-@test "AC-588-01: Gate 5 does not chain a fallback that can replace the real failure" {
+@test "AC-588-01: G-TEST/G-COVERAGE does not chain a fallback that can replace the real failure" {
   run node - "$WF" "$REPO_ROOT/package.json" << 'JS'
 const fs = require('fs');
 const yaml = require('js-yaml');

@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-851
-# @intent Gate 12 is WARN and the REPORT says nothing about why.
+# @intent G-HYGIENE is WARN and the REPORT says nothing about why.
 #
 #         Measured on 40 archived reports in this repository: 23 of them carry
 #         `gate12_file_hygiene: {status: "WARN"}` with no `reason` on the gate

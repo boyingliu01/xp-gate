@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # @test REQ-GATE5-STAGED-CONTENT
-# @intent Gate 5's focus-marker check read the WORKING TREE, not the commit, and
+# @intent G-TEST/G-COVERAGE's focus-marker check read the WORKING TREE, not the commit, and
 #         it did so silently for every file it examined.
 #
 #         The line was:

@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
 
-# #717 AC-717-18: Gate 13 (compiler strictness) has a C# path.
+# #717 AC-717-18: G-COMPILER (compiler strictness) has a C# path.
 #
-# The issue title names Gate 13 explicitly. A gate that a language can never
+# The issue title names G-COMPILER explicitly. A gate that a language can never
 # reach is the exact "silently skipped" defect #717 exists to remove, so the
 # acceptance criterion is not "the function exists" but "each verdict code is
 # produced by the right situation".

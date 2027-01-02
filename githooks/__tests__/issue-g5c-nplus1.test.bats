@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # @test REQ-G5C-NO-NPLUS1 the REQ-ID list is resolved once, not once per annotation
-# @intent Gate 5c runs a nested loop over staged test files x @test annotations.
+# @intent G-TEST alignment runs a nested loop over staged test files x @test annotations.
 #         The REQ-ID list was resolved INSIDE the inner loop:
 #
 #             found=$(gate_5c_req_ids "$req_ids_file" | grep -qxF "$req_id" ...)
@@ -14,7 +14,7 @@
 #
 #             seg=pre:103ms,5a:1886ms,5b:3711ms,5c:4413ms,total:15347ms
 #
-#         Gate 5c alone was 4.4 s of a 15.3 s gate.
+#         G-TEST alignment alone was 4.4 s of a 15.3 s gate.
 #
 #         The reverse check 20 lines below already hoisted its own call; this loop
 #         was the one that did not.

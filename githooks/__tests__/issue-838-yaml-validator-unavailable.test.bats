@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # @test REQ-838 a YAML check that could not run must not report the file as valid
-# @intent Gate 12 validates staged YAML by piping each blob into `python3 -c
+# @intent G-HYGIENE validates staged YAML by piping each blob into `python3 -c
 #         "import yaml; ..."`. Three separate things then go wrong together:
 #
 #           1. the interpreter is probed with `command -v python3`, which answers

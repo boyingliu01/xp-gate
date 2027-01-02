@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # @test REQ-708
 # @intent Java 构建失败有一个极其常见且极易误判的成因：用错了 JDK。
-#         构建工具把真实原因藏在 `tail -20` 的构建输出里，而 Gate 9 自己的判定行
+#         构建工具把真实原因藏在 `tail -20` 的构建输出里，而 G-BUILD 自己的判定行
 #         只打印「❌ Java build failed (exit 1)」，不含任何环境线索。
 #
 #         实测教训：pom 里写 maven.compiler.release=8，用 JDK 8 构建时 maven 把

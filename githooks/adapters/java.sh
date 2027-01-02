@@ -928,7 +928,7 @@ _run_gradle_tests() {
 
 # #798 / #794: run_coverage() below drives jacoco via the build tool's `test`
 # phase, so it executes and validates the same suite run_tests() does. Declaring
-# that here lets Gate 5 run the suite once; undeclared adapters keep the safe
+# that here lets G-TEST/G-COVERAGE run the suite once; undeclared adapters keep the safe
 # double-run default rather than risk skipping test verification.
 coverage_runs_tests() { return 0; }
 
@@ -1227,7 +1227,7 @@ run_whalecloud_check() {
 # Declare javac as the type checker, so gate 13 checks Java types.
 #
 # Measured 2026-11-22: a Java class returning a String from an int method was
-# invisible to every gate. Gate 1 runs checkstyle/pmd/spotbugs/lizard, none of
+# invisible to every gate. G-LINT runs checkstyle/pmd/spotbugs/lizard, none of
 # which do type checking (the adapter says so at line 938 -- that moved to gate 9),
 # and gate 9 SKIPs a repo with no Maven/Gradle build file. So the one gate that
 # does compile Java declined, and no other gate could.

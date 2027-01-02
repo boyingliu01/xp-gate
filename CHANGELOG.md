@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.41.198.0] - 2027-01-02
+
+- 用户可见门禁身份彻底迁移到语义 `G-*` 名称：`gate-manifest` 新增 `gateDisplayLabel`/`gateDisplayHeading`（旧数字/字母/别名映射到语义 id，共享行显示 `G-COVERAGE/G-TEST`）；`gate-runner`、`check --changed --brief`、默认 `check` 标题、TS gate 模块、`--help`/子命令描述、语言工具注册表（`language-registry`/`detect-deps`/`language-tools`）与 init/arch/gate-rules/retro 文案全部不再输出 `Gate N`。
+- 全部 Shell hook、gate entry 与报告生成器输出改为 `G-*` 标签；报告仍双写 legacy 键兼容一个版本周期，同时重建 `G_*` 键并清理陈旧 `G_*` 条目。
+- README、插件 manifest 描述与测试同步语义门禁名；新增 `semantic-gate-display` 契约测试。
+
 ## [0.41.197.0] - 2027-01-02
 
 - 修复 0.41.196 CI 残留：doctor AC-10 的适配器生成 helper 在 doctor 测试把 `XP_GATE_REPO_ROOT` 指向临时夹具时仍以该夹具为根调度 sync，改为显式传入真实仓库根（clean checkout / Stryker dry-run 下不再因缺 skills/plugins 失败）。

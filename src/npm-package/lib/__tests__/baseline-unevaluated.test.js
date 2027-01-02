@@ -117,7 +117,7 @@ describe('baseline rebuild — an unevaluated file is not a clean file', () => {
 
     const baseline = await createBaseline();
 
-    // The defect: without the carry-over this entry vanished, so Gate 1 compared
+    // The defect: without the carry-over this entry vanished, so G-LINT compared
     // a.js against a baseline of nothing and reported its two known warnings as
     // brand new.
     expect(baseline['src/a.js']).toBeDefined();

@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# @test REQ-553 Gate UI verdict integrity
+# @test REQ-553 G-UI verdict integrity
 # @intent Verify the UI gate cannot report "no UI changes" when it never got a
 #         verdict. #553: jq -r on empty input prints nothing and exits 0, so the
 #         `|| echo "false"` fallback was unreachable, IS_UI_SPRINT was the empty

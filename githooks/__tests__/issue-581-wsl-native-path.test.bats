@@ -3,16 +3,16 @@
 # @intent On WSL, two gates reported the tool's own path problem as a verdict about the
 #         user's repository:
 #
-#           Gate 9  ❌ BLOCKED - Build integrity check failed
+#           G-BUILD  ❌ BLOCKED - Build integrity check failed
 #                   Fix type errors, broken imports, or package manifest issues
 #
-#           Gate 8  ❌ BLOCKED - Secrets detected in staged files
+#           G-SECRET  ❌ BLOCKED - Secrets detected in staged files
 #
 #         In both cases the cause was a POSIX absolute path handed to a NATIVE Windows
 #         binary. node.exe resolves a leading `/` to `<current drive>:\`, so
 #         `/home/u/.config/xp-gate/modules/build-integrity/gate-10.ts` becomes
-#         `D:\home\u\.config\...` and the module is "not found". Gate 8's instance was
-#         fixed inline in #582; Gate 9's was not, and there was no shared helper to fix
+#         `D:\home\u\.config\...` and the module is "not found". G-SECRET's instance was
+#         fixed inline in #582; G-BUILD's was not, and there was no shared helper to fix
 #         it with.
 #
 #         The distinguishing detail, from the issue and worth pinning: RELATIVE paths
@@ -155,21 +155,21 @@ STUB
 # AC-615-03: the gates that produced misleading verdicts use the helper
 # ---------------------------------------------------------------------------
 
-@test "AC-615-03: Gate 9 converts the module path before handing it to node" {
+@test "AC-615-03: G-BUILD converts the module path before handing it to node" {
   # The specific defect: `$HOME/.config/xp-gate/modules/build-integrity/gate-10.ts`
   # passed straight to node.exe on WSL.
   #
   # #798 split this across two files: the library is LOADED by pre-commit's
-  # preamble, but the conversion happens in Gate 9's body. Both halves are
+  # preamble, but the conversion happens in G-BUILD's body. Both halves are
   # asserted, each against the file that actually carries it.
   local pre="$REPO_ROOT/githooks/pre-commit"
   local gate9="$REPO_ROOT/githooks/gate-entries/gate-9-entry.sh"
   grep -q 'native-path.sh' "$pre" || {
-    echo "pre-commit never loads the native-path library, so Gate 9's path stays POSIX"
+    echo "pre-commit never loads the native-path library, so G-BUILD's path stays POSIX"
     return 1
   }
   grep -q 'to_native_path' "$gate9" || {
-    echo "pre-commit loads the library but Gate 9 never converts anything"
+    echo "pre-commit loads the library but G-BUILD never converts anything"
     return 1
   }
 }
@@ -180,7 +180,7 @@ STUB
   # converted — just on the next statement. A test that prescribes where a fix must be
   # written cannot tell a working fix from a broken one.
   #
-  # What must hold: after the Gate 9 block runs, the value handed to node is not the raw
+  # What must hold: after the G-BUILD block runs, the value handed to node is not the raw
   # POSIX $HOME path. Exercised by extracting the block's conversion logic and running it
   # under a stub wslpath.
   local pre="$REPO_ROOT/githooks/pre-commit"
@@ -236,7 +236,7 @@ STUB
 
   # And the gate really applies it: the conversion must be reachable from the block that
   # computes GATE_9_SCRIPT, i.e. within the same region of the file.
-  # #798: both lines live in Gate 9's body, so the region check reads that file.
+  # #798: both lines live in G-BUILD's body, so the region check reads that file.
   local gate9="$REPO_ROOT/githooks/gate-entries/gate-9-entry.sh"
   local conv_line gate_line
   conv_line=$(grep -n 'to_native_path "\$GATE_9_SCRIPT"' "$gate9" | head -1 | cut -d: -f1)

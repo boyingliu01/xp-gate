@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Java Quality Gate Tests for Pre-commit Hook
+# Java Quality G-COVERAGEests for Pre-commit Hook
 # TDD: Write tests FIRST, then implement
 
 
@@ -46,14 +46,14 @@ setup() {
   git init --quiet
   git config user.email "test@test.com"
   git config user.name "Test User"
-  # #593: `git init` leaves the repo on master/main, which Gate 0 treats as
+  # #593: `git init` leaves the repo on master/main, which G-VERSION treats as
   # PROTECTED and exits on:
   #     ERROR: Committing to a protected branch without VERSION/CHANGELOG update.
   # A feature branch is what a real user commits on anyway.
   git checkout --quiet -b feature/java-gate-fixture
-  # #593: Gate 6 BLOCKS when neither .archlint.yaml nor architecture.yaml exists:
+  # #593: G-ARCH BLOCKS when neither .archlint.yaml nor architecture.yaml exists:
   #     ❌ ARCHITECTURE CONFIG MISSING - COMMIT BLOCKED
-  # These fixtures exercise the JAVA adapter, which runs in Gate 1 — but Gate 6
+  # These fixtures exercise the JAVA adapter, which runs in G-LINT — but G-ARCH
   # would abort the hook first, so the Java tools the cases assert on were never
   # consulted. `.architecture-skip` is the hook's own documented exemption:
   #     ⏭️  SKIPPED - Architecture validation (.architecture-skip exemption)
@@ -93,9 +93,9 @@ teardown() {
 
 # #593: materialise a real .java source file in the fixture.
 #
-# `git add .` of a pom.xml alone stages NO .java file, so Gate 1 sees "no code
+# `git add .` of a pom.xml alone stages NO .java file, so G-LINT sees "no code
 # files changed" and SKIPs before the Java adapter is ever routed:
-#     Gate 1: Code Quality                          SKIP
+#     G-LINT: Code Quality                          SKIP
 # Cases that assert on Java tooling therefore could not pass no matter what the
 # adapter did. With a .java file staged the adapter runs and prints the tool
 # output these cases are looking for.
@@ -112,8 +112,8 @@ public class App {
     }
 }
 EOF
-  # Gate 5 pairs every source file with a test and BLOCKs a source without one
-  # before Gate 1's Java verdict is ever observed.
+  # G-TEST/G-COVERAGE pairs every source file with a test and BLOCKs a source without one
+  # before G-LINT's Java verdict is ever observed.
   cat > src/main/java/com/test/AppTest.java <<'EOF'
 package com.test;
 
@@ -130,7 +130,7 @@ EOF
 # version kept only a hand-picked tool list and prepended it, which broke on
 # Windows: git there shells out to MSYS helpers (and prints "Top-level not
 # found"), so `git diff --cached` returned nothing and the hook concluded "no
-# code files changed" -- Gate 1 never reached the adapter, and the case failed
+# code files changed" -- G-LINT never reached the adapter, and the case failed
 # for a reason that had nothing to do with Java. Shadowing leaves the real PATH
 # intact (git, coreutils, MSYS all present) and only makes `command -v <engine>`
 # resolve to a stub that reports itself as not installed.
@@ -147,7 +147,7 @@ run_isolated_pre_commit() {
   HOME="$TEST_DIR/home" PATH="$shadow:$JAVA_GATE_BASE_PATH" run ./pre-commit
 }
 
-# The Java adapter fixtures are about Gate 1 engine selection. Keep Gate 9's
+# The Java adapter fixtures are about G-LINT engine selection. Keep G-BUILD's
 # Maven build-integrity probe deterministic: a real Maven invocation may need
 # to download plugins and can hit network/registry limits in CI.
 make_mvn_compile_stub() {
@@ -278,7 +278,7 @@ EOF
 </project>
 EOF
 
-  # #593: stage a real .java file so Gate 1 routes to the Java adapter.
+  # #593: stage a real .java file so G-LINT routes to the Java adapter.
   add_java_source
   git add .
 
@@ -732,7 +732,7 @@ plugins {
     id 'java'
 }
 EOF
-  # Gate 13 also sees the Gradle marker. Give its javac path an actual source so
+  # G-COMPILER also sees the Gradle marker. Give its javac path an actual source so
   # this test reaches the adapter's "Gradle missing" verdict instead of failing
   # earlier with javac's unrelated "no source files" error.
   add_java_source
@@ -746,4 +746,3 @@ EOF
   [ "$status" -ne 0 ]
   [[ "$output" == *"ENVIRONMENT ERROR"* ]] || [[ "$output" == *"gradle"* ]] || [[ "$output" == *"Gradle"* ]]
 }
-

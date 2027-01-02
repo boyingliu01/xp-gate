@@ -10,13 +10,13 @@ _detect_cpp_build() {
   fi
 }
 
-# verdict codes consumed by Gate 1 (#776):
+# verdict codes consumed by G-LINT (#776):
 #   0 = clean   1 = ran and found diagnostics   2 = could not execute (fail-closed)
 #
 # The old body piped the analyzer into `sed` and then returned 0 unconditionally,
 # so clang-tidy/cppcheck findings were *displayed and discarded*. Both tools exit
 # non-zero when they have anything to report, which made that the only possible
-# answer: a C/C++ project had no working Gate 1 at all, no matter what the hook
+# answer: a C/C++ project had no working G-LINT at all, no matter what the hook
 # did with the verdict. Hence: capture into a variable, keep the status, and use
 # 2 -- not 1 -- for "no tooling", because "I could not run anything" must not be
 # indistinguishable from "I ran it and it was clean".
@@ -80,7 +80,7 @@ run_static_analysis() {
 
 # cppcheck exits 0 by default *even when it reports errors* -- the verdict has to
 # be requested explicitly. --error-exitcode makes "found something" non-zero while
-# leaving "ran fine" at 0, which is exactly the 0/1 split Gate 1 consumes. Only
+# leaving "ran fine" at 0, which is exactly the 0/1 split G-LINT consumes. Only
 # `error` severity trips it; `warning`/`style`/`performance` stay informational so
 # that a first adoption of the gate is not flooded by false positives.
 _cppcheck_run() {
@@ -90,7 +90,7 @@ _cppcheck_run() {
   rc=$?
   printf '%s\n' "$out" | head -20
   # 1 = findings; anything else cppcheck-specific (e.g. 2 = internal error) is
-  # "could not execute" territory, which Gate 1 treats as fail-closed.
+  # "could not execute" territory, which G-LINT treats as fail-closed.
   case "$rc" in
     0|1) return "$rc" ;;
     *)   return 2 ;;

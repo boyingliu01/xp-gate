@@ -3,15 +3,15 @@
 # @test REQ-GATE5-DELETE-DETECTION
 # @intent The deleted-test warning is unreachable for the commits it exists for.
 #
-#         Gate 5 carries two guards against the quiet ways a green build lies:
+#         G-TEST/G-COVERAGE carries two guards against the quiet ways a green build lies:
 #         a `.only` marker (CI runs one case and reports green) and a deleted
 #         test file (the safety net vanishes with no signal). The header calls
 #         them "the two quietest ways to fix a red build".
 #
 #         Measured: committing ONLY the deletion of a test file reports
 #
-#             ⏱️  Gate 5: 2124ms (skipped - no code changes)
-#             Gate 5: Tests + Coverage    SKIP (coverage: N/A%)
+#             ⏱️  G-TEST/G-COVERAGE: 2124ms (skipped - no code changes)
+#             G-TEST/G-COVERAGE: Tests + Coverage    SKIP (coverage: N/A%)
 #
 #         No warning, no mention of the deleted file. The deletion scan sits
 #         inside `if [ -n "$STAGED_TEST_FILES" ]`, and STAGED_TEST_FILES is built

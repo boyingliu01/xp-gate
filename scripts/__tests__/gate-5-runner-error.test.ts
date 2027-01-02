@@ -1,6 +1,6 @@
 /**
  * @test REQ-454
- * @intent Gate 5 must distinguish a real test failure from a vitest *runner
+ * @intent G-TEST/G-COVERAGE must distinguish a real test failure from a vitest *runner
  *         infrastructure* error (EPERM on the temp/ssr module cache), so the
  *         guard cannot silently regress to a blanket "Tests FAILED" message.
  * @covers AC-454-01, AC-454-02, AC-454-03, AC-454-04, AC-454-06, AC-454-07, AC-454-08, AC-473-02, AC-454-05
@@ -106,7 +106,7 @@ const MAX_BUFFER_BYTES = MAX_BUFFER_MEBIBYTES * MEBIBYTE;
 const HOOK_TIMEOUT_MS = 600_000;
 
 /**
- * Minimum number of Gate 5 vitest branches that must route through the helper.
+ * Minimum number of G-TEST/G-COVERAGE vitest branches that must route through the helper.
  *
  * 4 branches that call vitest directly, plus the two paths that reach vitest
  * through adapters/typescript.sh's `run_tests` and were added to the guarded side
@@ -118,7 +118,7 @@ const MIN_GUARDED_BRANCHES = 6;
 const ASSUMED_VITEST_MAJOR = 1;
 
 /**
- * Every copy of the Gate 4 module that branches on the checker's exit status.
+ * Every copy of the G-PRINCIPLES module that branches on the checker's exit status.
  *
  * `githooks/gates/gate-4-principles.sh` used to be listed here because that
  * comment had been copied into it too. The directory is gone: nothing ever
@@ -173,7 +173,7 @@ function writeStubNpx(bin: string, sandbox: string, output: string, exit: number
 
 /**
  * Create a throwaway git repo whose only staged changes are a source file and a
- * test file, so Gate 5 takes its "changed test files" branch.
+ * test file, so G-TEST/G-COVERAGE takes its "changed test files" branch.
  *
  * A `@vitest/coverage-v8` module is planted because the hook asks vitest for
  * coverage; without it vitest aborts with "MISSING DEPENDENCY", a *different*
@@ -184,13 +184,13 @@ function writeStubNpx(bin: string, sandbox: string, output: string, exit: number
  *
  * Both artefacts exist in a real `npm install` and both are needed:
  *   - `node_modules/.bin/vitest` is the wrapper the adapter executes;
- *   - `node_modules/vitest/vitest.mjs` is the entry file the hook's Gate 5 probe
+ *   - `node_modules/vitest/vitest.mjs` is the entry file the hook's G-TEST/G-COVERAGE probe
  *     resolves before it will run the suite WITH coverage.
  *
- * Planting only the `.bin` wrapper sends the probe to 127 and drops Gate 5 onto
+ * Planting only the `.bin` wrapper sends the probe to 127 and drops G-TEST/G-COVERAGE onto
  * the adapter's no-coverage fallback -- a different branch, whose message shapes
  * are not what these tests assert. Planting only a stub `npx` no longer works at
- * all since #785: probes stopped going through npx, so Gate 5 correctly SKIPs and
+ * all since #785: probes stopped going through npx, so G-TEST/G-COVERAGE correctly SKIPs and
  * the anti-vacuity assertion would be reporting a real absence.
  *
  * `--version` must answer 0 regardless of `exit`: whether vitest is INSTALLED and
@@ -252,14 +252,14 @@ function createProjectFixture(sandbox: string, callsFile: string, output: string
       JSON.stringify({ name: 'x', version: '1.0.0' }),
       'utf8'
     );
-    // Gate 6 runs AFTER Gate 5 in XP_GATE_ORDER, so it cannot stop Gate 5 from
+    // G-ARCH runs AFTER G-TEST/G-COVERAGE in XP_GATE_ORDER, so it cannot stop G-TEST/G-COVERAGE from
     // running -- but it does decide the hook's exit status, and an architecture
-    // config is required. The sandbox has none, so Gate 6 blocked and the run
-    // ended with a non-zero exit that says nothing about the Gate 5 behaviour
+    // config is required. The sandbox has none, so G-ARCH blocked and the run
+    // ended with a non-zero exit that says nothing about the G-TEST/G-COVERAGE behaviour
     // under test. `.architecture-skip` is the hook's own documented exemption
     // (gate-6-entry.sh:509), so the fixture uses that rather than editing the
-    // gate. Note the blocking gate we actually had to clear to REACH Gate 5 was
-    // Gate 8 -- see writeStubGitleaks.
+    // gate. Note the blocking gate we actually had to clear to REACH G-TEST/G-COVERAGE was
+    // G-SECRET -- see writeStubGitleaks.
     writeFileSync(join(project, '.architecture-skip'), 'sandbox fixture: not an architecture test\n', 'utf8');
     mkdirSync(join(project, '.xp-gate'), { recursive: true });
     writeFileSync(join(project, '.xp-gate', 'lint-baseline.json'), '{}\n', 'utf8');
@@ -327,7 +327,7 @@ function spawnFailureMessage(
  *
  * `githooks/lib/typecheck.sh::_tsc_command` prefers the locally installed
  * compiler and falls back to `npx tsc`. The fixture had no local install, so the
- * typecheck half of Gate 1 called the STUB npx with `tsc --version` before Gate 5
+ * typecheck half of G-LINT called the STUB npx with `tsc --version` before G-TEST/G-COVERAGE
  * ever reached vitest. The stub is single-purpose (it answers `vitest`), so the
  * anti-vacuity assertion then failed with the recorded call `tsc --version`.
  *
@@ -342,8 +342,8 @@ function plantLocalTsc(project: string): void {
     const binDir = join(project, 'node_modules', 'typescript', 'bin');
     mkdirSync(binDir, { recursive: true });
     // Answers the `--version` probe AND compiles cleanly (exit 0, no diagnostics),
-    // so the typecheck half of Gate 1 SUCCEEDS and the hook proceeds to Gate 5.
-    // A local compiler that failed would make Gate 1 block before Gate 5 runs --
+    // so the typecheck half of G-LINT SUCCEEDS and the hook proceeds to G-TEST/G-COVERAGE.
+    // A local compiler that failed would make G-LINT block before G-TEST/G-COVERAGE runs --
     // trading a vacuous pass for a different red, which is not a fix.
     writeFileSync(
       join(binDir, 'tsc'),
@@ -374,19 +374,19 @@ function prepareHookSandbox(vitestOutput: string, vitestExit: number): { project
 }
 
 /**
- * Provide a `gitleaks` in the sandbox so Gate 8 can pass.
+ * Provide a `gitleaks` in the sandbox so G-SECRET can pass.
  *
- * Gate 8 (secret scanning) is FAIL-CLOSED since #499: a missing gitleaks BLOCKS
+ * G-SECRET (secret scanning) is FAIL-CLOSED since #499: a missing gitleaks BLOCKS
  * rather than SKIPs, because a security gate that cannot run must not report
  * success. That is correct behaviour, and it is also why this file was red on
  * CI while green locally: a developer machine routinely has gitleaks installed
  * by the hooks themselves, a fresh CI runner does not. The hook then stopped at
- * Gate 8 and never reached Gate 5, so the vitest stub was never invoked and the
+ * G-SECRET and never reached G-TEST/G-COVERAGE, so the vitest stub was never invoked and the
  * anti-vacuity assertion fired -- correctly, but about the wrong cause.
  *
- * This is a fixture, not a relaxation: these tests are about Gate 5, and the
+ * This is a fixture, not a relaxation: these tests are about G-TEST/G-COVERAGE, and the
  * sandbox is a throwaway repo whose only content is one source file and one test
- * file. Stubbing the scanner lets Gate 8 take its normal "nothing found" path so
+ * file. Stubbing the scanner lets G-SECRET take its normal "nothing found" path so
  * execution arrives where the assertions live.
  */
 function writeStubGitleaks(bin: string): void {
@@ -412,11 +412,11 @@ function hookScript(project: string, bin: string): string {
     'git add -A >/dev/null 2>&1',
     // POSIX form is required here -- see toPosixPath().
     `export PATH="${toPosixPath(bin)}:$PATH"`,
-    // Run ONLY Gate 5. Every assertion in this file reads a Gate 5 verdict, but
+    // Run ONLY G-TEST/G-COVERAGE. Every assertion in this file reads a G-TEST/G-COVERAGE verdict, but
     // the hook was running the whole chain for each of the five beforeAll
     // fixtures, and the expensive gates dominate the cost: measured on this host
     // (2026-11-16, load 0.7-2.2 of 8 cores) one sandboxed run is 38.3 s for all
-    // gates versus 12.2 s for Gate 5 alone. semgrep by itself is 7-12 s for
+    // gates versus 12.2 s for G-TEST/G-COVERAGE alone. semgrep by itself is 7-12 s for
     // `--version` (Python import tax) and no assertion here reads it.
     //
     // This is the hook's documented iteration filter rather than a test-only
@@ -424,11 +424,11 @@ function hookScript(project: string, bin: string): string {
     // "not_selected" through record_gate_audit, so the journal can never read a
     // gate that did not run as one that passed.
     //
-    // It also removes a hidden dependency: Gate 6 used to decide the hook's exit
+    // It also removes a hidden dependency: G-ARCH used to decide the hook's exit
     // status for these fixtures (the sandbox has no .archlint.yaml), which is
     // why createProjectFixture writes a `.architecture-skip` marker. With only
-    // Gate 5 selected that gate cannot interfere at all, so the fixture is
-    // measuring Gate 5 and nothing else.
+    // G-TEST/G-COVERAGE selected that gate cannot interfere at all, so the fixture is
+    // measuring G-TEST/G-COVERAGE and nothing else.
     'export XP_GATE_ONLY_GATE=5',
     `bash "${toBashPath(HOOK)}" 2>&1 || echo "__HOOK_EXIT=$?"`,
   ].join(' && ');
@@ -448,12 +448,12 @@ function hookResult(
 }
 
 /** Env for a nested hook run: drop the OUTER run's change-set cache so the
- *  sandbox's Gate 5 judges the sandbox's own staged index. Gate 0 exports
+ *  sandbox's G-TEST/G-COVERAGE judges the sandbox's own staged index. G-VERSION exports
  *  XP_STAGED_ACM on every hook (and the scenario runner sets XP_GATE_STAGED_*),
  *  so without this the fixture saw the caller's staged files instead of its own
- *  -- reproduced by running this file inside a commit's Gate 5. */
+ *  -- reproduced by running this file inside a commit's G-TEST/G-COVERAGE. */
 function nestedHookEnv(): NodeJS.ProcessEnv {
-  // Legacy-chain contract: this suite drives Gate 5 via the stub `npx` on PATH,
+  // Legacy-chain contract: this suite drives G-TEST/G-COVERAGE via the stub `npx` on PATH,
   // so opt out of the default orchestrator scenario path.
   const env = {
     ...process.env,
@@ -480,7 +480,7 @@ function runHookWithVitestOutput(vitestOutput: string, vitestExit: number): Stub
       timeout: HOOK_TIMEOUT_MS,
       maxBuffer: MAX_BUFFER_BYTES,
       // #823: the hook refuses to run when it detects a nested invocation, and this
-      // test runs the hook FROM a commit's Gate 5 -- where XP_GATE_HOOK_DEPTH is
+      // test runs the hook FROM a commit's G-TEST/G-COVERAGE -- where XP_GATE_HOOK_DEPTH is
       // already 1 in the inherited environment. Resetting it here says "this is a
       // deliberate fresh run", which is exactly what the escape hatch is for.
       env: nestedHookEnv(),
@@ -519,7 +519,7 @@ function runHookWithVitestOutputAsync(vitestOutput: string, vitestExit: number):
         timeout: HOOK_TIMEOUT_MS,
         maxBuffer: MAX_BUFFER_BYTES,
         // #823: same reason as the sync path -- this runs the hook from a commit's
-        // Gate 5, where the inherited XP_GATE_HOOK_DEPTH is already 1.
+        // G-TEST/G-COVERAGE, where the inherited XP_GATE_HOOK_DEPTH is already 1.
         env: nestedHookEnv(),
       },
       (err, stdout, _stderr) => {
@@ -581,13 +581,13 @@ function assertStubRan(callsFile: string, context: string, hookStdout = ""): voi
  * Every file whose text constitutes "the hook source" for these assertions.
  *
  * #798 split pre-commit into a preamble, a driver call and one file per gate
- * (`githooks/gate-entries/gate-<KEY>-entry.sh`). Gate 5's vitest branches moved
+ * (`githooks/gate-entries/gate-<KEY>-entry.sh`). G-TEST/G-COVERAGE's vitest branches moved
  * into gate-5-entry.sh, leaving only a handful of mentions in pre-commit -- so
  * reading pre-commit alone found 0 guarded call sites and this file failed with
  * "expected 0 to be greater than or equal to 6" on every run.
  *
  * Reading the concatenation is what the assertions actually mean: they are
- * properties of the Gate 5 SOURCE, not of one file that used to contain it. The
+ * properties of the G-TEST/G-COVERAGE SOURCE, not of one file that used to contain it. The
  * order is pre-commit first because the helpers these assertions key off
  * (`handle_test_failure`) are still defined there.
  */
@@ -648,12 +648,12 @@ function producingCommand(hook: string, index: number): string {
   return 'none';
 }
 
-/** Gate 5's judgement library, which the hook sources at startup (#473). */
+/** G-TEST/G-COVERAGE's judgement library, which the hook sources at startup (#473). */
 function readLib(): string {
   try {
     return readFileSync(LIB, 'utf8');
   } catch (err) {
-    throw new Error(`Cannot read the Gate 5 library under test at ${LIB}: ${String(err)}`);
+    throw new Error(`Cannot read the G-TEST/G-COVERAGE library under test at ${LIB}: ${String(err)}`);
   }
 }
 
@@ -689,7 +689,7 @@ function hookRun(vitestOutput: string, vitestExit: number): StubResult {
 }
 
 /**
- * The exact vitest outputs the Gate 5 end-to-end cases feed the hook.
+ * The exact vitest outputs the G-TEST/G-COVERAGE end-to-end cases feed the hook.
  *
  * Kept as named constants (rather than inline in each `it`) so the five runs can
  * be kicked off CONCURRENTLY in `beforeAll`: the expensive part is the hook
@@ -733,7 +733,7 @@ const FIXTURE_CASES: ReadonlyArray<{ output: string; exit: number }> = [
   { output: FIXTURE_OUTPUTS.allPassed, exit: 0 },
 ];
 
-describe('Gate 5 distinguishes runner infrastructure errors from real failures (#454)', () => {
+describe('G-TEST/G-COVERAGE distinguishes runner infrastructure errors from real failures (#454)', () => {
   // Run every end-to-end hook case CONCURRENTLY, once. See hookRunCache.
   beforeAll(async () => {
     const results = await Promise.all(
@@ -754,7 +754,7 @@ describe('Gate 5 distinguishes runner infrastructure errors from real failures (
     expect(readHook()).toContain('"${AUDIT_SCRIPT_DIR}/lib/test-failure.sh"');
   });
 
-  it('AC-454-01: the guard is consulted at every vitest Gate 5 block site', () => {
+  it('AC-454-01: the guard is consulted at every vitest G-TEST/G-COVERAGE block site', () => {
     // Anti-vacuity: a helper that exists but is never called fixes nothing.
     // Before the fix only ONE branch consulted the guard; the four vitest
     // branches must now all route through `handle_test_failure`, which is the
@@ -861,7 +861,7 @@ describe('Gate 5 distinguishes runner infrastructure errors from real failures (
   });
 
   it('AC-473-02: a threshold-only subset run is excused by the real hook, not blocked', () => {
-    // #473: Gate 5 runs only the changed test files, whose coverage can never reach
+    // #473: G-TEST/G-COVERAGE runs only the changed test files, whose coverage can never reach
     // the global threshold, so vitest exits 1 having failed nothing. The fixture
     // stages every file, which is exactly the partial-run condition.
     const { stdout, callsFile } = hookRun(FIXTURE_OUTPUTS.thresholdOnly, 1);
@@ -882,7 +882,7 @@ describe('Gate 5 distinguishes runner infrastructure errors from real failures (
   });
 
   it('AC-454-08: the hook really does run without errexit, which the status-capture idiom assumes', () => {
-    // Gate 4's `cmd > out 2>err || PRINCIPLES_EXIT=$?` is the only form that works
+    // G-PRINCIPLES's `cmd > out 2>err || PRINCIPLES_EXIT=$?` is the only form that works
     // whether or not errexit is on, and its comment claims the hook it runs inside
     // has `set -o pipefail` and NOT `set -e`. A claim about the shell options in
     // force is a claim about behaviour: adding `set -e` tomorrow would make every
@@ -897,7 +897,7 @@ describe('Gate 5 distinguishes runner infrastructure errors from real failures (
     expect(ERREXIT_OPTION.test(code)).toBe(false);
   });
 
-  it('AC-454-08: every Gate 4 copy captures the checker status on the invoking line', () => {
+  it('AC-454-08: every G-PRINCIPLES copy captures the checker status on the invoking line', () => {
     for (const rel of GATE_4_COPIES) {
       const src = readFileSync(join(REPO_ROOT, rel), 'utf8');
       const code = src
@@ -929,7 +929,7 @@ describe('Gate 5 distinguishes runner infrastructure errors from real failures (
     expect(runForm('rc=0\nfalse || rc=$?\necho "rc=$rc"')).toBe('rc=1');
     expect(runForm('rc=0\nfalse\nrc=$?\necho "rc=$rc"')).not.toContain('rc=');
   });
-  it('AC-454-09: the sandbox runs ONLY Gate 5, so the fixture cannot pay for gates it never asserts on', () => {
+  it('AC-454-09: the sandbox runs ONLY G-TEST/G-COVERAGE, so the fixture cannot pay for gates it never asserts on', () => {
     // Every assertion in this file reads a GATE 5 verdict. The hook was still
     // running the entire chain for each of the five beforeAll fixtures, and the
     // expensive gates dominate: on this host one sandboxed run costs 38.3 s for

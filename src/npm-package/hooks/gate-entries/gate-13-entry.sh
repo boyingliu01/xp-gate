@@ -5,9 +5,9 @@
 # WHY THIS FILE EXISTS (#798)
 #   The gate order used to BE the physical order of blocks in a 6341-line
 #   hook, so changing the order meant moving thousands of lines. An attempt at
-#   that also moved the hook epilogue, after which every gate past Gate 13
+#   that also moved the hook epilogue, after which every gate past G-COMPILER
 #   silently stopped running while `bash -n`, a line count and five ordering
-#   tests all passed. Gate 5a stopped blocking and only a behavioural test
+#   tests all passed. G-TEST pairing stopped blocking and only a behavioural test
 #   noticed. With one file per gate, order is a list of names in
 #   pre-commit's GATE_ORDER and cannot detach a body from its position.
 #
@@ -30,7 +30,7 @@ gate_13_run() {
 #
 # The compiler is the first and cheapest static analyser for a compiled language
 # and XP-Gate never used it as one: cpp.sh only runs clang-tidy/cppcheck over the
-# first 20 files, and Gate 9's build-integrity half is TypeScript-and-Maven only.
+# first 20 files, and G-BUILD's build-integrity half is TypeScript-and-Maven only.
 # A measured `g++ -Wall -Wextra` pass reports -Wnon-virtual-dtor, -Wreorder,
 # -Wparentheses and -Wclass-memaccess on an innocuous-looking file; bare `javac`
 # reports NOTHING for a raw type where `-Xlint:all` reports [rawtypes].
@@ -48,7 +48,7 @@ gate_13_run() {
 # cannot run must set the status AND write an audit line" -- otherwise a skip is
 # indistinguishable from a gate the chain does not contain.
 if ! gate_enabled 13; then
-  echo "⏭️  SKIPPED - Gate 13: Compiler strictness (not selected by XP_GATE_ONLY_GATE)"
+  echo "⏭️  SKIPPED - G-COMPILER: Compiler strictness (not selected by XP_GATE_ONLY_GATE)"
   GATE_13_STATUS="SKIP"
   GATE_13_DETAIL="not_selected"
   record_gate_audit "gate-13" "compiler-strictness" "$GATE_13_STATUS" "0" "$(gate_start_ms)" "${GATE_13_DETAIL:-}"
@@ -62,12 +62,12 @@ GATE_13_STATUS="SKIP"
 GATE_13_DETAIL=""
 
 if [ "${XP_GATE_DISABLE_13:-}" = "1" ]; then
-  echo "⏭️  SKIPPED - Gate 13: Compiler Strictness (XP_GATE_DISABLE_13=1)"
+  echo "⏭️  SKIPPED - G-COMPILER: Compiler Strictness (XP_GATE_DISABLE_13=1)"
   GATE_13_STATUS="SKIP"
   GATE_13_DETAIL="kill_switch"
   record_gate_audit "gate-13" "compiler-strictness" "$GATE_13_STATUS" "0" "$(gate_start_ms)" "${GATE_13_DETAIL:-}"
 elif [ -f "$GATE_DIR/gate-13-compiler-strictness.sh" ] || [ -f "$(git rev-parse --show-toplevel 2>/dev/null)/githooks/gate-13-compiler-strictness.sh" ]; then
-  echo "⚙️  Gate 13: Compiler Strictness Check..."
+  echo "⚙️  G-COMPILER: Compiler Strictness Check..."
   GATE13_START=$(gate_start_ms)
   (
     # Each stage runs inside the subshell so its shell state cannot leak back
@@ -83,7 +83,7 @@ elif [ -f "$GATE_DIR/gate-13-compiler-strictness.sh" ] || [ -f "$(git rev-parse 
     #
     # Measured 2026-11-20 on this repository, committing a Go fixture:
     #   gate-13-entry.sh: line 796: gate13_run_declared_checks: command not found
-    #   Gate 13 (PASS) completed in 0s
+    #   G-COMPILER (PASS) completed in 0s
     # Every adapter-declared compile-time check (Go, Rust, Dart, Kotlin, ...) had
     # been silently absent while the gate reported PASS -- locally only, because CI
     # and global installs resolve the adapters/ copy. The local run was therefore
@@ -108,7 +108,7 @@ elif [ -f "$GATE_DIR/gate-13-compiler-strictness.sh" ] || [ -f "$(git rev-parse 
     # Kept because "SKIP" is contagious by design only when NOTHING evaluated: a
     # project whose Go adapter ran `go vet` and passed has been checked, even
     # though its C/C++ arm had no sources. Measured consequence of not tracking
-    # this: a clean Go project reported Gate 13 SKIP, which reads exactly like the
+    # this: a clean Go project reported G-COMPILER SKIP, which reads exactly like the
     # language being unsupported.
     _g13_any_pass=0
     _g13_note() {
@@ -166,15 +166,15 @@ elif [ -f "$GATE_DIR/gate-13-compiler-strictness.sh" ] || [ -f "$(git rev-parse 
        GATE_13_DETAIL="no_sources_for_any_arm" ;;
     *) GATE_13_STATUS="WARN" ;;
   esac
-  echo "   Gate 13 ($GATE_13_STATUS) completed in ${GATE_13_DURATION}s"
+  echo "   G-COMPILER ($GATE_13_STATUS) completed in ${GATE_13_DURATION}s"
   record_gate_audit "gate-13" "compiler-strictness" "$GATE_13_STATUS" "0" "$GATE13_START" "${GATE_13_DETAIL:-}"
-  # Every other gate blocks by exiting immediately (e.g. Gate 1's
+  # Every other gate blocks by exiting immediately (e.g. G-LINT's
   # "❌ BLOCKED ... exit 1"); there is no aggregate-then-exit shared with
-  # gates 0-12, so Gate 13 must do the same or its FAIL would only be cosmetic
+  # gates 0-12, so G-COMPILER must do the same or its FAIL would only be cosmetic
   # in the report while the commit sails through.
   if [ "$GATE_13_STATUS" = "FAIL" ] || [ "$GATE_13_STATUS" = "BLOCK" ]; then
     echo ""
-    echo "❌ BLOCKED - Gate 13: Compiler Strictness (${GATE_13_STATUS})"
+    echo "❌ BLOCKED - G-COMPILER: Compiler Strictness (${GATE_13_STATUS})"
     echo "   Fix the compiler findings above. To record pre-existing warnings:"
     echo "     xp-gate compiler-baseline create"
     echo "   To relax strictness: XP_GATE_COMPILER_STRICTNESS=warn-only"
@@ -182,7 +182,7 @@ elif [ -f "$GATE_DIR/gate-13-compiler-strictness.sh" ] || [ -f "$(git rev-parse 
     return 1
   fi
 else
-  echo "⏭️  SKIPPED - Gate 13: Compiler Strictness (gate-13-compiler-strictness.sh not found)"
+  echo "⏭️  SKIPPED - G-COMPILER: Compiler Strictness (gate-13-compiler-strictness.sh not found)"
   GATE_13_STATUS="SKIP"
   GATE_13_DETAIL="script_missing"
   record_gate_audit "gate-13" "compiler-strictness" "$GATE_13_STATUS" "0" "$(gate_start_ms)" "${GATE_13_DETAIL:-}"
@@ -195,4 +195,3 @@ echo ""
 
 
 # Called by pre-commit's ordered driver.
-

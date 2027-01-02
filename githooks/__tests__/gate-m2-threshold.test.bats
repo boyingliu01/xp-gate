@@ -7,7 +7,7 @@ XP_GATE_CLI="${XP_GATE_CLI:-$BATS_TEST_DIRNAME/../../src/npm-package/bin/xp-gate
 export XP_GATE_CLI
 
 # @test REQ-TDD-004
-# @intent Verify Gate M2 threshold adjustment behavior
+# @intent Verify G-MUTATION2 threshold adjustment behavior
 # @covers AC-TDD-002-01 through AC-TDD-002-10
 #
 # Test matrix:
@@ -33,7 +33,7 @@ setup() {
   git config user.name "Test"
   git config core.hooksPath .git/hooks
 
-  # Isolate HOME/XDG_CONFIG_HOME (#636). Gate MW falls back to the machine-wide
+  # Isolate HOME/XDG_CONFIG_HOME (#636). G-WALKTHROUGH falls back to the machine-wide
   # ~/.config/xp-gate/.delphi-config.json when the fixture has no project config,
   # so the model-a/b/c evidence built below would otherwise be checked against
   # whatever seats the developer has installed — the suite would pass or fail by
@@ -43,7 +43,7 @@ setup() {
   unset XDG_CONFIG_HOME
   mkdir -p "$HOME"
 
-  # Create mock jscpd so Gate 2 doesn't block on missing tool
+  # Create mock jscpd so G-DUPLICATE doesn't block on missing tool
   mkdir -p "$TEST_DIR/bin"
   cat > "$TEST_DIR/bin/jscpd" << 'MOCK'
 #!/bin/bash
@@ -68,12 +68,12 @@ MOCK
   cp -R "$SOURCE_GITHOOKS/gate-entries" .git/hooks/gate-entries 2>/dev/null || true
   # #569/#580: the pre-push journal needs the scorer, and its absence is
   # fail-CLOSED (pre-push `return 1`). Without this copy every case in THIS file
-  # hit "❌ Gate M journal: prepush-score.py not found" — and because pre-push
+  # hit "❌ G-MUTATION journal: prepush-score.py not found" — and because pre-push
   # still exits 0 there, every assertion passed while the journal had produced
   # nothing. Measured without the copy: the failure text appears and
   # `status -eq 0` still holds, so the suite reported coverage it did not have.
   cp "$SOURCE_GITHOOKS/lib/prepush-score.py" .git/hooks/lib/prepush-score.py 2>/dev/null || true
-  # Gate T sources these two before it runs the suite (pre-push:1673). Without
+  # G-COVERAGE sources these two before it runs the suite (pre-push:1673). Without
   # them EVERY case in this file died at "githooks/lib/gate-status.sh is missing
   # from this install" -- before reaching the mock-density decision under test.
   # Measured 2026-12-09 on main: all 9 cases red for this reason, none for the
@@ -84,11 +84,11 @@ MOCK
   # stage-split.sh runs the suite through `xp_gate_without_git_context` (#949), a
   # helper that lives in lib/git-context.sh and is sourced lazily when absent.
   # Without the copy the lazily-sourced function is undefined, `npm run test:coverage`
-  # returns 127, and Gate T reports "full suite failed" for a suite that measured
+  # returns 127, and G-COVERAGE reports "full suite failed" for a suite that measured
   # 100%. Measured: all 9 cases red with the helper missing, 100% coverage restored
   # by this one copy.
   cp "$SOURCE_GITHOOKS/lib/git-context.sh" .git/hooks/lib/git-context.sh
-  # adapter-common.sh is sourced by pre-push at Gate M
+  # adapter-common.sh is sourced by pre-push at G-MUTATION
   cp "$SOURCE_GITHOOKS/adapter-common.sh" .git/hooks/adapter-common.sh 2>/dev/null || true
   cp "$SOURCE_GITHOOKS/hook-module-resolution.sh" .git/hooks/hook-module-resolution.sh 2>/dev/null || true
 
@@ -109,8 +109,8 @@ MOCK
 }
 CFG
 
-  # Gate T runs the project's own `npm run test:coverage` and enforces an 80%
-  # floor. A fixture with NO runner reports 0% and blocks at Gate T -- AFTER the
+  # G-COVERAGE runs the project's own `npm run test:coverage` and enforces an 80%
+  # floor. A fixture with NO runner reports 0% and blocks at G-COVERAGE -- AFTER the
   # mock-density decision under test has already been printed, so the case failed
   # for a reason unrelated to what it checks (measured 2026-12-09: "coverage %
   # is below the 80% floor" on every case whose density was correct).
@@ -275,7 +275,7 @@ EOF
   echo "export const x = 1;" > src/foo.ts
   git add src/foo.ts && git commit --no-verify -q -m "add source"
   run_pre_push
-  # Gate M2 should be skipped (no test files)
+  # G-MUTATION2 should be skipped (no test files)
   [[ "$output" == *"SKIPPED"* ]] || [[ "$output" == *"no test files"* ]]
 }
 

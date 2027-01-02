@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # @test REQ-JAVA-COMPILE-FAIL a Java compile failure is not waved through as "degraded"
-# @intent Gate 13's Java arm has a degraded mode: when the -Xlint compiler arguments
+# @intent G-COMPILER's Java arm has a degraded mode: when the -Xlint compiler arguments
 #         cannot be injected into the Maven build, the run cannot say anything about
 #         compiler STRICTNESS, and the code says so at length.
 #
@@ -9,7 +9,7 @@
 #         `mvn` exit was reported as
 #
 #             "Java build failed (mvn exit N) in degraded mode — not attributed to
-#              Gate 13"   -> WARN
+#              G-COMPILER"   -> WARN
 #
 #         on the theory that it is "usually missing offline dependencies". That
 #         theory is right about dependency failures and wrong about compilation
@@ -21,7 +21,7 @@
 #             mvn -o compile  : [ERROR] COMPILATION ERROR :
 #                               ... 不兼容的类型: java.lang.String无法转换为int
 #                               ... Compilation failure
-#             gate 13         : WARN, "not attributed to Gate 13"
+#             gate 13         : WARN, "not attributed to G-COMPILER"
 #             commit ALLOWED
 #
 #         A dependency failure does not print COMPILATION ERROR. It fails while
@@ -49,7 +49,7 @@ setup() {
   # it: the first match would otherwise be a comment and the ordering assertion
   # would compare the wrong pair (which is exactly what happened on the first run
   # of this test -- it reported the fix as dead code while the fix was correct).
-  warn_line=$(grep -nE '^[[:space:]]*echo .*not attributed to Gate 13' "$ADAPTER" | head -1 | cut -d: -f1)
+  warn_line=$(grep -nE '^[[:space:]]*echo .*not attributed to G-COMPILER' "$ADAPTER" | head -1 | cut -d: -f1)
 
   [ -n "$mark_line" ] || {
     echo "the adapter never looks for Maven's compilation-failure marker"

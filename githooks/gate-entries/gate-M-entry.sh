@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# gate-M entry — the pre-push Mutation Testing gate (Gate M: TS + Python + Go
+# gate-M entry — the pre-push Mutation Testing gate (G-MUTATION: TS + Python + Go
 # + Java + Kotlin sub-blocks, one gate-m.ts orchestrator per language).
 #
 # Extracted from githooks/pre-push (the five "if _pp_gate_selected M" blocks).
@@ -82,14 +82,14 @@ HOOK_RESOLUTION_FILE="$SCRIPT_DIR/hook-module-resolution.sh"
 if [ ! -f "$HOOK_RESOLUTION_FILE" ]; then
   echo "⚠️  hook-module-resolution.sh not found at $HOOK_RESOLUTION_FILE"
   echo "    Run: xp-gate init   (or reinstall the hooks)"
-  echo "⚠️ Could not resolve adapter-common.sh. SKIP — Gate M."
+  echo "⚠️ Could not resolve adapter-common.sh. SKIP — G-MUTATION."
   # shellcheck disable=SC2034
   GATE_M_SKIP_REASON="hook-module-resolution.sh not found: $HOOK_RESOLUTION_FILE"
   GATE_M_SKIP_KIND="missing"
 elif ! source "$HOOK_RESOLUTION_FILE" 2>/dev/null; then
   echo "⚠️  hook-module-resolution.sh is corrupt: $HOOK_RESOLUTION_FILE"
   echo "    Run: node scripts/generate-hook-resolution.cjs   (or reinstall)"
-  echo "⚠️ Could not source hook-module-resolution.sh. SKIP — Gate M."
+  echo "⚠️ Could not source hook-module-resolution.sh. SKIP — G-MUTATION."
   # shellcheck disable=SC2034
   GATE_M_SKIP_REASON="hook-module-resolution.sh failed to source: $HOOK_RESOLUTION_FILE"
   GATE_M_SKIP_KIND="corrupt"
@@ -99,7 +99,7 @@ elif ! declare -F _hook_tier_dir >/dev/null 2>&1; then
   # it looks like a successful install.
   echo "⚠️  hook-module-resolution.sh is STALE (schema ${HOOK_RESOLUTION_SCHEMA:-1}, need 2)."
   echo "    Run: xp-gate update-hooks   (regenerates the resolution table)"
-  echo "⚠️ Could not resolve adapter-common.sh. SKIP — Gate M."
+  echo "⚠️ Could not resolve adapter-common.sh. SKIP — G-MUTATION."
   # shellcheck disable=SC2034
   GATE_M_SKIP_REASON="hook-module-resolution.sh is stale: schema ${HOOK_RESOLUTION_SCHEMA:-1}, need 2"
   GATE_M_SKIP_KIND="stale"
@@ -108,7 +108,7 @@ elif [ -n "$_HOOK_RESOLVE_BROKEN" ]; then
   # by the generated selfcheck instead of blowing up mid-push at a random call.
   echo "⚠️  hook-module-resolution.sh contract selfcheck failed: $_HOOK_RESOLVE_BROKEN"
   echo "    Run: xp-gate update-hooks"
-  echo "⚠️ Could not resolve adapter-common.sh. SKIP — Gate M."
+  echo "⚠️ Could not resolve adapter-common.sh. SKIP — G-MUTATION."
   # shellcheck disable=SC2034
   GATE_M_SKIP_REASON="hook-module-resolution.sh contract mismatch: $_HOOK_RESOLVE_BROKEN"
   GATE_M_SKIP_KIND="contract_mismatch"
@@ -133,7 +133,7 @@ fi
 if [ -n "$ADAPTER_COMMON" ]; then
   # shellcheck source=githooks/adapter-common.sh
   if ! source "$ADAPTER_COMMON" 2>/dev/null; then
-    echo "⚠️ Could not source adapter-common.sh from $ADAPTER_COMMON. SKIP — Gate M."
+    echo "⚠️ Could not source adapter-common.sh from $ADAPTER_COMMON. SKIP — G-MUTATION."
     # shellcheck disable=SC2034
     GATE_M_SKIP_REASON="adapter-common.sh could not be sourced: $ADAPTER_COMMON"
     GATE_M_SKIP_KIND="source_failed"
@@ -151,18 +151,18 @@ elif [ -z "$GATE_M_SKIP_KIND" ]; then
     _tried="$_tried $_tier_id=${_tier_dir:-<unset>}"
   done
   echo "⚠️ adapter-common.sh not found in any tier:${_tried}"
-  echo "⚠️ Could not source adapter-common.sh. SKIP — Gate M."
+  echo "⚠️ Could not source adapter-common.sh. SKIP — G-MUTATION."
   # shellcheck disable=SC2034
   GATE_M_SKIP_REASON="adapter-common.sh not found in any resolution tier:$_tried"
   GATE_M_SKIP_KIND="missing"
 fi
 
-# #404 P0: every Gate M skip records WHY. Without this the journals carried
+# #404 P0: every G-MUTATION skip records WHY. Without this the journals carried
 # `details: {}` on 62 of 68 runs, so the RFC's "SKIP rate" question was
 # unanswerable — a missing tool and "no mutable file in this push" are opposite
 # findings that looked identical after the fact.
 if [[ ! -f "package.json" ]] || [[ ! -f "tsconfig.json" ]]; then
-  echo "📚 Not a TypeScript project. SKIP — Gate M."
+  echo "📚 Not a TypeScript project. SKIP — G-MUTATION."
   # shellcheck disable=SC2034
   GATE_M_SKIP_REASON="not a TypeScript project (package.json+tsconfig.json required)"
   GATE_M_SKIP_KIND="not_applicable"
@@ -170,7 +170,7 @@ else
   # Check if mutation testing is configured
   if ! detect_mutation_testable 2>/dev/null; then
     echo "⚠️ Stryker config not found or @stryker-mutator not installed."
-    echo "   SKIP — Gate M mutation testing."
+    echo "   SKIP — G-MUTATION mutation testing."
     # shellcheck disable=SC2034
     GATE_M_SKIP_REASON="stryker config missing or @stryker-mutator not installed"
     GATE_M_SKIP_KIND="tool_missing"
@@ -182,7 +182,7 @@ else
     CHANGED_SOURCE_FILES=$(echo "$TS_FILES" | grep -v '__tests__' | grep -v '\.test\.' | grep -v '\.spec\.' | grep -v '\.d\.ts$' | grep -v -E '(^|/)(tests?|__tests__)/' || true)
 
     if [ -z "$CHANGED_SOURCE_FILES" ]; then
-      echo "📚 No changed TypeScript source files. SKIP — Gate M."
+      echo "📚 No changed TypeScript source files. SKIP — G-MUTATION."
       # shellcheck disable=SC2034
       GATE_M_SKIP_REASON="no changed TypeScript source files in this push"
       GATE_M_SKIP_KIND="no_input"
@@ -201,7 +201,7 @@ else
       fi
 
       if [[ -z "$MUTATION_SCRIPT" ]]; then
-        echo "⚠️ Gate M script not found. SKIP — Gate M."
+        echo "⚠️ G-MUTATION script not found. SKIP — G-MUTATION."
         # One assignment, not two: the first was immediately overwritten by the
         # second and never reached the report, so it read like two distinct skip
         # paths that both existed. The surviving string is the descriptive one --
@@ -239,7 +239,7 @@ else
 
         case $MUTATION_EXIT in
           0)
-            echo "✅ Gate M: PASS"
+            echo "✅ G-MUTATION: PASS"
             # shellcheck disable=SC2034
             GATE_M_STATUS="PASS"
             # Update baseline after successful mutation test
@@ -260,7 +260,7 @@ else
             return 1
             ;;
           124)
-            echo "⏱️ Gate M: TIMEOUT (120s). Mutation testing incomplete."
+            echo "⏱️ G-MUTATION: TIMEOUT (120s). Mutation testing incomplete."
             echo "   Allowing push with warning — review mutation coverage manually."
             # shellcheck disable=SC2034
             GATE_M_STATUS="TIMEOUT"
@@ -269,7 +269,7 @@ else
             GATE_M_SKIP_KIND="timeout"
             ;;
           *)
-            echo "⚠️ Gate M: Unexpected exit code $MUTATION_EXIT"
+            echo "⚠️ G-MUTATION: Unexpected exit code $MUTATION_EXIT"
             cat "$MUTATION_OUTPUT"
             echo "   Allowing push with warning."
             # shellcheck disable=SC2034
@@ -290,7 +290,7 @@ fi
 if gate_enabled M; then
 # ============================================================================
 # GATE M (Python): Incremental Mutation Testing via mutmut
-# Runs after TypeScript Gate M; uses the same gate-m.ts orchestrator with
+# Runs after TypeScript G-MUTATION; uses the same gate-m.ts orchestrator with
 # MutmutRunner for Python files.
 # ============================================================================
 echo ""
@@ -303,18 +303,18 @@ PY_FILES=$(echo "$CHANGED_FILES" | grep -E '\.py$' | grep -v '__pycache__' | gre
 PY_SOURCE_FILES=$(echo "$PY_FILES" | grep -v '/venv/' | grep -v '/\.venv/' || true)
 
 if [ -z "$PY_SOURCE_FILES" ]; then
-  echo "📚 No changed Python source files. SKIP — Gate M (Python)."
+  echo "📚 No changed Python source files. SKIP — G-MUTATION (Python)."
   # shellcheck disable=SC2034
   GATE_M_PY_SKIP_REASON="no_python_source_files"
-  # #557: this outermost branch was the only Gate M (Python) path that assigned
-  # no status, while Gate M (TypeScript) records a reason on every path. Without
+  # #557: this outermost branch was the only G-MUTATION (Python) path that assigned
+  # no status, while G-MUTATION (TypeScript) records a reason on every path. Without
   # it, "no Python in this push" and "the tool is missing" look identical in the
   # journals, which is the gap #404 P0 spent effort closing for the TS gate.
   # shellcheck disable=SC2034
   GATE_M_PY_STATUS="SKIP"
   # shellcheck disable=SC2034
   GATE_M_PY_SKIP_REASON="no_python_source_files"
-  GATES_SKIPPED="${GATES_SKIPPED:-}Gate M Python (no changed Python source files)|"
+  GATES_SKIPPED="${GATES_SKIPPED:-}G-MUTATION Python (no changed Python source files)|"
 else
   PYTHON_FILE_LIST=$(echo "$PY_SOURCE_FILES" | tr '\n' ',' | sed 's/,$//')
   echo "🐍 Changed Python files: $PYTHON_FILE_LIST"
@@ -327,7 +327,7 @@ else
 
       case $MUTATION_EXIT in
         0)
-          echo "✅ Gate M (Python): PASS"
+          echo "✅ G-MUTATION (Python): PASS"
           # shellcheck disable=SC2034
           GATE_M_PY_STATUS="PASS"
           ;;
@@ -344,7 +344,7 @@ else
           ;;
         124)
           cat "$MUTATION_OUTPUT"
-          echo "⏱ Gate M (Python): TIMEOUT (120s). Allowing push with warning."
+          echo "⏱ G-MUTATION (Python): TIMEOUT (120s). Allowing push with warning."
           # A timeout means the mutation score was never measured. Saying
           # nothing here let the closing banner claim success for a gate that
           # started work and could not finish (#557).
@@ -352,32 +352,32 @@ else
           GATE_M_PY_STATUS="TIMEOUT"
           # shellcheck disable=SC2034
           GATE_M_PY_SKIP_REASON="timeout_120s"
-          GATES_SKIPPED="${GATES_SKIPPED:-}Gate M Python (TIMEOUT — score never measured)|"
+          GATES_SKIPPED="${GATES_SKIPPED:-}G-MUTATION Python (TIMEOUT — score never measured)|"
           ;;
         *)
           cat "$MUTATION_OUTPUT"
-          echo "⚠ Gate M (Python): Unexpected exit code $MUTATION_EXIT. Allowing push with warning."
+          echo "⚠ G-MUTATION (Python): Unexpected exit code $MUTATION_EXIT. Allowing push with warning."
           # shellcheck disable=SC2034
           GATE_M_PY_STATUS="ERROR"
           # shellcheck disable=SC2034
           GATE_M_PY_SKIP_REASON="unexpected_exit_${MUTATION_EXIT}"
-          GATES_SKIPPED="${GATES_SKIPPED:-}Gate M Python (error, exit ${MUTATION_EXIT} — score never measured)|"
+          GATES_SKIPPED="${GATES_SKIPPED:-}G-MUTATION Python (error, exit ${MUTATION_EXIT} — score never measured)|"
           ;;
       esac
 
       rm -f "$MUTATION_OUTPUT"
     else
-      echo "⚠ Gate M script not found. SKIP — Gate M (Python)."
+      echo "⚠ G-MUTATION script not found. SKIP — G-MUTATION (Python)."
       # shellcheck disable=SC2034
       GATE_M_PY_SKIP_REASON="mutation_script_not_found"
       # shellcheck disable=SC2034
       GATE_M_PY_STATUS="SKIP"
       # shellcheck disable=SC2034
       GATE_M_PY_SKIP_REASON="gate_m_script_not_found"
-      GATES_SKIPPED="${GATES_SKIPPED:-}Gate M Python (gate-m.ts not found)|"
+      GATES_SKIPPED="${GATES_SKIPPED:-}G-MUTATION Python (gate-m.ts not found)|"
     fi
   else
-    echo "⚠ mutmut not installed. SKIP — Gate M (Python)."
+    echo "⚠ mutmut not installed. SKIP — G-MUTATION (Python)."
   fi
 fi
 
@@ -397,7 +397,7 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 GO_FILES=$(echo "$CHANGED_FILES" | grep -E '\.go$' | grep -v '_test\.go$' | grep -v '/vendor/' || true)
 
 if [ -z "$GO_FILES" ]; then
-  echo "📚 No changed Go source files. SKIP — Gate M (Go)."
+  echo "📚 No changed Go source files. SKIP — G-MUTATION (Go)."
   # shellcheck disable=SC2034
   GATE_M_GO_SKIP_REASON="no_go_source_files"
 else
@@ -415,7 +415,7 @@ else
     fi
 
     if [ -z "$MUTATION_SCRIPT" ]; then
-      echo "⚠ Gate M script not found. SKIP — Gate M (Go)."
+      echo "⚠ G-MUTATION script not found. SKIP — G-MUTATION (Go)."
       # shellcheck disable=SC2034
       GATE_M_GO_SKIP_REASON="mutation_script_not_found"
     else
@@ -425,7 +425,7 @@ else
 
       case $MUTATION_EXIT in
         0)
-          echo "✅ Gate M (Go): PASS"
+          echo "✅ G-MUTATION (Go): PASS"
           # shellcheck disable=SC2034
           GATE_M_GO_STATUS="PASS"
           ;;
@@ -442,13 +442,13 @@ else
           ;;
         124)
           cat "$MUTATION_OUTPUT"
-          echo "⏱ Gate M (Go): TIMEOUT (120s). Allowing push with warning."
+          echo "⏱ G-MUTATION (Go): TIMEOUT (120s). Allowing push with warning."
           # shellcheck disable=SC2034
           GATE_M_GO_STATUS="TIMEOUT"
           ;;
         *)
           cat "$MUTATION_OUTPUT"
-          echo "⚠ Gate M (Go): Unexpected exit code $MUTATION_EXIT. Allowing push with warning."
+          echo "⚠ G-MUTATION (Go): Unexpected exit code $MUTATION_EXIT. Allowing push with warning."
           # shellcheck disable=SC2034
           GATE_M_GO_STATUS="WARN"
           ;;
@@ -457,7 +457,7 @@ else
       rm -f "$MUTATION_OUTPUT"
     fi
   else
-    echo "⚠ gomutants not installed. SKIP — Gate M (Go)."
+    echo "⚠ gomutants not installed. SKIP — G-MUTATION (Go)."
   fi
 fi
 
@@ -477,7 +477,7 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 JAVA_FILES=$(echo "$CHANGED_FILES" | grep -E '\.java$' | grep -v -E '(Test|Tests)\.java$' || true)
 
 if [ -z "$JAVA_FILES" ]; then
-  echo "📚 No changed Java source files. SKIP — Gate M (Java)."
+  echo "📚 No changed Java source files. SKIP — G-MUTATION (Java)."
   # shellcheck disable=SC2034
   GATE_M_JAVA_SKIP_REASON="no_java_source_files"
 else
@@ -495,7 +495,7 @@ else
     fi
 
     if [ -z "$MUTATION_SCRIPT" ]; then
-      echo "⚠ Gate M script not found. SKIP — Gate M (Java)."
+      echo "⚠ G-MUTATION script not found. SKIP — G-MUTATION (Java)."
       # shellcheck disable=SC2034
       GATE_M_JAVA_SKIP_REASON="mutation_script_not_found"
     else
@@ -505,7 +505,7 @@ else
 
       case $MUTATION_EXIT in
         0)
-          echo "✅ Gate M (Java): PASS"
+          echo "✅ G-MUTATION (Java): PASS"
           # shellcheck disable=SC2034
           GATE_M_JAVA_STATUS="PASS"
           ;;
@@ -522,13 +522,13 @@ else
           ;;
         124)
           cat "$MUTATION_OUTPUT"
-          echo "⏱ Gate M (Java): TIMEOUT (600s). Allowing push with warning."
+          echo "⏱ G-MUTATION (Java): TIMEOUT (600s). Allowing push with warning."
           # shellcheck disable=SC2034
           GATE_M_JAVA_STATUS="TIMEOUT"
           ;;
         *)
           cat "$MUTATION_OUTPUT"
-          echo "⚠ Gate M (Java): Unexpected exit code $MUTATION_EXIT. Allowing push with warning."
+          echo "⚠ G-MUTATION (Java): Unexpected exit code $MUTATION_EXIT. Allowing push with warning."
           # shellcheck disable=SC2034
           GATE_M_JAVA_STATUS="WARN"
           ;;
@@ -537,7 +537,7 @@ else
       rm -f "$MUTATION_OUTPUT"
     fi
   else
-    echo "⚠ PITest not configured. SKIP — Gate M (Java)."
+    echo "⚠ PITest not configured. SKIP — G-MUTATION (Java)."
   fi
 fi
 
@@ -557,7 +557,7 @@ echo "━━━━━━━━━━━━━━━━━━━━━━━━�
 KT_FILES=$(echo "$CHANGED_FILES" | grep -E '\.kt$|\.kts$' | grep -v -E '(Test|Tests|Spec)\.kt$' || true)
 
 if [ -z "$KT_FILES" ]; then
-  echo "📚 No changed Kotlin source files. SKIP — Gate M (Kotlin)."
+  echo "📚 No changed Kotlin source files. SKIP — G-MUTATION (Kotlin)."
   # shellcheck disable=SC2034
   GATE_M_KOTLIN_SKIP_REASON="no_kotlin_source_files"
 else
@@ -575,7 +575,7 @@ else
     fi
 
     if [ -z "$MUTATION_SCRIPT" ]; then
-      echo "⚠ Gate M script not found. SKIP — Gate M (Kotlin)."
+      echo "⚠ G-MUTATION script not found. SKIP — G-MUTATION (Kotlin)."
       # shellcheck disable=SC2034
       GATE_M_KOTLIN_SKIP_REASON="mutation_script_not_found"
     else
@@ -585,7 +585,7 @@ else
 
       case $MUTATION_EXIT in
         0)
-          echo "✅ Gate M (Kotlin): PASS"
+          echo "✅ G-MUTATION (Kotlin): PASS"
           # shellcheck disable=SC2034
           GATE_M_KOTLIN_STATUS="PASS"
           ;;
@@ -602,13 +602,13 @@ else
           ;;
         124)
           cat "$MUTATION_OUTPUT"
-          echo "⏱ Gate M (Kotlin): TIMEOUT (600s). Allowing push with warning."
+          echo "⏱ G-MUTATION (Kotlin): TIMEOUT (600s). Allowing push with warning."
           # shellcheck disable=SC2034
           GATE_M_KOTLIN_STATUS="TIMEOUT"
           ;;
         *)
           cat "$MUTATION_OUTPUT"
-          echo "⚠ Gate M (Kotlin): Unexpected exit code $MUTATION_EXIT. Allowing push with warning."
+          echo "⚠ G-MUTATION (Kotlin): Unexpected exit code $MUTATION_EXIT. Allowing push with warning."
           # shellcheck disable=SC2034
           GATE_M_KOTLIN_STATUS="WARN"
           ;;
@@ -617,7 +617,7 @@ else
       rm -f "$MUTATION_OUTPUT"
     fi
   else
-    echo "⚠ PITest not configured. SKIP — Gate M (Kotlin)."
+    echo "⚠ PITest not configured. SKIP — G-MUTATION (Kotlin)."
   fi
 fi
 

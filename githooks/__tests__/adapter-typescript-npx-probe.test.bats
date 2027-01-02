@@ -15,7 +15,7 @@
 #
 #         The adapter then ran `npx vitest run --coverage`, which failed with
 #         "MISSING DEPENDENCY Cannot find dependency '@vitest/coverage-v8'", and
-#         Gate 5 reported that as TESTS FAILED -- while not a single test had run.
+#         G-TEST/G-COVERAGE reported that as TESTS FAILED -- while not a single test had run.
 #         Two harms in one: a false block, and a network fetch + execution of an
 #         unrelated package on every commit.
 #

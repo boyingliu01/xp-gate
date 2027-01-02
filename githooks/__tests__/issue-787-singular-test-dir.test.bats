@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 
 # @test REQ-TDD-004
-# @intent Gate 5a must accept a singular `test/` directory as a test-pairing
+# @intent G-TEST pairing must accept a singular `test/` directory as a test-pairing
 #         candidate. The candidate list only knew `tests/` (plural), so a repo
 #         using the equally standard `test/` layout was hard-BLOCKED on a file
 #         that already had its test — measured on the 2026-11-15 triage (#787).
@@ -44,9 +44,9 @@ MOCK
 
   install_hook_set "$SOURCE_GITHOOKS" "$TEST_DIR/.git/hooks"
 
-  # Gate 6 blocks a commit outright when no architecture config exists (#686).
+  # G-ARCH blocks a commit outright when no architecture config exists (#686).
   # That is correct behaviour for a real repo, but this fixture exists only to
-  # exercise Gate 5a's pairing logic, so it declares a minimal one.
+  # exercise G-TEST pairing's pairing logic, so it declares a minimal one.
   echo "ignore: []" > .archlint.yaml
   # Scenario path: Boy Scout policy needs the lint baseline snapshot.
   mkdir -p .xp-gate
@@ -60,8 +60,8 @@ teardown() {
 
 # Invoking the fixture's hook directly (rather than `git commit --no-verify`)
 # is what makes the assertions meaningful: --no-verify would disable the very
-# hook under test. SKIP_VERSION_CHECK=1 takes Gate 0's escape hatch, because a
-# throwaway fixture repo never bumps VERSION and Gate 0 would otherwise decide
+# hook under test. SKIP_VERSION_CHECK=1 takes G-VERSION's escape hatch, because a
+# throwaway fixture repo never bumps VERSION and G-VERSION would otherwise decide
 # the outcome of every case here.
 run_fixture_hook() {
   local out
@@ -70,11 +70,11 @@ run_fixture_hook() {
   output="$out"
 }
 
-# A test file that vitest can actually collect AND that Gate 5d accepts. Two
+# A test file that vitest can actually collect AND that G-TEST assertion-quality accepts. Two
 # traps here, both of which block for reasons unrelated to the pairing logic:
 #   - vitest defaults to `globals: false` and this fixture ships no config, so a
 #     bare test() is a ReferenceError at collection time;
-#   - Gate 5d rejects tautological assertions like `expect(1).toBe(1)`, since a
+#   - G-TEST assertion-quality rejects tautological assertions like `expect(1).toBe(1)`, since a
 #     test that cannot fail verifies nothing.
 write_test_file() {
   local dest="$1"
@@ -91,15 +91,15 @@ write_test_file() {
   git add src/foo.ts test/foo.test.ts
   run_fixture_hook
   # Assert the PAIRING verdict, not the hook's overall exit status. Later gates
-  # legitimately fail in a throwaway fixture (Gate 5 can BLOCK on a missing
+  # legitimately fail in a throwaway fixture (G-TEST/G-COVERAGE can BLOCK on a missing
   # coverage/coverage-summary.json, which has nothing to do with pairing), so
   # `[ "$status" -eq 0 ]` made this case pass locally and fail on CI -- the
   # environment, not the fix, decided the outcome.
   [[ "$output" != *"without corresponding test"* ]]
   [[ "$output" != *"without corresponding tests"* ]]
-  # Anti-vacuity: Gate 5 must actually have run. Without this, a hook that
+  # Anti-vacuity: G-TEST/G-COVERAGE must actually have run. Without this, a hook that
   # aborted before the pairing check would satisfy the two assertions above.
-  [[ "$output" == *"Gate 5"* ]]
+  [[ "$output" == *"G-TEST/G-COVERAGE"* ]]
 }
 
 # ── AC-787-02: the plural form must keep working (no regression) ─────
@@ -113,7 +113,7 @@ write_test_file() {
   # Same reasoning as AC-787-01: the pairing verdict is the subject here.
   [[ "$output" != *"without corresponding test"* ]]
   [[ "$output" != *"without corresponding tests"* ]]
-  [[ "$output" == *"Gate 5"* ]]
+  [[ "$output" == *"G-TEST/G-COVERAGE"* ]]
 }
 
 # ── AC-787-03: anti-vacuity — a genuinely test-less file still BLOCKS ─

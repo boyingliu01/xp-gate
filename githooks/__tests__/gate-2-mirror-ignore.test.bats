@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 #
-# @test REQ-GATE2-MIRROR-IGNORE Gate 2 must not report the build mirrors as
+# @test REQ-GATE2-MIRROR-IGNORE G-DUPLICATE must not report the build mirrors as
 #       duplicated code
 # @intent `src/npm-package/**` is a BYTE-IDENTICAL mirror of `githooks/**`,
 #         `plugins/**` and `skills/**`, regenerated at prepack. Two files that
@@ -15,7 +15,7 @@
 #         offenders) -- but not the mirror itself.
 #
 #         Mirror drift is a real defect and it has its own gate (12b). Making
-#         Gate 2 re-derive it from line similarity is both wrong (it compares
+#         G-DUPLICATE re-derive it from line similarity is both wrong (it compares
 #         content that must match) and slow.
 #
 # @covers AC-GATE2-MIRROR-IGNORE-01  the default ignore set excludes src/npm-package

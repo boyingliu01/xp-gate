@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # @test REQ-G12-SCANNER-DEPLOYED
 #
-# @intent Gate 12 answers three content checks -- trailing whitespace, missing EOF
+# @intent G-HYGIENE answers three content checks -- trailing whitespace, missing EOF
 # newline, and merge conflict markers -- through ONE awk program,
 # githooks/lib/gate-12-blob-scan.awk. The adapter resolves it against its own
 # directory chain so a global install and the tracked tree both work:

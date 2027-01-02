@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-CHECK-TSC-SHARED
-# @intent Gate 13's declared-check arm must not spawn tsc a second time when the
+# @intent G-COMPILER's declared-check arm must not spawn tsc a second time when the
 #         orchestrator already ran the shared `tsc` check this run.
 # @covers AC-CHECK-SHARED-03
 teardown() {

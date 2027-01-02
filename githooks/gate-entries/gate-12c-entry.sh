@@ -5,9 +5,9 @@
 # WHY THIS FILE EXISTS (#798)
 #   The gate order used to BE the physical order of blocks in a 6341-line
 #   hook, so changing the order meant moving thousands of lines. An attempt at
-#   that also moved the hook epilogue, after which every gate past Gate 13
+#   that also moved the hook epilogue, after which every gate past G-COMPILER
 #   silently stopped running while `bash -n`, a line count and five ordering
-#   tests all passed. Gate 5a stopped blocking and only a behavioural test
+#   tests all passed. G-TEST pairing stopped blocking and only a behavioural test
 #   noticed. With one file per gate, order is a list of names in
 #   pre-commit's GATE_ORDER and cannot detach a body from its position.
 #
@@ -26,7 +26,7 @@ gate_12c_run() {
 # ever read it, so a PASS or SKIP left no journal line. `xp-gate audit` showed
 # 12 and 13 but never 12c. One start stamp, recorded on every exit path below.
 GATE_12C_START=$(gate_start_ms)
-# Gate 12c: probe discipline
+# G-PROBE: probe discipline
 #
 # A command that could not RUN is not a command that found problems. The hooks
 # used to answer "is this tool installed?" with `npx <tool> --version`, whose
@@ -41,7 +41,7 @@ GATE_12C_START=$(gate_start_ms)
 # editing one, and scanning 51 files on every docs-only commit is exactly the
 # fixed cost the input short-circuit convention exists to avoid.
 if ! gate_enabled 12c; then
-  echo "⏭️  SKIPPED - Gate 12c: Probe Discipline (not selected by XP_GATE_ONLY_GATE)"
+  echo "⏭️  SKIPPED - G-PROBE: Probe Discipline (not selected by XP_GATE_ONLY_GATE)"
   GATE_12C_STATUS="SKIP"
   GATE_12C_DETAIL="not_selected"
   record_gate_audit "gate-12c" "probe-discipline" "$GATE_12C_STATUS" "0" "$GATE_12C_START" "$GATE_12C_DETAIL"
@@ -52,12 +52,12 @@ if printf '%s\n' "$STAGED_FILES" 2>/dev/null | grep -qE '^githooks/(adapters/|li
   _probe_root="${PROJECT_ROOT:-}"
   if [ -n "$_probe_root" ] && [ -f "$_probe_root/scripts/check-no-npx-probe.sh" ]; then
     echo ""
-    echo "→ Gate 12c: probe discipline..."
+    echo "→ G-PROBE: probe discipline..."
     if (cd "$_probe_root" && bash scripts/check-no-npx-probe.sh); then
-      echo "✅ PASSED - Gate 12c: no gate probes tool availability through npx"
+      echo "✅ PASSED - G-PROBE: no gate probes tool availability through npx"
     else
       echo ""
-      echo "❌ BLOCKED - Gate 12c: a gate answers \"is this tool installed?\" by"
+      echo "❌ BLOCKED - G-PROBE: a gate answers \"is this tool installed?\" by"
       echo "   asking the registry. A probe that installs the tool it was asked"
       echo "   about does not measure the environment, it changes it."
       return 1
@@ -77,7 +77,7 @@ if printf '%s\n' "$STAGED_FILES" 2>/dev/null | grep -qE '^githooks/(adapters/|li
     else
       _probe_why="$_probe_root/scripts/check-no-npx-probe.sh is missing"
     fi
-    echo "⏭️  SKIPPED - Gate 12c: probe discipline not verified — $_probe_why"
+    echo "⏭️  SKIPPED - G-PROBE: probe discipline not verified — $_probe_why"
     GATE_12C_STATUS="SKIP"
     GATE_12C_DETAIL="checker_missing"
     record_gate_audit "gate-12c" "probe-discipline" "$GATE_12C_STATUS" "0" "$GATE_12C_START" "$GATE_12C_DETAIL"
@@ -94,4 +94,3 @@ fi
 
 
 # Called by pre-commit's ordered driver.
-

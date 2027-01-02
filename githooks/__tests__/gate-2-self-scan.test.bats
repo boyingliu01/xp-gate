@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # @test REQ-GATE2-SELF-SCAN
-# @intent Gate 2 spends most of its time comparing xp-gate's own reports to each
+# @intent G-DUPLICATE spends most of its time comparing xp-gate's own reports to each
 #         other, and reports thousands of clones that are not code.
 #
 #         Measured on this repo with `xp-gate check 2`:
@@ -33,7 +33,7 @@
 #           - `check 2` with no staged set scans the WHOLE project (jscpd is
 #             invoked with no file arguments), which is why the run is slow
 #             outside a hook at all;
-#           - a concurrent run reported "Gate 2 FAILED: Command failed: npx -y
+#           - a concurrent run reported "G-DUPLICATE FAILED: Command failed: npx -y
 #             jscpd ." -- i.e. it fell back to a network install.
 #
 # @covers AC-GATE2-SELF-SCAN-01 AC-GATE2-SELF-SCAN-02

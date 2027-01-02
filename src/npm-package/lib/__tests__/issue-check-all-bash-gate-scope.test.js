@@ -9,11 +9,11 @@
  *         `git diff --cached`. Measured on a clean tree (v0.41.145):
  *
  *             $ xp-gate check . --all
- *             Gate 1: Code Quality
+ *             G-LINT: Code Quality
  *             ⏭️  SKIPPED - Code quality: no changed code files in this run (scope: diff).
  *
  *         A gate that analysed nothing must not be counted as a pass, and the
- *         whole point of `--all` is that the tree is in scope. Gate 5/9 showed the
+ *         whole point of `--all` is that the tree is in scope. G-TEST/G-COVERAGE/9 showed the
  *         same SKIP.
  *
  * @covers AC-CHECK-ALL-BASH-01 the call site passes the scope to the bash path

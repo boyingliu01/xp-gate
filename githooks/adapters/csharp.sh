@@ -179,7 +179,7 @@ _csharp_changed_hint() {
 }
 
 # ---------------------------------------------------------------------------
-# Code quality (Gate 1)
+# Code quality (G-LINT)
 # ---------------------------------------------------------------------------
 
 run_static_analysis() {
@@ -202,7 +202,7 @@ run_static_analysis() {
   echo "dotnet SDK ${ver:-unknown} (project: ${dotnet_root})"
 
   # --- build (recorded, not authoritative) -------------------------------
-  # `--nologo` keeps the banner out; `-warnaserror` is Gate 13's job, not Gate
+  # `--nologo` keeps the banner out; `-warnaserror` is G-COMPILER's job, not Gate
   # 1's, so the build here only needs to answer "does this compile".
   #
   # Same ambiguity as `format` below, with a different symptom: `dotnet build`
@@ -275,7 +275,7 @@ run_lint() {
 }
 
 # ---------------------------------------------------------------------------
-# Tests (Gate 5)
+# Tests (G-TEST/G-COVERAGE)
 # ---------------------------------------------------------------------------
 
 # Succeeds when any project in the tree declares a test dependency.
@@ -341,15 +341,15 @@ run_tests() {
 }
 
 # ---------------------------------------------------------------------------
-# Coverage (Gate 5)
+# Coverage (G-TEST/G-COVERAGE)
 # ---------------------------------------------------------------------------
 #
-# Silently returning 0 here would let Gate 5 read "no coverage file" as "no
+# Silently returning 0 here would let G-TEST/G-COVERAGE read "no coverage file" as "no
 # coverage requirement". The output just tells the caller which artifact the
 # gate is looking for; the threshold verdict stays with the caller.
 # Newest coverage.cobertura.xml under $1, honouring an optional find time filter
 # in $2. Extracted so the "which report is the current one" rule lives in one
-# place: run_coverage and Gate 5's own discovery must agree, or the adapter and
+# place: run_coverage and G-TEST/G-COVERAGE's own discovery must agree, or the adapter and
 # the gate will quote different numbers for the same run.
 _csharp_newest_cobertura() {
   local root="$1" time_filter="${2:-}"
@@ -366,7 +366,7 @@ _csharp_newest_cobertura() {
 # 28.5s for run_tests + 30.0s for run_coverage with identical results (319
 # passing both times) — the first pass contributed no verdict at all.
 #
-# Declaring it here is what lets Gate 5 run the suite once. The decision lives in
+# Declaring it here is what lets G-TEST/G-COVERAGE run the suite once. The decision lives in
 # the adapter because the adapter is what knows its toolchain; a hook-level
 # `if [ "$CURRENT_LANG" = ... ]` had already been written twice (#794) and would
 # need writing again for every new language.
@@ -390,7 +390,7 @@ run_coverage() {
   # solution whose tests link the production sources via <Compile Include> rather
   # than project-referencing them: the assembly under test IS the test assembly,
   # so coverlet instruments nothing and writes a syntactically valid report with
-  # line-rate="0" and an EMPTY <packages/>. Gate 5 then blocks on "0% coverage"
+  # line-rate="0" and an EMPTY <packages/>. G-TEST/G-COVERAGE then blocks on "0% coverage"
   # for a suite that measures 67% when run the project's own way -- a false
   # negative that looks exactly like a real coverage failure.
   #
@@ -427,7 +427,7 @@ run_coverage() {
   # second run the "first" hit can be an earlier run's report -- and when that run
   # was from a different test target, its report legitimately says 0%. Measured on
   # a real repo: live coverage was 67%, the adapter announced the stale 0% report,
-  # and Gate 5 blocked with "csharp coverage 0% below 80% threshold".
+  # and G-TEST/G-COVERAGE blocked with "csharp coverage 0% below 80% threshold".
   #
   # Sort by modification time so "the report" means "the one just written". The
   # stat arm is guarded for both GNU (-c) and BSD/macOS (-f) spellings, with 0 as

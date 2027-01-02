@@ -4,7 +4,7 @@
  *
  * @intent The three-scenario model asks one question per gate: how much does it scan on
  *         commit, on push, and in a full run? Today each gate answers that in its own
- *         code -- Gate 3 and Gate 8 read `GATE_SCOPE`, Gate T hardcodes `all`, Gate M
+ *         code -- G-CCN and G-SECRET read `GATE_SCOPE`, G-COVERAGE hardcodes `all`, G-MUTATION
  *         hardcodes the change set -- so the answer cannot be reviewed in one place and
  *         cannot be compared across gates.
  *
@@ -28,7 +28,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test: nodeTest } = require('node:test');
 
-// Runs under BOTH runners: Gate 5 collects scripts/__tests__/*.cjs with vitest
+// Runs under BOTH runners: G-TEST/G-COVERAGE collects scripts/__tests__/*.cjs with vitest
 // (describe/it are globals there), while `node --test` is the local repro.
 const it = typeof globalThis.it === 'function' ? globalThis.it : nodeTest;
 
@@ -193,10 +193,10 @@ it('AC-S1-05: a row with no declared scope makes loading FAIL rather than guess'
 it('AC-S1-06: the declared scopes match what the code does TODAY', () => {
   // The load-bearing assertion of this slice. The table is a claim about current
   // behaviour, so it is pinned against the places that decide it now:
-  //   - Gate T (pre-push) runs the full suite + coverage floor  -> push: all
-  //   - Gate M (pre-push) reviews only changed files            -> push: diff
-  //   - Gate 5 (commit) deliberately does NOT instrument          -> commit: diff
-  //   - Gate 12 / 12b / 12c inspect the STAGED diff              -> full: n/a
+  //   - G-COVERAGE (pre-push) runs the full suite + coverage floor  -> push: all
+  //   - G-MUTATION (pre-push) reviews only changed files            -> push: diff
+  //   - G-TEST/G-COVERAGE (commit) deliberately does NOT instrument          -> commit: diff
+  //   - G-HYGIENE / 12b / 12c inspect the STAGED diff              -> full: n/a
   const declared = scopes();
   const expectations = [
     // Pre-push gates scan everything on push, and are irrelevant at commit time.
@@ -206,8 +206,8 @@ it('AC-S1-06: the declared scopes match what the code does TODAY', () => {
     ['T', 'commit', 'none'],
     ['M', 'commit', 'none'],
     ['MP', 'commit', 'none'],
-    // Gate 5 at commit: the suite runs, coverage is deliberately NOT instrumented
-    // (#907) -- the floor is Gate T's job at push. `diff` here means "scans the change
+    // G-TEST/G-COVERAGE at commit: the suite runs, coverage is deliberately NOT instrumented
+    // (#907) -- the floor is G-COVERAGE's job at push. `diff` here means "scans the change
     // set", which is what smart selection does.
     ['5', 'commit', 'diff'],
     // Gates that inspect the STAGED diff have no full-tree meaning.

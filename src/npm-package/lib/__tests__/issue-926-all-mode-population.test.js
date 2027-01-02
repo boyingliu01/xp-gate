@@ -5,9 +5,9 @@
  *         `SOURCE_FILE_EXTENSIONS`, so on a clean tree it returns ONLY source
  *         files. Three gates consume that list and care about other files:
  *
- *             Gate 7 (IaC)      Dockerfile, *.tf, *.yaml — no source extension
- *             Gate 8 (secrets)  any file at all, including env.ini
- *             Gate 10 (SAST)    whatever filterSemgrepFiles accepts
+ *             G-IAC (IaC)      Dockerfile, *.tf, *.yaml — no source extension
+ *             G-SECRET (secrets)  any file at all, including env.ini
+ *             G-SAST (SAST)    whatever filterSemgrepFiles accepts
  *
  *         Measured 2026-12-09 on the published 0.41.108 with a fixture holding
  *         three deliberate defects (a 7-level-nested .py, a Slack token in
@@ -16,10 +16,10 @@
  *             $ node -e "...resolveAllModeChangedFiles('/tmp/gv')"
  *             --all 枚举到: "c.py"
  *
- *         `Dockerfile` and `secret.txt` were simply not in the list, so Gate 7
- *         reported "no IaC files detected" and Gate 8 "no secrets detected" —
+ *         `Dockerfile` and `secret.txt` were simply not in the list, so G-IAC
+ *         reported "no IaC files detected" and G-SECRET "no secrets detected" —
  *         both TRUE statements about the list they were given, and both false
- *         about the repository. Gate 3 was correct only because #909 had already
+ *         about the repository. G-CCN was correct only because #909 had already
  *         taught it to read the scope; the LIST it reads is this one.
  *
  *         The gates each own a filter (`filterIaCFiles`, `filterSemgrepFiles`)
@@ -127,9 +127,9 @@ describe('#926 --all enumerates the tree, not just source extensions', () => {
   });
 });
 
-// ── Gate 8: the scan SOURCE must follow the scope too ───────────────────────
+// ── G-SECRET: the scan SOURCE must follow the scope too ───────────────────────
 
-describe('#926 Gate 8 scans the tree under --all, not the index', () => {
+describe('#926 G-SECRET scans the tree under --all, not the index', () => {
   /** Load the TS gate module through vitest rather than CJS require. */
   let buildGitleaksArgsForScope;
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Gate 9: Architecture Quality Tests for Pre-commit Hook
+# G-BUILD: Architecture Quality Tests for Pre-commit Hook
 # TDD: Tests for Clean Architecture layer boundary validation
 
 
@@ -46,7 +46,7 @@ EOF
   # node_modules/.bin and PATH only, and NO LONGER falls back to `npx` (that
   # fallback answered "is it installed?" by hitting the registry, so the answer
   # could be both slow and wrong). A stub `npx` therefore cannot satisfy it --
-  # Gate 2 blocked with "Required tool 'jscpd' not available" and Gate 6, the
+  # G-DUPLICATE blocked with "Required tool 'jscpd' not available" and G-ARCH, the
   # subject of the cases below, never ran. Provide the binaries the probe looks
   # for, which is also what "the tool is installed" actually means.
   for _tool in jscpd eslint tsc; do
@@ -59,11 +59,11 @@ exit 0
 TOOL_EOF
     chmod +x "$TEST_DIR/bin/$_tool"
   done
-  # Gate 5 is fail-closed per language since #570/#523, so a fixture that reaches
-  # Gate 5 without a coverage artefact BLOCKS and Gate 9 never runs:
+  # G-TEST/G-COVERAGE is fail-closed per language since #570/#523, so a fixture that reaches
+  # G-TEST/G-COVERAGE without a coverage artefact BLOCKS and G-BUILD never runs:
   #     ❌ BLOCKED - Could not determine Python coverage percentage.
   #     ❌ BLOCKED - Go coverage 0.0% below 80% threshold
-  # Each case below is about Gate 9, so these stubs state the coverage those
+  # Each case below is about G-BUILD, so these stubs state the coverage those
   # branches read. Same convention as the npx stub above: stub the tool, do not
   # assume the host has run a coverage pass.
   cat > "$TEST_DIR/bin/coverage" <<'EOF'
@@ -88,11 +88,11 @@ esac
 exit 0
 EOF
   chmod +x "$TEST_DIR/bin/go"
-  # Gate 13 runs `mvn compile` on any pom.xml. Those fixtures declare archunit
+  # G-COMPILER runs `mvn compile` on any pom.xml. Those fixtures declare archunit
   # 1.0.0 and nothing else, so a real Maven went to Maven Central on every case:
   # on a machine with network that is minutes of downloads per case, and without
-  # network it hangs until Gate 13's own 120s budget expires — either way the
-  # suite never finished locally. The cases here are about Gate 9's verdicts, so
+  # network it hangs until G-COMPILER's own 120s budget expires — either way the
+  # suite never finished locally. The cases here are about G-BUILD's verdicts, so
   # `mvn` answers like a successful compile; a probe that actually needs Maven is
   # out of scope for this fixture.
   cat > "$TEST_DIR/bin/mvn" <<'EOF'
@@ -112,19 +112,19 @@ EOF
   #     `git init --quiet' failed with status 127
   #     line 29: git: command not found
   # and all 18 cases failed — in CI on the verdict assertions, locally on the
-  # very first `git init`. Either way the suite asserted nothing about Gate 9.
+  # very first `git init`. Either way the suite asserted nothing about G-BUILD.
   #
   # Prepending keeps the stub `npx` in front (which is the point of the stub)
   # while letting the hook find the real git/node behind it. Every other
   # stub-based suite in this directory already does `"$stub:$PATH"`.
   export PATH="$TEST_DIR/bin:$PATH"
-  
+
   cd "$TEST_DIR"
   git init --quiet
   git config user.email "test@test.com"
   git config user.name "Test User"
   # #592: move off the default branch. `git init` creates master/main, both of
-  # which Gate 0 treats as PROTECTED: on a protected branch the hook stops with
+  # which G-VERSION treats as PROTECTED: on a protected branch the hook stops with
   #     ERROR: Committing to a protected branch without VERSION/CHANGELOG update.
   # and exits before any gate runs. Measured: the fixture produced no gate output
   # at all, so every "the hook must print X" assertion failed no matter what the
@@ -150,7 +150,7 @@ EOF
   echo '{}' > "$TEST_DIR/.architecture-baseline.json"
   echo '{"name":"nested","version":"1.0.0"}' > "$TEST_DIR/apps/nested/package.json"
   echo '{}' > "$TEST_DIR/apps/nested/tsconfig.json"
-  echo '// @no-test-required: Gate 6 fixture' > "$TEST_DIR/apps/nested/src/index.ts"
+  echo '// @no-test-required: G-ARCH fixture' > "$TEST_DIR/apps/nested/src/index.ts"
   git add .archlint.yaml .architecture-baseline.json apps/nested/package.json apps/nested/tsconfig.json apps/nested/src/index.ts
   run ./pre-commit
   # The verdict row is a real status, and the run really went through the
@@ -196,7 +196,7 @@ EOF
   [[ "$output" == *"[xp-gate arch] Project root: $TEST_DIR"* ]]
 }
 
-@test "Gate 9 header displayed in pre-commit output" {
+@test "G-BUILD header displayed in pre-commit output" {
   cat > package.json << 'EOF'
 {
   "name": "test-project",
@@ -213,12 +213,12 @@ EOF
 
   mkdir -p src/domain
   echo '// @no-test-required: architecture fixture' > src/domain/entity.ts
-  
+
   git add .
-  
+
   run ./pre-commit
-  
-  [[ "$output" == *"Gate 9"* ]] || [[ "$output" == *"Architecture"* ]] || [[ "$output" == *"Gate 8"* ]] || [[ "$output" == *"PASSED"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
+
+  [[ "$output" == *"G-BUILD"* ]] || [[ "$output" == *"Architecture"* ]] || [[ "$output" == *"G-SECRET"* ]] || [[ "$output" == *"PASSED"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
 }
 
 @test "TypeScript project requires archlint tool" {
@@ -231,12 +231,12 @@ EOF
 
   mkdir -p src/domain
   echo '// @no-test-required: architecture fixture' > src/domain/entity.ts
-  
+
   git add .
-  
+
   run ./pre-commit
-  
-  [[ "$output" == *"archlint"* ]] || [[ "$output" == *"archlinter"* ]] || [[ "$output" == *"Architecture"* ]] || [[ "$output" == *"Gate 9"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
+
+  [[ "$output" == *"archlint"* ]] || [[ "$output" == *"archlinter"* ]] || [[ "$output" == *"Architecture"* ]] || [[ "$output" == *"G-BUILD"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
 }
 
 @test "architecture.yaml configuration file detected" {
@@ -256,22 +256,22 @@ EOF
 
   mkdir -p src/domain
   touch src/domain/entity.ts
-  
+
   git add .
-  
+
   run ./pre-commit
-  
+
   [[ "$output" == *"architecture"* ]] || [[ "$output" == *"Architecture"* ]] || [[ "$output" == *"Gate"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
 }
 
-@test "Python project runs Gate 9 even when no architecture tool is installed" {
+@test "Python project runs G-BUILD even when no architecture tool is installed" {
   cat > requirements.txt << 'EOF'
 ruff>=0.1.0
 EOF
 
   # A real Python toolchain on the host shadows the fixture's `coverage` stub: on
   # Windows `coverage` resolves to .../Python312/Scripts/coverage, which chokes on
-  # the fake .coverage and exits non-zero, so Gate 5 BLOCKED and Gate 9 never ran.
+  # the fake .coverage and exits non-zero, so G-TEST/G-COVERAGE BLOCKED and G-BUILD never ran.
   # The `env PATH=...` below forces the fixture's bin first for this run.
   cat > "$TEST_DIR/bin/pytest" <<'EOF'
 #!/usr/bin/env bash
@@ -290,17 +290,17 @@ EOF
   run env "PATH=$TEST_DIR/bin:$PATH" ./pre-commit
 
   # This case used to be named "Python project requires deply tool" and assert
-  # that the output contained "deply" OR "Architecture" OR "Gate 9" OR
+  # that the output contained "deply" OR "Architecture" OR "G-BUILD" OR
   # "ENVIRONMENT ERROR" -- with `||` between five substring checks, one of which
-  # ("Gate 9") appears in every single run. It could not fail, so it pinned
+  # ("G-BUILD") appears in every single run. It could not fail, so it pinned
   # nothing. It also named a tool the product never calls: `deply` exists on this
   # machine but appears in zero .ts/.js/.sh/.json files outside this test, and
-  # Gate 6/9 have used archlint since the architecture work moved there.
+  # G-ARCH/9 have used archlint since the architecture work moved there.
   #
   # What actually matters here is the degraded path: with NO architecture tool
-  # available, Gate 9 must still report a verdict for the language rather than
+  # available, G-BUILD must still report a verdict for the language rather than
   # vanishing from the run. Assert the gate was reached and did not block.
-  [[ "$output" == *"Gate 9"* ]]
+  [[ "$output" == *"G-BUILD"* ]]
   [[ "$output" != *"ENVIRONMENT ERROR"* ]]
 }
 
@@ -313,8 +313,8 @@ EOF
 
   mkdir -p domain
   # #592: write a real Go file, not `touch` an empty one. An empty .go file is
-  # "expected 'package', found 'EOF'" to golangci-lint, so Gate 1 BLOCKED and
-  # exited before Gate 9 ran — the architecture assertion could never pass.
+  # "expected 'package', found 'EOF'" to golangci-lint, so G-LINT BLOCKED and
+  # exited before G-BUILD ran — the architecture assertion could never pass.
   cat > domain/entity.go << 'EOF'
 // Package domain holds the fixture's domain layer.
 package domain
@@ -327,7 +327,7 @@ EOF
 
   run ./pre-commit
 
-  [[ "$output" == *"goarchtest"* ]] || [[ "$output" == *"Architecture"* ]] || [[ "$output" == *"go test"* ]] || [[ "$output" == *"Gate 9"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
+  [[ "$output" == *"goarchtest"* ]] || [[ "$output" == *"Architecture"* ]] || [[ "$output" == *"go test"* ]] || [[ "$output" == *"G-BUILD"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
 }
 
 @test "Java project architecture test via ArchUnit" {
@@ -351,22 +351,22 @@ EOF
 
   mkdir -p src/main/java/com/test/domain
   touch src/main/java/com/test/domain/Entity.java
-  # Gate 5's Java branch is fail-closed since #570: with no JaCoCo report it BLOCKS
-  # ("No JaCoCo report found, so the 80% Java coverage...") and Gate 9 never runs,
+  # G-TEST/G-COVERAGE's Java branch is fail-closed since #570: with no JaCoCo report it BLOCKS
+  # ("No JaCoCo report found, so the 80% Java coverage...") and G-BUILD never runs,
   # so the ArchUnit words this case asserts never appear in the output. The case is
-  # about Gate 9, so it supplies the coverage artefact it needs rather than relying
+  # about G-BUILD, so it supplies the coverage artefact it needs rather than relying
   # on a JaCoCo run that a clean checkout has not performed.
   mkdir -p target/site/jacoco
   cat > target/site/jacoco/jacoco.csv << 'JACOCO'
 GROUP,PACKAGE,CLASS,INSTRUCTION_MISSED,INSTRUCTION_COVERED,BRANCH_MISSED,BRANCH_COVERED,LINE_MISSED,LINE_COVERED,COMPLEXITY_MISSED,COMPLEXITY_COVERED,METHOD_MISSED,METHOD_COVERED
 test-project,com.test.domain,Entity,0,10,0,0,0,10,0,1,0,1
 JACOCO
-  
+
   git add . -A
-  
+
   run ./pre-commit
-  
-  [[ "$output" == *"ArchUnit"* ]] || [[ "$output" == *"archunit"* ]] || [[ "$output" == *"Architecture"* ]] || [[ "$output" == *"ArchitectureTest"* ]] || [[ "$output" == *"Gate 9"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
+
+  [[ "$output" == *"ArchUnit"* ]] || [[ "$output" == *"archunit"* ]] || [[ "$output" == *"Architecture"* ]] || [[ "$output" == *"ArchitectureTest"* ]] || [[ "$output" == *"G-BUILD"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
 }
 
 @test "C++ project blocked without skip marker" {
@@ -377,10 +377,10 @@ int main() {
 EOF
 
   git add .
-  
+
   run ./pre-commit
-  
-  [[ "$output" == *"BLOCKED"* ]] || [[ "$output" == *"C++"* ]] || [[ "$output" == *".skip-architecture-cpp"* ]] || [[ "$output" == *"not implemented"* ]] || [[ "$output" == *"Gate 9"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
+
+  [[ "$output" == *"BLOCKED"* ]] || [[ "$output" == *"C++"* ]] || [[ "$output" == *".skip-architecture-cpp"* ]] || [[ "$output" == *"not implemented"* ]] || [[ "$output" == *"G-BUILD"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
 }
 
 @test "C++ project passes with .skip-architecture-cpp marker" {
@@ -391,15 +391,15 @@ int main() {
 EOF
 
   touch .skip-architecture-cpp
-  
+
   git add .
-  
+
   run ./pre-commit
-  
+
   [[ "$output" == *"skipped"* ]] || [[ "$output" == *"skip"* ]] || [[ "$output" == *"C++"* ]] || [[ "$output" == *"Gate"* ]] || [[ "$output" == *"PASSED"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
 }
 
-@test "Documentation-only project skips Gate 9" {
+@test "Documentation-only project skips G-BUILD" {
   cat > README.md << 'EOF'
 # Documentation Project
 EOF
@@ -410,9 +410,9 @@ EOF
 EOF
 
   git add .
-  
+
   run ./pre-commit
-  
+
   [[ "$output" == *"skip"* ]] || [[ "$output" == *"documentation"* ]] || [[ "$output" == *"Documentation"* ]] || [[ "$output" == *"Gate"* ]] || [[ "$output" == *"PASSED"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
 }
 
@@ -420,7 +420,7 @@ EOF
   if ! command -v archlint &> /dev/null && ! command -v npx &> /dev/null; then
     skip "archlint and npx not installed"
   fi
-  
+
   cat > package.json << 'EOF'
 {
   "name": "test-project",
@@ -437,24 +437,24 @@ EOF
 
   mkdir -p src/domain
   touch src/domain/entity.ts
-  
+
   git add .
-  
+
   run ./pre-commit
-  
-  [[ "$output" == *"version"* ]] || [[ "$output" == *"2.0"* ]] || [[ "$output" == *"Architecture"* ]] || [[ "$output" == *"Gate 9"* ]] || [[ "$output" == *"PASSED"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
+
+  [[ "$output" == *"version"* ]] || [[ "$output" == *"2.0"* ]] || [[ "$output" == *"Architecture"* ]] || [[ "$output" == *"G-BUILD"* ]] || [[ "$output" == *"PASSED"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
 }
 
 @test "Version consistency is checked for a Python project without a package.json" {
   # This case was "Version check for deply - minimum 0.5.0": it skipped unless a
   # `deply` binary was on PATH, and then asserted one of six substrings, including
-  # "Gate 9" and "PASSED" which appear in almost any run. `deply` is referenced by
+  # "G-BUILD" and "PASSED" which appear in almost any run. `deply` is referenced by
   # no shipped code (it exists on this machine only), so the case guarded a tool
   # the product never calls, and its `||` chain could not fail either way.
   #
   # The capability actually worth pinning is the one the name was reaching for:
   # a project with a requirements.txt and NO package.json must still get a version
-  # verdict instead of the gate crashing or silently disappearing. Gate 0 owns
+  # verdict instead of the gate crashing or silently disappearing. G-VERSION owns
   # that check; assert it reaches a verdict.
   cat > requirements.txt << 'EOF'
 ruff>=0.1.0
@@ -467,11 +467,11 @@ EOF
 
   run ./pre-commit
 
-  # Asserted on the exact wording Gate 0 prints, taken from a real run rather
+  # Asserted on the exact wording G-VERSION prints, taken from a real run rather
   # than guessed ("VERSION CONSISTENCY CHECK" was my guess and does not exist;
-  # the hook prints "Gate 0: Version Consistency Check"). Guessing the string is
+  # the hook prints "G-VERSION: Version Consistency Check"). Guessing the string is
   # what produced the original five-way `||` chain.
-  [[ "$output" == *"Gate 0: Version Consistency Check"* ]]
+  [[ "$output" == *"G-VERSION: Version Consistency Check"* ]]
   [[ "$output" != *"ENVIRONMENT ERROR"* ]]
 }
 
@@ -494,12 +494,12 @@ EOF
 
   mkdir -p src/domain
   touch src/domain/entity.ts
-  
+
   git add .
-  
+
   run ./pre-commit
-  
-  [[ "$output" == *"Architecture"* ]] || [[ "$output" == *"Gate 9"* ]] || [[ "$output" == *"baseline"* ]] || [[ "$output" == *"PASSED"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
+
+  [[ "$output" == *"Architecture"* ]] || [[ "$output" == *"G-BUILD"* ]] || [[ "$output" == *"baseline"* ]] || [[ "$output" == *"PASSED"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
 }
 
 @test "SARIF output format mentioned in output" {
@@ -521,12 +521,12 @@ EOF
 
   mkdir -p src/domain
   touch src/domain/entity.ts
-  
+
   git add .
-  
+
   run ./pre-commit
-  
-  [[ "$output" == *"sarif"* ]] || [[ "$output" == *"SARIF"* ]] || [[ "$output" == *"Architecture"* ]] || [[ "$output" == *"Gate 9"* ]] || [[ "$output" == *"PASSED"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
+
+  [[ "$output" == *"sarif"* ]] || [[ "$output" == *"SARIF"* ]] || [[ "$output" == *"Architecture"* ]] || [[ "$output" == *"G-BUILD"* ]] || [[ "$output" == *"PASSED"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
 }
 
 @test "Missing architecture.yaml BLOCKS commit (zero tolerance)" {
@@ -538,9 +538,9 @@ EOF
 EOF
 
   git add .
-  
+
   run ./pre-commit
-  
+
   # Should BLOCK when architecture.yaml missing (zero tolerance principle)
   [ "$status" -ne 0 ]
   [[ "$output" == *"BLOCKED"* ]] || [[ "$output" == *"architecture.yaml"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
@@ -558,10 +558,10 @@ EOF
   echo '// @no-test-required: architecture fixture' > src/index.ts
 
   # Stage ONLY the files this case wrote. `git add .` also staged the copied
-  # hook infrastructure (gate-*.sh, lib/, gate-entries/), so Gate 1 ran
+  # hook infrastructure (gate-*.sh, lib/, gate-entries/), so G-LINT ran
   # shellcheck over all of it, hit pre-existing findings in those copies, and
-  # BLOCKED the commit with "SHELLCHECK ERRORS" before Gate 6 was ever reached.
-  # The case then failed looking for Gate 6's fix instructions in output that
+  # BLOCKED the commit with "SHELLCHECK ERRORS" before G-ARCH was ever reached.
+  # The case then failed looking for G-ARCH's fix instructions in output that
   # never contained them -- a fixture artefact reported as a missing message.
   git add package.json src/index.ts
 
@@ -569,8 +569,8 @@ EOF
 
   # The verdict must be about the missing config, not about an unrelated gate.
   [[ "$output" != *"SHELLCHECK ERRORS"* ]] || {
-    echo "the fixture staged the hook's own scripts and tripped Gate 1:"
-    printf '%s\n' "$output" | grep -E 'SHELLCHECK|Gate 1' | head -4
+    echo "the fixture staged the hook's own scripts and tripped G-LINT:"
+    printf '%s\n' "$output" | grep -E 'SHELLCHECK|G-LINT' | head -4
     return 1
   }
 
@@ -599,11 +599,11 @@ EOF
 
   mkdir -p src/domain
   touch src/domain/entity.ts
-  
+
   git add .
-  
+
   run ./pre-commit
-  
+
   # Should accept .architecturerc as valid config
   [[ "$output" == *"architecture"* ]] || [[ "$output" == *"Architecture"* ]] || [[ "$output" == *"Gate"* ]] || [[ "$output" == *"PASSED"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
 }
@@ -627,12 +627,12 @@ EOF
 
   mkdir -p src/domain
   touch src/domain/entity.ts
-  
+
   git add .
-  
+
   if ! command -v archlint &> /dev/null; then
     run ./pre-commit
-    
+
     [ "$status" -ne 0 ]
     [[ "$output" == *"BLOCKED"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]] || [[ "$output" == *"archlint"* ]]
   else
@@ -640,7 +640,7 @@ EOF
   fi
 }
 
-@test "Gate 9 runs after Gate 8 Boy Scout" {
+@test "G-BUILD runs after G-SECRET Boy Scout" {
   cat > package.json << 'EOF'
 {
   "name": "test-project",
@@ -649,8 +649,8 @@ EOF
 EOF
 
   git add .
-  
+
   run ./pre-commit
-  
-  [[ "$output" == *"Gate 8"* ]] || [[ "$output" == *"Boy Scout"* ]] || [[ "$output" == *"Gate 9"* ]] || [[ "$output" == *"Architecture"* ]] || [[ "$output" == *"PASSED"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
+
+  [[ "$output" == *"G-SECRET"* ]] || [[ "$output" == *"Boy Scout"* ]] || [[ "$output" == *"G-BUILD"* ]] || [[ "$output" == *"Architecture"* ]] || [[ "$output" == *"PASSED"* ]] || [[ "$output" == *"ENVIRONMENT ERROR"* ]]
 }

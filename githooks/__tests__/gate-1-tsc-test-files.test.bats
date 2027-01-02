@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
 
 # ============================================================================
-# Issue #293: Gate 1/Typescript adapter — tsc must also check test files
-# 
+# Issue #293: G-LINT/Typescript adapter — tsc must also check test files
+#
 # Verifies that run_static_analysis() in the typescript adapter detects
 # type errors in test files even when tsconfig.json excludes __tests__/.
 # ============================================================================
@@ -14,14 +14,14 @@ setup() {
   # (Windows Git Bash compat, v0.9.2).
   REPO_NODE_MODULES="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)/node_modules"
   cd "$TEST_DIR"
-  
+
   # Init a minimal project with tsconfig that excludes test files
   mkdir -p src src/__tests__
-  
+
   cat > package.json <<'EOF'
 {"name":"test","version":"1.0.0"}
 EOF
-  
+
   # tsconfig.json that excludes test files (common pattern)
   cat > tsconfig.json <<'EOF'
 {
@@ -30,7 +30,7 @@ EOF
   "exclude": ["src/**/__tests__/**", "src/**/*.test.ts", "src/**/*.spec.ts"]
 }
 EOF
-  
+
   # Production file (type-correct)
   cat > src/index.ts <<'EOF'
 export interface State {
@@ -144,7 +144,7 @@ teardown() {
   "include": ["src/**/*"]
 }
 EOF
-  
+
   run npx tsc --noEmit --project tsconfig.withtests.json --skipLibCheck 2>&1
   echo "tsc with tests included: $output"
   # Should fail because test files have a deliberate type error pattern
@@ -194,7 +194,7 @@ EOF
   "include": ["src/**/__tests__/**", "src/**/*.test.ts", "src/**/*.spec.ts"]
 }
 EOF
-  
+
   source "$BATS_TEST_DIRNAME/../adapters/typescript.sh"
   run run_static_analysis 2>&1
   echo "run_static_analysis with tsconfig.tests.json: $output"

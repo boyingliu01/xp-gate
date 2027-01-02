@@ -235,4 +235,3 @@ path, name, signature, start, end
 - `node scripts/ccn-report.cjs --check` — **OK, 765 production functions within the ratchet**
 - `bash scripts/check-hook-mirror.sh` — **PASS: byte- and mode-identical**（本轮拦下并修复了一次真实的 `gate-10.sh` 漂移）
 - 每个提交都过了全部 12 个 pre-commit 门禁，无一次 `--no-verify`
-

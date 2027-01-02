@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# @intent #511: Gate 8 became fail-closed in #499 (missing gitleaks BLOCKS the
+# @intent #511: G-SECRET became fail-closed in #499 (missing gitleaks BLOCKS the
 #         commit), but no user-facing installer ever provisioned or mentioned
 #         gitleaks — an upgrading user hit a hard BLOCK with no prior signal.
 #         The installers now probe and print a migration notice; the probe never
@@ -40,7 +40,7 @@ EOF
   [[ "$output" == *"gitleaks present"* ]]
 }
 
-@test "#511: gitleaks missing -> notice exits 1 and warns about fail-closed Gate 8" {
+@test "#511: gitleaks missing -> notice exits 1 and warns about fail-closed G-SECRET" {
   # shellcheck disable=SC1091
   source "$NOTICE"
   # Ensure it is genuinely absent (host may have it installed).
@@ -55,7 +55,7 @@ EOF
   [ "$status" -eq 1 ]
   [[ "$output" == *"FAIL-CLOSED"* ]]
   [[ "$output" == *"install-gitleaks.sh"* ]]
-  [[ "$output" == *"Gate 8"* ]]
+  [[ "$output" == *"G-SECRET"* ]]
 }
 
 @test "#511: notice never installs anything (no side effects on PATH)" {
@@ -91,7 +91,7 @@ EOF
 # #511 / Major-1 (Delphi): the Windows install writes gitleaks.exe to
 # ~/.local/bin, which Git Bash does NOT put on PATH by default — so without
 # persistence the next commit still fail-closed on `command -v gitleaks`
-# (Gate 8, #499). persist_gitbash_path() must append the export to the user's
+# (G-SECRET, #499). persist_gitbash_path() must append the export to the user's
 # shell config exactly once (idempotent).
 @test "#511/Major-1: persist_gitbash_path writes the PATH export once, idempotently" {
   # shellcheck disable=SC1091

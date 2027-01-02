@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # @test REQ-LINT-BASELINE
 #
-# @intent Gate 1 blocks when shellcheck findings in the STAGED files exceed a
+# @intent G-LINT blocks when shellcheck findings in the STAGED files exceed a
 # per-file baseline. Two things then have to be true or the gate is unappeasable:
 # the baseline file must be producible, and the advice printed when it blocks must
 # name something that exists.
@@ -46,7 +46,7 @@ setup() {
   done < <(grep -E "echo \"(Run|After)" "$GATE1")
 
   if [ -n "$missing" ]; then
-    echo "Gate 1 advises scripts that do not exist:$missing"
+    echo "G-LINT advises scripts that do not exist:$missing"
     return 1
   fi
 }

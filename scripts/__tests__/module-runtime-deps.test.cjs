@@ -4,7 +4,7 @@
  * @intent #951: `mutmut-runner.ts` imported `smol-toml` at module scope while
  *         `init.js`'s MODULE_RUNTIME_DEPS listed only js-yaml and zod. The modules
  *         are copied to <CONFIG_DIR>/modules and run from there, so a dependency
- *         absent from that list is absent from the install -- and Gate M died on
+ *         absent from that list is absent from the install -- and G-MUTATION died on
  *         `ERR_MODULE_NOT_FOUND` before it could review anything. pre-push maps
  *         exit 1 to "PUSH BLOCKED", so every Stryker-configured TypeScript project
  *         was blocked by a manifest that had drifted from the code.
@@ -140,7 +140,7 @@ describe('#951 the module dependency manifest matches the modules', () => {
   })
 
   it('AC-951-02: smol-toml specifically is declared, at a version the root installs', () => {
-    // The regression that started this: Gate M imports it at module scope.
+    // The regression that started this: G-MUTATION imports it at module scope.
     const declared = declaredDeps();
     expect(declared['smol-toml']).toBeDefined();
 

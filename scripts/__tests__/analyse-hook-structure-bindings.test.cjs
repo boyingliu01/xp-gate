@@ -4,7 +4,7 @@
  *
  *         Commit f62ff5a8 deleted `const BANNER = ...` while `findRuleAbove` kept using it.
  *         `node --check` passed and the script still ran, because the line is only reached
- *         for a hook whose file contains a Gate 13 section -- so a ReferenceError sat
+ *         for a hook whose file contains a G-COMPILER section -- so a ReferenceError sat
  *         waiting for the first such repository. The walkthrough found it by reading the
  *         diff (review FC-01); nothing in the toolchain would have.
  *

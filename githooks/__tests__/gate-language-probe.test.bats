@@ -4,9 +4,9 @@
 # @intent The probe script is the only thing in this repository that proves a gate
 # refuses a real defect in a real language. Every other test in this directory
 # asserts on source: that an arm exists, that a variable is set, that a registry
-# row is present. Those tests were all green while Gate 13 loaded a copy whose
-# declared-check arm did not exist, while Gate 12 could not find its own awk file,
-# while Gate 4 printed "NOT ANALYSED" and recorded PASS, and while Gate 8 refused a
+# row is present. Those tests were all green while G-COMPILER loaded a copy whose
+# declared-check arm did not exist, while G-HYGIENE could not find its own awk file,
+# while G-PRINCIPLES printed "NOT ANALYSED" and recorded PASS, and while G-SECRET refused a
 # commit and recorded SKIP.
 #
 # These cases check the probe SCRIPT itself, not the gates: that it is wired up,
@@ -88,7 +88,7 @@ setup() {
 
 # @covers the probe measures the working tree, not the installed release
 #
-# Gate 9 resolves its checker through a three-tier chain whose FIRST tier is the
+# G-BUILD resolves its checker through a three-tier chain whose FIRST tier is the
 # project's own src/build-integrity/. A probe repo has no such directory, so every
 # measurement silently fell through to the THIRD tier -- $HOME/.config/xp-gate.
 #
@@ -125,8 +125,8 @@ setup() {
 
 # @covers gate actions: the banner fallback must not read another gate's block
 #
-# Gate 0 prints no "  Gate 0: <STATUS>" summary line; it announces its verdict
-# inline ("PASSED - Gate 0: Version Consistency Check ..."). The fallback then
+# G-VERSION prints no "  G-VERSION: <STATUS>" summary line; it announces its verdict
+# inline ("PASSED - G-VERSION: Version Consistency Check ..."). The fallback then
 # scanned the WHOLE output for the word BLOCKED, so any other gate refusing in the
 # same run was reported as gate 0's verdict.
 #
@@ -151,7 +151,7 @@ setup() {
 
 # @covers every gate that needs a protected branch has a probe
 #
-# Gate 0 checks version consistency ONLY on main/master/develop/trunk/mainline and
+# G-VERSION checks version consistency ONLY on main/master/develop/trunk/mainline and
 # refuses XP_GATE_ONLY_GATE on those branches, so a probe on probe-<name> measures
 # the non-protected path where gate 0 correctly does nothing and prints PASSED.
 @test "a protected-branch probe helper exists for gate 0" {

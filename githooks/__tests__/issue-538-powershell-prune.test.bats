@@ -4,7 +4,7 @@
 #         the plugin skill mirrors, so gitignored drill/review artifacts
 #         (wrc-drill/, .delphi-work/, .workbuddy/, .sprint-state/) were
 #         collected as product sources: 800+ ScriptAnalyzer warnings from
-#         non-product files made Gate 1 unusable whenever pwsh was on PATH.
+#         non-product files made G-LINT unusable whenever pwsh was on PATH.
 #         Prune lists must cover drill/artifact dirs, and the analyzer scope
 #         must not depend on find's pruning being complete.
 # @covers AC-538-01, AC-538-02

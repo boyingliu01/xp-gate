@@ -1,6 +1,6 @@
 /**
  * @test REQ-DEPLOY-003 项目级默认架构配置
- * @intent Gate 6 自 2026-05-04 起对「没有架构配置文件」的项目**直接阻塞提交**
+ * @intent G-ARCH 自 2026-05-04 起对「没有架构配置文件」的项目**直接阻塞提交**
  *   （`githooks/pre-commit:4838`：`echo "❌ ARCHITECTURE CONFIG MISSING - COMMIT BLOCKED"`）。
  *   实测该判定只看文件是否**存在**（`-f` 三连），不解析内容。于是 `xp-gate init`
  *   装好了全部 gate，却因为少一个文件让每一次提交都被拦——而且拦住的原因
@@ -84,9 +84,9 @@ describe('REQ-DEPLOY-003 项目级默认架构配置', () => {
       expect(ARCH_CONFIG_TEMPLATE).toMatch(/deliberately contains no configuration keys/i);
     });
 
-    it('说明里解释了 Gate 6 只检查存在性（否则读者会以为配置已生效）', () => {
+    it('说明里解释了 G-ARCH 只检查存在性（否则读者会以为配置已生效）', () => {
       const { ARCH_CONFIG_TEMPLATE } = require(TEMPLATE_MODULE);
-      expect(ARCH_CONFIG_TEMPLATE).toMatch(/Gate 6/);
+      expect(ARCH_CONFIG_TEMPLATE).toMatch(/G-ARCH/);
       expect(ARCH_CONFIG_TEMPLATE).toMatch(/exist|存在/i);
     });
   });
@@ -114,7 +114,7 @@ describe('REQ-DEPLOY-003 项目级默认架构配置', () => {
     });
   });
 
-  describe('AC-DEPLOY-003-08: 生成的文件真的让 Gate 6 的存在性判定成立', () => {
+  describe('AC-DEPLOY-003-08: 生成的文件真的让 G-ARCH 的存在性判定成立', () => {
     it('写到临时目录后，pre-commit 使用的三个 -f 判定至少命中一个', () => {
       const { ARCH_CONFIG_TEMPLATE, CONFIG_FILENAME } = require(TEMPLATE_MODULE);
       const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'archcfg-'));

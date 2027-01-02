@@ -107,7 +107,7 @@ setup() {
 @test "AC-907-04: pre-push runs the full suite WITH coverage" {
   # The other half. Without it, coverage is judged nowhere and this change turns
   # every gate green while measuring nothing.
-  # S6: the pre-push inline "full regression + coverage floor" block (Gate T) was
+  # S6: the pre-push inline "full regression + coverage floor" block (G-COVERAGE) was
   # absorbed into the scenario path — the G-COVERAGE check consumes tests/full
   # with options.coverage=true (gate-5 runs the suite with --coverage, the
   # coverage check judges the floor). Assert that manifest contract.

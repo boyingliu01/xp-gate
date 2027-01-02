@@ -142,7 +142,7 @@ if [ -f "$MP_ROOT/scripts/check-hook-mirror.sh" ]; then
     GATE_MP_STATUS="PASS"
     MP_DURATION_MS=$(( $(_mp_now_ms) - MP_START_MS ))
     [ "$MP_DURATION_MS" -lt 0 ] 2>/dev/null && MP_DURATION_MS=0
-    echo "✅ Gate MP: gate-script mirror parity OK (${MP_DURATION_MS}ms, working tree + ${MP_STAGED_PAIRS:-0} staged pairs)"
+    echo "✅ G-MIRROR-HOOK: gate-script mirror parity OK (${MP_DURATION_MS}ms, working tree + ${MP_STAGED_PAIRS:-0} staged pairs)"
   else
     MP_DURATION_MS=0
     echo ""
@@ -155,13 +155,13 @@ if [ -f "$MP_ROOT/scripts/check-hook-mirror.sh" ]; then
     return 1
   fi
 else
-  echo "⚠️ Gate MP: check-hook-mirror.sh not found. SKIP — Gate MP."
-  echo "   Gate MP did not run; this push was not checked for mirror drift."
+  echo "⚠️ G-MIRROR-HOOK: check-hook-mirror.sh not found. SKIP — G-MIRROR-HOOK."
+  echo "   G-MIRROR-HOOK did not run; this push was not checked for mirror drift."
   # shellcheck disable=SC2034
   GATE_MP_STATUS="SKIP"
   # shellcheck disable=SC2034
   GATE_MP_SKIP_REASON="mirror_script_not_found"
-  GATES_SKIPPED="${GATES_SKIPPED:-}Gate MP (mirror parity: script not found)|"
+  GATES_SKIPPED="${GATES_SKIPPED:-}G-MIRROR-HOOK (mirror parity: script not found)|"
   MP_DURATION_MS=0
 fi
 }

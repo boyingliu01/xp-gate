@@ -612,8 +612,8 @@ describe('doctor', () => {
     const { formatDoctorJson } = require('../doctor');
 
     const checks = [
-      { name: 'CLI tool: jscpd (Gate 2)', status: 'PASS', detail: 'v0.3.5' },
-      { name: 'CLI tool: lizard (Gate 3)', status: 'WARN', detail: 'Not found' },
+      { name: 'CLI tool: jscpd (G-DUPLICATE)', status: 'PASS', detail: 'v0.3.5' },
+      { name: 'CLI tool: lizard (G-CCN)', status: 'WARN', detail: 'Not found' },
     ];
     const json = formatDoctorJson(checks, 1);
     expect(json.ok).toBe(false);
@@ -625,7 +625,7 @@ describe('doctor', () => {
   it('--format json returns ok:true when no issues', async () => {
     const { formatDoctorJson } = require('../doctor');
     const checks = [
-      { name: 'CLI tool: jscpd (Gate 2)', status: 'PASS', detail: 'v0.3.5' },
+      { name: 'CLI tool: jscpd (G-DUPLICATE)', status: 'PASS', detail: 'v0.3.5' },
     ];
     const json = formatDoctorJson(checks, 0);
     expect(json.ok).toBe(true);

@@ -5,7 +5,7 @@
 # Validates delphi-review approval, sprint state, and specification
 # artifacts before allowing commits and pushes on sprint branches.
 #
-# INTEGRATION: Called from pre-commit (Gate 10) and pre-push (Gate S),
+# INTEGRATION: Called from pre-commit (G-SAST) and pre-push (G-PREPUSH-SPRINT),
 # or run independently for CI/manual validation.
 #
 # USAGE:
@@ -38,7 +38,7 @@
 #
 # #584: every `allow` also carries `"allow_reason"`, because `allow` alone was
 # ambiguous. It meant three different things and pre-commit mapped all of them to
-# Gate 11 PASS:
+# G-SPRINT PASS:
 #
 #   checks-passed      the sprint was actually validated      -> PASS is honest
 #   phase-not-reached  the sprint has not reached this gate's phase

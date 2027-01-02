@@ -1,5 +1,5 @@
 #!/bin/bash
-# Gate 5c: spec/test alignment (#585).
+# G-TEST alignment: spec/test alignment (#585).
 #
 # Extracted from pre-commit so the contract is unit-testable without executing the
 # hook, the same way lib/coverage-total.sh and lib/sprint-gate-report.sh are.
@@ -58,7 +58,7 @@ gate_5c_annotations() {
     | sed 's/@test[[:space:]]*//' | sort -u || true
 }
 
-# Gate 5c entry point. Echoes the verdict; returns 1 to BLOCK.
+# G-TEST alignment entry point. Echoes the verdict; returns 1 to BLOCK.
 #
 # Reads CHANGED_FILES (set by pre-commit). Writes GATE_5C_STATUS for the report:
 # PASS, SKIP or BLOCK — never empty, because "empty" is what was broken.
@@ -69,7 +69,7 @@ gate_5c_alignment() {
   if [ ! -f "$req_ids_file" ]; then
     # The normal state of a fresh clone: .sprint-state/ is a process artifact and
     # gitignored. Say so, out loud, with the command that would fix it.
-    echo "  ⏭️  Gate 5c: spec/test alignment NOT CHECKED — $req_ids_file missing"
+    echo "  ⏭️  G-TEST alignment: spec/test alignment NOT CHECKED — $req_ids_file missing"
     echo "     Run 'xp-gate check-alignment' to generate it and enable this gate."
     GATE_5C_STATUS="SKIP"
     GATE_5C_REASON="no_req_ids"
@@ -79,7 +79,7 @@ gate_5c_alignment() {
   # Staleness: a req-ids.json older than the spec it claims to describe would let a
   # deleted REQ keep its annotations looking valid.
   if [ -f "specification.yaml" ] && [ "$req_ids_file" -ot "specification.yaml" ]; then
-    echo "  ⏭️  Gate 5c: spec/test alignment NOT CHECKED — req-ids.json is stale"
+    echo "  ⏭️  G-TEST alignment: spec/test alignment NOT CHECKED — req-ids.json is stale"
     echo "     specification.yaml is newer. Run 'xp-gate check-alignment' to regenerate."
     GATE_5C_STATUS="SKIP"
     GATE_5C_REASON="stale_req_ids"
@@ -91,7 +91,7 @@ gate_5c_alignment() {
   if [ -z "$test_files" ]; then
     # Reported rather than silent: without this line the operator cannot tell
     # "nothing to check" from "the gate is broken" (#585).
-    echo "  ℹ️  Gate 5c: no test files among the staged changes — nothing to align."
+    echo "  ℹ️  G-TEST alignment: no test files among the staged changes — nothing to align."
     GATE_5C_STATUS="SKIP"
     # Consumed by the sourcing gate body: gate-5-entry.sh folds it into
     # GATE_5_DETAIL for the audit row. shellcheck analyses this file alone, and
@@ -108,7 +108,7 @@ gate_5c_alignment() {
   # Resolve the REQ-ID list ONCE, before the loop. This call used to sit INSIDE
   # the inner loop, so every annotation in every staged test file re-executed jq
   # against the same file -- an N+1 query whose cost scales with (files x
-  # annotations). Measured 2026-11-23 on a real commit: Gate 5c cost 4413 ms of a
+  # annotations). Measured 2026-11-23 on a real commit: G-TEST alignment cost 4413 ms of a
   # 15347 ms gate, and this repository has 1097 test files. The reverse check at
   # the bottom of this function already hoisted its own call; this loop was the
   # one that did not.
@@ -121,7 +121,7 @@ gate_5c_alignment() {
       [ -n "$req_id" ] || continue
       found=$(printf '%s\n' "$known_reqs" | grep -qxF "$req_id" && echo yes || true)
       if [ -z "$found" ]; then
-        echo "❌ Gate 5c: $tf — @test $req_id: REQ ID not found in specification.yaml"
+        echo "❌ G-TEST alignment: $tf — @test $req_id: REQ ID not found in specification.yaml"
         annotation_errors=$((annotation_errors + 1))
       fi
     done < <(gate_5c_annotations "$tf")
@@ -153,7 +153,7 @@ gate_5c_alignment() {
   done < <(printf '%s\n' "$all_reqs")
 
   if [ "$untested" -gt 0 ]; then
-    echo "  ⚠️  [FAIL] Gate 5c: $untested REQ(s) in specification.yaml have no annotated tests"
+    echo "  ⚠️  [FAIL] G-TEST alignment: $untested REQ(s) in specification.yaml have no annotated tests"
     echo "     This is non-blocking. Run 'xp-gate check-alignment' for the full report."
   fi
 

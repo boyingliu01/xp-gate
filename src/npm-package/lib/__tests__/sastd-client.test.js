@@ -1,6 +1,6 @@
 /**
  * @test REQ-SASTD-E3 sastd 客户端：路径归一化、策略解析、失败绝不伪装成功
- * @intent E3 把 Gate 10 接到常驻 semgrep 服务上。穿刺实测：直调 CLI 3,801-4,044ms，
+ * @intent E3 把 G-SAST 接到常驻 semgrep 服务上。穿刺实测：直调 CLI 3,801-4,044ms，
  *   服务热调用 2,089-2,245ms。但快路径依赖 semgrep 的内部模块
  *   `run_scan.run_scan_and_return_json`，官方无稳定承诺——所以这个客户端最重要的
  *   性质不是"快"，而是"daemon 的任何失败都必须能被上位调用方识别为不可用"，

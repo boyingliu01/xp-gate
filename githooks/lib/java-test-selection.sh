@@ -2,7 +2,7 @@
 # Java smart test selection (#640) — the Java counterpart of the TypeScript
 # selector (#286) and the Python selector (#399).
 #
-# Why: the Java arm of Gate 5 ran the FULL Maven/Gradle suite on every commit.
+# Why: the Java arm of G-TEST/G-COVERAGE ran the FULL Maven/Gradle suite on every commit.
 # Measured on a 206-file / 1079-test project: `mvn test jacoco:report` takes
 # 77.8s no matter whether one file or a hundred changed. TypeScript and Python
 # have had three-tier selection for a long time; Java had no equivalent — the
@@ -21,7 +21,7 @@
 #                     related tests found: run everything with the real
 #                     coverage threshold.
 # Tier 1/2 run WITHOUT the global coverage threshold (subset coverage is
-# meaningless globally); the caller sets PARTIAL_TEST_RUN so Gate 5 warns
+# meaningless globally); the caller sets PARTIAL_TEST_RUN so G-TEST/G-COVERAGE warns
 # instead of blocking.
 
 # Max changed test files before falling back to the full suite. Same value as

@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-GATE9-INPUT-SHORTCIRCUIT
-# @intent Gate 9's TypeScript half spawned the build-integrity checker whenever the
+# @intent G-BUILD's TypeScript half spawned the build-integrity checker whenever the
 #         PROJECT had package.json + tsconfig.json, without looking at the CHANGE
 #         SET. Measured on this repository's own audit journal: of 1047 gate-9
 #         rows, the rows whose change set carried no TypeScript file either wait
@@ -51,7 +51,7 @@ run_gate9() {
 }
 
 @test "AC-GATE9-SHORT-01: a change set with no TypeScript file never spawns the checker" {
-  # .java is a language Gate 9 has a separate (Java) half for; it must not be
+  # .java is a language G-BUILD has a separate (Java) half for; it must not be
   # routed into the TypeScript checker to be compiled as a .ts graph.
   run run_gate9 "src/Main.java README.md" 0
 
@@ -83,7 +83,7 @@ run_gate9() {
   }
 }
 
-@test "AC-GATE9-SHORT-04: the skip reason names the TypeScript half, not a language Gate 9 never checks" {
+@test "AC-GATE9-SHORT-04: the skip reason names the TypeScript half, not a language G-BUILD never checks" {
   # When no half applies, the recorded reason must not imply that TypeScript was
   # built. This is the "not checked must never read as checked" rule, applied to
   # the short-circuit's own announcement.

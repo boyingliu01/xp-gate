@@ -178,7 +178,7 @@ run_validator() {
   [ "$status" -ne 0 ]
 
   # Previously null was accepted, so an expert that never resolved a model still
-  # counted as a successful model call. Gate MW now requires a real model (#423).
+  # counted as a successful model call. G-WALKTHROUGH now requires a real model (#423).
   write_valid_fixture
   mutate_fixture 'evidence.experts[0].resolved_model=null'
   run_validator

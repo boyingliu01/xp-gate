@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# @intent #516: Gate 5 (Python) runs the full pytest suite serially — measured
+# @intent #516: G-TEST/G-COVERAGE (Python) runs the full pytest suite serially — measured
 #         30-45min on a 2555-test project vs 2m23s with `-n auto --dist
 #         loadfile`. The gate now probes pytest-xdist and adds parallel args
 #         when available; when it is NOT available the gate degrades to serial
@@ -25,7 +25,7 @@ teardown() {
 }
 
 # install_python_stub <exit-code> — a fake `python` whose `import xdist` probe
-# result is controlled by the exit code. Real Gate 5 probes via
+# result is controlled by the exit code. Real G-TEST/G-COVERAGE probes via
 # `python -c "import xdist"`; the stub mimics both outcomes.
 install_python_stub() {
   local rc="$1"

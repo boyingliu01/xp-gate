@@ -7,8 +7,8 @@
 #         source to gates that judged it as the project's own code.
 #
 #         This has already cost two outages, one language branch at a time:
-#         #595 (Gate 1 PowerShell arm blocked every commit once Playwright was
-#         scanned for Write-Host) and #648 (Gate 1 JS/TS arm blocked on the bare
+#         #595 (G-LINT PowerShell arm blocked every commit once Playwright was
+#         scanned for Write-Host) and #648 (G-LINT JS/TS arm blocked on the bare
 #         `debugger;` inside node_modules/typescript). Both were fixed at the
 #         single site that happened to fail, which is why the third one was
 #         waiting.
@@ -28,10 +28,10 @@
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   LIB="$REPO_ROOT/githooks/lib/jscpd-run.sh"
-  # #970 S2: the change-set construction moved out of Gate 0 into a library, so the
+  # #970 S2: the change-set construction moved out of G-VERSION into a library, so the
   # filter's home is gate-context.sh. The GUARD is unchanged -- the filter must still
   # be applied where the list is BUILT, not merely be available somewhere -- so this
-  # points at whichever file owns that construction now, and Gate 0 must still call it.
+  # points at whichever file owns that construction now, and G-VERSION must still call it.
   HOOK="$REPO_ROOT/githooks/lib/gate-context.sh"
   GATE0="$REPO_ROOT/githooks/gate-entries/gate-0-entry.sh"
 }
@@ -121,7 +121,7 @@ dist/c.js')"
 @test "AC-649-04: the entry point applies the filter, and keeps RAW unfiltered" {
   # The hook must build CHANGED_FILES through the helper, not merely have the
   # helper available: a sourced-but-unused function is the exact shape of the
-  # bug this issue is about (Gate 1 had the ignore set for a year and did not
+  # bug this issue is about (G-LINT had the ignore set for a year and did not
   # use it until #648).
   grep -q 'CHANGED_FILES=\$(printf' "$HOOK"
   grep -q 'jscpd_is_build_output "\$_cf"' "$HOOK"
@@ -219,7 +219,7 @@ dist/c.js')"
 }
 
 @test "AC-649-05b: the three exemptions must NOT acquire the filter" {
-  # These assertions are about Gate 0's own lines -- the RAW assignment and the
+  # These assertions are about G-VERSION's own lines -- the RAW assignment and the
   # early exit that keys on it -- which stayed in the gate when #970 S2 moved the
   # list CONSTRUCTION into gate-context.sh.
   HOOK="$GATE0"
@@ -234,7 +234,7 @@ dist/c.js')"
   #                       (see issue-510-mirror-invariant).
   #   PY_CHANGED_ALL    - answers "did a requirements file change". A vendored
   #                       requirements.txt under vendor/ IS a real change.
-  #   STAGED_FILES      - Gate 0 by name. Harmless either way, but it must keep
+  #   STAGED_FILES      - G-VERSION by name. Harmless either way, but it must keep
   #                       comparing the exact names VERSION/CHANGELOG.md.
   while IFS= read -r line; do
     case "$line" in
@@ -254,7 +254,7 @@ dist/c.js')"
 }
 
 @test "AC-649-06: YAML/TXT/log are project files and must survive" {
-  # The first implementation of #649 reused Gate 2's WHOLE ignore set, which
+  # The first implementation of #649 reused G-DUPLICATE's WHOLE ignore set, which
   # also drops *.yaml, *.yml, *.txt and *.log because repetition in those files
   # is data shape rather than a refactoring target. That is the right answer for
   # "is this worth comparing for duplication" and the wrong answer for "is this
@@ -263,7 +263,7 @@ dist/c.js')"
   # "No code files changed, skipping lint".
   #
   # So the two notions are separate now -- build output (directories) filters
-  # file lists, non-refactorable types stay Gate 2's business alone. This pins
+  # file lists, non-refactorable types stay G-DUPLICATE's business alone. This pins
   # the split so a future "simplification" cannot collapse them again.
   out="$(run_filter 'infra/deployment.yaml
 config/settings.yml
@@ -276,7 +276,7 @@ notes.txt
 debug.log
 README.md" ]
 
-  # And Gate 2 keeps ignoring them for duplication purposes.
+  # And G-DUPLICATE keeps ignoring them for duplication purposes.
   run bash -c "source '$LIB'; jscpd_is_default_ignored config.yaml"
   [ "$status" -eq 0 ]
   run bash -c "source '$LIB'; jscpd_is_build_output config.yaml"

@@ -14,7 +14,7 @@
 //         1029-1030 is two functions earlier. `verifyRowCcn` then reported
 //         `ccn: 1, corrected: true` for a function lizard measured at 2.
 //
-//         WHY THIS IS THE WORST SHAPE. This verifier is what Gate 3 hands the
+//         WHY THIS IS THE WORST SHAPE. This verifier is what G-CCN hands the
 //         ratchet, and the error runs DOWNWARD: a function that really scores 2 is
 //         reported as 1. Every rule in this repository about "could not measure is
 //         not a small number" (#543/#666/#737) exists because that direction hides

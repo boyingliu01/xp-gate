@@ -7,14 +7,14 @@
 #
 # Gate numbers alone are not self-describing, and the numbers are not stable
 # facts about the repository — they are labels. Three sources disagreed about
-# what "Gate 9" is:
+# what "G-BUILD" is:
 #
 #   root AGENTS.md      -> Semgrep SAST          (WRONG)
 #   githooks/AGENTS.md  -> Build Integrity       (right)
 #   pre-commit actual   -> Build Integrity       (right)
 #
 # In issue #717 a C# SAST fix was written into githooks/gate-9.sh, because the
-# root document said Gate 9 was SAST. SAST is gate 10. gate-9.sh is not sourced
+# root document said G-BUILD was SAST. SAST is gate 10. gate-9.sh is not sourced
 # by any hook and never executes, so the fix changed nothing while appearing to
 # land. The defect was not "the number was hard to remember" — it was that
 # nothing connected a gate's NAME to the FILE that runs it.

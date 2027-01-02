@@ -4,7 +4,7 @@
  *         `bash -c` 的参数。两条实测原因：
  *
  *         1. Windows 的整条命令行上限是 32,767 字符，超了就是
- *            `spawnSync bash ENAMETOOLONG`——Gate 3 在 `--all` 下**完全跑不起来**；
+ *            `spawnSync bash ENAMETOOLONG`——G-CCN 在 `--all` 下**完全跑不起来**；
  *         2. 内联在语义上也是坏的：`JSON.stringify` 会把分隔符转义成字面量
  *            `\n`，而 bash 不解释双引号里的转义序列，于是 gate 收到**一个很长的
  *            不存在的路径**而不是一份清单。

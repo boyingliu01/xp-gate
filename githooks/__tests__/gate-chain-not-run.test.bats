@@ -4,25 +4,25 @@
 # @intent The quality report prints a row for every gate in XP_GATE_ORDER, and a
 #         gate that never ran is indistinguishable from one that ran and skipped.
 #
-#         Measured: a repo staging a shell file whose Gate 1 fails. The console
+#         Measured: a repo staging a shell file whose G-LINT fails. The console
 #         showed only the gates that executed:
 #
-#             → Gate 11: Sprint Flow Enforcement...
-#             → Gate 12: File hygiene check...
-#             → Gate 9: Build integrity...
-#             → Gate 1: Code Quality (static analysis + linting)...
+#             → G-SPRINT: Sprint Flow Enforcement...
+#             → G-HYGIENE: File hygiene check...
+#             → G-BUILD: Build integrity...
+#             → G-LINT: Code Quality (static analysis + linting)...
 #
 #         and then the report:
 #
-#               Gate 1: Code Quality        FAIL
-#               Gate 2: Duplicate Code      SKIP
-#               Gate 3: Complexity          SKIP (warnings: 0)
-#               Gate 4: Principles          SKIP (warnings: 0)
-#               Gate 5: Tests + Coverage    SKIP (coverage: N/A%)
-#               Gate 6: Architecture        SKIP
-#               Gate 7: IaC Security        SKIP
-#               Gate 8: Secret Scanning     SKIP
-#               Gate 10: SAST Security      SKIP
+#               G-LINT: Code Quality        FAIL
+#               G-DUPLICATE: Duplicate Code      SKIP
+#               G-CCN: Complexity          SKIP (warnings: 0)
+#               G-PRINCIPLES: Principles          SKIP (warnings: 0)
+#               G-TEST/G-COVERAGE: Tests + Coverage    SKIP (coverage: N/A%)
+#               G-ARCH: Architecture        SKIP
+#               G-IAC: IaC Security        SKIP
+#               G-SECRET: Secret Scanning     SKIP
+#               G-SAST: SAST Security      SKIP
 #
 #         Gates 2-8 and 10 did not run. `githooks/gate-driver.sh` exits on the
 #         first non-zero return -- fail-fast is the intended behaviour -- so those
@@ -36,8 +36,8 @@
 #         and the reader cannot tell that the chain stopped early.
 #
 #         Note the ORDER is what makes this load-bearing: 11/12/9 run BEFORE 1,
-#         so a Gate 1 failure means the expensive middle of the chain (2,3,4,5,
-#         6,7,8,10) is silently unreported. Gate 9 already carries a
+#         so a G-LINT failure means the expensive middle of the chain (2,3,4,5,
+#         6,7,8,10) is silently unreported. G-BUILD already carries a
 #         "skipped in 0s (nothing was verified)" note from an earlier fix; the
 #         gates the driver never reached carry nothing.
 #
@@ -68,7 +68,7 @@ setup() {
 
   echo "githooks/gate-driver.sh exits on the first failing gate (intended) but"
   echo "never says which gates it therefore skipped. Measured on a repo whose"
-  echo "Gate 1 failed: gates 2-8 and 10 were printed as plain 'SKIP' with no"
+  echo "G-LINT failed: gates 2-8 and 10 were printed as plain 'SKIP' with no"
   echo "marker, indistinguishable from gates that decided to skip, while the"
   echo "console never mentioned them at all."
   return 1

@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 
 # ============================================================================
-# Gate 11 (Sprint Flow): sprint-gate.sh resolution chain must keep all three
+# G-SPRINT (Sprint Flow): sprint-gate.sh resolution chain must keep all three
 # fallback tiers in BOTH shipped copies of the hook.
 #
 # The shipped npm copy (src/npm-package/hooks/pre-commit) needs the
@@ -14,7 +14,7 @@
 # ============================================================================
 
 # Concatenate a hook directory's whole chain into one temp file (#798).
-# The Gate 11 arm lives in gate-entries/gate-11-entry.sh, so reading pre-commit
+# The G-SPRINT arm lives in gate-entries/gate-11-entry.sh, so reading pre-commit
 # alone would find none of the four tier strings and fail for a layout reason
 # rather than a resolution reason.
 _chain_file() {
@@ -48,10 +48,10 @@ check_resolution_chain() {
   grep -qF '"$HOME/.config/xp-gate/hooks"' "$hook" || return 1
 }
 
-@test "Gate 11: githooks/pre-commit resolves sprint-gate.sh via all 3 tiers" {
+@test "G-SPRINT: githooks/pre-commit resolves sprint-gate.sh via all 3 tiers" {
   check_resolution_chain "$GITHOOKS_HOOK"
 }
 
-@test "Gate 11: npm-package/hooks/pre-commit resolves sprint-gate.sh via all 3 tiers" {
+@test "G-SPRINT: npm-package/hooks/pre-commit resolves sprint-gate.sh via all 3 tiers" {
   check_resolution_chain "$NPM_HOOK"
 }

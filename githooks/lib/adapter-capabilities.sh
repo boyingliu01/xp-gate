@@ -54,7 +54,7 @@ adapter_delegates_tests_to_ci() {
 
 # Where a delegating adapter's suite runs, for the report line.
 # The pre-commit preamble has the same function inline; the standalone scenario
-# runner only sources this library, so without it Gate 5 printed an empty target.
+# runner only sources this library, so without it G-TEST/G-COVERAGE printed an empty target.
 adapter_test_delegation_target() {
   if command -v tests_delegated_to_ci_target >/dev/null 2>&1; then
     local target

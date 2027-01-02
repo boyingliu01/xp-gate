@@ -1,6 +1,6 @@
 /**
  * @test REQ-820 the TypeScript gates must know WHICH SCOPE asked for the file list
- * @intent Gate 3/7/8/9 are TypeScript modules. Their file list comes from
+ * @intent G-CCN/7/8/9 are TypeScript modules. Their file list comes from
  *         `git diff --cached`, which is the right answer for a commit and the
  *         wrong one for `xp-gate check . --all`: on a clean tree the index is
  *         empty, so `--all` scanned NOTHING and reported nothing.

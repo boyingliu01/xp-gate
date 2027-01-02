@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 
 # ============================================================================
-# Issue #458: Gate 1 (Biome) blocks docs-only and config-only commits
+# Issue #458: G-LINT (Biome) blocks docs-only and config-only commits
 #
 # `npx biome check --staged .` exits 1 with
 #   internalError/io - No files were processed in the specified paths.
@@ -86,7 +86,7 @@ run_biome_branch() {
 # The regression: zero files processed must NOT block (#458)
 # ---------------------------------------------------------------------------
 
-@test "Gate 1 passes when biome processes zero files (docs-only commit)" {
+@test "G-LINT passes when biome processes zero files (docs-only commit)" {
   run run_biome_branch 1 "Checked 0 files in 2ms. No fixes applied.
 internalError/io ━━━━━━━━━━━━━━━━━━━━
 × No files were processed in the specified paths."
@@ -97,7 +97,7 @@ internalError/io ━━━━━━━━━━━━━━━━━━━━
   [[ "$output" =~ "PASSED" ]]
 }
 
-@test "Gate 1 still blocks when biome reports a real lint error" {
+@test "G-LINT still blocks when biome reports a real lint error" {
   run run_biome_branch 1 "src/index.ts:1:1 lint/style/useConst ━━━━━━
 × This let declares a variable that is never reassigned."
 
@@ -106,7 +106,7 @@ internalError/io ━━━━━━━━━━━━━━━━━━━━
   [[ "$output" =~ "BLOCKED" ]]
 }
 
-@test "Gate 1 still blocks when biome reports a parse error" {
+@test "G-LINT still blocks when biome reports a parse error" {
   run run_biome_branch 1 "src/broken.ts:3:1 parse ━━━━━━
 × Expected a semicolon or an implicit line break."
 
@@ -115,7 +115,7 @@ internalError/io ━━━━━━━━━━━━━━━━━━━━
   [[ "$output" =~ "BLOCKED" ]]
 }
 
-@test "Gate 1 passes when biome succeeds normally" {
+@test "G-LINT passes when biome succeeds normally" {
   run run_biome_branch 0 "Checked 3 files in 12ms. No fixes applied."
 
   echo "output: $output"

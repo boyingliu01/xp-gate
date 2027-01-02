@@ -9,8 +9,8 @@
 #            10 passed /  2 skipped -> effective 10 -> score 10.0
 #
 #         A tree running one gate out of twelve reported the same 10.0/10 as one
-#         running ten. .quality-history.jsonl shows Gate 3 running in 7% of the
-#         last 100 commits and Gate 4 in 8%, all of them recording score 10 —
+#         running ten. .quality-history.jsonl shows G-CCN running in 7% of the
+#         last 100 commits and G-PRINCIPLES in 8%, all of them recording score 10 —
 #         skipping work raised the score.
 #
 #         The effective view answers a real question and stays. What this suite
@@ -40,7 +40,7 @@ teardown() {
 # naive extraction).
 extract_report_fn() {
   # #798: the report writer moved to gate-13-entry.sh (registered top-level so a
-  # skipped Gate 13 cannot leave it undefined).
+  # skipped G-COMPILER cannot leave it undefined).
   sed -n '/^generate_quality_report()/,/^ENDJSON$/p' "$REPORT_FN_SRC" > "$TEST_DIR/report-fn.sh"
   printf '}\n' >> "$TEST_DIR/report-fn.sh"
   cat > "$TEST_DIR/run-report.sh" << 'RUNNER'

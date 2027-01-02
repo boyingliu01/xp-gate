@@ -12,7 +12,7 @@
 #             gate-12b : assigned GATE_12B_DETAIL then did not pass it
 #             gate-12c : assigned GATE_12C_DETAIL then did not pass it
 #
-#         The last two are the same shape as the Gate 6 defect fixed in 164aef36:
+#         The last two are the same shape as the G-ARCH defect fixed in 164aef36:
 #         the variable was populated and then dropped on the floor, so the journal
 #         recorded a bare SKIP with nothing to distinguish "not selected" from
 #         "the script is missing".

@@ -9,7 +9,7 @@
 # neither (it writes `target/site/jacoco/jacoco.{csv,xml}`), so COVERAGE_PERCENT
 # stayed empty and the hook printed
 # "Could not determine java coverage percentage" while still exiting 0.
-# Gate 5 therefore reported PASS at any coverage level, including 0%.
+# G-TEST/G-COVERAGE therefore reported PASS at any coverage level, including 0%.
 #
 # Note this is the mirror image of issue #364 ("Java projects without JaCoCo
 # blocked the commit"): that fix made a *missing* JaCoCo degrade gracefully,

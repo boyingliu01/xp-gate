@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # @test REQ-GATE1-INPUT-SHORTCIRCUIT
-# @intent Gate 1's TypeScript arm ran the project's FULL type check whenever the
+# @intent G-LINT's TypeScript arm ran the project's FULL type check whenever the
 #         PROJECT looked like a TypeScript project, without asking whether the
 #         COMMIT touched any TypeScript. Measured on this repository -- whose
 #         change sets are mostly shell, JSON and markdown inside a TypeScript

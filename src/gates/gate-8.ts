@@ -59,7 +59,7 @@ export function runGate8(input: GateInput): GateOutput {
   const messages: string[] = [];
 
   messages.push('');
-  messages.push('→ Gate 8: Secret scanning (gitleaks)...');
+  messages.push('→ G-SECRET: Secret scanning (gitleaks)...');
 
   // Tool detection
   const tool = isToolAvailable('gitleaks', cwd);

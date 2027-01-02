@@ -464,4 +464,3 @@ describe('ui-detector', () => {
     });
   });
 });
-

@@ -2,12 +2,12 @@
 # @test REQ-001
 # @test REQ-006
 # @test REQ-007
-# @intent Gate 13 (Compiler Strictness) — SLICE-1: the verdict contract, compiler
+# @intent G-COMPILER (Compiler Strictness) — SLICE-1: the verdict contract, compiler
 #         selection, the cross-compilation predicate and the timeout budget.
 #
 #         The problem this gate exists for: XP-Gate never invokes the C/C++
 #         compiler for analysis. `githooks/adapters/cpp.sh` only runs
-#         clang-tidy/cppcheck over the first 20 files, and Gate 9's build-integrity
+#         clang-tidy/cppcheck over the first 20 files, and G-BUILD's build-integrity
 #         half is TypeScript-and-Maven only. A measured `g++ -Wall -Wextra` pass
 #         over an innocuous-looking file reports -Wnon-virtual-dtor, -Wreorder,
 #         -Wparentheses, -Wclass-memaccess, -Wold-style-cast and -Wswitch-default —

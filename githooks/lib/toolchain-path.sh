@@ -56,7 +56,7 @@ toolchain_path_candidates() {
   # #829: cargo/rustup install into ~/.cargo/bin and add it to the login shell's
   # PATH, which a non-login shell (the one the hook runs in) does not read. Same
   # shape as the pip --user entries above: an installed Rust toolchain was
-  # reported as missing, and Gate 5 then blocked with "tool missing".
+  # reported as missing, and G-TEST/G-COVERAGE then blocked with "tool missing".
   [ -n "$_home" ] && [ -d "$_home/.cargo/bin" ] && printf '%s\n' "$_home/.cargo/bin"
 
   return 0
@@ -122,10 +122,10 @@ tool_env_override() {
 # append a suffix the way Windows does (#580). That single fact gave one gate a
 # silent SKIP and another a false BLOCK on the same machine:
 #
-#   Gate 1  "SKIP - npx not available"           fail-OPEN, reads like "nothing
+#   G-LINT  "SKIP - npx not available"           fail-OPEN, reads like "nothing
 #                                                to check here"
-#   Gate 1  "BLOCKED - Biome check failed"       fail-CLOSED, wrong cause
-#   Gate 8  "BLOCKED - gitleaks not installed"   a security gate blocked by its
+#   G-LINT  "BLOCKED - Biome check failed"       fail-CLOSED, wrong cause
+#   G-SECRET  "BLOCKED - gitleaks not installed"   a security gate blocked by its
 #                                                own environment
 #
 # Both described an environment problem as a code problem.
@@ -133,7 +133,7 @@ tool_env_override() {
 # #596 adds the third and costliest variant: PRESENCE IS NOT EXECUTABILITY.
 # `command -v checkov` succeeds on a POSIX shim whose shebang execs `python`, on a
 # shell where `python` is not resolvable. The file is there, it is executable, and
-# running it dies at the `exec` with 127. Gate 7 counted zero usable scanners and
+# running it dies at the `exec` with 127. G-IAC counted zero usable scanners and
 # BLOCKED a commit under "no scanning tools available" — on a repo where checkov
 # 3.3.30 worked. So the probe now proves it can run.
 tool_is_available() {
@@ -335,13 +335,13 @@ probe_npx_enabled() {
   esac
 }
 
-# Can Gate 6 run archlint? Local artefacts only, unless opted in.
+# Can G-ARCH run archlint? Local artefacts only, unless opted in.
 #
-# Gate 6 used to answer this with `npx @archlinter/cli --version`, the last
+# G-ARCH used to answer this with `npx @archlinter/cli --version`, the last
 # registry-consulting probe in the hooks. On a machine without archlint that
 # downloaded the package, printed a version, and let the gate run a tool the
 # project never depended on -- while every sibling branch above it checked a
-# local artefact. A missing archlint is BLOCK-with-hint here (Gate 6 is not
+# local artefact. A missing archlint is BLOCK-with-hint here (G-ARCH is not
 # fail-open like the tool-missing SKIP path), so the honest answer matters.
 probe_archlint_available() {
   local _root="${1:-.}"
@@ -366,7 +366,7 @@ probe_archlint_available() {
 #
 # semgrep(.exe) is a zipapp wrapper that execs the sibling `pysemgrep`. Resolving
 # the wrapper is not enough: if its directory is not on PATH the wrapper dies with
-# `executing pysemgrep failed: No such file or directory`, which Gate 10 then
+# `executing pysemgrep failed: No such file or directory`, which G-SAST then
 # reported as "tool not installed" (#593 symptom 4).
 #
 # WARNING: call this directly, never as `$(resolve_tool_dir x)`. A command
@@ -437,7 +437,7 @@ describe_tool_search() {
 #   $2 -- everything it printed
 #
 # Exit 127 plus an exec/"not found" line means the shim resolved but its
-# interpreter did not. Gate 6 printed
+# interpreter did not. G-ARCH printed
 #     ❌ BLOCKED - Architecture violations detected
 # for exactly that, pointing the reader at code that was fine (#593 symptom 2).
 #

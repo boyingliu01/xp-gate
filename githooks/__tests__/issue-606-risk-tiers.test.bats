@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # @test REQ-606
 # @intent 指南 §10.2 风险分级：高风险目录（如支付/鉴权）的变更行覆盖率门槛应高于
-#         普通目录。复用 Gate M 已有的 `.mutation-critical-paths` glob 清单作为风险
+#         普通目录。复用 G-MUTATION 已有的 `.mutation-critical-paths` glob 清单作为风险
 #         来源，避免第二份真相源。命中高风险的文件用更高阈值判定，未命中的文件不受
 #         影响；无配置时行为与 #600 完全一致（反向判据+不回归）。
 # @covers AC-606-01, AC-606-02, AC-606-03

@@ -1,15 +1,15 @@
 #!/usr/bin/env bats
 #
 # @test REQ-SWIFT-NOTOOL a missing SwiftLint is "not verified", not "violations found"
-# @intent Gate 1 maps an adapter's exit code onto a verdict:
+# @intent G-LINT maps an adapter's exit code onto a verdict:
 #
 #       0      -> PASS
 #       1 or 2 -> BLOCK (findings, or fail-closed)
 #       3      -> WARN, NOT verified
 #
 #       swift.sh returned 1 from both run_static_analysis and run_lint when
-#       SwiftLint was absent. Gate 1 reads 1 as "the analyzer found problems", so a
-#       machine without SwiftLint blocked EVERY Swift commit -- and because Gate 1
+#       SwiftLint was absent. G-LINT reads 1 as "the analyzer found problems", so a
+#       machine without SwiftLint blocked EVERY Swift commit -- and because G-LINT
 #       blocks, the chain stopped there.
 #
 #       Measured 2026-11-20, language matrix, swift fixture without SwiftLint:
@@ -19,7 +19,7 @@
 #           Running lint check for swift...
 #           SwiftLint not available
 #           BLOCKED - swift code quality violations (fix or add suppressions)
-#           chain stopped at Gate 1 -- gates 2 3 8 10 7 5 6 4 never reached
+#           chain stopped at G-LINT -- gates 2 3 8 10 7 5 6 4 never reached
 #
 #       Two separate harms in one line of output: a clean project reported as dirty,
 #       and eight later gates silently not run.
@@ -31,7 +31,7 @@
 #
 # @covers AC-SWIFT-NT-01  run_static_analysis returns 3 (not 1) without SwiftLint
 # @covers AC-SWIFT-NT-02  run_lint returns 3 (not 1) without SwiftLint
-# @covers AC-SWIFT-NT-03  the skip carries a reason Gate 1 can lift out
+# @covers AC-SWIFT-NT-03  the skip carries a reason G-LINT can lift out
 # @covers AC-SWIFT-NT-04  a present SwiftLint still reports its own failures as 1
 #
 # ASCII only.
@@ -56,7 +56,7 @@ _has_swiftlint() { command -v swiftlint >/dev/null 2>&1; }
   printf '%s' "$output" | grep -q 'RC=3' || {
     echo "run_static_analysis did not return 3 for a missing tool:"
     printf '%s\n' "$output"
-    echo "-> Gate 1 reads 1 as 'violations found' and blocks the commit"
+    echo "-> G-LINT reads 1 as 'violations found' and blocks the commit"
     false
   }
 }
@@ -78,10 +78,10 @@ _has_swiftlint() { command -v swiftlint >/dev/null 2>&1; }
   }
 }
 
-@test "AC-SWIFT-NT-03: the skip carries a reason Gate 1 can lift out" {
+@test "AC-SWIFT-NT-03: the skip carries a reason G-LINT can lift out" {
   _has_swiftlint && skip "SwiftLint IS installed here; this asserts the absent path"
 
-  # Gate 1 extracts lines matching '^XP_G1_REASON: ' and stores them as
+  # G-LINT extracts lines matching '^XP_G1_REASON: ' and stores them as
   # GATE_1_DETAIL. Without one the WARN is as unreasoned as the BLOCK was.
   run bash -c '
     # shellcheck source=/dev/null

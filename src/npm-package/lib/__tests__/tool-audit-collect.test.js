@@ -7,7 +7,7 @@
  * of 8 cross-language CLI tools (jscpd, checkov, ...). Neither command could see
  * the union, so a broken jscpd was invisible to `check-tools` and a broken
  * eslint invisible to `doctor`. "Complete" has to mean the union, deduplicated,
- * because the same tool can appear in both lists (semgrep: Gate 10 and Python).
+ * because the same tool can appear in both lists (semgrep: G-SAST and Python).
  */
 const os = require('os');
 const fs = require('fs');
@@ -19,21 +19,21 @@ const { collectGateTools, auditAllTools } = require('../tool-audit.js');
 const REGISTRY = {
   typescript: {
     name: 'TypeScript/JavaScript',
-    tools: [{ name: 'eslint', checkCmd: 'eslint --version', optional: false, gates: ['Gate 1'] }],
+    tools: [{ name: 'eslint', checkCmd: 'eslint --version', optional: false, gates: ['G-LINT'] }],
   },
   python: {
     name: 'Python',
     tools: [
       // Same tool as the cross-language list, listed per-language too.
-      { name: 'semgrep', checkCmd: 'semgrep --version', optional: false, gates: ['Gate 10'] },
-      { name: 'mypy', checkCmd: 'mypy --version', optional: false, gates: ['Gate 1'] },
+      { name: 'semgrep', checkCmd: 'semgrep --version', optional: false, gates: ['G-SAST'] },
+      { name: 'mypy', checkCmd: 'mypy --version', optional: false, gates: ['G-LINT'] },
     ],
   },
 };
 
 const CLI_TOOLS = [
-  { tool: 'semgrep', checkCmd: 'semgrep --version', gates: ['Gate 10 (SAST)'] },
-  { tool: 'jscpd', checkCmd: 'jscpd --version', gates: ['Gate 2 (Duplicate Code)'] },
+  { tool: 'semgrep', checkCmd: 'semgrep --version', gates: ['G-SAST (SAST)'] },
+  { tool: 'jscpd', checkCmd: 'jscpd --version', gates: ['G-DUPLICATE (Duplicate Code)'] },
 ];
 
 describe('collectGateTools: completeness', () => {
@@ -67,7 +67,7 @@ describe('collectGateTools: completeness', () => {
     });
     const semgrep = tools.filter((t) => t.name === 'semgrep');
     expect(semgrep).toHaveLength(1);
-    expect(semgrep[0].gates.join(' ')).toContain('Gate 10');
+    expect(semgrep[0].gates.join(' ')).toContain('G-SAST');
   });
 
   /**
@@ -159,7 +159,7 @@ describe('collectGateTools: installer travels with the tool', () => {
           name: 'shellcheck',
           checkCmd: 'shellcheck --version',
           optional: true,
-          gates: ['Gate 1'],
+          gates: ['G-LINT'],
           install: { linux: 'apt-get install shellcheck' },
         }],
       },

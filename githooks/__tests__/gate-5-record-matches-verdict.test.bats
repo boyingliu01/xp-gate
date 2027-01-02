@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # @test REQ-G5-RECORD-MATCHES-VERDICT
 #
-# @intent Gate 5's coverage arm has a fail-closed branch: when no standard coverage
+# @intent G-TEST/G-COVERAGE's coverage arm has a fail-closed branch: when no standard coverage
 # report file exists, it prints "BLOCKED - Could not determine <lang> coverage
 # percentage" and returns 1. That is the right answer.
 #

@@ -23,7 +23,7 @@
 # @intent   6341-line hook. That made it impossible to change safely: an attempt
 # @intent   at reordering also moved the hook epilogue, after which every gate
 # @intent   past it silently stopped running while `bash -n`, a line count and
-# @intent   five ordering assertions all passed. Gate 5a stopped blocking commits
+# @intent   five ordering assertions all passed. G-TEST pairing stopped blocking commits
 # @intent   and only a behavioural fingerprint caught it.
 # @intent
 # @intent   The order is now DATA: XP_GATE_ORDER in githooks/gate-driver.sh, with
@@ -31,9 +31,9 @@
 # @intent   that list rather than scanning line numbers, because line numbers
 # @intent   were never the contract — and pinning them is what made the previous
 # @intent   approach look verified while being wrong.
-# @covers AC-798-ORD-01: Gate 13 (compiler strictness) executes before Gate 1
+# @covers AC-798-ORD-01: G-COMPILER (compiler strictness) executes before G-LINT
 # @covers AC-798-ORD-02: execution order matches the six declared classes
-# @covers AC-798-ORD-03: regression tests (Gate 5) run LAST of the six classes
+# @covers AC-798-ORD-03: regression tests (G-TEST/G-COVERAGE) run LAST of the six classes
 # @covers AC-798-ORD-04: a gate number is a label, so identity is preserved
 # @covers AC-798-ORD-05: every existing gate still executes exactly once
 
@@ -81,7 +81,7 @@ _assert_before() {
   fi
 }
 
-@test "AC-798-ORD-01: Gate 13 compiler strictness executes before Gate 1" {
+@test "AC-798-ORD-01: G-COMPILER compiler strictness executes before G-LINT" {
   # The compiler is the cheapest static analysis tool available for a compiled
   # language and the strictest gate that does not need a third-party install.
   # If it fails, every later check is wasted work on a commit that cannot land.
@@ -90,7 +90,7 @@ _assert_before() {
 
 @test "AC-798-ORD-02: the six classes execute in their declared order" {
   # Each class is represented by the gate that marks its BOUNDARY - the last
-  # member to execute. Gate 9 closes the compile class (13 then 9); Gate 7 closes
+  # member to execute. G-BUILD closes the compile class (13 then 9); G-IAC closes
   # the security class (8, 10 then 7). Using the closing member means a member
   # that drifts past the class boundary still fails the test.
   _assert_before 13 9

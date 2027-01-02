@@ -9,15 +9,15 @@
 #
 #         The console half of this was fixed earlier -- the driver prints
 #
-#             "Chain stopped at Gate 1 -- these gates were NOT reached: 2 3 8 10 7 5 6 4"
+#             "Chain stopped at G-LINT -- these gates were NOT reached: 2 3 8 10 7 5 6 4"
 #
 #         but the machine-readable half was not. Measured 2026-11-20, iac fixture,
-#         Gate 1 blocking:
+#         G-LINT blocking:
 #
 #             console: chain stopped, NOT reached: 2 3 8 10 7 5 6 4
 #             report : gate7_iac_security {"status":"SKIP","scanned_files":0}
 #
-#         The matrix analyser read that SKIP as "Gate 7 ran and found nothing", then
+#         The matrix analyser read that SKIP as "G-IAC ran and found nothing", then
 #         reported "iac: the planted defect was not caught by G7" -- a wrong verdict
 #         produced by the REPORT against a gate whose body had never been invoked.
 #

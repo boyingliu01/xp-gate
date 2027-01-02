@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-648
-# @intent Gate 1's debugger detection scanned every staged .ts/.js path, including
+# @intent G-LINT's debugger detection scanned every staged .ts/.js path, including
 #         dependencies. A project that commits its dependencies (vendoring, a CI
 #         fixture using `git add -A`, an accidental commit) then had the
 #         dependency's OWN source scanned as project code, and the gate blocked a
@@ -8,7 +8,7 @@
 #         `debugger;` in dist/internal/utils.js, so `npm install typescript` plus
 #         `git add -A` was enough to fail a clean commit.
 #
-#         The fix reuses Gate 2's existing ignore set rather than inventing a
+#         The fix reuses G-DUPLICATE's existing ignore set rather than inventing a
 #         second rule, so "what counts as our code" has one definition across the
 #         gates. These tests pin BOTH halves: dependencies are filtered, and real
 #         project debugger statements still block. A filter that swallowed
@@ -28,7 +28,7 @@ teardown() {
   rm -rf "$TEST_DIR"
 }
 
-# The exact filter expression Gate 1 uses, extracted from the hook so these tests
+# The exact filter expression G-LINT uses, extracted from the hook so these tests
 # fail if the hook and this harness ever disagree about the rule. Reading it out
 # of pre-commit (rather than restating it here) is what makes the test pin the
 # real implementation instead of a copy of it.
@@ -38,7 +38,7 @@ debug_filter_source() {
     | sed '$d'
 }
 
-# Runs Gate 1's path filter over a newline-separated list, in a subshell that has
+# Runs G-LINT's path filter over a newline-separated list, in a subshell that has
 # the ignore-set library loaded exactly as the hook does.
 #
 # Prints nothing when everything was filtered: `printf '%s\n' "$TS_DEBUG_FILES"`
@@ -81,7 +81,7 @@ lib/util.tsx" ]
 }
 
 @test "AC-648-04: build output directories are filtered for the same reason" {
-  # dist/build/coverage/out/.next/.nuxt/vendor/target are all in Gate 2's ignore
+  # dist/build/coverage/out/.next/.nuxt/vendor/target are all in G-DUPLICATE's ignore
   # set. A build artifact carrying a debugger statement is not a committed
   # debugging aid, and two gates disagreeing about what a build artifact is would
   # be its own defect.
@@ -94,7 +94,7 @@ target/classes/x.js')"
 }
 
 @test "AC-648-05: XP_GATE_JSCPD_DEFAULT_IGNORE=0 restores the old whole-tree scan" {
-  # The escape hatch has to keep working, and its scope is now wider than Gate 2:
+  # The escape hatch has to keep working, and its scope is now wider than G-DUPLICATE:
   # it governs both gates. Pinned so the widening is a decision, not a surprise.
   out="$( XP_GATE_JSCPD_DEFAULT_IGNORE=0 filter_paths 'node_modules/typescript/dist/internal/utils.js' )"
   [ "$out" = "node_modules/typescript/dist/internal/utils.js" ]

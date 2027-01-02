@@ -6,7 +6,7 @@
 #         that reaches the report without assigning a gate rendered that gate as
 #         "passed" — indistinguishable from a gate that actually looked and found
 #         nothing. Measured: with GATE_5_STATUS unset the report still printed
-#         `Gate 5: Tests + Coverage  PASS`.
+#         `G-TEST/G-COVERAGE: Tests + Coverage  PASS`.
 #
 #         "No verdict" and "verdict: pass" are different facts and must not share
 #         one spelling in the report (#571). These cases pin that the rendering
@@ -145,7 +145,7 @@ run_report() {
 @test "AC-599-03: every rendered gate defaults to SKIP or WARN, never PASS" {
   # The enumeration form of the rule: each render site must name a default that
   # does not claim a pass. SKIP is the honest default for a boolean gate; WARN is
-  # Gate 12's warning-only default. Anything else — PASS above all — is a claim the
+  # G-HYGIENE's warning-only default. Anything else — PASS above all — is a claim the
   # renderer cannot support.
   #
   # The pattern requires a NON-EMPTY default (`:-[A-Z]`). `${GATE_6_STATUS:-}` is a
@@ -189,7 +189,7 @@ run_report() {
 
 @test "AC-599-03: the real report renders an UNASSIGNED gate as SKIP, not PASS" {
   # The defect in one assertion: leave GATE_5_STATUS unset and ask the report what
-  # Gate 5 did. Before the fix it answered "PASS" — a verdict nobody reached.
+  # G-TEST/G-COVERAGE did. Before the fix it answered "PASS" — a verdict nobody reached.
   build_report_fn
 
   run_report
@@ -201,7 +201,7 @@ run_report() {
     const g = r.gates.gate5_tests;
     if (!g) { console.error("no gates.gate5_tests in report; gates = " + Object.keys(r.gates || {}).join(", ")); process.exit(1); }
     if (g.status === "PASS") {
-      console.error("Gate 5 was never assigned but the report says PASS: " + JSON.stringify(g));
+      console.error("G-TEST/G-COVERAGE was never assigned but the report says PASS: " + JSON.stringify(g));
       process.exit(1);
     }
     console.log(g.status);

@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # @test REQ-GATE13-INPUT-SHORTCIRCUIT
-# @intent Gate 13 ("compiler strictness") is the most expensive gate in this
+# @intent G-COMPILER ("compiler strictness") is the most expensive gate in this
 #         repository's audit journal -- median 5.8 s, 56% of measured gate time --
 #         and the bulk of it is `gate13_run_declared_checks` invoking the
 #         TypeScript adapter's `tsc --noEmit --skipLibCheck` on EVERY commit,

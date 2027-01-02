@@ -8,7 +8,7 @@
  *         that had hardened its hooks (and kept the vendored copy in sync, with a
  *         consistency test guarding it) discovered it only by running its own
  *         SHA256 comparison. The consequences were not cosmetic: one overwrite
- *         reverted a fixed fail-open in Gate 5's coverage arm, so commits started
+ *         reverted a fixed fail-open in G-TEST/G-COVERAGE's coverage arm, so commits started
  *         passing on unmeasurable coverage again — a defect that had already been
  *         filed, fixed and tested.
  *

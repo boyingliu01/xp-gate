@@ -1,11 +1,11 @@
 #!/usr/bin/env bats
 # @test REQ-617
-# @intent Gate 3's own comment states the rule: "Grade exactly the population the
+# @intent G-CCN's own comment states the rule: "Grade exactly the population the
 #         baseline was written from. The two must match or the ratchet reports
 #         pre-existing code as 'new', which is a false BLOCK no repair can clear."
 #
 #         The rule was only a comment. A repo whose baseline is produced by a
-#         project script that scans fewer roots/extensions than Gate 3 grades got:
+#         project script that scans fewer roots/extensions than G-CCN grades got:
 #
 #           CCN drift between gate run and re-scan:
 #             src/main/webapp/static/base/js/jquery.min.js (anonymous)
@@ -23,7 +23,7 @@
 #
 #         The fix (the issue's option 1, which matches the existing design intent)
 #         is to make the population DECLARED rather than assumed: the baseline
-#         records which roots/extensions it covers, and Gate 3 grades that set.
+#         records which roots/extensions it covers, and G-CCN grades that set.
 #         "Writer and gate grade the same set" then becomes an enforced invariant
 #         instead of a comment.
 #

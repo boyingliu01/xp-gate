@@ -10,7 +10,7 @@
 #             time this class has been reported).
 #           * a .exe whose interpreter is likewise unreachable (#580).
 #
-#         The consequence is the worst possible one for a security gate: Gate 7
+#         The consequence is the worst possible one for a security gate: G-IAC
 #         counted zero usable scanners and BLOCKED the commit on a repository where
 #         checkov 3.3.30 was installed and worked. Reported as "no scanning tools
 #         available" when the tool was there — an environment fault wearing a code
@@ -100,7 +100,7 @@ SH
 # ---------------------------------------------------------------------------
 
 @test "AC-611-02: an unusable scanner does not produce a code verdict" {
-  # Gate 7's message was "❌ BLOCKED - IaC security issues detected" for a run in
+  # G-IAC's message was "❌ BLOCKED - IaC security issues detected" for a run in
   # which NO scanner executed. That sentence is false: nothing was detected. The
   # classification must separate "the scan found something" from "the scan could not
   # happen", and a gate that delegated to `require_tool` must be able to tell.

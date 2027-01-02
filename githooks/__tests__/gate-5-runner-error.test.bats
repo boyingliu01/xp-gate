@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 
 # ============================================================================
-# Issue #454: Gate 5 must distinguish a real test failure from a vitest
+# Issue #454: G-TEST/G-COVERAGE must distinguish a real test failure from a vitest
 # *runner infrastructure* error.
 #
 # Background: on Windows, vitest 1.6.x can exit non-zero while reporting zero
@@ -89,7 +89,7 @@ Tests  20 passed (20)'
 # A helper that exists but is never called fixes nothing.
 # ---------------------------------------------------------------------------
 
-@test "#454 anti-vacuity: every vitest Gate 5 block site consults the handler" {
+@test "#454 anti-vacuity: every vitest G-TEST/G-COVERAGE block site consults the handler" {
   # The five sites that run vitest can emit the EPERM signature. Once the
   # judgement moved into lib/test-failure.sh, the hook-side invariant is that
   # every site calls the handler AND none prints the blanket BLOCKED message

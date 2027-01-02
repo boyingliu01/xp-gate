@@ -1,7 +1,7 @@
 /**
  * @test REQ-DEPLOY-001
  * @intent 证明「双投影」不是纸面设计：篡改生成物后 `--check` 必须非零退出，
- *   且 Gate 12b 真的会调用它。没有这个断言，`--check` 只是一个没人调用的函数，
+ *   且 G-MIRROR 真的会调用它。没有这个断言，`--check` 只是一个没人调用的函数，
  *   生成物会静默漂移回「11 处手写清单互不一致」的老问题（#789）。
  *
  *   两个断言缺一不可：
@@ -130,7 +130,7 @@ describe('deploy-manifest projection freshness is enforced, not just implemented
   it('AC-DEPLOY-13: no dead status assignment before the blocking exit', () => {
     // `exit 1` makes every later line unreachable, so a GATE_12_STATUS=WARN
     // written just before it would be dead -- the same "verdict nobody
-    // consumes" defect the mirror half of Gate 12b documents at length.
+    // consumes" defect the mirror half of G-MIRROR documents at length.
     const hook = readGateChain();
     const callSite = hook.indexOf('generate-deploy-manifest.cjs --check');
     const block = hook.slice(callSite, callSite + 900);

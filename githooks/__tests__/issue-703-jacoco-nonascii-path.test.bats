@@ -7,7 +7,7 @@
 #             [INFO] Skipping JaCoCo execution due to missing execution data file
 #             [INFO] BUILD SUCCESS
 #
-#         so a green build and "coverage was never measured" look identical. Gate 5
+#         so a green build and "coverage was never measured" look identical. G-TEST/G-COVERAGE
 #         then blocks -- correctly -- but its advice (`mvn verify`) takes the SAME
 #         path and changes nothing, so the user loops until they reach for
 #         `--no-verify`, which this repository forbids.

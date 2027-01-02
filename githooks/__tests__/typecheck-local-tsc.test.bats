@@ -5,7 +5,7 @@
 #         node_modules/typescript/bin/tsc --version` at 234 ms in this repo --
 #         the same compiler, the same answer, 1.7 s of package resolution in
 #         between. githooks/lib/typecheck.sh invoked `npx tsc` at five sites and
-#         one commit runs several of them, so the typecheck half of Gate 1 paid
+#         one commit runs several of them, so the typecheck half of G-LINT paid
 #         that toll repeatedly. This is the same finding as archlint's in
 #         pre-commit:4324-4345 ("measured: 1909 ms via npx vs 319 ms direct"),
 #         which already prefers the local binary; typecheck never got the same

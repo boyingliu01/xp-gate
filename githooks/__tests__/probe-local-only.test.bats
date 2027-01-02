@@ -4,7 +4,7 @@
 # @intent #21 / issue-784 收口后的第三条尾巴。`npx --no-install <tool> --version`
 #         looks like the safe form of a probe: `--no-install` really does prevent
 #         the package from being installed (unlike the plain `npx <tool>` probes
-#         that shipped a downloaded vitest into Gate 5). But it still ASKS the
+#         that shipped a downloaded vitest into G-TEST/G-COVERAGE). But it still ASKS the
 #         registry every single time:
 #
 #           $ npx --no-install --loglevel=verbose stryker --version

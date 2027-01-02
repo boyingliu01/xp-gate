@@ -220,4 +220,3 @@ export function auditCasts(source: string): CastViolation[] {
   }
   return violations;
 }
-

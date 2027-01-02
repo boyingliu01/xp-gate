@@ -67,7 +67,7 @@ HOOK_DIR=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 # reads a leading "/d" as drive-relative and reports
 # "Cannot find module 'D:\d\projects\...'". So the guard below PASSED and the
 # consumer crashed, which is why this surfaced as a Node stack trace instead of
-# the intended "Gate MW validator is missing" message. cygpath is the documented
+# the intended "G-WALKTHROUGH validator is missing" message. cygpath is the documented
 # conversion; where it is absent (plain POSIX, no MSYS) the path is already
 # native and is left untouched.
 if command -v cygpath >/dev/null 2>&1; then
@@ -82,7 +82,7 @@ if [ ! -f "$MW_VALIDATOR" ]; then
   echo "   ❌ RESULT FILE INVALID - PUSH BLOCKED"
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
   echo ""
-  echo "Gate MW validator is missing: $MW_VALIDATOR"
+  echo "G-WALKTHROUGH validator is missing: $MW_VALIDATOR"
   echo ""
   echo "Re-run: /delphi-review --mode code-walkthrough"
   echo ""

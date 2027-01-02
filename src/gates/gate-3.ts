@@ -29,7 +29,7 @@ function skipDocumentationProject(startMs: number, messages: string[]): GateOutp
 function warnLizardMissing(startMs: number, messages: string[]): GateOutput {
   messages.push('⚠️  WARN - lizard not installed, complexity check not performed');
   messages.push('   Install with: pip install --user lizard');
-  messages.push('   Gate 3: Complexity check (WARN, tool not available)');
+  messages.push('   G-CCN: Complexity check (WARN, tool not available)');
   recordAudit('gate-3', 'complexity', 'WARN', 0, startMs);
   return { status: 'WARN', messages, exitCode: 0 };
 }
@@ -52,7 +52,7 @@ export function runGate3(input: GateInput): GateOutput {
   const messages: string[] = [];
 
   messages.push('');
-  messages.push('→ Gate 3: Cyclomatic complexity...');
+  messages.push('→ G-CCN: Cyclomatic complexity...');
 
   const early = earlyVerdict(input, startMs, messages);
   if (early) return early;

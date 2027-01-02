@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-806-GATE0
-# @intent Gate 0 claims to be a "Version Consistency Check" on protected
+# @intent G-VERSION claims to be a "Version Consistency Check" on protected
 #         branches, but three defects made it verify less than its name promises:
 #         (D1) `main` was absent from the protected-branch list, so the check ran
 #         on ZERO commits in any repo whose default branch is `main` -- including
@@ -8,7 +8,7 @@
 #         main)" while source was staged with no version bump; (D2) the
 #         SKIP_VERSION_CHECK arm never assigned GATE_0_STATUS, so it inherited
 #         the initialization value PASS and a gate that did nothing was reported
-#         and scored as a success (same defect class as #800 in Gate 7);
+#         and scored as a success (same defect class as #800 in G-IAC);
 #         (D4) it `git add`ed every dirty AGENTS.md without checking that the
 #         ONLY change was the header line sync-version rewrites, so unrelated
 #         unstaged edits were silently folded into the commit.
@@ -18,16 +18,16 @@
 # Measured: one commit through the full hook chain in a throwaway fixture takes
 # ~21 s, and a single bats case exceeded 120 s, because `gate_0_run` in
 # `gate-entries/gate-0-entry.sh` spans lines 40-857 and carries the whole chain's
-# shared preamble. Running the chain to observe Gate 0's verdict would also let
-# ANY other gate decide the outcome -- measured: Gate 1 (ruff formatting) blocked
-# the fixture first, which would make an exit-code assertion pass while Gate 0
+# shared preamble. Running the chain to observe G-VERSION's verdict would also let
+# ANY other gate decide the outcome -- measured: G-LINT (ruff formatting) blocked
+# the fixture first, which would make an exit-code assertion pass while G-VERSION
 # stayed broken. So the gate is called directly with its external helpers
 # stubbed, and its verdict is read from the status it hands `record_gate_audit`.
 # That is the same contract the report reads (`GATE_0_STATUS` in
 # gate-13-entry.sh), at ~2 s per case instead of >120 s.
 #
 # FIXTURE SOURCE FILE MUST BE A REAL LANGUAGE EXTENSION.
-# Measured while writing these tests: a `.txt` fixture made Gate 0 report
+# Measured while writing these tests: a `.txt` fixture made G-VERSION report
 # "build-tooling-only changes" (`has_source=[]`), because .txt is not in its
 # source-extension list. The test then passed/failed for reasons unrelated to
 # the branch under test. Python is used because it is claimed by the has_source
@@ -46,7 +46,7 @@ setup() {
     echo '1.0.0.0' > VERSION
     echo '# changelog' > CHANGELOG.md
     printf 'def f():\n    return 1\n' > a.py
-    # Gate 0 only reaches its AGENTS.md auto-staging loop when a sync-version
+    # G-VERSION only reaches its AGENTS.md auto-staging loop when a sync-version
     # implementation exists in the fixture (it looks for scripts/sync-version.cjs,
     # then scripts/sync-version.sh). Without one, SYNC_VERSION_CMD stays empty,
     # the loop never runs, and the D4 tests would pass vacuously by exercising a
@@ -80,7 +80,7 @@ teardown() {
   rm -rf "$FIXTURE_REPO"
 }
 
-# Stage one new Python file, which Gate 0's has_source list counts as source.
+# Stage one new Python file, which G-VERSION's has_source list counts as source.
 stage_python_change() {
   cd "$FIXTURE_REPO" || return 1
   printf 'def g():\n    return 2\n' > b.py
@@ -88,7 +88,7 @@ stage_python_change() {
 }
 
 # Call gate_0_run in the fixture with its external collaborators stubbed.
-# `record_gate_audit` is the observation point: Gate 0 calls it exactly once,
+# `record_gate_audit` is the observation point: G-VERSION calls it exactly once,
 # immediately after reaching a verdict, so it captures the status the report
 # would read without running the rest of the chain.
 run_gate_0() {
@@ -127,7 +127,7 @@ HARNESS
 
 @test "AC-806-D1: branch 'main' is treated as protected, so a version-less commit is BLOCKED" {
   # The defect, reproduced live before the fix:
-  #   ✅ PASSED - Gate 0: Version Consistency Check (non-protected branch: main)
+  #   ✅ PASSED - G-VERSION: Version Consistency Check (non-protected branch: main)
   # while a .py source file was staged and VERSION/CHANGELOG were untouched.
   # `main` was simply absent from PROTECTED_BRANCHES="master develop trunk mainline".
   cd "$FIXTURE_REPO" || return 1
@@ -180,7 +180,7 @@ HARNESS
 }
 
 # ---------------------------------------------------------------------------
-# D2 — a skipped Gate 0 must not be reported as PASS
+# D2 — a skipped G-VERSION must not be reported as PASS
 # ---------------------------------------------------------------------------
 
 @test "AC-806-D2: SKIP_VERSION_CHECK=1 records SKIP, not PASS" {
@@ -188,18 +188,18 @@ HARNESS
   # leaving GATE_0_STATUS at its line-42 initialization of PASS. The report
   # (gate-13-entry.sh) counts SKIP and PASS in different buckets, so a skipped
   # gate inflated the passed count -- "skipped" was indistinguishable from
-  # "verified". Same shape as #800, which rendered a Gate 7 SKIP as PASSED.
+  # "verified". Same shape as #800, which rendered a G-IAC SKIP as PASSED.
   cd "$FIXTURE_REPO" || return 1
   git checkout -q -b main
   stage_python_change
 
   SKIP_VERSION_CHECK=1 run_gate_0
 
-  [[ "$GATE0_LOG" == *"SKIPPED - Gate 0"* ]]
+  [[ "$GATE0_LOG" == *"SKIPPED - G-VERSION"* ]]
   [ "$GATE0_STATUS_OBSERVED" = "SKIP" ]
 }
 
-@test "AC-806-D2 anti-vacuity: XP_GATE_ONLY_GATE not selecting Gate 0 also records SKIP" {
+@test "AC-806-D2 anti-vacuity: XP_GATE_ONLY_GATE not selecting G-VERSION also records SKIP" {
   # The other skip path already set SKIP correctly; pinning it keeps the fix
   # from being applied to only one of the two arms.
   cd "$FIXTURE_REPO" || return 1
@@ -208,7 +208,7 @@ HARNESS
 
   GATE_ENABLED_RC=1 run_gate_0
 
-  [[ "$GATE0_LOG" == *"SKIPPED - Gate 0"* ]]
+  [[ "$GATE0_LOG" == *"SKIPPED - G-VERSION"* ]]
   [ "$GATE0_STATUS_OBSERVED" = "SKIP" ]
 }
 
@@ -229,7 +229,7 @@ HARNESS
 # D4 — never fold unrelated AGENTS.md edits into the commit
 # ---------------------------------------------------------------------------
 
-@test "AC-806-D4: an unrelated AGENTS.md body edit is NOT staged by Gate 0" {
+@test "AC-806-D4: an unrelated AGENTS.md body edit is NOT staged by G-VERSION" {
   # The defect: `if ! git diff --quiet -- "$agents_file"; then git add ...; fi`
   # treats ANY modification as a header refresh. A developer with a half-written
   # AGENTS.md section would have it committed by an unrelated VERSION bump.
@@ -247,7 +247,7 @@ HARNESS
 
   run_gate_0
 
-  # Whatever Gate 0 decided, the half-written section must NOT end up staged.
+  # Whatever G-VERSION decided, the half-written section must NOT end up staged.
   run git diff --cached -- sub/AGENTS.md
   [[ "$output" != *"Half-written thought"* ]]
 }

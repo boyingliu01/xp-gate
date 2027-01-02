@@ -121,7 +121,7 @@ describe('gate coverage — four states, never a false green (#636)', () => {
     const rows = buildCoverageRows(artifact(), { headCommit: 'a0bceb9c0000000000000000000000000000000' });
     // Gates 0/1/5/11 are hook-only: they exist but the CLI cannot run them.
     const version = rows.find((r) => r.gate === 0);
-    expect(version, 'Gate 0 must appear even though it never ran').toBeDefined();
+    expect(version, 'G-VERSION must appear even though it never ran').toBeDefined();
     expect(version.status).toBe(STATUS.SKIP);
     // A bare SKIP is the false green. The reason is mandatory.
     expect(version.reason).toBeTruthy();
@@ -161,7 +161,7 @@ describe('gate coverage — four states, never a false green (#636)', () => {
   });
 
   it('AC-636-04: DEBT is observable and quantified, not rendered as a clean PASS', () => {
-    // Gate 6 holds no warnings of its own; the debt lives in the Boy Scout
+    // G-ARCH holds no warnings of its own; the debt lives in the Boy Scout
     // baseline. A view that only reads gate statuses reports "PASS" and hides it.
     const rows = buildCoverageRows(artifact(), {
       headCommit: 'a0bceb9c0000000000000000000000000000000',
@@ -174,7 +174,7 @@ describe('gate coverage — four states, never a false green (#636)', () => {
     expect(boyScout.evidence).toMatch(/warnings-baseline/);
   });
 
-  // #750: cognitive complexity is a SECOND dimension on Gate 3, graded against
+  // #750: cognitive complexity is a SECOND dimension on G-CCN, graded against
   // its own baseline. These cases pin that the four states stay distinguishable
   // in the coverage view -- the acceptance criterion -- rather than that any
   // particular number is produced.
@@ -182,7 +182,7 @@ describe('gate coverage — four states, never a false green (#636)', () => {
     const head = 'a0bceb9c0000000000000000000000000000000';
 
     it('AC-750-07: over-baseline ESCALATES a passing gate to DEBT with its value', () => {
-      // Gate 3 must be PASSING for DEBT to be the outcome; DEBT is an escalation,
+      // G-CCN must be PASSING for DEBT to be the outcome; DEBT is an escalation,
       // never a rewrite of a gate that already skipped or failed.
       const passing = artifact();
       passing.gates.gate3_complexity = { name: 'Cyclomatic Complexity', status: 'PASS' };
@@ -217,7 +217,7 @@ describe('gate coverage — four states, never a false green (#636)', () => {
       expect(complexity.reason).toMatch(/cog_unsupported_language/);
     });
 
-    it('AC-750-10: no cognitive context leaves Gate 3 exactly as it was', () => {
+    it('AC-750-10: no cognitive context leaves G-CCN exactly as it was', () => {
       // Whatever the artifact says, passing no cognitive context must not change
       // it -- the dimension only ever adds information.
       const base = artifact();

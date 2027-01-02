@@ -12,10 +12,10 @@
 #         node through a shim); the reporter of #580 did, with
 #         `appendWindowsPath = false`, and paid for it twice over:
 #
-#           Gate 1   "SKIP - npx not available"          fail-OPEN — reads like
+#           G-LINT   "SKIP - npx not available"          fail-OPEN — reads like
 #                                                        "nothing to check here"
-#           Gate 1   "BLOCKED - Biome check failed"      fail-CLOSED, wrong cause
-#           Gate 8   "BLOCKED - gitleaks not installed"  a security gate refusing
+#           G-LINT   "BLOCKED - Biome check failed"      fail-CLOSED, wrong cause
+#           G-SECRET   "BLOCKED - gitleaks not installed"  a security gate refusing
 #                                                        a commit over its own
 #                                                        environment
 #
@@ -163,7 +163,7 @@ in_lib() {
 }
 
 @test "AC-609-01: tool_is_available still misses a tool that is genuinely absent" {
-  # The control. If the probe answered yes for everything, Gate 8 could never
+  # The control. If the probe answered yes for everything, G-SECRET could never
   # report a missing gitleaks and no gate would ever be told its tool is absent.
   run in_lib bash -c "
     export XP_GATE_NODE_DIR='$WINDIR'
@@ -225,7 +225,7 @@ in_lib() {
 # ---------------------------------------------------------------------------
 
 @test "AC-609-03: a missing tool is reported as ENVIRONMENT, never as a code verdict" {
-  # Gate 1 told the reporter to run `npx biome check --write .` when npx did not
+  # G-LINT told the reporter to run `npx biome check --write .` when npx did not
   # exist, and printed it under "❌ BLOCKED - Biome check failed" — a code-format
   # verdict for an environment fault. The level has to be different so the reader
   # does not go looking at their source.

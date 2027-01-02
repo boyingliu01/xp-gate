@@ -5,9 +5,9 @@
 # WHY THIS FILE EXISTS (#798)
 #   The gate order used to BE the physical order of blocks in a 6341-line
 #   hook, so changing the order meant moving thousands of lines. An attempt at
-#   that also moved the hook epilogue, after which every gate past Gate 13
+#   that also moved the hook epilogue, after which every gate past G-COMPILER
 #   silently stopped running while `bash -n`, a line count and five ordering
-#   tests all passed. Gate 5a stopped blocking and only a behavioural test
+#   tests all passed. G-TEST pairing stopped blocking and only a behavioural test
 #   noticed. With one file per gate, order is a list of names in
 #   pre-commit's GATE_ORDER and cannot detach a body from its position.
 #
@@ -43,7 +43,7 @@ gate_12b_run() {
 # four other gates. One start stamp, recorded on every exit path below.
 GATE_12B_START=$(gate_start_ms)
 if ! gate_enabled 12b; then
-  echo "⏭️  SKIPPED - Gate 12b: Mirror Parity (not selected by XP_GATE_ONLY_GATE)"
+  echo "⏭️  SKIPPED - G-MIRROR: Mirror Parity (not selected by XP_GATE_ONLY_GATE)"
   GATE_12B_STATUS="SKIP"
   GATE_12B_DETAIL="not_selected"
   record_gate_audit "gate-12b" "mirror-parity" "$GATE_12B_STATUS" "0" "$GATE_12B_START" "$GATE_12B_DETAIL"
@@ -88,6 +88,14 @@ if [ -n "$MIRROR_STAGED" ] && printf '%s
         # un-committable. A .md file is never a hook artifact, so the blanket rule
         # must not claim one.
         githooks/*.md) continue ;;
+        # verify.sh is repo-side tooling, not a shipped hook artifact: the plan
+        # docs/plans/2026-11-08-mirror-duplication-decision.md lists it next to
+        # __tests__/ and AGENTS.md as not distributed with the package, and
+        # deploy-manifest's completeness guard requires every hooks/ file to be
+        # owned by a deploy list. Demanding a mirror for it forced a hooks/
+        # mirror that then failed that completeness guard, so the blanket rule
+        # must not claim it.
+        githooks/verify.sh) continue ;;
         # `githooks/adapters/` mirrors to `src/npm-package/adapters/`, NOT under
         # `hooks/` -- that is what scripts/check-hook-mirror.sh declares (line 6)
         # and what sync-package-content.js writes. The blanket `githooks/*` rule
@@ -110,18 +118,18 @@ if [ -n "$MIRROR_STAGED" ] && printf '%s
         *) continue ;;
       esac
       if [ ! -f "$MIRROR_REPO_ROOT/$_mm" ]; then
-        echo "❌ BLOCKED - Gate 12b: $_mf has no mirror at $_mm"
+        echo "❌ BLOCKED - G-MIRROR: $_mf has no mirror at $_mm"
         echo "     Run: node src/npm-package/scripts/sync-package-content.js --fix"
         MIRROR_FAIL=$((MIRROR_FAIL + 1))
       elif ! cmp -s "$MIRROR_REPO_ROOT/$_mf" "$MIRROR_REPO_ROOT/$_mm"; then
-        echo "❌ BLOCKED - Gate 12b: $_mm differs from canonical $_mf"
+        echo "❌ BLOCKED - G-MIRROR: $_mm differs from canonical $_mf"
         echo "     Run: node src/npm-package/scripts/sync-package-content.js --fix"
         MIRROR_FAIL=$((MIRROR_FAIL + 1))
       fi
     done <<< "$MIRROR_STAGED"
     if [ "$MIRROR_FAIL" -gt 0 ]; then
       echo ""
-      echo "❌ BLOCKED - Gate 12b: $MIRROR_FAIL mirror parity violation(s)."
+      echo "❌ BLOCKED - G-MIRROR: $MIRROR_FAIL mirror parity violation(s)."
       echo "   The mirror is what gets published; a mirror-only fix is silently"
       echo "   reverted by the next prepack (v0.27.3 shipped that bug)."
       # BLOCKS, and must actually block. This used to set GATE_FAILED=1, a
@@ -130,7 +138,7 @@ if [ -n "$MIRROR_STAGED" ] && printf '%s
       # let the commit through. A gate that reports a verdict nobody consumes is
       # the same failure as a filter that accepts a file no adapter claims:
       # it looks like enforcement. exit is the contract every other blocking
-      # gate here uses (see Gate 13: `exit "$_g13_worst"`).
+      # gate here uses (see G-COMPILER: `exit "$_g13_worst"`).
       #
       # No GATE_12_STATUS assignment here: `exit 1` runs immediately after, so
       # the journal/summary writes at the end of the hook never execute and the
@@ -139,12 +147,12 @@ if [ -n "$MIRROR_STAGED" ] && printf '%s
       # (code-walkthrough R2, A2/F1).
       return 1
     else
-      echo "✅ PASSED - Gate 12b: mirror parity (touched files)"
+      echo "✅ PASSED - G-MIRROR: mirror parity (touched files)"
     fi
   fi
 
   # ---------------------------------------------------------------------------
-  # Gate 12b (second half): deploy-manifest projection freshness (REQ-DEPLOY-001).
+  # G-MIRROR (second half): deploy-manifest projection freshness (REQ-DEPLOY-001).
   #
   # `src/npm-package/lib/deploy-manifest.js` is the single source of truth and
   # `githooks/deploy-manifest.sh` is a GENERATED projection of it (bash cannot
@@ -164,7 +172,7 @@ if [ -n "$MIRROR_STAGED" ] && printf '%s
     if [ ! -f "$PROJECT_ROOT/scripts/generate-deploy-manifest.cjs" ]; then
       # The generator is gone. The manifest/projection pair is in this change
       # set, so the projection is demonstrably in play and cannot be verified.
-      echo "❌ BLOCKED - Gate 12b: deploy-manifest projection cannot be verified"
+      echo "❌ BLOCKED - G-MIRROR: deploy-manifest projection cannot be verified"
       echo "   scripts/generate-deploy-manifest.cjs is missing but the manifest or"
       echo "   its projection changed in this commit."
       return 1
@@ -173,7 +181,7 @@ if [ -n "$MIRROR_STAGED" ] && printf '%s
       # notice would hand the silent-pass outcome to exactly the contributor who
       # cannot run the generator -- and hand-editing the projection is the drift
       # this check exists to catch (code-walkthrough R2, F-1).
-      echo "❌ BLOCKED - Gate 12b: node is required to verify the deploy-manifest projection"
+      echo "❌ BLOCKED - G-MIRROR: node is required to verify the deploy-manifest projection"
       echo "   The manifest or its projection changed but node is not on PATH."
       echo "   Install node, or regenerate on a machine that has it:"
       echo "   node scripts/generate-deploy-manifest.cjs && git add githooks/deploy-manifest.sh"
@@ -181,9 +189,9 @@ if [ -n "$MIRROR_STAGED" ] && printf '%s
     else
       echo "Checking deploy-manifest projection freshness..."
       if _dm_out=$(cd "$PROJECT_ROOT" && node scripts/generate-deploy-manifest.cjs --check 2>&1); then
-        echo "✅ PASSED - Gate 12b: deploy-manifest projection is current"
+        echo "✅ PASSED - G-MIRROR: deploy-manifest projection is current"
       else
-        echo "❌ BLOCKED - Gate 12b: deploy-manifest.sh is STALE vs deploy-manifest.js"
+        echo "❌ BLOCKED - G-MIRROR: deploy-manifest.sh is STALE vs deploy-manifest.js"
         printf '%s\n' "$_dm_out" | sed 's/^/   /'
         # As above: no GATE_12_STATUS assignment -- `exit 1` means the summary
         # writes never run, so the assignment would be dead (A2/F1).
@@ -202,7 +210,7 @@ if [ -n "$MIRROR_STAGED" ] && printf '%s
     else
       _mirror_why="$MIRROR_REPO_ROOT/scripts/check-hook-mirror.sh is missing"
     fi
-    echo "⏭️  SKIPPED - Gate 12b: mirror parity not verified — $_mirror_why"
+    echo "⏭️  SKIPPED - G-MIRROR: mirror parity not verified — $_mirror_why"
     GATE_12B_STATUS="SKIP"
     GATE_12B_DETAIL="checker_missing"
     record_gate_audit "gate-12b" "mirror-parity" "$GATE_12B_STATUS" "0" "$GATE_12B_START" "$GATE_12B_DETAIL"
@@ -221,4 +229,3 @@ fi
 
 
 # Called by pre-commit's ordered driver.
-

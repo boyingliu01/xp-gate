@@ -1,5 +1,5 @@
 /**
- * Shared fixtures for the Gate MW evidence tests.
+ * Shared fixtures for the G-WALKTHROUGH evidence tests.
  *
  * `gate-mw-provenance` and `gate-mw-config-seat-binding` are two views of the same
  * document: both build an evidence file, place it beside an optional

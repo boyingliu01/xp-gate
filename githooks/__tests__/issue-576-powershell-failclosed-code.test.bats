@@ -19,7 +19,7 @@
 #             run_static_analysis -> RETURN CODE = 0
 #
 #         i.e. "product code may have escaped the gate" was announced on stdout
-#         and then discarded, and Gate 1 passed. #571 shipped that: it emitted the
+#         and then discarded, and G-LINT passed. #571 shipped that: it emitted the
 #         reason but returned success. The installed copy of the adapter
 #         (`~/.config/xp-gate/adapters/powershell.sh`) had already noticed and
 #         returns 3 when any scope entry is missing.

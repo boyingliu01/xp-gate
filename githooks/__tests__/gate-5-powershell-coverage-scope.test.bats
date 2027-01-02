@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-806
-# @intent A repository with no PowerShell tests cannot produce coverage.xml. Gate 5
+# @intent A repository with no PowerShell tests cannot produce coverage.xml. G-TEST/G-COVERAGE
 #   demanded one anyway and BLOCKED, refusing every commit that touched a .ps1 on
 #   evidence the repo could never supply -- in the same run the gate printed
 #   "No Pester tests found". "No tests to run" and "tests ran but coverage is
@@ -12,7 +12,7 @@ setup() {
   GATE5="$REPO_ROOT/githooks/gate-entries/gate-5-entry.sh"
 
   # Extract ONLY the gate_5_run body. Sourcing the whole entry file executes the
-  # entire hook chain (it reached Gate 0 and blocked the fixture as a protected
+  # entire hook chain (it reached G-VERSION and blocked the fixture as a protected
   # branch), so the function text is lifted by line range instead. The range is
   # anchored on the function header and its matching closing brace at column 0.
   local start end

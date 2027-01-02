@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-600
-# @intent Gate 11 reported PASS for sprints it never evaluated (#584).
+# @intent G-SPRINT reported PASS for sprints it never evaluated (#584).
 #
 #         sprint-gate.sh answered `allow` in three different situations, and
 #         pre-commit's `case "$decision" in allow) STATUS=PASS` collapsed them all
@@ -12,7 +12,7 @@
 #
 #         Measured on this repository: sprint state 21-22 days old, `.sprint-state/`
 #         gitignored and not in version control at all, phase=0 against a gate that
-#         requires phase 6 — and Gate 11 still printed PASS. That raised
+#         requires phase 6 — and G-SPRINT still printed PASS. That raised
 #         PASSED_COUNT, raised the score, and left the verdict unaffected, so a gate
 #         that examined nothing made the report look better.
 #
@@ -87,7 +87,7 @@ allow_reason() {
 
 @test "AC-600-01: a validated sprint is allowed as checks-passed" {
   # The honest PASS: delphi approved, phase reached. This is the one shape that
-  # may become Gate 11 PASS, so it must still report checks-passed.
+  # may become G-SPRINT PASS, so it must still report checks-passed.
   write_state 6 1
   mkdir -p .sprint-state
   cat > .sprint-state/requirements-reviewed.json <<'EOF'
@@ -136,10 +136,10 @@ EOF
 
 @test "AC-600-02: pre-commit maps a non-checks-passed allow to SKIP, not PASS" {
   # The mapping is the actual fix: sprint-gate.sh could name all the reasons it
-  # liked and Gate 11 would still say PASS. Assert the hook's allow arm.
+  # liked and G-SPRINT would still say PASS. Assert the hook's allow arm.
   local arm
   arm=$(sed -n '/^  case "\$SPRINT_GATE_DECISION" in$/,/^  esac$/p' "$PRE_COMMIT")
-  [ -n "$arm" ] || { echo "the Gate 11 decision case was not found"; return 1; }
+  [ -n "$arm" ] || { echo "the G-SPRINT decision case was not found"; return 1; }
 
   # The allow arm must consult a reason before defaulting to PASS.
   printf '%s' "$arm" | grep -q 'ALLOW_REASON' || {

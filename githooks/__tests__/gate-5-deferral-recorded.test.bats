@@ -3,7 +3,7 @@
 #
 # @intent A gate observed something and wrote it to a variable nobody read.
 #
-# Gate 5 has three ways a language's tests may end up not being run by this gate:
+# G-TEST/G-COVERAGE has three ways a language's tests may end up not being run by this gate:
 #
 #   1. the adapter DELEGATES them to CI      -> printed, recorded in GATE_5_DETAIL,
 #                                               appended to DELEGATED_LANGS

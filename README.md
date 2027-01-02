@@ -27,12 +27,12 @@ npx @boyingliu01/xp-gate check .
 **不写任何配置、不装 hook、不碰你的提交。**
 
 ```text
-━━━ Gate 4: Principles ━━━
+━━━ G-PRINCIPLES: Principles ━━━
 ✓ No violations found
 Files checked: 1    Rules run: 21    Execution time: 4ms
 ```
 
-默认只跑 `principles`（Gate 4）。想把架构层、复杂度、重复代码也一起体检：
+默认只跑 `principles`（G-PRINCIPLES）。想把架构层、复杂度、重复代码也一起体检：
 
 ```bash
 npx @boyingliu01/xp-gate check . --all
@@ -44,7 +44,7 @@ npx @boyingliu01/xp-gate check . --all
 
 ## 装上之后，它替你挡什么
 
-本仓库共 **15 道数字门禁（Gate 0–13，含 12b / 12c）** 挂在 `git commit` / `git push` 上，另有按需分析命令（`test-layers`）由 `xp-gate check` 单独调用。
+本仓库共 **15 道语义门禁（G-VERSION / G-LINT / …，语义身份见 `xp-gate gate-list`）** 挂在 `git commit` / `git push` 上，另有按需分析命令（`test-layers`）由 `xp-gate check` 单独调用。
 
 `xp-gate test-layers --gate` 默认只输出 INFO 测量报告（exit 0）。运行 `xp-gate test-layers --gate --block [--cwd <dir>]` 进入阻断模式：仅按当前工作区变更文件归因（exit 0 PASS / 1 BLOCK / 2 ERROR），写独立报告 `.xp-gate/test-layers-block-report.json`，不写/不覆盖测量报告；策略/waiver/mutation 规则与限制见 `docs/CAPABILITIES.md`。
 
@@ -59,10 +59,10 @@ CI/受保护仓库应使用 `xp-gate test-layers --gate --block --base <ref> --a
 
 | 门禁 | 真实拦下的一次提交 | 是不是真问题 |
 |---|---|---|
-| **Gate 0** | 改了生产源码却忘记升级版本号 | ✅ 是 |
-| **Gate 1** | shellcheck 告警数超过空基线 | ✅ 是 |
-| **Gate 3** | 一个函数复杂度从 3 涨到 4（加了三元表达式） | ✅ 是 |
-| **Gate 12b** | 只改了 canonical 源码，没有同步镜像文件 | ✅ 是 |
+| **G-VERSION** | 改了生产源码却忘记升级版本号 | ✅ 是 |
+| **G-LINT** | shellcheck 告警数超过空基线 | ✅ 是 |
+| **G-CCN** | 一个函数复杂度从 3 涨到 4（加了三元表达式） | ✅ 是 |
+| **G-MIRROR** | 只改了 canonical 源码，没有同步镜像文件 | ✅ 是 |
 
 > **门禁在拦我，说明它们在工作。**
 
@@ -188,19 +188,19 @@ AI 辅助编程把这个问题彻底改变了。AI 写完一段代码的速度�
 
 提交代码时自动触发，秒级反馈。**纯确定性规则，零 AI 参与。**
 
-- **Gate 1**: Lint — 代码风格一致
-- **Gate 2**: 重复代码 — 不重复造轮子
-- **Gate 3**: 圈复杂度 — 逻辑不过度复杂
-- **Gate 4**: Clean Code + SOLID — 14 条确定性规则
-- **Gate 5**: 单元测试 + 覆盖率 + 文件配对 — 测试写了且写对了
-- **Gate 6**: 架构合规 — 不破坏分层
-- **Gate 7**: IaC 安全扫描 — 基础设施即代码的漏洞
-- **Gate 8**: 密钥扫描 — 不泄露密钥
-- **Gate 9**: 构建完整性 — TypeScript 编译、打包、import 检查
-- **Gate 10**: SAST 安全扫描 — 代码层安全漏洞
-- **Gate 11**: Sprint Flow — 流程合规
-- **Gate 12**: 文件卫生 — 冲突标记、语法检查（警告级）
-- **Gate 13**: 编译器严格检查 — C/C++/Java 开启更严格的编译告警（仅改动文件）
+- **G-LINT**: Lint — 代码风格一致
+- **G-DUPLICATE**: 重复代码 — 不重复造轮子
+- **G-CCN**: 圈复杂度 — 逻辑不过度复杂
+- **G-PRINCIPLES**: Clean Code + SOLID — 14 条确定性规则
+- **G-TEST/G-COVERAGE**: 单元测试 + 覆盖率 + 文件配对 — 测试写了且写对了
+- **G-ARCH**: 架构合规 — 不破坏分层
+- **G-IAC**: IaC 安全扫描 — 基础设施即代码的漏洞
+- **G-SECRET**: 密钥扫描 — 不泄露密钥
+- **G-BUILD**: 构建完整性 — TypeScript 编译、打包、import 检查
+- **G-SAST**: SAST 安全扫描 — 代码层安全漏洞
+- **G-SPRINT**: Sprint Flow — 流程合规
+- **G-HYGIENE**: 文件卫生 — 冲突标记、语法检查（警告级）
+- **G-COMPILER**: 编译器严格检查 — C/C++/Java 开启更严格的编译告警（仅改动文件）
 
 这个环闭合了约 90%。目标：100%。
 
@@ -286,9 +286,9 @@ IDE 插件提供 AI 对话内的质量工具（`gate-check`、`gate-principles`�
 | `xp-gate bootstrap [--dry-run]` | 一键安装 jscpd, lizard, checkov, gitleaks, semgrep |
 | `xp-gate baseline <create\|show\|reset\|diff>` | 管理 lint 基线 |
 | `xp-gate check-alignment` | **环 2 核心命令** — 运行需求↔测试对齐检查 |
-| `xp-gate check <path>` | 运行 Gate 4 + Gate 6 |
-| `xp-gate principles <path>` | 运行 Clean Code + SOLID 检查 (Gate 4) |
-| `xp-gate arch` | 运行架构合规检查 (Gate 6；内置规则 + baseline 棘轮，`--use-config` 可选旧配置路径) |
+| `xp-gate check <path>` | 运行 G-PRINCIPLES + G-ARCH |
+| `xp-gate principles <path>` | 运行 Clean Code + SOLID 检查 (G-PRINCIPLES) |
+| `xp-gate arch` | 运行架构合规检查 (G-ARCH；内置规则 + baseline 棘轮，`--use-config` 可选旧配置路径) |
 | `xp-gate sprint-status [--json] [--watch]` | 查看 Sprint Flow 进度 |
 | `xp-gate sprint-init` | 初始化 Sprint 项目结构 |
 | `xp-gate phase-transition <phase>` | 执行 Sprint 阶段转换（含证据验证） |
@@ -359,7 +359,7 @@ xp-gate sprint-status --watch
 
 ## 质量门禁详解
 
-每次 `git commit` 自动执行 16 道门禁（Gate 0-13，含 12b/12c），每次 `git push` 自动执行 5 道门禁：
+每次 `git commit` 自动执行 16 道门禁（语义 id 见 `xp-gate gate-list`），每次 `git push` 自动执行 5 道门禁：
 
 > 数字以 `xp-gate gate-list` / `xp-gate gate-capability` 为准，它们是生成的；本文手写，仅作概览。
 
@@ -375,39 +375,39 @@ xp-gate sprint-status --watch
 
 | 门禁 | 检查内容 | 失败行为 |
 |------|---------|---------|
-| Gate 0 | 版本一致性 (VERSION vs package.json) | 阻断 |
-| Gate 1 | 代码质量 (ESLint/Ruff/gofmt 等) | 阻断 |
-| Gate 2 | 重复代码 (jscpd, ≤5% 相似度) | 阻断 |
-| Gate 3 | 圈复杂度 (lizard, ≤5 警告, ≤10 阻断) | 警告/阻断 |
-| Gate 4 | Clean Code + SOLID (21 条规则 × 16 种语言) | 阻断 |
-| Gate 5 | 单元测试 + 覆盖率 (阈值见 `vitest.config.ts`；当前 lines/statements 78%、functions 84%) + 文件配对 (新 .ts/.tsx 必须有测试) | 阻断 |
-| Gate 6 | 架构合规 + 童子军规则 (修改文件警告数不能增加) | 阻断 |
-| Gate 7 | IaC 安全扫描 (checkov/hadolint/kube-score/tflint) | 阻断 |
-| Gate 8 | 密钥扫描 (gitleaks) | 阻断 |
-| Gate 9 | 构建完整性 (tsc + npm pack + import check) | 阻断 |
-| Gate 10 | SAST 安全扫描 (semgrep) | 阻断 |
-| Gate 11 | Sprint Flow 执行 | 阻断 |
-| Gate 12 | 文件卫生 (conflict markers, YAML/JSON 语法) — 前者阻断，其余仅警告（见下方说明） | 冲突/语法错误阻断 |
-| Gate 13 | 编译器严格检查 (gcc/g++ -Wall -Wextra、javac -Xlint、Maven/Gradle) — 仅改动文件 | 阻断 |
+| G-VERSION | 版本一致性 (VERSION vs package.json) | 阻断 |
+| G-LINT | 代码质量 (ESLint/Ruff/gofmt 等) | 阻断 |
+| G-DUPLICATE | 重复代码 (jscpd, ≤5% 相似度) | 阻断 |
+| G-CCN | 圈复杂度 (lizard, ≤5 警告, ≤10 阻断) | 警告/阻断 |
+| G-PRINCIPLES | Clean Code + SOLID (21 条规则 × 16 种语言) | 阻断 |
+| G-TEST / G-COVERAGE | 单元测试 + 覆盖率 (阈值见 `vitest.config.ts`；当前 lines/statements 78%、functions 84%) + 文件配对 (新 .ts/.tsx 必须有测试) | 阻断 |
+| G-ARCH | 架构合规 + 童子军规则 (修改文件警告数不能增加) | 阻断 |
+| G-IAC | IaC 安全扫描 (checkov/hadolint/kube-score/tflint) | 阻断 |
+| G-SECRET | 密钥扫描 (gitleaks) | 阻断 |
+| G-BUILD | 构建完整性 (tsc + npm pack + import check) | 阻断 |
+| G-SAST | SAST 安全扫描 (semgrep) | 阻断 |
+| G-SPRINT | Sprint Flow 执行 | 阻断 |
+| G-HYGIENE | 文件卫生 (conflict markers, YAML/JSON 语法) — 前者阻断，其余仅警告（见下方说明） | 冲突/语法错误阻断 |
+| G-COMPILER | 编译器严格检查 (gcc/g++ -Wall -Wextra、javac -Xlint、Maven/Gradle) — 仅改动文件 | 阻断 |
 
-> Gate 12 (File Hygiene) 仅对冲突标记和 YAML/JSON 语法错误阻断提交；其他问题（trailing whitespace, 缺少 EOF 换行）仅警告，不阻断。
+> G-HYGIENE 仅对冲突标记和 YAML/JSON 语法错误阻断提交；其他问题（trailing whitespace, 缺少 EOF 换行）仅警告，不阻断。
 
 ### Pre-push（5 道门禁）
 
 | 门禁 | 检查内容 | 失败行为 |
 |------|---------|---------|
-| Gate M | 增量变异测试（按项目语言选择引擎：Stryker / mutmut / go-mutesting / PIT） | 阻断 |
-| Gate ML | Mock 分层策略 | 阻断 |
-| Gate UI | UI Sprint 质量门禁（UI 相关变更时） | 阻断 |
-| Gate MW | 代码走查（`.code-walkthrough-result.json` 必须存在、未过期且覆盖本次推送） | 阻断 |
-| Gate S | Sprint Flow 执行 | 阻断 |
+| G-MUTATION | 增量变异测试（按项目语言选择引擎：Stryker / mutmut / go-mutesting / PIT） | 阻断 |
+| G-MOCK | Mock 分层策略 | 阻断 |
+| G-UI | UI Sprint 质量门禁（UI 相关变更时） | 阻断 |
+| G-WALKTHROUGH | 代码走查（`.code-walkthrough-result.json` 必须存在、未过期且覆盖本次推送） | 阻断 |
+| G-PREPUSH-SPRINT | Sprint Flow 执行 | 阻断 |
 
-> Gate 10（构建完整性）在 **pre-commit** 中执行，不是 pre-push 的一部分。
+> G-BUILD 在 **pre-commit** 中执行，不是 pre-push 的一部分。
 > 本表曾出现一个不存在的 "Gate M2 (Mock Density)"：仓库里只有它的测试文件，没有实现，也不在 `githooks/gate-registry.sh` 中。已移除。
 
 > **Pre-push 大小限制已移除**：AI 工作流产生大体积累积推送，文件数量不是质量信号。预推送门禁强制执行突变、模拟和代码走查，但不限制推送大小。
 
-> **设计原则：工具不可用 = SKIP，不阻断。** 某语言的工具装不上，该语言的检查自动跳过，不影响其他语言。唯一例外：Gate 8 密钥扫描自 #499 起 fail-closed——gitleaks 缺失或异常退出直接阻断（安全门禁不能在无法运行时报成功）。
+> **设计原则：工具不可用 = SKIP，不阻断。** 某语言的工具装不上，该语言的检查自动跳过，不影响其他语言。唯一例外：G-SECRET 密钥扫描自 #499 起 fail-closed——gitleaks 缺失或异常退出直接阻断（安全门禁不能在无法运行时报成功）。
 > **`--no-verify` 严格禁止。** 绕过门禁等于放弃反馈环。
 
 ---
@@ -511,7 +511,7 @@ XP-Gate 内置 12 个专业 AI 技能，另在 Sprint Flow 中集成了多个外
 
 ### .principlesrc（原则检查配置）
 
-在项目根目录创建，Gate 4 读取此文件：
+在项目根目录创建，G-PRINCIPLES 读取此文件：
 
 ```json
 {
@@ -527,11 +527,11 @@ XP-Gate 内置 12 个专业 AI 技能，另在 Sprint Flow 中集成了多个外
 
 ### 架构检查的规则源（#447 起的口径）
 
-`xp-gate arch`（Gate 6 独立运行）与 pre-commit 的 Gate 6 使用**同一套规则源**：本地钉住的
+`xp-gate arch`（G-ARCH 独立运行）与 pre-commit 的 G-ARCH 使用**同一套规则源**：本地钉住的
 `@archlinter/cli`（xp-gate 依赖中的 `^0.16.0`）**内置检测器**，不再读取 `architecture.yaml`：
 
 - 判定语义：项目根存在 `.architecture-baseline.json` 时走 **baseline 棘轮**（只拦相对基线新增的
-  high/critical 级发现，与 Gate 6 pre-commit 的 `archlint diff .architecture-baseline.json --fail-on high`
+  high/critical 级发现，与 G-ARCH pre-commit 的 `archlint diff .architecture-baseline.json --fail-on high`
   完全一致）；不存在时走**零容忍**（任何 high/critical 级发现即拦）。
 - 版本纪律：解析顺序为「xp-gate 自身依赖 → 项目本地 node_modules → PATH → `npx --no-install`」，
   **绝不 `npx -y`**（拉最新版会造成「本机能跑、别人不能跑」的漂移，见 #447 REQ-4）。
@@ -542,7 +542,7 @@ XP-Gate 内置 12 个专业 AI 技能，另在 Sprint Flow 中集成了多个外
 
 | 文件 | 状态 | 谁在读 |
 |------|------|--------|
-| `architecture.yaml` | **遗留存在性标记**（pre-0.16 schema，14 条 ARCH 规则的 `rules:` 块） | Gate 6 仅检查其**是否存在**以决定启用架构门禁；archlint 0.16 的 `--config` 校验器会拒绝该 schema |
+| `architecture.yaml` | **遗留存在性标记**（pre-0.16 schema，14 条 ARCH 规则的 `rules:` 块） | G-ARCH 仅检查其**是否存在**以决定启用架构门禁；archlint 0.16 的 `--config` 校验器会拒绝该 schema |
 | `.archlint.yaml` | 现行 archlint 配置（`archlint init` 生成的新 schema，如 `ignore:` 列表） | archlint 自动发现 |
 
 即：`architecture.yaml` 的规则内容**不会**传给 archlint——两条路径的规则源分叉就此固定。
@@ -586,7 +586,7 @@ XP-Gate 内置 12 个专业 AI 技能，另在 Sprint Flow 中集成了多个外
 
 ### .xp-gate-mypy-scope（Python mypy 类型检查面声明，可选）
 
-Python 项目的默认 mypy 范围是存在且含 `.py` 文件的 `src/` 与 `scripts/`；两者皆无时 Gate 1 的类型检查会 SKIP（不会假 BLOCK）。如果仓库的类型检查面是其他布局（如 `engine/`、`lib/`），在项目根目录创建 `.xp-gate-mypy-scope`，每行一个目录：
+Python 项目的默认 mypy 范围是存在且含 `.py` 文件的 `src/` 与 `scripts/`；两者皆无时 G-LINT 的类型检查会 SKIP（不会假 BLOCK）。如果仓库的类型检查面是其他布局（如 `engine/`、`lib/`），在项目根目录创建 `.xp-gate-mypy-scope`，每行一个目录：
 
 ```
 engine

@@ -8,7 +8,7 @@
 #         bin/xp-gate.js: `evalGateAuditModule()` evaluates the module under tsx,
 #         and the comment above it states plainly that `--tail`, `--stats`,
 #         `--check` and `record` were ALL unusable and that it went unnoticed
-#         because CI's Gate 5c runs `xp-gate audit --check || npx tsx ...`, so the
+#         because CI's G-TEST alignment runs `xp-gate audit --check || npx tsx ...`, so the
 #         fallback was what actually ran.
 #
 #         Only `--check` was converted. Measured:

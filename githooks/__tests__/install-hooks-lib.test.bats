@@ -7,7 +7,7 @@
 
 # ============================================================================
 # The hook libraries under githooks/lib/ are load-bearing: pre-commit sources
-# them at startup, and Gate 5's test-failure judgement (lib/test-failure.sh,
+# them at startup, and G-TEST/G-COVERAGE's test-failure judgement (lib/test-failure.sh,
 # extracted for #473) lives there. `bash githooks/install.sh` copied only the
 # hook files and the adapters, never lib/, so an installed hook ran with
 # "now_ms: command not found" and — once handle_test_failure went missing —
@@ -82,7 +82,7 @@ teardown() {
   [ "$output" = "" ]
 }
 
-@test "Gate 5's handler is reachable from the installed hook" {
+@test "G-TEST/G-COVERAGE's handler is reachable from the installed hook" {
   # Fail-closed is only acceptable when the file is really there.
   run bash -c "cd '$TEST_DIR' && bash '$SOURCE_GITHOOKS/install.sh' > /dev/null"
   [ "$status" -eq 0 ]

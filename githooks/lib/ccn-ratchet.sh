@@ -1,6 +1,6 @@
 #!/bin/bash
 # ============================================================================
-# ccn-ratchet.sh — Gate 3 baseline ratchet (sprint-20261018-quality REQ-D)
+# ccn-ratchet.sh — G-CCN baseline ratchet (sprint-20261018-quality REQ-D)
 #
 # The repo carries years of complex-but-alive functions. Blocking them today
 # would freeze the codebase; ignoring them lets complexity grow silently. The
@@ -12,7 +12,7 @@
 # ceiling invites nobody to finish the job.
 #
 # ── Population (#617) ───────────────────────────────────────────────────────
-# A ratchet is only meaningful over the population it was recorded from. Gate 3
+# A ratchet is only meaningful over the population it was recorded from. G-CCN
 # grades every extension it recognises; a repo whose baseline came from a
 # narrower scan then reports pre-existing code as "new", which is a false BLOCK
 # no repair can clear — the file has no baseline entry to fix.
@@ -312,7 +312,7 @@ evaluate_ccn_ratchet() {
     }
     END {
       # Zero parsable rows means "unverified", never "clean". Before this the
-      # verdict came back empty, every counter read 0, and Gate 3 graded a tree
+      # verdict came back empty, every counter read 0, and G-CCN graded a tree
       # nobody measured as compliant (#683). Header-only output, a separator
       # line, and a genuinely empty scan all mean the same thing: no number was
       # read, so no verdict may be claimed.

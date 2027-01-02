@@ -1,6 +1,6 @@
 /**
- * @test REQ-404 Gate M in retrospective
- * @intent Verify `xp-gate retro` reports Gate M (mutation) evidence from the
+ * @test REQ-404 G-MUTATION in retrospective
+ * @intent Verify `xp-gate retro` reports G-MUTATION (mutation) evidence from the
  *         pre-push journal, and that it distinguishes "never measured" from
  *         "measured and scored well" instead of printing a healthy average over
  *         an empty sample (#404 P1-3).
@@ -33,7 +33,7 @@ function cleanDir() {
   fs.rmSync(path.join(TMP_DIR, '.quality-history.jsonl'), { force: true });
 }
 
-/** Write pre-push journals. `runs` is a list of Gate M detail objects. */
+/** Write pre-push journals. `runs` is a list of G-MUTATION detail objects. */
 function writeJournals(runs) {
   const dir = path.join(TMP_DIR, '.xp-gate', 'reports', 'pre-push');
   try {
@@ -68,7 +68,7 @@ async function runRetro(args = ['--days', '30']) {
   return { code, output };
 }
 
-describe('retro - Gate M evidence (#404)', () => {
+describe('retro - G-MUTATION evidence (#404)', () => {
   test('reports skip rate, measured duration and score distribution', async () => {
     cleanDir();
     writeJournals([
@@ -80,7 +80,7 @@ describe('retro - Gate M evidence (#404)', () => {
 
     const { code, output } = await runRetro();
     expect(code).toBe(0);
-    expect(output).toContain('Gate M');
+    expect(output).toContain('G-MUTATION');
     // 2 of 4 skipped
     expect(output).toContain('50.0%');
     // Both skip reasons must survive into the report, not be collapsed.
@@ -102,17 +102,17 @@ describe('retro - Gate M evidence (#404)', () => {
 
     const { code, output } = await runRetro();
     expect(code).toBe(0);
-    expect(output).toContain('Gate M');
+    expect(output).toContain('G-MUTATION');
     expect(output).toMatch(/no measured|never measured|not measured/i);
     // A fabricated average over an empty sample is the failure being prevented.
     expect(output).not.toMatch(/median mutation score.*\d+\.\d+%/i);
   });
 
-  test('reports no Gate M data at all when there are no journals', async () => {
+  test('reports no G-MUTATION data at all when there are no journals', async () => {
     cleanDir();
     const { code, output } = await runRetro();
     expect(code).toBe(0);
-    expect(output).toMatch(/no pre-push|no Gate M/i);
+    expect(output).toMatch(/no pre-push|no G-MUTATION/i);
   });
 
   test('counts a TIMEOUT separately from a SKIP', async () => {

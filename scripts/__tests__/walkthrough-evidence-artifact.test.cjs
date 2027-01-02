@@ -1,6 +1,6 @@
 /**
  * @test REQ-423
- * @intent Gate MW 只认绑定到当前 HEAD 的证据，因此提交进仓库的
+ * @intent G-WALKTHROUGH 只认绑定到当前 HEAD 的证据，因此提交进仓库的
  *         `.code-walkthrough-result.json` 永远不可能授权任何一次推送，却会被
  *         人和工具当作一份既成 APPROVED 记录（走查 FC-04/MAJ-01 实测：仓库里
  *         躺着一条指向另一分支、且缺少 channel 字段的旧证据）。瞬态证据必须

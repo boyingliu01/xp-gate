@@ -1,6 +1,6 @@
 /**
  * @test REQ-GATE6-ARCH-SKIP
- * @intent `.architecture-skip` is an exemption, not a pass: Gate 6 must return
+ * @intent `.architecture-skip` is an exemption, not a pass: G-ARCH must return
  *         the SKIP sentinel with reason `architecture_skip_exemption` so the
  *         tally/report never claims the architecture check ran (#1210).
  */
@@ -11,7 +11,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { runGate, getGateSkipDetail, GATE_NOT_RUN } = require('../gate-runner.js');
 
-describe('Gate 6 .architecture-skip exemption', () => {
+describe('G-ARCH .architecture-skip exemption', () => {
   it('returns SKIP (NOT_RUN) with architecture_skip_exemption instead of PASS', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate6-arch-skip-'));
     try {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-552 IaC gate distinguishes a crashed scanner from a passing one
-# @intent Verify Gate 7 does not turn a checkov crash into a security verdict.
+# @intent Verify G-IAC does not turn a checkov crash into a security verdict.
 #         #552: checkov exits 2 with an AttributeError traceback (a broken
 #         detect_secrets dependency), and the gate reported "1 security
 #         issue(s) found by checkov. Blocking commit." Nothing about that is a

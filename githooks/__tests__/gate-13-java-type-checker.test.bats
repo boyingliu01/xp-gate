@@ -1,9 +1,9 @@
 #!/usr/bin/env bats
 # @test REQ-G13-JAVA-DECLARES-TYPE-CHECKER
 #
-# @intent A Java type error passed every gate. Gate 1 runs
+# @intent A Java type error passed every gate. G-LINT runs
 # checkstyle/pmd/spotbugs/lizard, none of which type-check, and the adapter says so
-# at line 938 -- that moved to gate 9. Gate 9, in turn, SKIPs a repository with no
+# at line 938 -- that moved to gate 9. G-BUILD, in turn, SKIPs a repository with no
 # Maven or Gradle build file, and says so honestly. Each gate was correct; the
 # defect lived in the gap between them.
 #

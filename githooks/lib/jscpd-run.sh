@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Gate 2 duplicate-code helpers (issue #477, #591)
+# G-DUPLICATE duplicate-code helpers (issue #477, #591)
 #
 # Extracted from pre-commit so the outcome contract is unit-testable without
 # executing the hook, and so an installed hook can source it the same way it
 # sources the other libraries in this directory.
 # ============================================================================
 
-# The default ignore set: what Gate 2 must NOT treat as refactorable source when
+# The default ignore set: what G-DUPLICATE must NOT treat as refactorable source when
 # the project expresses no preference (#591).
 #
 # jscpd's own defaults treat .yaml, .txt and .log as scannable formats. On a
@@ -15,7 +15,7 @@
 # two build logs as "duplicate code" — measured as 48.72% duplication on a
 # fixture that contained no source at all. The number is worse than noise: a
 # reader cannot tell "yaml rows that must repeat" from "two methods that were
-# really copy-pasted", so the honest response is to stop reading Gate 2 and take
+# really copy-pasted", so the honest response is to stop reading G-DUPLICATE and take
 # the real duplicates down with it. The reporter's own tally: 176 clones
 # reported, 6 refactorable.
 #
@@ -40,7 +40,7 @@
 # githooks/, plugins/ and skills/, regenerated at prepack -- two files that must
 # be identical are not duplicated code, and a finding nobody can act on costs
 # 28 s per run (measured 2026-11-24: `check 2` took 28.4 s and FAILED on exactly
-# these pairs). Mirror drift is a real defect with its own gate (12b); Gate 2
+# these pairs). Mirror drift is a real defect with its own gate (12b); G-DUPLICATE
 # re-deriving it from line similarity is both wrong and slow.
 #
 # *.md joins the set for the same reason *.yaml did: duplicate detection is
@@ -51,7 +51,7 @@ JSCPD_DEFAULT_IGNORE_PATTERNS='(^|/)(node_modules|dist|build|target|coverage|out
 # The BUILD-OUTPUT half of the set above, alone (#649).
 #
 # The combined set answers "is this worth comparing for duplication", which is a
-# question only Gate 2 asks. Filtering file list inputs with the whole set also
+# question only G-DUPLICATE asks. Filtering file list inputs with the whole set also
 # drops *.yaml, *.yml, *.txt and *.log -- and those are perfectly real project
 # files everywhere else. Doing that broke a live test on the first attempt:
 # `YAML staged files activate lint and IaC but skip SAST` expects a staged
@@ -65,7 +65,7 @@ JSCPD_DEFAULT_IGNORE_PATTERNS='(^|/)(node_modules|dist|build|target|coverage|out
 #                          not our code for ANY gate. Used to filter file lists.
 #   NON-REFACTORABLE (the combined set) - files whose duplication is data shape:
 #                          still project files, just not duplication candidates.
-#                          Gate 2 only.
+#                          G-DUPLICATE only.
 #
 # Same directory names, one definition; a directory added to the build-output
 # list reaches every gate at once, which is the point of #649.
@@ -110,14 +110,14 @@ jscpd_default_ignore_patterns() {
 # genuinely wants YAML compared must be able to say so, or the default would make
 # some real duplicates unreachable.
 #
-# SCOPE CHANGED IN #648: Gate 1's debugger check now calls this too, so the
+# SCOPE CHANGED IN #648: G-LINT's debugger check now calls this too, so the
 # switch governs "what counts as our code" for BOTH gates — not just jscpd.
-# Setting it to 0 makes Gate 1 scan dependencies and build output for debugger
+# Setting it to 0 makes G-LINT scan dependencies and build output for debugger
 # statements as well, which is rarely what someone disabling duplicate detection
 # intends. Kept as one switch deliberately: two gates disagreeing about what a
 # build artifact is would be its own defect, and a project that vendors code
 # wants it treated consistently everywhere. Override per-run rather than
-# permanently if you only meant to widen Gate 2's scan.
+# permanently if you only meant to widen G-DUPLICATE's scan.
 jscpd_is_default_ignored() {
   local _path="$1"
   if [ "${XP_GATE_JSCPD_DEFAULT_IGNORE:-1}" = "0" ]; then
@@ -134,7 +134,7 @@ jscpd_is_default_ignored() {
 # excluded node_modules/.next/.nuxt/dist/build/.turbo/.cache but not vendor,
 # target, coverage or out -- so a staged `vendor/x.ts` was reported as a new
 # source file with no test. Six more sites had no exclusions at all. The one
-# place that got a shared ignore set (Gate 2) is the one that stopped having
+# place that got a shared ignore set (G-DUPLICATE) is the one that stopped having
 # this bug.
 #
 # This is the shared answer: callers pipe their staged list through it and stop
@@ -148,7 +148,7 @@ jscpd_is_default_ignored() {
 # query (only-added, only-modified) keeps it, and only the exclusion rule is
 # shared. Fail-open on empty input so `|| true` pipelines stay quiet.
 #
-# ON THE COUPLING (Delphi round 1, MC-01/FC-01): yes, this makes Gate 2's
+# ON THE COUPLING (Delphi round 1, MC-01/FC-01): yes, this makes G-DUPLICATE's
 # ignore set load-bearing for every gate. Widening it now widens what every
 # scanner skips. That risk is accepted deliberately, and the alternative is
 # worse: the bug this fixes WAS a set of per-scanner definitions that drifted
@@ -207,7 +207,7 @@ resolve_jscpd_config() {
 # failure that produced no report at all. The report is the evidence; the exit
 # status only explains a run that left none.
 #
-# Nothing here blocks or unblocks: Gate 2's severity is unchanged (duplicates
+# Nothing here blocks or unblocks: G-DUPLICATE's severity is unchanged (duplicates
 # stay a warning). This only stops the gate from naming the wrong reason.
 classify_jscpd_run() {
   local _exit="$1" _out="$2" _report _count
@@ -226,7 +226,7 @@ classify_jscpd_run() {
   #     Found 0 clones.
   #
   # Measured 2026-11-19 on a Dart fixture: the table read Total: 0 files /
-  # 0 lines / 0 tokens, Gate 2 printed "PASSED - jscpd duplicate code check
+  # 0 lines / 0 tokens, G-DUPLICATE printed "PASSED - jscpd duplicate code check
   # completed" and the summary recorded PASS. A gate that examined nothing was
   # indistinguishable from one that examined the change set and found it clean.
   #

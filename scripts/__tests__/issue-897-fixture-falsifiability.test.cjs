@@ -7,10 +7,10 @@
 //           - #819: unbuildable. `_g6_find_layer_checker`'s last tier is the hook's
 //             own directory, which for any fixture is THIS repository's copy, so the
 //             checker can never be "not found".
-//           - #732: filters on file extensions, but Gate 3 has a SECOND discovery
+//           - #732: filters on file extensions, but G-CCN has a SECOND discovery
 //             path (ccn-report's SOURCE_EXT, which has always listed `.mjs`), so
 //             removing `.mjs` from the classifier left the fixture still BLOCKed.
-//           - #907: a vitest stand-in placed in `node_modules/.bin`, where Gate 5
+//           - #907: a vitest stand-in placed in `node_modules/.bin`, where G-TEST/G-COVERAGE
 //             never looks (`run_node_bin --probe vitest vitest/vitest.mjs`). It
 //             measured a different branch and reported an honest SKIP, which would
 //             have "passed" the corpus while proving nothing.

@@ -201,10 +201,10 @@ function summariseGateM(runs) {
  */
 function buildGateMSection(runs) {
   const L = [];
-  L.push('## Gate M (Mutation Testing) (#404)');
+  L.push('## G-MUTATION (Mutation Testing) (#404)');
 
   if (runs.length === 0) {
-    L.push('No pre-push journals found — Gate M has never been measured here.');
+    L.push('No pre-push journals found — G-MUTATION has never been measured here.');
     L.push('');
     return L;
   }

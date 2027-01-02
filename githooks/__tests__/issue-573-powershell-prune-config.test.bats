@@ -5,7 +5,7 @@
 #         scaffolds produce, but a consuming repo can have its own: a generated
 #         `obj/`, a vendored `third_party/`, a `samples/` tree of intentionally
 #         broken scripts. Those repos have no way to exclude them, so their
-#         Gate 1 stays an unusable warning wall — the exact failure #538 fixed
+#         G-LINT stays an unusable warning wall — the exact failure #538 fixed
 #         for xp-gate's own layout.
 #
 #         The unmerged branch `fix/powershell-gates-fail-closed` added a

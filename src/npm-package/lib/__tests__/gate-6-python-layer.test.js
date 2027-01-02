@@ -1,6 +1,6 @@
 /**
  * @test REQ-GATE6-PYTHON-LAYER
- * @intent #1206: a Python repo with architecture.yaml must get a measured Gate 6
+ * @intent #1206: a Python repo with architecture.yaml must get a measured G-ARCH
  *         PASS from the layer checker even though archlint has no Python detector
  *         (arch returns GATE_NOT_CHECKED_EXIT); and default `check <path>` must
  *         run the same layer checker.
@@ -51,7 +51,7 @@ function makeTsViolationFixture() {
   return dir;
 }
 
-describe('Gate 6 Python layer verdict (#1206)', () => {
+describe('G-ARCH Python layer verdict (#1206)', () => {
   it('returns PASS (0) when the layer checker passes even if archlint cannot measure Python', async () => {
     const dir = makeFixture(false);
     try {

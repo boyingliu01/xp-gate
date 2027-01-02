@@ -1,12 +1,12 @@
 #!/usr/bin/env bats
 # @test REQ-594
-# @intent Gate 8 (secret scanning) is fail-closed since #499: when `gitleaks` is
+# @intent G-SECRET (secret scanning) is fail-closed since #499: when `gitleaks` is
 #         absent the pre-commit hook BLOCKS the commit and exits. That is correct
 #         behaviour — a security gate that cannot run must not report success — but
 #         almost every `.bats` suite runs the REAL hook against a throwaway git repo,
-#         so without gitleaks they stop at Gate 8 and never reach Gates 9–12.
+#         so without gitleaks they stop at G-SECRET and never reach Gates 9–12.
 #
-#         Measured on the first Gate 5b run (866 ok / 67 failed), the CI log for
+#         Measured on the first G-TEST mock-density run (866 ok / 67 failed), the CI log for
 #         changed-file-matcher.test.bats case 1 ends at:
 #             ❌ BLOCKED - gitleaks not installed (fail-closed, #499).
 #             Secret scanning is mandatory before commit. Install gitleaks then retry:
@@ -17,7 +17,7 @@
 #             without gitleaks: 1/3 pass   <- exactly the two CI failures
 #
 #         So the assertion was never wrong; the runner could not execute the code
-#         path being asserted. The `gate-check` job installs gitleaks before Gate 5b.
+#         path being asserted. The `gate-check` job installs gitleaks before G-TEST mock-density.
 #
 #         Pin: a CI job that executes the real hook must install every fail-closed
 #         gate's tool, or its BATS suites silently test the gate that BLOCKED first.
@@ -75,7 +75,7 @@ steps.forEach((s, i) => {
 
 if (gitleaksIdx < 0) {
   console.error(`job "${batsJob}" runs BATS but never installs gitleaks.`);
-  console.error('Gate 8 is fail-closed (#499): without it the hook BLOCKs and every');
+  console.error('G-SECRET is fail-closed (#499): without it the hook BLOCKs and every');
   console.error("later gate's assertion fails for a reason unrelated to the code.");
   process.exit(1);
 }

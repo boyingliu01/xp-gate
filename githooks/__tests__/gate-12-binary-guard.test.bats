@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-682
-# @intent 验证 Gate 12 的二进制守卫不会把每个暂存文件都判成二进制——旧写法
+# @intent 验证 G-HYGIENE 的二进制守卫不会把每个暂存文件都判成二进制——旧写法
 #         `grep -q $'\x00'` 的模式实际是空串，对任何非空输入都匹配，于是三道
 #         检查（尾随空格 / 缺 EOF 换行 / 冲突标记）全部静默失效
 # @covers AC-682-01, AC-682-02, AC-682-03
@@ -17,7 +17,7 @@ setup() {
   cd "$WORK"
   git init -q
   git config user.email "test@example.com"
-  git config user.name "Gate 12 Test"
+  git config user.name "G-HYGIENE Test"
 }
 
 teardown() {

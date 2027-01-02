@@ -224,7 +224,7 @@ function runGate(fixtureDir, gate, extraEnv = {}, hookName = 'pre-commit', onlyG
   // execution surfaces (that divergence is #715/#778), and the surface that
   // decides whether a commit lands is the hook. Measured 2026-11-29:
   // `xp-gate check . --gates 6` reported "1 passed / 1 total" on this very
-  // fixture because its Gate 6 runs archlint only and never invokes the layer
+  // fixture because its G-ARCH runs archlint only and never invokes the layer
   // checker -- a green CLI over a real violation. A meta-gate that judged the
   // CLI would have certified the wrong surface.
   let result;
@@ -336,7 +336,7 @@ function parseGateRow(stdout, stderr, gate, hookName = 'pre-commit') {
   if (hookName === 'pre-push') {
     // Pre-push gates print banners/status lines instead of the pre-commit
     // quality report: "❌ GATE MW: CODE WALKTHROUGH REQUIRED - PUSH BLOCKED",
-    // "SKIP — Gate M.", "SKIP — module not found" under the GATE ML banner, etc.
+    // "SKIP — G-MUTATION.", "SKIP — module not found" under the GATE ML banner, etc.
     const lines = all.split('\n');
     const esc = String(gate).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const blockRe = new RegExp(`GATE ${esc}\\b[^\\n]*(?:BLOCKED|REQUIRED|STALE|FAILED|FAIL\\b)|Gate ${esc}\\b[^\\n]*(?:BLOCKED|REQUIRED)`, 'i');
@@ -345,7 +345,7 @@ function parseGateRow(stdout, stderr, gate, hookName = 'pre-commit') {
     if (blockLine) return { status: 'BLOCK', detail: blockLine.trim(), raw: all };
     const skipLine = lines.find((l) => skipGateRe.test(l));
     if (skipLine) return { status: 'SKIP', detail: skipLine.trim(), raw: all };
-    // Gate S (sprint-gate.sh) reports a JSON decision/reason line.
+    // G-PREPUSH-SPRINT (sprint-gate.sh) reports a JSON decision/reason line.
     if (String(gate) === 'S') {
       const decision = all.match(/"decision"\s*:\s*"(skip|pass|block|fail)"(?:[^}]*"reason"\s*:\s*"([^"]*)")?/i);
       if (decision) {
@@ -372,7 +372,7 @@ function parseGateRow(stdout, stderr, gate, hookName = 'pre-commit') {
     return null;
   }
   // The report prints one row per gate:
-  //   "  Gate 6: Architecture + Boy Scout              FAIL"
+  //   "  G-ARCH: Architecture + Boy Scout              FAIL"
   // A status may carry a parenthesised detail, e.g. "SKIP (warnings: 0)".
   const re = new RegExp(`^\\s*Gate ${gate}:.*?\\b(PASS|FAIL|BLOCK|WARN|SKIP)\\b(?:\\s*\\(([^)]*)\\))?\\s*$`, 'm');
   const m = all.match(re);
@@ -407,17 +407,17 @@ function parseGateRow(stdout, stderr, gate, hookName = 'pre-commit') {
     }
     return { status: m[1].toUpperCase(), detail, raw: all };
   }
-  // Gate 0 has no summary row: its verdict is the banner/text block. On a
-  // protected branch the hook stops at Gate 0 with the ERROR text.
+  // G-VERSION has no summary row: its verdict is the banner/text block. On a
+  // protected branch the hook stops at G-VERSION with the ERROR text.
   if (String(gate) === '0') {
-    if (/VERSION CONSISTENCY CHECK \(Gate 0\)/.test(all) && /\bERROR:/.test(all)) {
+    if (/VERSION CONSISTENCY CHECK \(G-VERSION\)/.test(all) && /\bERROR:/.test(all)) {
       return { status: 'BLOCK', detail: 'production source on protected branch without VERSION/CHANGELOG', raw: all };
     }
-    const g0pass = all.match(/PASSED - Gate 0:[^\n]*/);
+    const g0pass = all.match(/PASSED - G-VERSION:[^\n]*/);
     if (g0pass) return { status: 'PASS', detail: g0pass[0].trim(), raw: all };
   }
   // No numeric report row: some prelude gates (12b/12c) only print a prose
-  // status line, e.g. "❌ BLOCKED - Gate 12b: ... has no mirror". Read that
+  // status line, e.g. "❌ BLOCKED - G-MIRROR: ... has no mirror". Read that
   // line rather than reporting the fixture as a MISS on a formatting detail.
   const escapedGate = String(gate).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const prosePatterns = [

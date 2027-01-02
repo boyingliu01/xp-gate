@@ -50,9 +50,9 @@
 #     0 = pass, 1 = failures, 2 = errors/aborted
 #
 #   Coverage: PHPUnit emits Cobertura natively via --coverage-cobertura.
-#   Gate 5 Stage 2 already parses <coverage line-rate="..."> (#768), so no new
+#   G-TEST/G-COVERAGE Stage 2 already parses <coverage line-rate="..."> (#768), so no new
 #   verdict parser is needed -- choosing clover instead would have produced a
-#   syntactically valid report Gate 5 cannot read, which is exactly the #768
+#   syntactically valid report G-TEST/G-COVERAGE cannot read, which is exactly the #768
 #   failure this adapter must not repeat. Verified by measuring both formats.
 #
 #   A coverage driver is required for ANY coverage report: pcov or xdebug.
@@ -340,7 +340,7 @@ run_tests() {
 
   if [ ! -f "$root/phpunit.xml" ] && [ ! -f "$root/phpunit.xml.dist" ]; then
     echo "No phpunit.xml(.dist) found -- test suite not discoverable"
-    echo "   Gate 5 cannot distinguish 'no tests' from 'tests not configured'; declare a suite to have it run"
+    echo "   G-TEST/G-COVERAGE cannot distinguish 'no tests' from 'tests not configured'; declare a suite to have it run"
     return 2
   fi
 
@@ -368,8 +368,8 @@ run_tests() {
 # run_coverage -- phpunit --coverage-cobertura
 #
 # DOES run the suite: PHPUnit's coverage options execute the tests and write the
-# report in one invocation, so Gate 5 does not need a second pass. Declared via
-# coverage_runs_tests() below, which is what lets Gate 5 run the suite once
+# report in one invocation, so G-TEST/G-COVERAGE does not need a second pass. Declared via
+# coverage_runs_tests() below, which is what lets G-TEST/G-COVERAGE run the suite once
 # instead of twice (the C# adapter made the same declaration after #798 measured
 # a 28.5s+30.0s duplicate).
 # ---------------------------------------------------------------------------
@@ -424,7 +424,7 @@ run_coverage() {
   fi
   echo "Coverage driver: ${drivers}"
 
-  # Cobertura, not clover: Gate 5 Stage 2 parses <coverage line-rate="...">
+  # Cobertura, not clover: G-TEST/G-COVERAGE Stage 2 parses <coverage line-rate="...">
   # (#768) and has no clover arm. Choosing clover here would produce a valid
   # report the gate cannot read -- the exact #768 shape.
   report="$root/coverage/cobertura.xml"

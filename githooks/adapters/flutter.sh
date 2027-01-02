@@ -34,7 +34,7 @@ run_tests() {
 }
 
 # `flutter test --coverage` RUNS THE SUITE and then reads the coverage output it
-# just produced. Gate 5 called run_tests first and run_coverage second, so every
+# just produced. G-TEST/G-COVERAGE called run_tests first and run_coverage second, so every
 # Flutter commit ran the same test suite twice -- the same defect measured on
 # python (23676/21890/29722 ms combined, roughly half of it the second start).
 #
@@ -53,13 +53,13 @@ run_coverage() {
   fi
 }
 
-# Gate 13 capability: type-check with `dart analyze`.
+# G-COMPILER capability: type-check with `dart analyze`.
 #
 # Added 2026-11-19 after the matrix showed the dart dirty row as G13=SKIP even
 # though dart.sh declares exactly this. The cause was the LANGUAGE NAME, not the
 # adapter: a project with a pubspec.yaml is detected as `flutter` (measured:
 # `xp-gate detect-languages` prints "Flutter (flutter), Config files: pubspec.yaml"),
-# so Gate 13 asked flutter.sh for the declaration and found none.
+# so G-COMPILER asked flutter.sh for the declaration and found none.
 #
 #   lib/a.dart : int f() { return "not an int"; }
 #   dart analyze: error - A value of type 'String' can't be returned ... - return_of_invalid_type
@@ -70,6 +70,6 @@ run_coverage() {
 # Flutter project is a Dart project with a UI framework on top -- so the capability
 # belongs to both, declared in both, rather than to whichever name won detection.
 #
-# Gate 1 for Flutter keeps using `flutter analyze` (it understands widget files);
-# this is Gate 13's compile-time question, which `dart analyze` answers for both.
+# G-LINT for Flutter keeps using `flutter analyze` (it understands widget files);
+# this is G-COMPILER's compile-time question, which `dart analyze` answers for both.
 compiler_check_command() { printf "%s" "dart analyze"; }

@@ -1,6 +1,6 @@
 /**
  * @test REQ-668 `xp-gate audit assertions` 必须让存量断言债务可见
- * @intent Gate 5d 只检查 **diff 范围内** 的文件。这是有意的——全仓扫描每次提交都跑
+ * @intent G-TEST assertion-quality 只检查 **diff 范围内** 的文件。这是有意的——全仓扫描每次提交都跑
  *         太慢——但它有个昂贵的副作用：存量债务会在 **无关改动** 时突然阻断，
  *         制造错误的因果归因。原作者改了 `writeReport()` 的错误处理，却被
  *         `test-alignment.test.ts` 里 4 处既有的 `expect(true).toBe(true)` 拦下。
@@ -34,7 +34,7 @@ describe('xp-gate audit assertions (#668)', () => {
   });
 
   it('AC-668-02: 识别两类确定性 vacuous 形态', () => {
-    // These are the two shapes Gate 5d blocks. Both are the ABSENCE of an assertion
+    // These are the two shapes G-TEST assertion-quality blocks. Both are the ABSENCE of an assertion
     // wearing assertion syntax, which is why they are the ones worth a debt list.
     const fixture = [
       'test("a", () => {',
@@ -72,7 +72,7 @@ describe('xp-gate audit assertions (#668)', () => {
  * @test REQ-668 fixture 不能被当作存量债务
  * @intent 这条测试防的是一个**修债务反而删掉测试覆盖**的失败模式。
  *
- *         测试 Gate 5d 分类器的那批 .bats / .test.ts 文件必然包含
+ *         测试 G-TEST assertion-quality 分类器的那批 .bats / .test.ts 文件必然包含
  *         `'expect(true).toBe(true);'` —— 那是被校验的**输入**，不是断言。
  *         若它们被列进"去修掉"的清单，执行清单的人会删掉钉住分类器行为的字符串，
  *         于是债务清单本身成了覆盖率的破坏者。

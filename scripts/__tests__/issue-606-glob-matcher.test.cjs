@@ -1,6 +1,6 @@
 /**
  * @test REQ-606
- * @intent AR-01: Gate M and diff-coverage must use ONE canonical glob matcher.
+ * @intent AR-01: G-MUTATION and diff-coverage must use ONE canonical glob matcher.
  *         This test pins (a) the shared module's glob semantics and (b) that both
  *         consumers reference it, so a future edit cannot silently reintroduce a
  *         second copy and let the two gates disagree on "critical path".

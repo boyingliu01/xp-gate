@@ -7,7 +7,7 @@
 #   1. the file FILTERS did not list `.cs`, so a staged C# file was dropped
 #      before any tool saw it -- lizard parses C# correctly and still reported
 #      nothing;
-#   2. no adapter existed, so Gate 1 fell through to "no specific checks".
+#   2. no adapter existed, so G-LINT fell through to "no specific checks".
 #
 # These tests check the filter lists and the adapter contract, not the tools:
 # a test that needs `lizard` installed cannot run in CI and would report SKIP as
@@ -21,7 +21,7 @@ setup() {
 # AC-717-05: the lizard population includes C# sources
 # ---------------------------------------------------------------------------
 
-@test "#717 AC-717-05: Gate 3's source filter accepts .cs" {
+@test "#717 AC-717-05: G-CCN's source filter accepts .cs" {
   # #732 moved the extension list out of this file into the shared classifier, so
   # grepping for the old inline literal now fails for a reason that has nothing to
   # do with C#. Assert the CONTRACT instead: ask the classifier for the ccn family
@@ -41,10 +41,10 @@ setup() {
 }
 
 # ---------------------------------------------------------------------------
-# AC-717-06: Gate 4's principles population includes C# sources
+# AC-717-06: G-PRINCIPLES's principles population includes C# sources
 # ---------------------------------------------------------------------------
 
-@test "#717 AC-717-06: Gate 4's principles filter accepts .cs" {
+@test "#717 AC-717-06: G-PRINCIPLES's principles filter accepts .cs" {
   # Same reasoning as AC-717-05: #732 moved this literal into the shared
   # classifier, so the assertion asks the classifier for the principles family.
   run bash -c ". '$REPO_ROOT/githooks/lib/file-classifier.sh' && xp_gate_ext_regex \"\$(xp_gate_source_exts principles)\""
@@ -142,7 +142,7 @@ setup() {
 
 # ---------------------------------------------------------------------------
 # AC-717-09 (b): the shared classifier must not regress the languages it
-# already served. is_runner_infrastructure_error is sourced by Gate 5 for
+# already served. is_runner_infrastructure_error is sourced by G-TEST/G-COVERAGE for
 # EVERY language, so widening it for dotnet risks excusing a real vitest
 # failure -- the exact false-green the widening was meant to prevent.
 # ---------------------------------------------------------------------------
@@ -248,8 +248,8 @@ Tests  2 failed | 1 passed (3)'
 #
 # R1 round 6 (FC-M2) was right: asserting `PROJECT_LANGS` contains two words
 # proves the list, not the execution. pre-commit drives each language through
-# three separate `for CURRENT_LANG in $PROJECT_LANGS` loops (Gate 1 at :1654,
-# Gate 3/4 at :2321, tests/coverage at :3063), so the honest check is that the
+# three separate `for CURRENT_LANG in $PROJECT_LANGS` loops (G-LINT at :1654,
+# G-CCN/4 at :2321, tests/coverage at :3063), so the honest check is that the
 # loop body executes once per language with the right CURRENT_LANG.
 # ---------------------------------------------------------------------------
 
@@ -311,9 +311,9 @@ CAP_DOC() { echo "$REPO_ROOT/docs/plans/2026-11-03-csharp-adapter-design.md"; }
   done
 }
 
-@test "#717 AC-717-10: Gate 13 is documented as covered AND has code behind it" {
-  # This assertion used to require the row to say "NOT covered" (Gate 13 was out
-  # of scope). Gate 13 was then implemented, so the old assertion demanded the
+@test "#717 AC-717-10: G-COMPILER is documented as covered AND has code behind it" {
+  # This assertion used to require the row to say "NOT covered" (G-COMPILER was out
+  # of scope). G-COMPILER was then implemented, so the old assertion demanded the
   # doc lie about working code. It is now paired with the code check below --
   # the criterion is "the doc matches reality", not "the doc says one word".
   run grep -E '^\| 13 .*covered' "$(CAP_DOC)"
@@ -327,7 +327,7 @@ CAP_DOC() { echo "$REPO_ROOT/docs/plans/2026-11-03-csharp-adapter-design.md"; }
   [ "$status" -eq 0 ]
 }
 
-@test "#717 AC-717-10: a covered claim has code behind it (Gate 3 + Gate 4)" {
+@test "#717 AC-717-10: a covered claim has code behind it (G-CCN + G-PRINCIPLES)" {
   # If the doc says covered, the extension must actually be in the filter.
   # #732 moved both alternations into the shared classifier, so the old
   # "|cs)" literal no longer exists in either gate file. Ask the classifier for
@@ -341,6 +341,6 @@ CAP_DOC() { echo "$REPO_ROOT/docs/plans/2026-11-03-csharp-adapter-design.md"; }
 }
 
 @test "#717 AC-717-10: the doc does not claim full C# support" {
-  # A blanket "C# fully supported" claim would be false while Gate 13 is out.
+  # A blanket "C# fully supported" claim would be false while G-COMPILER is out.
   ! grep -qiE "C# .*(fully|全量|完全) supported|C# 全量支持" "$(CAP_DOC)"
 }

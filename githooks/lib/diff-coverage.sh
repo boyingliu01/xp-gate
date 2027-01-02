@@ -1,7 +1,7 @@
 #!/bin/bash
-# Changed-line coverage for Gate 5 (#600).
+# Changed-line coverage for G-TEST/G-COVERAGE (#600).
 #
-# Gate 5 compares GLOBAL coverage against a floor (default 80, hard floor 60).
+# G-TEST/G-COVERAGE compares GLOBAL coverage against a floor (default 80, hard floor 60).
 # A commit that changes five lines and tests none of them passes as long as the
 # global number has not dipped below that floor -- so the only thing the gate ever
 # measured about a change was the average of everything else in the repo. 指南
@@ -46,7 +46,7 @@ compute_diff_coverage() {
   local coverage_file="$1" changes_file="$2"
   local line_threshold="${3:-90}" branch_threshold="${4:-85}"
   # #606 §10.2 risk tiering: optional higher thresholds for files matching the
-  # critical-path glob list (reuses Gate M's .mutation-critical-paths). When
+  # critical-path glob list (reuses G-MUTATION's .mutation-critical-paths). When
   # args 5-7 are absent the behaviour is byte-for-byte #600 (no regression).
   local critical_line_threshold="${5:-95}" critical_branch_threshold="${6:-90}"
   local critical_paths_file="${7:-}"
@@ -71,7 +71,7 @@ compute_diff_coverage() {
   node -e '
     const fs = require("fs");
     const [covPath, chgPath, lineT, branchT, critLineT, critBranchT, critPath, globMatcherPath] = process.argv.slice(1);
-    // #606: use the SAME canonical glob matcher as Gate M (src/mutation/glob-match.cjs)
+    // #606: use the SAME canonical glob matcher as G-MUTATION (src/mutation/glob-match.cjs)
     // so the two gates cannot drift on what a critical-path pattern matches.
     const { isGlobMatch } = globMatcherPath ? require(globMatcherPath) : { isGlobMatch: null };
     const lineThreshold = Number(lineT);
@@ -227,7 +227,7 @@ compute_diff_coverage() {
 # NOT named `staged_added_line_ranges`. `assertion-quality.sh` already defines a
 # function by that name for a DIFFERENT contract -- "start-end" for one named file --
 # and pre-commit sources assertion-quality.sh first, so whichever came second silently
-# replaced the other. Measured (#971): the Gate 5d caller split this function's
+# replaced the other. Measured (#971): the G-TEST assertion-quality caller split this function's
 # `<path> <start> <end>` answer on `-`, called every line of the file newly added, and
 # blocked any test file that merely CONTAINS `catch (Exception e) { }` in a docstring.
 # Two contracts need two names.

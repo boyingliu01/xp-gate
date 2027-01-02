@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-806-GATE1
-# @intent Gate 1 (Code Quality) printed ⏭️ SKIPPED / "skipping" in four places
+# @intent G-LINT (Code Quality) printed ⏭️ SKIPPED / "skipping" in four places
 #         without ever assigning GATE_1_STATUS, so the gate inherited its
 #         initial PASS and the audit journal recorded "passed" for a check that
 #         never ran. The Java arm ten lines away does it correctly (sets WARN),
@@ -209,6 +209,16 @@ HARNESS
   mkdir -p src
   printf 'package demo\n\nfun compute(): Int {\n    val x = 42\n    return x\n}\n' > src/Bad.kt
   printf 'rootProject.name = "kt"\n' > settings.gradle.kts
+  # Stub the Kotlin analyzers so the counted output does not depend on the host.
+  # A real ktlint 1.x rejects the adapter's `**/*.kt` glob ("No files matched"),
+  # and without detekt installed the adapter reports "No Kotlin lint tools" --
+  # then the counted line can never appear and the test fails for a missing tool.
+  # ktlint is stubbed to produce no verdict so the adapter falls through to
+  # detekt, whose stub prints one finding and one "weighted issues" line.
+  mkdir -p "$FIXTURE/bin"
+  printf '#!/bin/sh\nexit 127\n' > "$FIXTURE/bin/ktlint"
+  printf '#!/bin/sh\necho "Bad.kt:4:13: MagicNumber: ..."\necho "Analysis failed with 1 weighted issues."\nexit 1\n' > "$FIXTURE/bin/detekt"
+  chmod +x "$FIXTURE/bin/ktlint" "$FIXTURE/bin/detekt"
 
   # Use a real adapter resolution here rather than the stub: this assertion is
   # about the adapter's shape.
@@ -220,6 +230,7 @@ gate_enabled() { return 0; }
 any_changed_files_match() { return 0; }
 resolve_adapter_path() { printf '%s' "$REPO_ROOT/githooks/adapters/\$1.sh"; }
 source "$GATE_1_ENTRY"
+export PATH="$FIXTURE/bin:$PATH"
 PROJECT_LANGS=kotlin
 PROJECT_LANG=kotlin
 CHANGED_FILES="src/Bad.kt"
@@ -228,12 +239,6 @@ HARNESS
   GATE1_OUT="$FIXTURE/gate1.log" bash harness.sh >/dev/null 2>&1 || true
   GATE1_LOG="$(cat "$FIXTURE/gate1.log" 2>/dev/null)"
 
-  # SKIP, not fail, when the Kotlin toolchain is absent. The assertion below reads a line
-  # detekt PRINTS, so without detekt there is nothing to count and the test would fail for
-  # a missing tool -- the shape `AGENTS.md` forbids ("tool missing -> SKIP, not BLOCK").
-  if ! command -v detekt >/dev/null 2>&1 && ! command -v ktlint >/dev/null 2>&1; then
-    skip "neither detekt nor ktlint is installed"
-  fi
   # The analysis ran (anti-vacuity): its findings must be present.
   [[ "$GATE1_LOG" == *"MagicNumber"* ]] || [[ "$GATE1_LOG" == *"ktlint"* ]] || [[ "$GATE1_LOG" == *"detekt"* ]]
   # ...and the gate must SAY the two entry points collapsed into one run.

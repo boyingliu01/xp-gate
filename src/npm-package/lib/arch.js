@@ -411,18 +411,18 @@ function dotnetArchitectureHint(state) {
   const hasSuite = state.hasArchitectureTestProject;
   if (hasSuite && state.configPath) {
     return `   C# architecture IS measurable here: ${state.configPath} with an architecture test project. `
-      + 'The pre-commit Gate 6 C# arm runs it with `dotnet test`; the CLI does not.';
+      + 'The pre-commit G-ARCH C# arm runs it with `dotnet test`; the CLI does not.';
   }
   if (hasSuite) {
     return '   C# architecture IS measurable here: an architecture test project exists. Enable it for'
-      + ' Gate 6 by adding arch-csharp.yaml (the same opt-in the hook looks for).';
+      + ' G-ARCH by adding arch-csharp.yaml (the same opt-in the hook looks for).';
   }
   if (state.configPath) {
     return `   C# architecture is configured (${state.configPath}), but no architecture test project`
       + ' (.csproj mentioning architecture/ArchUnitNET/NetArchTest) was found.';
   }
   return '   C# architecture has no archlint detector, but it is measurable for .NET: add an architecture'
-    + ' test project (NetArchTest/ArchUnitNET) plus arch-csharp.yaml, and the Gate 6 C# arm will run it.';
+    + ' test project (NetArchTest/ArchUnitNET) plus arch-csharp.yaml, and the G-ARCH C# arm will run it.';
 }
 
 /**
@@ -735,7 +735,7 @@ function runWithConfig(configPath, projectRoot, resolved) {
   // fails for a reason the user cannot act on — say which file this is and where it is
   // actually read, instead of letting archlint report a schema error about it.
   if (/^arch-csharp\.ya?ml$/.test(path.basename(configPath))) {
-    console.warn('  That file configures the pre-commit Gate 6 C# arm (dotnet test architecture suites),');
+    console.warn('  That file configures the pre-commit G-ARCH C# arm (dotnet test architecture suites),');
     console.warn('  not archlint — archlint has no C# detector and will reject its schema.');
     console.warn('  It is read automatically from arch-csharp.yaml or .xp-gate/arch-csharp.yaml.');
   }

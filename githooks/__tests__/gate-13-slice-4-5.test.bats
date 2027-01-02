@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # @test REQ-005
 # @test REQ-008
-# @intent Gate 13 — SLICE-4 (`gcc -fanalyzer`, C only, opt-in) and SLICE-5 (the
+# @intent G-COMPILER — SLICE-4 (`gcc -fanalyzer`, C only, opt-in) and SLICE-5 (the
 #         registration wiring).
 #
 #         SLICE-4: `-fanalyzer` is a real path-sensitive analyser that finds
@@ -17,7 +17,7 @@
 #         registration in githooks/pre-commit, githooks/install.sh and
 #         scripts/check-hook-mirror.sh — the three places a new gate must appear.
 #         The whole point of this sprint's conflict-minimisation constraint is
-#         that the pre-commit change is a TAIL APPEND after Gate 12, touching no
+#         that the pre-commit change is a TAIL APPEND after G-HYGIENE, touching no
 #         existing gate line.
 #
 # @covers AC-005-01, AC-005-02, AC-006-01, AC-006-02, AC-008-01, AC-008-03
@@ -113,8 +113,8 @@ EOF
 
 # ------------------------------------------- AC-008-01 registration
 
-@test "AC-008-01: the gate chain includes Gate 13 and binds it to its script" {
-  # #798: "pre-commit invokes Gate 13" is now two facts in two places, because
+@test "AC-008-01: the gate chain includes G-COMPILER and binds it to its script" {
+  # #798: "pre-commit invokes G-COMPILER" is now two facts in two places, because
   # the chain's ORDER became data and the number became a LABEL bound by the
   # registry. Asserting a line in pre-commit would pin the pre-refactor shape
   # rather than the property this AC is about.
@@ -127,7 +127,7 @@ EOF
   [ "$status" -eq 0 ]
 }
 
-@test "AC-008-01: the Gate 13 execution position comes AFTER Gate 12's" {
+@test "AC-008-01: the G-COMPILER execution position comes AFTER G-HYGIENE's" {
   # #798: ordering is DATA (XP_GATE_ORDER in gate-driver.sh), not the physical
   # order of blocks in a file. Compare positions IN THAT LIST -- which is exactly
   # the sequence the driver walks. Position 12b/12c must not be mistaken for 12,
@@ -178,8 +178,8 @@ EOF
   [ "$status" -ne 0 ]
 }
 
-@test "AC-008-03: the pre-commit Gate 13 block writes nothing under src/npm-package" {
-  # Gate 13 used to be an inline block in githooks/pre-commit delimited by
+@test "AC-008-03: the pre-commit G-COMPILER block writes nothing under src/npm-package" {
+  # G-COMPILER used to be an inline block in githooks/pre-commit delimited by
   # "GATE 13" / "GATE 13 END". The type-based refactor moved it into
   # gate-13-compiler-strictness.sh, so that marker matches nothing on current
   # HEAD and this case spent its life in `skip "block marker not present yet"`.

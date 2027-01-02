@@ -7,7 +7,7 @@
 #         raises `bad substitution` for the whole line, so NEITHER branch runs:
 #         the guard never blocks, and the audit entry is never written. Net effect:
 #         `XP_GATE_SKIP_UI_GATES=1` with an empty or one-character reason skipped
-#         Gate UI silently and left no trace (#578).
+#         G-UI silently and left no trace (#578).
 #
 #         These cases pin the CONTRACT, not the spelling: an empty reason and a
 #         too-short reason must both BLOCK, a real reason must pass AND be

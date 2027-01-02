@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# @intent #410: Gate M (Python) had a structural deadlock on native Windows —
+# @intent #410: G-MUTATION (Python) had a structural deadlock on native Windows —
 #         mutmut 3.x is fork()-based, so `mutmut run` always exits 1, meaning
 #         an installed mutmut always BLOCKED the push while uninstalling it
 #         flipped the gate to SKIP. The detector now decides whether an engine
@@ -74,7 +74,7 @@ stub_uname() {
 
 @test "#410: native Windows + mutmut installed but no WSL -> NOT testable, warns and suggests gremlins" {
   # This is the deadlock case: mutmut IS installed (old code returned 0 here),
-  # but it can never run natively. The detector must refuse so Gate M SKIPs.
+  # but it can never run natively. The detector must refuse so G-MUTATION SKIPs.
   # shellcheck disable=SC1091
   source "$COMMON"
   neutralize_engines

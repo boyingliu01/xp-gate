@@ -11,17 +11,17 @@
 #
 #         The two categories of damage are not the same severity:
 #
-#           false RED   (Gate 6 archlint, Gate 2 jscpd in a subproject) -- the
+#           false RED   (G-ARCH archlint, G-DUPLICATE jscpd in a subproject) -- the
 #                       natural response is to install a tool that is already
 #                       there, or to touch code that is fine
-#           false GREEN (Gate 10 semgrep at ~/bin, Gate 11 sprint state) -- a
+#           false GREEN (G-SAST semgrep at ~/bin, G-SPRINT sprint state) -- a
 #                       gate that never ran is reported as a WARN that reads like
-#                       "optional tool missing". On a PowerShell repo Gate 10 is
+#                       "optional tool missing". On a PowerShell repo G-SAST is
 #                       the ONLY SAST that ever looks at a .ps1, so this is the
 #                       difference between scanning and not scanning.
 #
 #         Worst of all is the exit-127 case: the npm POSIX shim resolved and then
-#         died with `exec: node: not found`, and Gate 6 printed
+#         died with `exec: node: not found`, and G-ARCH printed
 #             ❌ BLOCKED - Architecture violations detected
 #         A broken toolchain reported as a code defect, pointing the reader at
 #         code that is fine.
@@ -164,7 +164,7 @@ in_lib() {
 # ---------------------------------------------------------------------------
 
 @test "AC-607-02: a subproject node_modules/.bin tool is resolved" {
-  # Gate 2 in a monorepo: jscpd is a devDependency of ui/, so it lives in
+  # G-DUPLICATE in a monorepo: jscpd is a devDependency of ui/, so it lives in
   # ui/node_modules/.bin and `npx` run from the repo root cannot see it.
   mkdir -p ui/node_modules/.bin
   printf '#!/usr/bin/env bash\necho jscpd-5.2.0\n' > ui/node_modules/.bin/jscpd
@@ -231,7 +231,7 @@ in_lib() {
 # ---------------------------------------------------------------------------
 
 @test "AC-607-04: exit 127 from a tool's own shim is classified as a toolchain failure" {
-  # The exact Gate 6 shape: shim resolves, then `exec: node: not found`.
+  # The exact G-ARCH shape: shim resolves, then `exec: node: not found`.
   run in_lib classify_tool_failure 127 "C:\Users\x\AppData\Roaming/npm/archlint: line 15: exec: node: not found"
   [ "$status" -eq 0 ]
   [[ "$output" == *"TOOLCHAIN"* ]] || {
@@ -241,7 +241,7 @@ in_lib() {
 }
 
 @test "AC-607-04: a genuine finding is NOT reclassified as a toolchain failure" {
-  # The control. If everything looked like a toolchain problem, Gate 6 could never
+  # The control. If everything looked like a toolchain problem, G-ARCH could never
   # block on a real architecture violation again — a far worse defect than #593.
   run in_lib classify_tool_failure 1 "archlint: 2 architecture violations detected"
   [ "$status" -eq 0 ]

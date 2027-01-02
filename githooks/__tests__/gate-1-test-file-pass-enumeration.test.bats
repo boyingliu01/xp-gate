@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-TYPECHECK-TESTFILE-PROBE
-# @intent Gate 1's #293 test-file pass first asks "does tsconfig.json already
+# @intent G-LINT's #293 test-file pass first asks "does tsconfig.json already
 #         type-check test files?" and only runs the extra pass when the answer is
 #         no. It asked that by running a FULL `tsc --listFiles` compile and
 #         grepping the file list -- a second whole-project compile on every commit,

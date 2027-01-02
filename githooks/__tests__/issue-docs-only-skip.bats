@@ -70,13 +70,13 @@ run_detect() { # file list on stdin -> "true"|"false"
 }
 
 @test "every code-blind gate consults the docs-only verdict" {
-  # The short-circuit is worthless if a heavy gate forgets to read it. Gate 9
+  # The short-circuit is worthless if a heavy gate forgets to read it. G-BUILD
   # (build-integrity) originally did: a markdown-only commit still paid ~11s for
   # tsc against nothing new. Count the consult sites instead of anchoring on
   # prose that sits far above the condition it guards.
   consults=$(grep -c 'DOCS_ONLY_COMMIT" = true' <<< "$HOOK_SRC")
-  # S6: gate 2's shell entry was deleted (TS/scenario gate 2); Gate 5 and
-  # Gate 9 remain the shell gates that must read it.
+  # S6: gate 2's shell entry was deleted (TS/scenario gate 2); G-TEST/G-COVERAGE and
+  # G-BUILD remain the shell gates that must read it.
   [ "$consults" -ge 2 ] || { echo "only $consults gate(s) consult DOCS_ONLY_COMMIT, expected >= 2"; return 1; }
 }
 
@@ -87,15 +87,15 @@ run_detect() { # file list on stdin -> "true"|"false"
   # Scoped to GATE 9's own body deliberately. Awk-ing the concatenated hook and
   # slicing from the first `DOCS_ONLY_COMMIT = true` reaches a DIFFERENT gate:
   # Gates 2, 5 and 9 each carry that condition, and the earlier files come first,
-  # so the slice closed inside gate-2 and never saw Gate 9's assignment.
+  # so the slice closed inside gate-2 and never saw G-BUILD's assignment.
   local src="$REPO_ROOT/githooks/gate-entries/gate-9-entry.sh"
-  [ -f "$src" ] || { echo "Gate 9's body is not where this test looks: $src"; return 1; }
-  grep -q 'DOCS_ONLY_COMMIT' "$src" || { echo "Gate 9 no longer consults the docs-only verdict"; return 1; }
+  [ -f "$src" ] || { echo "G-BUILD's body is not where this test looks: $src"; return 1; }
+  grep -q 'DOCS_ONLY_COMMIT' "$src" || { echo "G-BUILD no longer consults the docs-only verdict"; return 1; }
   local branch
   branch=$(awk '/DOCS_ONLY_COMMIT" = true/{f=1} f && /^elif |^fi$/{exit} f' "$src")
-  [ -n "$branch" ] || { echo "could not slice Gate 9's docs-only branch"; return 1; }
+  [ -n "$branch" ] || { echo "could not slice G-BUILD's docs-only branch"; return 1; }
   grep -q 'GATE_9_TS_STATUS="SKIP"' <<< "$branch" || {
-    echo "the docs-only branch does not record Gate 9 as SKIP"
+    echo "the docs-only branch does not record G-BUILD as SKIP"
     return 1
   }
 }

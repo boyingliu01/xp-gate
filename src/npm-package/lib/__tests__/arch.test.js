@@ -2,7 +2,7 @@
  * @test REQ-A-05 (#447) xp-gate arch subcommand
  * @intent `xp-gate arch` works again: the default path runs the PINNED local
  *   @archlinter/cli with built-in rules (never `npx -y`), with baseline-ratchet
- *   verdicts when .architecture-baseline.json exists (Gate 6 parity) and
+ *   verdicts when .architecture-baseline.json exists (G-ARCH parity) and
  *   zero-tolerance otherwise; `--use-config` is the opt-in legacy config path.
  *   Anti-noop: the integration tests run the REAL archlint binary and prove a
  *   planted high-severity violation flips the verdict to non-zero — an exit 0

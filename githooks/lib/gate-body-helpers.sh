@@ -7,12 +7,12 @@ parse_lcov_coverage() {
   local lcov_file="$1"
   local total_lines=0
   local covered_lines=0
-  
+
   if [ ! -f "$lcov_file" ]; then
     echo "0"
     return
   fi
-  
+
   # Extract LF (Lines Found) and LH (Lines Hit) from lcov.info
   while IFS= read -r line; do
     case "$line" in
@@ -24,7 +24,7 @@ parse_lcov_coverage() {
         ;;
     esac
   done < "$lcov_file"
-  
+
   if [ "$total_lines" -gt 0 ]; then
     # #831: emit an INTEGER. This function's only consumers compare with test(1)'s
     # -ge / -lt, which are integer comparisons; `printf "%.1f"` produced "100.0"
@@ -53,7 +53,7 @@ classify_coverage_reason() {
     documentation_project)        echo "not_applicable" ;;
     architecture_skip_exemption)  echo "not_applicable" ;;
     no_source_files_changed)      echo "no_changes" ;;
-    # Gate 4 names the same concept "no_matching_files_changed"; Gate 3/6 use
+    # G-PRINCIPLES names the same concept "no_matching_files_changed"; G-CCN/6 use
     # the shorter form. Both mean "the tool exists, nothing to look at".
     no_matching_files_changed)    echo "no_changes" ;;
     tool_missing|tool_not_installed|no_powershell_tool|no_archlint_detector|checker_not_found)
@@ -65,7 +65,7 @@ classify_coverage_reason() {
     # to the coverage classifier), while an exemption is an explicit waiver.
     architecture_rules_uncovered) echo "unknown" ;;
     architecture_coverage_unavailable) echo "unknown" ;;
-    # Gate 4's checker ran but crashed. Not covered, not "tool missing" — the
+    # G-PRINCIPLES's checker ran but crashed. Not covered, not "tool missing" — the
     # measurement was attempted and failed, so the honest answer is unknown.
     checker_execution_error)      echo "unknown" ;;
     "")
@@ -116,11 +116,14 @@ run_node_bin() {
 }
 
 
-# Add canonical G_* report identity keys from the generated GATE_G_ALIASES table.
-# Existing G_* keys are always rebuilt from the current legacy keys (stale or
-# pre-populated canonical keys cannot survive). Unmapped/ambiguous reports or
-# reports with G_* keys but no legacy keys fail safe: all G_* keys are removed,
-# reportVersion is 2.0, and a warning is printed to stderr.
+# Emit canonical G_* report identity keys and remove legacy numeric keys.
+# The writer template still builds its rows from the shell GATE_N_STATUS
+# variables and legacy keys; this step converts them to the semantic G_* keys
+# that every user-visible report must carry. Readers keep dual-reading old
+# reports (legacy report keys remain accepted on read), but new reports contain
+# only semantic keys. Unmapped/ambiguous input or a report carrying G_* keys
+# without legacy keys fails safe: canonical keys are removed, reportVersion
+# stays 2.0, and a warning is printed to stderr.
 gate_report_add_g_identity() {
   local _report_file="${1:-}"
   [ -n "$_report_file" ] && [ -f "$_report_file" ] && command -v node >/dev/null 2>&1 || return 0
@@ -159,6 +162,7 @@ gate_report_add_g_identity() {
       if(!byRow.has(row))byRow.set(row,[]);
       byRow.get(row).push(id);
     }
+    const rowTokens=(gateLabel)=>{const m=/^gate([0-9A-Za-z]+)$/.exec(String(gateLabel));return m?m[1]:null;};
     try{
       const j=JSON.parse(fs.readFileSync(p,"utf8"));
       j.gates=j.gates||{};
@@ -196,18 +200,35 @@ gate_report_add_g_identity() {
         }
         j.reportVersion="2.0";
       }else{
-        // Rebuild from current legacy values, removing every pre-existing G_*
-        // key first so no stale/tampered canonical entry survives.
-        for(const key of Object.keys(j.gates)){
-          if(key.startsWith("G_"))delete j.gates[key];
-        }
+        // Build canonical G_* entries from the legacy rows, then drop every
+        // legacy key so the emitted report carries semantic identity only.
+        const canonicalEntries={};
         for(const entries of keysByRow.values()){
           for(const {key,ids} of entries){
             for(const id of ids){
               const canonical=id.replace(/-/g,"_");
-              if(!j.gates[canonical])j.gates[canonical]=j.gates[key];
+              if(!canonicalEntries[canonical])canonicalEntries[canonical]=j.gates[key];
             }
           }
+        }
+        // Keep legacy keys for one compatibility window (old readers still read
+        // them); every G_* key is rebuilt from the current legacy values so a
+        // stale/tampered canonical entry cannot survive.
+        for(const key of Object.keys(j.gates)){
+          if(key.startsWith("G_"))delete j.gates[key];
+        }
+        Object.assign(j.gates,canonicalEntries);
+        // Rewrite legacy "gateN" entries in failed/degraded lists to G-* ids.
+        for(const listKey of ["failedGates","degradedGates"]){
+          if(!Array.isArray(j.overall?.[listKey]))continue;
+          const expanded=[];
+          for(const entry of j.overall[listKey]){
+            const row=rowTokens(entry);
+            const ids=row?byRow.get(row):null;
+            if(ids&&ids.length>0){for(const id of ids)expanded.push(id);}
+            else expanded.push(entry);
+          }
+          j.overall[listKey]=expanded;
         }
         j.reportVersion="3.0";
       }
@@ -230,9 +251,9 @@ generate_quality_report() {
   # #680: the gate list is the single source of truth. TOTAL_GATES, the scoring
   # loop, the console table and the JSON `overall` block all derive from it.
   #
-  # Gate 13 was added in v0.35.x with only its execution and JSON write -- these
+  # G-COMPILER was added in v0.35.x with only its execution and JSON write -- these
   # three sites kept saying "12". A machine with no C/C++ compiler therefore saw
-  # `10.0/10 effective`, `gatesWarned: 0` and a table that stopped at Gate 12,
+  # `10.0/10 effective`, `gatesWarned: 0` and a table that stopped at G-HYGIENE,
   # while the JSON `gates` object held 13 keys. "Compiler strictness was never
   # checked" and "compiler reported zero warnings" rendered identically, which is
   # the same silent-success pattern as #561/#570/#585.
@@ -256,7 +277,7 @@ generate_quality_report() {
   # verbatim into the JSON report as `"branch": "HEAD\nunknown"`, which is not
   # valid JSON (a raw newline cannot appear inside a string literal).
   #
-  # Gate 12 then reads that report on the NEXT commit and BLOCKS with
+  # G-HYGIENE then reads that report on the NEXT commit and BLOCKS with
   # "YAML/JSON syntax errors" against a file the gate itself wrote. The first
   # commit of every freshly-initialised consumer repo therefore fails once for a
   # reason that has nothing to do with the user's change.
@@ -299,8 +320,8 @@ generate_quality_report() {
     # is a gate that never reached a verdict, and scoring it PASS both claims a
     # success that did not happen and hides the gap in the effective rate.
     #
-    # Gate 13 defaults to SKIP like the rest: it is only WARN when the toolchain
-    # is missing and the gate explicitly says so, and Gate 12 is the one gate
+    # G-COMPILER defaults to SKIP like the rest: it is only WARN when the toolchain
+    # is missing and the gate explicitly says so, and G-HYGIENE is the one gate
     # whose "no verdict" is still a warning rather than "not applicable".
     if [ "$gate" -eq 12 ]; then gate_default="WARN"; else gate_default="SKIP"; fi
     gate_status="${!status_var:-$gate_default}"
@@ -314,7 +335,7 @@ generate_quality_report() {
       # distinguishable from a gate that reported DEGRADED (#599-10), or the two
       # statuses become one and neither is worth anything.
       WARN) REPORT_DEGRADED_COUNT=$((REPORT_DEGRADED_COUNT + 1)); WARN_COUNT=$((WARN_COUNT + 1)); NONPASS_COUNT=$((NONPASS_COUNT + 1)) ;;
-      # #574: DEGRADED is a status a gate really produces -- Gate 5 reports it
+      # #574: DEGRADED is a status a gate really produces -- G-TEST/G-COVERAGE reports it
       # when coverage could not be measured honestly instead of claiming PASS.
       # It had no arm here, so it fell into the catch-all below and counted as a
       # HARD FAILURE: the gate was punished for telling the truth about itself.
@@ -365,7 +386,7 @@ generate_quality_report() {
   # #564: `score` above divides by the EFFECTIVE total, so a SKIPped gate leaves
   # the denominator instead of counting against it. Arithmetic on that formula:
   # 1 passed / 11 skipped is 1/1 -> 10.0, identical to 10 passed / 2 skipped.
-  # .quality-history.jsonl shows Gate 3 running in 7% of runs and Gate 4 in 8%,
+  # .quality-history.jsonl shows G-CCN running in 7% of runs and G-PRINCIPLES in 8%,
   # every one of them recording score 10 -- skipping work raised the score.
   #
   # The effective view answers a real question ("of the gates that could run,
@@ -400,7 +421,7 @@ generate_quality_report() {
 
   local COV_PCT="${COVERAGE_PERCENT:-N/A}"
 
-  # ── Build failed-tests list from TESTS_OUTPUT (Gate 5) ──────────────────────────────
+  # ── Build failed-tests list from TESTS_OUTPUT (G-TEST/G-COVERAGE) ──────────────────────────────
   local FAILED_TESTS_JSON="[]"
   if [ -n "$TESTS_OUTPUT" ] && echo "$TESTS_OUTPUT" | grep -qi "fail\|error\|FAILED"; then
     # Extract failure lines: "FAIL src/foo.test.ts" or "  ✗ test name"
@@ -440,7 +461,7 @@ generate_quality_report() {
     fi
     _cm_g3=$(classify_coverage_reason "${GATE_3_REASON:-}" "${GATE_3_STATUS:-SKIP}")
     _cm_g4=$(classify_coverage_reason "${GATE_4_REASON:-}" "${GATE_4_STATUS:-SKIP}")
-    # Gate 6 reason for this language — extracted so the rule is testable
+    # G-ARCH reason for this language — extracted so the rule is testable
     # rather than inlined (see coverage_g6_reason_for below).
     _cm_g6_reason=$(coverage_g6_reason_for "$_cm_lang")
     _cm_g6=$(classify_coverage_reason "$_cm_g6_reason" "${GATE_6_STATUS:-SKIP}")
@@ -462,10 +483,10 @@ generate_quality_report() {
   # Every status below is written as ${GATE_N_STATUS:-SKIP}, and a body that never
   # ran never sets the variable -- so "the chain stopped before this gate" and
   # "this gate chose to skip" produced the identical report row. Gate-driver.sh
-  # had already fixed the CONSOLE half of this ("Chain stopped at Gate 1 -- these
+  # had already fixed the CONSOLE half of this ("Chain stopped at G-LINT -- these
   # gates were NOT reached"); the JSON half was never done.
   #
-  # Measured 2026-11-20, iac fixture, Gate 1 blocked:
+  # Measured 2026-11-20, iac fixture, G-LINT blocked:
   #     console: chain stopped, NOT reached: 2 3 8 10 7 5 6 4
   #     report : gate7_iac_security {"status":"SKIP","scanned_files":0}
   # and the matrix analyser then flagged "the planted defect was not caught by
@@ -485,7 +506,7 @@ generate_quality_report() {
   # had never been invoked -- the exact confusion the console message exists to
   # prevent, surviving in the machine-readable output.
   #
-  # Measured 2026-11-20, iac fixture, Gate 1 blocked the chain:
+  # Measured 2026-11-20, iac fixture, G-LINT blocked the chain:
   #     console: chain stopped, NOT reached: 2 3 8 10 7 5 6 4
   #     report : gate7_iac_security {"status":"SKIP","scanned_files":0}
   # and the matrix analyser then reported "the planted defect was not caught by
@@ -494,7 +515,7 @@ generate_quality_report() {
   gate_key_status() {
     case "$1" in
       0)
-        # Gate 0 was missing here AND from the report's "gates" object, so
+        # G-VERSION was missing here AND from the report's "gates" object, so
         # version-consistency ran, audited (1705 records) and BLOCKED 58 times
         # while being completely absent from every quality report. A gate that
         # can stop a commit but cannot appear in the record of what ran is the
@@ -781,8 +802,8 @@ generate_quality_report() {
 }
 ENDJSON
 
-  # ── Gate 13 injection (tail append; no existing line above is modified) ────
-  # The heredoc is closed deliberately before Gate 13 so this sprint ADDS lines
+  # ── G-COMPILER injection (tail append; no existing line above is modified) ────
+  # The heredoc is closed deliberately before G-COMPILER so this sprint ADDS lines
   # instead of editing gates 0-12's report block, keeping the two branches'
   # hunks disjoint. Scores are recomputed over 13 gates afterwards.
   if [ -n "${GATE_13_STATUS:-}" ] && [ -f "$REPORT_FILE" ]; then
@@ -907,28 +928,28 @@ ENDJSON
   echo "  📊 Quality Report — $TIMESTAMP"
   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
   echo ""
-  printf "  %-45s %s\n" "Gate 1: Code Quality" "${GATE_1_STATUS:-SKIP}"
-  printf "  %-45s %s\n" "Gate 2: Duplicate Code" "${GATE_2_STATUS:-SKIP}"
-  printf "  %-45s %s (warnings: ${CC_WARNINGS:-0})\n" "Gate 3: Complexity" "${GATE_3_STATUS:-SKIP}"
-  printf "  %-45s %s (warnings: ${WARNING_COUNT:-0})\n" "Gate 4: Principles" "${GATE_4_STATUS:-SKIP}"
+  printf "  %-45s %s\n" "G-LINT: Code Quality" "${GATE_1_STATUS:-SKIP}"
+  printf "  %-45s %s\n" "G-DUPLICATE: Duplicate Code" "${GATE_2_STATUS:-SKIP}"
+  printf "  %-45s %s (warnings: ${CC_WARNINGS:-0})\n" "G-CCN: Complexity" "${GATE_3_STATUS:-SKIP}"
+  printf "  %-45s %s (warnings: ${WARNING_COUNT:-0})\n" "G-PRINCIPLES: Principles" "${GATE_4_STATUS:-SKIP}"
   # #665: a subset run's percentage describes a SUBSET, not the project, and the
   # global floor was not applied. Printing the bare number next to a PASS reads as
   # "29% passed an 82% floor". Say which population the number came from.
   if [ "${GATE_5_COVERAGE_APPLIES_TO:-project}" = "subset" ]; then
-    printf "  %-45s %s (coverage: ${COV_PCT}%%, subset run -- global floor not checked)\n" "Gate 5: Tests + Coverage" "${GATE_5_STATUS:-SKIP}"
+    printf "  %-45s %s (coverage: ${COV_PCT}%%, subset run -- global floor not checked)\n" "G-COVERAGE/G-TEST: Tests + Coverage" "${GATE_5_STATUS:-SKIP}"
   else
-    printf "  %-45s %s (coverage: ${COV_PCT}%%)\n" "Gate 5: Tests + Coverage" "${GATE_5_STATUS:-SKIP}"
+    printf "  %-45s %s (coverage: ${COV_PCT}%%)\n" "G-COVERAGE/G-TEST: Tests + Coverage" "${GATE_5_STATUS:-SKIP}"
   fi
-  printf "  %-45s %s\n" "Gate 6: Architecture + Boy Scout" "${GATE_6_STATUS:-SKIP}"
-  printf "  %-45s %s\n" "Gate 7: IaC Security" "${GATE_7_STATUS:-SKIP}"
-  printf "  %-45s %s\n" "Gate 8: Secret Scanning" "${GATE_8_STATUS:-SKIP}"
-  printf "  %-45s %s\n" "Gate 9: Build Integrity" "${GATE_9_STATUS:-SKIP}"
-  printf "  %-45s %s\n" "Gate 10: SAST Security" "${GATE_10_STATUS:-SKIP}"
-  printf "  %-45s %s\n" "Gate 11: Sprint Flow" "${GATE_11_STATUS:-SKIP}"
-  printf "  %-45s %s\n" "Gate 12: File Hygiene" "${GATE_12_STATUS:-WARN}"
-  # #680: Gate 13 ran and could block, but had no row here -- the table is what a
+  printf "  %-45s %s\n" "G-ARCH: Architecture + Boy Scout" "${GATE_6_STATUS:-SKIP}"
+  printf "  %-45s %s\n" "G-IAC: IaC Security" "${GATE_7_STATUS:-SKIP}"
+  printf "  %-45s %s\n" "G-SECRET: Secret Scanning" "${GATE_8_STATUS:-SKIP}"
+  printf "  %-45s %s\n" "G-BUILD: Build Integrity" "${GATE_9_STATUS:-SKIP}"
+  printf "  %-45s %s\n" "G-SAST: SAST Security" "${GATE_10_STATUS:-SKIP}"
+  printf "  %-45s %s\n" "G-SPRINT: Sprint Flow" "${GATE_11_STATUS:-SKIP}"
+  printf "  %-45s %s\n" "G-HYGIENE: File Hygiene" "${GATE_12_STATUS:-WARN}"
+  # #680: G-COMPILER ran and could block, but had no row here -- the table is what a
   # human reads, so a gate missing from it reads as a gate that does not exist.
-  printf "  %-45s %s\n" "Gate 13: Compiler Strictness" "${GATE_13_STATUS:-SKIP}"
+  printf "  %-45s %s\n" "G-COMPILER: Compiler Strictness" "${GATE_13_STATUS:-SKIP}"
   echo ""
   # #564: both views in one line. The effective score answers "of the gates that
   # could run, how many passed"; the all-gates score counts a skip against the

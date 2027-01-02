@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 #
-# @test REQ-GATE2-NO-FILES Gate 2 must not report "clean" when jscpd analysed
+# @test REQ-GATE2-NO-FILES G-DUPLICATE must not report "clean" when jscpd analysed
 #       zero files
 # @intent `classify_jscpd_run` decides the gate's verdict from one line:
 #
@@ -16,16 +16,16 @@
 #             --ignore and --pattern filters
 #             Found 0 clones.
 #
-#         Measured 2026-11-19 on a Dart fixture: Gate 2 printed its table with
+#         Measured 2026-11-19 on a Dart fixture: G-DUPLICATE printed its table with
 #         Total: 0 files / 0 lines / 0 tokens, then
 #
 #             PASSED - jscpd duplicate code check failed to run? no --
 #             ✅ PASSED - jscpd duplicate code check completed.
 #
-#         and the summary recorded "Gate 2: Duplicate Code  PASS". A gate that
+#         and the summary recorded "G-DUPLICATE: Duplicate Code  PASS". A gate that
 #         examined nothing was indistinguishable from one that examined the change
 #         set and found it clean -- the precise failure family both AGENTS.md files
-#         name, and the same shape as the Gate 5 skips recorded as passes.
+#         name, and the same shape as the G-TEST/G-COVERAGE skips recorded as passes.
 #
 #         The outcome vocabulary needs a fourth value. "error" is wrong (jscpd did
 #         not fail), "clean" is wrong (nothing was read), "duplicates" is wrong.
@@ -79,7 +79,7 @@ Warning: jscpd analyzed no files: check the paths and the --format, --ignore and
 }
 
 @test "AC-GATE2-NO-FILES-02: a real scan that found no clones is still clean" {
-  # Anti-vacuity. If every "Found 0 clones" became no_files, Gate 2 would stop
+  # Anti-vacuity. If every "Found 0 clones" became no_files, G-DUPLICATE would stop
   # reporting clean for any project -- trading a silent pass for a permanent skip.
   load_lib
   require_classifier

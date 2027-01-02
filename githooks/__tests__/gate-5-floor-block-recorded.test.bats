@@ -6,12 +6,12 @@
 #
 # Measured 2026-11-22 on a Python fixture at 48% line coverage against an 80% floor:
 #
-#     → Gate 5: Tests & coverage...
+#     → G-TEST/G-COVERAGE: Tests & coverage...
 #     FAIL Required test coverage of 80% not reached. Total coverage: 48.39%
 #     ❌ BLOCKED - Python coverage 48% below 80% threshold
-#       Gate 5: Tests + Coverage     SKIP (coverage: 48%)
+#       G-TEST/G-COVERAGE: Tests + Coverage     SKIP (coverage: 48%)
 #
-# The commit WAS blocked -- Gate 5 returned 1 and the chain stopped -- so the
+# The commit WAS blocked -- G-TEST/G-COVERAGE returned 1 and the chain stopped -- so the
 # enforcement worked. What did not work is the record. `return 1` propagated the
 # exit without assigning GATE_5_STATUS, and the epilogue only promotes an EMPTY
 # status to PASS, so the status stayed empty and rendered as SKIP.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-683
-# @intent Gate 3 must grade the CCN numbers lizard emits, and must refuse to
+# @intent G-CCN must grade the CCN numbers lizard emits, and must refuse to
 #         grade when there are none. The failure this pins is the worst kind for
 #         a complexity gate: zero parsable rows used to produce an empty verdict,
 #         every counter read 0, and the gate printed PASSED -- a tree nobody

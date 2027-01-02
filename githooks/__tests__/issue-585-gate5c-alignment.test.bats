@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-605
-# @intent Gate 5c answered "not checked" by printing nothing at all.
+# @intent G-TEST alignment answered "not checked" by printing nothing at all.
 #
 #         The whole check sat inside
 #             if [ -f "$REQ_IDS_FILE" ] && command -v jq >/dev/null 2>&1; then
@@ -38,7 +38,7 @@ setup() {
   git config user.name t
 }
 
-# Drive the extracted Gate 5c contract directly. CHANGED_FILES is the same variable
+# Drive the extracted G-TEST alignment contract directly. CHANGED_FILES is the same variable
 # pre-commit uses at that point in its flow.
 run_gate5c() {
   local changed="$1"

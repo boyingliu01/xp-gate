@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # @test REQ-GATE12-PERFILE-SPAWN File hygiene must not spawn a process per file
-# @intent Gate 12's checks each shell out of git once per file:
+# @intent G-HYGIENE's checks each shell out of git once per file:
 #
 #             is_binary_staged_file "$file"            # git diff --cached --numstat
 #             git show ":$file" | grep -qE '[[:space:]]$'   # trailing whitespace

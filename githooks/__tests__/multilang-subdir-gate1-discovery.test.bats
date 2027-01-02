@@ -1,18 +1,18 @@
 #!/usr/bin/env bats
 
 # @test REQ-TDD-016
-# @intent Gate 1 TypeScript half must discover tsconfig.json / biome.json in
+# @intent G-LINT TypeScript half must discover tsconfig.json / biome.json in
 #         the language subdirectory of a multi-language monorepo instead of
 #         silently SKIPping at the repo root.
 # @covers AC-TDD-016-01 through AC-TDD-016-03
 #
 # Regression for: in a web/ (TS) + backend/ (Python) monorepo the hook stays at
-# the repo root (multi-language mode) but Gate 1 probed tsconfig.json,
+# the repo root (multi-language mode) but G-LINT probed tsconfig.json,
 # eslint/biome configs and package.json at the root only. Output was
 #   "ℹ️  SKIP - tsconfig.json not found (no TypeScript project config)"
 #   "ℹ️  No ESLint configuration found - Skipping"
 # while web/tsconfig.json and web/biome.json existed — the TS quality half of
-# Gate 1 never ran. Test matrix:
+# G-LINT never ran. Test matrix:
 #   - tsconfig in subdir -> tsc runs from web/ (cwd-relative, #436/#470)
 #   - biome.json in subdir -> Biome check runs (from web/) and PASSES
 #   - root project (no subdir) -> unchanged behaviour (regression guard)
@@ -59,7 +59,7 @@ MOCK
 # #570: the coverage gate now BLOCKS when it cannot determine a percentage, so a
 # stub that exits 0 with no output models "the tool ran but produced nothing" —
 # a failing gate, not this fixture's subject. Report the project well above the
-# floor so Gate 5 is a non-issue here and these cases measure Gate 1 discovery.
+# floor so G-TEST/G-COVERAGE is a non-issue here and these cases measure G-LINT discovery.
 echo 97
 exit 0
 MOCK
@@ -139,18 +139,18 @@ MOCK
   # This went unnoticed because the assertion cases committed with `--no-verify`,
   # which skips the hook entirely (see the note above those cases).
   cp "$SOURCE_GITHOOKS/hook-module-resolution.sh" .git/hooks/hook-module-resolution.sh 2>/dev/null || true
-  # The hook sources lib/typecheck.sh in Gate 1 (#436): ship the whole lib/
+  # The hook sources lib/typecheck.sh in G-LINT (#436): ship the whole lib/
   # directory, exactly like a real `xp-gate init` installation does.
   mkdir -p .git/hooks/lib
   cp -R "$SOURCE_GITHOOKS/lib/." .git/hooks/lib/ 2>/dev/null || true
   # #798: pre-commit is a preamble + driver call + epilogue; every gate body is
   # sourced from gate-entries/ through gate-driver.sh. Without these the copied
-  # hook runs its preamble and never reaches Gate 1, so this suite would assert
+  # hook runs its preamble and never reaches G-LINT, so this suite would assert
   # against a hook that executed nothing.
   cp "$SOURCE_GITHOOKS/gate-driver.sh" .git/hooks/gate-driver.sh 2>/dev/null || true
   cp "$SOURCE_GITHOOKS/gate-registry.sh" .git/hooks/gate-registry.sh 2>/dev/null || true
   cp -R "$SOURCE_GITHOOKS/gate-entries" .git/hooks/gate-entries 2>/dev/null || true
-  # Gate 1 routes through the language adapters; a real install ships them
+  # G-LINT routes through the language adapters; a real install ships them
   # alongside the hook.
   mkdir -p .git/hooks/adapters
   cp -R "$SOURCE_GITHOOKS/adapters/." .git/hooks/adapters/ 2>/dev/null || true
@@ -187,7 +187,7 @@ EOF
   mkdir -p .xp-gate && echo '{}' > .xp-gate/lint-baseline.json
   # #570: the TypeScript coverage arm now BLOCKS when coverage-summary.json is
   # absent, because "delete the report" was a way to switch the gate off. This
-  # fixture is about Gate 1 discovery, so it supplies a passing report instead of
+  # fixture is about G-LINT discovery, so it supplies a passing report instead of
   # testing the coverage gate by accident.
   mkdir -p coverage
   cat > coverage/coverage-summary.json <<'EOF'
@@ -210,11 +210,11 @@ teardown() {
 # AC-TDD-016-01: tsc runs against web/tsconfig.json instead of SKIPping
 # ---------------------------------------------------------------------------
 
-@test "multilang: Gate 1 runs tsc from the web/ project directory" {
+@test "multilang: G-LINT runs tsc from the web/ project directory" {
   echo "export const session = () => 1;" > web/src/modules/training/session.ts
   # Bare declarations rather than `import ... from 'vitest'`: the fixture's
   # node_modules holds the biome stub only, and an unresolved module is a type
-  # error Gate 1 blocks on before it reaches the checks under test.
+  # error G-LINT blocks on before it reaches the checks under test.
   printf "declare const describe: (name: string, fn: () => void) => void;
 declare const it: (name: string, fn: () => void) => void;
 describe('session', () => { it('runs', () => {}); });
@@ -240,11 +240,11 @@ describe('session', () => { it('runs', () => {}); });
 # AC-TDD-016-02: Biome is discovered in web/ and its check runs
 # ---------------------------------------------------------------------------
 
-@test "multilang: Gate 1 runs Biome against web/biome.json" {
+@test "multilang: G-LINT runs Biome against web/biome.json" {
   echo "export const session = () => 1;" > web/src/modules/training/session.ts
   # Bare declarations rather than `import ... from 'vitest'`: the fixture's
   # node_modules holds the biome stub only, and an unresolved module is a type
-  # error Gate 1 blocks on before it reaches the checks under test.
+  # error G-LINT blocks on before it reaches the checks under test.
   printf "declare const describe: (name: string, fn: () => void) => void;
 declare const it: (name: string, fn: () => void) => void;
 describe('session', () => { it('runs', () => {}); });
@@ -304,7 +304,7 @@ EOF
   mkdir -p "$FRESH/src"
   # The main fixture above already states its coverage (#570 makes a missing
   # coverage-summary.json a BLOCK, not a warning). This $FRESH repo had none, so
-  # Gate 5 blocked before Gate 1's tsc discovery could be observed — the case
+  # G-TEST/G-COVERAGE blocked before G-LINT's tsc discovery could be observed — the case
   # asserted tsc behaviour it never reached. Same artefact, same reason.
   mkdir -p "$FRESH/coverage"
   cat > "$FRESH/coverage/coverage-summary.json" <<'EOF'
@@ -319,7 +319,7 @@ EOF
 EOF
   # vitest is resolvable through the node_modules link further down (#590). A
   # bare `test(...)` would be TS2593, and a declared-but-undefined `describe`
-  # type-checks but throws when Gate 5 actually runs the file.
+  # type-checks but throws when G-TEST/G-COVERAGE actually runs the file.
   echo "export const x = 1;" > "$FRESH/src/foo.ts"
   printf "import { describe, it } from 'vitest';
 describe('foo', () => { it('runs', () => {}); });

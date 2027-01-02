@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-806-GATE11
-# @intent Gate 11 (Sprint Flow) had a `*)` fallback that printed
+# @intent G-SPRINT (Sprint Flow) had a `*)` fallback that printed
 #         "✅ PASSED - ... (no recognisable decision in the gate output)" and left
 #         GATE_11_STATUS at PASS for ANY output it could not parse. That is the
 #         same defect #584 fixed for the `allow` arm, left standing one arm
@@ -10,7 +10,7 @@
 #         fallback re-armed it for every shape the parser does not recognise.
 #
 #         The worse shape is a CONTRADICTORY gate: `sprint-gate.sh` prints
-#         {"decision":"deny",...} and exits 0. Gate 11 believed the exit code and
+#         {"decision":"deny",...} and exits 0. G-SPRINT believed the exit code and
 #         journaled PASS -- a gate that said "deny" in plain text was recorded as
 #         having passed. Per sprint-gate.sh's own contract (line 49:
 #         "EXIT: 0 = pass/skip, 1 = block") that combination is a protocol
@@ -156,13 +156,13 @@ HARNESS
   [ "$GATE11_STATUS_OBSERVED" = "BLOCK" ]
 }
 # ---------------------------------------------------------------------------
-# Gate 11's SKIPs print a reason and then drop it on the way to the journal
+# G-SPRINT's SKIPs print a reason and then drop it on the way to the journal
 # ---------------------------------------------------------------------------
 
 @test "AC-GATE11-REASON-01: a skip decision's reason reaches the journal, not just the screen" {
   # Measured 2026-11-19: the `skip` arm printed
   #
-  #     ⏭️  SKIPPED - Gate 11: Sprint Flow (<reason>)
+  #     ⏭️  SKIPPED - G-SPRINT: Sprint Flow (<reason>)
   #
   # but only assigned GATE_11_STATUS. The one audit call at the end of the body
   # passed no sixth argument:

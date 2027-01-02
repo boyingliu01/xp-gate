@@ -167,7 +167,7 @@ detect_project_lang() {
 # a no-op.
 #
 # Its two never-invoked dependants are gone with it: `run_architecture()` in
-# adapters/python.sh and adapters/go.sh. Gate 6 already implements both checks
+# adapters/python.sh and adapters/go.sh. G-ARCH already implements both checks
 # INLINE in pre-commit, and does it better than the adapter versions did:
 #   * Python: detects 4 config carriers (.import-linter.yml /
 #     import_linter_config.yml / .importlinter / pyproject [tool.importlinter]),
@@ -183,7 +183,7 @@ detect_project_lang() {
 
 check_if_tool_available() {
   local tool_name="$1"
-  
+
   # Check if command exists
   if command -v "$tool_name" >/dev/null 2>&1; then
     return 0
@@ -209,7 +209,7 @@ require_tool() {
 
   # #580: on WSL (appendWindowsPath=false) and in git-bash, `command -v node`
   # returns 1 while node.exe sits in the same directory and runs. One root cause
-  # gave Gate 1 a silent SKIP, Gate 1 a false "Biome check failed" and Gate 8 a
+  # gave G-LINT a silent SKIP, G-LINT a false "Biome check failed" and G-SECRET a
   # false "gitleaks not installed" — an environment fault reported as a code
   # verdict in all three. tool_is_available also counts the .exe suffix and the
   # XP_GATE_<TOOL>_BIN override.
@@ -262,12 +262,12 @@ require_tool() {
 # Detect if project has IaC files (Terraform, Kubernetes, Docker)
 detect_iac_project() {
   local has_iac=false
-  
+
   # Check for Terraform files
   if [ -n "$(find . -maxdepth 2 -name "*.tf" -not -path "./.git/*" 2>/dev/null | sed -n '1p; 1q')" ]; then
     has_iac=true
   fi
-  
+
   # Check for Kubernetes manifests (YAML with apiVersion/kind)
   if [ -n "$(find . -maxdepth 2 \( -name "*.yaml" -o -name "*.yml" \) -not -path "./.git/*" 2>/dev/null | sed -n '1p; 1q')" ]; then
     local yaml_file
@@ -276,12 +276,12 @@ detect_iac_project() {
       has_iac=true
     fi
   fi
-  
+
   # Check for Dockerfiles
   if [ -n "$(find . -maxdepth 2 -name "Dockerfile" -o -name "*.dockerfile" -not -path "./.git/*" 2>/dev/null | sed -n '1p; 1q')" ]; then
     has_iac=true
   fi
-  
+
   if [ "$has_iac" = true ]; then
     echo "iac"
   else
@@ -313,7 +313,7 @@ detect_mutation_testable() {
 # Echo the pytest-xdist parallel arguments when xdist is importable, or an
 # empty string with a stderr warning when it is not (#516). NEVER fails and
 # never blocks: serial semantics are the safe fallback, the warning only tells
-# the user why Gate 5 is slow. `-n auto` uses every core; `--dist loadfile`
+# the user why G-TEST/G-COVERAGE is slow. `-n auto` uses every core; `--dist loadfile`
 # groups tests per file to avoid cross-file shared state (module-level
 # fixtures, shared sqlite) racing under parallel workers — measured on a
 # 2555-test project: 30-45min serial -> 2m23s parallel with zero flaky runs.
@@ -324,7 +324,7 @@ python_xdist_args() {
     printf '%s' "-n auto --dist loadfile"
     return 0
   fi
-  echo "⚠ pytest-xdist not installed — Gate 5 falls back to SERIAL (may be 10x slower). Install: pip install pytest-xdist" >&2
+  echo "⚠ pytest-xdist not installed — G-TEST/G-COVERAGE falls back to SERIAL (may be 10x slower). Install: pip install pytest-xdist" >&2
   return 0
 }
 # Detect a usable Python mutation engine (#410).
@@ -339,7 +339,7 @@ python_xdist_args() {
 # exits 1 with "please use the WSL", so every push was blocked by a check that
 # could never pass — while uninstalling mutmut flipped the gate to SKIP. The
 # platform branch below is what removes that deadlock; it never blocks, it only
-# decides whether Gate M runs or skips.
+# decides whether G-MUTATION runs or skips.
 detect_python_mutation_testable() {
   # Engine 1: pytest-gremlins (cross-platform, no fork).
   if command -v python >/dev/null 2>&1 && python -c "import pytest_gremlins" >/dev/null 2>&1; then
@@ -356,7 +356,7 @@ detect_python_mutation_testable() {
       if command -v wsl >/dev/null 2>&1 && wsl mutmut --version >/dev/null 2>&1; then
         return 0
       fi
-      echo "⚠ Gate M (Python): mutmut cannot run on native Windows (fork()-based) and no WSL mutmut found — SKIP. Install pytest-gremlins instead: pip install pytest-gremlins (needs Python >= 3.11)." >&2
+      echo "⚠ G-MUTATION (Python): mutmut cannot run on native Windows (fork()-based) and no WSL mutmut found — SKIP. Install pytest-gremlins instead: pip install pytest-gremlins (needs Python >= 3.11)." >&2
       return 1
       ;;
   esac

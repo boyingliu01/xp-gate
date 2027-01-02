@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Gate 11 Sprint Flow reporting helpers (issue #476)
+# G-SPRINT Sprint Flow reporting helpers (issue #476)
 #
 # Extracted from pre-commit so the resolution chain and the decision translation
 # are unit-testable without executing the hook, and reachable from an installed
@@ -61,7 +61,7 @@ sprint_gate_detail() {
 #
 # `allow` on its own is ambiguous: it certifies a validated sprint, but it also
 # covers "the sprint has not reached this gate's phase" and "no JSON parser, so
-# nothing could be read". pre-commit mapped every one of those to Gate 11 PASS,
+# nothing could be read". pre-commit mapped every one of those to G-SPRINT PASS,
 # so a gate that examined nothing raised the score and left the verdict alone.
 #
 # Only `checks-passed` licenses a PASS. Anything else -- including an `allow`

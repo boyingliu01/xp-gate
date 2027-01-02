@@ -56,7 +56,7 @@ setup() {
 
 @test "AC-654-03: a mirror edited WITHOUT its canonical source is still caught" {
   # #542 shipped a mirror-only fix that prepack silently reverted (v0.27.3), and
-  # that is exactly the edit Gate 12b could not see: the gate keys off
+  # that is exactly the edit G-MIRROR could not see: the gate keys off
   # `^githooks/|^plugins/[^/]+/src/`, so staging ONLY
   # src/npm-package/adapters/x.sh leaves MIRROR_STAGED empty and the whole block
   # is skipped. The dangerous direction was unguarded.

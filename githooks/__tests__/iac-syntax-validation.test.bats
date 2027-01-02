@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # @test REQ-IAC-SYNTAX
-# @intent Gate 1 reported PASS for a Terraform file that terraform itself refuses
+# @intent G-LINT reported PASS for a Terraform file that terraform itself refuses
 #         to parse.
 #
 #         Measured, gate 1 against a one-file fixture:
@@ -11,7 +11,7 @@
 #               from_port = 22
 #           }
 #
-#         Gate 1 output:
+#         G-LINT output:
 #           ── Checking iac ──
 #           Running static analysis for iac...
 #           Running lint check for iac...
@@ -32,7 +32,7 @@
 #         question the language's own toolchain answers in 1.6 s.
 #
 #         `terraform validate` is the parse+type layer and is the direct analogue
-#         of tsc for TypeScript and the compiler for C++ -- which Gate 1 already
+#         of tsc for TypeScript and the compiler for C++ -- which G-LINT already
 #         does for those languages. IaC was the gap.
 #
 # @covers AC-IAC-SYNTAX-01
@@ -102,7 +102,7 @@ TF
 
   if [ "$rc" -eq 0 ]; then
     echo "the adapter exited 0 for an unparseable Terraform file (rc=$rc)."
-    echo "Gate 1 turns a non-zero return into a BLOCK, so exit 0 here means the"
+    echo "G-LINT turns a non-zero return into a BLOCK, so exit 0 here means the"
     echo "commit passes while terraform refuses to read the file:"
     printf '%s\n' "$out" | tail -8
     return 1

@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # @test REQ-GATE5C-SKIP-RECORDED
-# @intent Gate 5c computes a verdict and nobody reads it.
+# @intent G-TEST alignment computes a verdict and nobody reads it.
 #
 #         The alignment check in githooks/lib/gate-5c-alignment.sh sets
 #         GATE_5C_STATUS to exactly one of PASS, SKIP or BLOCK on every path, and

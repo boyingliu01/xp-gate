@@ -1,5 +1,5 @@
 /**
- * @intent #511: Gate 8 is fail-closed since #499 (missing gitleaks BLOCKS the
+ * @intent #511: G-SECRET is fail-closed since #499 (missing gitleaks BLOCKS the
  *         commit). The npm init path never surfaced that fact, so an upgrading
  *         user met a hard BLOCK with no prior signal. `probeGitleaksNotice`
  *         prints a migration notice and never installs anything.
@@ -32,7 +32,7 @@ describe('probeGitleaksNotice (#511)', () => {
     expect(result.available).toBe(false);
     const joined = lines.join('\n');
     expect(joined).toContain('FAIL-CLOSED');
-    expect(joined).toContain('Gate 8');
+    expect(joined).toContain('G-SECRET');
     expect(joined).toContain('install-gitleaks.sh');
     expect(joined).toContain('brew install gitleaks');
     expect(joined).toContain('winget install gitleaks');

@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-665
-# @intent Gate 5's persisted quality report contradicted itself under a subset test
+# @intent G-TEST/G-COVERAGE's persisted quality report contradicted itself under a subset test
 #         run: `"actual": {"coverage": "29"}` sat next to
 #         `"thresholds": {"lines": 82}` with `"status": "PASS"` and
 #         `"reason": ""`. The VERDICT was right -- #473/#399 deliberately exempt a
@@ -26,7 +26,7 @@ setup() {
 }
 
 # AC-670-06: the subset-run exemption is recorded as a reason, not left empty.
-@test "AC-670-06: Gate 5's report carries a reason when coverage was exempted by a subset run" {
+@test "AC-670-06: G-TEST/G-COVERAGE's report carries a reason when coverage was exempted by a subset run" {
   # #907 renamed the journal token to `coverage_deferred_to_push` (the commit
   # stage now judges tests and pre-push enforces the floor) and removed the old
   # `partial_test_run_coverage_not_applicable` string. The FLAG that carries the

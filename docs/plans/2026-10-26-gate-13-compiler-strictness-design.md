@@ -326,4 +326,3 @@ Key corrections, each traceable to a review finding:
 | FC-02 (feasibility) | Both `.xp-gate/compiler-gate-timeout` and `XP_GATE_COMPILER_TIMEOUT` are supported (env wins), for CI where a large changeset needs a bigger budget. |
 | FC-03 (feasibility) | `XP_GATE_DISABLE_13=1` is an emergency kill switch, orthogonal to the strictness tier. |
 | MA-03 / technical MAJOR (scope) | Kotlin / Swift / Objective-C / Dart strictness are explicitly OUT of this sprint. |
-

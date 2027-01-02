@@ -37,7 +37,7 @@ async function withProject(source, fn, { skipArchitecture = true } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-gate-check-'));
   try {
     fs.writeFileSync(path.join(dir, 'subject.ts'), source);
-    // The default run also executes Gate 6, which fails closed on a project
+    // The default run also executes G-ARCH, which fails closed on a project
     // with no architecture config. `.architecture-skip` is the documented way
     // to say "this project has no declared constraints", so the fixture uses
     // it rather than pretending the gate passed.

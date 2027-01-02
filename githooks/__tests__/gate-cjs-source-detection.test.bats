@@ -6,11 +6,11 @@ XP_GATE_CLI="${XP_GATE_CLI:-$BATS_TEST_DIRNAME/../../src/npm-package/bin/xp-gate
 export XP_GATE_CLI
 
 # @test REQ-TDD-004
-# @intent Verify that CommonJS/ESM source files (.cjs/.mjs) are classified as source code by the pre-push walkthrough gate (Gate MW) and by the pre-commit Gate 5c annotation check, instead of falling through the documentation-only fast paths
+# @intent Verify that CommonJS/ESM source files (.cjs/.mjs) are classified as source code by the pre-push walkthrough gate (G-WALKTHROUGH) and by the pre-commit G-TEST alignment annotation check, instead of falling through the documentation-only fast paths
 # @covers AC-TDD-002-11
 #
 # Regression context: githooks/pre-push SOURCE_EXTENSIONS and githooks/pre-commit
-# Gate 5c annotation regex enumerated .js but not .cjs/.mjs, so a push or commit
+# G-TEST alignment annotation regex enumerated .js but not .cjs/.mjs, so a push or commit
 # carrying only CommonJS source (e.g. scripts/normalize-lock-registry.cjs) was
 # classified as documentation-only and skipped review/annotation enforcement.
 # Found on 2026-09-30 while pushing PR #441.
@@ -23,8 +23,8 @@ export XP_GATE_CLI
 #   - Push containing only .cjs → NOT documentation-only (walkthrough path entered)
 #   - Push containing only .mjs → NOT documentation-only
 #   - Push containing only .md → still documentation-only (guard against over-broad regex)
-#   - Gate 5c: @test REQ-BOGUS in a staged .test.cjs → BLOCK (regex now matches)
-#   - Gate 5c: same fixture with .test.ts still BLOCKs (harness self-check)
+#   - G-TEST alignment: @test REQ-BOGUS in a staged .test.cjs → BLOCK (regex now matches)
+#   - G-TEST alignment: same fixture with .test.ts still BLOCKs (harness self-check)
 
 # Resolve source repo
 SOURCE_GITHOOKS="${XP_GATE_GITHOOKS:-$(cd "$BATS_TEST_DIRNAME/.." && pwd)}"
@@ -37,7 +37,7 @@ setup_push_fixture() {
   git config user.name "Test"
   git config core.hooksPath .git/hooks
 
-  # Isolate HOME/XDG_CONFIG_HOME (#636). Gate MW now falls back to the
+  # Isolate HOME/XDG_CONFIG_HOME (#636). G-WALKTHROUGH now falls back to the
   # machine-wide ~/.config/xp-gate/.delphi-config.json when the fixture has no
   # project config, so without this the evidence below (models model-a/b/c) is
   # validated against whatever seats the developer happens to have installed —
@@ -53,11 +53,11 @@ setup_push_fixture() {
   chmod +x .git/hooks/pre-push
   mkdir -p .git/hooks/lib
   # The whole lib/ tree, not one file. pre-push sources helpers by name:
-  # Gate T needs gate-status.sh and stage-split.sh (pre-push:1673) and the
+  # G-COVERAGE needs gate-status.sh and stage-split.sh (pre-push:1673) and the
   # M-journal needs prepush-score.py. With only validate-code-walkthrough.cjs
   # present, both Gate-MW cases died at
-  #   ❌ BLOCKED - Gate T: githooks/lib/gate-status.sh is missing from this install
-  #   ❌ Gate M journal: prepush-score.py not found
+  #   ❌ BLOCKED - G-COVERAGE: githooks/lib/gate-status.sh is missing from this install
+  #   ❌ G-MUTATION journal: prepush-score.py not found
   # BEFORE reaching the classification they claim to test -- and because
   # pre-push still exited 0 there, the failure looked like a wrong verdict.
   #
@@ -125,14 +125,14 @@ run_pre_push_with_files() {
   ]
 }
 EOF
-  # Gate T runs the full instrumented suite against an 80% coverage floor before
+  # G-COVERAGE runs the full instrumented suite against an 80% coverage floor before
   # it will let a source push through. This fixture has no test runner, so
   # `xp_gate_run_full_suite_with_coverage` returns "" -- fail-closed by design --
-  # and Gate T blocked both Gate-MW cases for a reason that has nothing to do
+  # and G-COVERAGE blocked both Gate-MW cases for a reason that has nothing to do
   # with the classification they assert on.
   #
   # Supplying the artefact is the honest fix: that helper reads
-  # `coverage/coverage-summary.json` (the same file a real run writes) and Gate T
+  # `coverage/coverage-summary.json` (the same file a real run writes) and G-COVERAGE
   # then evaluates a real number through its real verdict path. Lowering
   # COVERAGE_THRESHOLD was tried first and did NOT work -- pre-push reads the
   # variable into a local, so an exported floor never reaches the comparison.
@@ -176,17 +176,17 @@ MOCK
   cp "$SOURCE_GITHOOKS/hook-module-resolution.sh" .git/hooks/hook-module-resolution.sh 2>/dev/null || true
   mkdir -p .git/hooks/lib
   # The ENTIRE lib/ tree: pre-commit sources ten helpers from it (#599). With
-  # only now-ms.sh copied, the hook died before reaching Gate 5c:
+  # only now-ms.sh copied, the hook died before reaching G-TEST alignment:
   #     FATAL: cannot load .../lib/audit-sanitize.sh (missing)
-  # which surfaced as `[[ "$output" =~ "Gate 5c" ]]` failing — the gate looked
+  # which surfaced as `[[ "$output" =~ "G-TEST alignment" ]]` failing — the gate looked
   # broken when the fixture simply could not start the hook.
   cp -R "$SOURCE_GITHOOKS/lib/." .git/hooks/lib/ 2>/dev/null || true
-  # Gate T sources gate-status.sh and stage-split.sh by name (pre-push:1673),
+  # G-COVERAGE sources gate-status.sh and stage-split.sh by name (pre-push:1673),
   # and the pre-push journal needs prepush-score.py. The bulk `cp -R` above ends
   # in `|| true`, so anything it failed to place produced no error -- it surfaced
   # 200 lines later as
-  #   ❌ BLOCKED - Gate T: githooks/lib/gate-status.sh is missing from this install
-  #   ❌ Gate M journal: prepush-score.py not found
+  #   ❌ BLOCKED - G-COVERAGE: githooks/lib/gate-status.sh is missing from this install
+  #   ❌ G-MUTATION journal: prepush-score.py not found
   # and the two Gate-MW cases died before reaching the classification they claim
   # to test. Copied by name WITHOUT silencing, so a future rename fails here
   # instead of inside an unrelated assertion.
@@ -195,28 +195,28 @@ MOCK
   cp "$SOURCE_GITHOOKS/lib/prepush-score.py" .git/hooks/lib/prepush-score.py
   mkdir -p .git/hooks/adapters
   cp -R "$SOURCE_GITHOOKS/adapters/." .git/hooks/adapters/ 2>/dev/null || true
-  # #798: pre-commit is an entry point now; every gate body -- Gate 5c included --
+  # #798: pre-commit is an entry point now; every gate body -- G-TEST alignment included --
   # is sourced from gate-entries/ through gate-driver.sh. Without these the copied
-  # hook runs its preamble and never reaches any gate, so the Gate 5c assertions
+  # hook runs its preamble and never reaches any gate, so the G-TEST alignment assertions
   # below would be inspecting a hook that executed nothing.
   cp "$SOURCE_GITHOOKS/gate-driver.sh" .git/hooks/gate-driver.sh 2>/dev/null || true
   cp "$SOURCE_GITHOOKS/gate-registry.sh" .git/hooks/gate-registry.sh 2>/dev/null || true
   cp -R "$SOURCE_GITHOOKS/gate-entries" .git/hooks/gate-entries 2>/dev/null || true
 
   # Docs/config only: the setup commit must not look like a code change, otherwise
-  # Gate 5 resolves vitest from the ambient PATH and blocks the fixture itself.
+  # G-TEST/G-COVERAGE resolves vitest from the ambient PATH and blocks the fixture itself.
   echo "init" > README.md
   echo "ignore: []" > .archlint.yaml
   # #599: a project marker, or `detect_project_lang` reports an unknown language
   # and the hook takes the documentation-only path:
   #     if [ "$PROJECT_LANG" = "documentation-only" ] || [ "$DOCS_ONLY_COMMIT" = true ]; then
-  # That guard wraps ALL of Gate 5, including Gate 5c, so the annotation check
+  # That guard wraps ALL of G-TEST/G-COVERAGE, including G-TEST alignment, so the annotation check
   # never ran and these cases failed on a hook that was behaving correctly.
-  # tsconfig.json is the TypeScript marker the Gate 5c fixtures need.
+  # tsconfig.json is the TypeScript marker the G-TEST alignment fixtures need.
   printf '{\n  "compilerOptions": { "strict": true, "noEmit": true }\n}\n' > tsconfig.json
   git add . && git commit --no-verify -q -m "init"
 
-  # Fresh req-ids list so Gate 5c runs (specification.yaml absent → not stale)
+  # Fresh req-ids list so G-TEST alignment runs (specification.yaml absent → not stale)
   mkdir -p .sprint-state/phase-outputs
   echo '["REQ-001"]' > .sprint-state/phase-outputs/req-ids.json
 }
@@ -226,7 +226,7 @@ teardown() {
   rm -rf "$TEST_DIR"
 }
 
-# Exercise Gate 5c itself. Running the whole hook let earlier gates reject the
+# Exercise G-TEST alignment itself. Running the whole hook let earlier gates reject the
 # fixture before the annotation check, which made these regressions unobservable.
 run_gate5c_alignment() {
   local changed="$1"
@@ -238,7 +238,7 @@ run_gate5c_alignment() {
   ' _ "$TEST_DIR" "$changed" "$SOURCE_GITHOOKS"
 }
 
-# ── Gate MW: .cjs/.mjs are source, not documentation ─────────────────
+# ── G-WALKTHROUGH: .cjs/.mjs are source, not documentation ─────────────────
 
 @test "push containing only .cjs is NOT classified as documentation-only" {
   setup_push_fixture
@@ -268,9 +268,9 @@ run_gate5c_alignment() {
   [[ "$output" =~ "gate G-WALKTHROUGH = SKIP (docs_only_change)" ]]
 }
 
-# ── Gate 5c: annotation regex covers .test.cjs ───────────────────────
+# ── G-TEST alignment: annotation regex covers .test.cjs ───────────────────────
 
-@test "Gate 5c blocks @test REQ-BOGUS inside a staged .test.cjs" {
+@test "G-TEST alignment blocks @test REQ-BOGUS inside a staged .test.cjs" {
   setup_commit_fixture
   mkdir -p scripts
   printf '/**\n * @test REQ-BOGUS\n */\nconst { test } = require("node:test");\ntest("t", () => {});\n' > scripts/tool.test.cjs
@@ -278,11 +278,11 @@ run_gate5c_alignment() {
 
   run_gate5c_alignment "scripts/tool.test.cjs"
   [ "$status" -ne 0 ]
-  [[ "$output" =~ "Gate 5c" ]]
+  [[ "$output" =~ "G-TEST alignment" ]]
   [[ "$output" =~ "REQ ID not found" ]]
 }
 
-@test "Gate 5c harness self-check: .test.ts with REQ-BOGUS still blocks" {
+@test "G-TEST alignment harness self-check: .test.ts with REQ-BOGUS still blocks" {
   setup_commit_fixture
   mkdir -p src
   printf '/**\n * @test REQ-BOGUS\n */\nexport const t = () => {};\n' > src/tool.test.ts
@@ -290,6 +290,6 @@ run_gate5c_alignment() {
 
   run_gate5c_alignment "src/tool.test.ts"
   [ "$status" -ne 0 ]
-  [[ "$output" =~ "Gate 5c" ]]
+  [[ "$output" =~ "G-TEST alignment" ]]
   [[ "$output" =~ "REQ ID not found" ]]
 }

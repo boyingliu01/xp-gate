@@ -56,8 +56,8 @@ describe('check() routing', () => {
     // directory named "3" and report "no violations found".
     const code = await check(['3']);
     expect(typeof code).toBe('number');
-    // Gate 3 reports on complexity; its banner is what proves the route.
-    expect(stdout() + stderr()).toMatch(/complexity|Gate 3/i);
+    // G-CCN reports on complexity; its banner is what proves the route.
+    expect(stdout() + stderr()).toMatch(/complexity|G-CCN/i);
   });
 
   it('returns a NUMBER for a gate that did not run, never the sentinel string', async () => {

@@ -53,7 +53,7 @@ describe('ADR-0003 pins declarations to executable tests', () => {
     expect(suite).toMatch(/@test "forbiddenImports does not fire when the layer is not imported at all"/);
   });
 
-  it('AC-ADR-0003-03: the Gate 1 regression asserts on what tsc SAW, not only on exit 0', () => {
+  it('AC-ADR-0003-03: the G-LINT regression asserts on what tsc SAW, not only on exit 0', () => {
     const suite = read('githooks/__tests__/gate-1-tsc-test-files.test.bats');
     expect(suite).not.toBeNull();
     // The defect this pins is a config tsc rejected before reading any file. A

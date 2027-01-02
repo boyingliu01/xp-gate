@@ -1,9 +1,9 @@
 #!/usr/bin/env bats
 
-# @test REQ-947 Gate UI must find its detector in a CONSUMER project.
+# @test REQ-947 G-UI must find its detector in a CONSUMER project.
 # @intent The detector was invoked as `src/npm-package/lib/ui-detector.ts` — a path
 #         that only resolves inside xp-gate's own checkout. In any consumer project
-#         it does not exist, so the detector could not run and Gate UI fell back to
+#         it does not exist, so the detector could not run and G-UI fell back to
 #         the path heuristic for everyone. That fallback is explicitly the
 #         conservative substitute for "the detector could not run" (#893), so the
 #         two cases became indistinguishable.

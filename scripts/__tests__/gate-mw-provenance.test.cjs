@@ -1,6 +1,6 @@
 /**
  * @test REQ-423
- * @intent Gate MW accepted any evidence that merely LOOKED like three experts.
+ * @intent G-WALKTHROUGH accepted any evidence that merely LOOKED like three experts.
  *         Nothing tied a record to a real model call, so three copies of one
  *         object -- or three experts all resolving to the same model -- passed.
  *         `channel` makes the provenance explicit and is now REQUIRED.
@@ -109,7 +109,7 @@ afterEach(() => {
   cleanupTempDirs();
 });
 
-describe('#423 Gate MW requires explicit provenance', () => {
+describe('#423 G-WALKTHROUGH requires explicit provenance', () => {
   it('AC-423-01: valid evidence with three distinct external models PASSES', () => {
     const result = runValidator(evidence());
     expect(result.exitCode).toBe(0);

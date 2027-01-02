@@ -5,7 +5,7 @@ const { execSync, execFileSync, spawnSync } = require('node:child_process');
 const { enumerateTracked } = require('./enumerate-tracked.cjs');
 const { contextualError } = require('./io-error');
 const { gateSpawnStdio, gateReplayStdout } = require('./gate-stdio.js');
-const { buildGateAliasMap, GATE_MANIFEST } = require('./gate-manifest.js');
+const { buildGateAliasMap, GATE_MANIFEST, gateDisplayLabel, gateDisplayHeading } = require('./gate-manifest.js');
 const { BASELINE_FILES } = require('./gate-baselines.js');
 
 /**
@@ -676,8 +676,8 @@ function runTsGate(gateModule, targetPath, opts = {}) {
   if (impl.kind === 'none') {
     // #618: nothing ran. Before this, the function fell through to `return 0`
     // and the --all summary counted the gate as passed.
-    console.log(`Gate ${gateModule}: TypeScript module not found and no bash fallback available.`);
-    console.log(`⏭️  SKIPPED - Gate ${gateModule} did not run (no module, no bash fallback)`);
+    console.log(`${gateDisplayLabel(gateModule)}: TypeScript module not found and no bash fallback available.`);
+    console.log(`⏭️  SKIPPED - ${gateDisplayLabel(gateModule)} did not run (no module, no bash fallback)`);
     return GATE_NOT_RUN;
   }
 
@@ -704,7 +704,7 @@ function runTsGate(gateModule, targetPath, opts = {}) {
     });
     return interpretTsGateResult(result, gateModule, viaNpx);
   } catch (err) {
-    console.error(`Gate ${gateModule}: could not spawn tsx (${viaNpx ? 'npx fallback' : 'local cli'}): ${err.message}`);
+    console.error(`${gateDisplayLabel(gateModule)}: could not spawn tsx (${viaNpx ? 'npx fallback' : 'local cli'}): ${err.message}`);
     return GATE_ERROR_EXIT;
   }
 }
@@ -714,11 +714,11 @@ function interpretTsGateResult(result, gateModule, viaNpx) {
   if (result.error) {
     // #952: a TIMEOUT is not a failure — no verdict was reached.
     if (result.error.code === 'ETIMEDOUT') {
-      console.error(`Gate ${gateModule}: TIMED OUT after ${TS_GATE_TIMEOUT_MS}ms (${viaNpx ? 'npx fallback' : 'local cli'}). No verdict was reached — this is NOT a failure and NOT a pass.`);
+      console.error(`${gateDisplayLabel(gateModule)}: TIMED OUT after ${TS_GATE_TIMEOUT_MS}ms (${viaNpx ? 'npx fallback' : 'local cli'}). No verdict was reached — this is NOT a failure and NOT a pass.`);
       console.error('  Raise the budget for a large tree: XP_GATE_TS_TIMEOUT_MS=600000');
       return GATE_NOT_CHECKED_EXIT;
     }
-    console.error(`Gate ${gateModule}: failed to run tsx (${viaNpx ? 'npx fallback' : 'local cli'}): ${result.error.message}`);
+    console.error(`${gateDisplayLabel(gateModule)}: failed to run tsx (${viaNpx ? 'npx fallback' : 'local cli'}): ${result.error.message}`);
     return GATE_ERROR_EXIT;
   }
   return result.status === null ? GATE_ERROR_EXIT : result.status;
@@ -1958,10 +1958,10 @@ function resolveGateEntryRunner(packageRoot = path.resolve(__dirname, '..')) {
 /** Why a bash gate produced no exit status, or '' when it did. */
 function describeBashSpawnFailure(gateId, ret) {
   if (ret.error) {
-    return `❌ Gate ${gateId}: could not start bash gate (${ret.error.message || ret.error.code || String(ret.error)})`;
+    return `❌ ${gateDisplayLabel(gateId)}: could not start bash gate (${ret.error.message || ret.error.code || String(ret.error)})`;
   }
   if (ret.status === null) {
-    return `❌ Gate ${gateId}: bash gate did not exit (signal ${ret.signal || 'unknown'})`;
+    return `❌ ${gateDisplayLabel(gateId)}: bash gate did not exit (signal ${ret.signal || 'unknown'})`;
   }
   return '';
 }
@@ -1974,7 +1974,7 @@ function runBashGate(gateId, targetPath, opts = {}) {
   const allMode = opts.scope === 'all';
   const runner = resolveGateEntryRunner();
   if (!runner) {
-    console.error(`❌ Gate ${gateId}: gate-entry-runner.sh not found (install is incomplete)`);
+    console.error(`❌ ${gateDisplayLabel(gateId)}: gate-entry-runner.sh not found (install is incomplete)`);
     return GATE_ERROR_EXIT;
   }
   const bashCommand = resolveBashForGates();
@@ -2015,7 +2015,7 @@ function runBashGate(gateId, targetPath, opts = {}) {
 }
 
 function reportPreCommitOnly(gateId, gate) {
-  console.log(`━━━ Gate ${gateId}: ${gate.name} ━━━`);
+  console.log(`━━━ ${gateDisplayHeading(gateId, gate.name)} ━━━`);
   console.log(`⏭️  SKIPPED - ${gate.reason}`);
   if (gate.prePushOnly) {
     console.log('   This gate runs automatically during git push (pre-push hook).');
@@ -2046,11 +2046,11 @@ async function runGate(gateId, targetPath, opts = {}) {
   }
 
   if (gate.run) {
-    console.log(`━━━ Gate ${gateId}: ${gate.name} ━━━`);
+    console.log(`━━━ ${gateDisplayHeading(gateId, gate.name)} ━━━`);
     return invokeGateHandler(gateId, gate, targetPath, opts);
   }
 
-  console.error(`Gate ${gateId}: ${gate.name} — no execution handler available`);
+  console.error(`${gateDisplayHeading(gateId, gate.name)} — no execution handler available`);
   return 1;
 }
 
@@ -2084,7 +2084,7 @@ async function invokeGateHandler(gateId, gate, targetPath, opts) {
     return typeof result === 'number' ? result : 0;
   } catch (err) {
     // Covers a synchronous throw AND a rejection from the awaited handler.
-    console.error(` Gate ${gateId} FAILED: ${err.message}`);
+    console.error(` ${gateDisplayLabel(gateId)} FAILED: ${err.message}`);
     return 1;
   }
 }

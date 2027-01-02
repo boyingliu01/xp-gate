@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-A-03
-# @intent #523: Gate 5's Python coverage parsing never matched, so the 80%
+# @intent #523: G-TEST/G-COVERAGE's Python coverage parsing never matched, so the 80%
 #         threshold branch never executed — the gate answered "Could not
 #         determine" forever: a silent no-op, not a verdict. `coverage report
 #         --format=total` prints a BARE number ("97"), but the hook piped it
@@ -284,8 +284,8 @@ run_enforce() {
 }
 
 @test "npm mirror of pre-commit stays byte-identical (Stage 2 polyglot contract)" {
-  # #798: Gate 5's body is gate-entries/gate-5-entry.sh in BOTH trees, so the
-  # byte-identical contract is checked between the two Gate 5 entries.
+  # #798: G-TEST/G-COVERAGE's body is gate-entries/gate-5-entry.sh in BOTH trees, so the
+  # byte-identical contract is checked between the two G-TEST/G-COVERAGE entries.
   run cmp "$HOOK" "$REPO_ROOT/src/npm-package/hooks/gate-entries/gate-5-entry.sh"
   [ "$status" -eq 0 ]
 }

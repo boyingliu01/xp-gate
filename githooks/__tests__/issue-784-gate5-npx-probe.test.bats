@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
 #
-# @test REQ-GATE-INTEGRITY Gate 5's vitest availability probe must not fall back to npx
+# @test REQ-GATE-INTEGRITY G-TEST/G-COVERAGE's vitest availability probe must not fall back to npx
 # @intent The adapter-level fix (adapter-typescript-npx-probe.test.bats) covered
-#         `run_tests()` / `run_coverage()`, but this project's own Gate 5 does not
+#         `run_tests()` / `run_coverage()`, but this project's own G-TEST/G-COVERAGE does not
 #         go through those functions. pre-commit has an inlined TypeScript branch
 #         that detected vitest with:
 #
@@ -10,7 +10,7 @@
 #
 #         and `run_node_bin` ends with `npx "$_tool" "$@"` when the local entry
 #         file is missing. So the same defect survived one layer up: the probe
-#         downloaded vitest from the registry, always succeeded, and Gate 5 then
+#         downloaded vitest from the registry, always succeeded, and G-TEST/G-COVERAGE then
 #         ran `vitest run --coverage` -- which failed on a missing
 #         @vitest/coverage-v8 and was reported as "TESTS FAILED".
 #
@@ -28,7 +28,7 @@
 #
 # @covers AC-NPX-PROBE-05 run_node_bin --probe never reaches the registry
 # @covers AC-NPX-PROBE-06 a present local entry file is still used
-# @covers AC-NPX-PROBE-07 Gate 5's vitest detection uses the probe mode
+# @covers AC-NPX-PROBE-07 G-TEST/G-COVERAGE's vitest detection uses the probe mode
 # @covers AC-NPX-PROBE-08 "no runner installed" is SKIP, not a coverage failure
 #
 # ASCII only.
@@ -37,7 +37,7 @@ bats_require_minimum_version 1.5.0
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
-  # #798: Gate 5's vitest BRANCHES moved to gate-entries/gate-5-entry.sh, but the
+  # #798: G-TEST/G-COVERAGE's vitest BRANCHES moved to gate-entries/gate-5-entry.sh, but the
   # shared run_node_bin() helper they call stayed in pre-commit's preamble (it is
   # used by several gates). Each assertion therefore reads the file that holds
   # its subject: HOOK for the branches, HOOK_RUNTIME for the helper definition.
@@ -114,7 +114,7 @@ _call_run_node_bin() {
   printf 'console.log("LOCAL_VITEST_MJS");\n' > "$WORK/node_modules/vitest/vitest.mjs"
   _call_run_node_bin --probe vitest vitest/vitest.mjs --version
   # The fix must not achieve "no npx" by refusing to run an installed runner --
-  # that would silently disable Gate 5 wherever vitest IS present.
+  # that would silently disable G-TEST/G-COVERAGE wherever vitest IS present.
   [ "$status" -eq 0 ]
   [[ "$output" == *"LOCAL_VITEST_MJS"* ]]
 }
@@ -128,7 +128,7 @@ _call_run_node_bin() {
   [ "$status" -eq 0 ]
 }
 
-@test "AC-NPX-PROBE-07: Gate 5's vitest detection uses the probe mode" {
+@test "AC-NPX-PROBE-07: G-TEST/G-COVERAGE's vitest detection uses the probe mode" {
   # The behavioural tests above prove the mechanism; this one proves the call
   # site adopted it. Without this assertion the fix would be available but
   # unused -- the exact false-green shape #717 was about.

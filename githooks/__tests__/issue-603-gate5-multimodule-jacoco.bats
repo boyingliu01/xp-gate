@@ -2,7 +2,7 @@
 # @test REQ-622
 # @intent A multi-module Maven repo writes one JaCoCo report per module
 #         (core/target/site/jacoco/jacoco.csv, demo/...) and nothing at the repo
-#         root. Gate 5 probed only the root paths, so it concluded "No JaCoCo
+#         root. G-TEST/G-COVERAGE probed only the root paths, so it concluded "No JaCoCo
 #         report found, so the 80% Java coverage floor cannot be verified" and
 #         BLOCKED every Java commit -- of a project whose complete report was
 #         sitting one directory down. A gate that cannot see the report is not
@@ -23,7 +23,7 @@ teardown() {
   rm -rf "$TEST_DIR"
 }
 
-# The Java coverage arm of Gate 5, from the java) case label to the end of the
+# The Java coverage arm of G-TEST/G-COVERAGE, from the java) case label to the end of the
 # Jacoco probing/aggregation block.
 _java_cov_arm() {
   # Keep production-source extraction in a fresh bash process, outside the Bats

@@ -111,9 +111,9 @@ describe('printBriefSummary', () => {
 
   it('lists lint, tests and Boy Scout as not run even when source files changed', () => {
     printBriefSummary(['a.ts'], ['a.ts'], [{ id: '3', code: 0 }], 1);
-    expect(text()).toContain('1 lint');
-    expect(text()).toContain('5 tests');
-    expect(text()).toContain('6 Boy Scout');
+    expect(text()).toContain('G-LINT');
+    expect(text()).toContain('G-TEST');
+    expect(text()).toContain('G-ARCH');
   });
 
   it('includes the elapsed time so a suspiciously fast run is visible', () => {

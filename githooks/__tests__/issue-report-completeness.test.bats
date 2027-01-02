@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # @test REQ-REPORT-COMPLETE a gate that can BLOCK must appear in the report
-# @intent Gate 0 (version-consistency) runs first in XP_GATE_ORDER, writes audit
+# @intent G-VERSION (version-consistency) runs first in XP_GATE_ORDER, writes audit
 #         records, and has BLOCKED 58 commits. It was absent from every quality
 #         report.
 #

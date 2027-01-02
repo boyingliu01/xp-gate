@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-606
-# @intent Gate 2 had no default answer to "what must not be scanned".
+# @intent G-DUPLICATE had no default answer to "what must not be scanned".
 #
 #         `resolve_jscpd_config` returns nothing when the project ships no
 #         jscpd.conf.json, and pre-commit then runs jscpd with its own defaults —
@@ -78,7 +78,7 @@ in_lib() {
 
 @test "AC-606-01: real source files are still scanned" {
   # The control that stops the ignore set from swallowing the gate. If a
-  # widened ignore list also dropped .ts/.java/.py, Gate 2 would report a
+  # widened ignore list also dropped .ts/.java/.py, G-DUPLICATE would report a
   # permanent clean and look healthier than before the fix.
   mkdir -p src
   printf 'export const a = 1;\n' > src/a.ts

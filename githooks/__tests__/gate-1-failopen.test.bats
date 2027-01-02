@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-1127
-# @intent Gate 1 fail-open 修复：bash gate body 的 SKIP 状态必须经 status file
+# @intent G-LINT fail-open 修复：bash gate body 的 SKIP 状态必须经 status file
 #         暴露给 CLI（不能只读 exit 0）；ESLint JSON 解析失败必须 BLOCK 而非 PASS。
 # @covers AC-1127-01, AC-1127-02
 
@@ -54,7 +54,7 @@ EOF
         console.log(d.reduce((s,f)=>s+(f.warningCount||0)+(f.errorCount||0),0));
       } catch (e) { console.error(\"eslint JSON parse failed: \"+e.message); process.exit(2); }
     "
-  ' 
+  '
   [ "$status" -eq 2 ]
 }
 

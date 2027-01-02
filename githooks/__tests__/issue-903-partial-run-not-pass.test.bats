@@ -2,9 +2,9 @@
 #
 # @test REQ-903 a subset test run must not record PASS for a coverage floor it never checked
 # @intent Measured on xp-gate 0.41.52 against a real project (`repo-profile`,
-#         2026-12-04). Gate 5 printed
+#         2026-12-04). G-TEST/G-COVERAGE printed
 #
-#             Gate 5: Tests + Coverage   PASS (coverage: 15%, subset run -- global floor not checked)
+#             G-TEST/G-COVERAGE: Tests + Coverage   PASS (coverage: 15%, subset run -- global floor not checked)
 #
 #         and the journal recorded
 #
@@ -20,7 +20,7 @@
 #         "a branch that records its own verdict must not be re-decided by the
 #         block epilogue", and `gate-status.sh` defines the ordering
 #         BLOCK > WARN > SKIP > PASS with `xp_gate_status_escalate` to apply it.
-#         The rule was written, the API was built, and Gate 5 called it ZERO
+#         The rule was written, the API was built, and G-TEST/G-COVERAGE called it ZERO
 #         times. A reader of the library would conclude this was solved.
 #
 #         The fix is one line: escalate to SKIP instead of only appending prose.
@@ -131,7 +131,7 @@ run_partial_block() {
 }
 
 @test "AC-903-05: a second declining sub-check appends its reason instead of being dropped" {
-  # Gate 5c keeps its own verdict and folds it into the detail. Its guard used to
+  # G-TEST alignment keeps its own verdict and folds it into the detail. Its guard used to
   # be "only when the detail is empty", so once the partial-run arm wrote a
   # reason, 5c's SKIP became unobservable -- two sub-checks declining to measure
   # recorded as one. Both must survive.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
-# @test REQ-551 Gate 11 detects stale sprints
-# @intent Verify Gate 11 cannot report PASS for a sprint whose state has not
+# @test REQ-551 G-SPRINT detects stale sprints
+# @intent Verify G-SPRINT cannot report PASS for a sprint whose state has not
 #         moved. #551: sprint-gate.sh read only `phase` and the delphi verdict,
 #         so a state file left at status=in_progress for 12 days produced
 #         "✅ PASSED ... sprint phase 6 validated" on every unrelated commit.

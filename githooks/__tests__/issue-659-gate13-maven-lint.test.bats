@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-659
-# @intent Gate 13 passed a Java file that javac explicitly warned about — a gate
+# @intent G-COMPILER passed a Java file that javac explicitly warned about — a gate
 #         that always passes is worse than one that crashes, because the user
 #         believes they were guarded.
 #
@@ -32,7 +32,7 @@
 #
 #         The fix follows the issue's own recommendation: stop assuming, prove it.
 #         A probe compile of a known-raw-type file decides whether injection works;
-#         when it does not, Gate 13 must NOT report PASS — it degrades to WARN and
+#         when it does not, G-COMPILER must NOT report PASS — it degrades to WARN and
 #         runs the direct-javac path, which the issue measured as correct (3).
 #
 #         Every assertion here is on observable SCRIPT BEHAVIOUR (function verdicts

@@ -1,17 +1,17 @@
 #!/usr/bin/env bats
 
 # ============================================================================
-# Issue #462: Gate 9 (Build Integrity) reports absurd NEGATIVE durations
+# Issue #462: G-BUILD (Build Integrity) reports absurd NEGATIVE durations
 #
 # Root cause: unit mismatch inside githooks/pre-commit.
 #   GATE_9_START=$(gate_start_ms)   -> MILLISECONDS
 #   GATE_9_END=$(date +%s)          -> SECONDS
 #   GATE_9_DURATION=$((END - START)) -> seconds - milliseconds = huge negative
 #
-# Observed on Windows Git Bash: "Gate 9 completed in -1789216363599s"
+# Observed on Windows Git Bash: "G-BUILD completed in -1789216363599s"
 #
 # Every other gate in the file pairs gate_start_ms with the matching ms helper;
-# Gate 9 was the ONLY gate that mixed the two units.
+# G-BUILD was the ONLY gate that mixed the two units.
 #
 # Fix: derive the end timestamp from the same ms helper and convert to seconds
 # for display. This test asserts the units are paired so the regression cannot
@@ -19,7 +19,7 @@
 # ============================================================================
 
 # #798 moved every gate BODY out of pre-commit into gate-entries/. The timing
-# assertions below are about Gate 9's own code, so they must read where that
+# assertions below are about G-BUILD's own code, so they must read where that
 # code now lives; searching pre-commit found nothing and every `grep` returned
 # 1, which read as "the units are unpaired" on all 7 cases.
 #
@@ -43,7 +43,7 @@ resolve_gate_body() {
 
 GATE_BODY="$(resolve_gate_body)" || GATE_BODY=""
 
-# Gate 11 is the sibling whose pairing #462 used as the model. Its timing
+# G-SPRINT is the sibling whose pairing #462 used as the model. Its timing
 # moved with every other gate body in #798.
 GATE_11_BODY=""
 for _f in "$GATE_11_ENTRY" "$BATS_TEST_DIRNAME/../pre-commit"; do
@@ -51,7 +51,7 @@ for _f in "$GATE_11_ENTRY" "$BATS_TEST_DIRNAME/../pre-commit"; do
 done
 unset _f
 
-@test "Issue #462: the Gate 9 body that defines its timing is findable (anti-vacuity)" {
+@test "Issue #462: the G-BUILD body that defines its timing is findable (anti-vacuity)" {
   # Without this, a moved body turns all 7 assertions below into greps against a
   # file with none of the code -- which is how this suite went red with a
   # message about unit pairing that had nothing to do with units.
@@ -63,8 +63,8 @@ unset _f
   grep -q 'GATE_9_END=' "$GATE_BODY"
 }
 
-@test "Issue #462: Gate 9 END uses the millisecond helper, not 'date +%s'" {
-  # Extract the Gate 9 timing block and assert the units match GATE_9_START.
+@test "Issue #462: G-BUILD END uses the millisecond helper, not 'date +%s'" {
+  # Extract the G-BUILD timing block and assert the units match GATE_9_START.
   run grep -n 'GATE_9_END=' "$GATE_BODY"
   [ "$status" -eq 0 ]
 
@@ -74,13 +74,13 @@ unset _f
   [[ "$output" != *'date +%s'* ]]
 }
 
-@test "Issue #462: Gate 9 START is still milliseconds (guard against the reverse fix)" {
+@test "Issue #462: G-BUILD START is still milliseconds (guard against the reverse fix)" {
   run grep -n 'GATE_9_START=' "$GATE_BODY"
   [ "$status" -eq 0 ]
   [[ "$output" == *'gate_start_ms'* ]]
 }
 
-@test "Issue #462: Gate 9 duration is converted from ms to seconds for display" {
+@test "Issue #462: G-BUILD duration is converted from ms to seconds for display" {
   run grep -n 'GATE_9_DURATION=' "$GATE_BODY"
   [ "$status" -eq 0 ]
 
@@ -117,7 +117,7 @@ unset _f
 
 @test "Issue #462: no gate mixes a millisecond START with a seconds END" {
   # Guard against the same class of bug appearing in a sibling gate.
-  # The invariant is *pairing*, not "never use date +%s": Gate 11 legitimately
+  # The invariant is *pairing*, not "never use date +%s": G-SPRINT legitimately
   # uses `date +%s` for BOTH ends, which is internally consistent.
   local start_unit end_unit
   start_unit=$(grep -o 'GATE_9_START=.*' "$GATE_BODY" | grep -o 'gate_start_ms' | head -n1)
@@ -130,11 +130,11 @@ unset _f
   [ "$end_unit" = "gate_start_ms" ]
 }
 
-@test "Issue #462: Gate 11's two ends use the same clock unit" {
+@test "Issue #462: G-SPRINT's two ends use the same clock unit" {
   # #595: this case used to hard-require `date +%s` on both ends:
   #     [[ "$start_line" == *'date +%s'* ]]
   #     [[ "$end_line"   == *'date +%s'* ]]
-  # Gate 11 has since moved to the millisecond helpers (gate_start_ms / now_ms),
+  # G-SPRINT has since moved to the millisecond helpers (gate_start_ms / now_ms),
   # so the assertion failed on the CURRENT correct implementation — CI case 246.
   #
   # The #462 invariant was never "use date +%s". The sibling case above says so

@@ -14,11 +14,11 @@ setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   # #798: the two subjects live in different files now. The threshold RESOLVER
   # (_resolve_coverage_threshold, fail_under) never left pre-commit's preamble;
-  # generate_quality_report() is defined in Gate 13's body.
+  # generate_quality_report() is defined in G-COMPILER's body.
   # S6: generate_quality_report moved to githooks/lib/gate-body-helpers.sh.
   HOOK="$REPO_ROOT/githooks/lib/gate-body-helpers.sh"
   PRE_COMMIT="$REPO_ROOT/githooks/pre-commit"
-  # The BLOCK messages that quote the threshold are emitted by Gate 5's body.
+  # The BLOCK messages that quote the threshold are emitted by G-TEST/G-COVERAGE's body.
   GATE_5="$REPO_ROOT/githooks/gate-entries/gate-5-entry.sh"
   WORK="$BATS_TEST_TMPDIR/repo"
   mkdir -p "$WORK"

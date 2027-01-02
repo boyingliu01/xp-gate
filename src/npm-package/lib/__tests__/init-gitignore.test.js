@@ -3,7 +3,7 @@
  * @intent `xp-gate init` 往项目里写 githooks 适配器副本、.xp-gate/ 模块镜像和生成的
  *         .xp-gate-config.json，却从不写 .gitignore：这些机器相关的产物全部以未跟踪
  *         条目出现在 git status 里，file-hygiene/debt 门禁把生成物当成未提交源码，
- *         造成用户无法自行修复的 Gate 6 零容忍 BLOCK(#767)
+ *         造成用户无法自行修复的 G-ARCH 零容忍 BLOCK(#767)
  * @covers AC-767-01, AC-767-02, AC-767-03, AC-767-04
  */
 const fs = require('fs');

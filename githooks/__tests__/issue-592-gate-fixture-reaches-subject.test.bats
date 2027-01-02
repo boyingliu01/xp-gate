@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # @test REQ-592
 # @intent `gate9-architecture.bats` reported 18 failures in CI and was almost
-#         entirely red locally too. None of it was about Gate 9 — the fixture could
+#         entirely red locally too. None of it was about G-BUILD — the fixture could
 #         not reach the code under test. Four independent stale assumptions, each
 #         enough on its own to make every assertion vacuous:
 #
@@ -17,14 +17,14 @@
 #                FATAL: cannot load .../lib/audit-sanitize.sh (missing)
 #            before any gate printed anything.
 #
-#         3. `git init` leaves the repo on master/main, which Gate 0 treats as
+#         3. `git init` leaves the repo on master/main, which G-VERSION treats as
 #            PROTECTED:
 #                ERROR: Committing to a protected branch without VERSION/CHANGELOG update.
-#            and exits before Gate 1.
+#            and exits before G-LINT.
 #
 #         4. The Go case built its fixture with `touch domain/entity.go` — an empty
 #            file, which golangci-lint rejects with "expected 'package', found 'EOF'",
-#            so Gate 1 BLOCKed before Gate 9.
+#            so G-LINT BLOCKed before G-BUILD.
 #
 #         A fixture whose setup fails guards nothing, while still appearing in the
 #         suite as a "test". Measured: measured 2/20 -> 20/20 after these fixes.
@@ -37,7 +37,7 @@ setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   F="$REPO_ROOT/githooks/__tests__/gate9-architecture.bats"
   PRE_COMMIT="$REPO_ROOT/githooks/pre-commit"
-  # #798: the protected-branch declaration lives in Gate 0's body.
+  # #798: the protected-branch declaration lives in G-VERSION's body.
   GATE_0="$REPO_ROOT/githooks/gate-entries/gate-0-entry.sh"
 }
 
@@ -102,7 +102,7 @@ setup() {
 @test "AC-592-03: the fixture commits from a non-protected branch" {
   bash -c "sed 's/#.*//' '$F' | grep -qE 'git (checkout|switch)[^|]*-[bBcC] '" || {
     echo "the fixture does not create/switch to a feature branch."
-    echo "git init leaves it on master/main, which Gate 0 treats as protected and"
+    echo "git init leaves it on master/main, which G-VERSION treats as protected and"
     echo "exits on: 'ERROR: Committing to a protected branch without VERSION/CHANGELOG update.'"
     return 1
   }

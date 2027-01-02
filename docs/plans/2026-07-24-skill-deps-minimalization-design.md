@@ -550,4 +550,3 @@ Round 1 结果：3/3 专家一致 REQUEST_CHANGES（100% 共识）。全部 Crit
 - ✅ 许可合规：mattpocock/skills MIT license 已实证，§6 License 核查门自动通过
 
 **决策**: APPROVED，进入 v0.17.1 patch 实施（A 阶段 #370 → B 阶段 #367 证据框架）。
-

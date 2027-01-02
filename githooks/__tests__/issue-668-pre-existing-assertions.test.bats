@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # @test REQ-668 断言债务必须区分"本次引入"与"存量"，并在阻断消息里标注
-# @intent Gate 5d 只检查 diff 范围内的**文件**，不是 diff 范围内的**行**。
+# @intent G-TEST assertion-quality 只检查 diff 范围内的**文件**，不是 diff 范围内的**行**。
 #         这个区别造成了一次错误的因果归因：有人改 `writeReport()` 的错误处理，
 #         却被同文件里存在数月的 4 处 `expect(true).toBe(true)` 拦下，看起来像是
 #         他自己引入的。

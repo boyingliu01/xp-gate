@@ -151,7 +151,7 @@ describe('gate-rules 生效规则与卡片转义 (#652)', () => {
   });
 });
 
-describe('gate-rules Gate 5a 动作说明与钩子绑定 (#652)', () => {
+describe('gate-rules G-TEST pairing 动作说明与钩子绑定 (#652)', () => {
   it('guidance 与 gate-5-entry.sh 的配对模式/豁免保持同一契约', () => {
     const hook = fs.readFileSync(path.join(REPO, 'githooks', 'gate-entries', 'gate-5-entry.sh'), 'utf8');
     expect(hook).toContain('${base}.test.${ext}');
@@ -214,7 +214,7 @@ describe('gate-rules Gate 5a 动作说明与钩子绑定 (#652)', () => {
   });
 });
 
-describe('gate-rules Gate 5a 动作说明 (#652)', () => {
+describe('gate-rules G-TEST pairing 动作说明 (#652)', () => {
   it('卡片把 gate5.new-ts-test 渲染成可执行要求', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gate-rules-guidance-'));
     try {
@@ -327,9 +327,9 @@ describe('gate-rules 统一规则编号 (#609 §19)', () => {
 
 
 /**
- * @test REQ-652 BUILD 阶段的门禁清单必须覆盖覆盖率、Gate 5a/5c 与镜像规则，并与内置默认对齐
+ * @test REQ-652 BUILD 阶段的门禁清单必须覆盖覆盖率、G-TEST pairing/5c 与镜像规则，并与内置默认对齐
  * @intent 规则清单必须从 code/config 真相源派生：principles 默认值与 config.ts 一致，
- *         coverage 阈值镜像钩子的解析优先级，Gate 5a/5c 只在钩子真正启用时声明。
+ *         coverage 阈值镜像钩子的解析优先级，G-TEST pairing/5c 只在钩子真正启用时声明。
  * @covers AC-652-02, AC-652-03
  */
 describe('gate-rules 扩展规则与默认对齐 (#652)', () => {

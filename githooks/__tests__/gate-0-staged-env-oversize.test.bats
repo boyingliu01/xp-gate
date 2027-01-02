@@ -3,7 +3,7 @@
 # @intent gate-0 无条件 `export XP_STAGED_ACM=暂存清单`（#640 的 fork 缓存）。
 #         Windows 单个环境变量上限 32767 字符；大 merge（494 文件 / 36752 字符）
 #         超限后，pytest 继承该环境，syrupy 的 env_context 还原 os.environ 时
-#         CPython 在 __setitem__ 抛 ValueError，Gate 5 误判 Tests FAILED。
+#         CPython 在 __setitem__ 抛 ValueError，G-TEST/G-COVERAGE 误判 Tests FAILED。
 #         修复按长度守卫导出：<=32767 才 export，否则 unset，让每个消费者已有的
 #         `${XP_STAGED_ACM:-$(git diff --cached ...)}` 回退生效。
 # @covers AC-809-01, AC-809-02, AC-809-03

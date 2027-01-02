@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # @test REQ-GATE-SHELLBATS-DELEGATION
-# @intent The shell adapter's `run_tests()` turns out to be UNUSABLE from Gate 5
+# @intent The shell adapter's `run_tests()` turns out to be UNUSABLE from G-TEST/G-COVERAGE
 #         once bats can actually be found. `_shell_test_files` discovers every
 #         *.bats under the repo (284 in this one, measured), and bats has no
 #         selection of its own, so a single `run_tests` call is a multi-hour job.
@@ -10,7 +10,7 @@
 #
 #         That was hiding behind a bug. The old `command -v bats` probe failed on
 #         every real hook run, printed "bats not available", and returned 0 -- so
-#         Gate 5 never reached the run. Fixing the probe alone converted a silent
+#         G-TEST/G-COVERAGE never reached the run. Fixing the probe alone converted a silent
 #         skip into a silent multi-hour hang. Measured: with only shell.sh staged,
 #         the hook produced no output for 100s+ and had to be killed; with an
 #         empty index the same hook finished in well under 100s.
@@ -55,13 +55,13 @@ setup() {
   [[ "$output" == *declared* ]]
 }
 
-@test "AC-SHELLBATS-03: Gate 5 must not call run_tests for a delegating adapter" {
+@test "AC-SHELLBATS-03: G-TEST/G-COVERAGE must not call run_tests for a delegating adapter" {
   # The hang is the whole point: a gate that calls run_tests for shell walks 284
   # suites. This asserts the call site is not reached, by checking the gate's own
   # control flow rather than by timing a multi-hour run.
   run grep -n 'adapter_delegates_tests_to_ci' "$ENTRY"
   [ "$status" -eq 0 ] || {
-    echo "Gate 5 has no delegation check; it will call run_tests for shell and hang"
+    echo "G-TEST/G-COVERAGE has no delegation check; it will call run_tests for shell and hang"
     return 1
   }
   # The check alone is not enough: it has to gate the run_tests call. Asserting
@@ -159,13 +159,13 @@ STUB
   [[ "$output" == *cleared* ]]
 }
 
-@test "AC-SHELLBATS-05: Gate 5 clears adapter declarations between languages" {
+@test "AC-SHELLBATS-05: G-TEST/G-COVERAGE clears adapter declarations between languages" {
   # The clearing has to live in the loop, not in the adapter: an adapter cannot
   # know it is being replaced.
   run grep -c 'unset -f tests_delegated_to_ci' "$ENTRY"
   [ "$status" -eq 0 ]
   [ "$output" -ge 1 ] || {
-    echo "Gate 5 does not clear declarations between adapters"
+    echo "G-TEST/G-COVERAGE does not clear declarations between adapters"
     return 1
   }
 }

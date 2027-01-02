@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-436
-# @intent Gate 1's TypeScript branch must type-check a project with the checker the
+# @intent G-LINT's TypeScript branch must type-check a project with the checker the
 #         project itself declares, not with a hardcoded `npx tsc --noEmit`. Plain tsc
 #         cannot resolve `.vue` single-file components, so every `import X from './Foo.vue'`
 #         became TS2307 and blocked 100% of commits in a Vue project whose own

@@ -1,5 +1,5 @@
 /**
- * @test REQ-458 Gate 1 (Biome) must not block a commit with no lintable files
+ * @test REQ-458 G-LINT (Biome) must not block a commit with no lintable files
  * @intent Guard the zero-files-processed path so docs-only commits are possible
  * @covers AC-458-01 (docs-only commit is not blocked)
  * @covers AC-458-02 (a real Biome violation still blocks)
@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const REPO_ROOT = resolve(__dirname, '..', '..');
-// #798 split pre-commit into gate-driver.sh + gate-entries/*.sh. Gate 1's body
+// #798 split pre-commit into gate-driver.sh + gate-entries/*.sh. G-LINT's body
 // (including the Biome branch this file extracts) now lives in the entry file,
 // so reading pre-commit found no marker, produced an empty fragment, and every
 // case failed with "the npx stub never executed" -- the anti-vacuity assertion
@@ -58,12 +58,12 @@ afterAll(() => {
 });
 
 /**
- * Run the real Biome branch of Gate 1 with a stubbed `npx`, so the assertion
+ * Run the real Biome branch of G-LINT with a stubbed `npx`, so the assertion
  * tracks the shipped control flow instead of a copy of it.
  */
 
 /**
- * Extract only the Biome branch of Gate 1 and write it as a standalone script.
+ * Extract only the Biome branch of G-LINT and write it as a standalone script.
  *
  * #798 changed the gate body's `exit N` to `return N` (the bodies are now
  * sourced functions, not top-level hook code). Run verbatim as a script,
@@ -86,7 +86,7 @@ function writeBiomeBranchScript(dir: string): string {
       env: { ...process.env, XP_GATE_EXTRACT_FROM: GATE_1_ENTRY },
     });
   } catch (error) {
-    throw new Error(`cannot extract the Gate 1 Biome branch: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    throw new Error(`cannot extract the G-LINT Biome branch: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
   hook = hook.replace(/^(\s*)return (\d+)\s*$/gm, '$1exit $2');
   const scriptPath = join(dir, 'gate1-biome.sh');
@@ -240,7 +240,7 @@ const SED_SCRIPT = [
 const bash = bashPath();
 const describeIfBash = bash ? describe : describe.skip;
 
-describeIfBash('Gate 1 Biome zero-files handling (#458)', () => {
+describeIfBash('G-LINT Biome zero-files handling (#458)', () => {
   it('does not block a docs-only commit when Biome processes zero files', () => {
     const result = runBiomeBranch({
       status: 1,

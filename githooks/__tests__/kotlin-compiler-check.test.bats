@@ -4,8 +4,8 @@
 # @intent The language matrix's kotlin dirty row read G1=PASS G13=SKIP, and both
 #         answers were individually correct:
 #
-#           Gate 1  runs ktlint and detekt. Both LINT. Neither type-checks.
-#           Gate 13 asks the adapter for compiler_check_command and finds none.
+#           G-LINT  runs ktlint and detekt. Both LINT. Neither type-checks.
+#           G-COMPILER asks the adapter for compiler_check_command and finds none.
 #
 #         So nothing in the chain looked for a Kotlin type error, and the two
 #         gates covering the language between them recorded a pass and a skip.
@@ -48,7 +48,7 @@ _has_kotlinc() { command -v kotlinc >/dev/null 2>&1; }
   ' _ "$ADAPTER"
 
   printf '%s' "$output" | grep -q OK || {
-    echo "kotlin declares no compile-time checker, so Gate 13 skips it:"
+    echo "kotlin declares no compile-time checker, so G-COMPILER skips it:"
     printf '%s\n' "$output"
     false
   }

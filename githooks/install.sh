@@ -92,7 +92,7 @@ done
 #
 # A hook resolves them against its own directory ($SCRIPT_DIR/lib/...), so they
 # have to sit next to the installed copy: without lib/, pre-commit loses now_ms()
-# and, since #473, Gate 5's handle_test_failure — whose absence fails closed into
+# and, since #473, G-TEST/G-COVERAGE's handle_test_failure — whose absence fails closed into
 # a block on every commit.
 #
 # REQ-DEPLOY-002: this loop used to glob "$HOOKS_DIR"/lib/*, which installed

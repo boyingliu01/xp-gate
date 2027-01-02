@@ -27,7 +27,7 @@
 #            XP_GATE_COMPILER_ANALYZER, the design doc link) sit inside
 #            gate-12c-entry.sh and are absent from gate-13-entry.sh. It is dead
 #            prose in the wrong file: the reasoning is invisible to whoever edits
-#            Gate 13, which is where it belongs.
+#            G-COMPILER, which is where it belongs.
 #
 # @covers AC-GATE12BC-01 AC-GATE12BC-02 AC-GATE12BC-03
 #

@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # @test REQ-973 An ESM project must not read as "no source changed".
 # @intent Measured on a repository whose 25 source files are ALL `.mjs` (no .js/.ts
-#         anywhere): Gate 5 recorded `SKIP / no_code_files_changed` for a commit that
+#         anywhere): G-TEST/G-COVERAGE recorded `SKIP / no_code_files_changed` for a commit that
 #         changed `src/judge-version.mjs`, and across that repository's history the
 #         same `no_code_files_changed` appears 11 times on commits that did change
 #         `.mjs` sources.
@@ -12,10 +12,10 @@
 #
 #         `.mjs` / `.cjs` / `.mts` / `.cts` are absent, so CHANGED_SRC_COUNT is
 #         always 0 for an ESM project and the gate takes the "no test or source files
-#         changed, skipping test run" branch. Gate 5 is, for those repositories,
+#         changed, skipping test run" branch. G-TEST/G-COVERAGE is, for those repositories,
 #         indistinguishable from a gate that is not installed.
 #
-#         The same shape appears in Gate 1: it probes for `eslint.config.js` but not
+#         The same shape appears in G-LINT: it probes for `eslint.config.js` but not
 #         `eslint.config.mjs`, and ESLint 9's flat config ships as `.mjs` for every
 #         ESM project -- so `npm run lint` is reported as "no eslint configuration
 #         found" while an eslint config sits in the repository root.
@@ -27,13 +27,13 @@ setup() {
   GATE1="$REPO_ROOT/githooks/gate-entries/gate-1-entry.sh"
 }
 
-@test "AC-973-01: the Gate 5 source filter recognises ESM and CJS extensions" {
+@test "AC-973-01: the G-TEST/G-COVERAGE source filter recognises ESM and CJS extensions" {
   # Read the real line rather than restating the regex here: the point is that THIS
   # gate no longer treats a changed .mjs file as "no source changed".
   local line
   line=$(grep -n 'CHANGED_SRC_FILES=' "$HOOK" | head -1)
   [[ "$line" == *"mjs"* ]] || {
-    echo "Gate 5's CHANGED_SRC_FILES regex does not mention mjs:"
+    echo "G-TEST/G-COVERAGE's CHANGED_SRC_FILES regex does not mention mjs:"
     printf '%s\n' "$line"
     false
   }
@@ -70,18 +70,18 @@ setup() {
   }
 }
 
-@test "AC-973-03: Gate 1 finds eslint.config.mjs" {
+@test "AC-973-03: G-LINT finds eslint.config.mjs" {
   local hits
   hits=$(grep -c 'eslint\.config\.mjs' "$GATE1" || true)
   [ "$hits" -gt 0 ] || {
-    echo "Gate 1 does not look for eslint.config.mjs:"
+    echo "G-LINT does not look for eslint.config.mjs:"
     grep -n 'eslint\.config' "$GATE1" | head -3
     false
   }
 }
 
 @test "AC-973-04: the TypeScript test-collection filters still recognise .mjs (reverse judgement)" {
-  # Other Gate 5 lines already listed mjs/cjs for TEST files (#494, #760). Widening
+  # Other G-TEST/G-COVERAGE lines already listed mjs/cjs for TEST files (#494, #760). Widening
   # the SOURCE filter must not narrow them, so the existing mentions stay.
   local testline
   testline=$(grep -n 'CHANGED_TEST_FILES=' "$HOOK" | head -1)

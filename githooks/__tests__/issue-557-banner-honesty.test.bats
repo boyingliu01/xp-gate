@@ -1,10 +1,10 @@
 #!/usr/bin/env bats
 # @test REQ-557 pre-push closing banner honesty
 # @intent Verify the closing banner does not claim "ALL CHECKS PASSED" while
-#         gates recorded no verdict. #557: Gate MP and Gate M (Python) skip on a
+#         gates recorded no verdict. #557: G-MIRROR-HOOK and G-MUTATION (Python) skip on a
 #         typical push, record no reason, and the banner still says everything
 #         passed. A reviewer skimming the log has no signal that mutation
-#         testing did not execute, and a retro asking "how often does Gate M
+#         testing did not execute, and a retro asking "how often does G-MUTATION
 #         actually run" cannot answer, because a missing tool, a timeout and
 #         "no mutable files" all produced identical output.
 # @covers AC-557-01
@@ -16,9 +16,9 @@ PREPUSH="$REPO_ROOT/githooks/pre-push"
 GATE_ENTRIES="$REPO_ROOT/githooks/gate-entries"
 IMPL_TEXT="$(cat "$PREPUSH" "$GATE_ENTRIES"/gate-*-entry.sh 2>/dev/null)"
 
-@test "anti-vacuity: the hook still runs Gate MP and Gate M (Python)" {
+@test "anti-vacuity: the hook still runs G-MIRROR-HOOK and G-MUTATION (Python)" {
   printf '%s' "$IMPL_TEXT" | grep -q 'GATE MP'
-  printf '%s' "$IMPL_TEXT" | grep -q 'Gate M (Python)'
+  printf '%s' "$IMPL_TEXT" | grep -q 'G-MUTATION (Python)'
 }
 
 @test "the banner does not unconditionally claim ALL CHECKS PASSED" {
@@ -28,19 +28,19 @@ IMPL_TEXT="$(cat "$PREPUSH" "$GATE_ENTRIES"/gate-*-entry.sh 2>/dev/null)"
   [ "$status" -ne 0 ]
 }
 
-@test "Gate MP records its skip reason" {
+@test "G-MIRROR-HOOK records its skip reason" {
   grep -q 'GATE_MP_SKIP_REASON\|GATE_MP_STATUS' "$GATE_ENTRIES/gate-MP-entry.sh"
 }
 
-@test "Gate M (Python) records a skip reason on the no-source path" {
+@test "G-MUTATION (Python) records a skip reason on the no-source path" {
   # The outermost Python branch was the only path that assigned no status,
-  # while Gate M (TypeScript) records a reason on every path.
+  # while G-MUTATION (TypeScript) records a reason on every path.
   run bash -c "grep -n -A3 'No changed Python source files' '$GATE_ENTRIES/gate-M-entry.sh'"
   [ "$status" -eq 0 ]
   [[ "$output" == *"REASON"* || "$output" == *"reason"* || "$output" == *"STATUS"* ]]
 }
 
-@test "Gate M (Python) TIMEOUT records that the score was never measured" {
+@test "G-MUTATION (Python) TIMEOUT records that the score was never measured" {
   run bash -c "grep -n -A4 'TIMEOUT (120s)' '$GATE_ENTRIES/gate-M-entry.sh'"
   [ "$status" -eq 0 ]
   [[ "$output" == *"REASON"* || "$output" == *"reason"* || "$output" == *"STATUS"* || "$output" == *"unmeasured"* ]]

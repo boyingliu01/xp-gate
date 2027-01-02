@@ -1,7 +1,7 @@
 /**
  * @test REQ-ARCH-STAGED-SNAPSHOT
  * @intent Incremental architecture check (design §4.4 pre-commit) must scope
- *         `archlint diff` to the staged content snapshot, matching legacy Gate 6
+ *         `archlint diff` to the staged content snapshot, matching legacy G-ARCH
  *         and never blocking on unstaged working-tree noise.
  * @covers AC-ARCH-STAGED-SNAPSHOT-01
  */

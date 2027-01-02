@@ -45,7 +45,7 @@ run_lint() {
 
 # REMOVED in #688: run_architecture()
 # Never invoked -- its only would-be caller, route_to_adapter(), had no callers
-# either. Gate 6 implements arch-go in pre-commit (grep "arch-go"), and reads
+# either. G-ARCH implements arch-go in pre-commit (grep "arch-go"), and reads
 # the checker's own exit status via PIPESTATUS[0] (#630) instead of letting a
 # `| head` pipeline report head's. See githooks/adapter-common.sh for the full
 # rationale.
@@ -63,7 +63,7 @@ run_tests() {
 # Undeclared adapters keep the safe double-run default.
 coverage_runs_tests() { return 0; }
 
-# Gate 13 capability: the Go vet tool type-checks and reports the class of error
+# G-COMPILER capability: the Go vet tool type-checks and reports the class of error
 # the compiler gate exists to catch. Measured 2026-11-19 on this machine: 1.4s,
 # and it exits 1 on `var x int = "not an int"` -- which the whole chain let through
 # before this declaration existed.

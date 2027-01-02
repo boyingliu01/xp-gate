@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # @test REQ-G5-NOTESTS "no tests to run" is SKIP, but "tests exist, report missing" still BLOCKS
-# @intent Gate 5 conflated two different states and refused a commit over the wrong
+# @intent G-TEST/G-COVERAGE conflated two different states and refused a commit over the wrong
 #         one.
 #
 #         The gate's coverage branch already knew (since #570) that "could not

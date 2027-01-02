@@ -13,7 +13,7 @@
 #            1 x `diff -rq` ..............  261 ms   (27x cheaper)
 #
 #         The cost is the *number of processes*, not the amount of work. It shows
-#         up in two places: Gate 12 runs this check on every commit, and
+#         up in two places: G-HYGIENE runs this check on every commit, and
 #         scripts/__tests__/hook-mirror-parity.test.cjs calls it 9 times, which is
 #         98.0 s -- the third slowest file in the suite (measured baseline,
 #         spread 21%, load 2.2 of 8 cores).

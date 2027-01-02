@@ -6,18 +6,18 @@
 #
 #         1. staged 里出现 `it.only` → CI 只跑那一个用例，其余全不执行，而报告全绿
 #            （vitest/jest 对 `.only` 的存在会让整个文件只跑该用例，跳过的用例不计失败）。
-#         2. 删掉 `*.test.*` 且无替代 → 防护网被悄悄移除，而 Gate 5a 只保证"新增源文件
+#         2. 删掉 `*.test.*` 且无替代 → 防护网被悄悄移除，而 G-TEST pairing 只保证"新增源文件
 #            必须有测试"，对删除一端没有对称约束。
 #
 #         检测器放在可复用库 `githooks/lib/assertion-quality.sh` 里，而不是塞进 4700 行的
-#         pre-commit —— 这样 Gate 5d（#601 断言质量）也能共用同一套语言模式，避免两处
+#         pre-commit —— 这样 G-TEST assertion-quality（#601 断言质量）也能共用同一套语言模式，避免两处
 #         各自维护一份"什么算跳过"的清单而逐渐漂移。
 # @covers AC-670-14, AC-670-15, AC-670-16, AC-670-17, AC-670-18
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   LIB="$REPO_ROOT/githooks/lib/assertion-quality.sh"
-  # #798: Gate 5's body (where the library is CALLED) is the entry file; the
+  # #798: G-TEST/G-COVERAGE's body (where the library is CALLED) is the entry file; the
   # top-level  line stayed in pre-commit's preamble.
   HOOK="$REPO_ROOT/githooks/gate-entries/gate-5-entry.sh"
   PRE_COMMIT="$REPO_ROOT/githooks/pre-commit"

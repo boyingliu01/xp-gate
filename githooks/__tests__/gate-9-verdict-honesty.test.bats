@@ -1,18 +1,18 @@
 #!/usr/bin/env bats
 #
 # @test REQ-GATE9-VERDICT-HONESTY
-# @intent Gate 9 could report PASS while never building one of the languages in
+# @intent G-BUILD could report PASS while never building one of the languages in
 #         the change set, and it could print a green tick over its own SKIP.
 #
 #         DEFECT A -- the tick was unconditional:
 #
-#             echo "✅ Gate 9 completed in ${GATE_9_DURATION}s"
+#             echo "✅ G-BUILD completed in ${GATE_9_DURATION}s"
 #
 #         Measured on a Python-only fixture, whose entire output was:
 #
 #             ℹ️  Not a TypeScript project - skipping build integrity check
 #             ⏭️  SKIPPED - Build integrity (not a TypeScript project)
-#             ✅ Gate 9 completed in 0s
+#             ✅ G-BUILD completed in 0s
 #             status=SKIP
 #
 #         Two lines saying "skipped" followed by a green tick. The journal was
@@ -52,7 +52,7 @@ setup() {
   node -e "require('fs').writeFileSync('tsconfig.json', JSON.stringify({compilerOptions:{noEmit:true},include:['src/**/*.ts']}))"
   printf 'export const ok = 1;\n' > src/a.ts
   printf 'class A {}\n' > A.java
-  # Gate 9 locates its checker at $PROJECT_ROOT/src/build-integrity/gate-10.ts and
+  # G-BUILD locates its checker at $PROJECT_ROOT/src/build-integrity/gate-10.ts and
   # takes the "script not found" SKIP arm when it is absent. Without this
   # placeholder the fixture would never reach the TS half at all, so every
   # assertion below would be made against a gate that had already skipped for an
@@ -86,7 +86,7 @@ run_gate9() {
   REPO_DIR="$REPO" bash -c '
     source "$REPO_DIR/githooks/gate-entries/gate-9-entry.sh" 2>/dev/null
     PROJECT_LANG=typescript
-    # Gate 9 collects unverified languages by walking PROJECT_LANGS, which
+    # G-BUILD collects unverified languages by walking PROJECT_LANGS, which
     # pre-commit always sets. The harness must supply it, or that loop is dead
     # code under test and AC-04/05 would pass for the wrong reason.
     PROJECT_LANGS="${GATE9_LANGS:-typescript java}"
@@ -99,7 +99,7 @@ run_gate9() {
     record_gate_audit() { printf "%s|%s\n" "$3" "${6:-}" >> "$GATE9_AUDIT"; }
     # Stub the toolchain resolver so no real tsx/esbuild spawn happens.
     run_tsx() {
-      printf "Gate 10: Build Integrity Check\n"
+      printf "G-SAST: Build Integrity Check\n"
       [ "$GATE9_TSX" = "pass" ] && return 0
       return 1
     }
@@ -114,7 +114,7 @@ run_gate9() {
 
   run run_gate9 "A.java" pass
 
-  [[ "$output" != *"✅ Gate 9 completed"* ]] || {
+  [[ "$output" != *"✅ G-BUILD completed"* ]] || {
     echo "a skipped gate still printed the success tick; output was:"
     printf '%s\n' "$output"
     return 1
@@ -151,7 +151,7 @@ run_gate9() {
 
   # A clean PASS prints the tick, not a "PASSED" line -- that line exists only
   # to carry the unverified note. Assert the tick, which is the real contract.
-  [[ "$output" == *"Gate 9 completed"* ]] || {
+  [[ "$output" == *"G-BUILD completed"* ]] || {
     echo "expected a clean PASS to tick; output was:"
     printf '%s\n' "$output"
     return 1
@@ -180,15 +180,15 @@ run_gate9() {
   # Only the Gradle arm ever sets it. Measured 2026-11-19 on a Go fixture with a
   # deliberate type error (`var x int = "not an int"`):
   #
-  #     → Gate 9: Build integrity...
+  #     → G-BUILD: Build integrity...
   #          ℹ️  Not a TypeScript project - skipping build integrity check
   #          ⏭️  SKIPPED - Build integrity (not a TypeScript project)
-  #     ⏭️  Gate 9 skipped in 0s (nothing was verified)
+  #     ⏭️  G-BUILD skipped in 0s (nothing was verified)
   #
-  # and Gate 13 on the same commit:
+  # and G-COMPILER on the same commit:
   #
   #     ℹ️  No staged C/C++ source files -- nothing to compile
-  #     Gate 13 (PASS) completed in 1s
+  #     G-COMPILER (PASS) completed in 1s
   #
   # So the file did not compile, no gate built it, and nothing said so. The
   # mechanism to say so already existed and was documented; it just was not wired
@@ -203,7 +203,7 @@ run_gate9() {
   run run_gate9 "src/a.ts main.go" pass "typescript go"
 
   [[ "$output" == *"NOT verified"* ]] || {
-    echo "a Go change passed Gate 9 with no note that Go was never built:"
+    echo "a Go change passed G-BUILD with no note that Go was never built:"
     printf '%s\n' "$output"
     return 1
   }
@@ -217,7 +217,7 @@ run_gate9() {
 @test "AC-GATE9-VERDICT-05: the unverified note reaches the audit journal, not just the screen" {
   # The comment says the fact "has to reach both the human and the journal".
   # A note that only reaches stdout is invisible to `xp-gate audit`, which is the
-  # only thing the tech-debt trackers read -- the #665 lesson from Gate 5.
+  # only thing the tech-debt trackers read -- the #665 lesson from G-TEST/G-COVERAGE.
   printf 'package main\n\nfunc main() { var x int = "not an int"; _ = x }\n' > main.go
   git add -A
 
@@ -275,7 +275,7 @@ run_gate9() {
   # the PASS note both name the language, but on a Go-only commit the gate SKIPs
   # (no TS project, no Java build file), and the SKIP line read:
   #
-  #     ⏭️  Gate 9 skipped in 0s (nothing was verified)
+  #     ⏭️  G-BUILD skipped in 0s (nothing was verified)
   #
   # which is true and unactionable. A docs-only commit and a Go commit that
   # nobody built produced the same line. Measured 2026-11-19: the trace showed
@@ -301,7 +301,7 @@ run_gate9() {
   # stop meaning anything -- the failure mode this repository keeps producing when
   # a warning is made unconditional to fix a case where it was missing.
   #
-  # The cleanest no-language SKIP is the docs-only commit: Gate 9 short-circuits
+  # The cleanest no-language SKIP is the docs-only commit: G-BUILD short-circuits
   # before any language detection, and its SKIP must stay a plain statement.
   GATE9_DOCS=1 REPO_DIR="$REPO" bash -c '
     source "$REPO_DIR/githooks/gate-entries/gate-9-entry.sh" 2>/dev/null

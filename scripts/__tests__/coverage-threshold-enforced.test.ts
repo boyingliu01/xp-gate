@@ -47,7 +47,7 @@ let FIXTURE_ROOT: string;
  * temp dir cannot resolve `vitest/config` and the run dies before coverage is
  * even measured.
  *
- * Isolation matters for a second reason: Gate 5 runs vitest WITH coverage over
+ * Isolation matters for a second reason: G-TEST/G-COVERAGE runs vitest WITH coverage over
  * changed test files, so a test that spawns its own in-repo coverage run makes
  * two vitest processes fight over `coverage/.tmp` (seen as
  * `ENOENT: coverage/.tmp/coverage-0.json`). A temp project with its own
@@ -165,7 +165,7 @@ function fixtureConfigSource(thresholdsSource: string): string {
  * temp dir cannot resolve `vitest/config` and the run dies before coverage is
  * measured.
  *
- * Isolation matters for a second reason: Gate 5 runs vitest WITH coverage over
+ * Isolation matters for a second reason: G-TEST/G-COVERAGE runs vitest WITH coverage over
  * changed test files, so a test that spawns its own in-repo coverage run makes
  * two vitest processes fight over `coverage/.tmp` (seen as
  * `ENOENT: coverage/.tmp/coverage-0.json`). A temp project with its own

@@ -9,7 +9,7 @@
  *         generated: "One or more tests failed in the initial test run".
  *
  *         quality-gates.yml installs lizard pinned to .lizard-version precisely
- *         because Gate 3 needs it (#583/#584), but mutation-test.yml never did —
+ *         because G-CCN needs it (#583/#584), but mutation-test.yml never did —
  *         its job passed only while the changed-file scope happened to contain no
  *         src/principles file. The moment a change touches src/principles (which
  *         is the ONLY thing that triggers this workflow), the dry run hits the
@@ -17,7 +17,7 @@
  *         that fails on a missing tool is not measuring the change.
  *
  *         These assertions pin the fix at the workflow level, in the same place
- *         Gate 3 already got its #583/#584 treatment: the same pinned version,
+ *         G-CCN already got its #583/#584 treatment: the same pinned version,
  *         from the same .lizard-version file, verified by running --version.
  * @covers AC-629-01, AC-629-02, AC-629-03
  */
@@ -45,7 +45,7 @@ function readPinnedLizardVersion() {
   }
 }
 
-describe('mutation-test workflow installs the Gate 3 analyzer', () => {
+describe('mutation-test workflow installs the G-CCN analyzer', () => {
   it('AC-629-01: installs lizard, pinned to .lizard-version, before the mutation run', () => {
     const workflow = readWorkflow('mutation-test.yml');
     const pinned = readPinnedLizardVersion();
@@ -70,7 +70,7 @@ describe('mutation-test workflow installs the Gate 3 analyzer', () => {
   it('AC-629-02: verifies the installed version actually matches the pin', () => {
     const workflow = readWorkflow('mutation-test.yml');
     // A bare `pip install` can silently resolve a different release; the job must
-    // read back `lizard --version` and compare it, exactly like Gate 3 does.
+    // read back `lizard --version` and compare it, exactly like G-CCN does.
     expect(workflow).toContain('lizard --version');
     expect(workflow).toMatch(/INSTALLED/);
   });

@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
-# @test REQ-GATE-PROBE-SHORTCUT Gate 6 must not answer "archlint missing" from a probe
-# @intent The last surviving registry-consulting probe in the hooks was Gate 6's:
+# @test REQ-GATE-PROBE-SHORTCUT G-ARCH must not answer "archlint missing" from a probe
+# @intent The last surviving registry-consulting probe in the hooks was G-ARCH's:
 #
 #           elif (cd "$PROJECT_ROOT" && npx @archlinter/cli --version) >/dev/null 2>&1
 #
@@ -12,7 +12,7 @@
 #         downloads the package, answers --version with a version string, and the
 #         gate proceeds to run a tool the project never depended on.
 #
-#         Gate 6 is not exempt from the fail-closed rule the way Gate 8 (secrets)
+#         G-ARCH is not exempt from the fail-closed rule the way G-SECRET (secrets)
 #         is, so the honest outcome for a missing archlint is BLOCK with an install
 #         hint, not a download. `XP_GATE_NPX_PROBE=1` keeps the old behaviour for
 #         projects that deliberately rely on npx tooling, matching the documented
@@ -99,7 +99,7 @@ teardown() {
 }
 
 @test "AC-PROBE-LOCAL-03: a project-local archlint is found without any probe" {
-  # The guard must not turn Gate 6 into a permanent BLOCK: a normally installed
+  # The guard must not turn G-ARCH into a permanent BLOCK: a normally installed
   # archlint is exactly what these branches exist to find.
   mkdir -p "$WORK/node_modules/@archlinter/cli/bin"
   printf '#!/bin/sh\necho 0.16.0\n' > "$WORK/node_modules/@archlinter/cli/bin/archlint.js"

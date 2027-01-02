@@ -11,7 +11,7 @@
 #     gate-5-entry.sh: line 2223: has_project_lang: command not found
 #
 # and the `if` it guards silently reads false. Measured (#944): a commit touching
-# only docs and VERSION produced that 127 while Gate 5 reported "test run skipped",
+# only docs and VERSION produced that 127 while G-TEST/G-COVERAGE reported "test run skipped",
 # so the new-file coverage check never ran and nothing said why.
 #
 # A helper that other gates depend on cannot live in another gate's body. Putting

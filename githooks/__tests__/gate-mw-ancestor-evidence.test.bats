@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 
-# Gate MW evidence identity — the commit must be HEAD or an ANCESTOR of it.
+# G-WALKTHROUGH evidence identity — the commit must be HEAD or an ANCESTOR of it.
 #
 # Before this, the only accepted commit was the exact HEAD. Two consequences, both
 # measured on 2026-11-26:
@@ -178,7 +178,7 @@ JSON
 @test "evidence for an ANCESTOR of HEAD is accepted" {
   # The reviewed commit is inside the pushed range: the review did see this code, and
   # `reviewed_paths` says it also saw what changed since.
-  write_evidence ev.json "$PARENT_SHA" "$BRANCH" '["b.txt"]' 
+  write_evidence ev.json "$PARENT_SHA" "$BRANCH" '["b.txt"]'
   run node "$VALIDATOR" ev.json "$HEAD_SHA" "$BRANCH" "$(date -u -d '+30 minutes' +%Y-%m-%dT%H:%M:%SZ)" "$TEST_DIR"
   [ "$status" -eq 0 ] || { echo "OUTPUT: $output" >&2; false; }
 }
@@ -220,7 +220,7 @@ JSON
   # commits stacked on top of it. Accepting the ancestor without checking coverage let a
   # stale approval carry arbitrary unreviewed code into the push (three reviewers, one
   # round, same finding).
-  write_evidence ev.json "$PARENT_SHA" "$BRANCH" '["something-else.txt"]' 
+  write_evidence ev.json "$PARENT_SHA" "$BRANCH" '["something-else.txt"]'
   run node "$VALIDATOR" ev.json "$HEAD_SHA" "$BRANCH" "$(date -u -d '+30 minutes' +%Y-%m-%dT%H:%M:%SZ)" "$TEST_DIR"
   [ "$status" -ne 0 ]
   [[ "$output" == *"did not cover"* ]]

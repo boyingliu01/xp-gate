@@ -1,5 +1,5 @@
 /**
- * AC-482 (issue #482): Gate 4 has three near-duplicate scripts. Audit result
+ * AC-482 (issue #482): G-PRINCIPLES has three near-duplicate scripts. Audit result
  * (this guard IS the disposition record — the issue demanded an explicit
  * qualification, not a silent fork):
  *

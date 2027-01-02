@@ -38,7 +38,7 @@ describe('#985 runBashGate hands bash gates the whole tree under --all', () => {
   beforeEach(() => {
     calls = [];
     delete process.env.XP_GATE_CONTEXT_READY;
-    // Hermetic: Gate 0 exports XP_STAGED_ACM on every hook, so an inherited
+    // Hermetic: G-VERSION exports XP_STAGED_ACM on every hook, so an inherited
     // change-set cache must not decide what the child env looks like here.
     savedStagedAcm = process.env.XP_STAGED_ACM;
     savedScope = process.env.XP_GATE_SCOPE;
@@ -151,7 +151,7 @@ describe('#985 runBashGate hands bash gates the whole tree under --all', () => {
 
   /**
    * @test REQ-984
-   * @intent Gate 13's entry resolves its adapter via $GATE_DIR. runGate set
+   * @intent G-COMPILER's entry resolves its adapter via $GATE_DIR. runGate set
    *         GATE_DIR (#660) but runBashGate did not, so the same gate PASSED on
    *         commit and SKIPPED (script_missing) under check --all (#984 root 3).
    * @covers AC-984-01

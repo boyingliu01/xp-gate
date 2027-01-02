@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
  * @test REQ-734
- * @intent Gate 3 scans only the DIFF. A commit touching no source file prints
+ * @intent G-CCN scans only the DIFF. A commit touching no source file prints
  *         `SKIPPED - no changed source files in this run (scope: diff)` and returns 0, so a
  *         repository's standing complexity debt is invisible on every single commit:
  *
- *           137 production functions above the threshold  -> Gate 3 green
- *           all 137 cleaned to zero                        -> Gate 3 green
- *           one function drifting 4 -> 6                   -> Gate 3 red
+ *           137 production functions above the threshold  -> G-CCN green
+ *           all 137 cleaned to zero                        -> G-CCN green
+ *           one function drifting 4 -> 6                   -> G-CCN red
  *
  *         The reporter reached 137 by running `node scripts/ccn-report.cjs --threshold 5` by
  *         hand -- the gate never said the number. So the debt could neither fall with

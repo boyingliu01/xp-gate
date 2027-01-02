@@ -8,7 +8,7 @@
 # ============================================================================
 
  2>&1 echo ""
- 2>&1 echo "→ Gate 12: File hygiene check..."
+ 2>&1 echo "→ G-HYGIENE: File hygiene check..."
 GATE_12_START=$(gate_start_ms)
 
 # Configuration (can be overridden via environment)
@@ -20,7 +20,7 @@ MAX_FILE_SIZE_BYTES="${XP_GATE_MAX_FILE_SIZE:-1048576}"  # 1MB default
 # "First Commit Gates" job does `git add -A` before committing, so every
 # node_modules/ file becomes staged — and third-party packages legitimately
 # CONTAIN `<<<<<<<` text as documentation (semver/README.md, various NOTICE.txt).
-# Gate 12 then reported "merge conflict markers detected" for files no author
+# G-HYGIENE then reported "merge conflict markers detected" for files no author
 # wrote, blocking the fixture commit, on every commit for months. A hygiene check
 # that reads vendored documentation as a conflict is not finding anything.
 #

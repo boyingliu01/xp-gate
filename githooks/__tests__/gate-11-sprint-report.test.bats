@@ -1,17 +1,17 @@
 #!/usr/bin/env bats
 # @test REQ-476
-# @intent Gate 11 reported "sprint-gate.sh not found" on machines where the file was
+# @intent G-SPRINT reported "sprint-gate.sh not found" on machines where the file was
 #         installed under ~/.config/xp-gate/hooks, because every tier of the resolution
 #         chain pointed at a gate-script directory. Its decision JSON then printed with
-#         no heading, under Gate 10's banner, and "skip: not a sprint project" -- a
+#         no heading, under G-SAST's banner, and "skip: not a sprint project" -- a
 #         legitimate outcome -- was shown as a bare object with no human line.
 # @covers AC-476-01, AC-476-02, AC-476-03, AC-476-04, AC-476-05, AC-476-06, AC-476-07
 
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   LIB="$REPO_ROOT/githooks/lib/sprint-gate-report.sh"
-  # #798: Gate 11's body moved to gate-entries/gate-11-entry.sh.
-  # #798: Gate 11's body moved to gate-entries/gate-11-entry.sh, but the report
+  # #798: G-SPRINT's body moved to gate-entries/gate-11-entry.sh.
+  # #798: G-SPRINT's body moved to gate-entries/gate-11-entry.sh, but the report
   # library is still loaded once in pre-commit's PREAMBLE (before the driver
   # dispatches), so the load assertion reads that file instead.
   HOOK="$REPO_ROOT/githooks/gate-entries/gate-11-entry.sh"
@@ -31,7 +31,7 @@ make_gate_dir() {
   chmod +x "$dir/sprint-gate.sh"
 }
 
-# Runs the wired Gate 11 region, lifted out of pre-commit, against stub directories.
+# Runs the wired G-SPRINT region, lifted out of pre-commit, against stub directories.
 # The region's `exit 1` deny path is contained by running it in a subshell; its status
 # is read back from the audit record the region writes before exiting.
 run_wired_gate_11() {
@@ -83,7 +83,7 @@ prepare_repo() {
   prepare_repo
   mkdir -p "$TEST_DIR/adapters" "$TEST_DIR/hooks" "$TEST_DIR/home"
   run run_wired_gate_11
-  [[ "$output" == *"SKIPPED - Gate 11"* ]]
+  [[ "$output" == *"SKIPPED - G-SPRINT"* ]]
   [[ "$output" == *"adapters"* ]]
   [[ "$output" == *"hooks"* ]]
   [[ "$output" == *"STATUS=SKIP"* ]]
@@ -94,7 +94,7 @@ prepare_repo() {
   make_gate_dir "$TEST_DIR/home/.config/xp-gate/hooks" \
     "echo '{\"decision\":\"skip\",\"reason\":\"not a sprint project\"}'"
   run run_wired_gate_11
-  [[ "$output" == *"SKIPPED - Gate 11: Sprint Flow (not a sprint project)"* ]]
+  [[ "$output" == *"SKIPPED - G-SPRINT: Sprint Flow (not a sprint project)"* ]]
   [[ "$output" == *"STATUS=SKIP"* ]]
 }
 
@@ -103,7 +103,7 @@ prepare_repo() {
   make_gate_dir "$TEST_DIR/home/.config/xp-gate/hooks" \
     "echo '{\"decision\":\"skip\",\"reason\":\"not a sprint project\"}'"
   run run_wired_gate_11
-  [[ "$output" == *"→ Gate 11: Sprint Flow"* ]]
+  [[ "$output" == *"→ G-SPRINT: Sprint Flow"* ]]
 }
 
 @test "AC-476-05: an allow decision reads as a pass and never as a skip" {
@@ -120,7 +120,7 @@ prepare_repo() {
   make_gate_dir "$TEST_DIR/adapters" \
     "echo '{\"decision\":\"deny\",\"reason\":\"delphi-review not APPROVED\"}'; exit 1"
   run run_wired_gate_11
-  [[ "$output" == *"BLOCKED - Gate 11"* ]]
+  [[ "$output" == *"BLOCKED - G-SPRINT"* ]]
   [[ "$output" == *"delphi-review not APPROVED"* ]]
   [[ "$output" == *"EXITED=1"* ]]
 }

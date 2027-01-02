@@ -1,7 +1,7 @@
 /**
  * @test REQ-GATE-RUNNER-JSCPD
- * @intent `classifyJscpdRun` 决定 Gate 2 的结论：clean / duplicates / no_files /
- *         error。它此前 75 条语句未覆盖，而这四种结论的区分正是 Gate 2 曾经
+ * @intent `classifyJscpdRun` 决定 G-DUPLICATE 的结论：clean / duplicates / no_files /
+ *         error。它此前 75 条语句未覆盖，而这四种结论的区分正是 G-DUPLICATE 曾经
  *         假通过的地方——"扫了但我没看懂"被当成"干净"。
  *
  *         每一条返回路径都单独钉住，尤其是：

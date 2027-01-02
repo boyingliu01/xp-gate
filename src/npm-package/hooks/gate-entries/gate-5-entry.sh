@@ -21,9 +21,9 @@ unset _xp_ev
 # WHY THIS FILE EXISTS (#798)
 #   The gate order used to BE the physical order of blocks in a 6341-line
 #   hook, so changing the order meant moving thousands of lines. An attempt at
-#   that also moved the hook epilogue, after which every gate past Gate 13
+#   that also moved the hook epilogue, after which every gate past G-COMPILER
 #   silently stopped running while `bash -n`, a line count and five ordering
-#   tests all passed. Gate 5a stopped blocking and only a behavioural test
+#   tests all passed. G-TEST pairing stopped blocking and only a behavioural test
 #   noticed. With one file per gate, order is a list of names in
 #   pre-commit's GATE_ORDER and cannot detach a body from its position.
 #
@@ -284,7 +284,7 @@ _gate5_vitest_coverage_flags() {
 # Run a child test command without this gate's control environment. The suite's
 # own tests invoke gates; inheriting XP_GATE_POLICY_MODE=off or this run's
 # status/findings files makes them behave as a nested gate and can overwrite the
-# outer result (measured: a Gate 3 fixture finding appeared as G-TEST's result,
+# outer result (measured: a G-CCN fixture finding appeared as G-TEST's result,
 # and the full suite failed only when run from check --all).
 _gate5_run_isolated() {
   (
@@ -331,12 +331,12 @@ unset _SPLIT_LIB
 # v0.14.3+ (Issue #312): Skip test run when no code files changed.
 # Code files = src/**/*.ts, plugins/**/*.ts, *.ts, *.tsx, etc. (language-aware).
 # VERSION, CHANGELOG, docs, config-only changes → SKIP test run entirely.
-  # Gate 5a (new file pairing), 5b (mock density), and 5c (semantic annotation)
+  # G-TEST pairing (new file pairing), 5b (mock density), and 5c (semantic annotation)
   # are lightweight and still run even when no code files changed.
-  # Gate 5a (new file pairing) and Gate 5b (mock density) still run — they're lightweight.
+  # G-TEST pairing (new file pairing) and G-TEST mock-density (mock density) still run — they're lightweight.
 # ============================================================================
  2>&1 echo ""
- 2>&1 echo "→ Gate 5: Tests & coverage..."
+ 2>&1 echo "→ G-TEST/G-COVERAGE: Tests & coverage..."
 GATE_5_START=$(gate_start_ms)
 # #554 follow-up: explicit "nothing decided yet" sentinel. A branch inside the
 # else-block may record its own verdict (the no-code early skip records SKIP);
@@ -361,7 +361,7 @@ _G5_SELECT="${XP_GATE_GATE5_CHECK:-}"
 if [ "$_G5_SELECT" = "coverage" ]; then
   # coverage-only: reuse the test run the orchestrator already executed for the
   # `tests` check in this run (its report is on disk); do not run the suite again.
-  echo "   ℹ️  Gate 5 selector=coverage — tests arm already executed in this run; measuring coverage only."
+  echo "   ℹ️  G-TEST/G-COVERAGE selector=coverage — tests arm already executed in this run; measuring coverage only."
   # Enter the coverage branch below but skip its test-run arm (the `if
   # COVERAGE_ONLY_ARM` inside the else branch). Without this the elif below
   # short-circuited the whole else branch and the "coverage" check measured
@@ -370,7 +370,7 @@ if [ "$_G5_SELECT" = "coverage" ]; then
 fi
 
 if ! gate_enabled 5; then
-  echo "⏭️  SKIPPED - Gate 5: Tests & coverage (not selected by XP_GATE_ONLY_GATE)"
+  echo "⏭️  SKIPPED - G-TEST/G-COVERAGE: Tests & coverage (not selected by XP_GATE_ONLY_GATE)"
   GATE_5_STATUS="SKIP"
   xp_gate_detail_append GATE_5_DETAIL "not_selected"
 
@@ -381,19 +381,19 @@ elif [ "$PROJECT_LANG" = "documentation-only" ] || [ "$DOCS_ONLY_COMMIT" = true 
 
 else
   # ========================================================================
-  # Gate 5-FOCUS / Gate 5-DELETE (#602): the two quietest ways to "fix" a red
+  # G-TEST/G-COVERAGE-FOCUS / G-TEST/G-COVERAGE-DELETE (#602): the two quietest ways to "fix" a red
   # build are to commit a `.only` (CI then runs one case and reports green) and
   # to delete a test file with no replacement (the safety net vanishes with no
-  # signal). 指南 §9.5/§12 forbid both. Gate 5a guards the ADD side -- "a new
+  # signal). 指南 §9.5/§12 forbid both. G-TEST pairing guards the ADD side -- "a new
   # source file must have a test" -- so guarding only that side left the
   # constraint asymmetric: tests could be silently removed but never silently
   # added, which is backwards from what protects the codebase.
   #
-  # Runs before the expensive Gate 5a machinery so a `.only` commit fails in
+  # Runs before the expensive G-TEST pairing machinery so a `.only` commit fails in
   # milliseconds instead of after a full test run.
   # ========================================================================
   # Its OWN clock. The audit row below used to pass GATE_5_START, so the
-  # test-focus duration was "everything Gate 5 did since it started" rather than
+  # test-focus duration was "everything G-TEST/G-COVERAGE did since it started" rather than
   # the cost of this check -- measured 2026-11-23: 16 samples, median 44.4s, for
   # a scan that the comment above says should finish in milliseconds. Two rows
   # reporting overlapping time is not a display bug: any breakdown of where a
@@ -401,7 +401,7 @@ else
   # to whichever gate happens to be recorded second.
   GATE_5_FOCUS_START=$(gate_start_ms)
 
-  # Segmented clock. Gate 5's SKIP rows were measured at a 20.7 s median while an
+  # Segmented clock. G-TEST/G-COVERAGE's SKIP rows were measured at a 20.7 s median while an
   # isolated call to gate_5_run takes 4.6 s, and no amount of guessing located the
   # gap (see docs/gate-timing-baseline.md sec 6). Guessing twice was worse than
   # spending one field: these marks go into the AUDIT DETAIL, so every future
@@ -474,9 +474,9 @@ else
             echo "⚠️  WARN - $_skip_n skipped case(s) in $_tf without @skip-justified: <reason>"
           fi
         fi
-        # --- Gate 5d (#601): assertion quality ---
+        # --- G-TEST assertion-quality (#601): assertion quality ---
         # 指南 §9.2 forbids six assertion anti-patterns, and until now nothing in
-        # XP-Gate looked at assertions at all: Gate M2/M3 examine how test doubles
+        # XP-Gate looked at assertions at all: G-MUTATION2/M3 examine how test doubles
         # are built, never whether the test asserts anything. Tautologies and
         # empty catches are BLOCK (certainly vacuous); weak-only / mock-echo /
         # call-order shapes WARN, because each can be legitimate and blocking a
@@ -490,7 +490,7 @@ else
             _swallow=$(printf '%s\n' "$_tf_content" | classify_swallowed_errors || true)
             _weak=$(printf '%s\n' "$_tf_content" | classify_weak_assertions || true)
             # #668: split the findings into "added by this change" and
-            # "pre-existing". Gate 5d examines whole files, so editing a file
+            # "pre-existing". G-TEST assertion-quality examines whole files, so editing a file
             # anywhere re-examines all of its assertions; presenting standing debt
             # under an unrelated commit is a false attribution, and false
             # attribution is what drives people to @assertion-justified instead of
@@ -566,7 +566,7 @@ else
   # `--diff-filter=ACM`, so it can never contain a deleted file, and a commit
   # that ONLY deletes tests -- the one case this warning exists for -- skipped
   # the scan entirely. Measured before this fix: staging nothing but the removal
-  # of a committed test printed "Gate 5: 2124ms (skipped - no code changes)" and
+  # of a committed test printed "G-TEST/G-COVERAGE: 2124ms (skipped - no code changes)" and
   # SKIP(no_code_files_changed), with no mention of the deletion. That reason was
   # not false, which is what made it dangerous: the journal showed a gate
   # standing down for a benign cause while the safety net had disappeared.
@@ -593,7 +593,7 @@ else
 
   if [ "$GATE_5_FOCUS_BLOCKED" -gt 0 ]; then
     echo ""
-    echo "❌ BLOCKED - Gate 5: $GATE_5_FOCUS_BLOCKED test-hygiene violation(s) (see above)."
+    echo "❌ BLOCKED - G-TEST/G-COVERAGE: $GATE_5_FOCUS_BLOCKED test-hygiene violation(s) (see above)."
     echo "   Focus markers (.only/fit/fdescribe) make CI run one case and report green;"
     echo "   tautological assertions and empty catches verify nothing at all."
     echo "   See skills/test-driven-development/testing-anti-patterns.md"
@@ -605,7 +605,7 @@ else
   _g5t_mark a
 
   # ========================================================================
-  # Gate 5a: Test-Source File Pairing Check
+  # G-TEST pairing: Test-Source File Pairing Check
   # New .ts/.tsx files: BLOCK (no corresponding test → commit rejected)
   # Modified files (any lang): WARNING (backward compatible)
   # New non-TS files: WARNING (unchanged)
@@ -694,7 +694,7 @@ else
   # subdirectory-relative paths. When the hook stays at the repo root
   # (multi-language projects) the paths must KEEP their prefix or every
   # [ -f ] lookup misses and paired files are falsely BLOCKED.
-  # (Mirrors the v0.14.31+ Gate 5b fix at lines 1603-1608; Gate 5a was missing it.)
+  # (Mirrors the v0.14.31+ G-TEST mock-density fix at lines 1603-1608; G-TEST pairing was missing it.)
   if [ "$IN_PROJECT_SUBDIR" = "1" ] && [ -n "$NEW_TS_FILES" ]; then
     NEW_TS_FILES=$(echo "$NEW_TS_FILES" | sed "s|^${PROJECT_SUBDIR}/||")
   fi
@@ -953,7 +953,7 @@ else
   _g5t_mark b
 
   # ========================================================================
-  # Gate 5b: Mock Density ADVISORY Scan (pure bash — no npx tsx overhead)
+  # G-TEST mock-density: Mock Density ADVISORY Scan (pure bash — no npx tsx overhead)
   # 30% = ADVISORY, 50% = suggests @mock-justified. Does NOT block commit.
   # ========================================================================
   CHANGED_TEST_FILES=$(printf '%s\n' "$(gate5_staged_acm)" | filter_project_paths | grep -E '\.(test|spec)\.(ts|tsx|js|jsx|cjs|mjs|py|go)$' || true)
@@ -1029,7 +1029,7 @@ else
   # ============================================================================
   _g5t_mark c
 
-  # Gate 5c: Semantic Annotation Check (#585)
+  # G-TEST alignment: Semantic Annotation Check (#585)
   #
   # The check itself lives in lib/gate-5c-alignment.sh so its contract is
   # unit-testable without executing the hook. Two defects it fixes, both of which
@@ -1051,14 +1051,14 @@ else
   # v0.14.3+ (Issue #312): Early skip when no code files changed.
   # If the commit only touches VERSION, CHANGELOG, docs, config, .gitignore,
   # or similar non-code files, skip the test run entirely.
-  # Gate 5a (new file pairing) and 5b (mock density) are cheap and still run.
+  # G-TEST pairing (new file pairing) and 5b (mock density) are cheap and still run.
   # ============================================================================
   # #763: `cs`/`csx` were missing from this list, so a commit touching ONLY C#
   # files produced an empty CHANGED_CODE_FILES and took the "no code files
   # changed" early skip below -- the full test suite never ran, and the absence
   # of a test result was reported as the absence of a need for one. The
   # Principles extensions list got `.cs` in ac214d38; this one was left behind,
-  # which is why the C# arm looked like it worked while Gate 5 stood down.
+  # which is why the C# arm looked like it worked while G-TEST/G-COVERAGE stood down.
   CODE_EXTENSIONS="\.(ts|tsx|js|jsx|mjs|cjs|py|go|java|kt|kts|cs|csx|cpp|cc|cxx|c|h|hpp|swift|m|mm|dart|php|phtml|rs|sh|ps1)$"
   CHANGED_CODE_FILES=$(echo "$CHANGED_FILES" | grep -E "$CODE_EXTENSIONS" || true)
   if [ "${COVERAGE_ONLY_ARM:-0}" = "1" ]; then
@@ -1079,12 +1079,12 @@ else
     xp_gate_detail_append GATE_5_DETAIL "no_code_files_changed"
     GATE_5_END=$(gate_start_ms)
     GATE_5_ELAPSED=$((GATE_5_END - GATE_5_START))
-    echo "   ⏱️  Gate 5: ${GATE_5_ELAPSED}ms (skipped — no code changes)"
+    echo "   ⏱️  G-TEST/G-COVERAGE: ${GATE_5_ELAPSED}ms (skipped — no code changes)"
   else
 
   # ============================================================================
   # Smart test selection (Issue #286): only run tests affected by changed files.
-  # Reuses CHANGED_TEST_FILES already computed in Gate 5b (line 1244).
+  # Reuses CHANGED_TEST_FILES already computed in G-TEST mock-density (line 1244).
   # Full run fallback: >20 changed test files, or vitest not found.
   # ============================================================================
   echo "Running tests..."
@@ -1113,7 +1113,7 @@ else
         if run_without_git_context run_node_bin --probe vitest vitest/vitest.mjs --version >/dev/null 2>&1; then
           # Count changed test files to decide strategy. `grep -c '.'` prints its
           # own zero AND exits 1 on an empty list, so `|| echo "0"` used to yield
-          # $'0\n0' -- the same two-value bug that false-blocked Gate 8 (#493).
+          # $'0\n0' -- the same two-value bug that false-blocked G-SECRET (#493).
           # Bundled mirrors under src/npm-package/ are excluded from the root
           # vitest project (vitest.config.ts, #418), so selecting them makes
           # vitest exit 1 with "No test files found" and this gate reads that as
@@ -1130,7 +1130,7 @@ else
           # Also get changed source files (non-test) for related-test lookup
           # #973: `.mjs`/`.cjs`/`.mts`/`.cts` are source too. Without them an ESM
           # project (all-.mjs) had CHANGED_SRC_COUNT == 0 on every commit and took
-          # the "no test or source files changed" branch -- Gate 5 was
+          # the "no test or source files changed" branch -- G-TEST/G-COVERAGE was
           # indistinguishable from one that is not installed. Measured on a
           # repository whose 25 sources are all .mjs: eleven commits that DID change
           # source are recorded as no_code_files_changed.
@@ -1207,7 +1207,7 @@ else
             if [ "$TESTS_EXIT_CODE" -ne 0 ]; then
               # Distinguish a real test failure from a runner infrastructure
               # error -- see #454. handle_test_failure routes both cases and
-              # keeps the message consistent across every Gate 5 branch.
+              # keeps the message consistent across every G-TEST/G-COVERAGE branch.
               handle_test_failure "$TESTS_OUTPUT" "changed test files" || return 1
             else
               echo "✅ PASSED - Changed test files passed (coverage judged at push, #907)."
@@ -1449,7 +1449,7 @@ else
   # Measured on a real repo (.xp-gate-config.json -> typescript, shell, csharp):
   # the typescript arm found no changed .ts file, set TESTS_SKIPPED=true, and the
   # csharp arm's dotnet test result (139 passing, full coverage data present) was
-  # then discarded with "Test run was skipped — skipping coverage check". Gate 5
+  # then discarded with "Test run was skipped — skipping coverage check". G-TEST/G-COVERAGE
   # reported a PASS on a coverage floor it never evaluated.
   #
   # The flag now only speaks for language selection that produced nothing at all:
@@ -1461,7 +1461,7 @@ else
   # #601: "tests were not run" is not the same as "there is nothing to
   # evaluate". A repo can carry a coverage report from an earlier run (CI
   # artifacts, a developer's last npm test) while no runner is selected for this
-  # change set. Skipping then DISCARDS a measurement that exists, and Gate 5
+  # change set. Skipping then DISCARDS a measurement that exists, and G-TEST/G-COVERAGE
   # reports PASS on a floor it never applied -- #760's defect one direction over.
   # Measured on run 43368235868: with coverage/coverage-summary.json staged, the
   # hook still printed "Test run was skipped — skipping coverage check" and a
@@ -1531,7 +1531,7 @@ else
           # guard at the top of this section already uses. Before this, a staged
           # coverage artefact was ignored whenever the test run had been skipped
           # (no changed .ts file), so the artefact the outer guard had just
-          # counted as evidence was never read: Gate 5 printed "no TS coverage
+          # counted as evidence was never read: G-TEST/G-COVERAGE printed "no TS coverage
           # to evaluate" and carried on with COV_EXIT=0. Measured consequence --
           # a staged coverage-summary.json with `"pct": "Unknown"` (istanbul's
           # real unusable shape) and a staged 42% BOTH passed, because the
@@ -1759,7 +1759,7 @@ else
       # Evidence FIRST, skip flag second -- the same precedence as the outer
       # guard and the stage-1 arm above. With the order reversed, a staged
       # coverage artefact was silently discarded whenever no test had been
-      # selected (no changed .ts file), and Gate 5 printed
+      # selected (no changed .ts file), and G-TEST/G-COVERAGE printed
       #     ✅ PASSED - Coverage check skipped (no test/source files changed).
       # The artefact and the changed file were BOTH staged -- only the phrase
       # "no test/source files changed" was wrong, and it read as a pass. That is
@@ -1869,7 +1869,7 @@ else
               DIFF_COV_BRANCH_T=$(diff_coverage_threshold diff_coverage_branches 85)
             fi
             # #606 §10.2: high-risk (critical-path) files use stricter changed-line
-            # thresholds. Reuse Gate M's .mutation-critical-paths as the single
+            # thresholds. Reuse G-MUTATION's .mutation-critical-paths as the single
             # source of truth; the higher thresholds are configurable in the profile.
             local CRITICAL_LINE_T CRITICAL_BRANCH_T CRITICAL_PATHS_FILE
             if [ "${XP_GATE_POLICY_MODE:-on}" = "off" ]; then
@@ -1981,14 +1981,14 @@ else
         #
         # #823: but "absent" has two causes and only one of them is a problem.
         # Measured 2026-11-16 committing a comment-only fix to a gate script --
-        # Gate 5 printed, in this order,
+        # G-TEST/G-COVERAGE printed, in this order,
         #     ✅ PASSED - No test or source files changed, skipping test run.
         #     ℹ️  No TypeScript tests were selected — no TS coverage to evaluate.
         #     ❌ BLOCKED - coverage/coverage-summary.json not found.
         # The gate established twice that it had nothing to measure, then demanded
         # a measurement. PARTIAL_TEST_RUN did not cover it because that flag means
         # "some tests ran"; here NO test was selected, so a commit touching nothing
-        # but shell reached the strict arm of #570 and could only land with a Gate 0
+        # but shell reached the strict arm of #570 and could only land with a G-VERSION
         # version bump or a fabricated report.
         #
         # #570 stays intact: tests SELECTED but producing no report is still the
@@ -2053,7 +2053,7 @@ else
       # GATE_5_STATUS, so the epilogue -- which only promotes an EMPTY status to PASS
       # -- left it empty and the summary rendered
       #
-      #     Gate 5: Tests + Coverage    SKIP (coverage: 48%)
+      #     G-TEST/G-COVERAGE: Tests + Coverage    SKIP (coverage: 48%)
       #
       # beside that BLOCKED line. Console said blocked, journal said skipped. The
       # library returns the verdict and cannot record it: it has no access to the
@@ -2278,7 +2278,7 @@ else
       # different states and must not collapse into one verdict. The first is SKIP
       # with a reason; the second stays fail-closed (#570: an unavailable
       # measurement is not a pass). Detection uses the same *.Tests.ps1 convention
-      # the rest of Gate 5 uses, so a repo that acquires tests automatically gets
+      # the rest of G-TEST/G-COVERAGE uses, so a repo that acquires tests automatically gets
       # enforcement back -- there is nothing to remember to flip.
       if ! find . \( -name '*.Tests.ps1' -o -name '*.Tests.psm1' \) \
              -not -path './node_modules/*' -not -path './.git/*' \
@@ -2287,7 +2287,7 @@ else
         echo "    Nothing can produce coverage.xml here, so the floor is not applicable."
         echo "    This is NOT a pass: add Pester tests and coverage is enforced again."
         # A language with nothing to measure must not speak for the ones that
-        # DID measure something. Gate 5 walks PROJECT_LANGS in config order
+        # DID measure something. G-TEST/G-COVERAGE walks PROJECT_LANGS in config order
         # (typescript, shell, powershell, iac), and this branch used to demote a
         # PASS that a previous language had genuinely produced:
         #
@@ -2503,7 +2503,7 @@ else
             #
             # and returned 1, while the summary one inch below still read
             #
-            #     Gate 5: Tests + Coverage    SKIP (coverage: 48%)
+            #     G-TEST/G-COVERAGE: Tests + Coverage    SKIP (coverage: 48%)
             #
             # because the status variable was never assigned and the epilogue only
             # promotes an EMPTY status to PASS -- an empty status therefore rendered
@@ -2657,7 +2657,7 @@ else
   # ran a test here, so recording PASS for it is a claim about work nobody did.
   # Measured on the shell fixture: the gate printed "No test verdict was produced
   # here -- absence of a failure is not a pass" and the summary line one inch
-  # below still read "Gate 5: Tests + Coverage  PASS (coverage: N/A%)". The
+  # below still read "G-TEST/G-COVERAGE: Tests + Coverage  PASS (coverage: N/A%)". The
   # summary is what a reader keeps and what the journal records.
   # #830: an arm that could not load or find an adapter ran NO tests. Left alone
   # it reached the epilogue's "empty status means PASS" default and became a
@@ -2678,7 +2678,7 @@ else
   # repo with no vitest:
   #
   #     SKIP - No test runner installed locally (node_modules/.bin has no vitest or jest)
-  #     Gate 5: Tests + Coverage    PASS (coverage: N/A%)
+  #     G-TEST/G-COVERAGE: Tests + Coverage    PASS (coverage: N/A%)
   #
   # The body printed the skip and the report said pass -- the verdict channel
   # dropped it. A skip is now carried into the gate's own status, with the
@@ -2783,7 +2783,7 @@ else
   GATE_5_COVERAGE_APPLIES_TO="project"
 fi
 
-# Gate 5c computes a verdict on every path and, until now, NOTHING read it.
+# G-TEST alignment computes a verdict on every path and, until now, NOTHING read it.
 # Measured: grep -rn GATE_5C_STATUS across pre-commit, gate-driver and lib/*.sh
 # returned no matches outside the checker itself. The BLOCK arm was still
 # effective (gate_5c_alignment returns 1 and this body does `|| return 1`), but

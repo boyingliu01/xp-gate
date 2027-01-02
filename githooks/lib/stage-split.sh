@@ -119,7 +119,7 @@ xp_gate_push_suite_selection() {
 # (AC-907-04 asserts the call site exists, because a helper nobody calls is how
 # the coverage floor would silently stop being enforced).
 # `xp_gate_without_git_context` lives in `lib/git-context.sh` so pre-commit can use
-# it too (Gate 13 runs the project's typecheck). Sourced lazily: pre-push already
+# it too (G-COMPILER runs the project's typecheck). Sourced lazily: pre-push already
 # loads this file, and a missing optional helper must not break the push path.
 if ! declare -F xp_gate_without_git_context >/dev/null 2>&1; then
   # shellcheck source=githooks/lib/git-context.sh
@@ -238,8 +238,8 @@ xp_gate_run_full_suite_with_coverage() {
 # Which language adapter, if any, owns this project's suite.
 #
 # Reads the config `init` / `detect-languages` writes, then falls back to the
-# extensions of tracked files. Deliberately NOT `PROJECT_LANGS`: that is set by Gate 0
-# during pre-commit, and pre-push has no Gate 0 -- which is exactly why this helper
+# extensions of tracked files. Deliberately NOT `PROJECT_LANGS`: that is set by G-VERSION
+# during pre-commit, and pre-push has no G-VERSION -- which is exactly why this helper
 # existed in a JS-only form for so long.
 #
 # Prints the adapter name, or nothing when no adapter applies.

@@ -1,21 +1,21 @@
 #!/usr/bin/env bats
 #
 # @test REQ-GATE1-DEBUGGER-STATUS
-# @intent Gate 1 blocks the commit but records a PASS, so the journal says the
+# @intent G-LINT blocks the commit but records a PASS, so the journal says the
 #         gate found nothing while the console says it found a debugger statement.
 #
 #         Measured in a real repo with a real hook. Staged file:
 #             src/bad.ts -> "export function f(a: any) {\n  debugger;\n  return a;\n}"
 #
 #         Console:
-#             → Gate 1: Code Quality (static analysis + linting)...
+#             → G-LINT: Code Quality (static analysis + linting)...
 #                ── Checking typescript ──
 #             ✅ PASSED - TypeScript static analysis.
 #             ✅ PASSED - ESLint linting.
 #             ❌ BLOCKED - 'debugger' statements detected:
 #             src/bad.ts:2:  debugger;
 #             Remove debugger statements before committing.
-#                 Gate 1: Code Quality                          PASS
+#                 G-LINT: Code Quality                          PASS
 #
 #         The commit IS blocked -- the arm does `return 1`, and that return
 #         exits gate_1_run() from inside the language loop. What is wrong is the

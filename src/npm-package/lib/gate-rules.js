@@ -332,7 +332,7 @@ function jscpdRules(cwd) {
       source: 'jscpd',
       severity: 'info',
       threshold,
-      evidence: 'githooks/pre-commit (Gate 2, advisory)',
+      evidence: 'githooks/pre-commit (G-DUPLICATE, advisory)',
     },
   ];
 }
@@ -340,8 +340,8 @@ function jscpdRules(cwd) {
 /** Gate 3 warn/block boundaries, which the hook itself owns. */
 function ccnRules(cwd) {
   return [
-    { id: 'ccn.warn', source: 'ccn', severity: 'warn', threshold: CCN_WARN_THRESHOLD, evidence: 'githooks/pre-commit (Gate 3)' },
-    { id: 'ccn.block', source: 'ccn', severity: 'block', threshold: 10, evidence: 'githooks/pre-commit (Gate 3)' },
+    { id: 'ccn.warn', source: 'ccn', severity: 'warn', threshold: CCN_WARN_THRESHOLD, evidence: 'githooks/pre-commit (G-CCN)' },
+    { id: 'ccn.block', source: 'ccn', severity: 'block', threshold: 10, evidence: 'githooks/pre-commit (G-CCN)' },
   ];
 }
 
@@ -781,7 +781,7 @@ function gate5Rules(cwd) {
           source: 'gate5',
           severity: 'block',
           threshold: null,
-          evidence: `${hookEvidencePrefix(cwd, 'gate-entries/gate-5-entry.sh')} (Gate 5a)`,
+          evidence: `${hookEvidencePrefix(cwd, 'gate-entries/gate-5-entry.sh')} (G-TEST pairing)`,
           guidance: '新增生产 .ts/.tsx 文件必须配同名测试：同目录 <name>.test.<ext> 或 <name>.spec.<ext>、同目录 __tests__/<name>.test.<ext> 或 .spec.<ext>、根目录 tests/ 或 test/ 下的同名 .test.<ext>/.spec.<ext>，或祖先目录 __tests__/ 下的 <name>.test.<ext>、<name>.spec.<ext>、*-<name>.test.<ext>、*-<name>.spec.<ext>（<ext> 与源文件一致）；.d.ts、配置/快照文件与字节镜像不计；文件名 index/types/interfaces/constants/__init__ 豁免；确实无需测试的文件可在顶部写 @no-test-required: <≥10字理由> 抑制（理由不足 10 字会被阻断）。',
         });
       }
@@ -799,7 +799,7 @@ function gate5Rules(cwd) {
           severity: 'block',
           threshold: null,
           evidence: `${hookEvidencePrefix(cwd, 'lib/gate-5c-alignment.sh')} (@test REQ-XXX)`,
-          guidance: '仅当 .sprint-state/phase-outputs/req-ids.json 存在且不比 specification.yaml 旧时检查：@test REQ-XXX 的 REQ ID 必须在 specification.yaml 中存在（否则 Gate 5c BLOCK）；未被注解的需求仅产生非阻断警告。',
+          guidance: '仅当 .sprint-state/phase-outputs/req-ids.json 存在且不比 specification.yaml 旧时检查：@test REQ-XXX 的 REQ ID 必须在 specification.yaml 中存在（否则 G-TEST alignment BLOCK）；未被注解的需求仅产生非阻断警告。',
         });
       }
     } catch {
@@ -888,9 +888,9 @@ function renderGateRulesCard(rules) {
     '> 由 `xp-gate gate-rules --card` 从配置生成，勿手改；提交前运行 `xp-gate check . --changed --brief` 预检。',
     '> 编号方案 v2：curated 001-099 / 生成 100-999；迁移说明见 CHANGELOG 0.41.160。',
     '> 严重度为仓库级默认（内置默认 + .principlesrc 顶层值）；.principlesrc 的 overrides 可按路径降低严重度，禁用的规则不会出现。',
-    '> coverage.floor 未声明时取 hook 默认 80，在 Gate 5 对检测到的语言运行覆盖率时适用。',
+    '> coverage.floor 未声明时取 hook 默认 80，在 G-TEST/G-COVERAGE 对检测到的语言运行覆盖率时适用。',
     '> hook 出处为候选源；实际生效钩子以 `xp-gate doctor` 为准。',
-    '> coverage.* 阈值由覆盖率检查执行（Gate 5 / 全量回归），具体阶段以实际钩子配置为准。',
+    '> coverage.* 阈值由覆盖率检查执行（G-TEST/G-COVERAGE / 全量回归），具体阶段以实际钩子配置为准。',
   ];
   for (const rule of rules) {
     const limit = rule.threshold === null ? '—' : safeCell(rule.threshold);

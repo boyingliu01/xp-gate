@@ -24,7 +24,7 @@ const PRE_PUSH = path.join(REPO_ROOT, 'githooks', 'pre-push');
  * empty string, and assertions of the form "must not match" would pass.
  */
 function readPrePush() {
-  // S6: the Gate M body (which used hook-module-resolution.sh / _hook_tier_dir /
+  // S6: the G-MUTATION body (which used hook-module-resolution.sh / _hook_tier_dir /
   // ADAPTER_COMMON / GATE_M_SKIP_REASON·KIND) moved to gate-entries/gate-M-entry.sh.
   // The subject is the pre-push implementation chain: the hook plus its M entry.
   const M_ENTRY = path.join(REPO_ROOT, 'githooks', 'gate-entries', 'gate-M-entry.sh');
@@ -235,7 +235,7 @@ describe('REQ-RESOLVE-001 pre-push 接入生成解析表', () => {
       }
     });
 
-    it('pre-push 在生成物不可用时设置 Gate M 的 SKIP 原因（不静默继续）', () => {
+    it('pre-push 在生成物不可用时设置 G-MUTATION 的 SKIP 原因（不静默继续）', () => {
       const content = readPrePush();
       // 既有机制：GATE_M_SKIP_REASON 由 pre-push:155 投影到 details.skip_reason。
       // 新增的 missing/stale 两种情况也必须走这条通道。
@@ -267,10 +267,10 @@ describe('REQ-RESOLVE-001 pre-push 接入生成解析表', () => {
       expect(kindCount).toBe(reasonCount + 1);
     });
 
-    it('_m_details 投影已随 legacy 报告删除，skip_kind 仍由 Gate M 条目赋值', () => {
+    it('_m_details 投影已随 legacy 报告删除，skip_kind 仍由 G-MUTATION 条目赋值', () => {
       // S6: the legacy pre-push report writer (and its _m_details projection)
       // is gone with the legacy body; the scenario path reports the detail via
-      // the gate-entry status/detail files. Pin that the Gate M entry still
+      // the gate-entry status/detail files. Pin that the G-MUTATION entry still
       // assigns GATE_M_SKIP_KIND (the machine-readable category) alongside
       // GATE_M_SKIP_REASON, so no skip path loses its kind.
       const content = readPrePush();

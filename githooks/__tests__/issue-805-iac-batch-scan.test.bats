@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# @test REQ-IAC-BATCH Gate 7 scans same-framework files in one checkov launch
+# @test REQ-IAC-BATCH G-IAC scans same-framework files in one checkov launch
 # @intent #805 (perf): `iac.sh` invoked checkov ONCE PER FILE. Measured on
 #         Windows/Git Bash (2026-11-15, load 2.2-4.9 of 8 cores), checkov's cost is
 #         dominated by python startup + framework import, not by scanning:

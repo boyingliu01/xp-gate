@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Objective-C Quality Gate Tests
+# Objective-C Quality G-COVERAGEests
 # Tests for Objective-C support in pre-commit hook
 
 setup() {

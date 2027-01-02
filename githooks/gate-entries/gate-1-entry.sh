@@ -5,9 +5,9 @@
 # WHY THIS FILE EXISTS (#798)
 #   The gate order used to BE the physical order of blocks in a 6341-line
 #   hook, so changing the order meant moving thousands of lines. An attempt at
-#   that also moved the hook epilogue, after which every gate past Gate 13
+#   that also moved the hook epilogue, after which every gate past G-COMPILER
 #   silently stopped running while `bash -n`, a line count and five ordering
-#   tests all passed. Gate 5a stopped blocking and only a behavioural test
+#   tests all passed. G-TEST pairing stopped blocking and only a behavioural test
 #   noticed. With one file per gate, order is a list of names in
 #   pre-commit's GATE_ORDER and cannot detach a body from its position.
 #
@@ -19,7 +19,7 @@
 
 # ============================================================================
 # GATE 1: Code Quality (Static Analysis + Linting + Shell Check combined)
-# Combination of: Old Gates 1 (Static), Gate 2 (Linting), Gate 5 (Shell Check)
+# Combination of: Old Gates 1 (Static), G-DUPLICATE (Linting), G-TEST/G-COVERAGE (Shell Check)
 # v0.14.3+ (Issue #312): Skip if no code files changed
 # ============================================================================
 # Select the CHANGED files that the shell arm must lint, one per line.
@@ -70,9 +70,9 @@ unset _GATE_STATUS_LIB
 
 gate_1_run() {
  2>&1 echo ""
- 2>&1 echo "→ Gate 1: Code Quality (static analysis + linting)..."
+ 2>&1 echo "→ G-LINT: Code Quality (static analysis + linting)..."
 # REQ-B: the start stamp is taken OUTSIDE the branches below. It used to be
-# assigned only on the lint path, so every skipped Gate 1 recorded an empty
+# assigned only on the lint path, so every skipped G-LINT recorded an empty
 # GATE_1_START -> duration_ms=null with reason=poisoned_start_ms. That null is
 # honest but it answers the wrong question: those commits never ran the gate, so
 # the log should say SKIP, not "measurement failed".
@@ -80,15 +80,15 @@ GATE_1_START=$(gate_start_ms)
 GATE_1_STATUS="PASS"
 GATE_1_DETAIL=""
 if ! gate_enabled 1; then
-  echo "⏭️  SKIPPED - Gate 1: Code quality (not selected by XP_GATE_ONLY_GATE)"
+  echo "⏭️  SKIPPED - G-LINT: Code quality (not selected by XP_GATE_ONLY_GATE)"
   GATE_1_STATUS="SKIP"
   GATE_1_DETAIL="not_selected"
 elif ! any_changed_files_match "\.(ts|tsx|js|jsx|mjs|cjs|mts|cts|py|go|java|kt|cpp|c|swift|m|mm|dart|sh|ps1|psm1|cs|csx|fs|vb|rs|php|rb|lua|pl)$" "\.ya?ml$" "\.json$" "Dockerfile" "\.tf$"; then
   # #798: this branch did NOT run a lint check, so it must not report PASSED.
-  # "No code files changed" is a SKIP: the same wording Gate 3 already uses
+  # "No code files changed" is a SKIP: the same wording G-CCN already uses
   # ("⏭️  SKIPPED - Complexity: no changed source files in this run"). Reporting
   # ✅ PASSED here meant a project whose main language was missing from the
-  # extension list got a green Gate 1 on every single commit, having analysed
+  # extension list got a green G-LINT on every single commit, having analysed
   # nothing. C# was exactly that case before `.cs` was added below.
   echo "⏭️  SKIPPED - Code quality: no changed code files in this run (scope: diff)."
   GATE_1_STATUS="SKIP"
@@ -99,11 +99,11 @@ if [ "$PROJECT_LANG" = "documentation-only" ]; then
   echo "⏭️  SKIPPED - Code quality (documentation project)."
   GATE_1_STATUS="SKIP"
   GATE_1_DETAIL="documentation_project"
-  
+
 else
   for CURRENT_LANG in $PROJECT_LANGS; do
     # The tsc selector names the TypeScript type-check arm only. Its result is
-    # the shared "tsc" check consumed by Gate 9, so running ruff/shell checks
+    # the shared "tsc" check consumed by G-BUILD, so running ruff/shell checks
     # here made a Python lint finding read as a TypeScript type error and fail
     # the build-integrity dependency. The eslint selector is the commit stage's
     # ALL-LANGUAGE lint check (it has no other carrier), so it must keep
@@ -123,7 +123,7 @@ else
   # against the repo root only; in multi-language monorepos (e.g. web/ +
   # backend/, where the hook stays at the root — see the cd block above)
   # tsconfig.json / biome.json live in the language subdirectory, so the whole
-  # TS half of Gate 1 silently SKIPped ("tsconfig.json not found") while a
+  # TS half of G-LINT silently SKIPped ("tsconfig.json not found") while a
   # project config existed. Order: repo root first (unchanged behaviour for
   # plain projects), then the detected language subdirectory, then a shallow
   # search.
@@ -199,10 +199,10 @@ else
     GATE_1_STATUS="FAIL"
     return 1
   fi
-    
+
     # Run ESLint linting if config exists (root or TS project subdirectory)
     if [ "${XP_GATE_GATE1_CHECK:-}" = "tsc" ]; then
-      echo "   ℹ️  Gate 1 selector=tsc — ESLint arm is a separate tool-level check in this scenario."
+      echo "   ℹ️  G-LINT selector=tsc — ESLint arm is a separate tool-level check in this scenario."
     elif [ -f "$TS_PROJECT_DIR/.eslintrc.json" ] || [ -f "$TS_PROJECT_DIR/.eslintrc.js" ] || [ -f "$TS_PROJECT_DIR/.eslintrc.cjs" ] || [ -f "$TS_PROJECT_DIR/eslint.config.js" ]; then
       echo "Running ESLint linting..."
       # Filter to only TS/JS files - ESLint config ignores non-matching files
@@ -387,7 +387,7 @@ else
         # That is a SKIP (AGENTS.md: "Tool missing -> SKIP, not BLOCK"), and it is
         # detected from the invocation's own exit status rather than from a
         # resolver probe, so there is exactly one place that decides it.
-        echo "ℹ️  Biome config found but biome is not installed — SKIP Gate 1 Biome."
+        echo "ℹ️  Biome config found but biome is not installed — SKIP G-LINT Biome."
         echo "   Install it with: npm install --save-dev @biomejs/biome"
         # #806 G1a: this branch used to `return 0`, which does not "skip the TS
         # Biome half" -- it aborts gate_1_run entirely, so in a multi-language
@@ -450,7 +450,7 @@ else
     # Pinning the dependency's version only postpones that: any package may
     # carry a debugger statement, and which one lands changes with every
     # install. The rule the gate actually wants is "no debugger in OUR code",
-    # so the ignore set Gate 2 already uses decides what counts as ours — one
+    # so the ignore set G-DUPLICATE already uses decides what counts as ours — one
     # notion of build output across the gates, overridable through the same
     # XP_GATE_JSCPD_DEFAULT_IGNORE switch.
     TS_DEBUG_FILES=$(echo "$CHANGED_FILES" | grep -E '\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$' | {
@@ -480,7 +480,7 @@ else
       fi
     fi
     ;;
-    
+
     python)
   # Python: Ruff (includes syntax + linting) + mypy (optional typing)
   if ! command -v ruff &> /dev/null; then
@@ -611,7 +611,7 @@ else
         return 1
       fi
     fi
-    
+
     # Optional: Type checking with mypy — INCREMENTAL (fast, staged-only).
     #
     # Responsibility boundary (#534):
@@ -655,7 +655,7 @@ else
     fi
   fi
     ;;
-    
+
     go)
   # Go: go vet + golangci-lint
   if ! command -v golangci-lint &> /dev/null; then
@@ -697,7 +697,7 @@ else
     fi
   fi
     ;;
-    
+
     shell)
   # Shell: check staged shell files only. Installed hook adapters are infrastructure,
   # not project changes, and should not be linted on unrelated commits.
@@ -964,12 +964,12 @@ else
         # verbatim (kotlin, cpp, csharp, objectivec), so this arm executed the
         # SAME analysis twice and printed the identical findings twice. Measured
         # on the Kotlin fixture: a single detekt+ktlint pass takes 1.7-2.2 s and
-        # the total Gate 1 run took 6.6 s, i.e. roughly 2 s (30%) was pure
+        # the total G-LINT run took 6.6 s, i.e. roughly 2 s (30%) was pure
         # duplication.
         #
         # Detected by comparing the two function DEFINITIONS, not by naming the
         # languages: a language list here would be hand-maintained and would miss
-        # the next adapter that aliases the two -- the same way Gate 0's two
+        # the next adapter that aliases the two -- the same way G-VERSION's two
         # hand-copied extension lists drifted apart (#806 D5). `declare -f`
         # prints the body, so identical bodies compare equal.
         #
@@ -1065,7 +1065,7 @@ else
         echo "⏭️  SKIPPED - Code quality (no specific checks for $CURRENT_LANG)"
         # #806 G1a: an unhandled language reported SKIP in prose and PASS in the
         # journal. This is the arm that covers every language xp-gate has no
-        # adapter for, so it was the single widest inherited-PASS hole in Gate 1.
+        # adapter for, so it was the single widest inherited-PASS hole in G-LINT.
         GATE_1_STATUS="SKIP"
         xp_gate_detail_append GATE_1_DETAIL "${CURRENT_LANG}: no adapter"
       fi

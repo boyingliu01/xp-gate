@@ -1,11 +1,11 @@
 #!/usr/bin/env bats
 # @test REQ-806-GATE12
-# @intent Gate 12 (File Hygiene) declared SKIP and left the status variable at its
+# @intent G-HYGIENE (File Hygiene) declared SKIP and left the status variable at its
 #         pre-gate value, so the journal and the score read the gate as PASS.
 #         Measured with GATE_DIR pointing at a directory that has no
 #         gate-12-file-hygiene.sh:
 #
-#           ⏭️  SKIPPED - Gate 12: File Hygiene (gate-12-file-hygiene.sh not found)
+#           ⏭️  SKIPPED - G-HYGIENE: File Hygiene (gate-12-file-hygiene.sh not found)
 #           RC=0   FINAL_STATUS=[PASS]   audit file: EMPTY
 #
 #         Two things are wrong there and they are separable:
@@ -15,8 +15,8 @@
 #                 that leaves no trace is indistinguishable from a gate that was
 #                 not part of the chain.
 #
-#         This is the same family as #806 G1a (Gate 1's four SKIP sites) and
-#         #806 D2 (Gate 0's --skip-version-check arm): the operator reads
+#         This is the same family as #806 G1a (G-LINT's four SKIP sites) and
+#         #806 D2 (G-VERSION's --skip-version-check arm): the operator reads
 #         "SKIPPED", the machine records "passed".
 #
 #         NOT A DEFECT, recorded here so it is not re-litigated: the

@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-004
-# @intent Gate 13 — SLICE-3: Java compiler strictness.
+# @intent G-COMPILER — SLICE-3: Java compiler strictness.
 #
 #         Measured: a Java file with `List raw = l;` produces ZERO diagnostics
 #         from bare `javac`. `-Xlint:all` reports `[rawtypes]`, and adding
@@ -8,7 +8,7 @@
 #         propagates the same args through maven-compiler-plugin's compilerArgs
 #         (verified BUILD FAILURE, exit 1, on a raw-type fixture).
 #
-#         But `mvn -q` — what Gate 9 currently runs — suppresses non-error
+#         But `mvn -q` — what G-BUILD currently runs — suppresses non-error
 #         diagnostics, so `-q` and "parse the warning lines" are mutually
 #         exclusive. Requirement round 2 (architecture CI-02) caught exactly that
 #         contradiction in the v1 requirement; this implementation uses `-B`

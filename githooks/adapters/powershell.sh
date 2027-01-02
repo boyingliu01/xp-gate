@@ -7,13 +7,13 @@
 #   - Pester:           Install-Module Pester -Scope CurrentUser
 #
 # Notes:
-#   - Gate 2 (Duplicate Code): No PowerShell-native duplicate detector exists.
+#   - G-DUPLICATE (Duplicate Code): No PowerShell-native duplicate detector exists.
 #     jscpd and lizard do not support .ps1. SKIP for now.
-#   - Gate 3 (Cyclomatic Complexity): lizard does not analyze .ps1.
+#   - G-CCN (Cyclomatic Complexity): lizard does not analyze .ps1.
 #     SKIP for now.
-#   - Gate 4 (Principles Checker): No PowerShell principles checker.
+#   - G-PRINCIPLES (Principles Checker): No PowerShell principles checker.
 #     SKIP for now.
-#   - Gate 6 (Architecture): No PowerShell architecture tooling.
+#   - G-ARCH (Architecture): No PowerShell architecture tooling.
 #     SKIP for now.
 
 # Detect PowerShell executable (prefer pwsh 7+, fallback to powershell.exe 5.1)
@@ -70,7 +70,7 @@ _detect_pwsh() {
 # two gates disagreed about what a PowerShell file is.
 #
 # The extension set is owned here rather than at each call site: one definition,
-# so Gate 1 and Gate 3 cannot drift apart again. Callers that want a narrower
+# so G-LINT and G-CCN cannot drift apart again. Callers that want a narrower
 # population (e.g. only *.Tests.ps1) still pass an explicit pattern.
 _POWERSHELL_SOURCE_PATTERNS=('*.ps1' '*.psm1')
 
@@ -93,7 +93,7 @@ _find_powershell_files() {
   # #573: repo-local extra prune entries. The list below covers the artifact
   # directories xp-gate itself produces, but a consuming repo can have its own
   # (a generated obj/, a vendored third_party/, a samples/ tree of
-  # intentionally broken scripts) and had no way to exclude them -- so its Gate 1
+  # intentionally broken scripts) and had no way to exclude them -- so its G-LINT
   # stayed the warning wall #538 fixed for xp-gate's own layout.
   #
   # Entries are appended to the built-in list, never replace it: `wrc-drill` is
@@ -154,7 +154,7 @@ _find_powershell_files() {
 
   # #538: gitignored drill/review artifact dirs hold hundreds of non-product
   # .ps1 files (admin drills, Delphi review copies). Collecting them turned
-  # Gate 1 into an 800+ warning wall and made the pwsh gates unusable.
+  # G-LINT into an 800+ warning wall and made the pwsh gates unusable.
   find . \
     \( -type d \( \
       -name .git -o \
@@ -324,7 +324,7 @@ run_static_analysis() {
       # node_modules. In a repo with Playwright installed that analyses
       # playwright-core/bin/*.ps1 -- vendored files that use Write-Host and WMI
       # cmdlets by design, that `npm ci` overwrites, and that the author cannot
-      # edit. Gate 1 then blocked EVERY commit, permanently. A gate that can never
+      # edit. G-LINT then blocked EVERY commit, permanently. A gate that can never
       # pass is not strict; it is one people learn to bypass.
       #
       # The adapter already had the right discovery: _find_powershell_files prunes
@@ -395,7 +395,7 @@ run_static_analysis() {
         # #576: a scope entry that vanished means product code may have ESCAPED
         # the gate. The reason line was emitted above, but pre-commit switches on
         # the RETURN CODE and only uses the reason for the message text -- so
-        # returning 0 here made the reason dead weight and Gate 1 printed
+        # returning 0 here made the reason dead weight and G-LINT printed
         # PASSED. Measured before this fix: "RETURN CODE = 0". The scan being
         # clean does not make an incomplete scope a pass.
         if [ "$scope_missing" -gt 0 ]; then

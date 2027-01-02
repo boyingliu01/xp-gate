@@ -1,6 +1,6 @@
 /**
  * @test REQ-684
- * @intent Gate 8 的 CLI 必须扫描**暂存区**，而不是用 gitleaks 的 `--pre-commit`
+ * @intent G-SECRET 的 CLI 必须扫描**暂存区**，而不是用 gitleaks 的 `--pre-commit`
  *         去走已提交历史——后者在 pre-commit 场景下扫描 0 字节并报告"无泄漏"，
  *         于是暂存区里的密钥能被钩子拦住却拦不住 CLI（#675）
  * @covers AC-684-01, AC-684-02
@@ -23,7 +23,7 @@ const path = require('node:path');
  * A GitLab PAT-shaped string for gitleaks' `gitlab-pat` rule to detect.
  *
  * Assembled at runtime rather than written as one literal: this repository runs
- * Gate 8 (gitleaks) on its own commits, and it correctly flags a literal here as
+ * G-SECRET (gitleaks) on its own commits, and it correctly flags a literal here as
  * a leaked credential. Splitting the prefix keeps the fixture indistinguishable
  * to gitleaks inside the temp repo while not tripping the scan of this file.
  */
@@ -45,7 +45,7 @@ function scanWith(args) {
   try {
     execFileSync('git', ['init', '-q'], { cwd: repo });
     execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repo });
-    execFileSync('git', ['config', 'user.name', 'Gate 8 Test'], { cwd: repo });
+    execFileSync('git', ['config', 'user.name', 'G-SECRET Test'], { cwd: repo });
     fs.writeFileSync(path.join(repo, 'secrets.py'), FAKE_SECRET);
     execFileSync('git', ['add', 'secrets.py'], { cwd: repo });
 

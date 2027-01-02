@@ -8,7 +8,7 @@
 #            branch, so it abandons the whole `if` -- and with it every line that
 #            follows. Measured: 3 parse errors, and the file's remaining ~990
 #            lines were never analysed. Anything wrong below that point was
-#            invisible to Gate 1, including a real SC2168 (`local` outside a
+#            invisible to G-LINT, including a real SC2168 (`local` outside a
 #            function) at line 1182.
 #
 #         2. `githooks/gate-entries/gate-1-entry.sh` filters the change set with

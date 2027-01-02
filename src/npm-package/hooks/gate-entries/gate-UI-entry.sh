@@ -22,7 +22,7 @@ fi
 if [[ "$XP_GATE_SKIP_UI_GATES" == "1" ]]; then
   # #578: this guard used `${#XP_GATE_BYPASS_REASON// /}`, which stacks "length"
   # and "substitution" — bash rejects it with `bad substitution` for the whole
-  # condition line, so NEITHER branch ran. The bypass therefore skipped Gate UI
+  # condition line, so NEITHER branch ran. The bypass therefore skipped G-UI
   # with an empty or one-character reason, and the audit entry below was lost
   # too. Strip the whitespace into a variable first, then take its length: two
   # ordinary expansions, each of them valid on its own.
@@ -73,11 +73,11 @@ else
     # was unreachable; an empty verdict became "", which is not "true", which
     # silently took the "No UI changes detected — skipping" branch. A push whose
     # only change was src/ui/streamlit_app.py was therefore told there was
-    # nothing to review — the failure Gate UI exists to prevent, inverted.
+    # nothing to review — the failure G-UI exists to prevent, inverted.
     # #947: the detector path used to be PROJECT-relative
     # (`src/npm-package/lib/ui-detector.ts`). That resolves inside xp-gate's own
     # checkout and nowhere else, so the detector could not be found in any consumer
-    # project -- Gate UI then fell back to the path heuristic for everyone, which is
+    # project -- G-UI then fell back to the path heuristic for everyone, which is
     # the conservative substitute meant for a detector that cannot run at all.
     #
     # Resolved beside the hook first (which is how every other gate finds its own
@@ -109,7 +109,7 @@ else
       if [ -f "$_cand" ]; then _ui_detector="$_cand"; break; fi
     done
     if [ -z "$_ui_detector" ]; then
-      echo "⚠️  Gate UI: detector not found (looked beside the hook and in the project) — path heuristic only."
+      echo "⚠️  G-UI: detector not found (looked beside the hook and in the project) — path heuristic only."
     fi
     UI_DETECTION=$(echo "$CHANGED_FILES" | npx -y tsx "${_ui_detector:-/nonexistent/ui-detector.ts}" --push-mode --from-stdin 2>/dev/null)
     UI_DETECT_EXIT=$?
@@ -141,7 +141,7 @@ else
       UI_PATH_HITS=$(echo "$CHANGED_FILES" | grep -Ei '(^|/)(src/ui|ui|components|pages|views|screens)/|[.](tsx|jsx|vue|svelte|css|scss|sass|less)$' || true)
       if [ -n "$UI_PATH_HITS" ]; then
         echo ""
-        echo "❌ Gate UI: could not evaluate the UI verdict (detector unavailable or produced no verdict, exit ${UI_DETECT_EXIT})."
+        echo "❌ G-UI: could not evaluate the UI verdict (detector unavailable or produced no verdict, exit ${UI_DETECT_EXIT})."
         echo "   This push touches UI-looking paths:"
         # shellcheck disable=SC2001  # a multi-line block needs per-line prefixing
         echo "$UI_PATH_HITS" | sed 's/^/     /'
@@ -153,7 +153,7 @@ else
         echo ""
         return 1
       fi
-      echo "ℹ️  Gate UI: detector unavailable (exit ${UI_DETECT_EXIT}) and no UI-looking paths in this push — nothing to review."
+      echo "ℹ️  G-UI: detector unavailable (exit ${UI_DETECT_EXIT}) and no UI-looking paths in this push — nothing to review."
       IS_UI_SPRINT="false"
     fi
 
@@ -210,7 +210,7 @@ else
         return 1
       fi
 
-      echo "✅ Gate UI: PASS — UI changes reviewed and approved"
+      echo "✅ G-UI: PASS — UI changes reviewed and approved"
     else
       echo "ℹ️  No UI changes detected — skipping UI Gate"
       # shellcheck disable=SC2034

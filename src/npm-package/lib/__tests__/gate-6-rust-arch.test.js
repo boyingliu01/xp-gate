@@ -1,6 +1,6 @@
 /**
  * @test REQ-1189
- * @intent Rust has a Gate 6 architecture arm: archunit tests/architecture.rs (or
+ * @intent Rust has a G-ARCH architecture arm: archunit tests/architecture.rs (or
  *         architecture.yaml rust.checker) runs via cargo, and a missing cargo
  *         after the project opted in is fail-closed (not SKIP). The shell entry
  *         was removed by S6; this pins the ported scenario helper.

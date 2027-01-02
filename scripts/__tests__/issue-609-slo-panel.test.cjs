@@ -109,4 +109,3 @@ describe('REQ-609 retro SLO report producer', () => {
     expect(sloAt).toBeLessThan(earlyAt);
   });
 });
-

@@ -150,7 +150,7 @@ describe('provider calls and provenance', () => {
   });
 
   it('fails when the provider omits resolved model identity (#423)', async () => {
-    // Previously this recorded `resolved_model: null`, which Gate MW accepted,
+    // Previously this recorded `resolved_model: null`, which G-WALKTHROUGH accepted,
     // so an expert whose model could not be identified still counted as a
     // successful model call. The runner now refuses such a response.
     const { callModelAPI } = loadModule();

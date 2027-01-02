@@ -1,9 +1,9 @@
 #!/usr/bin/env bats
 # @test REQ-823
-# @intent On Windows with a global `core.hooksPath`, a commit stopped at Gate 5 and
+# @intent On Windows with a global `core.hooksPath`, a commit stopped at G-TEST/G-COVERAGE and
 #         never returned -- 1h45m with no output and no verdict:
 #
-#           → Gate 5: Tests & coverage...
+#           → G-TEST/G-COVERAGE: Tests & coverage...
 #           Running tests...
 #
 #         The process tree showed the hook calling ITSELF, three levels deep:
@@ -13,8 +13,8 @@
 #             └ pid 19624  bash .../hooks/pre-commit
 #               └ pid 12032  bash .../hooks/pre-commit
 #
-#         and the audit journal had Gate 0/1/2/3/7/8/9/10/11/12/12b/13 with NO
-#         gate-5 row -- Gate 5 never finished. The reporter ruled out the obvious
+#         and the audit journal had G-VERSION/1/2/3/7/8/9/10/11/12/12b/13 with NO
+#         gate-5 row -- G-TEST/G-COVERAGE never finished. The reporter ruled out the obvious
 #         causes (test suites without `core.hooksPath` isolation, a literal
 #         self-invocation in the hook) and asked for the one thing that turns this
 #         from "stuck" into observable:

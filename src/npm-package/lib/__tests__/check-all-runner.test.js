@@ -80,8 +80,8 @@ describe('REQ-CHECK-ALL-RUNNER check --all is report-only', () => {
 
     expect(code).toBe(0);
     const text = lines.join('\n');
-    expect(text).toMatch(/Gate 2/);
-    expect(text).toMatch(/Gate 3/);
+    expect(text).toMatch(/G-DUPLICATE/);
+    expect(text).toMatch(/G-CCN/);
     expect(text).toMatch(/passed|failed|warned|skipped/);
   });
 
@@ -119,7 +119,7 @@ describe('REQ-CHECK-ALL-RUNNER check --all is report-only', () => {
   });
 
   it('#1188: a TS gate reporting SKIP via the status file is tallied skipped in --all, not passed', async () => {
-    // Gate 10's SAST run writes status SKIP when semgrep cannot evaluate the
+    // G-SAST's SAST run writes status SKIP when semgrep cannot evaluate the
     // tree. The full-scenario runner used to call runGate directly, so exit 0
     // (the TS contract for SKIP) was tallied as a clean pass.
     replaceRegistry({

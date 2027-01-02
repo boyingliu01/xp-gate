@@ -111,4 +111,3 @@ maturity: alpha
 
 **Examples & Principles:** → see `references/rule-6.md`
 
-

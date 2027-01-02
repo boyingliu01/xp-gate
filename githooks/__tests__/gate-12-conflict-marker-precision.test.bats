@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-808
-# @intent Gate 12 的冲突标记正则 `^(<<<<<<<|=======|>>>>>>>)` 没有右边界，
+# @intent G-HYGIENE 的冲突标记正则 `^(<<<<<<<|=======|>>>>>>>)` 没有右边界，
 #         任何 7 个及以上的 `=`/`<`/`>` 连续串都会命中。git 真正的冲突标记
 #         恰好是 7 个字符，而 Maven 构建日志的分隔线是 64 个 `=`、RST/setext
 #         下划线也常是长串 —— 它们被误判成冲突标记，让一次干净的合并被 BLOCK。
@@ -24,7 +24,7 @@ setup() {
   cd "$WORK"
   git init -q
   git config user.email "test@example.com"
-  git config user.name "Gate 12 Test"
+  git config user.name "G-HYGIENE Test"
 }
 
 teardown() {

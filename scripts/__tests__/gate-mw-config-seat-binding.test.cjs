@@ -1,6 +1,6 @@
 /**
  * @test REQ-574
- * @intent Gate MW validated only INTERNAL consistency: three roles, three
+ * @intent G-WALKTHROUGH validated only INTERNAL consistency: three roles, three
  *         distinct requested_model values, three distinct resolved_model
  *         values, an explicit channel. Nothing ever compared that evidence
  *         against the seats the project actually configured, so evidence that
@@ -166,7 +166,7 @@ function run(document, config, options = {}) {
     mkdirSync(projectRoot, { recursive: true });
     writeFileSync(evidencePath, JSON.stringify(document), 'utf8');
   } catch (err) {
-    throw new Error(`cannot write Gate MW fixture under ${dir}: ${err.message}`);
+    throw new Error(`cannot write G-WALKTHROUGH fixture under ${dir}: ${err.message}`);
   }
   if (config !== null) {
     writeFileSync(join(projectRoot, '.delphi-config.json'), JSON.stringify(config), 'utf8');
@@ -202,7 +202,7 @@ afterEach(() => {
   cleanupTempDirs();
 });
 
-describe('#574 Gate MW binds evidence to the configured Delphi seats', () => {
+describe('#574 G-WALKTHROUGH binds evidence to the configured Delphi seats', () => {
   it('AC-574-01: evidence matching all three configured seats PASSES', () => {
     const result = run(evidenceFor(LOCAL_SEATS), delphiConfig());
 

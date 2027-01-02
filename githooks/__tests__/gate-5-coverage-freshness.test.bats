@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # @test REQ-GATE5-COVERAGE-FRESHNESS
-# @intent Gate 5 decides whether a coverage report is evidence for THIS commit,
+# @intent G-TEST/G-COVERAGE decides whether a coverage report is evidence for THIS commit,
 #         and it decided with two different questions.
 #
 #         `#821` changed the EVIDENCE check to ask the git index:

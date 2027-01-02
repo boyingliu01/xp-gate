@@ -1,9 +1,9 @@
 #!/usr/bin/env bats
 # @test REQ-SYNC-GATE-ENTRIES-MIRRORED
 #
-# @intent Gate 12b demanded a mirror that the sync tool could not produce.
+# @intent G-MIRROR demanded a mirror that the sync tool could not produce.
 #
-# Gate 12b requires a package mirror for every `githooks/*` file a diff touches,
+# G-MIRROR requires a package mirror for every `githooks/*` file a diff touches,
 # and it exempts nothing. The printed remedy is `sync-package-content.js --fix`.
 # But syncHooks only ever copied HOOK_FILES (five root-level hook scripts), the
 # `githooks/*.sh` gate scripts, and lib/. `gate-entries/` was in NEITHER list, so
@@ -19,7 +19,7 @@
 #     56475dbf... *githooks/gate-entries/gate-5-entry.sh
 #     37833a68... *src/npm-package/hooks/gate-entries/gate-5-entry.sh
 #
-# -- exit 0, and still different. Gate 12b then blocked the commit with
+# -- exit 0, and still different. G-MIRROR then blocked the commit with
 # "src/npm-package/hooks/gate-entries/gate-5-entry.sh differs from canonical
 # githooks/gate-entries/gate-5-entry.sh". A gate whose own remedy cannot satisfy
 # it is un-committable, and the workaround (a manual cp) leaves the next person
@@ -54,7 +54,7 @@ setup() {
 
 # @covers the mirrors are byte-identical
 #
-# This is the property Gate 12b actually enforces; asserting it here means a broken
+# This is the property G-MIRROR actually enforces; asserting it here means a broken
 # sync shows up in a fast suite instead of at commit time.
 @test "gate-entry mirrors are byte-identical to their canonical copies" {
   local f differ=0

@@ -4,8 +4,8 @@
 #         test that fails on every other platform. CI runs Linux, so those failures
 #         are permanent, and they are indistinguishable from real regressions.
 #
-#         Four of them surfaced the moment Gate 5 ran for the first time (Gate 1 had
-#         failed on every prior build, so Gate 5 had never executed):
+#         Four of them surfaced the moment G-TEST/G-COVERAGE ran for the first time (G-LINT had
+#         failed on every prior build, so G-TEST/G-COVERAGE had never executed):
 #
 #           src/npm-package/lib/__tests__/hook-health-path.test.js
 #             AC-566-02: expects the fixture path to contain '\'

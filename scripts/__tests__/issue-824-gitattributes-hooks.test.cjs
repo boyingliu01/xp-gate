@@ -4,7 +4,7 @@
  * @intent `.gitattributes` declares `eol=lf` for every extensionless hook script, one
  *         path at a time. On Windows with the Git-for-Windows default
  *         `core.autocrlf=true`, any hook file NOT in that list is checked out with
- *         CRLF, and Gate MP -- which compares the canonical hook with its npm-package
+ *         CRLF, and G-MIRROR-HOOK -- which compares the canonical hook with its npm-package
  *         mirror byte for byte -- then reports drift on identical content:
  *
  *           FAIL: src/npm-package/hooks/post-commit differs from canonical
@@ -84,7 +84,7 @@ test('AC-824-01: every shipped hook script declares eol=lf', () => {
   const missing = hooks.filter((h) => !hasLfRule(rules, h));
   assert.deepStrictEqual(missing, [],
     `these hook scripts have no \`eol=lf\` rule:\n  ${missing.join('\n  ')}\n`
-      + 'On Windows (core.autocrlf=true) they are checked out with CRLF, and Gate MP '
+      + 'On Windows (core.autocrlf=true) they are checked out with CRLF, and G-MIRROR-HOOK '
       + 'then reports mirror drift on identical content (#824).');
 });
 

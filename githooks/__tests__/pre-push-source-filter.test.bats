@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-480
-# @intent The pre-push Gate M filter excluded files *named* *.test.* but not
+# @intent The pre-push G-MUTATION filter excluded files *named* *.test.* but not
 #         test-TREE paths: a changed tests/** helper (e2e-server.ts) reached
 #         Stryker as "production source" and scored a structurally unreachable
 #         0% against the 60% threshold, blocking the push (#480).
@@ -10,10 +10,10 @@ setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
 }
 
-@test "AC-480-02: every shipped pre-push copy excludes test-tree segments in the Gate M filter" {
+@test "AC-480-02: every shipped pre-push copy excludes test-tree segments in the G-MUTATION filter" {
   for f in githooks/gate-entries/gate-M-entry.sh src/npm-package/hooks/gate-entries/gate-M-entry.sh; do
     grep -q "grep -v -E '(^|/)(tests?|__tests__)/'" "$REPO_ROOT/$f" || {
-      echo "$f: Gate M CHANGED_SOURCE_FILES filter does not exclude tests?/__tests__ tree segments" >&2
+      echo "$f: G-MUTATION CHANGED_SOURCE_FILES filter does not exclude tests?/__tests__ tree segments" >&2
       return 1
     }
   done

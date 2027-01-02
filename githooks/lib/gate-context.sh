@@ -3,9 +3,9 @@
 # The gate chain's shared context: which files changed, and in what languages.
 #
 # WHY THIS FILE EXISTS (#970 S2)
-#   These two answers used to be computed inline at the top of Gate 0. Every one
-#   of the 8 gates that read them depended on Gate 0 having run first, in the same
-#   shell, which made Gate 0 the chain's context INITIALISER rather than a gate.
+#   These two answers used to be computed inline at the top of G-VERSION. Every one
+#   of the 8 gates that read them depended on G-VERSION having run first, in the same
+#   shell, which made G-VERSION the chain's context INITIALISER rather than a gate.
 #   Two consequences followed:
 #
 #     1. `xp-gate check --all` could not drive any of those gates on its own --
@@ -80,9 +80,9 @@ fi
 # list containing third-party source, and each scanner judges it as the
 # project's own.
 #
-# This has already cost two outages, one language branch at a time: #595 (Gate 1
+# This has already cost two outages, one language branch at a time: #595 (G-LINT
 # PowerShell arm blocked every commit once Playwright's node_modules was
-# scanned for Write-Host) and #648 (Gate 1 JS/TS arm blocked on the bare
+# scanned for Write-Host) and #648 (G-LINT JS/TS arm blocked on the bare
 # `debugger;` in node_modules/typescript/dist/internal/utils.js). Both were
 # fixed at the single site that happened to fail, so the next branch re-broke
 # the same way. The filter belongs HERE, at the one place the list is built, so
@@ -90,7 +90,7 @@ fi
 #
 # The exclusion itself is the shared build-output list from jscpd-run.sh
 # (jscpd_is_build_output), so the directory names have one definition across the
-# gates. Deliberately NOT the full Gate 2 ignore set: that one also drops
+# gates. Deliberately NOT the full G-DUPLICATE ignore set: that one also drops
 # *.yaml/*.yml/*.txt/*.log because repetition there is data shape rather than a
 # refactoring target, and using it here would make a commit that only adds
 # infra/deployment.yaml look like "No code files changed" -- skipping the IaC
@@ -126,7 +126,7 @@ PROJECT_ROOT="${PROJECT_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || pwd
 export PROJECT_ROOT
 
 # STAGED_FILES: the caller-supplied change set when there is one, else the
-# staged index -- the same derivation gate-0-entry.sh does. Gate 12b/12c read
+# staged index -- the same derivation gate-0-entry.sh does. G-MIRROR/12c read
 # it, and a standalone caller never runs gate 0.
 # Exported only when it fits the conservative 32767-char bound: exporting a
 # full-tree list makes every child process inherit a value above the OS

@@ -5,9 +5,9 @@
 # WHY THIS FILE EXISTS (#798)
 #   The gate order used to BE the physical order of blocks in a 6341-line
 #   hook, so changing the order meant moving thousands of lines. An attempt at
-#   that also moved the hook epilogue, after which every gate past Gate 13
+#   that also moved the hook epilogue, after which every gate past G-COMPILER
 #   silently stopped running while `bash -n`, a line count and five ordering
-#   tests all passed. Gate 5a stopped blocking and only a behavioural test
+#   tests all passed. G-TEST pairing stopped blocking and only a behavioural test
 #   noticed. With one file per gate, order is a list of names in
 #   pre-commit's GATE_ORDER and cannot detach a body from its position.
 #
@@ -19,7 +19,7 @@
 
 # #809: Windows caps one env var at 32767 chars. A large merge's staged list can
 # exceed that; exporting it then makes Windows-native children (pytest+syrupy
-# restoring os.environ) raise ValueError, which Gate 5 misreads as Tests FAILED.
+# restoring os.environ) raise ValueError, which G-TEST/G-COVERAGE misreads as Tests FAILED.
 # XP_STAGED_ACM is only the #640 fork cache and every consumer falls back to
 # `git diff --cached` when it is unset -- so export only when it fits, else drop.
 export_staged_acm_cache() {
@@ -32,7 +32,7 @@ export_staged_acm_cache() {
 }
 
 # ============================================================================
-# Gate 0: Version Consistency Check (Protected Branches)
+# G-VERSION: Version Consistency Check (Protected Branches)
 # ============================================================================
 # Gate body. `return` is used instead of `exit` so the driver decides to
 # stop: see scripts/wrap-gate-entries.cjs for why the two are equivalent
@@ -122,10 +122,10 @@ has_changelog_change=false
 # essentially all work happens, and where CI fixtures commit -- it stayed EMPTY,
 # and every #640 consumer that asks "did this commit touch a source file?" then
 # matched nothing:
-#   - Gate 6 skipped archlint on every feature-branch commit that DID change
+#   - G-ARCH skipped archlint on every feature-branch commit that DID change
 #     source ("no source files changed"), silently dropping the architecture
 #     check;
-#   - Gate 0's own hint fired as though nothing were staged.
+#   - G-VERSION's own hint fired as though nothing were staged.
 # A cache that is only warm on some branches is not a cache, it is a branch-wide
 # behaviour difference. Assign it before anything can branch.
 # When a caller supplies the change set (scenario runner or a fixture), keep
@@ -145,19 +145,19 @@ else
 fi
 
 if [ "$is_protected" = "true" ]; then
-  # Env var bypass: SKIP_VERSION_CHECK=1 skips Gate 0 entirely
+  # Env var bypass: SKIP_VERSION_CHECK=1 skips G-VERSION entirely
   # Useful for: SKIP_VERSION_CHECK=1 git commit -m "chore: ..."
   if ! gate_enabled 0; then
-    echo "⏭️  SKIPPED - Gate 0: Version consistency (not selected by XP_GATE_ONLY_GATE)"
+    echo "⏭️  SKIPPED - G-VERSION: Version consistency (not selected by XP_GATE_ONLY_GATE)"
     GATE_0_STATUS="SKIP"
     GATE_0_DETAIL="not_selected"
   elif [ "${SKIP_VERSION_CHECK:-}" = "1" ]; then
-    echo "⏭️  SKIPPED - Gate 0: Version consistency (SKIP_VERSION_CHECK=1 env var)"
+    echo "⏭️  SKIPPED - G-VERSION: Version consistency (SKIP_VERSION_CHECK=1 env var)"
     # #806 D2: this arm used to only echo, so GATE_0_STATUS kept its
     # initialization value of PASS. The report (gate-13-entry.sh) counts PASS and
     # SKIP in different buckets, so a skipped gate inflated the passed count and
     # "skipped" was indistinguishable from "verified" -- the same defect class as
-    # #800, which rendered a Gate 7 SKIP as PASSED. Set it explicitly.
+    # #800, which rendered a G-IAC SKIP as PASSED. Set it explicitly.
     GATE_0_STATUS="SKIP"
     GATE_0_DETAIL="skip_version_check_env"
   else
@@ -182,7 +182,7 @@ if [ "$is_protected" = "true" ]; then
       SYNC_VERSION_CMD="bash $ROOT_DIR/scripts/sync-version.sh"
     fi
     if [ "$has_version_change" = "true" ] && [ -n "$SYNC_VERSION_CMD" ]; then
-      echo "🔄 Gate 0: VERSION staged — running sync-version to fan out to package.json + AGENTS.md headers..."
+      echo "🔄 G-VERSION: VERSION staged — running sync-version to fan out to package.json + AGENTS.md headers..."
       if $SYNC_VERSION_CMD > /tmp/xp-gate-sync-version.log 2>&1; then
         SYNC_STAGED=0
         # Stage the 4 known package.json targets if modified
@@ -237,11 +237,11 @@ if [ "$is_protected" = "true" ]; then
         # #806 D3b: this used to warn and CONTINUE, then fall through to
         # "✅ PASSED - (VERSION/CHANGELOG staged)". The step that just failed is
         # exactly the fan-out this branch exists to perform, so continuing meant
-        # committing a half-updated version surface under a green Gate 0 -- the
+        # committing a half-updated version surface under a green G-VERSION -- the
         # failure the gate is named after, reported as success. A version bump
         # whose fan-out did not happen is not a version bump.
         echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  VERSION CONSISTENCY CHECK (Gate 0)
+  VERSION CONSISTENCY CHECK (G-VERSION)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ❌ BLOCKED - VERSION is staged but sync-version FAILED, so the version
 surface is only half updated.
@@ -262,7 +262,7 @@ Fix the failure and retry, or bump the version with the HUD:
     #
     # Everything above only verified that VERSION or CHANGELOG.md was STAGED.
     # Nothing compared the version literals, so the exact drift this gate exists
-    # to prevent could sit in a clean checkout while Gate 0 reported PASS.
+    # to prevent could sit in a clean checkout while G-VERSION reported PASS.
     # Measured when this was written: the repository WAS consistent
     # (VERSION=0.38.5.0, package.json=0.38.5.0, package-lock.json=0.38.5.0,
     # npm-package + plugin manifests=0.38.5) and nothing asserted it.
@@ -368,7 +368,7 @@ EOF
 
       if [ -n "$_version_drift" ]; then
         echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  VERSION CONSISTENCY CHECK (Gate 0)
+  VERSION CONSISTENCY CHECK (G-VERSION)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ❌ BLOCKED - VERSION is $_full_version but these files disagree:$_version_drift
 
@@ -377,7 +377,7 @@ Run the fan-out to repair them:
 
 #806 D3a: this check exists because the gate is named for it. Before it was
 added, the gate only verified that VERSION was STAGED, so a forgotten
-sync-version left a drifted checkout under a green Gate 0.
+sync-version left a drifted checkout under a green G-VERSION.
 "
         GATE_0_STATUS="BLOCK"
         record_gate_audit "gate-0" "version-consistency" "$GATE_0_STATUS" "1" "$GATE_0_START" "version_drift"
@@ -385,22 +385,22 @@ sync-version left a drifted checkout under a green Gate 0.
       fi
     fi
 
-    echo "✅ PASSED - Gate 0: Version Consistency Check (VERSION/CHANGELOG staged, versions consistent)"
+    echo "✅ PASSED - G-VERSION: Version Consistency Check (VERSION/CHANGELOG staged, versions consistent)"
   else
     # Check for doc-only changes (no source code files)
     #
     # The extension list must cover every language an adapter supports, not just
     # the C-family languages this repo happens to be written in. It previously
     # stopped at `*.java`, so a staged .kt/.cs/.swift/.dart/.sh/.ps1 file made
-    # Gate 0 report "doc-only changes" — and every downstream gate that asks
+    # G-VERSION report "doc-only changes" — and every downstream gate that asks
     # "did any code file change?" then said no, so a Kotlin-only commit ran no
     # code gate at all while reading green. Found once the Kotlin fixtures
     # stopped skipping themselves (the skips had hidden it): kotlin-gate reported
-    # Gate 0 "doc-only" for a fixture whose only staged file was BadCode.kt.
+    # G-VERSION "doc-only" for a fixture whose only staged file was BadCode.kt.
     #
     # #806 D6: this comment used to say "the doc-only path skips the REST OF THE
     # CHAIN", which is not how it works and would send a maintainer to the wrong
-    # place. Gate 0 does not skip anything -- it returns 0 and the driver
+    # place. G-VERSION does not skip anything -- it returns 0 and the driver
     # continues. The skipping happens in each downstream gate, which asks the
     # shared `changed-file-matcher` predicates whether the change set contains
     # anything it should scan (see changed-file-matcher.test.bats: "doc-only
@@ -495,9 +495,9 @@ sync-version left a drifted checkout under a green Gate 0.
     # blocked. `has_real_source` is exactly "production source that needs a bump"
     # — it was computed a few lines up but never consulted here. It must decide.
     if [ "$has_source" = "false" ]; then
-      echo "✅ PASSED - Gate 0: Version Consistency Check (doc-only changes)"
+      echo "✅ PASSED - G-VERSION: Version Consistency Check (doc-only changes)"
     elif [ "$has_real_source" = "false" ]; then
-      echo "✅ PASSED - Gate 0: Version Consistency Check (build-tooling-only changes)"
+      echo "✅ PASSED - G-VERSION: Version Consistency Check (build-tooling-only changes)"
     else
       # Production source on a protected branch without VERSION/CHANGELOG.
       #
@@ -511,9 +511,9 @@ sync-version left a drifted checkout under a green Gate 0.
       # way through. Rather than keep a bypass whose input this hook structurally
       # cannot see, the escape hatch is the one that actually works and is
       # already documented in CHANGELOG: the SKIP_VERSION_CHECK=1 environment
-      # variable (handled earlier in this Gate 0 block).
+      # variable (handled earlier in this G-VERSION block).
       echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  VERSION CONSISTENCY CHECK (Gate 0)
+  VERSION CONSISTENCY CHECK (G-VERSION)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Branch: $CURRENT_BRANCH
 ERROR: Committing production source to a protected branch without a
@@ -543,7 +543,7 @@ Staged files: $(echo "$STAGED_FILES" | tr '\n' ', ' | sed 's/,$//')
   fi
   fi  # closes SKIP_VERSION_CHECK if/else
 else
-  echo "✅ PASSED - Gate 0: Version Consistency Check (non-protected branch: $CURRENT_BRANCH)"
+  echo "✅ PASSED - G-VERSION: Version Consistency Check (non-protected branch: $CURRENT_BRANCH)"
 fi
 
 record_gate_audit "gate-0" "version-consistency" "$GATE_0_STATUS" "0" "$GATE_0_START" "${GATE_0_DETAIL:-}"
@@ -555,25 +555,25 @@ echo ""
 # Byte-identical mirrors (src/npm-package/**) are governed by CI Mirror Parity,
 # not by re-linting. Leaving them in this scan set double-counted every
 # lint/complexity signal and made jscpd report the source-vs-mirror pair as a
-# 100% whole-file clone, which then tripped Gate 6's "<=5 warnings must clear
+# 100% whole-file clone, which then tripped G-ARCH's "<=5 warnings must clear
 # to zero" rule on ANY edit to a mirrored file -- a warning that is
-# structurally impossible to clear. (Gate 6's MIRROR_EXCLUDE and #494's test
+# structurally impossible to clear. (G-ARCH's MIRROR_EXCLUDE and #494's test
 # selection already exclude mirrors for the same reason.)
 #
 # IMPORTANT: the exclusion applies to the LINT SCAN CORPUS only. The early
-# exit below must key on the RAW staged list -- Gate 8 (secret scanning) is
+# exit below must key on the RAW staged list -- G-SECRET (secret scanning) is
 # unconditional and fail-closed (#499), and gating it behind a path-filtered
 # list would let a mirror-only commit land with zero secret scanning and no
 # CI backstop.
 # The change set and its language set are built by lib/gate-context.sh (#970 S2).
 #
-# They used to be computed here, inline, which made Gate 0 the chain's context
-# INITIALISER: every gate that read CHANGED_FILES depended on Gate 0 having run
+# They used to be computed here, inline, which made G-VERSION the chain's context
+# INITIALISER: every gate that read CHANGED_FILES depended on G-VERSION having run
 # first, in the same shell. That is why `xp-gate check --all` could not drive
 # those gates as separate processes -- they got an empty change set and reported
 # "no changed code files", which reads like a clean tree.
 #
-# Gate 0 still BUILDS the context (it is first in XP_GATE_ORDER); what moved is
+# G-VERSION still BUILDS the context (it is first in XP_GATE_ORDER); what moved is
 # the definition of "which files count as project code", so a second caller has
 # something to call instead of a copy to keep in step.
 xp_gate_build_context || return 1
@@ -583,10 +583,10 @@ if [ -z "$RAW_CHANGED_FILES" ]; then
   return 0
 fi
 
-# Gate 5 test selection (#494): vitest.config.ts excludes the bundled mirror
+# G-TEST/G-COVERAGE test selection (#494): vitest.config.ts excludes the bundled mirror
 # subtrees and the skills/plugins source trees, so a path under one of them can
 # never be collected. When such a path is the only target, vitest exits 1 with
-# "No test files found" and Gate 5 reports a failing test run -- a commit that
+# "No test files found" and G-TEST/G-COVERAGE reports a failing test run -- a commit that
 # touched nothing but a byte-identical mirror cannot land. Map each mirror path
 # to the canonical twin it copies, drop what has no twin, collapse duplicates.
 # shellcheck disable=SC2329  # Called from gate-5-entry.sh; shellcheck analyses one file at a time.
@@ -603,9 +603,9 @@ any_changed_files_match() {
     # buffer, which is why it showed up as a size-dependent, flaky SKIP.
     #
     # It was not theoretical: in the Cross-Platform CI first-commit fixture the
-    # staged list is long enough to trip it, and Gate 1 announced "No code files
+    # staged list is long enough to trip it, and G-LINT announced "No code files
     # changed, skipping lint" for a commit that had staged 19 shell scripts --
-    # while Gate 2, reading the same variable, happily scanned them and reported
+    # while G-DUPLICATE, reading the same variable, happily scanned them and reported
     # duplicates. The hook log carried the fingerprint the whole time:
     # `line 847: printf: Broken pipe`.
     #
@@ -1096,7 +1096,7 @@ fi  # close language override if/else
 # probes below need subdirectory-relative paths (hence the PROJECT_SUBDIR
 # prefix strips in Gates 5a/5b/5c), but when the hook stays at the root
 # (multi-language projects) stripping the prefix makes every path-based check
-# resolve against the wrong directory — false BLOCKs in Gate 5a, silent no-ops
+# resolve against the wrong directory — false BLOCKs in G-TEST pairing, silent no-ops
 # in 5b/5c. Only strip when we really are inside the subdirectory.
 ORIGINAL_DIR=""
 IN_PROJECT_SUBDIR=0

@@ -6,21 +6,21 @@
  *
  *   RED 形态：本测试顶层 require 生成器模块。生成器尚未创建时 require 抛
  *   MODULE_NOT_FOUND → 整个套件加载失败（Failed Suite，非 Failed Test）→
- *   Gate 5 按 #454 runner-infrastructure-error 语义 SKIP，RED 测试可提交
+ *   G-TEST/G-COVERAGE 按 #454 runner-infrastructure-error 语义 SKIP，RED 测试可提交
  *   （对照 dcffe7cb：lib/__tests__ 顶层 require 不存在的 deploy-manifest.js
- *   同样 MODULE_NOT_FOUND，Gate 5 SKIP，RED 提交成功）。
+ *   同样 MODULE_NOT_FOUND，G-TEST/G-COVERAGE SKIP，RED 提交成功）。
  *
- *   为何不放 scripts/__tests__/*.cjs：该路径会被 Gate 5 的 CHANGED_TEST_FILES
+ *   为何不放 scripts/__tests__/*.cjs：该路径会被 G-TEST/G-COVERAGE 的 CHANGED_TEST_FILES
  *   选择（钩子 grep '\.test\.(...|cjs)$'）选中真跑，vitest 收集不到时
  *   fallback 全量而卡住——本会话三次提交超时 >115s 实测卡死在 "Running
- *   tests..."。lib/__tests__ 的 Failed-Suite 形态与 dcffe7cb 一致，Gate 5 SKIP。
+ *   tests..."。lib/__tests__ 的 Failed-Suite 形态与 dcffe7cb 一致，G-TEST/G-COVERAGE SKIP。
  * @covers AC-DEPLOY-03
  */
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-// RED：生成器尚未创建 → MODULE_NOT_FOUND → 套件加载失败 → Gate 5 SKIP。
+// RED：生成器尚未创建 → MODULE_NOT_FOUND → 套件加载失败 → G-TEST/G-COVERAGE SKIP。
 // GREEN：生成器设计为可 require 模块（导出 renderProjection/checkProjection，
 // CLI 入口用 require.main 守护，require 时不执行写盘/exit）。
 const generator = require('../../../../scripts/generate-deploy-manifest.cjs');

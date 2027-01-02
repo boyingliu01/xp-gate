@@ -1,10 +1,10 @@
 #!/usr/bin/env bats
 # @test REQ-524
-# @intent Gate 11 subtracted a seconds timestamp (date +%s) from a milliseconds
+# @intent G-SPRINT subtracted a seconds timestamp (date +%s) from a milliseconds
 #         timestamp (gate_start_ms), printing a duration of about -1.79e12 s
 #         ("completed in -1789830788575s") on every pre-commit run. The negative
 #         value flows into .xp-gate/reports/pre-commit/*.json and any consumer
-#         reading it back. Gate 9 already pairs units correctly; this was a
+#         reading it back. G-BUILD already pairs units correctly; this was a
 #         one-line divergence, not a design choice. Both shipped copies of
 #         pre-commit must carry the fix (byte mirrors).
 # @covers AC-524-01..04
@@ -22,7 +22,7 @@ teardown() {
   rm -rf "$TEST_DIR"
 }
 
-# Runs the real Gate 11 timing tail, lifted out of pre-commit, with the audit
+# Runs the real G-SPRINT timing tail, lifted out of pre-commit, with the audit
 # helper stubbed. now_ms is the real one (node-preferred, cross-platform).
 run_gate_11_tail() {
   (
@@ -71,7 +71,7 @@ run_gate_11_tail() {
     GATE_11_START=\$(gate_start_ms)
     GATE_11_END=\$(date +%s)
     GATE_11_DURATION=\$((GATE_11_END - GATE_11_START))
-    echo \"   Gate 11 (\$GATE_11_STATUS) completed in \${GATE_11_DURATION}s\"
+    echo \"   G-SPRINT (\$GATE_11_STATUS) completed in \${GATE_11_DURATION}s\"
   "
   # The old arithmetic produces a negative duration -- the exact symptom.
   [[ "$output" =~ completed\ in\ -[0-9]+s ]]

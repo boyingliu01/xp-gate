@@ -38,7 +38,7 @@ run_tests() {
 # Yes here: `dart test --coverage=coverage` runs every test exactly as
 # run_tests() does and reports failures the same way, so the coverage pass
 # carries all the information a separate test pass would. Declaring this lets
-# Gate 5 run the suite ONCE instead of twice (#794 measured 28.5s + 30.0s for
+# G-TEST/G-COVERAGE run the suite ONCE instead of twice (#794 measured 28.5s + 30.0s for
 # two near-identical runs on a 319-test project).
 #
 # This declaration is what removes the need for a language special case in the
@@ -46,7 +46,7 @@ run_tests() {
 # slower, but never silently dropping test verification.
 coverage_runs_tests() { return 0; }
 
-# Gate 13 capability: `dart analyze` type-checks the project. Measured
+# G-COMPILER capability: `dart analyze` type-checks the project. Measured
 # 2026-11-19: exits 0 on clean code, 3 on a type error -- and it reports type
 # mismatches that no other gate in this chain looks for in Dart.
 compiler_check_command() { printf "%s" "dart analyze"; }

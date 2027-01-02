@@ -46,12 +46,12 @@ const CONFIG_FILENAME = '.archlint.yaml';
  * 不是对既有输出的观测。测试从本常量读取，不重写字面量——两处各写一份
  * 迟早会漂移，而漂移后测试仍然为真。
  */
-const ARCH_CONFIG_TEMPLATE = `# Architecture lint configuration for Gate 6.
+const ARCH_CONFIG_TEMPLATE = `# Architecture lint configuration for G-ARCH.
 #
 # This file deliberately contains no configuration keys.
 #
 # WHY IT IS EMPTY
-#   Gate 6 blocks a commit when no architecture config file exists — it checks
+#   G-ARCH blocks a commit when no architecture config file exists — it checks
 #   for the file's existence only and never parses what is inside:
 #
 #       [ -f architecture.yaml ] || [ -f .architecturerc ] || [ -f .archlint.yaml ]
@@ -77,7 +77,7 @@ const ARCH_CONFIG_TEMPLATE = `# Architecture lint configuration for Gate 6.
 #
 #       archlint -f json . | head -40
 #
-#   Delete this file and Gate 6 will block commits again until another config
+#   Delete this file and G-ARCH will block commits again until another config
 #   file (architecture.yaml or .architecturerc) is present.
 `;
 

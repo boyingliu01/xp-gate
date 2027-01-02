@@ -7,7 +7,7 @@
  *         `<<<<<<<` text as documentation -- semver/README.md explains conflict
  *         markers, several NOTICE.txt files quote them.
  *
- *         Gate 12 scanned those staged paths and reported:
+ *         G-HYGIENE scanned those staged paths and reported:
  *
  *           Merge conflict markers detected in:
  *             - node_modules/@typescript/typescript-linux-x64/NOTICE.txt

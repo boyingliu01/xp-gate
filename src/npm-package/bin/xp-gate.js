@@ -24,6 +24,7 @@ const { bootstrap } = require('../lib/bootstrap.js');
 const { updateHooks } = require('../lib/update-hooks.js');
 const { handleSyncMirrors } = require('../lib/mirror-sync.js');
 const gateRunner = require('../lib/gate-runner.js');
+const { gateDisplayHeading } = require('../lib/gate-manifest.js');
 
 /** Timeout for the audit tsx subprocess (ms). */
 const AUDIT_SUBPROCESS_TIMEOUT_MS = 120000;
@@ -408,12 +409,12 @@ const COMMANDS = {
     usage: 'xp-gate check <file_or_directory|gate_number> [--gates gates] [--all] [--changed --brief] [--list]'
   },
   'principles': {
-    description: 'Run Clean Code + SOLID principles checker (Gate 4 standalone)',
+    description: `Run Clean Code + SOLID principles checker (${gateDisplayHeading('G-PRINCIPLES', 'Principles')} standalone)`,
     run: subargs => principles(subargs).then(code => process.exit(code)),
     usage: 'xp-gate principles <file_or_directory> [--format console|json|sarif]'
   },
   'arch': {
-    description: 'Run architecture validation (Gate 6 standalone; built-in rules, baseline ratchet). Subcommands: arch generate [--check] generates native tool configs from .layer-contract.yaml (#690)',
+    description: `Run architecture validation (${gateDisplayHeading('G-ARCH', 'Architecture')} standalone; built-in rules, baseline ratchet). Subcommands: arch generate [--check] generates native tool configs from .layer-contract.yaml (#690)`,
     run: subargs => {
       if (subargs[0] === 'generate') {
         const code = archGenerate(subargs.slice(1));
@@ -492,7 +493,7 @@ const COMMANDS = {
     usage: 'xp-gate retro [--days N] [--all] [--json] [--sprint <id>]'
   },
   'exceptions': {
-    description: 'Validate exception ids in .xp-gate/exceptions.yaml (used by the Gate 5a escape valve) (#608)',
+    description: `Validate exception ids in .xp-gate/exceptions.yaml (used by the G-TEST pairing escape valve) (#608)`,
     run: subargs => {
       const { handleExceptions } = require('../lib/exceptions.js');
       process.exit(handleExceptions(subargs));
@@ -690,7 +691,7 @@ const COMMANDS = {
 for (const { id: gateId } of gateRunner.getAllGates().filter((gate) => /^\d+$/.test(gate.id))) {
   const gateInfo = gateRunner.GATE_REGISTRY[gateId];
   COMMANDS[`gate-${gateId}`] = {
-    description: `Run Gate ${gateId}: ${gateInfo?.name || 'Unknown'}`,
+    description: `Run ${gateDisplayHeading(gateId, gateInfo?.name || 'Unknown')}`,
     // #618: a gate that ran nothing yields GATE_NOT_RUN. process.exit() would
     // coerce that string to 0 (a pass), so map it to 2 -- "did not run" must not
     // exit the same way as "ran clean".

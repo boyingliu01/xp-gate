@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-841
-# @intent Gate 7 resolves `checkov` by asking each candidate for `--version` and
+# @intent G-IAC resolves `checkov` by asking each candidate for `--version` and
 #         taking the first that answers. That screens out a shim that HANGS, which
 #         was #596. It does not screen out a shim that answers `--version` and then
 #         fails every real scan.

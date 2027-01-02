@@ -82,7 +82,7 @@ setup() {
   local block
   block=$(awk '/^    coverage: \{/,/^    \},?$/' "$CONFIG")
 
-  # Gate 5a's test-file regex, taken from the gate itself rather than restated
+  # G-TEST pairing's test-file regex, taken from the gate itself rather than restated
   # here, so the two cannot drift apart silently.
   local spec_exts
   spec_exts=$(grep -oE '\\\.\(test\|spec\)\\\.\([a-z|]+\)' "$GATE5" | head -1)

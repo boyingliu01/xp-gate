@@ -1,6 +1,6 @@
 /**
  * @test REQ-613
- * @intent `xp-gate check . --all` could never run Gate 4 on Windows:
+ * @intent `xp-gate check . --all` could never run G-PRINCIPLES on Windows:
  *
  *             Failed to run principles check: The command line is too long.
  *
@@ -57,7 +57,7 @@ function longFileList(count) {
   );
 }
 
-describe('REQ-613: Gate 4 must not blow the Windows command-line limit', () => {
+describe('REQ-613: G-PRINCIPLES must not blow the Windows command-line limit', () => {
   it('AC-613-01: the command line for a mid-sized Java project stays under cmd.exe\\u2019s character limit', () => {
     // The measured case from the issue: 135 files, 12944 characters, blocked.
     const files = longFileList(ISSUE_FILE_COUNT);
@@ -112,7 +112,7 @@ describe('REQ-613: Gate 4 must not blow the Windows command-line limit', () => {
   });
 
   it('AC-613-03: a real principles violation is still classified as a finding', () => {
-    // The control. If everything classified as TOOLCHAIN, Gate 4 could never block on
+    // The control. If everything classified as TOOLCHAIN, G-PRINCIPLES could never block on
     // an actual violation again — worse than the bug being fixed.
     expect(principles.classifyPrinciplesFailure({ stdout: '1 violations total', status: 1 })).toBe('FINDING');
     expect(principles.classifyPrinciplesFailure({ status: 1 })).toBe('FINDING');

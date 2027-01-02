@@ -216,7 +216,7 @@ describe('REQ-871 the notice is reachable from the real CLI', () => {
         const proj = fs.mkdtempSync(path.join(os.tmpdir(), 'xp-gate-proj-'));
         try {
           fs.writeFileSync(path.join(proj, 'good.ts'), CLEAN_SOURCE);
-          // Gate 6 fails closed without a config; declare no constraints.
+          // G-ARCH fails closed without a config; declare no constraints.
           fs.writeFileSync(path.join(proj, '.architecture-skip'), '');
           const r = runCli(['check', '.'], { home, cwd: proj, tty: true });
 

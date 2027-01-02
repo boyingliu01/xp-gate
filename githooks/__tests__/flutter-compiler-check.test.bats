@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # @test REQ-FLUTTER-TYPECHECK a project detected as Flutter still gets a Dart type check
-# @intent Gate 13 asks each detected language's adapter for compiler_check_command.
+# @intent G-COMPILER asks each detected language's adapter for compiler_check_command.
 #         A project with a pubspec.yaml that mentions flutter: is detected as
 #         `flutter`, not `dart` (measured: gate 0's extension mapping, then
 #         `xp-gate detect-languages` printing "Flutter (flutter)").
@@ -16,7 +16,7 @@
 #             gate 13 (flutter-detected project): SKIPPED -> commit ALLOWED
 #
 #         A Flutter project is a Dart project with a UI framework on top.
-#         `dart analyze` answers Gate 13's compile-time question for both, so the
+#         `dart analyze` answers G-COMPILER's compile-time question for both, so the
 #         capability is declared by both adapters rather than by whichever name
 #         wins detection.
 #

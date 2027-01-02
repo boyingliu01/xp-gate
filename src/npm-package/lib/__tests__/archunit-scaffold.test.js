@@ -13,7 +13,7 @@ const {
 } = require('../archunit-scaffold.js');
 
 describe('ARCH-05 scaffold generator (#692)', () => {
-  it('AC-692-04: generated class name ends with ArchitectureTest (Gate 6 discovery)', () => {
+  it('AC-692-04: generated class name ends with ArchitectureTest (G-ARCH discovery)', () => {
     expect(testClassName('layered')).toBe('LayeredArchitectureTest');
     expect(testClassName('ddd')).toBe('DddArchitectureTest');
     expect(testClassName('layered')).toMatch(/ArchitectureTest$/);

@@ -2,7 +2,7 @@
  * @test REQ-doctor-signature 钩子归属判定不得依赖会漂移的描述性数字（#854）
  * @intent 证明 `xp-gate doctor` 不再对完好钩子误报 Missing or not xp-gate。
  *   修复前实测：SIGNATURES['pre-push'] 写的是 "Pre-push Hook — 8 gates:"，
- *   而实际横幅是 "Pre-push Hook: Gate 10 (Build Integrity) + M/..."。两者
+ *   而实际横幅是 "Pre-push Hook: G-SAST (Build Integrity) + M/..."。两者
  *   从来没有匹配过，所以对任何正常安装这条检查恒为 FAIL —— 是误报，不是缺文件。
  *
  *   要点不是"把字符串改成现在这句"，而是让签名不随门禁数量漂移：

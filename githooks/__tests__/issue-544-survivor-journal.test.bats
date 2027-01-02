@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# @test REQ-544 Gate M survivor detail reaches the pre-push journal
+# @test REQ-544 G-MUTATION survivor detail reaches the pre-push journal
 # @intent Verify the journal carries per-file survivor counts when they were
 #         measured, and omits the field when they were not. #544: retro could not
 #         answer "which module has the most surviving mutants" because the
@@ -16,7 +16,7 @@ setup() {
   PRE_PUSH="$REPO_ROOT/githooks/pre-push"
 }
 
-@test "anti-vacuity: the Gate M entry still collects the survivor detail" {
+@test "anti-vacuity: the G-MUTATION entry still collects the survivor detail" {
   # S6: the survivor detail is collected in gate-entries/gate-M-entry.sh; the
   # legacy pre-push report writer (which consumed it) is gone.
   local entry="$REPO_ROOT/githooks/gate-entries/gate-M-entry.sh"

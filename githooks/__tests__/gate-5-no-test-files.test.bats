@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-498
-# @intent Gate 5 不能把 vitest 的 "No test files found" 当成测试失败：#454 分类了
+# @intent G-TEST/G-COVERAGE 不能把 vitest 的 "No test files found" 当成测试失败：#454 分类了
 #         runner EPERM、#473 分类了 partial 阈值未达，但第三条非失败退出路径没人管 ——
 #         没有测试文件的 TS 项目（以及目标全部落在 exclude 里的 partial 运行）让 vitest
 #         打印 "No test files found, exiting with code 1" 并退出 1，handle_test_failure

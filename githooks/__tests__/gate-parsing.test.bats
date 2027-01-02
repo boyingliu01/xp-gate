@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 
 # ============================================================================
-# Gate 3/4 Bash Parsing Edge Case Tests
+# G-CCN/4 Bash Parsing Edge Case Tests
 # Verifies that complexity warning counts and principles checker counts
 # are properly sanitized for integer comparison.
 # ============================================================================
@@ -17,11 +17,11 @@ teardown() {
 }
 
 # ============================================================================
-# Gate 3: Lizard CC_WARNINGS parsing tests
+# G-CCN: Lizard CC_WARNINGS parsing tests
 # Bug: lizard table header contains "Rt" which gets parsed as warning count
 # ============================================================================
 
-@test "Gate 3: CC_WARNINGS parses numeric value from lizard summary" {
+@test "G-CCN: CC_WARNINGS parses numeric value from lizard summary" {
   # Simulate lizard output with proper "Warning cnt" line
   CC_OUTPUT="
   NLOC    CCN   token  PARAM  length  location
@@ -38,7 +38,7 @@ Warning cnt   3
   [[ "$CC_WARNINGS" -eq 3 ]]
 }
 
-@test "Gate 3: CC_WARNINGS defaults to 0 when no Warning cnt line" {
+@test "G-CCN: CC_WARNINGS defaults to 0 when no Warning cnt line" {
   CC_OUTPUT="
   NLOC    CCN   token  PARAM  length  location
       10     2      30      1       5  foo@1-5
@@ -55,7 +55,7 @@ Warning cnt   3
   [[ "$CC_WARNINGS" -eq 0 ]]
 }
 
-@test "Gate 3: CC_WARNINGS rejects non-numeric table header artifacts" {
+@test "G-CCN: CC_WARNINGS rejects non-numeric table header artifacts" {
   # Simulate lizard output where grep matches header row containing "Rt"
   CC_OUTPUT="
   NLOC    CCN   token  PARAM  length  Rt
@@ -75,11 +75,11 @@ Warning cnt   5
 }
 
 # ============================================================================
-# Gate 4: Principles checker ERROR_COUNT/WARNING_COUNT parsing tests
+# G-PRINCIPLES: Principles checker ERROR_COUNT/WARNING_COUNT parsing tests
 # Bug: grep -c returns exit code 1 on zero matches, causing "0\n0" from || echo
 # ============================================================================
 
-@test "Gate 4: ERROR_COUNT handles grep -c returning 0 matches" {
+@test "G-PRINCIPLES: ERROR_COUNT handles grep -c returning 0 matches" {
   # Simulate principles output with no errors
   PRINCIPLES_OUTPUT='{"violations":[],"summary":{"errorCount":0}}'
   echo "$PRINCIPLES_OUTPUT" > /tmp/test-principles.json
@@ -98,7 +98,7 @@ Warning cnt   5
   rm -f /tmp/test-principles.json
 }
 
-@test "Gate 4: ERROR_COUNT correctly counts multiple errors" {
+@test "G-PRINCIPLES: ERROR_COUNT correctly counts multiple errors" {
   PRINCIPLES_OUTPUT='{"violations":[
     {"severity":"error","ruleId":"solid.srp"},
     {"severity":"error","ruleId":"clean-code.long-function"},
@@ -115,7 +115,7 @@ Warning cnt   5
   rm -f /tmp/test-principles.json
 }
 
-@test "Gate 4: WARNING_COUNT handles empty violations" {
+@test "G-PRINCIPLES: WARNING_COUNT handles empty violations" {
   PRINCIPLES_OUTPUT='{"violations":[]}'
   echo "$PRINCIPLES_OUTPUT" > /tmp/test-principles.json
 

@@ -8,9 +8,9 @@
 #         writes `tests/<Project>.Tests/TestResults/<guid>/coverage.cobertura.xml`
 #         -- a GUID-named directory under the TEST project, never at the repo root.
 #         `xp_gate_read_coverage_artefact` scanned four fixed root paths, so it
-#         printed nothing, and Gate T blocked with
+#         printed nothing, and G-COVERAGE blocked with
 #
-#             ❌ Gate T: coverage % is below the 80% floor
+#             ❌ G-COVERAGE: coverage % is below the 80% floor
 #
 #         while the report sitting in the tree said 90.1%. Copying the file to
 #         `coverage/cobertura.xml` by hand made the same push pass -- the probe

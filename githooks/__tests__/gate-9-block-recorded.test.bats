@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # @test REQ-GATE9-BLOCK-RECORDED a blocked build is recorded as blocked, not skipped
-# @intent Both halves of Gate 9's build-integrity result -- the TypeScript half and
+# @intent Both halves of G-BUILD's build-integrity result -- the TypeScript half and
 #         the Java half -- reported GATE_N_STATUS="BLOCK", printed the blocking
 #         message, and then `return 1` from inside the branch.
 #

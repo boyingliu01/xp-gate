@@ -6,7 +6,7 @@
  *         reverse happens — every commit is blocked until someone disables the
  *         gate. #561 got the SHAPE right (flat, not nested) but set `functions: 83`
  *         as a "measured floor" that was never measured in CI, because at that time
- *         Gate 1 was red on every build and Gate 5 had never executed. Two
+ *         G-LINT was red on every build and G-TEST/G-COVERAGE had never executed. Two
  *         consecutive CI runs then measured functions at 81.19% against a declared
  *         83 and blocked (#589).
  *

@@ -128,7 +128,7 @@ function installModuleRuntimeDeps(configDir) {
     console.log(`  module runtime deps -> ${path.join(configDir, 'node_modules')}`);
   } catch (e) {
     console.warn(`  Warning: could not install module runtime deps into ${configDir} (${e.message})`);
-    console.warn('  Gate ML (mock-policy) may SKIP until deps are available.');
+    console.warn('  G-MOCK (mock-policy) may SKIP until deps are available.');
   }
 }
 
@@ -263,7 +263,7 @@ function probeGitleaksNotice(checkTool, log = console.log) {
 
   log('');
   log('⚠  gitleaks is NOT installed.');
-  log('   Gate 8 (secret scanning) is FAIL-CLOSED since #499: your next commit');
+  log('   G-SECRET (secret scanning) is FAIL-CLOSED since #499: your next commit');
   log('   will be BLOCKED until gitleaks is available.');
   log('');
   log('   Install it now:');
@@ -575,7 +575,7 @@ function ensureArchConfig(projectRoot) {
     // Non-fatal: the install itself succeeded. The user can create the file, and
     // Gate 6's own message already tells them how.
     console.warn(`  architecture config: could NOT create ${ARCH_CONFIG_FILENAME} (${err.message})`);
-    console.warn(`    Gate 6 will block commits until an architecture config exists.`);
+    console.warn(`    G-ARCH will block commits until an architecture config exists.`);
   }
 }
 

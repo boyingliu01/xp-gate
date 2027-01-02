@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 
-# @issue #491 — pre-push treated new tags as new branches, so Gate MW demanded
+# @issue #491 — pre-push treated new tags as new branches, so G-WALKTHROUGH demanded
 # walkthrough evidence bound to the LOCAL HEAD. After a squash merge the master
 # commit hash can never equal the reviewed feature-branch HEAD, permanently
 # false-blocking every release tag push.
@@ -24,7 +24,7 @@ setup() {
   git init -q --bare "$TEST_DIR/remote.git"
   mkdir -p "$TEST_DIR/work"
   cd "$TEST_DIR/work" || exit 1
-  # #598: the fixture uses a feature branch name. Gate MW no longer skips
+  # #598: the fixture uses a feature branch name. G-WALKTHROUGH no longer skips
   # main/master (the refactor removed every protected-branch skip); the feature
   # branch still models the ordinary push shape.
   git init -q -b feature/tag-fixture
@@ -36,7 +36,7 @@ setup() {
   mkdir -p .git/hooks
   git config core.hooksPath .git/hooks
 
-  # Mock jscpd so Gate 2 does not block on a missing tool.
+  # Mock jscpd so G-DUPLICATE does not block on a missing tool.
   mkdir -p "$TEST_DIR/bin"
   cat > "$TEST_DIR/bin/jscpd" << 'MOCK'
 #!/bin/bash

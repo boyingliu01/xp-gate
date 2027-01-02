@@ -4,7 +4,7 @@
 #
 # The compiler is the first and cheapest static analysis tool for any compiled
 # language, and XP-Gate historically never used it that way: `cpp.sh` only runs
-# clang-tidy/cppcheck over the first 20 files, and Gate 9's build-integrity half
+# clang-tidy/cppcheck over the first 20 files, and G-BUILD's build-integrity half
 # is TypeScript-and-Maven only. A measured `g++ -Wall -Wextra` pass over an
 # innocuous-looking translation unit reports -Wnon-virtual-dtor, -Wreorder,
 # -Wparentheses, -Wclass-memaccess, -Wold-style-cast and -Wswitch-default —
@@ -411,7 +411,7 @@ gate13_compiler_id() {
 }
 
 # ---------------------------------------------------------------------------
-# AC-003-04 — the changed set. Staged files only, matching Gate 1/12.
+# AC-003-04 — the changed set. Staged files only, matching G-LINT/12.
 # Deleted files are excluded: they cannot be compiled.
 # ---------------------------------------------------------------------------
 gate13_changed_cpp_files() {
@@ -434,7 +434,7 @@ EOF
 }
 
 # ---------------------------------------------------------------------------
-# AC-003-02 — baseline storage. In-repo, mirroring Gate 6's .warnings-baseline.json
+# AC-003-02 — baseline storage. In-repo, mirroring G-ARCH's .warnings-baseline.json
 # precedent (technical CRITICAL-1 / feasibility FC-01). A local cache was
 # rejected because it makes CI and developer verdicts diverge.
 # The HOOK NEVER WRITES THIS FILE — that is the precise meaning of
@@ -518,7 +518,7 @@ gate13_count_warnings() {
 # Measured 2026-11-19 with the language matrix, cpp fixture:
 #   a.cpp = `int main() { return not_a_symbol; }`
 #   g++: "error: 'not_a_symbol' was not declared in this scope"
-#   Gate 13: SKIP (no baseline) -> the error was not reported at all
+#   G-COMPILER: SKIP (no baseline) -> the error was not reported at all
 # The file had a baseline-eligible path only because it was MODIFIED rather than
 # added, which is the ordinary case for every existing project.
 gate13_count_errors() {
@@ -533,7 +533,7 @@ gate13_count_errors() {
 #
 # Measured motivation: `List raw = l;` in a Java file produces ZERO diagnostics
 # from bare javac, `[rawtypes]` under -Xlint:all, and a hard error under
-# -Xlint:all -Werror. Gate 9's `mvn -q -DskipTests compile` suppresses the very
+# -Xlint:all -Werror. G-BUILD's `mvn -q -DskipTests compile` suppresses the very
 # warnings a strict gate exists to read.
 # ============================================================================
 
@@ -759,7 +759,7 @@ gate13_maven_injection_reliable() {
   # AC-670-33 (#659): every check above verifies that the arguments can be
   # ASSEMBLED. None of them verifies that they take EFFECT, which is exactly how a
   # pom declaring plugin 3.13.0 was declared "reliable" while Maven ran with no
-  # -Xlint at all and Gate 13 reported PASS on a file javac warned about 3 times.
+  # -Xlint at all and G-COMPILER reported PASS on a file javac warned about 3 times.
   #
   # So prove it: one probe compile of a known-raw-type source through the same
   # command shape. If the marker does not appear, injection did not happen and the
@@ -822,7 +822,7 @@ gate13_run_java_analysis() {
   local srcs had_tool=0 degraded=0 files f cnt total=0
 
   if gate13_is_disabled; then
-    gate13_reason "Gate 13 disabled via XP_GATE_DISABLE_13=1"
+    gate13_reason "G-COMPILER disabled via XP_GATE_DISABLE_13=1"
     echo "SKIPPED - compiler strictness check (XP_GATE_DISABLE_13=1)"
     return "$GATE13_WARN"
   fi
@@ -832,7 +832,7 @@ gate13_run_java_analysis() {
   # SKIP, not PASS: no sources for this arm means it evaluated nothing.
   # Answering PASS here made the arm claim a clean result it never computed, and
   # it suppressed the whole gate's SKIP verdict (measured: a Ruby-only project
-  # with no declared checker reported Gate 13 PASS).
+  # with no declared checker reported G-COMPILER PASS).
     return "$GATE13_SKIP"
   fi
 
@@ -899,7 +899,7 @@ gate13_run_java_analysis() {
           #                            ... 不兼容的类型: java.lang.String无法转换为int
           #                            ... Compilation failure
           #     gate 13              : "Java build failed (mvn exit 1) in degraded
-          #                            mode — not attributed to Gate 13"  -> WARN
+          #                            mode — not attributed to G-COMPILER"  -> WARN
           #     commit ALLOWED
           #
           # A missing-dependency failure does not print COMPILATION ERROR; it fails
@@ -915,7 +915,7 @@ gate13_run_java_analysis() {
           # here says nothing about compiler strictness — it is usually missing
           # offline dependencies. Reporting it as FAIL would blame this gate for
           # a build-environment problem (and would be a lie: nothing was linted).
-          echo "     ⚠️  Java build failed (mvn exit ${rc}) in degraded mode — not attributed to Gate 13"
+          echo "     ⚠️  Java build failed (mvn exit ${rc}) in degraded mode — not attributed to G-COMPILER"
           return "$GATE13_WARN"
         fi
         # A non-zero exit in a run where the lint flags WERE applied means javac
@@ -1091,7 +1091,7 @@ gate13_analyzer_supported() {
 # ============================================================================
 # DECLARED ADAPTER CHECKS (REQ-GATE13-CAPABILITY)
 #
-# Gate 13 used to cover exactly C/C++, Java and C# -- the three languages whose
+# G-COMPILER used to cover exactly C/C++, Java and C# -- the three languages whose
 # compiler somebody wired in here. Every other language with a compiler or type
 # checker (Go, Rust, Dart, Kotlin, Swift, PHP, Ruby, ...) was simply not asked.
 # Measured 2026-11-19: a Go file containing `var x int = "not an int"` passed the
@@ -1146,7 +1146,7 @@ gate13_declared_checker() {
   #
   # This branch is the difference between the capability existing and the
   # capability working. pre-commit sources adapter-common.sh only; language
-  # adapters are sourced by Gate 1 inside its own subshell, so by the time Gate 13
+  # adapters are sourced by G-LINT inside its own subshell, so by the time G-COMPILER
   # runs there is no adapter in scope. The first end-to-end run of this feature
   # therefore printed "no compiler/type-checker declared" on a Go project whose Go
   # adapter DID declare one -- the declaration existed and nothing loaded it.
@@ -1207,9 +1207,9 @@ gate13_adapter_path() {
 #
 # `compiler_check_command` says what to run; it never said what the command
 # consumes, so the gate could not tell whether this commit contained any of it.
-# The result was that Gate 13 ran a whole-project `tsc --noEmit --skipLibCheck`
+# The result was that G-COMPILER ran a whole-project `tsc --noEmit --skipLibCheck`
 # on every commit, including commits whose change sets were shell, JSON and
-# markdown -- and Gate 13 is the most expensive gate in this repository's audit
+# markdown -- and G-COMPILER is the most expensive gate in this repository's audit
 # journal. Contrast the C/C++ arm, which has always short-circuited on "no staged
 # sources" before probing a toolchain.
 #
@@ -1249,7 +1249,7 @@ gate13_change_set_matches() {
 # "First declared", exactly as before -- deliberately NOT "first applicable".
 # Walking past a checker that has no input to the next language would double the
 # work on a mixed project: the Java adapter declares a whole-tree `javac`, and
-# Gate 13 already has a dedicated Java arm that compiles the same sources. Adding
+# G-COMPILER already has a dedicated Java arm that compiles the same sources. Adding
 # a second compile there would be the duplicate-analysis trap this repository has
 # already paid for once, in exchange for coverage the walk does not actually add.
 #
@@ -1362,14 +1362,14 @@ gate13_run_declared_checks() {
       # "nothing to check", not "no checker": conflating the two is how a gate
       # ends up claiming coverage it does not have -- and the opposite way, how a
       # real short-circuit gets mistaken for a broken adapter.
-      gate13_reason "Gate 13: ${GATE13_DECLARED_SKIP_REASON}"
+      gate13_reason "G-COMPILER: ${GATE13_DECLARED_SKIP_REASON}"
       echo "     i  No changed file that a declared compile-time checker reads -- nothing to compile."
       return "$GATE13_SKIP"
     fi
     # No adapter claimed a compile-time checker. Say so plainly rather than
     # inventing a tool: this is the arm that used to report PASS on languages it
     # never looked at.
-    gate13_reason "Gate 13: no compiler/type-checker declared for this language -- compiler errors not checked"
+    gate13_reason "G-COMPILER: no compiler/type-checker declared for this language -- compiler errors not checked"
     echo "     i  No compile-time checker declared by this project's language adapter."
     return "$GATE13_SKIP"
   fi
@@ -1480,7 +1480,7 @@ gate13_run_analyzer() {
     # SKIP, not PASS: this arm evaluated nothing. Returning 0 here made it look
     # like a successful analysis, which then suppressed the SKIP verdict for the
     # whole gate (measured: a Ruby-only project with no checker declared reported
-    # Gate 13 PASS because this arm answered "clean").
+    # G-COMPILER PASS because this arm answered "clean").
     return "$GATE13_SKIP"
   fi
 
@@ -1526,7 +1526,7 @@ gate13_run_cpp_analysis() {
   local blocking=0 findings=0 baseline_seen=0
 
   if gate13_is_disabled; then
-    gate13_reason "Gate 13 disabled via XP_GATE_DISABLE_13=1"
+    gate13_reason "G-COMPILER disabled via XP_GATE_DISABLE_13=1"
     echo "SKIPPED - compiler strictness check (XP_GATE_DISABLE_13=1)"
     return "$GATE13_WARN"
   fi
@@ -1559,11 +1559,11 @@ gate13_run_cpp_analysis() {
     #
     # Measured consequence of the old answer (2026-11-19): a Go file with
     # `var x int = "not an int"` staged on a Go-only project produced
-    #     Gate 9  : SKIP  (not a TypeScript project -- correct, with a reason)
-    #     Gate 13 : PASS  ("No staged C/C++ source files")
+    #     G-BUILD  : SKIP  (not a TypeScript project -- correct, with a reason)
+    #     G-COMPILER : PASS  ("No staged C/C++ source files")
     # so the chain reported a passing compiler-strictness gate on a commit whose
     # compiler-level error it had not looked for.
-    gate13_reason "Gate 13: no staged C/C++ source files -- nothing to compile"
+    gate13_reason "G-COMPILER: no staged C/C++ source files -- nothing to compile"
     echo "     ℹ️  No staged C/C++ source files — nothing to compile"
     return "$GATE13_SKIP"
   fi
@@ -1699,7 +1699,7 @@ EOF
 # WarningLevel/TreatWarningsAsErrors is whatever the project happens to declare.
 # `-warnaserror -p:Nullable=enable` turns the same source into hard errors --
 # which is exactly what a *compiler strictness* gate is for, and what no other
-# gate in the chain does (Gate 1 runs `dotnet format`, which formats and runs
+# gate in the chain does (G-LINT runs `dotnet format`, which formats and runs
 # analyzers but does not fail on the full compiler warning set).
 #
 # Verdict codes follow the file-level contract: 0 PASS / 1 FAIL / 2 BLOCK (tool
@@ -1795,7 +1795,7 @@ gate13_csharp_dotnet() {
   printf '%s\n' "$d"
 }
 
-# Print the staged .cs files (not the whole build output) that Gate 13 judges.
+# Print the staged .cs files (not the whole build output) that G-COMPILER judges.
 gate13_csharp_sources() {
   git diff --cached --name-only --diff-filter=d -- '*.cs' 2>/dev/null
 }
@@ -1839,7 +1839,7 @@ gate13_csharp_has_manifest() {
 #
 # `dotnet build` reports diagnostics for the whole project, so counting every
 # warning would make a one-line change inherit the project's entire back-catalog
-# and block on work the author never touched -- the false-BLOCK that Gate 13's
+# and block on work the author never touched -- the false-BLOCK that G-COMPILER's
 # baseline mechanism exists to prevent. Only lines naming a file this commit
 # stages are counted; everything else is baseline territory.
 gate13_csharp_changed_warning_count() {
@@ -1917,7 +1917,7 @@ gate13_run_csharp_analysis() {
   # SKIP, not PASS: no sources for this arm means it evaluated nothing.
   # Answering PASS here made the arm claim a clean result it never computed, and
   # it suppressed the whole gate's SKIP verdict (measured: a Ruby-only project
-  # with no declared checker reported Gate 13 PASS).
+  # with no declared checker reported G-COMPILER PASS).
     return "$GATE13_SKIP"
   fi
 

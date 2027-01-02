@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
 # @test REQ-970-S2 The change set and its language set are built by one callable.
-# @intent Before S2 those two answers were computed inline at the top of Gate 0, which
-#         made Gate 0 the chain's context INITIALISER rather than a gate: every reader
-#         depended on Gate 0 having run first, in the same shell. Measured
+# @intent Before S2 those two answers were computed inline at the top of G-VERSION, which
+#         made G-VERSION the chain's context INITIALISER rather than a gate: every reader
+#         depended on G-VERSION having run first, in the same shell. Measured
 #         consequence -- `xp-gate check --all` could not drive any of those gates as a
 #         separate process. A gate invoked on its own had no CHANGED_FILES, so it
 #         reported "no changed code files in this run", which reads like a clean tree.
@@ -59,8 +59,8 @@ stage_commit() {
   rm -rf .xp-gate
 }
 
-@test "AC-970-S2-01: the library builds the context without Gate 0 running" {
-  # The whole point of S2: a caller that is not Gate 0, in its own process.
+@test "AC-970-S2-01: the library builds the context without G-VERSION running" {
+  # The whole point of S2: a caller that is not G-VERSION, in its own process.
   echo 'const a = 1;' > src.js
   stage_commit
   echo 'const a = 2;' > src.js

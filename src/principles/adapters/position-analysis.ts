@@ -40,4 +40,3 @@ export function isCallPosition(masked: string, nameIndex: number): boolean {
   while (i >= 0 && /\s/.test(masked[i])) i -= 1;
   return i >= 0 && CALL_PRECEDERS.has(masked[i]);
 }
-

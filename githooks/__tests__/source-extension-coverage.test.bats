@@ -10,7 +10,7 @@
 #
 #         Measured on a real C# repository (dsh-aot-runner, 27 .cs files):
 #
-#           pre-commit Gate 1:
+#           pre-commit G-LINT:
 #             ✅ PASSED - No code files changed, skipping lint.
 #           ...on a commit whose ONLY change was src/ArgParsing.cs.
 #
@@ -20,7 +20,7 @@
 #
 #         So the project's primary language had no static analysis and no
 #         pre-push gates at all, and both hooks said it was fine. `.cs` was
-#         simply absent from SOURCE_EXTENSIONS and from Gate 1's matcher.
+#         simply absent from SOURCE_EXTENSIONS and from G-LINT's matcher.
 #
 #         This file pins the property that matters: THE SETS MUST AGREE. It is
 #         not enough to add `.cs` to one list — the same bug was found in at
@@ -32,7 +32,7 @@
 
 setup() {
   REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/../.." && pwd)"
-  # #798: Gate 1's matcher lives in gate-entries/gate-1-entry.sh, not in
+  # #798: G-LINT's matcher lives in gate-entries/gate-1-entry.sh, not in
   # pre-commit, which is now only the preamble + driver call + epilogue. These
   # cases extract a line RANGE around an anchor, so they read the concatenated
   # chain rather than a single file -- grepping pre-commit alone would find the
@@ -63,7 +63,7 @@ _is_source() {
 #
 # A degree of freedom that is easy to miss: xp-gate ships BYTE MIRRORS of every
 # gate script. Fixing the canonical copy and forgetting the package copy ships
-# the old (broken) behaviour to every user. Gate MP would catch it at push time,
+# the old (broken) behaviour to every user. G-MIRROR-HOOK would catch it at push time,
 # but only if the push gets that far.
 @test "npm package pre-push mirror matches canonical SOURCE_EXTENSIONS" {
   # S6: the extension list is in githooks/lib/docs-only.sh; the package ships a
@@ -97,11 +97,11 @@ _is_source() {
   [ "$output" = "false" ]
 }
 
-# @test AC-CS-EXT-05: pre-commit Gate 1 recognizes .cs
+# @test AC-CS-EXT-05: pre-commit G-LINT recognizes .cs
 #
-# Gate 1's matcher is a separate list from SOURCE_EXTENSIONS and drifted
+# G-LINT's matcher is a separate list from SOURCE_EXTENSIONS and drifted
 # independently. Extract it and assert .cs is present.
-@test "pre-commit Gate 1 matcher includes .cs" {
+@test "pre-commit G-LINT matcher includes .cs" {
   run bash -c '
     # Anchor on the matcher itself. The old version grepped for
     # "SKIP - Code quality: no changed code files" and took the 6 lines ABOVE
@@ -111,7 +111,7 @@ _is_source() {
     # #798 also moved the branch into gate-entries/gate-1-entry.sh and added a
     # comment above the echo, so a fixed offset into the chain could not work.
     #
-    # The Gate 1 matcher is the any_changed_files_match call that includes
+    # The G-LINT matcher is the any_changed_files_match call that includes
     # psm1, which no other gate matcher lists.
     grep -o "any_changed_files_match \"[^\"]*\"" "$1" | grep "psm1" | head -1
   ' _ "$PRE_COMMIT"
@@ -120,19 +120,19 @@ _is_source() {
   echo "$output" | grep -q 'cs'
 }
 
-# @test AC-CS-EXT-06: a skipped Gate 1 does not report PASSED
+# @test AC-CS-EXT-06: a skipped G-LINT does not report PASSED
 #
 # The second half of the bug. Even with every extension listed, the SKIP branch
 # said "✅ PASSED - No code files changed". A reader scanning for green cannot
-# tell that nothing ran. Gate 3 already used "⏭️  SKIPPED" for the same
-# situation; Gate 1 must match it.
-@test "Gate 1 skips with SKIPPED, never with PASSED" {
+# tell that nothing ran. G-CCN already used "⏭️  SKIPPED" for the same
+# situation; G-LINT must match it.
+@test "G-LINT skips with SKIPPED, never with PASSED" {
   # Read the branch itself: from the SKIPPED line through its status
   # assignment. Asserting on "N lines above the message" was both brittle and,
   # because the message says SKIPPED not SKIP, was locating nothing at all.
   run bash -c '
     line_no=$(grep -n "SKIPPED - Code quality: no changed code files" "$1" | cut -d: -f1)
-    [ -n "$line_no" ] || { echo "Gate 1 skip branch not found" >&2; exit 1; }
+    [ -n "$line_no" ] || { echo "G-LINT skip branch not found" >&2; exit 1; }
     sed -n "${line_no},$((line_no + 3))p" "$1"
   ' _ "$PRE_COMMIT"
   [ "$status" -eq 0 ]
@@ -140,7 +140,7 @@ _is_source() {
   echo "$output" | grep -q 'SKIPPED'
   # ...and must not claim a pass in any form.
   if echo "$output" | grep -qE 'PASSED|✅'; then
-    echo "Gate 1 skip branch still reports success: $output" >&2
+    echo "G-LINT skip branch still reports success: $output" >&2
     return 1
   fi
 }

@@ -16,7 +16,7 @@ export function runGate7(input: GateInput): GateOutput {
   const messages: string[] = [];
 
   messages.push('');
-  messages.push('→ Gate 7: IaC Security Scanning (Terraform, Kubernetes, Docker)...');
+  messages.push('→ G-IAC: IaC Security Scanning (Terraform, Kubernetes, Docker)...');
 
   // Filter to IaC files (includes PowerShell DSC per design)
   const iacFiles = filterIaCFiles(input.changedFiles);

@@ -1,7 +1,7 @@
 /**
  * Language-specific tool registry for quality gates.
  * Maps each language to its required/optional tools and config files.
- * 
+ *
  * @module language-tools
  * @covers Sprint Multi-Language Support
  */
@@ -197,7 +197,7 @@ function matchConfigFile(projectRoot, configFile) {
 function scanRegistryForLanguages(projectRoot, detected, configFiles, extensionSeen) {
 for (const [lang, def] of Object.entries(LANGUAGE_REGISTRY)) {
   const foundConfigs = [];
-  
+
   for (const configFile of def.configFiles) {
     foundConfigs.push(...matchConfigFile(projectRoot, configFile));
   }
@@ -337,7 +337,7 @@ function detectBuildFileDependency(lang, projectRoot) {
 /**
  * The architecture tools registered for each language.
  *
- * "Architecture tool" is recognised by its Gate 4 label rather than by a second
+ * "Architecture tool" is recognised by its G-ARCH label rather than by a second
  * parallel list: one source of truth means a tool cannot be registered and
  * simultaneously missing from the doctor view.
  *
@@ -347,7 +347,7 @@ function getArchitectureTools() {
   const result = {};
   for (const [lang, langDef] of Object.entries(LANGUAGE_REGISTRY)) {
     const arch = langDef.tools.filter(tool =>
-      tool.gates.some(gate => gate.includes('Architecture'))
+      tool.gates.some(gate => gate === 'G-ARCH' || gate.includes('Architecture'))
     );
     if (arch.length > 0) result[lang] = arch;
   }

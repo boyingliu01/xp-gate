@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 #
-# @test REQ-863 Gate 12's no-eof-newline check counts CHARACTERS, not bytes
+# @test REQ-863 G-HYGIENE's no-eof-newline check counts CHARACTERS, not bytes
 # @intent The blob scanner decides "the final line had no newline" by byte
 #         arithmetic: git cat-file --batch reports the object SIZE in bytes, and
 #         the scanner subtracts `length(body) + 1` per line.
@@ -41,7 +41,7 @@ setup() {
   cd "$WORK" || return 1
   git init -q
   git config user.email "test@example.com"
-  git config user.name "Gate 12 Test"
+  git config user.name "G-HYGIENE Test"
 }
 
 teardown() {
@@ -249,4 +249,3 @@ scan() {
       ;;
   esac
 }
-

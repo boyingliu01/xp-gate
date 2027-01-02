@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 #
 # @test REQ-GATE13-HONESTY an empty C/C++ change set is SKIP, not PASS
-# @intent Gate 13 compiles C/C++ (and Java and C#) sources. When none of those are
+# @intent G-COMPILER compiles C/C++ (and Java and C#) sources. When none of those are
 #         staged it has checked nothing -- and it used to say so and then return
 #         PASS anyway:
 #
@@ -19,11 +19,11 @@
 #         Observed consequence, 2026-11-19, on a Go project with a deliberate type
 #         error (`var x int = "not an int"`):
 #
-#             Gate 9  : SKIP  (not a TypeScript project -- recorded WITH a reason)
-#             Gate 13 : PASS  ("No staged C/C++ source files")
+#             G-BUILD  : SKIP  (not a TypeScript project -- recorded WITH a reason)
+#             G-COMPILER : PASS  ("No staged C/C++ source files")
 #
 #         So a committed Go type error passed the whole chain, and the one gate that
-#         did notice said PASS. Gate 9's SKIP is correct behaviour; Gate 13's PASS is
+#         did notice said PASS. G-BUILD's SKIP is correct behaviour; G-COMPILER's PASS is
 #         the defect these tests pin. Closing the language gap is a separate, larger
 #         question -- this suite only requires the verdict to stop lying.
 #

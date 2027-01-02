@@ -13,7 +13,7 @@
 #           * the named file is never read (the path does not exist);
 #           * scanners that abort on their input skip the WHOLE batch, so an
 #             ordinary neighbour such as good.js is not scanned either;
-#           * jscpd reports the abort as a run error, and Gate 2 turns that into
+#           * jscpd reports the abort as a run error, and G-DUPLICATE turns that into
 #             "Duplicate code" SKIPPED -- a Chinese filename silently disables a
 #             gate for every file committed alongside it.
 #

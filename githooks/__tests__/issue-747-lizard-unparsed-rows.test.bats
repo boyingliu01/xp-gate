@@ -10,14 +10,14 @@
 #           0
 #
 #         A 2-line fragment that is not valid TypeScript is reported as a function with
-#         CCN 2 -- indistinguishable, in the columns Gate 3 reads, from a genuine small
+#         CCN 2 -- indistinguishable, in the columns G-CCN reads, from a genuine small
 #         function. The reporter established three more shapes of the same family
 #         (lambda frames not created, callback counts lost, some languages silently
 #         skipping the nesting penalty), and their conclusion is the one this test
 #         adopts: CogC/CCN cannot be trusted raw on a file lizard could not parse.
 #
 # @intent WHAT GATE 3 CAN ACT ON. Of the reporter's defects, only one is visible in the
-#         CSV Gate 3 already reads: the SIGNATURE column carries the unparsed remnant.
+#         CSV G-CCN already reads: the SIGNATURE column carries the unparsed remnant.
 #
 #           broken.ts:  "broken ( {} if ( a )"        <- a `{` where a parameter list was
 #           good.ts:    "f ( a )"                     <- a normal parameter list
@@ -46,7 +46,7 @@ teardown() {
 
 command -v lizard >/dev/null 2>&1 || skip_lizard() { skip "lizard not installed"; }
 
-# The predicate Gate 3 needs: a signature carrying `{` or `}` means lizard stopped at a
+# The predicate G-CCN needs: a signature carrying `{` or `}` means lizard stopped at a
 # brace instead of a parameter list -- it never understood the declaration.
 _suspect_rows() {
   awk -F, '{ if ($9 ~ /[{}]/) n++ } END { print n+0 }'
@@ -65,7 +65,7 @@ _suspect_rows() {
   [ "$count" -ge 1 ] || {
     echo "an unparsed file produced no suspect row; signature was:"
     printf '%s\n' "$csv" | head -1
-    echo "Gate 3 would count CCN 2 from a fragment that is not valid TypeScript."
+    echo "G-CCN would count CCN 2 from a fragment that is not valid TypeScript."
     return 1
   }
 }

@@ -529,4 +529,3 @@ describe('normalize-lock CLI', () => {
   });
 
 });
-

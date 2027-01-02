@@ -1,7 +1,7 @@
 /**
  * @test REQ-ADR-0003
  * @intent `docs/ARCHITECTURE.md` states the gate count four different ways --
- *         "6 道" in its opening line, "12 道 (Gate 0-11)" three times later, and
+ *         "6 道" in its opening line, "12 道 (G-VERSION-11)" three times later, and
  *         "11 Phase Flow" while Sprint Flow has 6 phases. Measured 2026-11-19,
  *         the authoritative `XP_GATE_ORDER` holds 16 entries.
  *

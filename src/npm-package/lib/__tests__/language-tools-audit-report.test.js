@@ -125,7 +125,7 @@ describe('check-tools --json', () => {
   it('does not print the human table in JSON mode', async () => {
     const out = await capture(() =>
       handleCheckTools(['--json'], { languages: ['typescript'], audit: () => auditRows }));
-    expect(out).not.toContain('Quality Gate Tool Audit');
+    expect(out).not.toContain('Quality G-COVERAGEool Audit');
   });
 });
 
@@ -188,12 +188,12 @@ describe('check-tools JSON contract (#468)', () => {
     duplicated: false,
     outdated: false,
     languages: ['typescript'],
-    gates: ['Gate 1'],
+    gates: ['G-LINT'],
   };
   const crossRow = {
     name: 'gitleaks', optional: false, installedVersion: '8.30.1', available: true,
     npxInvoked: false, resolution: 'path', currency: 'current', duplicated: false,
-    outdated: false, languages: [], gates: ['Gate 8'],
+    outdated: false, languages: [], gates: ['G-SECRET'],
   };
 
   const runJson = async (args) => {

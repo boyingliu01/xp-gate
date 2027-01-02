@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# gate-ML entry — the pre-push Mock Layering gate (Gate MD mock density + Gate
+# gate-ML entry — the pre-push Mock Layering gate (G-MUTATIOND mock density + Gate
 # ML mock-layering strategy, the run_gate_m3 TS module).
 #
 # Extracted from githooks/pre-push (the inline blocks "if _pp_gate_selected ML").
@@ -70,7 +70,7 @@ else
       # `grep -oE 'a|b|c'`: that form counts each keyword's matches once, while
       # the loop double-counts overlaps ("vi.mockResolvedValue" matches both
       # `vi.mock` and `mockResolvedValue`). Switching to one alternation would
-      # silently LOWER the density and weaken Gate M2. Equivalence with the old
+      # silently LOWER the density and weaken G-MUTATION2. Equivalence with the old
       # loop was verified on 40 real test files plus overlap/edge fixtures (0
       # mismatches).
       # NOT `local`: this block runs at top level (inside a `for`, not a
@@ -205,7 +205,7 @@ run_gate_m3() {
   done <<< "$test_files"
 
   if run_tsx "$GATE_M3_SCRIPT" "${args[@]}"; then
-    echo "✅ Gate ML: PASS"
+    echo "✅ G-MOCK: PASS"
     return 0
   else
     local exit_code=$?
@@ -220,7 +220,7 @@ run_gate_m3() {
       echo ""
       return 1
     fi
-    echo "⚠️ Gate ML: Unexpected error — allowing push with warning"
+    echo "⚠️ G-MOCK: Unexpected error — allowing push with warning"
     return 0
   fi
 }

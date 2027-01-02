@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # @test REQ-1092
-# @intent Gate 13 的 TypeScript compiler_check_command 必须发现子目录 tsconfig.json
-#         （monorepo 布局，如 ui/tsconfig.json，仓库根无 tsconfig），与 Gate 1 的
+# @intent G-COMPILER 的 TypeScript compiler_check_command 必须发现子目录 tsconfig.json
+#         （monorepo 布局，如 ui/tsconfig.json，仓库根无 tsconfig），与 G-LINT 的
 #         maxdepth 2 发现规则对齐，并在该目录执行 tsc，而不是恒 SKIP。
 # @covers AC-1092-01, AC-1092-02, AC-1092-03
 
@@ -55,7 +55,7 @@ TSC
   chmod +x "$BATS_TEST_TMPDIR/ui/node_modules/.bin/tsc"
   local cmd
   cmd=$(cd "$BATS_TEST_TMPDIR" && source "$ADAPTER" && compiler_check_command)
-  # Execute the emitted command from the repo root, exactly as Gate 13 does.
+  # Execute the emitted command from the repo root, exactly as G-COMPILER does.
   (cd "$BATS_TEST_TMPDIR" && eval "$cmd")
   [ -f "$BATS_TEST_TMPDIR/ui/node_modules/ran.flag" ]
 }

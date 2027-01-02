@@ -20,7 +20,7 @@ function git(dir, ...args) {
 describe('incremental gate handlers scope to changed files', () => {
   /**
    * @test REQ-GATE-DIFF-SCOPE
-   * @intent Gate 4 must not report whole-tree violations on unchanged files in
+   * @intent G-PRINCIPLES must not report whole-tree violations on unchanged files in
    *         incremental mode, and must honestly skip when no files changed.
    * @covers AC-GATE-DIFF-SCOPE-01
    */
@@ -41,7 +41,7 @@ describe('incremental gate handlers scope to changed files', () => {
 
   /**
    * @test REQ-GATE-DIFF-SCOPE
-   * @intent Gate 6 passes the staged snapshot commit to archlint diff in
+   * @intent G-ARCH passes the staged snapshot commit to archlint diff in
    *         incremental mode so unstaged working-tree noise cannot block.
    * @covers AC-GATE-DIFF-SCOPE-02
    */

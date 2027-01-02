@@ -84,7 +84,7 @@ setup() {
   #
   # #577 changed what "the gates that ran" may be summarised as: a score needs a
   # MAJORITY of the twelve gates behind it. This case therefore drives a majority
-  # (the six Gate M-family gates it can set, plus the unset ones staying SKIP puts
+  # (the six G-MUTATION-family gates it can set, plus the unset ones staying SKIP puts
   # it exactly at the boundary -- so set seven), because four-of-twelve is
   # deliberately NOT scorable. The four-of-twelve shape is asserted separately in
   # the #577 suite; here the point is that a scorable run divides by what ran.

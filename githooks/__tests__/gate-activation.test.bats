@@ -39,10 +39,10 @@ create_ts_project() {
 }
 
 # ============================================================================
-# Gate 1: ESLint Activation Tests (config-only, no tools needed)
+# G-LINT: ESLint Activation Tests (config-only, no tools needed)
 # ============================================================================
 
-@test "Gate 1 ESLint: detects eslint.config.js and runs (not SKIP)" {
+@test "G-LINT ESLint: detects eslint.config.js and runs (not SKIP)" {
   create_ts_project
 
   # Create flat ESLint config - this triggers detection path
@@ -52,12 +52,12 @@ create_ts_project() {
   run bash "$HOOK_PATH"
   echo "HOOK_OUTPUT: $output"
 
-  # Must detect config (if Gate 2 doesn't block first)
+  # Must detect config (if G-DUPLICATE doesn't block first)
   # ESLint detection happens before jscpd requirement, so it should find config
   [[ ! "$output" =~ "No ESLint configuration found" ]]
 }
 
-@test "Gate 1 ESLint: reports skip message when no config" {
+@test "G-LINT ESLint: reports skip message when no config" {
   create_ts_project
 
   git add -A
@@ -68,11 +68,11 @@ create_ts_project() {
 }
 
 # ============================================================================
-# Gate 3: Complexity (lizard) - runs when tool is installed
+# G-CCN: Complexity (lizard) - runs when tool is installed
 # ============================================================================
 
-@test "Gate 3 Complexity: lizard available in environment" {
-  # This tests that lizard is callable, which is prerequisite for Gate 3
+@test "G-CCN Complexity: lizard available in environment" {
+  # This tests that lizard is callable, which is prerequisite for G-CCN
   run which lizard
   if [ "$status" -ne 0 ]; then
     run test -f ~/.local/bin/lizard
@@ -82,18 +82,18 @@ create_ts_project() {
 }
 
 # ============================================================================
-# Gate 5: Coverage (vitest) - script detection
+# G-TEST/G-COVERAGE: Coverage (vitest) - script detection
 # ============================================================================
 
-@test "Gate 5 Coverage: test:coverage script detected in package.json" {
+@test "G-TEST/G-COVERAGE Coverage: test:coverage script detected in package.json" {
   create_ts_project
 
-  # Add test:coverage script (Gate 5 checks for this)
+  # Add test:coverage script (G-TEST/G-COVERAGE checks for this)
   cat > package.json << 'JSON'
 {"name":"test","version":"1.0.0","scripts":{"test:coverage":"vitest run --coverage"}}
 JSON
 
-  # Verify script is present - Gate 5 logic checks grep for test:coverage
+  # Verify script is present - G-TEST/G-COVERAGE logic checks grep for test:coverage
   grep -q '"test:coverage"' package.json
 }
 

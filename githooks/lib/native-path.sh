@@ -7,13 +7,13 @@
 # module is "not found". The failure then gets reported as a verdict about the USER'S
 # repository:
 #
-#   Gate 9  ❌ BLOCKED - Build integrity check failed
+#   G-BUILD  ❌ BLOCKED - Build integrity check failed
 #           Fix type errors, broken imports, or package manifest issues
 #
-#   Gate 8  ❌ BLOCKED - Secrets detected in staged files
+#   G-SECRET  ❌ BLOCKED - Secrets detected in staged files
 #
 # Both are wrong, and both are expensive to debug: the message points at the code,
-# the cause is the shell. #582 fixed the Gate 8 instance inline; this library exists so
+# the cause is the shell. #582 fixed the G-SECRET instance inline; this library exists so
 # the next caller does not have to re-derive it, and so there is ONE place that knows
 # the converters — not one per gate that happened to notice.
 #
@@ -62,7 +62,7 @@ native_path_applies() {
 #
 # Measured on this host (single-variable A/B, same file, same tsx, only the path form
 # differs): POSIX arg -> "Overall: PASS" (exit 0); wslpath-converted arg -> the error
-# above (exit 1). Gate 9 therefore blocked EVERY commit with advice to fix type errors
+# above (exit 1). G-BUILD therefore blocked EVERY commit with advice to fix type errors
 # in a repository whose tsc passes.
 #
 # wslpath existing means "this is WSL", not "the consumer is Windows". Only the latter
@@ -170,7 +170,7 @@ to_native_path() {
 # Convert a path only when conversion is needed, and say so when it cannot be done.
 #
 # The stricter sibling: use this where a wrong path produces a MISLEADING verdict rather
-# than a clean failure (Gate 9's "build integrity check failed", Gate 8's "secrets
+# than a clean failure (G-BUILD's "build integrity check failed", G-SECRET's "secrets
 # detected"). It prints a warning to stderr when the path is absolute, the host needs
 # conversion, and nothing was converted — the case that silently becomes a false verdict.
 #

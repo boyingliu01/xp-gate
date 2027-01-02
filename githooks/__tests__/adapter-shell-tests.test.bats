@@ -6,7 +6,7 @@
 #         Python files and `tests/*.sh` matches nothing, while the project's
 #         actual shell suite is 239 .bats files under githooks/__tests__/.
 #
-#         So Gate 5's test arm for shell projects returned
+#         So G-TEST/G-COVERAGE's test arm for shell projects returned
 #         "No shell tests detected or shunit2 available" and exit 0 while 239
 #         test files sat unread one directory over. That is the same defect as
 #         the lint arm: the gate is green because it looked somewhere empty.

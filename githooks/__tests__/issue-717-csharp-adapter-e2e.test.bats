@@ -99,7 +99,7 @@ exit 127
 }
 
 # ---------------------------------------------------------------------------
-# AC-717-14: Gate 5's CONSUMPTION of the adapter, not just the adapter itself.
+# AC-717-14: G-TEST/G-COVERAGE's CONSUMPTION of the adapter, not just the adapter itself.
 #
 # R1 round 5 (security FC-02) was right that verifying `run_tests` return
 # codes proves the adapter, not the gate: pre-commit turns a non-zero exit into
@@ -130,17 +130,17 @@ EOS
   REPO_ROOT="$REPO_ROOT" bash "$script" "$1" "$2"
 }
 
-@test "#717 AC-717-14: Gate 5 verdict is BLOCKED when a C# test genuinely fails" {
+@test "#717 AC-717-14: G-TEST/G-COVERAGE verdict is BLOCKED when a C# test genuinely fails" {
   run _gate5_verdict '失败!  - 失败: 1，通过: 0，已跳过: 0，总计: 1' 1
   [ "$output" = "BLOCKED" ]
 }
 
-@test "#717 AC-717-14: Gate 5 does not BLOCK when the C# testhost could not start" {
+@test "#717 AC-717-14: G-TEST/G-COVERAGE does not BLOCK when the C# testhost could not start" {
   run _gate5_verdict 'Testhost 进程已退出，但出现错误: System.ComponentModel.Win32Exception (5): 拒绝访问。' 1
   [ "$output" = "EXCUSED" ]
 }
 
-@test "#717 AC-717-14: Gate 5 verdict is PASSED when the C# tests pass" {
+@test "#717 AC-717-14: G-TEST/G-COVERAGE verdict is PASSED when the C# tests pass" {
   run _gate5_verdict '已通过! - 失败: 0，通过: 3，已跳过: 0，总计: 3' 0
   [ "$output" = "PASSED" ]
 }

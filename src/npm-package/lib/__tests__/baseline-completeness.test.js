@@ -6,7 +6,7 @@
  *         Windows command-line limit around 8,191. The call therefore always
  *         failed, and the failure was swallowed by a bare `catch {}` whose comment
  *         said "ESLint unavailable — skip". The resulting baseline contained zero
- *         eslint entries and 70 shellcheck ones, so Gate 1 compared every TS/JS
+ *         eslint entries and 70 shellcheck ones, so G-LINT compared every TS/JS
  *         file against a baseline of nothing.
  *
  *         That is the worst possible shape for a baseline: it looks authoritative,

@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-591
-# @intent Gate 5b invokes `npx bats githooks/__tests__/`. Without
+# @intent G-TEST mock-density invokes `npx bats githooks/__tests__/`. Without
 #         `--print-output-on-failure`, a failing case reports ONLY the line that
 #         failed:
 #
@@ -10,7 +10,7 @@
 #
 #         with no indication of what the hook actually printed. Two facts make that
 #         fatal for diagnosis:
-#           1. Gate 5b first ran on 2026-10-22, 203 commits after #484 wired it in;
+#           1. G-TEST mock-density first ran on 2026-10-22, 203 commits after #484 wired it in;
 #              it reported 67 failures nobody had ever seen.
 #           2. The majority of those failures PASS locally. The evidence exists only
 #              inside the CI runner, and without this flag it is discarded — the
@@ -62,7 +62,7 @@ if (!found) {
   process.exit(1);
 }
 if (!found.followDriver && !found.cmd.includes('--print-output-on-failure')) {
-  console.error(`Gate 5b runs "${found.cmd}" without --print-output-on-failure.`);
+  console.error(`G-TEST mock-density runs "${found.cmd}" without --print-output-on-failure.`);
   console.error('A failing case then reports only the assertion line, not what the');
   console.error('hook printed — and most such failures pass locally, so the CI log');
   console.error('is the only evidence there is.');

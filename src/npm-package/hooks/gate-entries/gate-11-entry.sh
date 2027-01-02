@@ -5,9 +5,9 @@
 # WHY THIS FILE EXISTS (#798)
 #   The gate order used to BE the physical order of blocks in a 6341-line
 #   hook, so changing the order meant moving thousands of lines. An attempt at
-#   that also moved the hook epilogue, after which every gate past Gate 13
+#   that also moved the hook epilogue, after which every gate past G-COMPILER
 #   silently stopped running while `bash -n`, a line count and five ordering
-#   tests all passed. Gate 5a stopped blocking and only a behavioural test
+#   tests all passed. G-TEST pairing stopped blocking and only a behavioural test
 #   noticed. With one file per gate, order is a list of names in
 #   pre-commit's GATE_ORDER and cannot detach a body from its position.
 #
@@ -30,7 +30,7 @@ if ! gate_enabled 11; then
   # Recorded, not merely printed: this arm set the status and returned with no
   # journal line, so wherever XP_GATE_ONLY_GATE selects a subset, "deselected on
   # purpose" and "not part of this chain" were identical to every audit consumer.
-  echo "⏭️  SKIPPED - Gate 11: Sprint flow (not selected by XP_GATE_ONLY_GATE)"
+  echo "⏭️  SKIPPED - G-SPRINT: Sprint flow (not selected by XP_GATE_ONLY_GATE)"
   GATE_11_STATUS="SKIP"
   GATE_11_DETAIL="not_selected"
   record_gate_audit "gate-11" "sprint-flow" "$GATE_11_STATUS" "0" "$(gate_start_ms)" "${GATE_11_DETAIL:-}"
@@ -56,11 +56,11 @@ SPRINT_GATE_CANDIDATES=(
 SPRINT_GATE_SCRIPT=$(resolve_sprint_gate_script ${SPRINT_GATE_CANDIDATES[@]+"${SPRINT_GATE_CANDIDATES[@]}"})
 # END SPRINT_GATE_SCRIPT RESOLUTION
 
-echo "→ Gate 11: Sprint Flow Enforcement..."
+echo "→ G-SPRINT: Sprint Flow Enforcement..."
 
 if [ -n "$SPRINT_GATE_SCRIPT" ]; then
   # The decision JSON was piped straight to the terminal with no heading, so it landed
-  # under Gate 10's banner and a legitimate "skip: not a sprint project" looked like a
+  # under G-SAST's banner and a legitimate "skip: not a sprint project" looked like a
   # bare machine object. The exit status stays the authority for blocking; the JSON only
   # decides which words the user reads.
   SPRINT_GATE_EXIT=0
@@ -80,9 +80,9 @@ if [ -n "$SPRINT_GATE_SCRIPT" ]; then
     # off -- the opposite failure, and the one this repository keeps fixing.
     if printf '%s' "$SPRINT_GATE_OUTPUT" | grep -qiE 'usage:|unrecognized|unknown option|invalid option'; then
       GATE_11_DETAIL="sprint-gate.sh does not support --pre-commit"
-      echo "❌ BLOCKED - Gate 11: Sprint Flow (${GATE_11_DETAIL})"
+      echo "❌ BLOCKED - G-SPRINT: Sprint Flow (${GATE_11_DETAIL})"
       echo "     resolved: $SPRINT_GATE_SCRIPT"
-      echo "     That copy does not implement the mode Gate 11 calls, so it cannot answer a"
+      echo "     That copy does not implement the mode G-SPRINT calls, so it cannot answer a"
       echo "     pre-commit question. This is NOT a sprint-state violation."
       echo "     Project-first resolution prefers a repo-vendored githooks/sprint-gate.sh, so a"
       echo "     stale vendored copy wins over the global one — update it, or remove it and"
@@ -91,7 +91,7 @@ if [ -n "$SPRINT_GATE_SCRIPT" ]; then
       record_gate_audit "gate-11" "sprint-flow" "$GATE_11_STATUS" "1" "$GATE_11_START" "$GATE_11_DETAIL"
       return 1
     fi
-    echo "❌ BLOCKED - Gate 11: Sprint Flow (${SPRINT_GATE_DETAIL:-sprint gate denied})"
+    echo "❌ BLOCKED - G-SPRINT: Sprint Flow (${SPRINT_GATE_DETAIL:-sprint gate denied})"
     printf '%s\n' "$SPRINT_GATE_OUTPUT" | sed 's/^/     /'
     record_gate_audit "gate-11" "sprint-flow" "$GATE_11_STATUS" "1" "$GATE_11_START" "${GATE_11_DETAIL:-}"
     # Sprint gate failure is a hard block — exit immediately
@@ -100,7 +100,7 @@ if [ -n "$SPRINT_GATE_SCRIPT" ]; then
 
   case "$SPRINT_GATE_DECISION" in
     skip)
-      echo "⏭️  SKIPPED - Gate 11: Sprint Flow (${SPRINT_GATE_DETAIL:-no reason given})"
+      echo "⏭️  SKIPPED - G-SPRINT: Sprint Flow (${SPRINT_GATE_DETAIL:-no reason given})"
       GATE_11_STATUS="SKIP"
       # The reason was printed and then dropped: the single audit call at the end
       # of this body passed no detail argument, so every SKIP row landed in the
@@ -116,10 +116,10 @@ if [ -n "$SPRINT_GATE_SCRIPT" ]; then
       # declined to evaluate and must read as SKIP with the real reason shown.
       SPRINT_GATE_ALLOW_REASON=$(sprint_gate_allow_reason "$SPRINT_GATE_OUTPUT")
       if [ "$SPRINT_GATE_ALLOW_REASON" = "checks-passed" ]; then
-        echo "✅ PASSED - Gate 11: Sprint Flow (${SPRINT_GATE_DETAIL:-sprint state validated})"
+        echo "✅ PASSED - G-SPRINT: Sprint Flow (${SPRINT_GATE_DETAIL:-sprint state validated})"
         GATE_11_DETAIL="checks-passed: ${SPRINT_GATE_DETAIL:-sprint state validated}"
       else
-        echo "⏭️  SKIPPED - Gate 11: Sprint Flow (${SPRINT_GATE_ALLOW_REASON}: ${SPRINT_GATE_DETAIL:-not evaluated})"
+        echo "⏭️  SKIPPED - G-SPRINT: Sprint Flow (${SPRINT_GATE_ALLOW_REASON}: ${SPRINT_GATE_DETAIL:-not evaluated})"
         GATE_11_STATUS="SKIP"
         # WHICH allow it was is the fact that matters: "phase-not-reached" and
         # "checks-passed" are opposite statements about the sprint.
@@ -139,7 +139,7 @@ if [ -n "$SPRINT_GATE_SCRIPT" ]; then
       # is exactly the copy a gate cannot inspect.
       GATE_11_STATUS="BLOCK"
       GATE_11_DETAIL="{SPRINT_GATE_DETAIL:-sprint gate denied}"
-      echo "❌ BLOCKED - Gate 11: Sprint Flow (${SPRINT_GATE_DETAIL:-sprint gate denied})"
+      echo "❌ BLOCKED - G-SPRINT: Sprint Flow (${SPRINT_GATE_DETAIL:-sprint gate denied})"
       echo "   sprint-gate.sh reported decision=deny but exited 0; blocking because a"
       echo "   deny that contradicts its exit status cannot be treated as consent."
       printf '%s\n' "$SPRINT_GATE_OUTPUT" | sed 's/^/     /'
@@ -160,12 +160,12 @@ if [ -n "$SPRINT_GATE_SCRIPT" ]; then
       # already handled above and still BLOCKs, so this does not weaken it.
       GATE_11_STATUS="SKIP"
       GATE_11_DETAIL="no recognisable decision in the gate output"
-      echo "⏭️  SKIPPED - Gate 11: Sprint Flow (no recognisable decision in the gate output — not evaluated)"
+      echo "⏭️  SKIPPED - G-SPRINT: Sprint Flow (no recognisable decision in the gate output — not evaluated)"
       printf '%s\n' "$SPRINT_GATE_OUTPUT" | sed 's/^/     /'
       ;;
   esac
 else
-  echo "⏭️  SKIPPED - Gate 11: Sprint Flow (sprint-gate.sh not found; searched: $(IFS=', '; printf '%s' "${SPRINT_GATE_CANDIDATES[*]}"))"
+  echo "⏭️  SKIPPED - G-SPRINT: Sprint Flow (sprint-gate.sh not found; searched: $(IFS=', '; printf '%s' "${SPRINT_GATE_CANDIDATES[*]}"))"
   GATE_11_STATUS="SKIP"
   GATE_11_DETAIL="sprint-gate.sh not found; searched: $(IFS=', '; printf '%s' "${SPRINT_GATE_CANDIDATES[*]}")"
 fi
@@ -181,7 +181,7 @@ if [ "$GATE_11_DURATION_MS" -lt 0 ] 2>/dev/null; then
   GATE_11_DURATION_MS=0
 fi
 GATE_11_DURATION=$((GATE_11_DURATION_MS / 1000))
-echo "   Gate 11 ($GATE_11_STATUS) completed in ${GATE_11_DURATION}s"
+echo "   G-SPRINT ($GATE_11_STATUS) completed in ${GATE_11_DURATION}s"
 record_gate_audit "gate-11" "sprint-flow" "$GATE_11_STATUS" "0" "$GATE_11_START" "${GATE_11_DETAIL:-}"
 echo ""
 # ============================================================================

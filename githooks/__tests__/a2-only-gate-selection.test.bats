@@ -5,8 +5,8 @@
 # @test REQ-A2-GATE-SELECTION
 # @intent `pre-commit` runs ~13 gates and a commit costs ~26 s on an idle box,
 #         spread evenly across gates that have nothing to do with each other
-#         (measured: startup 3.5 s, Gate 1 4.8 s, Gate 2 3.1 s, Gate 4 4.2 s,
-#         Gate 5 2.1 s). While iterating on ONE gate you re-run all of them just
+#         (measured: startup 3.5 s, G-LINT 4.8 s, G-DUPLICATE 3.1 s, G-PRINCIPLES 4.2 s,
+#         G-TEST/G-COVERAGE 2.1 s). While iterating on ONE gate you re-run all of them just
 #         to re-check that one. XP_GATE_ONLY_GATE=<ids> narrows the run.
 #
 #         The property that matters is not the speed, it is that a gate which
@@ -117,11 +117,11 @@ _load_gate_chain() {
   # A gate that skipped its body but left its START status ("PASS") in place
   # would journal a pass for a check that never ran. Assert the arms agree.
   _load_gate_chain
-  # Gate 0, 1, 2, 5 live in pre-commit; Gate 3 and 4 are gated at their
+  # G-VERSION, 1, 2, 5 live in pre-commit; G-CCN and 4 are gated at their
   # `source` site for the GATE_DIR reason documented there.
   grep -q 'GATE_0_DETAIL="not_selected"' <<< "$HOOK_TEXT"
   grep -q 'GATE_1_DETAIL="not_selected"' <<< "$HOOK_TEXT"
-  # Gate 5 records its detail through the shared helper, which APPENDS with
+  # G-TEST/G-COVERAGE records its detail through the shared helper, which APPENDS with
   # de-duplication instead of assigning; the assignment form it used before is still
   # accepted so the assertion tests the BEHAVIOUR (a SKIP is recorded) rather than one
   # spelling of it.

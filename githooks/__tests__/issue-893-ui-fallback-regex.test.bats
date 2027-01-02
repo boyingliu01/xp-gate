@@ -70,7 +70,7 @@ _hits() {
   # must read that as "not a UI sprint", not as "no verdict".
   local block
   block=$(sed -n '/UI_DETECTION=$(echo/,/IS_UI_SPRINT="unknown"/p' "$PREPUSH")
-  [ -n "$block" ] || { echo "could not locate the Gate UI detection block"; return 1; }
+  [ -n "$block" ] || { echo "could not locate the G-UI detection block"; return 1; }
 
   # The gate must not require exit 0 for a parseable verdict.
   printf '%s\n' "$block" | grep -q 'UI_DETECT_EXIT" -eq 0' && {
@@ -125,7 +125,7 @@ docs/guide.md'
 
 @test "AC-893-03 anti-vacuity: a genuine UI path is still detected wherever it sits" {
   # A predicate that never matched anything would satisfy the first case and
-  # silently disable Gate UI.
+  # silently disable G-UI.
   local hits
   hits=$(_hits 'CHANGELOG.md
 src/ui/streamlit_app.py')

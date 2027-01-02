@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # @test REQ-G1-PS-RULES
 #
-# @intent When Gate 1 blocks on a PowerShell violation it must name the RULE, not just
+# @intent When G-LINT blocks on a PowerShell violation it must name the RULE, not just
 # the fact that something was wrong. The table it prints already carries the rule
 # name in its first column; both the verdict line and GATE_1_DETAIL used to drop it.
 #

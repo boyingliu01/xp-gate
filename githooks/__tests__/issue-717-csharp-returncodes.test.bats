@@ -9,8 +9,8 @@
 # "cannot execute != failure" is a slogan rather than a specification.
 #
 # Consumer map, read from githooks/pre-commit:
-#   Gate 1  -> run_static_analysis (:2255) and run_lint (:2262), via PIPESTATUS[0]
-#   Gate 5  -> run_tests (:3203/:3228) and run_coverage (:3446 -> COV_EXIT)
+#   G-LINT  -> run_static_analysis (:2255) and run_lint (:2262), via PIPESTATUS[0]
+#   G-TEST/G-COVERAGE  -> run_tests (:3203/:3228) and run_coverage (:3446 -> COV_EXIT)
 #
 # These tests assert the ADAPTER's contract and the GATE's aggregation rule.
 # They do not re-implement pre-commit; where the gate logic is the subject, the
@@ -26,7 +26,7 @@ teardown() {
   rm -rf "$FIXTURE"
 }
 
-# Gate 1's aggregation expression, verbatim from pre-commit:2269-2278.
+# G-LINT's aggregation expression, verbatim from pre-commit:2269-2278.
 _gate1_verdict() {
   local a="$1" l="$2" out=""
   if [ "$a" -eq 2 ] || [ "$l" -eq 2 ]; then out="COULD_NOT_EXECUTE "; fi
@@ -87,35 +87,35 @@ _gate1_verdict() {
 }
 
 # ---------------------------------------------------------------------------
-# Gate 1 aggregation: every combination of run_static_analysis/run_lint.
+# G-LINT aggregation: every combination of run_static_analysis/run_lint.
 # ---------------------------------------------------------------------------
 
-@test "#717 AC-717-15: Gate 1 passes only when BOTH functions return 0" {
+@test "#717 AC-717-15: G-LINT passes only when BOTH functions return 0" {
   [ "$(_gate1_verdict 0 0)" = "PASSED" ]
 }
 
-@test "#717 AC-717-15: Gate 1 does not pass when analysis finds problems (1/0)" {
+@test "#717 AC-717-15: G-LINT does not pass when analysis finds problems (1/0)" {
   [ "$(_gate1_verdict 1 0)" = "NOT_PASSED" ]
 }
 
-@test "#717 AC-717-15: Gate 1 does not pass when lint finds problems (0/1)" {
+@test "#717 AC-717-15: G-LINT does not pass when lint finds problems (0/1)" {
   [ "$(_gate1_verdict 0 1)" = "NOT_PASSED" ]
 }
 
-@test "#717 AC-717-15: Gate 1 names could-not-execute for a pure 2/2 result" {
+@test "#717 AC-717-15: G-LINT names could-not-execute for a pure 2/2 result" {
   echo "$(_gate1_verdict 2 2)" | grep -q "COULD_NOT_EXECUTE"
   echo "$(_gate1_verdict 2 2)" | grep -q "NOT_PASSED"
 }
 
-@test "#717 AC-717-15: Gate 1 names could-not-execute for a MIXED 1/2 result" {
+@test "#717 AC-717-15: G-LINT names could-not-execute for a MIXED 1/2 result" {
   # One function found real problems, the other could not run. The gate must not
   # claim a clean skip: at least one measurement is genuinely missing.
   echo "$(_gate1_verdict 1 2)" | grep -q "COULD_NOT_EXECUTE"
   echo "$(_gate1_verdict 1 2)" | grep -q "NOT_PASSED"
 }
 
-@test "#717 AC-717-15: Gate 1 never blocks on rc=2 (tool-missing must not block)" {
-  # Repo convention: a missing tool degrades to SKIP, not BLOCK (Gate 8 aside).
+@test "#717 AC-717-15: G-LINT never blocks on rc=2 (tool-missing must not block)" {
+  # Repo convention: a missing tool degrades to SKIP, not BLOCK (G-SECRET aside).
   for pair in "2 0" "0 2" "2 2" "1 2"; do
     set -- $pair
     echo "$(_gate1_verdict "$1" "$2")" | grep -q "^COULD_NOT_EXECUTE NOT_PASSED\|^NOT_PASSED$"
@@ -123,7 +123,7 @@ _gate1_verdict() {
 }
 
 # ---------------------------------------------------------------------------
-# Gate 5 coverage aggregation: run_coverage's rc is OR-ed into COV_EXIT,
+# G-TEST/G-COVERAGE coverage aggregation: run_coverage's rc is OR-ed into COV_EXIT,
 # so 2 must not be readable as "coverage measured and fine".
 # ---------------------------------------------------------------------------
 
@@ -143,7 +143,7 @@ _gate1_verdict() {
   echo "$output" | grep -qiE "not found|not measured|no test project"
 }
 
-@test "#717 AC-717-15: Gate 1 does not pass when BOTH functions find problems (1/1)" {
+@test "#717 AC-717-15: G-LINT does not pass when BOTH functions find problems (1/1)" {
   # The 1/1 cell was missing from the first version of this matrix, which made
   # "both agree there is a problem" the one unasserted case -- and it is the
   # most common real outcome in a repo whose analyzer and linter both complain.

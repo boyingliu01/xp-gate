@@ -42,7 +42,7 @@ report_gate_ids() {
   while read -r id; do
     [ -z "$id" ] && continue
     # Take the variable this row's template entry ACTUALLY interpolates, not one
-    # derived from the gate number: Gate MW is named MW but assigns
+    # derived from the gate number: G-WALKTHROUGH is named MW but assigns
     # GATE_DELPHI_STATUS. Then ask whether any non-printf line assigns it -- the
     # template only PRINTS it, so print-only means nothing can ever change it.
     local var
@@ -83,10 +83,10 @@ report_gate_ids() {
     [ "$trigger" = "pre-push" ] || continue
     checked=$((checked + 1))
     if [ "$impl" = "inline" ]; then
-      # Pre-commit entries carry their own labels (Gate 11, Gate 12 ...) and the
+      # Pre-commit entries carry their own labels (G-SPRINT, G-HYGIENE ...) and the
       # whole chain is searched, so a missing label is not proof of absence for
       # a pre-push row. Presence is only evidence for LABELS THE PRE-PUSH FILE
-      # ACTUALLY PRINTS: a pre-commit "Gate 11" must not stand in for a
+      # ACTUALLY PRINTS: a pre-commit "G-SPRINT" must not stand in for a
       # pre-push banner.
       # S6: the gate bodies moved into gate-entries/gate-*-entry.sh (the pre-push
       # hook is a thin launcher). Search the implementation chain for the label.
@@ -98,7 +98,7 @@ report_gate_ids() {
 
     if [ "$impl" = "inline" ]; then
       # The variable this row's report entry actually reads. Taken from the template
-      # rather than derived from the gate number, because Gate MW's row is "MW" while
+      # rather than derived from the gate number, because G-WALKTHROUGH's row is "MW" while
       # its variable is GATE_DELPHI_STATUS (a name kept for compatibility).
       local var
       var=$(grep -F "'id': '${num}'" "$PRE_PUSH" \
@@ -184,7 +184,7 @@ inline_gate_implemented() {
         next
       }
       # Skip comment lines BEFORE the next-banner test: prose about a gate is
-      # not a banner. The body of Gate UI carries "whether the gate ran at
+      # not a banner. The body of G-UI carries "whether the gate ran at
       # all", and matching that as a boundary ended the block too early.
       if ($0 ~ /^[[:space:]]*[#]/) next
       if ($0 ~ /^[[:space:]]*echo / && up ~ /GATE[ _][A-Z0-9]+[^A-Z0-9_]/ && up !~ ("GATE[ _]" want "([^A-Z0-9_]|$)")) exit

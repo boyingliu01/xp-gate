@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-LAYERS-01
-# @intent Gate 6 declares layer boundaries in architecture.yaml and has never
+# @intent G-ARCH declares layer boundaries in architecture.yaml and has never
 #         enforced them (#16, #686, #728). The failure was not a wrong config —
 #         nothing ever read the config. So the gate's own test has to assert the
 #         ANSWER per input kind (violation present / absent / config missing /
@@ -580,7 +580,7 @@ YAML
 @test "config whose layers match no file reports WARN, not PASS (vacuous run)" {
   # Declared layers exist in the config but classify none of the files present.
   # Before this case existed, that produced "0 violations" and exit 0, which is
-  # exactly the silent-pass shape Gate 6 was built to remove. XP-Gate's own repo
+  # exactly the silent-pass shape G-ARCH was built to remove. XP-Gate's own repo
   # is this situation: architecture.yaml ships a Clean Architecture template whose
   # directories do not exist here.
   cat > "$XP_GATE_LAYER_CONFIG" <<'YAML'

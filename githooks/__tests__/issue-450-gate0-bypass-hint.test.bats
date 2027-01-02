@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-450
-# @intent Gate 0 的提示必须与执行口径一致，两个随包副本不得漂移。
+# @intent G-VERSION 的提示必须与执行口径一致，两个随包副本不得漂移。
 #
 #         #624 之后口径变了：pre-commit 运行时 git 还没生成提交消息，
 #         `.git/COMMIT_EDITMSG` 不存在（-m / -F / 编辑器三条路径实测），
@@ -13,7 +13,7 @@
 
 REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
 PRE_COMMIT_COPY="$REPO_ROOT/githooks/gate-entries/gate-0-entry.sh"
-# #798: the hint text lives in Gate 0's body, not in the pre-commit preamble.
+# #798: the hint text lives in G-VERSION's body, not in the pre-commit preamble.
 # Both the canonical and the shipped copy are read at their entry path.
 PRE_COMMIT_MIRROR="$REPO_ROOT/src/npm-package/hooks/gate-entries/gate-0-entry.sh"
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Kotlin Quality Gate Tests for Pre-Commit Hook
+# Kotlin Quality G-COVERAGEests for Pre-Commit Hook
 # Tests detekt (PRIMARY) and ktlint (SUPPLEMENTAL) integration
 
 # Default orchestrator scenario path: pin the checkout CLI so the fixture does
@@ -53,16 +53,16 @@ setup() {
   # The adapters themselves. Adapter resolution is 3-tier -- global
   # (~/.config/xp-gate/adapters), project, script dir -- and this fixture needs
   # the SCRIPT-DIR tier to carry them. On a developer machine the global tier
-  # masks the omission: `xp-gate setup-global` put kotlin.sh there, so Gate 1
+  # masks the omission: `xp-gate setup-global` put kotlin.sh there, so G-LINT
   # found its adapter and everything looked fine. On CI there is no global copy,
-  # so Gate 1 printed
+  # so G-LINT printed
   #     ℹ️  No specific adapter for kotlin — using generic checks if any
   #     ⏭️  SKIPPED - Code quality (no specific checks for kotlin)
   # and detekt never ran -- the case failed for a reason that did not exist on
   # the machine it was written on. A fixture must not depend on this machine's
   # global install; that is the same class of bug as #583's missing lizard.
   cp -R "${BATS_TEST_DIRNAME}/../adapters" .git/hooks/adapters
-  # Gate 12/13 resolve their own gate scripts from the same directory.
+  # G-HYGIENE/13 resolve their own gate scripts from the same directory.
   for _g in gate-12-file-hygiene.sh gate-13-compiler-strictness.sh; do
     [ -f "${BATS_TEST_DIRNAME}/../${_g}" ] \
       && cp "${BATS_TEST_DIRNAME}/../${_g}" ".git/hooks/${_g}"
@@ -234,9 +234,9 @@ EOF
   # Run pre-commit and expect it to fail
   #
   # SKIP_VERSION_CHECK=1 because this fixture stages a .kt file and nothing else.
-  # It did not need this until Gate 0 learned that .kt is source (it used to call a
+  # It did not need this until G-VERSION learned that .kt is source (it used to call a
   # Kotlin-only change "doc-only" and skip the entire rest of the chain), after
-  # which Gate 0 correctly demanded a VERSION bump and blocked before Gate 1 ran.
+  # which G-VERSION correctly demanded a VERSION bump and blocked before G-LINT ran.
   # The subject here is detekt's verdict, not the version rules, so the version
   # gate is declared out of scope -- the same way gate-5a-block and
   # gate-cjs-source-detection already do it.
@@ -247,7 +247,7 @@ EOF
   # (#706) 断言原本是 `*"detekt"*` 或 `*"Commit blocked"*`，在装了 detekt 的机器上
   # 永远不成立：一行输出里既没有 "detekt" 这个词（detekt 打印的是它的发现内容，
   # 例如 "[MagicNumber] ... magic number"），也没有 "Commit blocked"（拦下提交的
-  # 是 Gate 5 的 "Tests FAILED"，因为本机 Gradle 解析不到 Kotlin 插件）。
+  # 是 G-TEST/G-COVERAGE 的 "Tests FAILED"，因为本机 Gradle 解析不到 Kotlin 插件）。
   #
   # 这条断言真正应该钉住的是：**detekt 作为独立分析器是否真的给出了判定**。
   # 修复前它在 Gradle 编译失败时提前 return，detekt 一次都没被调用，所以断言

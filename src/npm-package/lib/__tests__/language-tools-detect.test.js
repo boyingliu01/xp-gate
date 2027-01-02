@@ -163,7 +163,7 @@ describe('check-tools language selection (#468)', () => {
 
 /**
  * @test REQ-717
- * @intent C# 有完整的门禁支持（adapter、principles 引擎、Gate 4/5/6/10/13），却从未进入
+ * @intent C# 有完整的门禁支持（adapter、principles 引擎、G-PRINCIPLES/5/6/10/13），却从未进入
  *         LANGUAGE_REGISTRY：detect-languages 生成的配置里没有 csharp，而读配置的 hook
  *         不会回退到扩展名嗅探，于是 C# 在任何混合 .NET+JS 仓库里都不会被路由(#730)
  * @covers AC-717-01, AC-717-02, AC-717-03
@@ -224,7 +224,7 @@ describe('detectProjectLanguages C# registry membership (#730)', () => {
 
 /**
  * @test REQ-846
- * @intent Objective-C 有完整的运行时（githooks/adapters/objectivec.sh），且在 Gate 1/3/4/5/10
+ * @intent Objective-C 有完整的运行时（githooks/adapters/objectivec.sh），且在 G-LINT/3/4/5/10
  *         与 docs-only.sh 的每个门禁层清单里都出现过，却从未进入 LANGUAGE_REGISTRY。这是 #730
  *         的同构缺陷：detect-languages 生成的配置不含 objectivec，而读配置的 hook 不回退
  *         扩展名嗅探，于是 Objective-C 项目永不路由。注册表成员资格，而非门禁支持，决定可达性。

@@ -70,7 +70,7 @@ it('REQ-D1-01: a gate that cannot run reports GATE_NOT_RUN, not 0', () => {
   }
   const runner = loaded.value;
 
-  // Gate 0 is preCommitOnly: it needs git-staged context. Ask the runner for its
+  // G-VERSION is preCommitOnly: it needs git-staged context. Ask the runner for its
   // verdict directly rather than through the CLI, so this pins the SENTINEL and
   // not the CLI's exit-code masking of it.
   return runner.runGate('0', undefined).then((verdict) => {

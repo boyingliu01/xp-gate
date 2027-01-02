@@ -13,7 +13,7 @@
 # `grep -i` handles the case; nothing handles the spacing. So a machine that
 # lacks the target runtime -- very common: .NET 10 installed, project targets
 # net8.0 -- had `dotnet test` exit 1 with that message, the regex missed, and
-# run_tests returned 1. Gate 5 read it as failing tests and blocked the commit
+# run_tests returned 1. G-TEST/G-COVERAGE read it as failing tests and blocked the commit
 # for a repository whose tests are fine.
 #
 # The fix is in two halves, and the ACs below pin both:

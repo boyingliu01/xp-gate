@@ -13,7 +13,7 @@ const path = require('node:path');
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 const REGISTRY = path.join(REPO_ROOT, 'githooks', 'gate-registry.sh');
 
-/** Gate 9 is Build Integrity; Gate 10 is SAST. Named so the assertion reads as a claim, not a literal. */
+/** G-BUILD is Build Integrity; G-SAST is SAST. Named so the assertion reads as a claim, not a literal. */
 const BUILD_INTEGRITY_GATE = 9;
 
 /**
@@ -59,14 +59,21 @@ function readGateTitles() {
   return titles;
 }
 
-/** Every `gates: ['Gate <n> (<label>)', ...]` entry, flattened to {tool, gateNumber, label}. */
+/** Every semantic gate label (`G-SAST`, optionally with a gloss), flattened to {tool, gateNumber, label}. */
 function readToolGateRefs() {
   const { GATE_CLI_TOOLS } = require('../detect-deps');
+  const { GATE_MANIFEST } = require('../gate-manifest');
+  const rowNumberByGateId = new Map();
+  for (const row of GATE_MANIFEST.legacy.registryRows) {
+    for (const gateId of row.gates || []) rowNumberByGateId.set(gateId, Number(row.number));
+  }
   const refs = [];
   for (const entry of GATE_CLI_TOOLS) {
     for (const label of entry.gates || []) {
-      const m = /^Gate\s+(\d+)\s+\(([^)]+)\)/.exec(label);
-      if (m) refs.push({ tool: entry.tool, gateNumber: Number(m[1]), label: m[2] });
+      const m = /^(G-[A-Z-]+)(?:\s+\(([^)]+)\))?$/.exec(String(label));
+      if (!m) continue;
+      const gateNumber = rowNumberByGateId.get(m[1]);
+      if (Number.isFinite(gateNumber)) refs.push({ tool: entry.tool, gateNumber, label: m[2] || m[1] });
     }
   }
   return refs;
@@ -95,7 +102,7 @@ describe('GATE_CLI_TOOLS gate identity — AC-GATE-IDENTITY-02', () => {
     const titles = readGateTitles();
 
     // A label is a hand-written gloss, not the canonical title, so equality would be
-    // too strict and would fire on legitimate synonyms (Gate 4's label says
+    // too strict and would fire on legitimate synonyms (G-PRINCIPLES's label says
     // "Principles via npx tsx" while its title is "Clean Code + SOLID"). What must
     // never happen is a label naming a DIFFERENT gate than the number resolves to —
     // "SAST" filed under the number that means Build Integrity.
@@ -115,6 +122,7 @@ describe('GATE_CLI_TOOLS gate identity — AC-GATE-IDENTITY-02', () => {
       // SOLID", "SAST Security"); a label may legitimately use either. Matching
       // only one of them makes the test fire on naming style instead of on the
       // defect it exists to catch.
+      if (/^G-[A-Z-]+$/.test(ref.label)) continue;
       const known = `${name} ${String(titles.get(name) || '')}`.toLowerCase();
       if (!known.trim()) continue;
 

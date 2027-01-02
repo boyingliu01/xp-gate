@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-689
-# @intent 验证 Gate 13 的 javac 告警计数不会把 Maven reactor summary 的
+# @intent 验证 G-COMPILER 的 javac 告警计数不会把 Maven reactor summary 的
 #         [pom]/[jar] 打包类型当成 lint 类别——多模块工程因此在零告警的代码上
 #         被永久阻断，且模块越多"发现"越多（#673）
 # @covers AC-689-01, AC-689-02, AC-689-03

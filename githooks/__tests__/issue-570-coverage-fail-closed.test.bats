@@ -90,7 +90,7 @@ run_stage2() {
         cd "$TEST_DIR" || exit 90
         CURRENT_LANG="$lang"
         PARTIAL_TEST_RUN="$partial"
-        # Load the real Stage-2 predicates without running Gate 5. The report was
+        # Load the real Stage-2 predicates without running G-TEST/G-COVERAGE. The report was
         # deliberately written by this fixture, so mark it as current-run evidence.
         # shellcheck disable=SC1091
         source "$BATS_TEST_DIRNAME/../gate-entries/gate-5-entry.sh"

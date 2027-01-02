@@ -40,7 +40,7 @@ const childProcess = require('node:child_process');
 const { test: nodeTest } = require('node:test');
 // Runs under vitest (which injects globals) and under `node --test` (which does
 // not). A file that registers only node:test cases reports "No test suite found"
-// under vitest, and Gate 5 collects this directory with vitest -- so a one-runner
+// under vitest, and G-TEST/G-COVERAGE collects this directory with vitest -- so a one-runner
 // file is either a silent skip or a spurious failure, depending who looks.
 const it = typeof globalThis.it === 'function' ? globalThis.it : nodeTest;
 

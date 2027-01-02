@@ -8,7 +8,7 @@
 #             not at commit time.
 #             Not checked by this gate -- verified on push/PR instead.
 #
-#         and Gate 5 prints, six lines later, unconditionally:
+#         and G-TEST/G-COVERAGE prints, six lines later, unconditionally:
 #
 #             PASSED - Coverage check completed.
 #
@@ -93,7 +93,7 @@ setup() {
   # The prose was fixed first; the variable was not. The gate still wrote
   # GATE_5_STATUS="PASS" by default, so the summary line read
   #
-  #     Gate 5: Tests + Coverage    PASS (coverage: N/A%)
+  #     G-TEST/G-COVERAGE: Tests + Coverage    PASS (coverage: N/A%)
   #
   # directly below the honest "No test verdict was produced here" message. The
   # summary is what a reader keeps and what the audit journal records, so leaving

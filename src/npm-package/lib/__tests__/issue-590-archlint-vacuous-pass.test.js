@@ -1,6 +1,6 @@
 /**
  * @test REQ-616
- * @intent Gate 6 reported a **vacuous pass** on a Java project:
+ * @intent G-ARCH reported a **vacuous pass** on a Java project:
  *
  *           architecture_grade: { density: "0.00", level: "Excellent", score: "10.0" }
  *           files_analyzed: 1
@@ -11,11 +11,11 @@
  *         analysed 1 file (probably a root `pom.xml`), found no smells in it, and the
  *         grade arithmetic turned "no smells" into "10.0 / Excellent".
  *
- *         Every architecture problem Gate 6 exists to catch — cycles, god modules, dead
+ *         Every architecture problem G-ARCH exists to catch — cycles, god modules, dead
  *         code, shotgun surgery — is undetectable on Java, and the report said the
  *         architecture was excellent.
  *
- *         This is the same shape as #589 (Gate 3 permanently SKIP) and #594 (NaN
+ *         This is the same shape as #589 (G-CCN permanently SKIP) and #594 (NaN
  *         coverage as PASS): **"did not look" and "looked and found nothing" must be
  *         distinguishable**, and the tool's own confidence must not be copied through
  *         when the tool never looked.
@@ -75,7 +75,7 @@ describe('REQ-616: a scan that analysed nothing must not report 10.0/Excellent',
   });
 
   it('AC-616-01: a grade IS reported when the scan covered the project', () => {
-    // The control. Withholding every grade would make Gate 6 unable to report a real
+    // The control. Withholding every grade would make G-ARCH unable to report a real
     // result, which is a worse failure than the bug: a gate that never has an opinion
     // is a gate people delete.
     const covered = JSON.stringify({

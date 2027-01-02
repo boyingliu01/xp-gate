@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 
-# @test REQ-943 Gate 6 lists .java files but must also READ them.
+# @test REQ-943 G-ARCH lists .java files but must also READ them.
 # @intent The scanner matched only two import syntaxes — ES `from "x"` and CJS
 #         `require("x")`. Java's `import a.b.C;` matched neither, and `resolve()`
 #         only handles relative specifiers, so every Java import fell through.

@@ -106,7 +106,7 @@ function warnSemgrepMissing(startMs: number, messages: string[]): GateOutput {
   messages.push('     ⚠️  WARN - semgrep not installed — SAST scanning unavailable');
   messages.push('     Install: brew install semgrep (macOS) | pip install semgrep (Linux/Windows)');
   messages.push('     Pre-cache rules: semgrep --config=' + SEMGREP_RULESET);
-  messages.push('     Gate 10: SAST Security (WARN, semgrep not installed)');
+  messages.push('     G-SAST: SAST Security (WARN, semgrep not installed)');
   recordAudit('gate-9', 'sast-security', 'WARN', 0, startMs);
   return { status: 'WARN', messages, exitCode: 0 };
 }
@@ -116,7 +116,7 @@ export function runGate9(input: GateInput): GateOutput {
   const messages: string[] = [];
 
   messages.push('');
-  messages.push('→ Gate 10: Semgrep SAST Security Scan...');
+  messages.push('→ G-SAST: Semgrep SAST Security Scan...');
 
   // PowerShell project: use PSScriptAnalyzer security rules
   if (isPowerShellProject(input.projectLang)) {
@@ -687,7 +687,7 @@ function powerShellFiles(files: string[]): string[] {
 /** WARN when the machine has no PowerShell: the gate degrades, it does not fail. */
 function warnNoPowerShell(startMs: number, messages: string[]): GateOutput {
   messages.push('     ⚠️  WARN - PowerShell not available — SAST scanning unavailable');
-  messages.push('     Gate 10: SAST Security (WARN, PowerShell not installed)');
+  messages.push('     G-SAST: SAST Security (WARN, PowerShell not installed)');
   recordAudit('gate-9', 'sast-security', 'WARN', 0, startMs);
   return { status: 'WARN', messages, exitCode: 0 };
 }

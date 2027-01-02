@@ -7,7 +7,7 @@
 #   pre-commit. Reordering meant moving thousands of lines between blocks, and
 #   the first attempt at doing that moved the hook's epilogue along with the
 #   last gate: every gate after it silently stopped running while `bash -n`,
-#   a line count check and five ordering assertions all passed. Gate 5a stopped
+#   a line count check and five ordering assertions all passed. G-TEST pairing stopped
 #   blocking commits and only a behavioural fingerprint caught it.
 #
 #   Order is now data. Each gate body lives in githooks/gate-entries/ and is
@@ -26,17 +26,17 @@
 # Ordered by cost, cheapest-rejecting first (#798). A gate that rejects a
 # commit should do so before the expensive ones spend their time:
 #
-#   1. Compile      Gate 13 (compiler), Gate 9 (build integrity)
+#   1. Compile      G-COMPILER (compiler), G-BUILD (build integrity)
 #                   The compiler is the cheapest and strictest analysis any
 #                   compiled language has, and nothing downstream is meaningful
 #                   if it fails.
-#   2. StaticCheck  Gate 1  (linters / third-party static analysis)
-#   3. SimianCheck  Gate 2  (duplicate code)
-#   4. CCNCheck     Gate 3  (cyclomatic complexity)
-#   5. Security     Gate 8 (secrets), Gate 10 (SAST), Gate 7 (IaC)
-#   6. RegressiveTest Gate 5 (test run + coverage) - the most expensive gate,
+#   2. StaticCheck  G-LINT  (linters / third-party static analysis)
+#   3. SimianCheck  G-DUPLICATE  (duplicate code)
+#   4. CCNCheck     G-CCN  (cyclomatic complexity)
+#   5. Security     G-SECRET (secrets), G-SAST (SAST), G-IAC (IaC)
+#   6. RegressiveTest G-TEST/G-COVERAGE (test run + coverage) - the most expensive gate,
 #                   so it runs LAST among the checks.
-#   tail            Gate 6 (architecture), Gate 4 (principles)
+#   tail            G-ARCH (architecture), G-PRINCIPLES (principles)
 #
 # The prelude (0, 11, 12/12b/12c) runs first because it is cheap and decides
 # whether the commit is even a candidate (version consistency, sprint state,
@@ -48,13 +48,13 @@ XP_GATE_ORDER="0 11 12 12b 12c 13 9 1 2 3 8 10 7 5 6 4"
 # (instead of leaving the restore inside gate 8's block) is what makes the
 # restore survive a reorder.
 #
-# Gate 5 is the last gate that actually READS the subdirectory state: it is the
+# G-TEST/G-COVERAGE is the last gate that actually READS the subdirectory state: it is the
 # only body that consults PROJECT_SUBDIR / IN_PROJECT_SUBDIR (15 references;
-# gates 4/6/7/10 have none), because Gate 5a strips that prefix from the staged
+# gates 4/6/7/10 have none), because G-TEST pairing strips that prefix from the staged
 # paths before probing for a paired test file. The list used to stop at 8, so the
-# `cd` back to the repo root fired after Gate 8 -- and gates 10, 7 and 5 ran
+# `cd` back to the repo root fired after G-SECRET -- and gates 10, 7 and 5 ran
 # OUTSIDE the subdirectory while still stripping the prefix from their paths.
-# Gate 5 then probed `src/...test.ts` from the repo root, where the file is
+# G-TEST/G-COVERAGE then probed `src/...test.ts` from the repo root, where the file is
 # `web/src/...test.ts`, and blocked a correctly paired commit. It only ever bit
 # single-language subdirectory projects, which is the narrower of the two shapes
 # this hook supports, so the multi-language cases stayed green.
@@ -129,7 +129,7 @@ _xp_gate_run_chain() {
       # Fail-fast is intended: the first blocking gate stops the commit. But the
       # report prints a row for EVERY gate in XP_GATE_ORDER, so the gates below
       # were being shown as plain "SKIP" -- indistinguishable from gates that
-      # decided to skip. Measured on a repo whose Gate 1 failed: gates 2-8 and 10
+      # decided to skip. Measured on a repo whose G-LINT failed: gates 2-8 and 10
       # appeared as "SKIP (warnings: 0)" and "SKIP (coverage: N/A%)" while their
       # bodies had never been invoked at all.
       #
@@ -155,8 +155,8 @@ _xp_gate_run_chain() {
       # still saw "each later gate chose to skip" -- the exact distinction this
       # message was added to draw.
       #
-      # Measured 2026-11-20 on the iac fixture, Gate 1 blocked:
-      #     console: "Chain stopped at Gate 1 -- NOT reached: 2 3 8 10 7 5 6 4"
+      # Measured 2026-11-20 on the iac fixture, G-LINT blocked:
+      #     console: "Chain stopped at G-LINT -- NOT reached: 2 3 8 10 7 5 6 4"
       #     report : gate7_iac_security {"status":"SKIP","scanned_files":0}
       # and the matrix analyser then reported "iac: planted defect not caught by
       # G7" against a gate whose body had never been invoked.

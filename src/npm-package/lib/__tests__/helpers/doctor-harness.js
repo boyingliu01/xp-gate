@@ -229,7 +229,7 @@ function createXpGatePrePushImpl(state, dir) {
   // these "healthy install" cases passed against a fixture while every real
   // installation failed (#854). A fixture that disagrees with the product turns
   // the test into a check on itself.
-  writeText(path.join(dir, 'pre-push'), '#!/bin/bash\n# Pre-push Hook: Gate 10 (Build Integrity) + M (Mutation)\n');
+  writeText(path.join(dir, 'pre-push'), '#!/bin/bash\n# Pre-push Hook: G-SAST (Build Integrity) + M (Mutation)\n');
 }
 
 function createXpGatePostMergeImpl(state, dir) {

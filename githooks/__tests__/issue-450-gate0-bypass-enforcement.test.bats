@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
 # @test REQ-450
-# @intent AC-450-01..03 anchor the Gate 0 hint text, so the things the hint
+# @intent AC-450-01..03 anchor the G-VERSION hint text, so the things the hint
 #         promises (what clears the gate, the tooling-only carve-out, the real
-#         escape hatch) cannot drift away from what Gate 0 actually enforces
+#         escape hatch) cannot drift away from what G-VERSION actually enforces
 #         while every test stays green (Round 2 architecture MA-01).
 # @covers AC-450-04
 #
@@ -28,7 +28,7 @@ unset CI XP_GATE_AGENT_SESSION
 setup() {
   REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
   PRE_COMMIT_COPY="$REPO_ROOT/githooks/pre-commit"
-  # #798: Gate 0's own logic and hint text moved into its entry body.
+  # #798: G-VERSION's own logic and hint text moved into its entry body.
   GATE_0_ENTRY="$REPO_ROOT/githooks/gate-entries/gate-0-entry.sh"
   FIXTURE_REPO="$(mktemp -d)"
   (
@@ -45,7 +45,7 @@ setup() {
     cp -r "$REPO_ROOT/githooks/lib" .git/hooks/ 2>/dev/null || true
     # #798: pre-commit is a preamble + driver + epilogue; gate bodies live in
     # gate-entries/ and are sourced from SCRIPT_DIR. Without them the copied hook
-    # runs its preamble and executes no gates, so no Gate 0 verdict appears at all.
+    # runs its preamble and executes no gates, so no G-VERSION verdict appears at all.
     cp "$REPO_ROOT/githooks/gate-driver.sh" .git/hooks/ 2>/dev/null || true
     cp "$REPO_ROOT/githooks/gate-registry.sh" .git/hooks/ 2>/dev/null || true
     cp -r "$REPO_ROOT/githooks/gate-entries" .git/hooks/ 2>/dev/null || true
@@ -78,7 +78,7 @@ teardown() {
   rm -rf "$FIXTURE_REPO"
 }
 
-@test "AC-450-04: build-tooling-only commit passes Gate 0 with no marker (defect 2 of #624)" {
+@test "AC-450-04: build-tooling-only commit passes G-VERSION with no marker (defect 2 of #624)" {
   cd "$FIXTURE_REPO" || return 1
   mkdir -p scripts
   printf '# tool\n' > scripts/tool.py
@@ -111,12 +111,12 @@ teardown() {
   [ "$status" -ne 0 ]
 }
 
-@test "AC-450-04: SKIP_VERSION_CHECK=1 still skips Gate 0 (the real escape hatch)" {
+@test "AC-450-04: SKIP_VERSION_CHECK=1 still skips G-VERSION (the real escape hatch)" {
   cd "$FIXTURE_REPO" || return 1
   printf 'x = 3\n' > a.py
   git add -A
   run env SKIP_VERSION_CHECK=1 git commit -m "feat: force through"  # core.hooksPath pinned in setup
-  [[ "$output" == *"SKIPPED - Gate 0"* ]]
+  [[ "$output" == *"SKIPPED - G-VERSION"* ]]
   [[ "$output" != *"VERSION/CHANGELOG update"* ]]
 }
 

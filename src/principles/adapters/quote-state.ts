@@ -90,4 +90,3 @@ export function applyDelimiter(c: string, depth: { value: number }): boolean {
 export function isQuote(c: string): boolean {
   return c === "'" || c === '"' || c === '`';
 }
-

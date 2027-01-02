@@ -17,7 +17,7 @@
 #         adapters gained gate13_run_declared_checks(); canonical did not.
 #         A project install printed
 #             gate-13-entry.sh: line 796: gate13_run_declared_checks: command not found
-#             Gate 13 (PASS) completed in 0s
+#             G-COMPILER (PASS) completed in 0s
 #         and every adapter-declared compile-time check -- go vet, cargo check,
 #         dart analyze -- had never run. The local run was the LOOSER one.
 #     gate-7.sh, gate-8.sh, gate-10.sh, gate-12-file-hygiene.sh  also drifted.

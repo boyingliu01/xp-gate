@@ -3,7 +3,7 @@
 # ============================================================================
 # Issue #412: Python ruff/mypy gates must filter staged files to *.py
 #
-# Before the fix, Gate 1 (Python) handed the raw staged-file list to ruff/mypy:
+# Before the fix, G-LINT (Python) handed the raw staged-file list to ruff/mypy:
 #   ruff check "$CHANGED_FILES"                          (quoted -> one arg;
 #                                                        non-.py parsed as Py)
 #   mypy ... $(echo "$CHANGED_FILES" | grep "\.py$" || echo ".")

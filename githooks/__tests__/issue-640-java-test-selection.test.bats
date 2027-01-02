@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# @intent #640: the Java arm of Gate 5 ran the FULL Maven/Gradle suite on every
+# @intent #640: the Java arm of G-TEST/G-COVERAGE ran the FULL Maven/Gradle suite on every
 #         commit (measured: 77.8s for 1079 tests regardless of what changed).
 #         TypeScript (#286) and Python (#399) have had three-tier selection for
 #         a long time; Java had no equivalent, and the PARTIAL_TEST_RUN
@@ -314,7 +314,7 @@ _precommit_path() {
   local libdir
   libdir="$(dirname "$SEL")"
   local candidate
-  # #798: GATE_CHANGED_FILES is exported from Gate 5's body. Look there first,
+  # #798: GATE_CHANGED_FILES is exported from G-TEST/G-COVERAGE's body. Look there first,
   # then fall back to the entry point so a future move surfaces as a failure
   # of the assertion rather than of this resolver.
   candidate="$(cd "$libdir/.." && pwd)/gate-entries/gate-5-entry.sh"
@@ -381,7 +381,7 @@ _precommit_path() {
   # These assertions pin both halves, so neither can be dropped silently.
   adapter="$REPO_ROOT/githooks/adapters/java.sh"
   # #798: the CALLER side of this contract (exporting the file, raising the
-  # flag) is Gate 5's body now, not pre-commit's.
+  # flag) is G-TEST/G-COVERAGE's body now, not pre-commit's.
   precommit="$REPO_ROOT/githooks/gate-entries/gate-5-entry.sh"
 
   # 1. The adapter writes the chosen strategy to the caller-named file.

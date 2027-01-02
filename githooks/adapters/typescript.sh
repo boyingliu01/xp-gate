@@ -62,7 +62,7 @@ _run_local_tool() {
   run_without_git_context "$bin" "$@"
 }
 
-# Declare the type checker, so Gate 13 checks types instead of skipping.
+# Declare the type checker, so G-COMPILER checks types instead of skipping.
 #
 # Without this the gate reported "no compiler/type-checker declared for this
 # language -- compiler errors not checked" and SKIPPED on every TypeScript
@@ -89,9 +89,9 @@ _xp_gate_shell_quote() {
 # Uses tsc directly (not `npx tsc`) because a gate must never install what it
 # was asked to detect.
 compiler_check_command() {
-  # #1092: Gate 1 discovers tsconfig.json up to 2 levels down (monorepo layout,
-  # e.g. ui/tsconfig.json with no root config). Gate 13 must do the same, or the
-  # same project is checked by Gate 1 and SKIPped by Gate 13. Keep the root case
+  # #1092: G-LINT discovers tsconfig.json up to 2 levels down (monorepo layout,
+  # e.g. ui/tsconfig.json with no root config). G-COMPILER must do the same, or the
+  # same project is checked by G-LINT and SKIPped by G-COMPILER. Keep the root case
   # first so plain projects are unchanged.
   local tsdir="."
   if [ ! -f tsconfig.json ]; then
@@ -105,9 +105,9 @@ compiler_check_command() {
   # would resolve to ui/ui/node_modules once the command changes directory.
   local tsdir_abs
   tsdir_abs=$(cd "$tsdir" 2>/dev/null && pwd) || return 0
-  # --skipLibCheck matches Gate 1's typecheck (lib/typecheck.sh): without it a
+  # --skipLibCheck matches G-LINT's typecheck (lib/typecheck.sh): without it a
   # third-party .d.ts shipped with a TS version newer than the project's is a
-  # hard Gate 13 BLOCK on a file the project does not own.
+  # hard G-COMPILER BLOCK on a file the project does not own.
   local tsc=""
   if [ -x "$tsdir_abs/node_modules/.bin/tsc" ]; then
     tsc="$tsdir_abs/node_modules/.bin/tsc"
@@ -127,10 +127,10 @@ compiler_check_command() {
 
 # What the declared checker above READS, as an ERE over changed-file paths.
 #
-# Gate 13 uses this to skip the compile when the change set cannot have affected
+# G-COMPILER uses this to skip the compile when the change set cannot have affected
 # it -- the arm had no such question before, so it ran a whole-project
 # `tsc --noEmit` on shell-only and docs-only commits inside a TypeScript project.
-# Measured on this repository, Gate 13 is the most expensive gate in the audit
+# Measured on this repository, G-COMPILER is the most expensive gate in the audit
 # journal and most of that is compiles over change sets with no TypeScript in them.
 #
 # `compiler_check_command` already refuses to run without a tsconfig.json, which is
@@ -149,7 +149,7 @@ compiler_check_inputs() {
 }
 
 run_static_analysis() {
-  # The type-check decision is shared with pre-commit's Gate 1 (#436): a project's
+  # The type-check decision is shared with pre-commit's G-LINT (#436): a project's
   # own checker (typecheck script, or GATE_TS_TYPECHECK_CMD) is used when declared,
   # otherwise the pre-#436 `npx tsc --noEmit` path. This adapter's contract predates
   # that split, so it keeps reporting only 0 (clean/skipped) or 1 (type errors).
@@ -262,7 +262,7 @@ run_lint() {
   # `eslint --init` produces for an ESM project, and `.ts`/`.mts`/`.cts` appear in
   # monorepos that share one config across packages -- none of them were probed,
   # so a project whose ONLY config was `eslint.config.mjs` was told "No linter
-  # configuration found" and Gate 1 skipped linting entirely. That is a fail-open
+  # configuration found" and G-LINT skipped linting entirely. That is a fail-open
   # on the whole TypeScript arm, not a cosmetic gap.
   #
   # Kept as one list so the message below cannot drift from the probe. `--ext` is
@@ -312,13 +312,13 @@ run_tests() {
     # false, and the SKIP below then states a reason that is not true -- which
     # reads as "this project has no tests", the exact defect family AGENTS.md
     # names. Measured on a fixture whose package.json says `"test": "node
-    # --test"` with a deliberately failing assertion: Gate 5 printed SKIP, the
+    # --test"` with a deliberately failing assertion: G-TEST/G-COVERAGE printed SKIP, the
     # commit walked past it, and the failing test never ran.
     #
     # This is NOT the npx problem the header of this file warns about: it runs
     # what the project declared, from the project's own tree, and installs
     # nothing. The named runners above still win, so existing projects keep the
-    # exact output shape Gate 5's failure handler parses.
+    # exact output shape G-TEST/G-COVERAGE's failure handler parses.
     _run_declared_test_command
   else
     # SKIP, not BLOCK: nothing declares a runner, so no test was expected to run.
@@ -367,7 +367,7 @@ _run_declared_test_command() {
 }
 
 # vitest/jest both run the suite to produce coverage -- `--coverage` is a flag on
-# the same invocation, not a separate pass. Gate 5 ran run_tests and then
+# the same invocation, not a separate pass. G-TEST/G-COVERAGE ran run_tests and then
 # run_coverage, so every TypeScript commit executed the same tests twice.
 #
 # Undeclared adapters keep the conservative double-run default on purpose; see

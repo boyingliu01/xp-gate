@@ -5,9 +5,9 @@
 # WHY THIS FILE EXISTS (#798)
 #   The gate order used to BE the physical order of blocks in a 6341-line
 #   hook, so changing the order meant moving thousands of lines. An attempt at
-#   that also moved the hook epilogue, after which every gate past Gate 13
+#   that also moved the hook epilogue, after which every gate past G-COMPILER
 #   silently stopped running while `bash -n`, a line count and five ordering
-#   tests all passed. Gate 5a stopped blocking and only a behavioural test
+#   tests all passed. G-TEST pairing stopped blocking and only a behavioural test
 #   noticed. With one file per gate, order is a list of names in
 #   pre-commit's GATE_ORDER and cannot detach a body from its position.
 #
@@ -43,7 +43,7 @@ if ! gate_enabled 9; then
   # Recorded, not merely printed: this arm set the status and returned with no
   # journal line, so wherever XP_GATE_ONLY_GATE selects a subset, "deselected on
   # purpose" and "not part of this chain" were identical to every audit consumer.
-  echo "⏭️  SKIPPED - Gate 9: Build integrity (not selected by XP_GATE_ONLY_GATE)"
+  echo "⏭️  SKIPPED - G-BUILD: Build integrity (not selected by XP_GATE_ONLY_GATE)"
   GATE_9_STATUS="SKIP"
   GATE_9_DETAIL="not_selected"
   # The detail was assigned and then dropped: this call omitted the sixth
@@ -199,7 +199,7 @@ run_java_build_integrity() {
 }
 
 2>&1 echo ""
-2>&1 echo "→ Gate 9: Build integrity... "
+2>&1 echo "→ G-BUILD: Build integrity... "
 GATE_9_START=$(gate_start_ms)
 # Sub-status aggregation (#507 Delphi round-1 B-MAJOR-4): each half records
 # its own outcome; GATE_9_STATUS is aggregated after both. The previous
@@ -240,7 +240,7 @@ elif [ -f "package.json" ] && [ -f "tsconfig.json" ]; then
   fi
 
   # #581: the script path goes to node.exe. On WSL $HOME is /home/<user>, which node.exe
-  # resolves to <current drive>:\home\<user>\... -- module not found -- and Gate 9 then
+  # resolves to <current drive>:\home\<user>\... -- module not found -- and G-BUILD then
   # reported "Build integrity check failed" with advice to fix type errors in the USER'S
   # code. Convert the path first so the failure, if any, is a real one.
   if [ -n "$GATE_9_SCRIPT" ]; then
@@ -299,7 +299,7 @@ elif [ -f "package.json" ] && [ -f "tsconfig.json" ]; then
         GATE_9_TS_STATUS="BLOCK"
         cat "$GATE_9_OUTPUT"
         echo ""
-        echo "❌ BLOCKED - Gate 9: Build integrity check failed"
+        echo "❌ BLOCKED - G-BUILD: Build integrity check failed"
         echo "Fix type errors, broken imports, or package manifest issues before committing."
         rm -f "$GATE_9_OUTPUT"
         # DO NOT `return 1` here.
@@ -314,7 +314,7 @@ elif [ -f "package.json" ] && [ -f "tsconfig.json" ]; then
         # "not a number"`:
         #
         #     stdout : tsc: FAIL  TypeScript compilation failed with 1 error(s)
-        #              BLOCKED - Gate 9: Build integrity check failed
+        #              BLOCKED - G-BUILD: Build integrity check failed
         #     report : gate9_build_integrity.status = "SKIP"
         #              overall.gatesFailed = 0, failedGates = []
         #
@@ -357,7 +357,7 @@ fi
 #
 # A .NET build is the closest analogue of `tsc`: it resolves project references,
 # package restore and compile errors together, so a broken build is exactly what
-# Gate 9 exists to catch. Without it a C# project's build was never verified and
+# G-BUILD exists to catch. Without it a C# project's build was never verified and
 # the gate recorded SKIP over it.
 if printf '%s\n' "${CHANGED_FILES:-}" | grep -q '\.cs$'; then
   G9_CS_PROJECT=""
@@ -395,7 +395,7 @@ if printf '%s\n' "${CHANGED_FILES:-}" | grep -q '\.cs$'; then
     else
       tail -30 "$GATE_9_CS_OUTPUT" | sed 's/^/     /'
       echo ""
-      echo "❌ BLOCKED - Gate 9: C# build failed"
+      echo "❌ BLOCKED - G-BUILD: C# build failed"
       echo "Fix the compilation errors above before committing."
       GATE_9_CS_STATUS="BLOCK"
     fi
@@ -418,7 +418,7 @@ if echo "$CHANGED_FILES" | grep -q '\.java$'; then
       2)
         GATE_9_JAVA_STATUS="BLOCK"
         echo ""
-        echo "❌ BLOCKED - Gate 9: Java build integrity check failed"
+        echo "❌ BLOCKED - G-BUILD: Java build integrity check failed"
         echo "Fix the compile errors before committing."
         # Same defect as the TypeScript branch above: returning here skipped the
         # aggregation and the audit record, so a blocked Java build was written to
@@ -461,8 +461,8 @@ fi
 # "a value means 'this commit contains code nobody built'", and the aggregation
 # below says an unverified part "must SAY so" -- but only the Gradle arm ever set
 # it. Measured 2026-11-19 on a Go fixture with a deliberate type error
-# (`var x int = "not an int"`): Gate 9 skipped with "Not a TypeScript project",
-# Gate 13 passed with "No staged C/C++ source files", and no gate built the file.
+# (`var x int = "not an int"`): G-BUILD skipped with "Not a TypeScript project",
+# G-COMPILER passed with "No staged C/C++ source files", and no gate built the file.
 #
 # Collected HERE, driven by PROJECT_LANGS rather than by listing the languages
 # this gate cannot build: such a list can only cover what someone remembered,
@@ -558,24 +558,24 @@ fi
 # so. This is the same rule as everywhere else in this hook: never let the
 # absence of a verdict read as a positive one.
 if [ "$GATE_9_STATUS" = "PASS" ] && [ -n "${GATE_9_UNVERIFIED:-}" ]; then
-  echo "     ⚠️  Gate 9 PASSED for the languages it can check; NOT verified: ${GATE_9_UNVERIFIED}"
+  echo "     ⚠️  G-BUILD PASSED for the languages it can check; NOT verified: ${GATE_9_UNVERIFIED}"
 fi
 
 GATE_9_END=$(gate_start_ms)
 GATE_9_DURATION_MS=$((GATE_9_END - GATE_9_START))
 GATE_9_DURATION=$((GATE_9_DURATION_MS / 1000))
-# The tick used to be unconditional: `✅ Gate 9 completed` printed even when the
+# The tick used to be unconditional: `✅ G-BUILD completed` printed even when the
 # gate had just announced "not a TypeScript project - skipping". Measured on a
 # Python-only fixture:
 #     ℹ️  Not a TypeScript project - skipping build integrity check
 #     ⏭️  SKIPPED - Build integrity (not a TypeScript project)
-#     ✅ Gate 9 completed in 0s
+#     ✅ G-BUILD completed in 0s
 # status=SKIP
 # Two lines of "skipped" followed by a green tick is the exact shape this
 # codebase keeps having to remove: the journal said SKIP while the last line the
 # human reads said success. The tick now follows the verdict it summarises.
 case "$GATE_9_STATUS" in
-  PASS) echo "✅ Gate 9 completed in ${GATE_9_DURATION}s" ;;
+  PASS) echo "✅ G-BUILD completed in ${GATE_9_DURATION}s" ;;
   # The SKIP line must name the languages it could not build, when there are any.
   # "nothing was verified" is true but not actionable: on a Go commit it does not
   # say WHICH language went unchecked, and the reader has no way to tell this
@@ -592,12 +592,12 @@ case "$GATE_9_STATUS" in
     # `no_change_needing_build_integrity` went unchecked. The reader gets plain
     # English; the journal keeps the token.
     if [ -n "${GATE_9_UNVERIFIED:-}" ] && [ "$GATE_9_UNVERIFIED" != "no_change_needing_build_integrity" ]; then
-      echo "⏭️  Gate 9 skipped in ${GATE_9_DURATION}s — no build-integrity half for: ${GATE_9_UNVERIFIED}"
+      echo "⏭️  G-BUILD skipped in ${GATE_9_DURATION}s — no build-integrity half for: ${GATE_9_UNVERIFIED}"
     else
-      echo "⏭️  Gate 9 skipped in ${GATE_9_DURATION}s (nothing was verified)"
+      echo "⏭️  G-BUILD skipped in ${GATE_9_DURATION}s (nothing was verified)"
     fi
     ;;
-  *)    echo "❌ Gate 9 blocked in ${GATE_9_DURATION}s" ;;
+  *)    echo "❌ G-BUILD blocked in ${GATE_9_DURATION}s" ;;
 esac
 record_gate_audit "gate-9" "build-integrity" "$GATE_9_STATUS" "0" "$GATE_9_START" "${GATE_9_UNVERIFIED:-}"
 echo ""
@@ -620,4 +620,3 @@ echo ""
 
 
 # Called by pre-commit's ordered driver.
-

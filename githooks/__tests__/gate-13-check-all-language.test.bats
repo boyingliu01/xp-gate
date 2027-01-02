@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-1063
-# @intent Gate 13 must not SKIP a compiled-language repository just because
+# @intent G-COMPILER must not SKIP a compiled-language repository just because
 #         `check --all` has no changed-file language context. When PROJECT_LANGS
 #         is empty, build manifests (pom.xml, build.gradle, go.mod, ...) are the
 #         authority for which adapters to consult for a declared compiler.

@@ -1,14 +1,14 @@
 /**
  * @test REQ-653 `check --gates` 单文件自检必须真的跑起来，且 < 2 秒
  * @intent #653 要求提供一条"提交前自检"的快速路径，目标是让模型在写完代码后立刻
- *         自查，而不是等一轮完整 pre-commit（Gate 5 单项就 32.5s）。
+ *         自查，而不是等一轮完整 pre-commit（G-TEST/G-COVERAGE 单项就 32.5s）。
  *
  *         实现过程中挖出两个真 bug，它们都属于同一类：**工具没跑起来，却被报成
  *         "你的代码有问题"**。
  *
  *         1. `xp-gate check <file>` 把文件路径直接当成 spawnSync 的 `cwd`。cwd 必须是
  *            目录，指向文件时 spawnSync 返回裸 ENOENT，上层打印
- *            "Gate 3: failed to run npx tsx" 然后计作 FAIL。
+ *            "G-CCN: failed to run npx tsx" 然后计作 FAIL。
  *         2. Windows 上曾用 `shell: true` 解析 npx.cmd，但 node 把 argv 拼成一整条
  *            未转义的命令行（DEP0190），路径里有反斜杠或空格就会变形；改调 npx.cmd
  *            本身又撞上 CVE-2024-27980 的 EINVAL 加固。
@@ -20,7 +20,7 @@
  * #954: AC-653-05 是全仓库最容易翻红的断言之一——它量时间，而时间会被
  *       三件事污染：机器负载、`Date.now()` 的非单调性、以及失败采样被当成
  *       基线。前两件用比值缓解过（见下文），第三件和负基线没处理，实测在
- *       全量覆盖率运行下 2/2 失败（`2138ms / -868ms = -2.5x`），Gate T 因此
+ *       全量覆盖率运行下 2/2 失败（`2138ms / -868ms = -2.5x`），G-COVERAGE 因此
  *       阻断任何人的 push。现在改用 `performance.now()`、只采信成功样本、
  *       并在比值之前显式要求两个时长为正。
  */

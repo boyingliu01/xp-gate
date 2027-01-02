@@ -14,8 +14,8 @@
 # the same four extensions: mjs, cjs, mts, cts. Those are not exotic — .mjs/.cjs
 # are what Node tooling ships by default now, and mts/cts are their TypeScript
 # counterparts. Measured on a real repository with 14 in-scope .mjs/.cjs files:
-# Gate 3 saw none of the 24 production functions above CCN 5 in them, and
-# Gate 9/10 never handed the files to semgrep, which then flagged 6 ERROR-level
+# G-CCN saw none of the 24 production functions above CCN 5 in them, and
+# G-BUILD/10 never handed the files to semgrep, which then flagged 6 ERROR-level
 # findings when run on the same files directly.
 #
 # The gates did report SKIP, correctly, for the file list they were given. That
@@ -34,12 +34,12 @@
 # future reader adding to it should see them before anything else.
 XP_GATE_JS_TS_EXTS='mjs|cjs|mts|cts|js|jsx|ts|tsx'
 
-# Journals, source and script languages that Gate 4 (principles) can grade.
-# Gate 4 runs a language-detecting walker rather than a per-language tool, so it
-# legitimately covers more than Gate 3 (which needs a CCN-capable parser).
+# Journals, source and script languages that G-PRINCIPLES (principles) can grade.
+# G-PRINCIPLES runs a language-detecting walker rather than a per-language tool, so it
+# legitimately covers more than G-CCN (which needs a CCN-capable parser).
 XP_GATE_PRINCIPLES_EXTS="${XP_GATE_JS_TS_EXTS}|py|go|java|kt|kts|dart|swift|cpp|cxx|cc|c|hpp|h|m|mm|cs|csx|php|phtml|rs"
 
-# Languages Gate 3 can measure complexity for. A parser is required, so this is
+# Languages G-CCN can measure complexity for. A parser is required, so this is
 # narrower than the principle set; keep it that way rather than implying a tool
 # exists where it does not.
 # #829: `rs` added. Measured: `lizard --csv -C 5` on a .rs file emits a real

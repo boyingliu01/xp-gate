@@ -1,13 +1,13 @@
 #!/usr/bin/env bats
 #
 # @test REQ-ADAPTER-NOTOOL a missing tool is "not verified", never "violations found"
-# @intent Gate 1 maps an adapter's exit code onto a verdict:
+# @intent G-LINT maps an adapter's exit code onto a verdict:
 #
 #           0      -> PASS
 #           1 or 2 -> BLOCK
 #           3      -> WARN, NOT verified
 #
-#        Three adapters returned 1 when their toolchain was simply absent. Gate 1
+#        Three adapters returned 1 when their toolchain was simply absent. G-LINT
 #        reads 1 as "the analyzer found problems", so a machine without the tool
 #        blocked every commit in that language with a message naming violations no
 #        tool had looked for.
@@ -17,7 +17,7 @@
 #            SwiftLint not available
 #            SwiftLint not available
 #            BLOCKED - swift code quality violations (fix or add suppressions)
-#            chain stopped at Gate 1 -- gates 2 3 8 10 7 5 6 4 never reached
+#            chain stopped at G-LINT -- gates 2 3 8 10 7 5 6 4 never reached
 #
 #        Two harms in one line: a clean project reported dirty, and eight later
 #        gates never ran because the chain stopped.
@@ -27,7 +27,7 @@
 #        root cause: an exit code chosen for its value rather than for what the
 #        caller does with it.
 #
-#        PHP is deliberately NOT changed: it returns 2, which Gate 1 has an explicit
+#        PHP is deliberately NOT changed: it returns 2, which G-LINT has an explicit
 #        fail-closed arm for ("toolchain could not execute — NOT a pass"), asserted
 #        by issue-717-mirror-parity.test.bats and documented in the hook. 1 and 2
 #        mean different things to the caller even though both block.
@@ -99,7 +99,7 @@ setup() {
 }
 
 @test "AC-ANT-04: the absent-tool path emits XP_G1_REASON" {
-  # Gate 1 lifts '^XP_G1_REASON: ' out of the adapter output and stores it as
+  # G-LINT lifts '^XP_G1_REASON: ' out of the adapter output and stores it as
   # GATE_1_DETAIL. Without it the WARN carries no reason, which is the same defect
   # one channel further out.
   local f

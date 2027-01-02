@@ -5,9 +5,9 @@
 # WHY THIS FILE EXISTS (#798)
 #   The gate order used to BE the physical order of blocks in a 6341-line
 #   hook, so changing the order meant moving thousands of lines. An attempt at
-#   that also moved the hook epilogue, after which every gate past Gate 13
+#   that also moved the hook epilogue, after which every gate past G-COMPILER
 #   silently stopped running while `bash -n`, a line count and five ordering
-#   tests all passed. Gate 5a stopped blocking and only a behavioural test
+#   tests all passed. G-TEST pairing stopped blocking and only a behavioural test
 #   noticed. With one file per gate, order is a list of names in
 #   pre-commit's GATE_ORDER and cannot detach a body from its position.
 #
@@ -29,15 +29,15 @@
 gate_12_run() {
 if ! gate_enabled 12; then
   # No GATE_12_DETAIL here (removed with #806 G12a): pre-commit's blocking-exit
-  # journal reads GATE_<id>_DETAIL, but only on a blocking exit, and Gate 12 is
-  # non-blocking -- so a detail variable for this gate is write-only. Gate 0/1
+  # journal reads GATE_<id>_DETAIL, but only on a blocking exit, and G-HYGIENE is
+  # non-blocking -- so a detail variable for this gate is write-only. G-VERSION/1
   # populate one legitimately because they CAN block.
   #
   # The audit line, by contrast, is exactly what #806 G12a says must not be
   # omitted -- and this arm still omitted it: the status was set and the function
   # returned, leaving no journal line. The sibling "script not found" arm below
   # does record, so the two skip paths disagreed with each other.
-  echo "⏭️  SKIPPED - Gate 12: File hygiene (not selected by XP_GATE_ONLY_GATE)"
+  echo "⏭️  SKIPPED - G-HYGIENE: File hygiene (not selected by XP_GATE_ONLY_GATE)"
   GATE_12_STATUS="SKIP"
   GATE_12_DETAIL="not_selected"
   record_gate_audit "gate-12" "file-hygiene" "$GATE_12_STATUS" "0" "$(gate_start_ms)" "$GATE_12_DETAIL"
@@ -60,9 +60,9 @@ else
   # nothing is indistinguishable from a gate the chain never contained, and the
   # operator was told "SKIPPED" while the machine recorded a pass.
   #
-  # Same family as #806 G1a (Gate 1's four SKIP sites) and #806 D2 (Gate 0's
+  # Same family as #806 G1a (G-LINT's four SKIP sites) and #806 D2 (G-VERSION's
   # --skip-version-check arm): the words said SKIP, the state said PASS.
-  echo "⏭️  SKIPPED - Gate 12: File Hygiene (gate-12-file-hygiene.sh not found)"
+  echo "⏭️  SKIPPED - G-HYGIENE: File Hygiene (gate-12-file-hygiene.sh not found)"
   GATE_12_STATUS="SKIP"
   GATE_12_DETAIL="script_not_found"
   GATE_12_START=$(gate_start_ms)
@@ -75,4 +75,3 @@ fi
 
 
 # Called by pre-commit's ordered driver.
-

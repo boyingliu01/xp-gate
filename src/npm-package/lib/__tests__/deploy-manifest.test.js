@@ -66,7 +66,7 @@ describe('deploy-manifest (REQ-DEPLOY-001)', () => {
       // ...and the driver must actually exist in the package, or the exemption
       // above would silently cover a file that was never shipped.
       expect(topLevel).toContain(DRIVER);
-      // sprint-gate.sh（Gate S）与 gate 套件一起部署（copyAdapters/update-hooks 都拷它）
+      // sprint-gate.sh（G-PREPUSH-SPRINT）与 gate 套件一起部署（copyAdapters/update-hooks 都拷它）
       expect(GATE_FILES).toContain('sprint-gate.sh');
       // v1 手抄漏 gate-12-file-hygiene.sh 的教训：显式钉死最易漏的成员
       expect(GATE_FILES).toContain('gate-12-file-hygiene.sh');

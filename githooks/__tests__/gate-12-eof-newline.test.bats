@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-772
-# @intent Gate 12 的「缺 EOF 换行」检查用 $(...) 取文件内容，而命令替换会剥掉
+# @intent G-HYGIENE 的「缺 EOF 换行」检查用 $(...) 取文件内容，而命令替换会剥掉
 #         末尾所有换行，随后 `printf '%s' "$FILE_CONTENT" | tail -c 1` 拿到的必然是
 #         最后一个可见字符，非空 → 任何文件都被判成「缺 EOF 换行」。于是这道检查
 #         对每个暂存文件都报假阳性：说文件有问题永远比说没问题安静，正常使用中
@@ -19,7 +19,7 @@ setup() {
   cd "$WORK"
   git init -q
   git config user.email "test@example.com"
-  git config user.name "Gate 12 Test"
+  git config user.name "G-HYGIENE Test"
 }
 
 teardown() {

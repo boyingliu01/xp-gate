@@ -2,7 +2,7 @@
 
 # Push-rhythm reminder in pre-commit.
 #
-# Gate MW binds walkthrough evidence to a COMMIT and expires it in one hour, and a
+# G-WALKTHROUGH binds walkthrough evidence to a COMMIT and expires it in one hour, and a
 # review takes at most 40 KB of source per expert. Cost therefore GROWS with how long
 # a branch stays local: measured 2026-11-26, an unpushed branch 300 commits deep
 # needed ~27 reviews and could not be pushed at all.

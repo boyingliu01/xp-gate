@@ -2,7 +2,7 @@
  * @test REQ-920 preflight must report honestly, and exit non-zero when a check it ran failed
  * @intent `scripts/preflight.cjs` exists to remove the cost of a bounced commit:
  *         eight round trips in one session (CCN ratchet x3, Boy Scout x2,
- *         Gate 5a x1, architecture x1, Gate 0 x1) were each discovered only
+ *         G-TEST pairing x1, architecture x1, G-VERSION x1) were each discovered only
  *         after waiting for the full pre-commit chain.
  *
  *         Its own failure modes are the ones this repository keeps finding, so

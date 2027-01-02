@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * @test REQ-CI-BATS-01 — the BATS CI driver splits the suite without losing any of it
- * @intent Gate 5b was 18m47s of a 22m24s pipeline, so it ran in ONE serial step
+ * @intent G-TEST mock-density was 18m47s of a 22m24s pipeline, so it ran in ONE serial step
  *         and had to be made non-blocking to keep that pipeline usable. Moving
  *         it to a blocking matrix reintroduces a way to lose contracts instead
  *         of slowing the pipeline down: a shard that runs nothing, or a file
@@ -196,7 +196,7 @@ describe('REQ-CI-BATS-01: the suite is ONE blocking gate in the workflow', () =>
 
   it('does not leave a second, silently different copy of the suite in gate-check', () => {
     // Two execution paths for the same contracts is how one of them rots
-    // unnoticed. Gate 5b must be referenced from the bat-contracts job only.
+    // unnoticed. G-TEST mock-density must be referenced from the bat-contracts job only.
     const invocations = workflow.match(/run-bats-ci\.cjs/g) || [];
     const npxBats = workflow.match(/npx bats/g) || [];
     expect(npxBats).toHaveLength(0);
@@ -205,7 +205,7 @@ describe('REQ-CI-BATS-01: the suite is ONE blocking gate in the workflow', () =>
 
   it('is inside the needs chain, so a red BATS run cannot leave the pipeline green', () => {
     // A job that nothing `needs` can fail while the run still reports success.
-    // That is precisely the state Gate 5b was in for 203 commits (#484 -> #591)
+    // That is precisely the state G-TEST mock-density was in for 203 commits (#484 -> #591)
     // and again while it carried `continue-on-error`; the job existing is not
     // the same as the job mattering. Assert the chain, not the job comment.
     const yaml = require('js-yaml');

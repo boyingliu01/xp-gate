@@ -172,7 +172,7 @@ run_coverage() {
   fi
 }
 
-# Gate 13 capability: type-check Kotlin sources with kotlinc.
+# G-COMPILER capability: type-check Kotlin sources with kotlinc.
 #
 # Added 2026-11-19 after the language matrix showed kotlin's dirty row as
 # G1=PASS G13=SKIP: nothing in this chain looked for a Kotlin type error.

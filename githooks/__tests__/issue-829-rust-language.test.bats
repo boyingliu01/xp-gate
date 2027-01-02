@@ -11,9 +11,9 @@
 #         project green-but-unchecked:
 #
 #           - detection: a Cargo project must report Rust
-#           - Gate 5:    a .rs change must count as CODE, or the test stage exits
+#           - G-TEST/G-COVERAGE:    a .rs change must count as CODE, or the test stage exits
 #                        early with "no code files changed"
-#           - Gate 3:    .rs must be in the CCN population or complexity is never
+#           - G-CCN:    .rs must be in the CCN population or complexity is never
 #                        graded
 #           - adapter:   missing cargo is BLOCK (2), never "no tests"
 #
@@ -21,7 +21,7 @@
 #         the verdict protocol, which is where the defects were.
 #
 # @covers AC-829-01 a Cargo.toml project is detected as Rust
-# @covers AC-829-02 Gate 5's CODE_EXTENSIONS includes rs
+# @covers AC-829-02 G-TEST/G-COVERAGE's CODE_EXTENSIONS includes rs
 # @covers AC-829-03 the CCN and principles populations include rs
 # @covers AC-829-04 the adapter declares a fail-closed verdict when cargo is absent
 #
@@ -52,7 +52,7 @@ teardown() {
   esac
 }
 
-@test "AC-829-02: Gate 5 counts a .rs file as CODE" {
+@test "AC-829-02: G-TEST/G-COVERAGE counts a .rs file as CODE" {
   # The literal lives in the gate entry. Reading it from the file rather than
   # restating it here means this case fails when the gate changes, not when this
   # copy drifts.
@@ -61,7 +61,7 @@ teardown() {
   [ -n "$pat" ] || { echo "CODE_EXTENSIONS not found in gate-5-entry.sh"; false; }
   case "$pat" in
     *'rs'*) : ;;
-    *) echo "rs is missing from Gate 5's CODE_EXTENSIONS: $pat"; false ;;
+    *) echo "rs is missing from G-TEST/G-COVERAGE's CODE_EXTENSIONS: $pat"; false ;;
   esac
   # And it must actually match a path, not merely appear in the string.
   echo "$pat" | sed 's/^CODE_EXTENSIONS="//; s/"$//' > "$TMP/pat"
@@ -71,8 +71,8 @@ teardown() {
 }
 
 @test "AC-829-03: the CCN and principles populations include rs" {
-  # A language missing from the CCN set is invisible to Gate 3's ratchet, and one
-  # missing from the principles set is invisible to Gate 4 -- silently, because
+  # A language missing from the CCN set is invisible to G-CCN's ratchet, and one
+  # missing from the principles set is invisible to G-PRINCIPLES -- silently, because
   # both gates report "no matching files changed" rather than an error.
   local set
   for set in XP_GATE_CCN_EXTS XP_GATE_PRINCIPLES_EXTS; do
@@ -111,7 +111,7 @@ teardown() {
   #   * a NON-EXECUTABLE file is rejected before the arm is reached.
   #
   # A stub that succeeds without producing the artifact is the shape that
-  # actually failed open: exit 0 was taken as "coverage measured" and Gate 5 then
+  # actually failed open: exit 0 was taken as "coverage measured" and G-TEST/G-COVERAGE then
   # read an empty report.
   printf '#!/bin/sh\nexit 0\n' > "$TMP/fake-cargo"
   chmod +x "$TMP/fake-cargo"

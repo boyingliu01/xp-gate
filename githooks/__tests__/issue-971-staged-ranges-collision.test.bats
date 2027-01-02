@@ -9,7 +9,7 @@
 #
 #         `pre-commit` sources assertion-quality.sh first (line 807) and
 #         diff-coverage.sh second (line 812), so the second definition wins and the
-#         Gate 5d caller at gate-5-entry.sh:373 -- which splits the answer on `-` --
+#         G-TEST assertion-quality caller at gate-5-entry.sh:373 -- which splits the answer on `-` --
 #         receives `tests/test_a.py 2 2` and reads start="tests/test_a.py 2",
 #         end="2". Every line of the file then looks newly added, so a test file that
 #         merely CONTAINS the text `catch (Exception e) { }` in a docstring or a

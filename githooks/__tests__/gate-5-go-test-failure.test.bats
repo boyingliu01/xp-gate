@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
 #
-# @test REQ-GATE5-GO-TEST-FAILURE Gate 5 must block when a Go test FAILS, not
+# @test REQ-GATE5-GO-TEST-FAILURE G-TEST/G-COVERAGE must block when a Go test FAILS, not
 #       only when its coverage percentage is low
-# @intent Gate 5's `go` coverage arm ran the suite itself and then threw away the
+# @intent G-TEST/G-COVERAGE's `go` coverage arm ran the suite itself and then threw away the
 #         only thing the run had to say:
 #
 #             go test -coverprofile=coverage.out ./... 2>/dev/null

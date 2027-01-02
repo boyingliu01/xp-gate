@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # @test REQ-717
 # @intent Gate numbers are labels, not identities. In #717 a C# SAST fix was
-#         written into githooks/gate-9.sh because root AGENTS.md said Gate 9 was
+#         written into githooks/gate-9.sh because root AGENTS.md said G-BUILD was
 #         SAST; SAST is gate 10 and gate-9.sh is not sourced by any hook, so the
 #         fix changed nothing. These tests bind each gate's NAME to the FILE
 #         that actually runs it, and fail when code or docs drift from that.
@@ -22,7 +22,7 @@ setup() {
 }
 
 @test "gate-9.sh belongs to NO gate, which is why patching it did nothing" {
-  # Gate 9 (build-integrity) is implemented inline in pre-commit; gate-9.sh is
+  # G-BUILD (build-integrity) is implemented inline in pre-commit; gate-9.sh is
   # dead weight shipped by install.sh and sourced by nothing. So the file maps
   # to no gate at all -- and an implementation that maps to nothing cannot be
   # the implementation of anything, which is exactly the #717 mistake.
@@ -123,7 +123,7 @@ setup() {
 # --- docs must agree with the registry ------------------------------------
 
 @test "root AGENTS.md gate table agrees with the registry about each number" {
-  # The original defect: root AGENTS.md listed Gate 9 as Semgrep SAST while the
+  # The original defect: root AGENTS.md listed G-BUILD as Semgrep SAST while the
   # hook ran Build Integrity. This asserts the document against the registry so
   # a stale table fails here rather than misleading the next contributor.
   local num name title line
@@ -143,7 +143,7 @@ setup() {
   done < <(gate_registry_dump)
 }
 
-@test "no doc asserts Gate 9 is SAST" {
+@test "no doc asserts G-BUILD is SAST" {
   # Stated directly because this exact claim caused the #717 wrong-file fix.
   # Only table rows are matched: a row is what misleads a reader into editing
   # the wrong file, while prose that explains the old mistake is the fix itself
@@ -162,8 +162,8 @@ setup() {
   [ "$output" = "YES" ]
 }
 
-@test "registry says code-quality CAN block (Gate 1's language arm exits 1)" {
-  # This test used to assert NO, with the reasoning that "Gate 1's adapter
+@test "registry says code-quality CAN block (G-LINT's language arm exits 1)" {
+  # This test used to assert NO, with the reasoning that "G-LINT's adapter
   # branch prints SKIPPED/PASSED and never exits". That is true of the TS
   # special-case arms and false of the generic adapter arm every adaptive
   # language goes through: pre-commit:2389-2401 sets GATE_1_STATUS="BLOCK" and
@@ -174,7 +174,7 @@ setup() {
   [ "$output" = "YES" ]
 }
 
-@test "registry says build-integrity CAN block (Gate 9 exits 1 on a failed build)" {
+@test "registry says build-integrity CAN block (G-BUILD exits 1 on a failed build)" {
   # pre-commit:5156-5162: GATE_9_TS_STATUS="BLOCK" is followed by `exit 1`.
   # Claiming NO meant a reader could believe a red build still lands.
   run gate_can_block build-integrity
@@ -242,9 +242,9 @@ setup() {
   text=$(cat "$REPO_ROOT/githooks/pre-commit" \
            "$REPO_ROOT/githooks/gate-driver.sh" \
            "$REPO_ROOT"/githooks/gate-entries/*.sh 2>/dev/null)
-  printf '%s' "$text" | grep -A14 'BLOCKED - Gate 12b: \$MIRROR_FAIL mirror parity' \
+  printf '%s' "$text" | grep -A14 'BLOCKED - G-MIRROR: \$MIRROR_FAIL mirror parity' \
     | grep -qE '(exit|return) 1' || {
-    echo "Gate 12b's failure branch does not terminate with a non-zero status -- a printed BLOCK would not block"
+    echo "G-MIRROR's failure branch does not terminate with a non-zero status -- a printed BLOCK would not block"
     false
   }
 }

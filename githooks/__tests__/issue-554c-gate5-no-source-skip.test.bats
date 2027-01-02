@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # @test REQ-554 gate status integrity
-# @intent Gate 5 has two ways to end without running a test: the commit is
+# @intent G-TEST/G-COVERAGE has two ways to end without running a test: the commit is
 #         docs-only (already reported SKIP since #554) and the commit changes no
 #         source file at all while still NOT being docs-only -- a version bump
 #         touching VERSION + package.json + CHANGELOG + AGENTS.md is the common
@@ -16,7 +16,7 @@
 #         Measured on the v0.31.2.0 release commit itself: 44 files, no source
 #         extension after the mirror filter, and the journal recorded
 #         {"gate5_tests": {"status": "PASS"}} while the summary printed
-#         "Gate 5: Tests + Coverage PASS (coverage: N/A%)".
+#         "G-TEST/G-COVERAGE: Tests + Coverage PASS (coverage: N/A%)".
 # @covers AC-554-01 AC-554-02
 
 
@@ -40,7 +40,7 @@ setup() {
   git config user.email test@example.com
   git config user.name Test
   git config core.hooksPath "$WORK/.git/hooks"
-  # The hook blocks at Gate 6 without an architecture config, so the run would
+  # The hook blocks at G-ARCH without an architecture config, so the run would
   # never reach the report writer and the journal assertion would have nothing
   # to read. Pin the minimum that lets the pipeline finish.
   printf 'ignore:\n- "%s"\n' 'nothing/**' > .archlint.yaml
@@ -66,7 +66,7 @@ run_hook() {
   grep -q 'No code files changed' "$GATE_5"
 }
 
-@test "a commit that changes no source file does NOT record Gate 5 as PASS" {
+@test "a commit that changes no source file does NOT record G-TEST/G-COVERAGE as PASS" {
   printf '0.0.2.0\n' > VERSION
   printf '{\n  "name": "x",\n  "version": "0.0.2.0"\n}\n' > package.json
   printf '# changelog\n' > CHANGELOG.md
@@ -85,7 +85,7 @@ run_hook() {
   fi
 
   # And the machine-readable quality-status report (written by the scenario path's
-  # epilogue) must not record Gate 5 as PASS either — the same contract the legacy
+  # epilogue) must not record G-TEST/G-COVERAGE as PASS either — the same contract the legacy
   # journal assertion pinned, read from the artifact the scenario path writes.
   local report
   report=$(find "$WORK"/.xp-gate/quality-status -name '*.json' 2>/dev/null | head -1)
@@ -94,7 +94,7 @@ run_hook() {
     const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
     const g = r.gates && r.gates.gate5_tests;
     if (!g) { console.error("no gates.gate5_tests in report"); process.exit(1); }
-    if (g.status === "PASS") { console.error("unmeasured Gate 5 recorded as PASS: " + JSON.stringify(g)); process.exit(1); }
+    if (g.status === "PASS") { console.error("unmeasured G-TEST/G-COVERAGE recorded as PASS: " + JSON.stringify(g)); process.exit(1); }
   ' "$report"
   [ "$status" -eq 0 ]
 }

@@ -1,9 +1,9 @@
 #!/usr/bin/env bats
 # @test REQ-404
-# @intent Every Gate M outcome must leave a reason and a duration in the
+# @intent Every G-MUTATION outcome must leave a reason and a duration in the
 #         pre-push report.
 #
-#         #404 P0: the old journals held 68 Gate M runs with `details: {}`, so
+#         #404 P0: the old journals held 68 G-MUTATION runs with `details: {}`, so
 #         "how often is mutation testing skipped, and why?" could not be
 #         answered. The S6 refactor moved the report to the scenario path
 #         (`writeScenarioPrePushReport` in src/npm-package/lib/check.js). The
@@ -73,7 +73,7 @@ render_row() {
   ' "$f"
 }
 
-@test "AC-404-01: the Gate M report row carries a skip reason and the report a duration" {
+@test "AC-404-01: the G-MUTATION report row carries a skip reason and the report a duration" {
   row=$(render_row "M")
 
   [ "$row" != "NO_JOURNAL_FILE" ] || {
@@ -84,7 +84,7 @@ render_row() {
     const j = JSON.parse(process.argv[1]);
     if (!j.row || j.row.missing) throw new Error("G-MUTATION row is missing");
     if (!j.row.details || typeof j.row.details.skip_reason !== "string" || !j.row.details.skip_reason) {
-      throw new Error("Gate M row has no skip_reason: " + JSON.stringify(j.row));
+      throw new Error("G-MUTATION row has no skip_reason: " + JSON.stringify(j.row));
     }
     if (typeof j.duration_ms !== "number") throw new Error("report duration_ms is not a number");
   ' "$row"
@@ -114,7 +114,7 @@ render_row() {
       throw new Error("duration_ms is not a measured number: " + JSON.stringify(j.duration_ms));
     }
     if (!j.row || j.row.status !== "SKIP") {
-      throw new Error("Gate M status not recorded: " + JSON.stringify(j.row));
+      throw new Error("G-MUTATION status not recorded: " + JSON.stringify(j.row));
     }
     if (!j.overall || j.overall.gates_total !== 1) {
       throw new Error("overall gate count missing: " + JSON.stringify(j.overall));
@@ -123,11 +123,11 @@ render_row() {
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
 }
 
-@test "AC-404-04: every Gate M skip site assigns a reason" {
-  # S6: the Gate M body moved to githooks/gate-entries/gate-M-entry.sh.
+@test "AC-404-04: every G-MUTATION skip site assigns a reason" {
+  # S6: the G-MUTATION body moved to githooks/gate-entries/gate-M-entry.sh.
   local impl
   impl="$(cat "$PRE_PUSH" "$BATS_TEST_DIRNAME/../gate-entries/gate-M-entry.sh" 2>/dev/null)"
-  skips=$(printf '%s\n' "$impl" | grep -c 'SKIP — Gate M' || true)
+  skips=$(printf '%s\n' "$impl" | grep -c 'SKIP — G-MUTATION' || true)
   reasons=$(printf '%s\n' "$impl" | grep -c 'GATE_M_SKIP_REASON=' || true)
 
   [ "$skips" -ge 5 ]

@@ -58,9 +58,9 @@ const LANGUAGE_REGISTRY = {
     extensions: ['ts', 'tsx', 'js', 'jsx', 'mjs'],
     configFiles: ['package.json', 'tsconfig.json'],
     tools: [
-      tool('eslint', 'eslint --version', ['Gate 1 (Code Quality)'], 'npm install -g eslint', false),
-      tool('@archlinter/cli', 'npx --no-install archlint --version', ['Gate 4 (Architecture)'], 'npm install --save-dev @archlinter/cli', true),
-      tool('dependency-cruiser', 'npx --no-install depcruise --version', ['Gate 4 (Architecture)'], 'npm install --save-dev dependency-cruiser', true),
+      tool('eslint', 'eslint --version', ['G-LINT'], 'npm install -g eslint', false),
+      tool('@archlinter/cli', 'npx --no-install archlint --version', ['G-ARCH'], 'npm install --save-dev @archlinter/cli', true),
+      tool('dependency-cruiser', 'npx --no-install depcruise --version', ['G-ARCH'], 'npm install --save-dev dependency-cruiser', true),
     ],
   },
 
@@ -69,7 +69,7 @@ const LANGUAGE_REGISTRY = {
     extensions: ['py'],
     configFiles: ['pyproject.toml', 'setup.py', 'requirements.txt', 'Pipfile'],
     tools: [
-      tool('mypy', 'mypy --version', ['Gate 1 (Code Quality)'], 'pip install --upgrade mypy', false),
+      tool('mypy', 'mypy --version', ['G-LINT'], 'pip install --upgrade mypy', false),
       {
         name: 'ruff',
         checkCmd: 'ruff --version',
@@ -79,7 +79,7 @@ const LANGUAGE_REGISTRY = {
           win32: 'pip install --upgrade ruff',
         },
         optional: true, // fallback to flake8
-        gates: ['Gate 1 (Code Quality)'],
+        gates: ['G-LINT'],
       },
       {
         name: 'flake8',
@@ -90,11 +90,11 @@ const LANGUAGE_REGISTRY = {
           win32: 'pip install --upgrade flake8',
         },
         optional: true, // fallback if no ruff
-        gates: ['Gate 1 (Code Quality)'],
+        gates: ['G-LINT'],
       },
-      tool('pytest', 'pytest --version', ['Gate 5 (Tests + Coverage)'], 'pip install --upgrade pytest', false),
-      tool('black', 'black --version', ['Gate 1 (Code Formatting)'], 'pip install --upgrade black', true),
-      tool('import-linter', 'lint-imports --version', ['Gate 4 (Architecture)'], 'pip install --upgrade import-linter', true),
+      tool('pytest', 'pytest --version', ['G-COVERAGE'], 'pip install --upgrade pytest', false),
+      tool('black', 'black --version', ['G-LINT'], 'pip install --upgrade black', true),
+      tool('import-linter', 'lint-imports --version', ['G-ARCH'], 'pip install --upgrade import-linter', true),
     ],
   },
 
@@ -112,7 +112,7 @@ const LANGUAGE_REGISTRY = {
           win32: 'winget install Apache.Maven',
         },
         optional: true, // only if Maven project
-        gates: ['Gate 1 (Build)'],
+        gates: ['G-LINT'],
       },
       {
         name: 'gradle',
@@ -123,10 +123,10 @@ const LANGUAGE_REGISTRY = {
           win32: 'winget install Gradle.Gradle',
         },
         optional: true, // only if Gradle project
-        gates: ['Gate 1 (Build)'],
+        gates: ['G-LINT'],
       },
-      tool('checkstyle', 'checkstyle --version', ['Gate 1 (Code Quality)'], { darwin: 'brew install checkstyle', linux: 'apt-get install checkstyle', win32: 'choco install checkstyle' }, true),
-      tool('pmd', 'pmd --version', ['Gate 1 (Code Quality)'], { darwin: 'brew install pmd', linux: 'apt-get install pmd', win32: 'choco install pmd' }, true),
+      tool('checkstyle', 'checkstyle --version', ['G-LINT'], { darwin: 'brew install checkstyle', linux: 'apt-get install checkstyle', win32: 'choco install checkstyle' }, true),
+      tool('pmd', 'pmd --version', ['G-LINT'], { darwin: 'brew install pmd', linux: 'apt-get install pmd', win32: 'choco install pmd' }, true),
       {
         // A BUILD dependency, not a CLI: there is no `archunit` binary to probe,
         // so checkCmd cannot work here. Detected by scanning the build files.
@@ -138,7 +138,7 @@ const LANGUAGE_REGISTRY = {
           win32: 'add "com.tngtech.archunit:archunit-junit5" to pom.xml / build.gradle',
         },
         optional: true,
-        gates: ['Gate 4 (Architecture)'],
+        gates: ['G-ARCH'],
       },
     ],
   },
@@ -148,9 +148,9 @@ const LANGUAGE_REGISTRY = {
     extensions: ['go'],
     configFiles: ['go.mod', 'go.sum'],
     tools: [
-      tool('go', 'go version', ['Gate 1 (Build + Quality)'], { darwin: 'brew install go', linux: 'apt-get install golang || yum install golang', win32: 'winget install GoLang.Go' }, false),
-      tool('golangci-lint', 'golangci-lint --version', ['Gate 1 (Code Quality)'], { darwin: 'brew install golangci-lint', linux: 'go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest', win32: 'go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest' }, true),
-      tool('arch-go', 'arch-go --version', ['Gate 4 (Architecture)'], 'go install github.com/fdaines/arch-go@latest', true),
+      tool('go', 'go version', ['G-LINT'], { darwin: 'brew install go', linux: 'apt-get install golang || yum install golang', win32: 'winget install GoLang.Go' }, false),
+      tool('golangci-lint', 'golangci-lint --version', ['G-LINT'], { darwin: 'brew install golangci-lint', linux: 'go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest', win32: 'go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest' }, true),
+      tool('arch-go', 'arch-go --version', ['G-ARCH'], 'go install github.com/fdaines/arch-go@latest', true),
     ],
   },
 
@@ -159,8 +159,8 @@ const LANGUAGE_REGISTRY = {
     extensions: ['kt', 'kts'],
     configFiles: ['build.gradle', 'build.gradle.kts', 'pom.xml'],
     tools: [
-      tool('gradle', 'gradle --version', ['Gate 1 (Build)'], { darwin: 'brew install gradle', linux: 'apt-get install gradle', win32: 'winget install Gradle.Gradle' }, true),
-      tool('ktlint', 'ktlint --version', ['Gate 1 (Code Quality)'], { darwin: 'brew install ktlint', linux: 'curl -sSLO https://github.com/pinterest/ktlint/releases/latest/download/ktlint && chmod +x ktlint', win32: 'choco install ktlint' }, true),
+      tool('gradle', 'gradle --version', ['G-LINT'], { darwin: 'brew install gradle', linux: 'apt-get install gradle', win32: 'winget install Gradle.Gradle' }, true),
+      tool('ktlint', 'ktlint --version', ['G-LINT'], { darwin: 'brew install ktlint', linux: 'curl -sSLO https://github.com/pinterest/ktlint/releases/latest/download/ktlint && chmod +x ktlint', win32: 'choco install ktlint' }, true),
       {
         // Konsist is a build dependency too -- see the Java ArchUnit note above.
         name: 'konsist',
@@ -171,7 +171,7 @@ const LANGUAGE_REGISTRY = {
           win32: 'add "com.lemonappdev:konsist" to build.gradle(.kts)',
         },
         optional: true,
-        gates: ['Gate 4 (Architecture)'],
+        gates: ['G-ARCH'],
       },
     ],
   },
@@ -203,7 +203,7 @@ const LANGUAGE_REGISTRY = {
           win32: 'winget install Microsoft.DotNet.SDK.8',
         },
         optional: false,
-        gates: ['Gate 1 (Code Quality)', 'Gate 5 (Tests + Coverage)', 'Gate 13 (Compiler Strictness)'],
+        gates: ['G-LINT', 'G-COVERAGE', 'G-COMPILER'],
       },
       // No second C# entry for coverage. `dotnet test --collect` supplies it, and
       // the only project-provided detector this module implements is
@@ -219,8 +219,8 @@ const LANGUAGE_REGISTRY = {
     extensions: ['swift'],
     configFiles: ['Package.swift', 'project.xcodeproj', 'project.pbxproj'],
     tools: [
-      tool('swift', 'swift --version', ['Gate 1 (Build + Quality)'], { darwin: 'xcode-select --install', linux: 'See https://swift.org/download/', win32: 'See https://swift.org/download/' }, false),
-      tool('swiftlint', 'swiftlint --version', ['Gate 1 (Code Quality)'], { darwin: 'brew install swiftlint', linux: 'See https://github.com/realm/SwiftLint', win32: 'See https://github.com/realm/SwiftLint' }, true),
+      tool('swift', 'swift --version', ['G-LINT'], { darwin: 'xcode-select --install', linux: 'See https://swift.org/download/', win32: 'See https://swift.org/download/' }, false),
+      tool('swiftlint', 'swiftlint --version', ['G-LINT'], { darwin: 'brew install swiftlint', linux: 'See https://github.com/realm/SwiftLint', win32: 'See https://github.com/realm/SwiftLint' }, true),
     ],
   },
 
@@ -245,7 +245,7 @@ const LANGUAGE_REGISTRY = {
     extensions: ['m', 'mm'],
     configFiles: ['Podfile', 'Package.swift', '*.xcodeproj', '*.pbxproj'],
     tools: [
-      tool('clang', 'clang --version', ['Gate 1 (Build + Quality)'], { darwin: 'xcode-select --install', linux: 'apt install clang', win32: 'See https://clang.llvm.org/get_started.html' }, false),
+      tool('clang', 'clang --version', ['G-LINT'], { darwin: 'xcode-select --install', linux: 'apt install clang', win32: 'See https://clang.llvm.org/get_started.html' }, false),
     ],
   },
 
@@ -261,10 +261,10 @@ const LANGUAGE_REGISTRY = {
     extensions: ['php', 'phtml'],
     configFiles: ['composer.json', 'phpunit.xml', 'phpunit.xml.dist', 'phpstan.neon'],
     tools: [
-      tool('php', 'php --version', ['Gate 1 (Build + Quality)', 'Gate 5 (Coverage)'], { darwin: 'brew install php', linux: 'sudo apt install php-cli composer', win32: 'scoop install php composer' }, false),
-      tool('composer', 'composer --version', ['Gate 1 (Build + Quality)'], { darwin: 'brew install composer', linux: 'See https://getcomposer.org/download/', win32: 'scoop install composer' }, false),
-      tool('phpstan', 'php vendor/bin/phpstan --version', ['Gate 1 (Build + Quality)'], 'composer require --dev phpstan/phpstan', false),
-      tool('phpcs', 'php vendor/bin/phpcs --version', ['Gate 1 (Build + Quality)'], 'composer require --dev squizlabs/php_codesniffer', false),
+      tool('php', 'php --version', ['G-LINT', 'G-COVERAGE'], { darwin: 'brew install php', linux: 'sudo apt install php-cli composer', win32: 'scoop install php composer' }, false),
+      tool('composer', 'composer --version', ['G-LINT'], { darwin: 'brew install composer', linux: 'See https://getcomposer.org/download/', win32: 'scoop install composer' }, false),
+      tool('phpstan', 'php vendor/bin/phpstan --version', ['G-LINT'], 'composer require --dev phpstan/phpstan', false),
+      tool('phpcs', 'php vendor/bin/phpcs --version', ['G-LINT'], 'composer require --dev squizlabs/php_codesniffer', false),
       {
         name: 'pcov',
         checkCmd: 'php -r "exit(extension_loaded(\'pcov\')?0:1);"',
@@ -276,7 +276,7 @@ const LANGUAGE_REGISTRY = {
         // Coverage is Gate 5's business; a missing driver makes coverage
         // unmeasurable, which the adapter reports as BLOCK rather than 0%.
         optional: true,
-        gates: ['Gate 5 (Coverage)'],
+        gates: ['G-COVERAGE'],
       },
     ],
   },
@@ -286,7 +286,7 @@ const LANGUAGE_REGISTRY = {
     extensions: ['dart'],
     configFiles: ['pubspec.yaml'],
     tools: [
-      tool('dart', 'dart --version', ['Gate 1 (Build + Quality)'], { darwin: 'brew tap dart-lang/dart && brew install dart', linux: 'See https://dart.dev/get-dart', win32: 'winget install Dart-Dart.dart' }, false),
+      tool('dart', 'dart --version', ['G-LINT'], { darwin: 'brew tap dart-lang/dart && brew install dart', linux: 'See https://dart.dev/get-dart', win32: 'winget install Dart-Dart.dart' }, false),
     ],
   },
 
@@ -298,12 +298,12 @@ const LANGUAGE_REGISTRY = {
     // tree as a project of its own -- the argument #468 made for IaC.
     configFiles: ['Cargo.toml'],
     tools: [
-      tool('cargo', 'cargo --version', ['Gate 1 (Code Quality)', 'Gate 5 (Tests + Coverage)'],
+      tool('cargo', 'cargo --version', ['G-LINT', 'G-COVERAGE'],
         { darwin: RUSTUP_INSTALL_UNIX, linux: RUSTUP_INSTALL_UNIX, win32: 'winget install Rustlang.Rustup' }, false),
       // Optional at the TOOL level, but Gate 5 blocks when it is absent: the Rust
       // adapter returns 2 rather than reporting "no tests". Declaring it here lets
       // `doctor` and `install-tools` name the gap before a commit discovers it.
-      tool('cargo-llvm-cov', 'cargo llvm-cov --version', ['Gate 5 (Coverage)'], 'cargo install cargo-llvm-cov', true),
+      tool('cargo-llvm-cov', 'cargo llvm-cov --version', ['G-COVERAGE'], 'cargo install cargo-llvm-cov', true),
       {
         // #1189: archunit is a Rust crate, not a CLI; there is no binary to probe.
         // Detected by scanning Cargo.toml, like Java ArchUnit and Kotlin Konsist.
@@ -315,7 +315,7 @@ const LANGUAGE_REGISTRY = {
           win32: 'cargo add --dev archunit',
         },
         optional: true,
-        gates: ['Gate 4 (Architecture)'],
+        gates: ['G-ARCH'],
       },
     ],
   },
@@ -325,7 +325,7 @@ const LANGUAGE_REGISTRY = {
     extensions: ['dart'],
     configFiles: ['pubspec.yaml'],
     tools: [
-      tool('flutter', 'flutter --version', ['Gate 1 (Build + Quality)'], { darwin: 'brew install --cask flutter', linux: 'See https://flutter.dev/docs/get-started/install', win32: 'winget install Flutter.Flutter' }, false),
+      tool('flutter', 'flutter --version', ['G-LINT'], { darwin: 'brew install --cask flutter', linux: 'See https://flutter.dev/docs/get-started/install', win32: 'winget install Flutter.Flutter' }, false),
     ],
   },
 
@@ -334,8 +334,8 @@ const LANGUAGE_REGISTRY = {
     extensions: ['cpp', 'cxx', 'cc', 'c', 'hpp', 'h'],
     configFiles: ['CMakeLists.txt', 'Makefile', 'conanfile.txt', 'vcpkg.json'],
     tools: [
-      tool('cmake', 'cmake --version', ['Gate 1 (Build)'], { darwin: 'brew install cmake', linux: 'apt-get install cmake || yum install cmake', win32: 'winget install Kitware.CMake' }, true),
-      tool('clang-tidy', 'clang-tidy --version', ['Gate 1 (Code Quality)'], { darwin: 'brew install llvm', linux: 'apt-get install clang-tidy', win32: 'See LLVM installer' }, true),
+      tool('cmake', 'cmake --version', ['G-LINT'], { darwin: 'brew install cmake', linux: 'apt-get install cmake || yum install cmake', win32: 'winget install Kitware.CMake' }, true),
+      tool('clang-tidy', 'clang-tidy --version', ['G-LINT'], { darwin: 'brew install llvm', linux: 'apt-get install clang-tidy', win32: 'See LLVM installer' }, true),
     ],
   },
 
@@ -344,7 +344,7 @@ const LANGUAGE_REGISTRY = {
     extensions: ['sh', 'bash'],
     configFiles: [],
     tools: [
-      tool('shellcheck', 'shellcheck --version', ['Gate 1 (Code Quality)'], { darwin: 'brew install shellcheck', linux: 'apt-get install shellcheck || yum install shellcheck', win32: 'winget install ShellCheck.ShellCheck' }, true),
+      tool('shellcheck', 'shellcheck --version', ['G-LINT'], { darwin: 'brew install shellcheck', linux: 'apt-get install shellcheck || yum install shellcheck', win32: 'winget install ShellCheck.ShellCheck' }, true),
     ],
   },
 
@@ -353,8 +353,8 @@ const LANGUAGE_REGISTRY = {
     extensions: ['ps1', 'psm1', 'psd1'],
     configFiles: [],
     tools: [
-      tool('pwsh', 'pwsh --version', ['Gate 1 (Build + Quality)'], { darwin: 'brew install --cask powershell', linux: 'apt-get install powershell || yum install powershell', win32: 'winget install Microsoft.PowerShell' }, false),
-      tool('psscriptanalyzer', 'pwsh -Command "Get-Module -List PSScriptAnalyzer"', ['Gate 1 (Code Quality)'], 'pwsh -Command "Install-Module -Name PSScriptAnalyzer -Force"', true),
+      tool('pwsh', 'pwsh --version', ['G-LINT'], { darwin: 'brew install --cask powershell', linux: 'apt-get install powershell || yum install powershell', win32: 'winget install Microsoft.PowerShell' }, false),
+      tool('psscriptanalyzer', 'pwsh -Command "Get-Module -List PSScriptAnalyzer"', ['G-LINT'], 'pwsh -Command "Install-Module -Name PSScriptAnalyzer -Force"', true),
     ],
   },
 
@@ -363,8 +363,8 @@ const LANGUAGE_REGISTRY = {
     extensions: ['tf', 'tfvars', 'yaml', 'yml'],
     configFiles: ['*.tf', 'docker-compose*.yaml', 'k8s/*.yaml'],
     tools: [
-      tool('terraform', 'terraform --version', ['Gate 7 (IaC Security)'], { darwin: 'brew install terraform', linux: 'See https://developer.hashicorp.com/terraform/downloads', win32: 'winget install Hashicorp.Terraform' }, true),
-      tool('tflint', 'tflint --version', ['Gate 7 (IaC Security)'], { darwin: 'brew install tflint', linux: 'See https://github.com/terraform-linters/tflint', win32: 'See https://github.com/terraform-linters/tflint' }, true),
+      tool('terraform', 'terraform --version', ['G-IAC'], { darwin: 'brew install terraform', linux: 'See https://developer.hashicorp.com/terraform/downloads', win32: 'winget install Hashicorp.Terraform' }, true),
+      tool('tflint', 'tflint --version', ['G-IAC'], { darwin: 'brew install tflint', linux: 'See https://github.com/terraform-linters/tflint', win32: 'See https://github.com/terraform-linters/tflint' }, true),
     ],
   },
 };

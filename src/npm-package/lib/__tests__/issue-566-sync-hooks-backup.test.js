@@ -67,7 +67,7 @@ describe('doctor --sync-hooks keeps the previous version (#566)', () => {
       // The canonical hook carries the xp-gate signature doctor looks for.
       fs.writeFileSync(
         path.join(repoHooks, 'pre-push'),
-        '#!/usr/bin/env bash\n# XP-Gate Pre-Push Hook\n# Pre-push Hook: Gate 10 (Build Integrity)\necho canonical\n',
+        '#!/usr/bin/env bash\n# XP-Gate Pre-Push Hook\n# Pre-push Hook: G-SAST (Build Integrity)\necho canonical\n',
       );
       if (opts.installedPrePush !== undefined) {
         fs.writeFileSync(path.join(installedHooks, 'pre-push'), opts.installedPrePush);
@@ -145,7 +145,7 @@ describe('doctor --sync-hooks keeps the previous version (#566)', () => {
   });
 
   it('AC-599-13: an identical file is not re-copied and leaves no backup', () => {
-    const canonical = '#!/usr/bin/env bash\n# XP-Gate Pre-Push Hook\n# Pre-push Hook: Gate 10 (Build Integrity)\necho canonical\n';
+    const canonical = '#!/usr/bin/env bash\n# XP-Gate Pre-Push Hook\n# Pre-push Hook: G-SAST (Build Integrity)\necho canonical\n';
     const { repoHooks, installedHooks } = makeLayout({ installedPrePush: canonical });
 
     const { syncGlobalHooksFromRepo } = loadDoctor();

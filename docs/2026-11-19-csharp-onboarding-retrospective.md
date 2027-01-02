@@ -673,4 +673,3 @@ php: FILTER ACCEPTS IT, analyzer.ts adapterMap has no entry -> file accepted the
 + `ccn-report` 39 = **79/79 全绿**；bats `gate-3.test.bats` + `issue-717-mirror-parity.test.bats`
 = **19/19 全绿**（含 gate-3.sh / gate-4.sh 各自 FIVE 份副本字节一致）。
 
-
