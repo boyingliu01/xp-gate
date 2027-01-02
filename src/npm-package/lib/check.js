@@ -1166,7 +1166,11 @@ function makeAllGateRunner(allGates, checkIdForGate, target) {
     } finally {
       restoreScenarioGateEnv(savedEnv, findingsFile);
     }
-    const duration = Date.now() - t0;
+    // A backward wall-clock jump (NTP/WSL) must not produce a negative
+    // duration; validateCheckResult rejects it and turns the gate into an
+    // error ("invalid check result: duration_ms ..."), losing a real verdict.
+    const rawDuration = Date.now() - t0;
+    const duration = Number.isFinite(rawDuration) && rawDuration >= 0 ? rawDuration : 0;
     // Result's check id MUST be the catalog key (`checkId`) — validateCheckResult
     // enforces equality and a mismatch drops it from the tally.
     const result = gateCodeToResult(checkId, mode, gate.id, code, duration, { findings: exported, metrics });
