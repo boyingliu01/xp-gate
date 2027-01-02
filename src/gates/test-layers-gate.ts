@@ -78,7 +78,10 @@ function gateLayerOf(filePath: string): 'unit' | 'integration' | 'e2e' {
 function gateScanRoots(dir: string): string[] {
   const srcFiles = internals().scanDirectory(path.join(dir, 'src'))
     .map((f: string) => `src/${f.replace(/\\/g, '/')}`);
-  return [...srcFiles, ...internals().collectAdditionalTestRoots(dir).map((f: string) => f.replace(/\\/g, '/'))];
+  return [...new Set([
+    ...srcFiles,
+    ...internals().collectAdditionalTestRoots(dir).map((f: string) => f.replace(/\\/g, '/')),
+  ])];
 }
 
 function isTestLike(filePath: string): boolean {

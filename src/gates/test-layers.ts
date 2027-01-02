@@ -569,6 +569,44 @@ function countNeedingTests(sourceFiles: string[]): number {
 const TEST_ROOT_CANDIDATES = ['tests', 'test', 'spec', 'specs', 'plugin', '__tests__'];
 
 /**
+ * Whether a nested directory is a test root already covered by another scan
+ * pass (root-level candidates and shell-suite directories).
+ */
+function isScannedTestRoot(name: string, rel: string): boolean {
+  return rel !== '' && TEST_ROOT_CANDIDATES.includes(name) && !SHELL_SUITE_DIRS.includes(rel);
+}
+
+/**
+ * Find test roots nested below the repository root (e.g. `tool/test`,
+ * `packages/app/tests`). A repository whose product lives in a subdirectory
+ * otherwise reports "0 test files scanned" while its suites run on every commit.
+ */
+function scanNestedTestRoots(dir: string, rel: string, out: string[]): void {
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(rel ? path.join(dir, rel) : dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  if (!Array.isArray(entries)) return;
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const name = entry.name;
+    if (SKIPPED_DIRECTORIES.has(name) || name.startsWith('.')) continue;
+    const childRel = rel ? `${rel}/${name}` : name;
+    if (TEST_ROOT_CANDIDATES.includes(name)) {
+      if (rel !== '' && isScannedTestRoot(name, childRel)) {
+        for (const f of scanDirectory(path.join(dir, childRel))) out.push(`${childRel}/${f}`);
+      }
+      continue;
+    }
+    if (rel === '' && name === 'src') continue;
+    if (SHELL_SUITE_DIRS.includes(childRel)) continue;
+    scanNestedTestRoots(dir, childRel, out);
+  }
+}
+
+/**
  * Files from test roots outside `src/` that actually exist.
  *
  * Each entry is prefixed with its own directory so the path keeps the segment the
@@ -577,21 +615,24 @@ const TEST_ROOT_CANDIDATES = ['tests', 'test', 'spec', 'specs', 'plugin', '__tes
  * conventional directory would fail everywhere.
  */
 function collectAdditionalTestRoots(dir: string): string[] {
-  const out: string[] = [];
+  const out = new Set<string>();
   for (const root of TEST_ROOT_CANDIDATES) {
     const full = path.join(dir, root);
     if (!fs.existsSync(full)) continue;
-    for (const rel of scanDirectory(full)) out.push(path.join(root, rel));
+    for (const rel of scanDirectory(full)) out.add(path.join(root, rel));
   }
-  return out;
+  const nested: string[] = [];
+  scanNestedTestRoots(dir, '', nested);
+  for (const file of nested) out.add(file);
+  return [...out];
 }
 
 export function analyzeTestLayers(cwd?: string): TestLayerReport {
   const dir = cwd || process.cwd();
-  const allFiles = [
+  const allFiles = [...new Set([
     ...scanDirectory(path.join(dir, 'src')),
     ...collectAdditionalTestRoots(dir),
-  ];
+  ])];
 
   const { sourceFiles, testFiles } = splitSourcesAndTests(allFiles);
   const shellOutsideSrc = shellSuitesOutside(testFiles, dir);

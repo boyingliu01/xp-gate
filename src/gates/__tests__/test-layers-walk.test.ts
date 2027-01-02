@@ -50,4 +50,20 @@ describe('REQ-859 what the walk actually reaches', () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it('finds tests under a nested package directory (e.g. tool/test)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tl859c-'));
+    try {
+      fs.mkdirSync(path.join(dir, 'tool', 'lib'), { recursive: true });
+      fs.mkdirSync(path.join(dir, 'tool', 'test'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'tool', 'lib', 'runner.js'), 'module.exports = {};\n');
+      fs.writeFileSync(path.join(dir, 'tool', 'test', 'run.js'), 'test("a", () => {});\n');
+
+      const report = analyzeTestLayers(dir);
+      expect(report.summary.totalTests).toBe(1);
+      expect(report.summary.unitTests).toBe(1);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
