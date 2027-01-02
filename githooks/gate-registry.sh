@@ -65,7 +65,7 @@
 # sha256 of src/npm-package/lib/gate-manifest.json, pinned at generation time.
 # Hooks pass this to `xp-gate check --scenario ... --manifest-hash`; a mismatch
 # fails closed with a reinstall hint (design §4.1 / §4.5 layer 5).
-export GATE_MANIFEST_SHA256="04bfa4cb5234a757d130ed098540b019b008703f69b5965379a19163a8c25985"
+export GATE_MANIFEST_SHA256="6564a08d0c65888f896addc6cfe59136f492460500a3784e9f6eec3f20e506b5"
 GATE_REGISTRY_ROWS=(
   # 12b and 12c were named in XP_GATE_ORDER and their bodies ran, but they had
   # no row here. Everything that reads the registry therefore could not see them:
@@ -121,9 +121,7 @@ GATE_REGISTRY_ROWS=(
   "prepush-sprint|S|sprint-gate.sh|YES|pre-push"
   "mirror-parity-hook|MP|inline|YES|pre-push"
   "full-regression|T|stage-split.sh|YES|pre-push"
-  "python-health|python-health|inline|NO|cli"
   "test-layers|test-layers|inline|NO|cli"
-  "pbt|pbt|inline|NO|cli"
 )
 
 # Report-key overrides for rows whose historical artifact key is not derivable
@@ -170,9 +168,7 @@ export GATE_SCOPES=(
   "S|none|diff|none"
   "MP|none|diff|none"
   "T|none|all|none"
-  "python-health|none|none|all"
   "test-layers|none|none|all"
-  "pbt|none|none|all"
 )
 
 export GATE_REPORT_KEY_OVERRIDES=(

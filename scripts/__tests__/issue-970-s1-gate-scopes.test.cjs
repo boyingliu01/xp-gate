@@ -42,7 +42,7 @@ const IDENTITY = path.join(REPO_ROOT, 'src', 'npm-package', 'lib', 'gate-identit
  * makes: 27 gates are registered, and a case that counts them has to say which
  * count it expects. A bare 27 reads as an arbitrary literal.
  */
-const REGISTRY_ROW_COUNT = 27;
+const REGISTRY_ROW_COUNT = 24;
 
 /** The closed set of scenario-scope values. A gate declares one per scenario. */
 // `all *` (full tree but requires --allow-exec) was removed with the flag; its
@@ -214,10 +214,6 @@ it('AC-S1-06: the declared scopes match what the code does TODAY', () => {
     ['12', 'full', 'n/a'],
     ['12b', 'full', 'n/a'],
     ['12c', 'full', 'n/a'],
-    // CLI-only gates never run from a hook at all.
-    ['python-health', 'commit', 'none'],
-    ['python-health', 'push', 'none'],
-    ['pbt', 'commit', 'none'],
   ];
   const wrong = [];
   for (const [id, scenario, expected] of expectations) {

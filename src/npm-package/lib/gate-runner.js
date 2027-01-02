@@ -1174,19 +1174,9 @@ const GATE_REGISTRY = {
   '13': {
     reason: 'Compiler strictness needs the changed-file set and a discovered toolchain',
   },
-  'python-health': {
-    run: (targetPath, opts) => {
-      return runTsGate('python-health', targetPath, opts);
-    },
-  },
   'test-layers': {
     run: (targetPath, opts) => {
       return runTsGate('test-layers', targetPath, opts);
-    },
-  },
-  'pbt': {
-    run: (targetPath, opts) => {
-      return runTsGate('pbt-detect', targetPath, opts);
     },
   },
   // Pre-push gate descriptors (three-layer model / scenario runner).

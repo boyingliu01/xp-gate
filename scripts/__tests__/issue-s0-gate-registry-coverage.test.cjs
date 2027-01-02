@@ -101,8 +101,8 @@ it('AC-S0-01: the two pre-push gates that existed nowhere are registered', () =>
   }
 })
 
-it('AC-S0-02: the three CLI-only gates are registered', () => {
-  const missing = missingFrom(registryRows().map((r) => r.number), ['python-health', 'test-layers', 'pbt']);
+it('AC-S0-02: the CLI-only gate is registered', () => {
+  const missing = missingFrom(registryRows().map((r) => r.number), ['test-layers']);
   if (missing.length > 0) {
     throw new Error(`gate-runner.js exposes ${missing.join(', ')} but the registry omits them.`);
   }
@@ -171,12 +171,12 @@ it('AC-S0-08: DELPHI is not a gate (reverse judgement on the predicate)', () => 
   }
 })
 
-it('AC-S0-09: the CLI-only gates are reported RUNNABLE with no caveat', () => {
+it('AC-S0-09: the CLI-only gate is reported RUNNABLE with no caveat', () => {
   // They have a subcommand and an entry in gate-runner.js, so `cli` must NOT degrade
   // them to unreachable; that enum exists for a declared-but-unwired gate.
   const { capabilityMatrix } = require(path.join(REPO_ROOT, 'src', 'npm-package', 'lib', 'gate-capability.js'));
   const matrix = capabilityMatrix();
-  for (const id of ['python-health', 'test-layers', 'pbt']) {
+  for (const id of ['test-layers']) {
     const gate = matrix.gates.find((g) => g.gate === id);
     if (!gate) throw new Error(`${id} missing from the capability matrix`);
     if (gate.capability !== 'runnable') throw new Error(`${id} is '${gate.capability}', expected 'runnable'`);

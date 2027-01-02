@@ -208,12 +208,10 @@ it('REQ-D2-04: drift runs BOTH ways, and does not fire on the runner-only analys
     77: { name: 'Runner Orphan' },
     // Standalone analysers: reached via `check --gates=<alias>`, not gate N of
     // anything, so the registry has no row to give them and they are NOT drift.
-    // Measured on this repo: python-health, test-layers and pbt are all registered
-    // this way, and treating them as drift would make this check fire permanently
-    // in a healthy checkout -- which teaches its reader to ignore it.
-    'python-health': { name: 'Python Environment Health' },
+    // Measured on this repo: test-layers is registered this way, and treating it
+    // as drift would make this check fire permanently in a healthy checkout --
+    // which teaches its reader to ignore it.
     'test-layers': { name: 'Test Layer Analytics' },
-    pbt: { name: 'Property-Based Testing Detection' },
   };
 
   const drift = detectSourceDrift(rows, runnerRegistry);

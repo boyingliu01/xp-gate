@@ -765,11 +765,6 @@
       "AC-650-02",
       "AC-650-03"
     ],
-    "src/gates/__tests__/pbt-detect.test.ts": [
-      "AC-857-01",
-      "AC-857-02",
-      "AC-857-03"
-    ],
     "src/mock-policy/__tests__/gate-m3.test.ts": [
       "AC-327-01"
     ],

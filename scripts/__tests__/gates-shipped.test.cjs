@@ -29,9 +29,9 @@ describe('gates/ ships in the npm package (#658)', () => {
     expect(missing).toEqual([]);
   });
 
-  it('includes the three gates #658 was filed about (when generated)', () => {
+  it('includes the gate #658 was filed about that remains (when generated)', () => {
     if (!fs.existsSync(PKG_GATES)) return;
-    for (const f of ['test-layers.ts', 'pbt-detect.ts', 'python-health.ts']) {
+    for (const f of ['test-layers.ts']) {
       expect(fs.existsSync(path.join(PKG_GATES, f))).toBe(true);
     }
   });

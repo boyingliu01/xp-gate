@@ -11,8 +11,6 @@
  *         produces "claims to have checked, checked nothing" (#615/#728 family).
  * @covers AC-GATE-PROBE-01 (no semgrep probe when no semgrep-supported file changed)
  * @covers AC-GATE-PROBE-02 (semgrep still probed+called when supported files changed)
- * @covers AC-GATE-PROBE-03 (no Python tool probes when project has no Python signal)
- * @covers AC-GATE-PROBE-04 (Python signal present -> full diagnostics still run)
  * @covers AC-GATE-PROBE-05 (npx fallback probe is off unless XP_GATE_NPX_PROBE=1)
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -35,43 +33,17 @@ vi.mock('fs', async () => {
 
 import { spawnSync } from 'child_process';
 import { runGate9 } from '../gate-9';
-import { checkPythonHealth, hasPythonSignal } from '../python-health';
 import { isToolAvailable } from '../common';
 
 const mockSpawnSync = vi.mocked(spawnSync);
 const mockExistsSync = vi.mocked(fs.existsSync);
 
-/**
- * The UNMOCKED fs, for the one case that must exercise a real directory walk.
- * Both `fs` and `fs.default` are replaced by this file's vi.mock, so the real
- * functions are pulled from the module graph via importActual.
- */
-let realFs: typeof import('fs') | null = null;
-async function loadRealFs(): Promise<typeof import('fs')> {
-  if (!realFs) realFs = await vi.importActual<typeof import('fs')>('fs');
-  return realFs;
-}
-function fsActual(): typeof import('fs') {
-  if (!realFs) throw new Error('real fs not loaded');
-  return realFs;
-}
 
 /** Every command string spawnSync was called with, in order. */
 function spawnedCommands(): string[] {
   return mockSpawnSync.mock.calls.map((c) => String(c[0]));
 }
 
-/**
- * Every spawn rendered as "command arg1 arg2 ...", in order.
- * Tool names often live in the ARGS, not the command — python-health probes run
- * as `python -m mypy --version`, so a command-only view cannot see them.
- */
-function spawnedInvocations(): string[] {
-  return mockSpawnSync.mock.calls.map((c) => {
-    const argv = Array.isArray(c[1]) ? (c[1] as string[]) : [];
-    return [String(c[0]), ...argv.map(String)].join(' ');
-  });
-}
 
 /** True when any spawn was the npx fallback probe. */
 function spawnedNpx(): boolean {
@@ -89,44 +61,6 @@ function found(toolPath: string) {
 /** A spawn result that means "nothing found / failed". */
 function notFound() {
   return { status: 1, stdout: '', stderr: '', pid: 1, output: ['', '', ''], signal: null } as any;
-}
-
-/**
- * A fake spawnSync that models a machine WITH a working Python and NO linters.
- * `probeToolNames` records every spawn as "cmd arg...".
- *
- * Branching is on the COMMAND first: `where python3` must be answered by `where`,
- * not mistaken for a `--version` probe (which is how the first version of this
- * fixture accidentally made `detectPython` fail and prove nothing).
- */
-const PY_PROBE_TOOLS = ['mypy', 'pytest', 'ruff', 'flake8', 'black'];
-
-function installRealPythonMock(probeToolNames: string[]) {
-  const ok = (stdout: string) => ({ status: 0, stdout, stderr: '', pid: 1, output: ['', stdout, ''], signal: null }) as any;
-  const bad = () => ({ status: 1, stdout: '', stderr: '', pid: 1, output: ['', '', ''], signal: null }) as any;
-  const isPathLookup = (command: string) => command === 'where' || command === 'which';
-  const looksLikeInterpreter = (command: string) => /python/.test(command);
-
-  mockSpawnSync.mockImplementation(((cmd: string, args: string[]) => {
-    const command = String(cmd).toLowerCase().replace(/.*[\/]/, '');
-    const argv = (args || []).map(String);
-
-    // PATH lookup for an interpreter.
-    if (isPathLookup(command)) {
-      return argv.some((a) => /^python[0-9.]*$|^py$/.test(a)) ? ok('/usr/bin/python3') : bad();
-    }
-
-    // The interpreter itself: --version, -m pip --version, -m <linter> --version.
-    if (!looksLikeInterpreter(command)) return bad();
-
-    const mIdx = argv.indexOf('-m');
-    const module = mIdx >= 0 ? argv[mIdx + 1] : null;
-    if (module && module !== 'pip') {
-      return probeToolNames.includes(module) ? ok('1.0.0') : bad();
-    }
-    if (argv.includes('pip')) return ok('pip 24.0 from /usr/lib/pip');
-    return argv.includes('--version') ? ok('Python 3.12.1') : bad();
-  }) as any);
 }
 
 const ORIGINAL_NPX = process.env.XP_GATE_NPX_PROBE;
@@ -216,91 +150,6 @@ describe('AC-GATE-PROBE-02: a supported file must never be short-circuited away'
     const result = runGate9({ changedFiles: [...docs, 'src/one.ts'], projectLang: 'typescript' });
 
     expect(result.status).toBe('PASS');
-  });
-});
-
-// ─────────────────────────────────────────────────────────────
-// AC-GATE-PROBE-03 / 04 — python-health input short-circuit
-// ─────────────────────────────────────────────────────────────
-describe('AC-GATE-PROBE-03: no Python tool probes without a Python signal', () => {
-  it('hasPythonSignal is false for a directory with no Python artefacts', () => {
-    expect(hasPythonSignal('/nonexistent-project-root')).toBe(false);
-  });
-
-  it('probes no Python linters when the project has no Python signal', () => {
-    // A real interpreter IS present (else checkPythonHealth short-circuits on
-    // step 1 for an unrelated reason and this test would prove nothing).
-    installRealPythonMock([]);
-
-    checkPythonHealth('/nonexistent-project-root');
-
-    const probes = spawnedInvocations().filter((inv) =>
-      PY_PROBE_TOOLS.some((t) => new RegExp('\\b' + t + '\\b').test(inv))
-    );
-    expect(probes, `unexpected linter probes: ${probes.join(', ')}`).toEqual([]);
-  });
-
-  it('does not spend time proportional to the number of tools checked', () => {
-    installRealPythonMock([]);
-
-    const result = checkPythonHealth('/nonexistent-project-root');
-
-    // Tools are still *reported* — just not probed. The report shape must not change.
-    expect(result.tools.map((t) => t.name)).toEqual(PY_PROBE_TOOLS);
-    expect(result.tools.every((t) => t.available === false)).toBe(true);
-    // `available: false` alone is indistinguishable from "probed and missing".
-    // toolProbesRan is what lets a consumer tell the two apart.
-    expect(result.toolProbesRan).toBe(false);
-  });
-
-  it('reports toolProbesRan=true when the tools really were probed', () => {
-    mockExistsSync.mockImplementation((p: fs.PathLike) => String(p).endsWith('pyproject.toml'));
-    installRealPythonMock(PY_PROBE_TOOLS);
-
-    const result = checkPythonHealth('/some/project');
-
-    expect(result.toolProbesRan).toBe(true);
-    expect(result.tools.every((t) => t.available)).toBe(true);
-  });
-});
-
-describe('AC-GATE-PROBE-04: a Python signal must never be short-circuited away', () => {
-  const SIGNAL_FILES = ['pyproject.toml', 'requirements.txt', 'setup.py', 'setup.cfg', '.python-version', 'Pipfile'];
-
-  it.each(SIGNAL_FILES)('treats %s as a Python signal', (marker) => {
-    mockExistsSync.mockImplementation((p: fs.PathLike) => String(p).endsWith(marker));
-    expect(hasPythonSignal('/some/project')).toBe(true);
-  });
-
-  it('treats a directory containing .py files as a Python signal (real fs walk)', async () => {
-    await loadRealFs();
-    const os = require('os') as typeof import('os');
-    const pathMod = require('path') as typeof import('path');
-    // Use a real directory so the walk runs against the real filesystem; the
-    // existsSync mock in this file would otherwise blind it.
-    const dir = fsActual().mkdtempSync(pathMod.join(os.tmpdir(), 'xpgate-py-'));
-    try {
-      expect(hasPythonSignal(dir)).toBe(false);
-      fsActual().mkdirSync(pathMod.join(dir, 'pkg'), { recursive: true });
-      fsActual().writeFileSync(pathMod.join(dir, 'pkg', 'mod.py'), 'x = 1\n');
-      expect(hasPythonSignal(dir)).toBe(true);
-    } finally {
-      fsActual().rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('still runs full tool diagnostics when only pyproject.toml exists (no .py file)', () => {
-    mockExistsSync.mockImplementation((p: fs.PathLike) => String(p).endsWith('pyproject.toml'));
-    // A Python project WITH its linters installed.
-    installRealPythonMock(PY_PROBE_TOOLS);
-
-    const result = checkPythonHealth('/some/project');
-
-    const probes = spawnedInvocations().filter((inv) =>
-      PY_PROBE_TOOLS.some((t) => new RegExp('\\b' + t + '\\b').test(inv))
-    );
-    expect(probes.length, 'a Python project must still get tool diagnostics').toBeGreaterThan(0);
-    expect(result.tools.every((t) => t.available), 'probed tools must report as available').toBe(true);
   });
 });
 

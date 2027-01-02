@@ -19,7 +19,7 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 const identity = require('../gate-identity.js');
 
 /** Gates whose `full` scope executes project code. */
-const EXEC_GATES = ['5', '9', 'python-health', 'test-layers', 'pbt'];
+const EXEC_GATES = ['5', '9', 'test-layers'];
 
 describe('REQ-970-S4 execution-capable scopes and --all report', () => {
   it('AC-970-04: the execution-capable gates are declared with full scope `all`', () => {
