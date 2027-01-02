@@ -88,6 +88,11 @@ const GENERATED_TREES = Object.freeze([
   // check derived from GENERATED_TREES) skipped it while the tests counted it
   // as one of the 8 generated trees (SC-01/SC-02).
   { mirror: 'gates', canonical: path.join(REPO_ROOT, 'src', 'gates'), sync: 'module' },
+  // P1-E step 5: the 611 tracked files under src/npm-package/plugins/ were the
+  // last committed mirror tree (platform plugins plus three injected skill trees).
+  // syncPlugins already produced them at prepack; generating them here removes
+  // the last editable second copy.
+  { mirror: 'plugins', canonical: path.join(REPO_ROOT, 'plugins'), sync: 'plugins' },
 ]);
 
 function quiet(argv) {
@@ -135,6 +140,7 @@ function reportMissingOptional(tree) {
 function dispatchSync(tree, hooks) {
   if (tree.sync === 'adapters') { hooks.syncAdapters(); return 1; }
   if (tree.sync === 'hooks') { hooks.syncHooks(); return 1; }
+  if (tree.sync === 'plugins') { hooks.syncPlugins(); return 1; }
   if (tree.sync === 'module') return hooks.syncModules(tree.mirror);
   if (tree.sync === 'skills') { hooks.syncSkills(); return 1; }
   return 0;
@@ -146,7 +152,7 @@ function loadSyncHooks() {
     // Required lazily: sync-package-content.js runs its own main at require-time
     // when invoked directly; eager import would make every caller pay for discovery.
     const mod = require('./sync-package-content.js');
-    return { syncAdapters: mod.syncAdapters, syncModules: mod.syncModules, syncSkills: mod.syncSkills, syncHooks: mod.syncHooks };
+    return { syncAdapters: mod.syncAdapters, syncModules: mod.syncModules, syncSkills: mod.syncSkills, syncHooks: mod.syncHooks, syncPlugins: mod.syncPlugins };
   } catch (error) {
     process.stderr.write(`[generate-mirrors] cannot load sync-package-content.js: ${error.message}\n`);
     return null;

@@ -45,11 +45,10 @@ const {
  *
  * `bin/`, `lib/` and `scripts/` are the package's own code, not copies.
  *
- * `hooks/`, `plugins/` and `gates/` are supervised ELSEWHERE and are deliberately
+ * `hooks/` and `gates/` are supervised ELSEWHERE and are deliberately
  * omitted here rather than being reported as unsupervised:
  *   - `hooks/`  -> HOOK_MIRROR_FILES in scripts/check-hook-mirror.sh (a curated
  *                  file list, not the whole tree; same reason KNOWN_PAIRS omits it)
- *   - `plugins/`-> syncPlugins in sync-package-content.js
  *   - `gates/`  -> listed in files[] but the directory does not exist at all, so
  *                  there is nothing to compare. Left alone: removing a stale
  *                  files[] entry is a packaging change, not a mirror one.
@@ -63,6 +62,8 @@ const MIRROR_DIR_CANDIDATES = [
   'mutation',
   'mock-policy',
   'build-integrity',
+  // P1-E step 5: plugins/ is a generated mirror like the others.
+  'plugins',
 ];
 
 /** Package-relative mirror dirs supervised by an explicit pair, not a generator. */

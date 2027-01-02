@@ -483,9 +483,16 @@ if [ -d plugins ]; then
     [ -z "$plugin_diff" ] || fail "plugin src mirror drift ($canonical_src vs $mirror_src):
 $plugin_diff"
     if in_git_repo; then
-      # Strip the tree prefix so only MODE <mode> <relpath> lines are compared.
-      plugin_canonical_modes=$(git -c core.quotepath=false ls-files -s -- "$canonical_src" | sed 's|^\([0-9][0-9]*\) [0-9a-f]* [0-9]*\t|MODE \1 |; s|'"$canonical_src"'/||' | LC_ALL=C sort)
-      plugin_mirror_modes=$(git -c core.quotepath=false ls-files -s -- "$mirror_src" | sed 's|^\([0-9][0-9]*\) [0-9a-f]* [0-9]*\t|MODE \1 |; s|'"$mirror_src"'/||' | LC_ALL=C sort)
+      # P1-E step 5: src/npm-package/plugins/ is GENERATED and gitignored, so its
+      # side of the index is empty. Compare executable bits on disk, the same way
+      # the adapter mode check above does; comparing an index record against a
+      # generated tree can only report every file as drifted.
+      plugin_canonical_modes=$(cd "$canonical_src" && find . -type f -print | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r rel; do
+        if [ -x "./$rel" ]; then printf 'MODE 100755 %s\n' "$rel"; else printf 'MODE 100644 %s\n' "$rel"; fi
+      done)
+      plugin_mirror_modes=$(cd "$mirror_src" && find . -type f -print | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r rel; do
+        if [ -x "./$rel" ]; then printf 'MODE 100755 %s\n' "$rel"; else printf 'MODE 100644 %s\n' "$rel"; fi
+      done)
       [ "$plugin_canonical_modes" = "$plugin_mirror_modes" ] || fail "plugin src mirror mode drift ($canonical_src vs $mirror_src):
 $(diff <(printf '%s\n' "$plugin_canonical_modes") <(printf '%s\n' "$plugin_mirror_modes") | sed -n '2,12p')"
     fi

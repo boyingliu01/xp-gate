@@ -321,6 +321,18 @@ abandoning a working optimisation — on a false premise.
   验证方式不是 `runtime-journal`（它只测工具调用效率），而是发布前
   `npm pack --json` + 契约测试是否真的跑过。
 
+## WHAT THE MODEL OWNS, AND WHAT THE GATE OWNS (ADR-0008)
+
+- 模型提供能力：写代码、写测试、评审、建议、分析。
+- 确定性机制提供保证：门禁 verdict、流程强制、证据校验、审计、安全 fail-closed。
+- **不要把承担防伪造/防跳步职责的确定性验证换成 skill 或模型自述**：
+  `G-PRINCIPLES`、Sprint 状态机、`check-alignment`、`meta-gate`、SKIP 必须带原因、
+  “未检查”不得记为“通过”，都属于后者。模型更强的证据发生在“做事”，不是
+  “认证自己做完”。
+- 允许的减法只针对结构性重复：镜像双树、多份门禁身份、多套 baseline、
+  不承担强制力的咨询/元分析 CLI、重复 skill 文本；规则裁剪必须先测量命中率/误报率。
+- 详情与已否决方案见 `docs/adr/0008-model-does-the-work-deterministic-layer-verifies.md`。
+
 ## WHEN YOU CHANGE SOMETHING
 
 - Reordering gates → edit `XP_GATE_ORDER`.

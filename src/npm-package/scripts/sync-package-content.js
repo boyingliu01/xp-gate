@@ -242,7 +242,6 @@ function syncPlugins() {
       console.error(`[sync] plugins/${name}`);
     }
   }
-  assertDshBundleEntry();
   return copied;
 }
 
@@ -844,6 +843,7 @@ function main() {
   }
   const skills = syncSkills();
   const plugins = syncPlugins();
+  assertDshBundleEntry();
   const scripts = syncScripts();
   const adapters = syncAdapters();
   const hooks = syncHooks();
@@ -894,5 +894,8 @@ if (require.main === module) {
     // require-time guards above stay untouched.
     syncSkills,
     syncModules,
+    // P1-E step 5: the plugins mirror (platform plugins + injected canonical
+    // skills) is generated, not committed. generate-mirrors calls this too.
+    syncPlugins,
   };
 }

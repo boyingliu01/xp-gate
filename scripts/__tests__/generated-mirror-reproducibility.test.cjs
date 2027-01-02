@@ -76,6 +76,15 @@ function makeScratchCheckout() {
     'src/gates',
     'src/npm-package/scripts', 'src/npm-package/lib',
   ]) copy(rel);
+  // plugins/: skip build/test noise the generator also skips, so the scratch
+  // does not copy every platform's node_modules.
+  const pluginSrc = path.join(REPO_ROOT, 'plugins');
+  if (fs.existsSync(pluginSrc)) {
+    fs.cpSync(pluginSrc, path.join(scratch, 'plugins'), {
+      recursive: true,
+      filter: (src) => !SKIP_DIRS.has(path.basename(src)),
+    });
+  }
   return scratch;
 }
 
@@ -102,6 +111,7 @@ function runGeneratorIn(scratch) {
 // delete itself mid-run. No mirror is expected to carry it.
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'coverage', '.opencode', '__pycache__', '__tests__', 'reinstall-xp-gate']);
 const SKIP_FILES = new Set(['package-lock.json']);
+const SKIP_FILE_SUFFIXES = ['.lock', '.js.map'];
 
 /** Every file under `dir` that the generator is expected to copy, relative, sorted. */
 function listFiles(dir) {
@@ -119,6 +129,7 @@ function listFiles(dir) {
       if (entry.isDirectory()) walk(full);
       else if (entry.isFile()) {
         if (SKIP_FILES.has(entry.name)) continue;
+        if (SKIP_FILE_SUFFIXES.some((suffix) => entry.name.endsWith(suffix))) continue;
         out.push(path.relative(dir, full).split(path.sep).join('/'));
       }
     }
@@ -216,6 +227,17 @@ const MIRROR_PAIRS = Object.freeze([
   // gates/: in GENERATED_TREES since the SC-01 fix; the reproducibility proof
   // must cover it too (CI-01).
   { name: 'gates', canonical: path.join(REPO_ROOT, 'src', 'gates'), mirror: path.join(REPO_ROOT, 'src', 'npm-package', 'gates') },
+  // P1-E step 5: plugins mirror is generated, not committed. `AGENTS.md` is
+  // maintainer documentation and is not shipped. The three platform `skills/`
+  // trees are build artifacts injected from repo-root `skills/`; their content
+  // is byte-checked by skills-mirror-parity.test.cjs, so they are excluded from
+  // this canonical-vs-generated comparison.
+  {
+    name: 'plugins',
+    canonical: path.join(REPO_ROOT, 'plugins'),
+    mirror: path.join(REPO_ROOT, 'src', 'npm-package', 'plugins'),
+    exclude: ['AGENTS.md', 'claude-code/skills', 'opencode/skills', 'dsh/skills'],
+  },
 ]);
 
 for (const pair of MIRROR_PAIRS) {
@@ -224,7 +246,8 @@ for (const pair of MIRROR_PAIRS) {
     // another workstream, and two producers writing one tree is how a mirror gets
     // its content decided by whichever process ran last. It is the one pair that
     // still needs step 1's treatment.
-    const before = listFiles(pair.canonical);
+    const excluded = (rel) => (pair.exclude ?? []).some((p) => rel === p || rel.startsWith(`${p}/`));
+    const before = listFiles(pair.canonical).filter((rel) => !excluded(rel));
     assert.ok(before.length > 0,
       `the canonical ${pair.name} tree must not be empty, got ${before.length} files`);
 
@@ -234,7 +257,7 @@ for (const pair of MIRROR_PAIRS) {
       'generate-mirrors.cjs must succeed: ' + String(run.stderr).slice(0, 300));
 
     const scratchMirror = path.join(scratch, 'src', 'npm-package', path.relative(path.join(REPO_ROOT, 'src', 'npm-package'), pair.mirror));
-    const generated = listFiles(scratchMirror);
+    const generated = listFiles(scratchMirror).filter((rel) => !excluded(rel));
     assert.deepStrictEqual(generated, before,
       `the generated ${pair.name} tree must contain exactly the canonical file set`);
 
@@ -265,7 +288,7 @@ it('REQ-E1-07: every generated tree is still published', () => {
   // The mirror exists to be packed. Taking a tree out of git is only safe while
   // package.json still ships it -- otherwise the tarball silently loses it.
   const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'src', 'npm-package', 'package.json'), 'utf8'));
-  for (const entry of ['adapters/', 'hooks/', 'build-integrity/', 'skills/']) {
+  for (const entry of ['adapters/', 'hooks/', 'build-integrity/', 'skills/', 'plugins/']) {
     assert.ok(pkg.files.includes(entry),
       `package.json files[] must still include ${entry}, got ` + JSON.stringify(pkg.files));
   }
