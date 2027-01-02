@@ -74,6 +74,21 @@ describe("delphi ledger store", () => {
     expect(loadReviewLedger(scope)[0]).toMatchObject({ status: "resolved", statusChangedAtRound: 3 })
   })
 
+  it("ignores persisted entries missing required finding fields", () => {
+    const dir = tempDir()
+    const scope = { targetDir: dir, mode: "code-walkthrough" as const, reviewedPaths: ["src/a.ts"] }
+    saveReviewLedger(scope, [finding])
+    const target = join(dir, ".xp-gate", "delphi-ledger.json")
+    const raw = JSON.parse(readFileSync(target, "utf8")) as {
+      ledgers: Record<string, { findings: unknown[] }>
+    }
+    const broken = { ...finding }
+    delete (broken as { keywords?: unknown }).keywords
+    raw.ledgers[scopeKey(scope)].findings = [broken]
+    writeFileSync(target, JSON.stringify(raw), "utf8")
+    expect(loadReviewLedger(scope)).toEqual([])
+  })
+
   it("stores each scope under its own key in one state file", () => {
     const dir = tempDir()
     const a = { targetDir: dir, mode: "code-walkthrough" as const, reviewedPaths: ["src/a.ts"] }

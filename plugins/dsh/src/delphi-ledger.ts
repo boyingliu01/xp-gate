@@ -149,7 +149,7 @@ function replaceOrAppend(ledger: readonly Finding[], finding: Finding): Finding[
 /** One ledger row in the prompt: what it is, how bad, and whether it is closed. */
 function ledgerRow(finding: Finding): string {
   const state = finding.status === "open" ? "OPEN" : finding.status.toUpperCase()
-  return `| ${finding.id} | ${finding.severity} | ${state} | ${finding.title.slice(0, 80)} |`
+  return `| ${finding.id} | ${finding.severity} | ${state} | ${finding.title.slice(0, 80)} | ${finding.location} | ${finding.fix.slice(0, 60)} |`
 }
 
 /**
@@ -173,7 +173,7 @@ function countLine(findings: readonly Finding[], mode: ReviewMode): string {
 /** The ledger as a markdown table, one row per finding. */
 function tableOf(findings: readonly Finding[]): string {
   const rows = findings.map(ledgerRow).join("\n")
-  return `| ID | Severity | State | Description |\n|---|---|---|---|\n${rows}`
+  return `| ID | Severity | State | Description | Location | Fix |\n|---|---|---|---|---|---|\n${rows}`
 }
 
 /** What the seat must do with the table; worded once, used by every later round. */
@@ -181,4 +181,5 @@ const LEDGER_INSTRUCTIONS =
   `Entries marked RESOLVED or DISPROVED are CLOSED. Do not raise them again: ` +
   `re-raising a closed entry is not a new finding. If a closed entry is still wrong, ` +
   `state it as a NEW row with a different location.\n` +
-  `Reply with only the entries that are STILL OPEN and belong to you, in the same table shape.`
+  `Reply with only the entries that are STILL OPEN and belong to you, using the report's ` +
+  `table shape: ID | Severity | Description | Location | Fix (the ledger's State column is ledger-only).`

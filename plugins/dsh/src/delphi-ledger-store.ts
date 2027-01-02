@@ -72,8 +72,12 @@ function isFinding(value: unknown): value is Finding {
     && ["critical", "major", "minor"].includes(candidate.severity)
     && typeof candidate.title === "string"
     && typeof candidate.location === "string"
+    && typeof candidate.fix === "string"
+    && Array.isArray(candidate.keywords)
+    && candidate.keywords.every((keyword) => typeof keyword === "string")
     && typeof candidate.status === "string"
     && ["open", "resolved", "disproved"].includes(candidate.status)
+    && typeof candidate.statusChangedAtRound === "number"
   )
 }
 

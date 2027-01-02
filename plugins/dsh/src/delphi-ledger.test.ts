@@ -190,6 +190,14 @@ describe("台账 prompt：把 CLOSED 说清楚，否则席位会重提", () => {
     const prompt = ledgerPrompt({ findings: first.findings, round: 1 })
     expect(prompt).toContain("1 still blocking")
   })
+
+  it("prompt 给出 Location/Fix，并说明回答使用报告的 5 列表格", () => {
+    const first = updateLedger(emptyLedger(), round(1, [verdict("technical", "REQUEST_CHANGES", report())]))
+    const prompt = ledgerPrompt({ findings: first.findings, round: 1 })
+    expect(prompt).toContain("| Location | Fix |")
+    expect(prompt).toContain("src/run.ts")
+    expect(prompt).toContain("ID | Severity | Description | Location | Fix")
+  })
 })
 
 describe("台账与匹配器的一致性", () => {

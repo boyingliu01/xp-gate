@@ -449,13 +449,12 @@ async function runDelphiReview(subject: string, request: ReviewRequest): Promise
     const mode = request.mode ?? "design"
     const targetDir = evidenceDir === undefined ? cwd : resolve(cwd, evidenceDir)
     const ledgerScope = { targetDir, mode, reviewedPaths }
-    // Persist for walkthroughs (the multi-call convergence problem) and any review
-    // that names its reviewed paths. A lone design review has no scope key to
-    // separate it from the next design review in the same repo, so it stays in-memory.
-    const persistLedger = mode === "code-walkthrough" || reviewedPaths !== undefined
+    // Persistence needs an explicit change-set scope. Without reviewedPaths every
+    // walkthrough in the same tree would share one key and inherit unrelated blockers.
+    const persistLedger = reviewedPaths !== undefined && reviewedPaths.length > 0
     const priorFindings = persistLedger ? loadReviewLedger(ledgerScope) : []
     const outcome = await runReview(options, subject, addressed, signal, priorFindings)
-    if (persistLedger && outcome.findings.length > 0) {
+    if (persistLedger) {
       saveReviewLedger(ledgerScope, outcome.findings)
     }
     const suffix = writeEvidence && cfg !== undefined
