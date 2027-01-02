@@ -206,10 +206,14 @@ function ensureAdapterSourceGeneratedImpl(state) {
   const pkgRoot = path.join(__dirname, '..', '..', '..');
   const mirror = path.join(pkgRoot, 'adapters');
   if (fs.existsSync(path.join(mirror, 'typescript.sh'))) return;
+  // doctor tests set XP_GATE_REPO_ROOT to a temp fixture (no-repo-hooks). The
+  // generator must read the REAL repo's canonical githooks/adapters, not that
+  // fixture, or it exits on the first missing skill/plugin (mutation dry-run).
+  const env = { ...process.env, XP_GATE_REPO_ROOT: path.resolve(pkgRoot, '..', '..') };
   require('node:child_process').execFileSync(
     process.execPath,
     [path.join(pkgRoot, 'scripts', 'sync-package-content.js')],
-    { cwd: pkgRoot, stdio: 'ignore' }
+    { cwd: pkgRoot, stdio: 'ignore', env }
   );
 }
 

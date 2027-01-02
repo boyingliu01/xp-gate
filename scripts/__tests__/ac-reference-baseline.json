@@ -808,21 +808,6 @@
       "AC-265-03",
       "AC-265-04"
     ],
-    "src/npm-package/plugins/claude-code/skills/sprint-flow/__tests__/sprint-flow.test.cjs": [
-      "AC-SF-001-01",
-      "AC-SF-001-02",
-      "AC-SF-001-03"
-    ],
-    "src/npm-package/plugins/dsh/skills/sprint-flow/__tests__/sprint-flow.test.cjs": [
-      "AC-SF-001-01",
-      "AC-SF-001-02",
-      "AC-SF-001-03"
-    ],
-    "src/npm-package/plugins/opencode/skills/sprint-flow/__tests__/sprint-flow.test.cjs": [
-      "AC-SF-001-01",
-      "AC-SF-001-02",
-      "AC-SF-001-03"
-    ],
     "src/npm-package/principles/config.ts": [
       "AC-699-08",
       "AC-699-10",

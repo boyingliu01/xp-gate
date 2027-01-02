@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.41.197.0] - 2027-01-02
+
+- 修复 0.41.196 CI 残留：doctor AC-10 的适配器生成 helper 在 doctor 测试把 `XP_GATE_REPO_ROOT` 指向临时夹具时仍以该夹具为根调度 sync，改为显式传入真实仓库根（clean checkout / Stryker dry-run 下不再因缺 skills/plugins 失败）。
+- `scripts/__tests__/ac-reference-baseline.json` 移除 3 个已不再生成的 npm 插件技能镜像 `__tests__` 幽灵条目（claude-code/dsh/opencode 的 `sprint-flow/__tests__`）。
+
 ## [0.41.196.0] - 2027-01-02
 
 - 修复 0.41.194 移除 CLI 子命令造成的 Gate 5a escape-valve 回退：恢复 `xp-gate exceptions`（`--check <id>` 被 githooks/lib/exception-validator.sh 用于校验例外；runtime-journal 仍保持移除）。
