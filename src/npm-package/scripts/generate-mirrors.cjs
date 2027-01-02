@@ -152,7 +152,7 @@ function loadSyncHooks() {
     // Required lazily: sync-package-content.js runs its own main at require-time
     // when invoked directly; eager import would make every caller pay for discovery.
     const mod = require('./sync-package-content.js');
-    return { syncAdapters: mod.syncAdapters, syncModules: mod.syncModules, syncSkills: mod.syncSkills, syncHooks: mod.syncHooks, syncPlugins: mod.syncPlugins };
+    return { syncAdapters: mod.syncAdapters, syncModules: mod.syncModules, syncSkills: mod.syncSkills, syncHooks: mod.syncHooks, syncPlugins: mod.syncPlugins, syncQoderSkills: mod.syncQoderSkills };
   } catch (error) {
     process.stderr.write(`[generate-mirrors] cannot load sync-package-content.js: ${error.message}\n`);
     return null;
@@ -173,6 +173,23 @@ function verifyGenerated(tree, produced) {
     return -1;
   }
   return files;
+}
+
+/** Regenerate the qoder plugin skills tree; false when it could not be built. */
+function syncQoderGeneratedSkills(hooks, say) {
+  if (!fs.existsSync(path.join(REPO_ROOT, 'skills'))) return true;
+  try {
+    const produced = hooks.syncQoderSkills();
+    if (!produced) {
+      process.stderr.write('[generate-mirrors] ERROR: qoder skills sync reported nothing copied\n');
+      return false;
+    }
+    say(`[generate-mirrors] plugins/qoder/skills/ (${produced} skills)`);
+    return true;
+  } catch (error) {
+    process.stderr.write(`[generate-mirrors] ERROR generating plugins/qoder/skills/: ${error.message}\n`);
+    return false;
+  }
 }
 
 function main(argv = process.argv.slice(2)) {
@@ -214,6 +231,9 @@ function main(argv = process.argv.slice(2)) {
   }
 
   if (failures.length > 0) say(`[generate-mirrors] best-effort trees skipped: ${failures.join(', ')}`);
+  // The qoder plugin's skills/ tree is a build artifact too (the last tracked
+  // skill mirror was removed); regenerate it from the canonical skills/ tree.
+  if (!syncQoderGeneratedSkills(hooks, say)) return 1;
   return 0;
 }
 

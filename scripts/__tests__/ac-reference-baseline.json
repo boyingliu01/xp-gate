@@ -663,11 +663,6 @@
       "AC-SF-001-02",
       "AC-SF-001-03"
     ],
-    "plugins/qoder/skills/sprint-flow/__tests__/sprint-flow.test.cjs": [
-      "AC-SF-001-01",
-      "AC-SF-001-02",
-      "AC-SF-001-03"
-    ],
     "skills/sprint-flow/__tests__/sprint-flow.test.cjs": [
       "AC-SF-001-01",
       "AC-SF-001-02",
@@ -824,11 +819,6 @@
       "AC-SF-001-03"
     ],
     "src/npm-package/plugins/opencode/skills/sprint-flow/__tests__/sprint-flow.test.cjs": [
-      "AC-SF-001-01",
-      "AC-SF-001-02",
-      "AC-SF-001-03"
-    ],
-    "src/npm-package/plugins/qoder/skills/sprint-flow/__tests__/sprint-flow.test.cjs": [
       "AC-SF-001-01",
       "AC-SF-001-02",
       "AC-SF-001-03"

@@ -40,7 +40,7 @@ const PLUGINS = ['claude-code', 'opencode', 'qoder', 'dsh', 'shared'];
 // injected during sync so the npm-package mirror is complete even on a clean
 // checkout (e.g. CI Mirror Parity job). Plugins not listed here are expected
 // to ship their own committed `skills/` subtree (e.g. `plugins/qoder/skills/`).
-const PLUGINS_WITH_GITIGNORED_SKILLS = new Set(['claude-code', 'opencode', 'dsh']);
+const PLUGINS_WITH_GITIGNORED_SKILLS = new Set(['claude-code', 'opencode', 'dsh', 'qoder']);
 
 function rmrf(target) {
   if (!fs.existsSync(target)) return;
@@ -220,6 +220,28 @@ function injectCanonicalSkills(pluginDest) {
       process.exit(1);
     }
   }
+}
+
+/**
+ * Regenerate the qoder plugin's skills/ tree from the canonical skills/ tree.
+ *
+ * The qoder skills were the last tracked skill mirror (68 byte-identical copies of
+ * skills/). They are a build artifact like the other platforms', so the tree is
+ * rebuilt from skills/ instead of being edited and committed a second time.
+ */
+function syncQoderSkills() {
+  const dest = path.join(REPO_ROOT, 'plugins', 'qoder', 'skills');
+  fs.rmSync(dest, { recursive: true, force: true });
+  ensureDir(dest, 'qoder skills');
+  for (const name of CORE_SKILLS) {
+    const src = path.join(REPO_ROOT, 'skills', name);
+    if (!copyDir(src, path.join(dest, name))) {
+      console.error(`[sync] ERROR: missing canonical skill ${name}`);
+      process.exit(1);
+    }
+  }
+  console.error(`[sync] plugins/qoder/skills (${CORE_SKILLS.length} skills)`);
+  return CORE_SKILLS.length;
 }
 
 // tui-plugin.ts was removed in v0.13.0 (slimming). The TUI panel approach
@@ -897,5 +919,6 @@ if (require.main === module) {
     // P1-E step 5: the plugins mirror (platform plugins + injected canonical
     // skills) is generated, not committed. generate-mirrors calls this too.
     syncPlugins,
+    syncQoderSkills,
   };
 }
