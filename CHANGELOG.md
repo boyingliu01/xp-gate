@@ -7,6 +7,7 @@
 - 工具协议加固：工具轮次用尽改为强制最终输出而非报错，检测并修复 DSML/`<tool_calls>` 泄漏文本，无效 verdict 做一次无工具格式修复重试与按席位无工具回退；`base_url` 去除重复 `/v1` 或 `/chat/completions`；默认 `max_tokens` 提升到 32768 并对 length 空回复重试。
 - finding 台账跨评审调用持久化到 `.xp-gate/delphi-ledger.json`（按 mode + reviewedPaths 隔离），下次评审加载并注入第 1 轮 prompt；报告增加 stopReason、fallback 标记与 blocked_by 明细。
 - 按 code-walkthrough 复核意见收紧台账持久化：仅当传入 `reviewedPaths` 时启用作用域键；台账提示统一输出 Location/Fix 并与报告的 5 列 Findings 表一致；加载持久化状态时校验 `keywords`/`fix`/`statusChangedAtRound` 等完整字段，损坏条目忽略。
+- 继续按 code-walkthrough 复核意见修复：`parseVerdict` 复用按表头映射、统一严重度别名的 Findings 解析（消除两套严重度与 6 列 State 表错位）；台账按 mode+reviewedPaths+HEAD+席位配置隔离并改为每个 scope 独立文件，校验 `raisedBy`/`keywords`/`fix` 等字段、拒绝 reviewedPaths 之外的 location；台账/摘要表格渲染转义换行、管道与反引号；`.xp-gate/delphi-ledgers/` 加入 `.gitignore`。
 - 新增/更新 DSH 插件 Delphi 测试（52 文件 / 502 测试通过），并同步 npm 包镜像。
 
 ## [0.41.192.0] - 2027-01-02

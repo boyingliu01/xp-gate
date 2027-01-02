@@ -120,7 +120,9 @@ function laterRoundPrompt(
 function openFindingsDigest(ledger: Ledger): string {
   const open = ledger.findings.filter((f) => f.status === "open")
   if (open.length === 0) return ""
-  const lines = open.map((f) => `- [${f.id}] ${f.severity} @ ${f.location} — ${f.title.slice(0, 120)}`)
+  const lines = open.map((f) =>
+    `- [${f.id}] ${f.severity} @ ${f.location.replace(/[\r\n|]+/g, " ")} — ${f.title.replace(/[\r\n|]+/g, " ").slice(0, 120)}`,
+  )
   return [
     "Unresolved from the previous round (still OPEN in the ledger):",
     ...lines,

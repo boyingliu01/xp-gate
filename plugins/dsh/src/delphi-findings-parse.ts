@@ -34,10 +34,18 @@ const COLUMNS = ["id", "severity", "description", "location", "fix"] as const
 const SEVERITY_ALIASES: Readonly<Record<string, Severity>> = {
   critical: "critical",
   blocker: "critical",
+  fatal: "critical",
+  "严重": "critical",
+  "致命": "critical",
   major: "major",
   high: "major",
   minor: "minor",
   low: "minor",
+  nit: "minor",
+  info: "minor",
+  trivial: "minor",
+  "轻微": "minor",
+  "次要": "minor",
 }
 
 /** Split a markdown table row into trimmed cells, dropping the empty edges. */
@@ -143,7 +151,7 @@ function isNoneRow(cells: readonly string[]): boolean {
  * is that a reported problem cannot be quietly downgraded. Defaulting to critical
  * would also be wrong -- one unrecognised word would block consensus outright.
  */
-function severityOf(word: string): Severity {
+export function severityOf(word: string): Severity {
   return SEVERITY_ALIASES[word.trim().toLowerCase()] ?? UNKNOWN_SEVERITY
 }
 

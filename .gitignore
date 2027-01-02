@@ -195,6 +195,10 @@ htmlcov/
 .xp-gate/quality-status/
 .xp-gate/reports/
 .xp-gate/lint-baseline.json
+.xp-gate/delphi-ledger.json
+.xp-gate/delphi-ledgers/
+**/.xp-gate/delphi-ledger.json
+**/.xp-gate/delphi-ledgers/
 .xpgate-review/
 
 # Per-commit/branch report artifacts (local-only transient output)

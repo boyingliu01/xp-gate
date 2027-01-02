@@ -23,6 +23,7 @@ import type { ReviewMode } from "./delphi-prompts.js"
 import { MAX_TOOL_ROUNDS, REPO_TOOLS, repoToolsAvailable, runRepoTool } from "./delphi-repo-tools.js"
 import type { RepoToolCall } from "./delphi-repo-tools.js"
 import { DelphiConfigError } from "./delphi-config-error.js"
+import { parseFindings } from "./delphi-findings-parse.js"
 export { DelphiConfigError } from "./delphi-config-error.js"
 
 /** One expert seat. `model` is the id sent to the provider. */
@@ -246,7 +247,7 @@ export function parseVerdict(
   blocksConsensus: boolean
 } {
   const section = /VERDICT[\s\S]{0,120}?\b(APPROVED|REQUEST_CHANGES|PASS_WITH_CAVEATS|BLOCKED)\b/i.exec(text)
-  const concerns = parseConcernRows(text)
+  const concerns = parseConcerns(text)
   if (!section) return unparsedVerdict(concerns)
 
   const raw = section[1].toUpperCase()
@@ -290,40 +291,21 @@ function countBlockingConcerns(
 }
 
 /**
- * Recover the severity of each concern from the Findings table (#904).
+ * Split the header-aware findings parser's output by severity for the tally.
  *
- * The seat is asked for a markdown table `ID | Severity | Description | Location |
- * Fix`, or a single NONE row. Severity is read from that column rather than guessed
- * from wording: "critical" vs "major" is the expert's judgement, and paraphrasing it
- * would be inventing one.
- *
- * A row whose severity cell is unrecognised is treated as MAJOR, never critical --
- * an unreadable row must not create a blocker, and it must not be silently dropped
- * either (AC-904-03).
- *
- * @param text the expert's markdown report
- * @returns the concerns split by severity
+ * Using the SAME parser as the ledger keeps one severity table and one column
+ * mapping: a 6-column `State` table cannot make the tally and the ledger disagree.
  */
-function parseConcernRows(text: string): {
+function parseConcerns(text: string): {
   criticalConcerns: string[]
   majorConcerns: string[]
   minorConcerns: string[]
 } {
   const out = { criticalConcerns: [] as string[], majorConcerns: [] as string[], minorConcerns: [] as string[] }
-  for (const line of text.split('\n')) {
-    const row = line.trim()
-    // A table row and not the header or the `|---|` separator.
-    if (!row.startsWith('|') || /^\|[\s|:-]+\|?$/.test(row)) continue
-    const cells = row.split('|').map((c) => c.trim()).filter((c) => c !== '')
-    if (cells.length < 2) continue
-    // `ID | Severity | Description | ...`
-    const severity = cells[1] ?? ''
-    const description = cells[2] ?? severity
-    if (/^(severity|严重度|级别)$/i.test(severity)) continue
-    if (/^(none|n\/a|无)$/i.test(severity)) continue
-    if (/^(critical|blocker|fatal|严重|致命)$/i.test(severity)) out.criticalConcerns.push(description)
-    else if (/^(minor|low|nit|info|trivial|轻微|次要)$/i.test(severity)) out.minorConcerns.push(description)
-    else out.majorConcerns.push(description)
+  for (const finding of parseFindings(text, "seat")) {
+    if (finding.severity === "critical") out.criticalConcerns.push(finding.title)
+    else if (finding.severity === "minor") out.minorConcerns.push(finding.title)
+    else out.majorConcerns.push(finding.title)
   }
   return out
 }

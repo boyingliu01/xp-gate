@@ -36,6 +36,7 @@
 import { describe, expect, it } from "vitest"
 
 import { parseVerdict } from "./delphi.js"
+import { parseFindings } from "./delphi-findings-parse.js"
 
 /**
  * A report in the shape the seats actually emit.
@@ -138,5 +139,28 @@ describe("severity-aware consensus (#904)", () => {
       critical: ["the token can be replayed"],
     }), "code-walkthrough")
     expect(withCritical.blocksConsensus).toBe(true)
+  })
+
+  it("uses the same header-aware columns and severity aliases as the ledger", () => {
+    const sixColumns = [
+      "### Findings",
+      "| ID | Severity | State | Description | Location | Fix |",
+      "|---|---|---|---|---|---|",
+      "| F1 | fatal | OPEN | the token can be replayed | src/auth.ts | rotate it |",
+      "### VERDICT",
+      "REQUEST_CHANGES",
+      "### CONFIDENCE",
+      "8",
+    ].join("\n")
+    const parsed = parseVerdict(sixColumns)
+    expect(parsed.blocksConsensus).toBe(true)
+    expect(parsed.criticalConcerns).toContain("the token can be replayed")
+    expect(parseFindings(sixColumns, "security")[0].severity).toBe("critical")
+
+    const nitReport = report("REQUEST_CHANGES", { minor: ["prefer a named constant"] })
+      .replace("| minor |", "| nit |")
+    expect(parseVerdict(nitReport).blocksConsensus).toBe(false)
+    expect(parseVerdict(nitReport).minorConcerns).toContain("prefer a named constant")
+    expect(parseFindings(nitReport, "technical")[0].severity).toBe("minor")
   })
 })

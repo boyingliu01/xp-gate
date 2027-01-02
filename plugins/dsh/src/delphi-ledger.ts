@@ -73,7 +73,7 @@ function settledBy(verdict: ExpertVerdict, findings: readonly Finding[], roundNo
  * its single seat.
  */
 function ownedBy(finding: Finding, role: string): boolean {
-  if (finding.raisedBy !== undefined) return finding.raisedBy.includes(role)
+  if (Array.isArray(finding.raisedBy)) return finding.raisedBy.includes(role)
   return finding.seat === role || finding.seat === "multi"
 }
 
@@ -146,10 +146,15 @@ function replaceOrAppend(ledger: readonly Finding[], finding: Finding): Finding[
   return next
 }
 
+/** A persisted/in-memory string made safe for one markdown table cell. */
+function safeCell(value: string, max: number): string {
+  return value.replace(/[\r\n\t|]+/g, " ").replace(/\s+/g, " ").replace(/`/g, "'").slice(0, max)
+}
+
 /** One ledger row in the prompt: what it is, how bad, and whether it is closed. */
 function ledgerRow(finding: Finding): string {
   const state = finding.status === "open" ? "OPEN" : finding.status.toUpperCase()
-  return `| ${finding.id} | ${finding.severity} | ${state} | ${finding.title.slice(0, 80)} | ${finding.location} | ${finding.fix.slice(0, 60)} |`
+  return `| ${finding.id} | ${finding.severity} | ${state} | ${safeCell(finding.title, 80)} | ${safeCell(finding.location, 120)} | ${safeCell(finding.fix, 60)} |`
 }
 
 /**

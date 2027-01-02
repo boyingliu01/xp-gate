@@ -29,6 +29,7 @@ import type { ReviewMode } from "./delphi-prompts.js"
 import type { ReviewOutcome } from "./delphi-run.js"
 import { formatOutcome, runReview } from "./delphi-run.js"
 import { loadReviewLedger, saveReviewLedger } from "./delphi-ledger-store.js"
+import type { LedgerScope } from "./delphi-ledger-store.js"
 import { reviewRepoRoot, reviewSprintTargetNote, reviewToolsNote, reviewVerdictNote } from "./review-repo-root.js"
 import { buildEvidence } from "./evidence.js"
 import { resolveEvidenceDir } from "./evidence-target.js"
@@ -448,13 +449,10 @@ async function runDelphiReview(subject: string, request: ReviewRequest): Promise
     const { options, provider, described, cfg } = await reviewOptions(request, resolveApiKey)
     const mode = request.mode ?? "design"
     const targetDir = evidenceDir === undefined ? cwd : resolve(cwd, evidenceDir)
-    const ledgerScope = { targetDir, mode, reviewedPaths }
-    // Persistence needs an explicit change-set scope. Without reviewedPaths every
-    // walkthrough in the same tree would share one key and inherit unrelated blockers.
-    const persistLedger = reviewedPaths !== undefined && reviewedPaths.length > 0
-    const priorFindings = persistLedger ? loadReviewLedger(ledgerScope) : []
+    const ledgerScope = reviewLedgerScope(targetDir, mode, options, reviewedPaths)
+    const priorFindings = ledgerScope === null ? [] : loadReviewLedger(ledgerScope)
     const outcome = await runReview(options, subject, addressed, signal, priorFindings)
-    if (persistLedger) {
+    if (ledgerScope !== null) {
       saveReviewLedger(ledgerScope, outcome.findings)
     }
     const suffix = writeEvidence && cfg !== undefined
@@ -471,6 +469,30 @@ async function runDelphiReview(subject: string, request: ReviewRequest): Promise
     if (e instanceof DelphiConfigError) return `Delphi review not started: ${e.message}`
     throw e
   }
+}
+
+/**
+ * The persistence scope for this review, or null when it cannot be bounded.
+ *
+ * Requires explicit reviewedPaths AND a readable git worktree at the target, so a
+ * corrupt or misplaced target cannot become an arbitrary write destination.
+ */
+function reviewLedgerScope(
+  targetDir: string,
+  mode: ReviewMode,
+  options: DelphiOptions,
+  reviewedPaths: readonly string[] | undefined,
+): LedgerScope | null {
+  if (reviewedPaths === undefined || reviewedPaths.length === 0) return null
+  let head: string
+  try {
+    head = readGitContext(targetDir).head
+  } catch {
+    return null
+  }
+  const seats = options.seats.map((seat) => `${seat.role}:${seat.model}`).sort().join(",")
+  const panel = `${seats}|threshold=${String(options.thresholdPercent ?? "")}`
+  return { targetDir, mode, reviewedPaths, head, panel }
 }
 
 /** Hoisted so `delphiReviewTool` stays inside the 50-line rule after #902 added a parameter. */
