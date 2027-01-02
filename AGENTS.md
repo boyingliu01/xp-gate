@@ -48,7 +48,7 @@ the single theme most of this file's warnings come back to.
 | Languages detected and which tools are present | `xp-gate detect-languages` |
 | Which hooks actually execute, and drift direction | `xp-gate doctor` |
 | All CLI subcommands | `xp-gate --help` |
-| What the last runs did | `xp-gate audit --tail` / `xp-gate rework` |
+| What the last runs did | `xp-gate audit --tail` |
 | Whether the plugin bundles agree | `node scripts/test-plugins.mjs` — the cross-platform twin; no `.sh` variant exists (#486) |
 
 **`gate-list` omits push-only gates** — use `gate-capability` for the full set.

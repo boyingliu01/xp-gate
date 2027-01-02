@@ -497,14 +497,6 @@ const COMMANDS = {
     run: subargs => process.exit(handleRuntimeJournal(subargs)),
     usage: 'xp-gate runtime-journal [--days N] [--json] [--sessions-dir <path>]'
   },
-  'cognition': {
-    description: 'Advisory CCN × CogC divergence report: where CCN cannot see reading difficulty (#748)',
-    run: subargs => {
-      const { handleCognition } = require('../lib/cognition.js');
-      process.exit(handleCognition(subargs));
-    },
-    usage: 'xp-gate cognition [--top N] [--json] [--paths <p...>] [--include-mirrors] [--lang <ext>]'
-  },
   'exceptions': {
     description: 'Report the structured exception registry: expired / expiring / invalid entries (#608)',
     run: subargs => {
@@ -597,22 +589,6 @@ const COMMANDS = {
       process.stdout.write(`${renderGateRules(rules)}\n`);
     },
     usage: 'xp-gate gate-rules [--json | --card]'
-  },
-  'rework': {
-    description: 'Report rework: first-pass rate, rounds before landing, top blocking reasons (#651)',
-    run: subargs => {
-      const { main } = require('../lib/rework.js');
-      process.exit(main(subargs));
-    },
-    usage: 'xp-gate rework [--top N] [--dir <path>] [--json]'
-  },
-  'crap': {
-    description: 'Rank functions by CRAP score (complexity x weak coverage) — advisory, never blocks (#404)',
-    run: subargs => {
-      const { handleCrap } = require('../lib/crap-cli.js');
-      handleCrap(subargs).then(code => process.exit(code));
-    },
-    usage: 'xp-gate crap [--top N] [--threshold N] [--json] [--paths <p...>] [--include-mirrors]'
   },
   'sprint-init': {
     description: 'Initialize sprint state (single entry point for sprint creation, resolves #366)',

@@ -50,7 +50,7 @@
 | §9.5 构建与执行 | Gate 9/10 build integrity；adapter 跑受影响测试 | ✅ 构建强；❌ 无「跳过/删除测试」防护 |
 | §10.1 变更代码覆盖率（行≥90/分支≥85） | 仅**全局**行覆盖率地板（TS 60%；python fail_under）；变更行/分支不单独度量 | ❌ 关键缺口 |
 | §10.2 风险分级 | 变异有 `.mutation-critical-paths` + 阈值 80；覆盖率**无**风险分级 | 🟡 |
-| §10.3 覆盖率≠有效性 | 变异测试（本质是有效性）+ `xp-gate crap` | ✅ 强 |
+| §10.3 覆盖率≠有效性 | 变异测试（本质是有效性） | ✅ 强 |
 | §11 Flaky 治理 | **无** | ❌ 空白 |
 | §12 DoD / 人工评审 | Sprint evidence 硬门 + Delphi 走查 | 🟡 无统一 DoD 清单 |
 | §13 可追溯字段 | audit/journal 有 gate/status/duration；缺模型·提示词·上下文·成本 | 🟡 补字段即可 |

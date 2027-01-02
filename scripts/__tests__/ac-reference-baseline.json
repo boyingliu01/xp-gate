@@ -405,19 +405,6 @@
       "AC-003-02",
       "AC-003-03"
     ],
-    "src/npm-package/lib/__tests__/crap.test.js": [
-      "AC-858-01",
-      "AC-858-02",
-      "AC-858-03",
-      "AC-858-04",
-      "AC-858-05",
-      "AC-858-06",
-      "AC-858-07",
-      "AC-858-08",
-      "AC-858-09",
-      "AC-858-10",
-      "AC-858-11"
-    ],
     "src/npm-package/lib/__tests__/deploy-manifest-completeness.test.js": [
       "AC-002-02",
       "AC-DEPLOY-002-01",
@@ -816,9 +803,6 @@
     "src/mutation/__tests__/stryker-runner.test.ts": [
       "AC-MUT-004",
       "AC-MUT-006"
-    ],
-    "src/npm-package/lib/crap.js": [
-      "AC-858-03"
     ],
     "src/npm-package/lib/language-tools.js": [
       "AC-689-06",

@@ -211,10 +211,8 @@ describe('long-function extraction preserves behavior', () => {
   it('refactored modules still load and export their public functions', () => {
     const checks = [
       ['runtime-journal.js', ['handleRuntimeJournal', 'parseDays']],
-      ['crap.js', ['joinCoverage']],
       ['check-version.js', ['getRemoteVersion']],
       ['check-scenario.js', ['runCheckScenario']],
-      ['crap-cli.js', ['handleCrap']],
     ];
     for (const [f, exports] of checks) {
       const mod = require(path.join(LIB, f));
@@ -465,20 +463,11 @@ describe('long-function extraction batch 2r preserves behavior', () => {
   it('reworked modules still export their APIs', () => {
     for (const [f, names] of [
       ['gate-capability.js', ['deriveCapability', 'capabilityMatrix']],
-      ['rework.js', ['computeReworkStats']],
       ['update-hooks.js', ['updateHooks']],
     ]) {
       const mod = require(path.join(LIB, f));
       for (const n of names) { expect(n in mod, `${f}.${n} missing`).toBe(true); expect(typeof mod[n], `${f}.${n}`).toBe('function'); }
     }
-  });
-  it('computeReworkStats still computes stats', () => {
-    const mod = require(path.join(LIB, 'rework.js'));
-    expect(typeof mod.computeReworkStats).toBe('function');
-    const s = mod.computeReworkStats([{ passed: true }, { passed: false, failure_reason: 'x' }]);
-    expect(s.totalRecords).toBe(2);
-    expect(s.failures).toBe(1);
-    expect(s.topFailures).toEqual([{ reason: 'x', count: 1 }]);
   });
 });
 
