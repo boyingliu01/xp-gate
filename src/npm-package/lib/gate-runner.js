@@ -1005,11 +1005,9 @@ function collectPrinciplesTargets(root, scope) {
 
 const GATE_REGISTRY = {
   '0': {
-    preCommitOnly: true,
     reason: 'Requires git-staged context to compare VERSION with package.json files',
   },
   '1': {
-    preCommitOnly: true,
     reason: 'Requires language detection from changed files and adapter routing',
   },
   '2': {
@@ -1083,7 +1081,6 @@ const GATE_REGISTRY = {
     },
   },
   '5': {
-    preCommitOnly: true,
     reason: 'Requires language detection and adapter-sourced test execution with coverage reports',
   },
   '6': {
@@ -1151,7 +1148,6 @@ const GATE_REGISTRY = {
   // green. The hook is the majority implementation and the one the error message
   // names, so its numbering wins.
   '9': {
-    preCommitOnly: true,
     reason: 'Build integrity checks require language detection and build tool context',
   },
   '10': {
@@ -1160,7 +1156,6 @@ const GATE_REGISTRY = {
     },
   },
   '11': {
-    preCommitOnly: true,
     reason: 'Requires sprint state (.sprint-state/) and git branch context',
   },
   // Gates 12 and 13 block commits in the hook but were absent here entirely, so
@@ -1170,49 +1165,33 @@ const GATE_REGISTRY = {
   // build context the hook assembles, and a half-correct reimplementation that
   // answered PASS would be worse than saying so.
   '12': {
-    preCommitOnly: true,
     reason: 'File hygiene inspects the staged diff, which only exists inside the hook',
   },
   '12b': {
-    preCommitOnly: true,
     reason: 'Mirror parity compares the staged pair of files against their canonical copies',
   },
   '12c': {
-    preCommitOnly: true,
     reason: 'Probe discipline scans hook sources in the staged change set',
   },
   '13': {
-    preCommitOnly: true,
     reason: 'Compiler strictness needs the changed-file set and a discovered toolchain',
   },
   'python-health': {
-    name: 'Python Environment Health',
-    description: 'Comprehensive Python environment diagnostics',
-    aliases: ['python-health', 'py-health'],
     run: (targetPath, opts) => {
       return runTsGate('python-health', targetPath, opts);
     },
   },
   'test-layers': {
-    name: 'Test Layer Analytics',
-    description: 'Report test distribution across unit/integration/e2e layers',
-    aliases: ['test-layers', 'layers', 'test-analytics'],
     run: (targetPath, opts) => {
       return runTsGate('test-layers', targetPath, opts);
     },
   },
   'pbt': {
-    name: 'Property-Based Testing Detection',
-    description: 'Detect PBT framework usage and report coverage',
-    aliases: ['pbt', 'pbt-detect', 'property-based-testing'],
     run: (targetPath, opts) => {
       return runTsGate('pbt-detect', targetPath, opts);
     },
   },
   'archstd': {
-    name: 'Architecture Standard',
-    description: 'GitOps configuration repository check against the architecture standard',
-    aliases: ['archstd', 'arch-std'],
     run: (targetPath) => require('./archstd-gate.js').run(targetPath),
   },
   // Pre-push gate descriptors (three-layer model / scenario runner).
@@ -1223,31 +1202,20 @@ const GATE_REGISTRY = {
   // the normal runner path instead of becoming `no gate for check ...`. The
   // scenario runner runs the gate entry through the gate-entry runner; only a
   // push-only gate without an entry body still reports "did not run".
-  // `prePushOnly: true` marks them so the capability report keeps reporting them
-  // as push-only.
-  'M': {
-    prePushOnly: true,
-  },
-  'ML': {
-    prePushOnly: true,
-  },
-  'UI': {
-    prePushOnly: true,
-  },
-  'MW': {
-    prePushOnly: true,
-  },
-  'S': {
-    prePushOnly: true,
-  },
-  'MP': {
-    prePushOnly: true,
-  },
+  // Hook membership comes from the manifest row (`hook: pre-push`); the entries
+  // exist only so a scenario gate resolves instead of becoming "no gate".
+  'M': {},
+  'ML': {},
+  'UI': {},
+  'MW': {},
+  'S': {},
+  'MP': {},
 };
 
-// Hook membership flags are derived from the Single Manifest row's `hook`
-// column and whether a direct handler exists; the literal flags above are
-// documentation and are normalized here so the manifest stays authoritative.
+// Identity comes from the Single Manifest: hook membership from the row's `hook`
+// column, display name/description/aliases from the bound gate (or, for a CLI-only
+// analyser, from its row). This table owns only handlers, hook-context skip
+// reasons, and which analysers exist at all — it must not restate identity.
 const ROW_BY_NUMBER = new Map(
   GATE_MANIFEST.legacy.registryRows.map((row) => [String(row.number), row]),
 );
@@ -1257,12 +1225,16 @@ for (const [id, info] of Object.entries(GATE_REGISTRY)) {
   info.prePushOnly = row.hook === 'pre-push';
   info.preCommitOnly = row.hook === 'pre-commit' && typeof info.run !== 'function';
   // Display name, description and aliases come from the manifest gate the row
-  // is bound to; the literal values above are documentation/fallbacks.
+  // is bound to.
   const primaryGate = (row.gates || []).map((gateId) => GATE_MANIFEST.gates[gateId]).find(Boolean);
   if (primaryGate) {
     info.name = primaryGate.displayName;
     if (typeof primaryGate.description === 'string') info.description = primaryGate.description;
     if (Array.isArray(primaryGate.aliases)) info.aliases = [...primaryGate.aliases];
+  } else if (row.hook === 'cli') {
+    info.name = row.displayName;
+    info.description = row.description;
+    info.aliases = [...row.aliases];
   }
 }
 

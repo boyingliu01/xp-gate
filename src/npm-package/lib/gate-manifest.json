@@ -918,6 +918,9 @@
       {
         "name": "python-health",
         "number": "python-health",
+        "displayName": "Python Environment Health",
+        "description": "Comprehensive Python environment diagnostics",
+        "aliases": ["python-health", "py-health"],
         "impl": "inline",
         "blocks": "NO",
         "hook": "cli",
@@ -932,6 +935,9 @@
       {
         "name": "test-layers",
         "number": "test-layers",
+        "displayName": "Test Layer Analytics",
+        "description": "Report test distribution across unit/integration/e2e layers",
+        "aliases": ["test-layers", "layers", "test-analytics"],
         "impl": "inline",
         "blocks": "NO",
         "hook": "cli",
@@ -946,6 +952,9 @@
       {
         "name": "pbt",
         "number": "pbt",
+        "displayName": "Property-Based Testing Detection",
+        "description": "Detect PBT framework usage and report coverage",
+        "aliases": ["pbt", "pbt-detect", "property-based-testing"],
         "impl": "inline",
         "blocks": "NO",
         "hook": "cli",
@@ -960,6 +969,9 @@
       {
         "name": "archstd",
         "number": "archstd",
+        "displayName": "Architecture Standard",
+        "description": "GitOps configuration repository check against the architecture standard",
+        "aliases": ["archstd", "arch-std"],
         "impl": "inline",
         "blocks": "NO",
         "hook": "cli",

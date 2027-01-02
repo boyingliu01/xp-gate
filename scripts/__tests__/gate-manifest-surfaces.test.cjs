@@ -53,6 +53,42 @@ it('AC-GATEMANIFEST-02: default config/catalog/registry are generated from the m
   }
 });
 
+it('AC-GATEMANIFEST-02: gate-runner restates no gate identity; names and aliases come from the manifest', () => {
+  // The runner table used to repeat hook flags, display names, descriptions and
+  // aliases that the manifest already owns; a literal that is overwritten at load
+  // is a second answer waiting to drift. Pinned as source-level absence because
+  // the runtime values are normalized and would look correct either way.
+  const src = read('src/npm-package/lib/gate-runner.js');
+  const start = src.indexOf('const GATE_REGISTRY = {');
+  const end = src.indexOf('\n};', start);
+  if (start === -1 || end === -1) throw new Error('GATE_REGISTRY block not found in gate-runner.js');
+  const block = src.slice(start, end);
+  for (const forbidden of [
+    'preCommitOnly:', 'prePushOnly:',
+    'Python Environment Health', 'Test Layer Analytics',
+    'Property-Based Testing Detection', 'Architecture Standard',
+  ]) {
+    if (block.includes(forbidden)) {
+      throw new Error(`GATE_REGISTRY restates manifest-owned identity: ${forbidden}`);
+    }
+  }
+  const { GATE_MANIFEST } = require(path.join(REPO_ROOT, 'src/npm-package/lib/gate-manifest.js'));
+  const { GATE_REGISTRY } = require(path.join(REPO_ROOT, 'src/npm-package/lib/gate-runner.js'));
+  for (const row of GATE_MANIFEST.legacy.registryRows) {
+    if (row.hook !== 'cli') continue;
+    const entry = GATE_REGISTRY[row.number];
+    if (!entry) throw new Error(`cli row ${row.number} has no handler entry in GATE_REGISTRY`);
+    if (entry.name !== row.displayName) {
+      throw new Error(`${row.number}: name ${String(entry.name)} != manifest displayName ${row.displayName}`);
+    }
+    for (const alias of row.aliases) {
+      if (!Array.isArray(entry.aliases) || !entry.aliases.includes(alias)) {
+        throw new Error(`${row.number}: alias ${alias} not derived from the manifest`);
+      }
+    }
+  }
+});
+
 it('AC-GATEMANIFEST-02: hooks have no main/master skip and share the orchestrator scenario entry', () => {
   const preCommit = read('githooks/pre-commit');
   const prePush = read('githooks/pre-push');

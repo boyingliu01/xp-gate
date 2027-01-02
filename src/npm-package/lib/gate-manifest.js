@@ -226,6 +226,26 @@ function validateScenarios(manifest) {
   }
 }
 
+function validateCliRowIdentity(row, label) {
+  if (row.hook === 'cli') {
+    assertNonEmptyString(row.displayName, `${label}.displayName`);
+    assertNonEmptyString(row.description, `${label}.description`);
+    if (!Array.isArray(row.aliases) || row.aliases.length === 0) {
+      fail(`${label}.aliases must be a non-empty array for a cli row`);
+    }
+    const seenRowAliases = new Set();
+    for (const alias of row.aliases) {
+      assertNonEmptyString(alias, `${label}.aliases[]`);
+      if (seenRowAliases.has(alias)) fail(`${label}.aliases: duplicate "${alias}"`);
+      seenRowAliases.add(alias);
+    }
+    return;
+  }
+  if ('displayName' in row || 'description' in row || 'aliases' in row) {
+    fail(`${label}: identity fields belong to the manifest gate, not a non-cli row`);
+  }
+}
+
 function validateRegistryRows(rows, gates) {
   if (!Array.isArray(rows) || rows.length === 0) fail('legacy.registryRows must be a non-empty array');
   const seenNames = new Set();
@@ -234,7 +254,12 @@ function validateRegistryRows(rows, gates) {
   rows.forEach((row, index) => {
     const label = `legacy.registryRows[${index}]`;
     assertObject(row, label);
-    assertKeys(row, ['name', 'number', 'impl', 'blocks', 'hook', 'gates', 'scopes', 'role', 'absorbed'], label);
+    assertKeys(row, [
+      'name', 'number', 'impl', 'blocks', 'hook', 'gates', 'scopes', 'role', 'absorbed',
+      // CLI-only analysers have no G-* gate to carry a display name or aliases, so
+      // their identity lives on the row. Every other row gets identity from its gate.
+      'displayName', 'description', 'aliases',
+    ], label);
     for (const field of ['name', 'number', 'impl', 'blocks']) assertNonEmptyString(row[field], `${label}.${field}`);
     if (!HOOK_VALUES.includes(row.hook)) fail(`${label}.hook must be one of ${HOOK_VALUES.join('|')}`);
     if (!Array.isArray(row.gates)) fail(`${label}.gates must be an array`);
@@ -250,6 +275,7 @@ function validateRegistryRows(rows, gates) {
     }
     if (row.hook === 'cli' && row.gates.length > 0) fail(`${label}: cli row must not name a gate`);
     if (row.hook !== 'cli' && row.gates.length === 0) fail(`${label}: non-cli row must name a gate`);
+    validateCliRowIdentity(row, label);
     if (seenNames.has(row.name)) fail(`${label}: duplicate registry name "${row.name}"`);
     if (seenNumbers.has(row.number)) fail(`${label}: duplicate registry number "${row.number}"`);
     seenNames.add(row.name);
